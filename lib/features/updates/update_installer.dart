@@ -181,7 +181,9 @@ class UpdateInstaller {
 
     final destination =
         target ?? File(p.join((await _downloadDirectory()).path, assetName));
-    final partial = File('${destination.path}.part');
+    // A chosen target is written in place: the macOS sandbox grants access
+    // to exactly the file picked in the save panel, not to a sibling `.part`.
+    final partial = target ?? File('${destination.path}.part');
     final total = response.contentLength ?? asset.size;
     final digest = _DigestSink();
     final hasher = sha256.startChunkedConversion(digest);
@@ -208,6 +210,7 @@ class UpdateInstaller {
         'release, so it was thrown away. Nothing was installed.',
       );
     }
+    if (partial.path == destination.path) return destination;
     if (await destination.exists()) await destination.delete();
     return partial.rename(destination.path);
   }

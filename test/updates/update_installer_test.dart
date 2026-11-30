@@ -94,6 +94,21 @@ void main() {
     ).downloadVerified(_release(), _setup, target: target);
     expect(file.path, target.path);
     expect(file.readAsBytesSync(), payload);
+    // Nothing beside it: the sandbox only allows the chosen file itself.
+    expect(target.parent.listSync(), hasLength(1));
+  });
+
+  test('a chosen target that fails the check is removed', () async {
+    final sums = '${sha256.convert(payload)}  $_setup\n';
+    final target = File('${dir.path}/chosen/$_setup')..parent.createSync();
+    await expectLater(
+      installer(
+        sums,
+        body: utf8.encode('tampered'),
+      ).downloadVerified(_release(), _setup, target: target),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(target.existsSync(), isFalse);
   });
 
   test('macOS: closing the save panel cancels without downloading', () async {
