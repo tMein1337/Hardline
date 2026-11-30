@@ -321,10 +321,6 @@ class LiveKitCallController extends ChangeNotifier {
     // connection is not — and the peer connections carrying the answer are
     // destroyed by the teardown a moment later.
     lk.Room? attempted;
-    // The microphone track, from the moment it is captured until it is handed
-    // to LiveKit. Stopped by the catch if the join fails in between, which
-    // would otherwise leave the microphone open with nothing using it.
-    lk.LocalAudioTrack? unpublishedMic;
     final timer = CallStepTimer('join');
 
     try {
@@ -474,37 +470,18 @@ class LiveKitCallController extends ChangeNotifier {
       final captureOptions = await _micCaptureOptions();
       timer.step('resolving the microphone');
 
-      // Captured now, published after the key settle. Opening the microphone
-      // is the slow half of publishing it — on macOS it brings up the voice
-      // processing audio unit, well over a second — and it sends nothing, so
-      // it can run inside the wait like the device setup above. Only
-      // publishing puts frames on the wire, and that still waits for the key.
-      //
-      // Microphone only. Camera and screenshare are opt-in later; grabbing the
-      // camera to join a voice channel would light the hardware indicator for
-      // no reason.
-      final mic = unpublishedMic = await lk.LocalAudioTrack.create(
-        captureOptions,
-      );
-      timer.step('opening the microphone');
-
       // The key settle, if there is one. See where `keyReady` is assigned:
       // everything above this line ran while it was waiting.
       await keyReady;
       timer.step('waiting for the media key');
 
-      // What `setMicrophoneEnabled` does once it has created the track, so
-      // muting and unmuting later find this publication exactly as before.
-      lk.LocalTrackPublication? publication;
-      final participant = lkRoom.localParticipant;
-      if (participant != null) {
-        publication = await participant.publishAudioTrack(mic);
-        unpublishedMic = null;
-      } else {
-        // Not connected after all; nothing will ever publish it.
-        unpublishedMic = null;
-        await mic.stop();
-      }
+      // Microphone only. Camera and screenshare are opt-in later; grabbing the
+      // camera to join a voice channel would light the hardware indicator for
+      // no reason.
+      final publication = await lkRoom.localParticipant?.setMicrophoneEnabled(
+        true,
+        audioCaptureOptions: captureOptions,
+      );
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
         // hear us, and silence is otherwise indistinguishable from everyone
@@ -571,9 +548,6 @@ class LiveKitCallController extends ChangeNotifier {
       unawaited(logAudioDevices());
     } catch (error, stack) {
       debugPrint('[voice] joining $matrixRoomId failed: $error\n$stack');
-      try {
-        await unpublishedMic?.stop();
-      } catch (_) {}
       // Unconditional, unlike the rest of the call logging. A failed join is
       // already an event worth a dozen lines, this is the only place they can
       // be gathered — the peer connections do not survive the teardown below —
