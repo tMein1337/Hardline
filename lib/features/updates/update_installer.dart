@@ -19,9 +19,14 @@ enum InstallMethod {
   /// Installed by the Inno Setup installer: run the new one silently.
   windowsSetup,
 
-  /// The macOS app: fetch the disk image and open it. Not swapped in place,
-  /// because the app is not notarised, and replacing a bundle that Gatekeeper
-  /// has not seen is exactly what it is there to stop.
+  /// The macOS app: the browser downloads the disk image.
+  ///
+  /// Not fetched by the app itself. macOS marks every file a sandboxed app
+  /// writes as quarantined "without user consent", the mark is carried onto
+  /// anything copied out of such a disk image, and the kernel then refuses to
+  /// run the copied app at all — not even "Open Anyway" gets past it. A
+  /// download the user's browser makes carries the ordinary quarantine mark,
+  /// which Gatekeeper handles the way it did on the first install.
   macosImage,
 
   /// Running out of the Nix store, which is read-only and belongs to the
@@ -206,16 +211,19 @@ class UpdateInstaller {
         'from the release page instead.',
       );
     }
-    final file = await downloadVerified(release, name, onProgress: onProgress);
     switch (method) {
       case InstallMethod.windowsSetup:
+        final file = await downloadVerified(
+          release,
+          name,
+          onProgress: onProgress,
+        );
         await _runWindowsSetup(file);
       case InstallMethod.macosImage:
-        // Through Launch Services rather than `/usr/bin/open`: the app is
-        // sandboxed, and this is the route that hands the image to Finder
-        // with access to a file in the app's own container.
-        if (!await launchUrl(Uri.file(file.path))) {
-          throw UpdateException('Could not open ${p.basename(file.path)}.');
+        // See [InstallMethod.macosImage] for why the browser does this.
+        final asset = release.asset(name)!;
+        if (!await launchUrl(asset.url, mode: LaunchMode.externalApplication)) {
+          throw UpdateException('Could not open the download of $name.');
         }
       case InstallMethod.nix || InstallMethod.manual:
         break;

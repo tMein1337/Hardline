@@ -50,11 +50,10 @@ String installMethodDescription(InstallMethod method) => switch (method) {
         'and installed by the Hardline installer. Hardline closes for a moment '
         'and starts again by itself.',
   InstallMethod.macosImage =>
-    'Updates are downloaded and checked against the published SHA-256 '
-        'checksums, then the disk image opens. Drag Hardline into '
-        'Applications, replace the old copy, and start it again. If macOS '
-        'refuses to open it, as it did the first time, allow it under System '
-        'Settings → Privacy & Security → Open Anyway.',
+    'The disk image is downloaded by your browser, as on the first install. '
+        'Quit Hardline, open the image, drag Hardline into Applications and '
+        'replace the old copy. If macOS refuses to open it, allow it under '
+        'System Settings → Privacy & Security → Open Anyway.',
   InstallMethod.nix =>
     'This copy comes from the Nix store, so your system configuration '
         'updates it, not Hardline. With the flake input `hardline`, run '

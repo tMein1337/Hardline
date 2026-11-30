@@ -34,7 +34,7 @@ enum UpdatePhase {
   available,
   downloading,
 
-  /// The update was handed to the operating system (macOS: the image is open).
+  /// The update was handed to the operating system (macOS: the browser is downloading the image).
   handedOver,
   failed,
 }
