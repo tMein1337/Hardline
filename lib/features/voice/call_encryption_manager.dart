@@ -26,11 +26,18 @@ const int _keyLength = 16;
 /// Key indices wrap at 256 — one byte on the wire.
 const int _keyIndexModulus = 256;
 
-/// How long to wait after publishing a new key before encrypting with it.
+/// How long to wait after publishing a *replacement* key before encrypting
+/// with it.
 ///
-/// Without this everyone gets a burst of undecodable frames: we would start
-/// encrypting with a key that is still travelling through the homeserver. Five
-/// seconds is what Element Call uses.
+/// Without this everyone still in the call gets a burst of undecodable frames:
+/// we would switch away from the key they hold to one that is still travelling
+/// through the homeserver. Five seconds is the value Element Call has long
+/// used.
+///
+/// Only for rotations. The first key of a call is used at once, as
+/// matrix-js-sdk does (`RTCEncryptionManager.rolloutOutboundKey`): before it
+/// there was nothing anyone could decode, so there is no working audio to
+/// protect, and waiting would only make our first words arrive later.
 const Duration _useKeyDelay = Duration(seconds: 5);
 
 /// How long the membership list must hold still before it is believed.
@@ -143,9 +150,20 @@ class CallEncryptionManager {
   final Set<String> _sentTo = {};
 
   /// Starts listening for other people's keys and publishes our first one.
+  ///
+  /// The first key is adopted as soon as it has been sent, not after
+  /// [_useKeyDelay]. The others in the call cannot hear us before they have it
+  /// either way, so the delay would not spare them any undecodable frames; it
+  /// would only hold back the moment our audio starts. Frames that do overtake
+  /// the key are not lost for good: decryption never gives up
+  /// (`failureTolerance: -1`) and picks up as soon as the key lands.
   Future<void> start(List<MatrixRtcMembership> memberships) async {
     _subscription = client.onToDeviceEvent.stream.listen(_onToDeviceEvent);
-    await _rotateKey(memberships);
+    final key = _newKey();
+    final index = _keyIndex;
+    await _sendKeyTo(memberships);
+    if (_disposed) return;
+    await _adoptKey(key, index);
   }
 
   /// Reacts to the call's membership list changing.
@@ -191,42 +209,52 @@ class CallEncryptionManager {
     }
   }
 
-  /// Makes a new key, publishes it, then starts using it.
-  Future<void> _rotateKey(List<MatrixRtcMembership> memberships) async {
+  /// Makes a new outbound key and makes it current for sending, without
+  /// encrypting with it yet.
+  Uint8List _newKey() {
     final key = Uint8List.fromList(
       List<int>.generate(_keyLength, (_) => _random.nextInt(256)),
     );
     _outboundKey = key;
     _keyIndex = (_keyIndex + 1) % _keyIndexModulus;
     _sentTo.clear();
+    return key;
+  }
+
+  /// Replaces our key after someone left: publishes a new one, then starts
+  /// using it once it has had time to arrive.
+  Future<void> _rotateKey(List<MatrixRtcMembership> memberships) async {
+    final key = _newKey();
+    final index = _keyIndex;
 
     await _sendKeyTo(memberships);
 
-    // Publish before adopting: encrypting with a key nobody has yet would just
-    // produce noise for everyone until it arrived.
+    // Publish before adopting: the others are decoding us with the old key
+    // right now, and switching to one still in flight would cut them off
+    // until it arrived.
     //
-    // Only when somebody was sent it. Starting a call in an empty room sends
-    // the key to nobody, so there is nobody for whom it could still be in
-    // flight — and waiting anyway made every call starter sit through five
-    // seconds of nothing, the largest single step of the join. Whoever joins
-    // later is sent the current key on arrival, as anybody joining a running
-    // call always has been, with no delay on that path either.
+    // Only when somebody was sent it. If everyone else has left, there is
+    // nobody for whom it could still be in flight. Whoever joins later is sent
+    // the current key on arrival, with no delay on that path.
     if (_sentTo.isNotEmpty) await Future<void>.delayed(_useKeyDelay);
     if (_disposed) return;
 
+    await _adoptKey(key, index);
+  }
+
+  /// Starts encrypting our media with [key] at [index].
+  Future<void> _adoptKey(Uint8List key, int index) async {
     await keyProvider.setRawKey(
       key,
       participantId: localIdentity,
-      keyIndex: _keyIndex,
+      keyIndex: index,
     );
 
     // Storing the key is not enough: the running sender captured its key index
     // when the track was published and will keep using it otherwise.
-    await onOwnKeyIndexChanged(_keyIndex);
+    await onOwnKeyIndexChanged(index);
 
-    debugPrint(
-      '[voice] using own media key index $_keyIndex as $localIdentity',
-    );
+    debugPrint('[voice] using own media key index $index as $localIdentity');
   }
 
   /// Sends the current key to [only], or to every other participant.
