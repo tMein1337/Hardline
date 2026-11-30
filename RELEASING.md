@@ -289,7 +289,7 @@ same documents and the same clean-tree and stamp checks as the Windows script.
 Attach both to the release page by hand.
 
 The image contains `Hardline.app`, a universal binary (Apple silicon and
-Intel), for macOS 10.15 or later.
+Intel), for macOS 12 (Monterey) or later.
 
 Read the toolchain off the run's "Toolchain versions" step for the release
 notes: Flutter, Xcode and Rust as the runner actually had them.
