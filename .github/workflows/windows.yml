@@ -25,7 +25,25 @@ name: windows
 on:
   push:
     tags: [ 'v*' ]
+  # Only for changes that can affect the Windows app or its integration suites,
+  # so a pull request that only touches docs, nix/, macos/ or another workflow
+  # does not take a Windows runner. Tags and manual runs always build.
   pull_request:
+    paths:
+      - 'lib/**'
+      - 'windows/**'
+      - 'integration_test/**'
+      - 'test_driver/**'
+      - 'tool/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      # Bundled into the app or the release archive, and checked by the
+      # packaging script.
+      - 'LICENSE'
+      - 'PRIVACY.md'
+      - 'SOURCE.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 # A newer push to a pull request replaces its older run; tag builds and
