@@ -433,14 +433,13 @@ class LiveKitCallController extends ChangeNotifier {
         // Started here, awaited further down, and the gap between the two is
         // the whole of this optimisation.
         //
-        // `start` publishes a key and then waits `_useKeyDelay` — five seconds
-        // — before adopting it, so that nobody is sent frames encrypted with a
-        // key still in flight. That wait is not negotiable, but it used to be
-        // spent doing nothing: it was awaited *before* the audio devices were
-        // resolved and the microphone published, so an encrypted join cost five
-        // seconds plus the device setup, one after the other. It is now spent
-        // on the device setup, which needs several platform round trips of its
-        // own.
+        // `start` sends our first key to everyone in the call and then adopts
+        // it. Sending is a to-device round trip through the homeserver (plus a
+        // device-key lookup for anyone new to us), and it runs alongside the
+        // device setup below, which needs several platform round trips of its
+        // own. There is no fixed wait on this path any more: only a key
+        // *rotation* waits before use, because only then is there working
+        // audio that a key still in flight could interrupt.
         //
         // The ordering guarantee is unchanged: the microphone is still not
         // published until this future completes, so nothing goes out before
@@ -470,8 +469,8 @@ class LiveKitCallController extends ChangeNotifier {
       final captureOptions = await _micCaptureOptions();
       timer.step('resolving the microphone');
 
-      // The key settle, if there is one. See where `keyReady` is assigned:
-      // everything above this line ran while it was waiting.
+      // The first key, sent and adopted. See where `keyReady` is assigned:
+      // everything above this line ran while it was being sent.
       await keyReady;
       timer.step('waiting for the media key');
 
@@ -541,7 +540,7 @@ class LiveKitCallController extends ChangeNotifier {
       //  * `_armDelayedLeave` cancels orphaned scheduled events, which is a
       //    paged loop of up to ten round trips against the homeserver. It
       //    tidies up after *previous* calls; making this one wait for it was
-      //    the single largest avoidable delay after the key settle.
+      //    the single largest avoidable delay of the join.
       //  * `logAudioDevices` is diagnostics, and enumerates both device lists
       //    again to produce them.
       unawaited(_armDelayedLeave(room, focus));

@@ -1038,8 +1038,11 @@ Everything else:
 - A received key is only accepted if the claimed member id belongs to the actual
   sender. Without that check any room member could hand us a key attributed to
   someone else and have their stream decoded as that person.
-- A new key is published ~5 s before it is used. Encrypting with a key still in
-  flight produces a burst of undecodable frames for everyone.
+- A rotated key is published ~5 s before it is used. Switching to a key still in
+  flight would cut everyone off until it arrived. The first key of a call is
+  used as soon as it is sent, as matrix-js-sdk's `RTCEncryptionManager` does:
+  nobody can decode us before they have it anyway, and decryption never gives
+  up, so audio starts the moment it lands.
 - Keys are never sent to a device whose keys we do not have — such a recipient
   is skipped, not fallen back to plaintext.
 
