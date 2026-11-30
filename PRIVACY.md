@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Privacy information for Hardline
 
-Last updated: 2026-08-22.
+Last updated: 2026-11-30.
 
 This document describes what Hardline stores, what it sends, and to whom. It
 describes the software **as it is built from this repository**, rather than any
@@ -16,10 +16,12 @@ longer be accurate for it.
 ## The short version
 
 - Hardline is a **client**. It talks to the Matrix homeserver you sign in to,
-  and to the call server that homeserver advertises. Nothing else.
+  to the call server that homeserver advertises, and — to look for new
+  versions — to GitHub. Nothing else. The update check can be turned off.
 - **The developer of Hardline receives nothing.** No telemetry, no analytics,
-  no crash reporting, no update pings, no licence checks. There is no server
-  operated by the developer for this application to talk to.
+  no crash reporting, no licence checks. There is no server operated by the
+  developer for this application to talk to; the update check reads GitHub's
+  public release list, and GitHub does not pass on who asked.
 - Everything Hardline stores, it stores **locally on your computer**, in your
   own user profile.
 - Hardline is not a hosted service. Whoever runs your homeserver — which may be
@@ -101,6 +103,7 @@ is a JSON file inside the same application data directory:
 | `sas_display_v1` | Whether verification shows emoji or numbers |
 | `security_prefs_v1` | Whether a link is confirmed before it is opened |
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text |
+| `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 No preference records whether on-device encryption is on. Hardline works that
 out from the database files themselves, so there is nothing in the preference
@@ -184,10 +187,33 @@ can be turned off, and back on, under `Settings → Security`. A link that point
 at a room or a message you are already in opens inside the app and is not handed
 to anything.
 
+### Update checks (GitHub)
+
+Hardline looks for new versions in the public release list of its own
+repository, `https://api.github.com/repos/tmein1337/hardline/releases`.
+With `Check for updates automatically` on (the default) this happens about 30
+seconds after start and then every six hours; `Check now` under
+`Settings → Updates` does it once, whether the setting is on or not.
+
+The request is anonymous: no account, no token, no identifier. Its only header
+of note is `User-Agent: Hardline/<version>`. GitHub sees that, your IP address
+and the time, as with any visit to github.com, and its own privacy statement
+governs what it does with them. The developer of Hardline cannot see who
+checked.
+
+When you choose to install an update, Hardline downloads the installer (Windows)
+or disk image (macOS) and the release's `SHA256SUMS.txt` from the same GitHub
+release, and refuses the file unless its SHA-256 matches. The download is kept
+in your temporary directory. A copy running from the Nix store only shows that
+a new version exists; your own system configuration updates it.
+
+Turning the automatic check off under `Settings → Updates` stops every request
+to GitHub except the ones you start yourself.
+
 ### Nobody else
 
-There are no other outbound destinations. There is no analytics endpoint, no
-error-reporting endpoint, and no update check.
+There are no other outbound destinations. There is no analytics endpoint and no
+error-reporting endpoint.
 
 ## Device access
 

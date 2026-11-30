@@ -1,0 +1,302 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/app_info.dart';
+import 'release_feed.dart';
+
+/// How this particular installation can be brought up to date.
+enum InstallMethod {
+  /// Installed by the Inno Setup installer: run the new one silently.
+  windowsSetup,
+
+  /// The macOS app: fetch the disk image and open it. Not swapped in place,
+  /// because the app is not notarised, and replacing a bundle that Gatekeeper
+  /// has not seen is exactly what it is there to stop.
+  macosImage,
+
+  /// Running out of the Nix store, which is read-only and belongs to the
+  /// system configuration. Only the user's own rebuild can update it.
+  nix,
+
+  /// Anything else — the portable Windows zip, a local build. Only the
+  /// release page is offered.
+  manual,
+}
+
+/// Works out the [InstallMethod] for the running executable.
+InstallMethod detectInstallMethod() {
+  final exe = Platform.resolvedExecutable;
+  if (Platform.isWindows) {
+    // The uninstaller sits beside the executable only in an installed copy.
+    // An unpacked zip has none, and running setup there would put a second,
+    // installed Hardline next to the one being used.
+    final uninstaller = File(p.join(p.dirname(exe), 'unins000.exe'));
+    return uninstaller.existsSync()
+        ? InstallMethod.windowsSetup
+        : InstallMethod.manual;
+  }
+  if (Platform.isMacOS) return InstallMethod.macosImage;
+  if (exe.startsWith('/nix/store/')) return InstallMethod.nix;
+  return InstallMethod.manual;
+}
+
+/// Something went wrong fetching or verifying an update, phrased for the user.
+class UpdateException implements Exception {
+  const UpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Headers for every request the updater sends. GitHub refuses requests
+/// without a User-Agent; this one names the app and nothing about the user.
+Map<String, String> updateRequestHeaders({bool api = false}) => {
+  'User-Agent': '$kAppName/$kAppVersion',
+  if (api) 'Accept': 'application/vnd.github+json',
+  if (api) 'X-GitHub-Api-Version': '2022-11-28',
+};
+
+/// Downloads release files, checks them against the release's checksums, and
+/// hands them to the operating system.
+class UpdateInstaller {
+  UpdateInstaller({
+    required this.client,
+    required this.method,
+    Future<Directory> Function()? downloadDirectory,
+  }) : _downloadDirectory = downloadDirectory ?? _defaultDownloadDirectory;
+
+  final http.Client client;
+  final InstallMethod method;
+  final Future<Directory> Function() _downloadDirectory;
+
+  static Future<Directory> _defaultDownloadDirectory() async {
+    final temp = await getTemporaryDirectory();
+    return Directory(p.join(temp.path, 'hardline-update')).create();
+  }
+
+  /// The file this installation needs from [release], or null when it cannot
+  /// install one itself.
+  String? assetNameFor(ReleaseInfo release) => switch (method) {
+    InstallMethod.windowsSetup => release.windowsSetupName,
+    InstallMethod.macosImage => release.macosImageName,
+    InstallMethod.nix || InstallMethod.manual => null,
+  };
+
+  /// True when [release] carries everything [install] needs.
+  bool canInstall(ReleaseInfo release) {
+    final name = assetNameFor(release);
+    return name != null &&
+        release.asset(name) != null &&
+        release.asset(ReleaseInfo.checksumsAssetName) != null;
+  }
+
+  /// Fetches [assetName] from [release] and returns it only if its SHA-256
+  /// matches the release's `SHA256SUMS.txt`.
+  ///
+  /// The checksum file comes from the same release page, so this catches a
+  /// broken or swapped download rather than a compromised release. It is what
+  /// the release notes ask anybody downloading by hand to do, done for them.
+  Future<File> downloadVerified(
+    ReleaseInfo release,
+    String assetName, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    final asset = release.asset(assetName);
+    if (asset == null) {
+      throw UpdateException('Release ${release.tag} has no $assetName.');
+    }
+    final sumsAsset = release.asset(ReleaseInfo.checksumsAssetName);
+    if (sumsAsset == null) {
+      throw UpdateException(
+        'Release ${release.tag} has no ${ReleaseInfo.checksumsAssetName}, so '
+        'the download cannot be verified.',
+      );
+    }
+
+    final sumsResponse = await client.get(
+      sumsAsset.url,
+      headers: updateRequestHeaders(),
+    );
+    if (sumsResponse.statusCode != 200) {
+      throw UpdateException(
+        'Could not fetch the checksums (HTTP ${sumsResponse.statusCode}).',
+      );
+    }
+    final expected = parseChecksums(
+      utf8.decode(sumsResponse.bodyBytes, allowMalformed: true),
+    )[assetName];
+    if (expected == null) {
+      throw UpdateException(
+        '${ReleaseInfo.checksumsAssetName} has no entry for $assetName, so '
+        'the download cannot be verified.',
+      );
+    }
+
+    final request = http.Request('GET', asset.url)
+      ..headers.addAll(updateRequestHeaders());
+    final response = await client.send(request);
+    if (response.statusCode != 200) {
+      await response.stream.drain<void>();
+      throw UpdateException(
+        'Could not download $assetName (HTTP ${response.statusCode}).',
+      );
+    }
+
+    final directory = await _downloadDirectory();
+    final target = File(p.join(directory.path, assetName));
+    final partial = File('${target.path}.part');
+    final total = response.contentLength ?? asset.size;
+    final digest = _DigestSink();
+    final hasher = sha256.startChunkedConversion(digest);
+    final sink = partial.openWrite();
+    var received = 0;
+    try {
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+        hasher.add(chunk);
+        received += chunk.length;
+        onProgress?.call(
+          total == null || total <= 0 ? null : (received / total).clamp(0, 1),
+        );
+      }
+    } finally {
+      await sink.close();
+      hasher.close();
+    }
+
+    if (digest.value.toString() != expected) {
+      await partial.delete();
+      throw const UpdateException(
+        'The download does not match the checksum published with the '
+        'release, so it was thrown away. Nothing was installed.',
+      );
+    }
+    if (await target.exists()) await target.delete();
+    return partial.rename(target.path);
+  }
+
+  /// Downloads, verifies and starts installing [release].
+  ///
+  /// On Windows this does not return: the running app has to be gone before
+  /// setup can replace its files, so it exits and setup starts it again.
+  Future<void> install(
+    ReleaseInfo release, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    final name = assetNameFor(release);
+    if (name == null) {
+      throw const UpdateException(
+        'This installation cannot update itself. Download the new version '
+        'from the release page instead.',
+      );
+    }
+    final file = await downloadVerified(release, name, onProgress: onProgress);
+    switch (method) {
+      case InstallMethod.windowsSetup:
+        await _runWindowsSetup(file);
+      case InstallMethod.macosImage:
+        // Through Launch Services rather than `/usr/bin/open`: the app is
+        // sandboxed, and this is the route that hands the image to Finder
+        // with access to a file in the app's own container.
+        if (!await launchUrl(Uri.file(file.path))) {
+          throw UpdateException('Could not open ${p.basename(file.path)}.');
+        }
+      case InstallMethod.nix || InstallMethod.manual:
+        break;
+    }
+  }
+
+  Future<void> _runWindowsSetup(File setup) async {
+    final exeDir = p.dirname(Platform.resolvedExecutable);
+    final programFiles = Platform.environment['ProgramFiles'];
+    // A machine-wide install lives under Program Files and needs elevation to
+    // replace; setup asks for it itself. Saying which kind keeps setup from
+    // putting a per-user copy beside the machine-wide one.
+    final allUsers =
+        programFiles != null &&
+        p.isWithin(programFiles.toLowerCase(), exeDir.toLowerCase());
+    final arguments = windowsSetupArguments(allUsers: allUsers);
+
+    // Setup refuses to run while the app's mutex is held, and the app cannot
+    // let go of it while it is still waiting for setup to start. A detached
+    // PowerShell bridges the two: it waits for this process to end, then
+    // starts setup.
+    final script = windowsSetupLauncherScript(
+      processId: pid,
+      setupPath: setup.path,
+      arguments: arguments,
+    );
+    await Process.start('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-Command',
+      script,
+    ], mode: ProcessStartMode.detached);
+    exit(0);
+  }
+}
+
+/// Inno Setup switches for an unattended upgrade. `/RELAUNCH=1` is read by
+/// `tool/hardline.iss` to start the app again when setup has finished.
+List<String> windowsSetupArguments({required bool allUsers}) => [
+  '/SILENT',
+  '/SUPPRESSMSGBOXES',
+  '/NORESTART',
+  '/RELAUNCH=1',
+  allUsers ? '/ALLUSERS' : '/CURRENTUSER',
+];
+
+/// The PowerShell command that waits for [processId] to exit and then starts
+/// setup. Every value is a single-quoted literal, so nothing in a path is
+/// interpreted.
+String windowsSetupLauncherScript({
+  required int processId,
+  required String setupPath,
+  required List<String> arguments,
+}) {
+  String quote(String value) => "'${value.replaceAll("'", "''")}'";
+  return 'Wait-Process -Id $processId -ErrorAction SilentlyContinue; '
+      'Start-Process -FilePath ${quote(setupPath)} '
+      '-ArgumentList ${arguments.map(quote).join(',')}';
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? _value;
+
+  Digest get value => _value!;
+
+  @override
+  void add(Digest data) => _value = data;
+
+  @override
+  void close() {}
+}
+
+/// The HTTP client the updater uses. Overridden in tests.
+final updateHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+});
+
+/// The installer for this machine. Overridden in tests.
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => UpdateInstaller(
+    client: ref.watch(updateHttpClientProvider),
+    method: detectInstallMethod(),
+  ),
+);

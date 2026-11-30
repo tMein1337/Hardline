@@ -8,6 +8,7 @@ import '../chat/chat_panel.dart';
 import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../spaces/space_rail.dart';
+import '../updates/update_banner.dart';
 import 'widgets/background_workers.dart';
 import 'widgets/shell_divider.dart';
 
@@ -26,18 +27,25 @@ class HomeShell extends StatelessWidget {
     return IncomingVerificationListener(
       child: Scaffold(
         backgroundColor: context.colors.timelineBackground,
-        body: const Row(
+        body: const Column(
           children: [
-            // Zero-sized. Starts the activity log so it collects from the first
-            // sync rather than from the first time somebody opens the Home
-            // screen, and drives the sweep that clears badges left behind by
-            // calls that have ended.
-            BackgroundWorkers(),
-            SpaceRail(),
-            ShellDivider(),
-            RoomListPanel(),
-            ShellDivider(),
-            Expanded(child: ChatPanel()),
+            UpdateBanner(),
+            Expanded(
+              child: Row(
+                children: [
+                  // Zero-sized. Starts the activity log so it collects from the first
+                  // sync rather than from the first time somebody opens the Home
+                  // screen, and drives the sweep that clears badges left behind by
+                  // calls that have ended.
+                  BackgroundWorkers(),
+                  SpaceRail(),
+                  ShellDivider(),
+                  RoomListPanel(),
+                  ShellDivider(),
+                  Expanded(child: ChatPanel()),
+                ],
+              ),
+            ),
           ],
         ),
       ),

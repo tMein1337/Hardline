@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/updates/release_feed.dart';
+import 'package:hardline/features/updates/update_installer.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const _base = 'https://github.com/tMein1337/Hardline/releases/download/v0.5.0';
+const _setup = 'hardline-0.5.0-windows-setup.exe';
+
+ReleaseInfo _release({bool withSums = true}) => parseReleases([
+  {
+    'tag_name': 'v0.5.0',
+    'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v0.5.0',
+    'assets': [
+      {'name': _setup, 'browser_download_url': '$_base/$_setup'},
+      if (withSums)
+        {
+          'name': 'SHA256SUMS.txt',
+          'browser_download_url': '$_base/SHA256SUMS.txt',
+        },
+    ],
+  },
+]).single;
+
+void main() {
+  late Directory dir;
+  final payload = utf8.encode('pretend this is an installer');
+
+  setUp(() => dir = Directory.systemTemp.createTempSync('hardline_update'));
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  UpdateInstaller installer(String sums, {List<int>? body}) => UpdateInstaller(
+    client: MockClient((request) async {
+      expect(request.headers['User-Agent'], startsWith('Hardline/'));
+      final name = request.url.pathSegments.last;
+      if (name == 'SHA256SUMS.txt') return http.Response(sums, 200);
+      if (name == _setup) return http.Response.bytes(body ?? payload, 200);
+      return http.Response('', 404);
+    }),
+    method: InstallMethod.windowsSetup,
+    downloadDirectory: () async => dir,
+  );
+
+  test('keeps a download whose hash matches', () async {
+    final sums = '${sha256.convert(payload)}  $_setup\n';
+    final progress = <double?>[];
+    final file = await installer(
+      sums,
+    ).downloadVerified(_release(), _setup, onProgress: progress.add);
+    expect(file.readAsBytesSync(), payload);
+    expect(progress.last, 1.0);
+    expect(
+      dir.listSync().map((e) => e.path.split(Platform.pathSeparator).last),
+      [_setup],
+    );
+  });
+
+  test('throws away a download whose hash does not match', () async {
+    final sums = '${sha256.convert(payload)}  $_setup\n';
+    await expectLater(
+      installer(
+        sums,
+        body: utf8.encode('tampered'),
+      ).downloadVerified(_release(), _setup),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('refuses without a checksum for the file', () async {
+    await expectLater(
+      installer('').downloadVerified(_release(), _setup),
+      throwsA(isA<UpdateException>()),
+    );
+    await expectLater(
+      installer('').downloadVerified(_release(withSums: false), _setup),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('canInstall needs the platform file and the sums', () {
+    final windows = installer('');
+    expect(windows.canInstall(_release()), isTrue);
+    expect(windows.canInstall(_release(withSums: false)), isFalse);
+    final nix = UpdateInstaller(
+      client: MockClient((_) async => http.Response('', 404)),
+      method: InstallMethod.nix,
+    );
+    expect(nix.canInstall(_release()), isFalse);
+  });
+
+  test('the PowerShell launcher quotes every value', () {
+    final script = windowsSetupLauncherScript(
+      processId: 42,
+      setupPath: r"C:\Users\O'Brien\Temp\setup.exe",
+      arguments: windowsSetupArguments(allUsers: false),
+    );
+    expect(
+      script,
+      "Wait-Process -Id 42 -ErrorAction SilentlyContinue; "
+      r"Start-Process -FilePath 'C:\Users\O''Brien\Temp\setup.exe' "
+      "-ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART',"
+      "'/RELAUNCH=1','/CURRENTUSER'",
+    );
+    expect(windowsSetupArguments(allUsers: true).last, '/ALLUSERS');
+  });
+}

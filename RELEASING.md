@@ -158,6 +158,25 @@ Get-FileHash dist\hardline-0.1.0-windows.zip -Algorithm SHA256 |
 
 Publish the SHA-256 in the release notes, not only as an attached file.
 
+### What the in-app updater expects
+
+Installed copies look for new releases themselves (`lib/features/updates/`) and
+only trust what this checklist already produces, so the names matter:
+
+- The tag is `v<version>` with the version from `pubspec.yaml`, SemVer, e.g.
+  `v0.5.0` or `v0.5.0-beta.1`. Anything else is ignored.
+- **Pre-release** is ticked on the GitHub release for anything that is not a
+  finished release. Only users on the pre-release channel are offered it.
+  Drafts are never offered.
+- One combined `SHA256SUMS.txt` is attached, with a line for every file below.
+  Without it, or without the file's line, the update is refused.
+- Windows: `hardline-<version>-windows-setup.exe` (the Inno Setup installer).
+  The updater runs it with `/SILENT /RELAUNCH=1` after the app has exited.
+- macOS: `hardline-<version>-macos.dmg`. The updater downloads and opens it.
+
+A release missing one of these is still offered, but only as a link to its
+release page. Nix installs are only told a release exists.
+
 ## 8. Source release
 
 Attach to the same release page:
