@@ -28,8 +28,8 @@ class UpdateBanner extends ConsumerWidget {
     final String message = switch (status.phase) {
       UpdatePhase.downloading => 'Downloading Hardline ${release.version}…',
       UpdatePhase.handedOver =>
-        'Hardline ${release.version} is downloading in your browser. '
-            'Quit Hardline, then drag the new one into Applications.',
+        'Hardline ${release.version} is open in Finder. Quit Hardline, '
+            'then drag the new one into Applications.',
       UpdatePhase.failed => status.error ?? 'The update failed.',
       _ => 'Hardline ${release.version} is available.',
     };

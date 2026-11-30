@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
+import '../chat/attachments/attachment_picker_source.dart';
 import 'release_feed.dart';
 
 /// How this particular installation can be brought up to date.
@@ -19,14 +20,15 @@ enum InstallMethod {
   /// Installed by the Inno Setup installer: run the new one silently.
   windowsSetup,
 
-  /// The macOS app: the browser downloads the disk image.
+  /// The macOS app: fetch the disk image to a place the user picks, verify
+  /// it, and open it.
   ///
-  /// Not fetched by the app itself. macOS marks every file a sandboxed app
-  /// writes as quarantined "without user consent", the mark is carried onto
-  /// anything copied out of such a disk image, and the kernel then refuses to
-  /// run the copied app at all — not even "Open Anyway" gets past it. A
-  /// download the user's browser makes carries the ordinary quarantine mark,
-  /// which Gatekeeper handles the way it did on the first install.
+  /// The user picks the place on purpose. macOS marks a file a sandboxed app
+  /// writes on its own as quarantined "without user consent"; that mark is
+  /// carried onto the app copied out of the image, and the kernel then refuses
+  /// to run it at all — not even "Open Anyway" gets past it. A file written to
+  /// a location chosen in the save panel, with the
+  /// `files.user-selected.executable` entitlement, counts as the user's.
   macosImage,
 
   /// Running out of the Nix store, which is read-only and belongs to the
@@ -65,6 +67,11 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
+/// The user closed the save panel. Not an error; nothing happened.
+class UpdateCancelled implements Exception {
+  const UpdateCancelled();
+}
+
 /// Headers for every request the updater sends. GitHub refuses requests
 /// without a User-Agent; this one names the app and nothing about the user.
 Map<String, String> updateRequestHeaders({bool api = false}) => {
@@ -80,11 +87,17 @@ class UpdateInstaller {
     required this.client,
     required this.method,
     Future<Directory> Function()? downloadDirectory,
-  }) : _downloadDirectory = downloadDirectory ?? _defaultDownloadDirectory;
+    Future<String?> Function(String suggestedName)? chooseSaveLocation,
+  }) : _downloadDirectory = downloadDirectory ?? _defaultDownloadDirectory,
+       _chooseSaveLocation = chooseSaveLocation ?? _defaultChooseSaveLocation;
 
   final http.Client client;
   final InstallMethod method;
   final Future<Directory> Function() _downloadDirectory;
+  final Future<String?> Function(String suggestedName) _chooseSaveLocation;
+
+  static Future<String?> _defaultChooseSaveLocation(String suggestedName) =>
+      chooseSaveLocation(suggestedName: suggestedName);
 
   static Future<Directory> _defaultDownloadDirectory() async {
     final temp = await getTemporaryDirectory();
@@ -117,10 +130,13 @@ class UpdateInstaller {
   /// The checksum file comes from the same release page, so this catches a
   /// broken or swapped download rather than a compromised release. It is what
   /// the release notes ask anybody downloading by hand to do, done for them.
+  ///
+  /// Written to [target] when given, otherwise to the download directory.
   Future<File> downloadVerified(
     ReleaseInfo release,
     String assetName, {
     void Function(double? progress)? onProgress,
+    File? target,
   }) async {
     final asset = release.asset(assetName);
     if (asset == null) {
@@ -163,9 +179,9 @@ class UpdateInstaller {
       );
     }
 
-    final directory = await _downloadDirectory();
-    final target = File(p.join(directory.path, assetName));
-    final partial = File('${target.path}.part');
+    final destination =
+        target ?? File(p.join((await _downloadDirectory()).path, assetName));
+    final partial = File('${destination.path}.part');
     final total = response.contentLength ?? asset.size;
     final digest = _DigestSink();
     final hasher = sha256.startChunkedConversion(digest);
@@ -192,8 +208,8 @@ class UpdateInstaller {
         'release, so it was thrown away. Nothing was installed.',
       );
     }
-    if (await target.exists()) await target.delete();
-    return partial.rename(target.path);
+    if (await destination.exists()) await destination.delete();
+    return partial.rename(destination.path);
   }
 
   /// Downloads, verifies and starts installing [release].
@@ -220,10 +236,19 @@ class UpdateInstaller {
         );
         await _runWindowsSetup(file);
       case InstallMethod.macosImage:
-        // See [InstallMethod.macosImage] for why the browser does this.
-        final asset = release.asset(name)!;
-        if (!await launchUrl(asset.url, mode: LaunchMode.externalApplication)) {
-          throw UpdateException('Could not open the download of $name.');
+        // See [InstallMethod.macosImage] for why the user picks the place.
+        final path = await _chooseSaveLocation(name);
+        if (path == null) throw const UpdateCancelled();
+        final file = await downloadVerified(
+          release,
+          name,
+          onProgress: onProgress,
+          target: File(path),
+        );
+        // Through Launch Services: it hands the image to Finder, which mounts
+        // it, without the app running anything itself.
+        if (!await launchUrl(Uri.file(file.path))) {
+          throw UpdateException('Could not open ${p.basename(file.path)}.');
         }
       case InstallMethod.nix || InstallMethod.manual:
         break;

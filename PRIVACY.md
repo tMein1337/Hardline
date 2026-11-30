@@ -201,11 +201,11 @@ and the time, as with any visit to github.com, and its own privacy statement
 governs what it does with them. The developer of Hardline cannot see who
 checked.
 
-When you choose to install an update on Windows, Hardline downloads the
-installer and the release's `SHA256SUMS.txt` from the same GitHub release, and
-refuses the file unless its SHA-256 matches. The download is kept in your
-temporary directory. On macOS, Hardline hands the disk image's address to your
-browser, which downloads it like any other visit to github.com. A copy running from the Nix store only shows that
+When you choose to install an update, Hardline downloads the installer
+(Windows) or disk image (macOS) and the release's `SHA256SUMS.txt` from the
+same GitHub release, and refuses the file unless its SHA-256 matches. On
+Windows the download is kept in your temporary directory; on macOS it goes
+wherever you choose in the save dialog. A copy running from the Nix store only shows that
 a new version exists; your own system configuration updates it.
 
 Turning the automatic check off under `Settings → Updates` stops every request

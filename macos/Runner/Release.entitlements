@@ -19,5 +19,10 @@
 	     (file_selector), which grants access only to what the user picks. -->
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
+	<!-- The updater saves a new release's disk image where the user picks.
+	     Without this, macOS marks that file as created by the sandbox
+	     "without user consent", and the app installed from it never runs. -->
+	<key>com.apple.security.files.user-selected.executable</key>
+	<true/>
 </dict>
 </plist>

@@ -34,7 +34,7 @@ enum UpdatePhase {
   available,
   downloading,
 
-  /// The update was handed to the operating system (macOS: the browser is downloading the image).
+  /// The update was handed to the operating system (macOS: the image is open in Finder).
   handedOver,
   failed,
 }
@@ -153,6 +153,8 @@ class UpdateController extends Notifier<UpdateStatus> {
                 state = state.copyWith(progress: () => progress),
           );
       state = state.copyWith(phase: UpdatePhase.handedOver);
+    } on UpdateCancelled {
+      state = state.copyWith(phase: UpdatePhase.available);
     } catch (error, stack) {
       debugPrint('Update install failed: $error\n$stack');
       state = state.copyWith(

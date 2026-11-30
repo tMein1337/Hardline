@@ -86,6 +86,41 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  test('writes to the chosen target instead of the download folder', () async {
+    final sums = '${sha256.convert(payload)}  $_setup\n';
+    final target = File('${dir.path}/chosen/$_setup')..parent.createSync();
+    final file = await installer(
+      sums,
+    ).downloadVerified(_release(), _setup, target: target);
+    expect(file.path, target.path);
+    expect(file.readAsBytesSync(), payload);
+  });
+
+  test('macOS: closing the save panel cancels without downloading', () async {
+    var requests = 0;
+    final mac = UpdateInstaller(
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('', 404);
+      }),
+      method: InstallMethod.macosImage,
+      chooseSaveLocation: (_) async => null,
+    );
+    final release = parseReleases([
+      {
+        'tag_name': 'v0.5.0',
+        'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v0.5.0',
+        'assets': [
+          for (final name in ['hardline-0.5.0-macos.dmg', 'SHA256SUMS.txt'])
+            {'name': name, 'browser_download_url': '$_base/$name'},
+        ],
+      },
+    ]).single;
+    expect(mac.canInstall(release), isTrue);
+    await expectLater(mac.install(release), throwsA(isA<UpdateCancelled>()));
+    expect(requests, 0);
+  });
+
   test('canInstall needs the platform file and the sums', () {
     final windows = installer('');
     expect(windows.canInstall(_release()), isTrue);

@@ -172,9 +172,10 @@ only trust what this checklist already produces, so the names matter:
   Without it, or without the file's line, the update is refused.
 - Windows: `hardline-<version>-windows-setup.exe` (the Inno Setup installer).
   The updater runs it with `/SILENT /RELAUNCH=1` after the app has exited.
-- macOS: `hardline-<version>-macos.dmg`. The updater opens its download URL in
-  the browser; a copy written by the sandboxed app itself would be quarantined
-  "without user consent" and refuse to run after installing.
+- macOS: `hardline-<version>-macos.dmg`. The updater saves it where the user
+  picks in a save dialog, verifies it and opens it. Saving it anywhere the app
+  chose itself would quarantine it "without user consent", and the installed
+  app would refuse to run.
 
 A release missing one of these is still offered, but only as a link to its
 release page. Nix installs are only told a release exists.

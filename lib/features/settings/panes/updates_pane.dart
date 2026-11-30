@@ -181,9 +181,8 @@ class _ReleaseCard extends ConsumerWidget {
         if (status.phase == UpdatePhase.handedOver) ...[
           const SizedBox(height: 10),
           Text(
-            'Your browser is downloading the disk image. Quit Hardline, open '
-            'the image, drag Hardline into Applications and replace the old '
-            'copy.',
+            'The disk image is open. Quit Hardline, drag it into Applications '
+            'and replace the old copy.',
             style: text.subtitle,
           ),
         ],
