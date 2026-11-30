@@ -153,14 +153,14 @@ class UpdateController extends Notifier<UpdateStatus> {
                 state = state.copyWith(progress: () => progress),
           );
       state = state.copyWith(phase: UpdatePhase.handedOver);
-    } catch (error) {
-      debugPrint('Update install failed: $error');
+    } catch (error, stack) {
+      debugPrint('Update install failed: $error\n$stack');
       state = state.copyWith(
         phase: UpdatePhase.failed,
         error: () => error is UpdateException
             ? error.message
-            : 'The update could not be downloaded. Try again, or get it '
-                  'from the release page.',
+            : 'The update could not be downloaded or opened ($error). Try '
+                  'again, or get it from the release page.',
       );
     }
   }

@@ -109,6 +109,9 @@ class UpdatesPane extends ConsumerWidget {
   }
 
   static String _statusLine(UpdateStatus status) => switch (status.phase) {
+    // A failed download still has its release; the error is shown with it.
+    UpdatePhase.failed when status.release != null =>
+      'A newer version is available.',
     UpdatePhase.idle => 'Not checked yet.',
     UpdatePhase.checking => 'Asking GitHub…',
     UpdatePhase.upToDate => 'Up to date.',
