@@ -144,9 +144,6 @@ dart run tool/check_dependency_advisories.dart
 The codebase has a consistent voice, and matching it matters more than any
 individual rule below.
 
-- **Comments explain *why*, not *what*.** The code already says what it does. A
-  comment earns its place by recording a decision, a constraint, or a trap —
-  particularly one that is invisible at the call site.
 - **Widgets never name a colour, a size or a font directly.** They read roles
   through `context.colors`, `context.metrics` and `context.text`.
   `lib/theme/palettes.dart` is the only file allowed to contain hex literals.
