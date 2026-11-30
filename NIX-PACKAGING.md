@@ -10,26 +10,48 @@ with `nix run github:tMein1337/Hardline`, plus the `devShell` used for local wor
 
 ## Status: `nix run` works (`flake.nix`)
 
-`packages.default` is a hermetic `flutter.buildFlutterApplication`. Both
-network-fetching build steps are pinned; the build runs with no network in the
-sandbox and the result is self-contained (verified: it loads every native lib and
-reaches GTK display init). The Flutter version is **not** an issue: the pinned
-nixpkgs ships Flutter 3.44.4 / Dart 3.12.2, which satisfies `sdk: ^3.12.2`.
+`packages.default` is a hermetic `flutter.buildFlutterApplication`
+(`nix/package.nix`). Both network-fetching build steps are pinned; the build runs
+with no network in the sandbox and the result is self-contained (verified: it
+loads every native lib and reaches GTK display init).
 
-How the two blockers are solved — via nixpkgs' pub **source builders**
-(`customSourceBuilders` in `flake.nix`, files under `nix/`):
+It builds against any nixpkgs from 26.05 on, not only the revision in
+`flake.lock`: `packages.*` uses the locked one (or the consumer's, with
+`inputs.hardline.inputs.nixpkgs.follows`), the overlay uses the consumer's own.
+CI builds all three (locked, `nixos-unstable`, the current stable release) on
+every change and weekly. Nothing the build needs is taken from nixpkgs by
+version:
 
-- **libwebrtc (Blocker 1)** — `nix/flutter_webrtc.nix` pre-fetches the exact
-  prebuilt release as a fixed-output derivation and drops both the zip and the
-  pre-extracted `third_party/libwebrtc/` into the package source, so the plugin's
-  CMake download guard is skipped and nothing is written at build time.
-- **cargokit / rustup (Blocker 2)** — `super_native_extensions` is handled by
-  nixpkgs' built-in source builder; `flutter_vodozemac` 0.6.0 is not (its map
-  stops at 0.5.0), so `nix/flutter_vodozemac.nix` mirrors the upstream builder and
-  adds the 0.6.0 `cargoHash`. Both compile the Rust with
-  `rustPlatform.buildRustPackage` (offline, vendored) and replace cargokit's
-  rustup-driven `cargokit.cmake` with a stub — so **no rustup and no crate
-  downloads** happen during the Flutter build.
+- **Flutter** — `nix/flutter/` selects Flutter 3.44 (Dart 3.12, which satisfies
+  `sdk: ^3.12.2`; the line the Windows and macOS releases use). It is
+  `flutter344` from the calling nixpkgs when that has it; a nixpkgs without it
+  (26.05 ships at most 3.41) builds the same SDK with its own
+  `flutterPackages.mkFlutter` from nixpkgs' version data and patches for
+  3.44.4, vendored in `nix/flutter/`. Not `pkgs.flutter`, which is whatever
+  nixpkgs calls stable (3.47 at the locked revision, 3.50 later).
+- **Source builders** — every pub package that needs native work gets a
+  builder from `nix/source-builders/`, passed as `customSourceBuilders`, which
+  take precedence over nixpkgs' own. nixpkgs' copies change between revisions
+  (26.05's `sqlite3` builder patches a file `sqlite3` 3.5 no longer has; newer
+  ones download an extra library with no hash for our version), so four of
+  them (`matrix`, `sqlite3`, `super_native_extensions`, `xdg_directories`) are
+  vendored unchanged from the locked nixpkgs. nixpkgs' files are MIT
+  (`nix/COPYING.nixpkgs`).
+
+The two blockers are solved with two builders of our own:
+
+- **libwebrtc (Blocker 1)** — `nix/source-builders/flutter_webrtc.nix`
+  pre-fetches the exact prebuilt release as a fixed-output derivation and drops
+  both the zip and the pre-extracted `third_party/libwebrtc/` into the package
+  source, so the plugin's CMake download guard is skipped and nothing is written
+  at build time.
+- **cargokit / rustup (Blocker 2)** — `flutter_vodozemac` 0.6.0 is not in
+  nixpkgs' builder (its map stops at 0.5.0), so
+  `nix/source-builders/flutter_vodozemac.nix` mirrors it and adds the 0.6.0
+  `cargoHash`; `super_native_extensions` uses nixpkgs' builder, vendored. Both
+  compile the Rust with `rustPlatform.buildRustPackage` (offline, vendored) and
+  replace cargokit's rustup-driven `cargokit.cmake` with a stub — so **no rustup
+  and no crate downloads** happen during the Flutter build.
 
 Runtime self-containment (replacing the devShell's `LD_LIBRARY_PATH`): the wrapper
 adds the runtime libs, `/run/opengl-driver/lib` and the app's bundled `lib/`, and
@@ -223,7 +245,6 @@ together; the compile-time options are in the package's `doc/hook.md`.
 
 ## Toward nixpkgs proper
 
-- Pin `flutter` (Dart ≥ 3.12.2) inside the package rather than the ambient one.
 - Prefer `patchelf`/`makeWrapper` over `LD_LIBRARY_PATH` so the result runs
   outside any dev shell.
 - A nixpkgs submission for an app bundling a prebuilt `libwebrtc.so` will draw

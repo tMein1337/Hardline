@@ -1,9 +1,9 @@
-# Custom pub source-builder for flutter_vodozemac 0.6.0.
+# Pub source builder for flutter_vodozemac 0.6.0.
 #
-# Mirrors nixpkgs' pkgs/development/compilers/dart/package-source-builders/
-# flutter_vodozemac, whose cargoHash map only goes up to 0.5.0 and therefore
-# `throw`s on the 0.6.0 this app pins. We add the 0.6.0 entry here and pass this
-# via `customSourceBuilders` in flake.nix.
+# Adapted from nixpkgs (pkgs/development/compilers/dart/package-source-builders/
+# flutter_vodozemac; MIT, see ../COPYING.nixpkgs), whose cargoHash map only goes
+# up to 0.5.0 and therefore `throw`s on the 0.6.0 this app pins. We add the
+# 0.6.0 entry here and pass this via `customSourceBuilders` in nix/package.nix.
 #
 # The pattern: build the Rust crate with rustPlatform.buildRustPackage (offline,
 # vendored via cargoHash) and replace cargokit's cmake with a fake that just
