@@ -34,19 +34,6 @@ The running application shows its own version, commit and source link under
 | Security reports | [`SECURITY.md`](SECURITY.md) |
 | Contributing | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
-## Design
-
-A black panel with an orange accent, borrowing the conventions of an airliner
-glass cockpit: surfaces separated by very little luminance, structure from thin
-rules rather than a staircase of greys, and a small set of instrument colours
-that mean the same thing everywhere — **green** normal, **amber** caution,
-**red** warning, **cyan** reference, **orange** the accent and the current
-selection.
-
-Themes are user-editable and the three built-ins — *Flight Deck*, *Night Ops*
-and *Day Panel* — are ordinary entries in the theme library, not a privileged
-kind. See "Custom themes" in [notes.md](notes.md).
-
 ## How to Install
 
 ### Windows
@@ -146,12 +133,6 @@ Two things worth knowing:
 - **Use the cache.** `nix run github:…` only honours the flake's substituter
   when you pass `--accept-flake-config` (or are a trusted user); without it you
   rebuild Flutter + libwebrtc from source.
-
-## TODO
-
-Outstanding work - verifications that still need a second client or a second
-machine, one known bug, the Nix packaging items, platform support, and ideas -
-is in [`TODOs.md`](TODOs.md).
 
 ## Notes
 
