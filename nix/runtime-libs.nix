@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Native libraries the *built app* links against and needs at runtime.
+# Every one of these is dragged in by flutter_webrtc's prebuilt
+# libwebrtc.so (confirmed with `ldd` — it is the only library in the
+# bundle with unresolved NEEDED entries). A plain Flutter app on NixOS
+# needs none of them; that is why this is the app's concern, not the
+# Flutter toolchain's. Shared by the devShell and the package.
+pkgs:
+with pkgs;
+[
+  libgbm # libgbm.so.1  — WebRTC screen/video capture (GBM)
+  libdrm # libdrm.so.2
+  glib # libglib-2.0 / libgio-2.0 / libgobject-2.0
+  gtk3 # gtk/gdk — Flutter's Linux shell
+  stdenv.cc.cc.lib # libstdc++.so.6
+  pulseaudio # libpulse — enables system-audio loopback capture and
+  #             silences flutter_webrtc's CMake libpulse warning
+  sqlite # libsqlite3.so — the store itself no longer loads this: the
+  #        package links SQLite3 Multiple Ciphers by absolute path (see
+  #        sqlite3mc.nix and postPatch in package.nix). Kept because a
+  #        missing SQLite fails silently — the Matrix client throws
+  #        before runApp and no window ever appears — so anything still
+  #        asking for plain libsqlite3 by name should find it.
+  # X11 libs pulled in by libwebrtc.so (top-level attrs; the `xorg.*`
+  # set was deprecated in nixpkgs):
+  libx11
+  libxcomposite
+  libxdamage
+  libxext
+  libxfixes
+  libxrandr
+  # Wayland screen sharing (linux/screencast/): the portal hands over a
+  # PipeWire stream, and its GPU buffers are read back through EGL/GLES.
+  # libglvnd only dispatches; the driver itself comes from
+  # /run/opengl-driver at runtime.
+  pipewire
+  libglvnd
+]

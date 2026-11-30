@@ -3,7 +3,8 @@
 
 # Build the Nix package and push it to the Cachix binary cache, so consumers
 # download the built app instead of recompiling Flutter + libwebrtc + the two
-# Rust plugins from source.
+# Rust plugins from source, and check that it still builds against current
+# nixpkgs (see the matrix below).
 #
 # One-time setup outside this file:
 #   * create the `hardline` cache at cachix.org
@@ -35,6 +36,10 @@ on:
       - 'PRIVACY.md'
       - 'macos/Runner/Assets.xcassets/AppIcon.appiconset/**'
       - '.github/workflows/nix.yml'
+  # nixpkgs moves under the package even when the repository does not: catch
+  # a break against unstable or stable before a user does.
+  schedule:
+    - cron: '17 4 * * 1'
 
 # A new push to a pull request cancels the run for the previous commit.
 # Pushes to main and tags always finish, so each one reaches the cache.
@@ -44,6 +49,16 @@ concurrency:
 
 jobs:
   build:
+    # `locked` is the nixpkgs in flake.lock: the build the binary cache serves
+    # (`packages.*`, the NixOS module's default). The others are what a user
+    # gets with `inputs.hardline.inputs.nixpkgs.follows` or the overlay: the
+    # package has to build against those too (nix/package.nix). Keep the
+    # stable entry on the current NixOS release.
+    strategy:
+      fail-fast: false
+      matrix:
+        nixpkgs: [ locked, nixos-unstable, nixos-26.05 ]
+    name: build (${{ matrix.nixpkgs }})
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,6 +103,7 @@ jobs:
       # to be that release; and a `*-nixos` tag must name itself, or its build
       # would say `unknown` (or another tag). Checked before the long build.
       - name: Check the release tag in nix/release.nix
+        if: matrix.nixpkgs == 'locked'
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -109,12 +125,22 @@ jobs:
 
       # Pushes all built store paths to the cache after the build when the auth
       # token is present. Forks (PRs without the secret) still build as a check
-      # but do not push.
+      # but do not push. Only the locked build is pushed: nobody fetches the
+      # others by store path, and they would fill the cache.
       - uses: cachix/cachix-action@v17
         with:
           name: hardline
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+          skipPush: ${{ matrix.nixpkgs != 'locked' }}
 
       # --keep-going: report every failing derivation in one run (for instance
       # each fixed-output hash to re-pin), not just the first.
-      - run: nix build .#hardline --print-build-logs --keep-going
+      - name: Build
+        env:
+          NIXPKGS: ${{ matrix.nixpkgs }}
+        run: |
+          override=()
+          if [ "$NIXPKGS" != locked ]; then
+            override=(--override-input nixpkgs "github:NixOS/nixpkgs/$NIXPKGS")
+          fi
+          nix build .#hardline "${override[@]}" --print-build-logs --keep-going

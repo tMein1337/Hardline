@@ -66,18 +66,10 @@ release is accompanied by the exact source it was built from.
 
 ### NixOS (flakes)
 
-Run it without installing anything:
-
-```
-nix run github:tMein1337/Hardline
-```
-
-Or add it to your system. In your flake:
+Add it to your system. In your flake:
 
 ```nix
 inputs.hardline.url = "github:tMein1337/Hardline";
-# Do NOT set inputs.hardline.inputs.nixpkgs.follows — the pinned nixpkgs is
-# required to build.
 ```
 
 then, in your `nixosSystem` modules:
@@ -87,8 +79,12 @@ imports = [ inputs.hardline.nixosModules.default ];
 programs.hardline.enable = true;
 ```
 
-and `sudo nixos-rebuild switch`. Needs `hardware.graphics.enable = true` (usually
-already on) to render. On a **non-NixOS** distro, launch through nixGL — see
+and `sudo nixos-rebuild switch`. The module also adds Hardline's binary cache
+to your Nix settings, so from then on the app is downloaded rather than built
+(see [The binary cache](#the-binary-cache)). Needs
+`hardware.graphics.enable = true` (usually already on) to render.
+
+To try it without installing anything, or on a **non-NixOS** distro, see
 [Run on Linux with Nix](#run-on-linux-with-nix). The overlay and more detail are
 under [Consuming this flake](#consuming-this-flake).
 
@@ -100,6 +96,9 @@ needed:
 ```
 nix run github:tMein1337/Hardline
 ```
+
+Without [the binary cache](#the-binary-cache) set up, this builds the app from
+source first.
 
 This targets **NixOS**, where the GPU driver lives at `/run/opengl-driver/lib`
 (the wrapper puts it on the library path). On a **non-NixOS** distro a Nix-built
@@ -121,8 +120,9 @@ Add it as an input and install the package, the overlay, or the NixOS module:
 ```nix
 {
   inputs.hardline.url = "github:tMein1337/Hardline";
-  # Do NOT set inputs.hardline.inputs.nixpkgs.follows — the pinned nixpkgs
-  # carries the exact Flutter/source-builder versions the build needs. See below.
+  # Optional: build against your nixpkgs instead of the one in Hardline's
+  # flake.lock (see below).
+  # inputs.hardline.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs = { nixpkgs, hardline, ... }: {
     # a) directly:
@@ -135,17 +135,64 @@ Add it as an input and install the package, the overlay, or the NixOS module:
 }
 ```
 
-Two things worth knowing:
+**Which nixpkgs it is built with.** The package builds against any nixpkgs
+from 26.05 on; CI checks the locked revision, `nixos-unstable` and the current
+stable release. It brings what used to tie it to one revision with it (Flutter
+3.44 and the pub source builders), so you choose:
 
-- **The nixpkgs pin is load-bearing.** The package builds only against the
-  nixpkgs revision in this flake's lock (a specific Flutter/Dart, nixpkgs' pub
-  source builders, the cargo hashes). Overriding it with `follows` will likely
-  break the build, so don't — the overlay and module both inject the pin-built
-  package for the same reason. The cost is a second nixpkgs' worth of runtime
-  libs; the binary cache below is the mitigation.
-- **Use the cache.** `nix run github:…` only honours the flake's substituter
-  when you pass `--accept-flake-config` (or are a trusted user); without it you
-  rebuild Flutter + libwebrtc from source.
+- `packages.*` and the module's default package use the nixpkgs in Hardline's
+  `flake.lock`. That build is the one in the binary cache, so nothing is
+  compiled; the cost is a second copy of the system libraries it links
+  (GTK, glib, Mesa, …) next to your own.
+- `inputs.hardline.inputs.nixpkgs.follows = "nixpkgs"` builds those same
+  outputs against your nixpkgs instead, and the overlay always does. The app
+  then shares your system libraries, but it is built on your machine: the
+  cache only holds the locked build. On a nixpkgs without Flutter 3.44
+  (26.05) that includes building the Flutter SDK itself.
+
+The module takes any of them: `programs.hardline.package = pkgs.hardline;`
+with the overlay, for example.
+
+### The binary cache
+
+CI pushes every build of `main` and of each release to
+[`hardline.cachix.org`](https://hardline.cachix.org). Nix only uses a cache
+the system configuration trusts; a flake can suggest one (this flake does, in
+`nixConfig`), but Nix applies that only for a user in `trusted-users`, and
+only when they pass `--accept-flake-config` or confirm the prompt. That is
+deliberate: a cache can hand out any binary it likes, so only root decides
+which ones count. No flake can switch it on for you.
+
+- **NixOS with the module:** nothing to do; `programs.hardline.enable` adds the
+  cache (turn that off with `programs.hardline.binaryCache.enable = false`).
+  The rebuild that first enables it still compiles once, since the setting
+  takes effect only after the switch. To download even then, pass the cache
+  for that one run:
+
+  ```
+  sudo nixos-rebuild switch \
+    --option extra-substituters https://hardline.cachix.org \
+    --option extra-trusted-public-keys hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=
+  ```
+
+- **NixOS without the module**, in your configuration:
+
+  ```nix
+  nix.settings.substituters = [ "https://hardline.cachix.org" ];
+  nix.settings.trusted-public-keys = [ "hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=" ];
+  ```
+
+- **Any other system with Nix:** add these two lines to `/etc/nix/nix.conf`
+  and restart the Nix daemon (or run `sudo cachix use hardline`, which does the
+  same):
+
+  ```
+  extra-substituters = https://hardline.cachix.org
+  extra-trusted-public-keys = hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=
+  ```
+
+After that, plain `nix run github:tMein1337/Hardline` downloads the app,
+with no flags.
 
 ## TODO
 
