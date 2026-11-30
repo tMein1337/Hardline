@@ -52,8 +52,9 @@ String installMethodDescription(InstallMethod method) => switch (method) {
   InstallMethod.macosImage =>
     'Updates are downloaded and checked against the published SHA-256 '
         'checksums, then the disk image opens. Drag Hardline into '
-        'Applications, replace the old copy, and start it again. macOS may ask '
-        'once more whether to open it, as it did the first time.',
+        'Applications, replace the old copy, and start it again. If macOS '
+        'refuses to open it, as it did the first time, allow it under System '
+        'Settings → Privacy & Security → Open Anyway.',
   InstallMethod.nix =>
     'This copy comes from the Nix store, so your system configuration '
         'updates it, not Hardline. With the flake input `hardline`, run '
