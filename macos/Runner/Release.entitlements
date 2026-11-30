@@ -9,6 +9,11 @@
 	     error that is not one. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- WebRTC binds its own UDP sockets for ICE, and the sandbox counts
+	     binding as serving. Without it a call gathers no UDP candidates at
+	     all and every join times out waiting for the peer connection. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- Voice and video calls. macOS still asks the user once; this only
 	     allows the sandboxed app to ask at all. -->
 	<key>com.apple.security.device.audio-input</key>

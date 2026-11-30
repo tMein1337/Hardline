@@ -204,7 +204,14 @@ class CallEncryptionManager {
 
     // Publish before adopting: encrypting with a key nobody has yet would just
     // produce noise for everyone until it arrived.
-    await Future<void>.delayed(_useKeyDelay);
+    //
+    // Only when somebody was sent it. Starting a call in an empty room sends
+    // the key to nobody, so there is nobody for whom it could still be in
+    // flight — and waiting anyway made every call starter sit through five
+    // seconds of nothing, the largest single step of the join. Whoever joins
+    // later is sent the current key on arrival, as anybody joining a running
+    // call always has been, with no delay on that path either.
+    if (_sentTo.isNotEmpty) await Future<void>.delayed(_useKeyDelay);
     if (_disposed) return;
 
     await keyProvider.setRawKey(

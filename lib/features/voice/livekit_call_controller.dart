@@ -321,9 +321,11 @@ class LiveKitCallController extends ChangeNotifier {
     // connection is not — and the peer connections carrying the answer are
     // destroyed by the teardown a moment later.
     lk.Room? attempted;
+    final timer = CallStepTimer('join');
 
     try {
       await room.postLoad();
+      timer.step('loading the room');
 
       if (joinabilityOf(room) == VoiceJoinability.forbidden ||
           joinabilityOf(room) == VoiceJoinability.notJoined) {
@@ -366,7 +368,9 @@ class LiveKitCallController extends ChangeNotifier {
           : Future<lk.BaseKeyProvider?>.value();
 
       final credentials = await credentialsFuture;
+      timer.step('fetching the SFU token');
       final keyProvider = await keyProviderFuture;
+      timer.step('creating the key provider');
 
       final lkRoom = attempted = lk.Room(
         roomOptions: lk.RoomOptions(
@@ -404,6 +408,7 @@ class LiveKitCallController extends ChangeNotifier {
         ),
       );
       _room = lkRoom;
+      timer.step('connecting to the SFU');
 
       // Completes when it is safe to publish audio. Already complete in an
       // unencrypted room, where there is no key to wait for.
@@ -461,11 +466,14 @@ class LiveKitCallController extends ChangeNotifier {
       // require restarting it and the first seconds would come from the wrong
       // microphone.
       await applyAudioDevices();
+      timer.step('selecting audio devices');
       final captureOptions = await _micCaptureOptions();
+      timer.step('resolving the microphone');
 
       // The key settle, if there is one. See where `keyReady` is assigned:
       // everything above this line ran while it was waiting.
       await keyReady;
+      timer.step('waiting for the media key');
 
       // Microphone only. Camera and screenshare are opt-in later; grabbing the
       // camera to join a voice channel would light the hardware indicator for
@@ -480,11 +488,13 @@ class LiveKitCallController extends ChangeNotifier {
         // being quiet.
         debugPrint('[voice] WARNING: microphone did not publish');
       }
+      timer.step('publishing the microphone');
 
       // After the microphone is published: the sampler measures the track and
       // has nothing to look at before there is one. Awaited, because `start`
       // stops any previous run first and that teardown clears the room.
       await _levels.start(lkRoom);
+      timer.step('starting the level sampler');
 
       logDiagnostics('after connect');
 
@@ -492,6 +502,7 @@ class LiveKitCallController extends ChangeNotifier {
       // cannot see is a better failure than the reverse.
       _activeFocus = focus;
       await _publishMembership(room, focus);
+      timer.step('publishing the membership');
 
       // Only when we are the ones starting it. A ring is a doorbell, and
       // ringing it for a call already in progress would badge the room for
@@ -519,8 +530,10 @@ class LiveKitCallController extends ChangeNotifier {
         await setMicMuted(true, persist: false);
       }
       await _reapplyAudioState();
+      timer.step('restoring mute and volume');
 
       notifyListeners();
+      debugPrint('[voice] join: connected after ${timer.elapsedMs} ms');
 
       // Deliberately after the call is reported connected, and deliberately
       // not awaited. Neither of these gates being in the call:
@@ -563,7 +576,8 @@ class LiveKitCallController extends ChangeNotifier {
     _status = CallStatus.leaving;
     notifyListeners();
 
-    await _teardown(matrixRoomId);
+    final timer = CallStepTimer('leave');
+    await _teardown(matrixRoomId, timer);
 
     _status = CallStatus.idle;
     _roomId = null;
@@ -578,6 +592,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
     _shares.clear();
     if (!_disposed) notifyListeners();
+    debugPrint('[voice] leave: done after ${timer.elapsedMs} ms');
   }
 
   /// Clears our membership and disconnects, in that order.
@@ -586,7 +601,7 @@ class LiveKitCallController extends ChangeNotifier {
   /// it promptly is what makes us disappear from their channel list. A failure
   /// here must not prevent the disconnect, or we would keep sending audio while
   /// appearing to have left.
-  Future<void> _teardown(String? matrixRoomId) async {
+  Future<void> _teardown(String? matrixRoomId, [CallStepTimer? timer]) async {
     _refreshTimer?.cancel();
     _refreshTimer = null;
 
@@ -599,6 +614,7 @@ class LiveKitCallController extends ChangeNotifier {
     _audible = const {};
     await _levels.stop();
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();
+    timer?.step('stopping the level sampler');
 
     // Before the membership is cleared, not after. A withdrawal left scheduled
     // fires against whatever the state looks like ~20 s from now, and if the
@@ -613,6 +629,7 @@ class LiveKitCallController extends ChangeNotifier {
           '[voice] disarming the delayed leave failed: $error\n$stack',
         );
       }
+      timer?.step('cancelling the delayed leave');
     }
 
     if (matrixRoomId != null) {
@@ -621,6 +638,7 @@ class LiveKitCallController extends ChangeNotifier {
       } catch (error, stack) {
         debugPrint('[voice] clearing membership failed: $error\n$stack');
       }
+      timer?.step('clearing the membership');
     }
 
     await _membershipSubscription?.cancel();
@@ -629,6 +647,7 @@ class LiveKitCallController extends ChangeNotifier {
     // Before the disconnect, so no key is generated for a call we are leaving.
     await _encryption?.dispose();
     _encryption = null;
+    timer?.step('stopping encryption');
 
     try {
       await _listener?.dispose();
@@ -637,7 +656,9 @@ class LiveKitCallController extends ChangeNotifier {
 
     try {
       await _room?.disconnect();
+      timer?.step('disconnecting from the SFU');
       await _room?.dispose();
+      timer?.step('disposing the room');
     } catch (error, stack) {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
