@@ -38,6 +38,7 @@ Future<T> withAudioDevicesAwake<T>(Future<T> Function() body) async {
     return body();
   }
 
+  final watch = Stopwatch()..start();
   rtc.RTCPeerConnection? waker;
   try {
     waker = await rtc.createPeerConnection({});
@@ -53,11 +54,19 @@ Future<T> withAudioDevicesAwake<T>(Future<T> Function() body) async {
     debugPrint('[voice] could not wake the audio device module: $error');
   }
 
+  final woken = watch.elapsedMilliseconds;
   try {
     return await body();
   } finally {
     await waker?.close();
     await waker?.dispose();
+    // Timed because waking is a platform round trip that brings the whole
+    // audio device module up and down again, and how long that takes differs
+    // a great deal between platforms.
+    debugPrint(
+      '[voice] audio module woken in $woken ms, '
+      'whole wake took ${watch.elapsedMilliseconds} ms',
+    );
   }
 }
 

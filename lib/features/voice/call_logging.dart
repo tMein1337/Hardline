@@ -131,3 +131,30 @@ Future<void> logIceCandidates(lk.Room? room) async {
     }
   }
 }
+
+/// Logs how long each step of a join or leave took.
+///
+/// A join is a dozen steps against four systems — the homeserver, the token
+/// service, the SFU and the platform's audio stack — and "it takes long" says
+/// nothing about which of them is slow. One line per step, with the time since
+/// the previous step and since the start, answers that from a single log.
+///
+/// Always on, like the failure logging: a dozen lines per join or leave, and
+/// the one time somebody notices a slow join is the time they are needed.
+class CallStepTimer {
+  CallStepTimer(this.label) : _watch = Stopwatch()..start();
+
+  final String label;
+  final Stopwatch _watch;
+  int _last = 0;
+
+  /// Milliseconds since the timer was created.
+  int get elapsedMs => _watch.elapsedMilliseconds;
+
+  /// Records that [step] has just finished.
+  void step(String step) {
+    final now = _watch.elapsedMilliseconds;
+    debugPrint('[voice] $label: $step took ${now - _last} ms (at $now ms)');
+    _last = now;
+  }
+}
