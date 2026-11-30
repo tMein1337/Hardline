@@ -72,7 +72,7 @@ jobs:
       # The image defaults to Xcode 16, whose macOS 15 SDK lacks APIs that
       # plugins already use behind `#available(macOS 26.0, *)` (connectivity_plus:
       # NWPath.isUltraConstrained), so Swift refuses to compile them. Take the
-      # newest Xcode 26 on the image; the app still targets macOS 10.15.
+      # newest Xcode 26 on the image; the app still targets macOS 12.0.
       - name: Select Xcode 26
         run: |
           xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
