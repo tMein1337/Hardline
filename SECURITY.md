@@ -27,20 +27,6 @@ Please include, as far as you can:
 - Steps to reproduce, or a proof of concept.
 - Anything that limits exploitability.
 
-### What to expect
-
-This is a single-maintainer project, so these are honest targets rather than
-contractual commitments:
-
-| Stage | Target |
-|---|---|
-| Acknowledgement of your report | within 7 days |
-| Initial assessment | within 14 days |
-| Fix or documented mitigation for a confirmed high-severity issue | within 90 days |
-
-You will be credited in the release notes unless you prefer otherwise. There is
-no bug bounty.
-
 ### Coordinated disclosure
 
 Please give a reasonable window to ship a fix before publishing. If a report
