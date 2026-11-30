@@ -83,7 +83,11 @@ class UpdateInstaller {
 
   static Future<Directory> _defaultDownloadDirectory() async {
     final temp = await getTemporaryDirectory();
-    return Directory(p.join(temp.path, 'hardline-update')).create();
+    // Recursive: on macOS the temporary directory is a per-app folder under
+    // the sandbox's Caches that does not exist until somebody creates it.
+    return Directory(
+      p.join(temp.path, 'hardline-update'),
+    ).create(recursive: true);
   }
 
   /// The file this installation needs from [release], or null when it cannot
