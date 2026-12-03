@@ -8,6 +8,7 @@ import '../../activity/message_activity_log.dart';
 import '../../hotkeys/hotkey_provider.dart';
 import '../../notifications/message_notifications.dart';
 import '../../overlay/overlay_provider.dart';
+import '../../updates/update_controller.dart';
 import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/stale_ring_sweeper.dart';
 
@@ -35,7 +36,9 @@ import '../../voice/stale_ring_sweeper.dart';
 /// settings. The **hotkey driver** likewise — every global chord, the
 /// overlay's two included, has to be bound before the pane that describes it
 /// has ever been visited. **Desktop notifications** too: a message has to be
-/// announced whether or not its room, or any room, is on screen.
+/// announced whether or not its room, or any room, is on screen. The
+/// **update check** runs from here so a new release is noticed without anybody
+/// opening Settings → Updates.
 class BackgroundWorkers extends ConsumerWidget {
   const BackgroundWorkers({super.key});
 
@@ -47,6 +50,7 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(overlayDriverProvider);
     ref.watch(hotkeyDriverProvider);
     ref.watch(messageNotificationsProvider);
+    ref.watch(updateDriverProvider);
     return const SizedBox.shrink();
   }
 }

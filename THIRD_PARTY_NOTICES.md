@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 173
-- Declared directly by this project: 27
+- Declared directly by this project: 28
 
 ## Platform and native components
 
@@ -1130,7 +1130,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### crypto 3.0.7
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/crypto
 
 ```text

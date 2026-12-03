@@ -57,6 +57,9 @@ dependencies:
   # this is a direct dependency in substance.
   webrtc_interface: ^1.5.1
   url_launcher: ^6.3.2
+  # Already resolved transitively via http and matrix, but listed because the
+  # updater hashes a downloaded release file against SHA256SUMS.txt itself.
+  crypto: ^3.0.7
   # Desktop notifications on all three platforms: toasts on Windows (via an
   # FFI library it builds with the runner, no download), the User
   # Notifications framework on macOS, and org.freedesktop.Notifications over
