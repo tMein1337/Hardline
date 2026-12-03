@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Security policy
 
-Hardline is an end-to-end encrypted communication client. Security reports are
-welcome and taken seriously.
+Hardline is an end-to-end encrypted communication client. This document
+describes how to report a vulnerability, what is in scope, and the known
+security limitations.
 
 ## Reporting a vulnerability
 
@@ -17,8 +18,7 @@ Report privately through GitHub's private vulnerability reporting:
 <https://github.com/tMein1337/hardline/security/advisories/new>
 
 If that is unavailable to you, open a public issue containing **only** the words
-"security contact request" and no details, and you will be given a private
-channel.
+"security contact request" and no details.
 
 Please include, as far as you can:
 
@@ -29,10 +29,10 @@ Please include, as far as you can:
 
 ### Coordinated disclosure
 
-Please give a reasonable window to ship a fix before publishing. If a report
+Please do not publish details while a report is still open. If a report
 concerns the Matrix protocol itself, the Matrix Dart SDK, `vodozemac`, LiveKit
-or the Flutter engine rather than Hardline's own code, it usually belongs with
-that project — say so and it will be forwarded rather than sat on.
+or the Flutter engine rather than Hardline's own code, it belongs with that
+project; report it there.
 
 ## Supported versions
 
@@ -53,9 +53,8 @@ In scope — Hardline's own code:
 Out of scope:
 
 - Your homeserver, or any call/SFU server. Those belong to their operators.
-- Vulnerabilities in third-party dependencies with no Hardline-specific impact —
-  report those upstream (though telling us is appreciated so the dependency can
-  be bumped).
+- Vulnerabilities in third-party dependencies with no Hardline-specific impact.
+  Report those upstream.
 - Anything requiring an attacker who already has administrator access to the
   machine, or physical access to an unlocked session.
 
