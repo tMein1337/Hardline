@@ -319,7 +319,7 @@ What still needs proving:
      `capture keeper holding the microphone open`.
 
    Check `buildFlutterApplication` actually compiles livekit_client's Linux
-   plugin, `shared_cpp` FFT sources and all. Nothing in `flake.nix` supplies a
+   plugin, `shared_cpp` FFT sources and all. Nothing in `nix/package.nix` supplies a
    `customSourceBuilder` for it, so it goes through the generic path.
 5. **On-device encryption, on Linux** (not yet run; the 2026-11-26 test
    stopped before it). Steps: `Settings → Security`, set a passphrase, close
@@ -379,13 +379,15 @@ that revision is to what an unstable-tracking consumer runs, the more low-level
 libs (glibc, gtk3, glib, mesa) hash-identically and collapse to one shared copy
 instead of two — free disk for consumers. A stale pin shares nothing.
 
-**But a pin bump is not a no-op — it is the highest-risk change in the whole Nix
-setup.** `nix flake update` can move the very things the build is pinned
-against: the Flutter/Dart version (must satisfy `sdk: ^3.12.2`), nixpkgs'
-built-in pub source builders (the `super_native_extensions` 0.9.1 mapping in
-`flake.nix`), and the `cargoHash`es under `nix/`. Treat a bump as a change to
-verify, done *inside* an item-8 build-and-run pass — never a blind
-`nix flake update` on faith.
+**A pin bump is a change to verify, not a no-op**, though no longer the
+riskiest one in the Nix setup: the package no longer depends on what a
+nixpkgs revision happens to ship. Flutter is fixed to 3.44 (`nix/flutter/`)
+and every source builder comes from `nix/source-builders/`, and CI builds
+against `nixos-unstable` and the current stable release on every change and
+weekly, so a break shows up there first. What a bump still moves are the
+compilers and libraries underneath (rustc for the `cargoHash`es, gtk3, glibc),
+so do it inside an item-8 build-and-run pass, not blind. Move the stable entry
+in `.github/workflows/nix.yml` to each new NixOS release.
 
 ## Later: platform support
 
