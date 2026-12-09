@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Privacy information for Hardline
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-09.
 
 This document describes what Hardline stores, what it sends, and to whom. It
 describes the software **as it is built from this repository**, rather than any
@@ -57,12 +57,35 @@ Megolm session keys needed to read encrypted history — are held in the same
 Matrix SDK database, managed by the Matrix Dart SDK and the `vodozemac`
 cryptographic library.
 
-**The database is not encrypted at rest by this application, and Hardline does
-not currently use the Windows credential store or DPAPI.** It is protected by
+**By default the database is not encrypted at rest.** It is then protected by
 your operating system's file permissions and by whatever full-disk encryption
 you have enabled. On a machine where another person has an administrator
 account, or on an unencrypted disk that is lost or stolen, treat these files as
 readable.
+
+**You can encrypt it** under `Settings → Security → Encrypt the data stored on
+this device`. Every account's database is then encrypted with a passphrase you
+choose (SQLite3MultipleCiphers, ChaCha20-Poly1305, with the key derived from the
+passphrase by PBKDF2-SHA256), and Hardline asks for it each time it starts. That
+covers the access token, the encryption keys, the messages and the cached
+attachments, since all of them live in that database. Hardline does not use the
+Windows credential store or DPAPI, so the passphrase is the only key.
+
+What that protects against, and what it does not:
+
+- It covers somebody who reads the files without being you: another account on
+  the computer, a backup, a disk taken out of the machine.
+- It does not cover anything running as you while Hardline is unlocked, which
+  has the passphrase in memory.
+- Turning it on does not erase what was already written unencrypted. Fragments
+  of the old files can stay recoverable until the disk reuses that space.
+  Full-disk encryption is what covers that.
+- It does not cover the preference store described below, which stays a
+  readable file either way.
+- The Linux package built with Nix encrypts the same way: it builds SQLite3
+  Multiple Ciphers from source, with the same cipher. A build without the
+  cipher would refuse to switch the setting on rather than pretend. See
+  [`NIX-PACKAGING.md`](NIX-PACKAGING.md).
 
 ### Message and room data
 
@@ -98,12 +121,21 @@ is a JSON file inside the same application data directory:
 | `last_homeserver` | The homeserver address last typed at the sign-in screen |
 | `app_theme_v1` | Selected theme, tooltip delay |
 | `theme_library_v1` | Your themes, including any you imported |
-| `voice_prefs_v1:<user id>` | Chosen microphone and output device, per-person volumes and local mutes |
+| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, per-person volumes and local mutes |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
+| `call_hotkeys_v1` | The global hotkeys you have bound |
+| `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
 | `sas_display_v1` | Whether verification shows emoji or numbers |
 | `security_prefs_v1` | Whether a link is confirmed before it is opened |
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
+
+**The preference store is not encrypted**, even with on-device encryption
+turned on — it has to be readable before the passphrase is asked for, to draw
+the account switcher and the lock screen. Anyone who can read your files can
+therefore see which accounts are signed in here, their display names and
+homeservers, and which programs you have given an overlay layout. It holds no
+messages, keys or tokens.
 
 No preference records whether on-device encryption is on. Hardline works that
 out from the database files themselves, so there is nothing in the preference
@@ -126,6 +158,8 @@ avatar rather than only a user id. Signing an account out removes its entry.
   in memory for as long as Hardline is running and is never written anywhere.
   Nothing on this disk can be used to check a guess at it except the databases
   it encrypts.
+- Unsent message drafts and attachments you have picked but not sent. They are
+  kept in memory while Hardline runs and are gone when it closes.
 
 ## What is sent, and where
 
@@ -223,7 +257,7 @@ feature:
 
 | Capability | When | Notes |
 |---|---|---|
-| **Microphone** | When you join a call, or change input device in settings. Enumerating devices may require permission. | Captured audio goes only to the call server for that call. Muting stops transmission. |
+| **Microphone** | When you join a call, or change input device in settings. Enumerating devices may require permission. | Captured audio goes only to the call server for that call. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
 | **Camera** | Only when you turn your camera on in a call. | Off by default; never enabled without an explicit action. |
 | **Screen sharing** | Only when you start a screen share and pick a source. | You choose the specific screen or window. |
 | **System audio** | Only as part of a screen share, when you enable it. | Uses Windows loopback capture; captures the shared application's audio. |
