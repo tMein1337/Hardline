@@ -93,6 +93,14 @@ if (-not $SkipBuildCheck) {
     }
 }
 
+# Every text file this script reads is UTF-8 without a byte-order mark, and
+# is read with this encoding explicitly. Windows PowerShell 5.1, which the
+# release is packaged with, otherwise decodes a BOM-less file as the ANSI code
+# page (Windows-1252), so each em dash in SOURCE.md came out as "â€”" in the
+# 0.4.0 and 0.5.0 archives. Strict, so a file that is not valid UTF-8 stops
+# the release instead of being shipped with replacement characters.
+$utf8Strict = New-Object System.Text.UTF8Encoding $false, $true
+
 $commit = (& git rev-parse HEAD).Trim()
 if (-not $commit) { Fail 'Could not read the current commit.' }
 
@@ -101,7 +109,7 @@ if (-not $commit) { Fail 'Could not read the current commit.' }
 # "is the tree clean": it catches a binary built before the tag was moved into
 # place, or one left over from an earlier version entirely.
 if (-not $SkipBuildCheck) {
-    $stamp = Get-Content (Join-Path $root 'lib/core/build_info.dart') -Raw
+    $stamp = [System.IO.File]::ReadAllText((Join-Path $root 'lib/core/build_info.dart'), $utf8Strict)
     $stampCommit = [regex]::Match($stamp, "buildCommit = '([^']*)'").Groups[1].Value
     $stampTag = [regex]::Match($stamp, "buildTag = '([^']*)'").Groups[1].Value
     if ($stampCommit -ne $commit) {
@@ -158,7 +166,7 @@ Copy-Item (Join-Path $root 'PRIVACY.md') $stage
 $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
 # SOURCE.md, with the placeholders resolved.
-$source = Get-Content (Join-Path $root 'SOURCE.md') -Raw
+$source = [System.IO.File]::ReadAllText((Join-Path $root 'SOURCE.md'), $utf8Strict)
 $source = $source.Replace('VERSION_PLACEHOLDER', $Version)
 $source = $source.Replace('TAG_PLACEHOLDER', $Tag)
 $source = $source.Replace('COMMIT_PLACEHOLDER', $commit)
@@ -169,6 +177,15 @@ $source = $source.Replace('COMMIT_PLACEHOLDER', $commit)
 # form is the failure being guarded against.
 if ($source -cmatch '_PLACEHOLDER') {
     Fail 'A placeholder survived in SOURCE.md. Do not publish this package.'
+}
+
+# "â€" is what any UTF-8 punctuation from U+2000 to U+20FF (dashes, quotes,
+# ellipsis) turns into when its bytes are decoded as Windows-1252. It never
+# occurs in the real text, so finding it means the file was misread again.
+if ($source.Contains([string][char]0x00E2 + [char]0x20AC)) {
+    # The message stays ASCII: this script has no BOM either, so 5.1 would
+    # garble any non-ASCII literal in it.
+    Fail 'SOURCE.md was decoded with the wrong encoding (mojibake U+00E2 U+20AC found). Do not publish this package.'
 }
 
 $readme = @"
