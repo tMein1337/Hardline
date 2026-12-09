@@ -129,6 +129,11 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+;
+; The in-app updater runs setup silently with /RELAUNCH=1 after Hardline has
+; exited, so nobody is there to tick the box above. This starts the updated
+; app again; without the switch it does nothing.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 ; Nothing is listed under [UninstallDelete] on purpose.
 ;
@@ -204,4 +209,11 @@ begin
     Result := Previous
   else
     Result := ExpandConstant('{autopf}\Hardline');
+end;
+
+// True when setup was started by the in-app updater (/RELAUNCH=1), which
+// expects the app to come back once the files are replaced.
+function RelaunchRequested(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;

@@ -1,0 +1,374 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/app_info.dart';
+import '../chat/attachments/attachment_picker_source.dart';
+import 'release_feed.dart';
+
+/// How this particular installation can be brought up to date.
+enum InstallMethod {
+  /// Installed by the Inno Setup installer: run the new one silently.
+  windowsSetup,
+
+  /// The macOS app: fetch the disk image to a place the user picks, verify
+  /// it, and open it.
+  ///
+  /// The user picks the place on purpose. macOS marks a file a sandboxed app
+  /// writes on its own as quarantined "without user consent"; that mark is
+  /// carried onto the app copied out of the image, and the kernel then refuses
+  /// to run it at all — not even "Open Anyway" gets past it. A file written to
+  /// a location chosen in the save panel, with the
+  /// `files.user-selected.executable` entitlement, counts as the user's.
+  macosImage,
+
+  /// Running out of the Nix store, which is read-only and belongs to the
+  /// system configuration. Only the user's own rebuild can update it.
+  nix,
+
+  /// Anything else — the portable Windows zip, a local build. Only the
+  /// release page is offered.
+  manual,
+}
+
+/// Works out the [InstallMethod] for the running executable.
+InstallMethod detectInstallMethod() {
+  final exe = Platform.resolvedExecutable;
+  if (Platform.isWindows) {
+    // The uninstaller sits beside the executable only in an installed copy.
+    // An unpacked zip has none, and running setup there would put a second,
+    // installed Hardline next to the one being used.
+    final uninstaller = File(p.join(p.dirname(exe), 'unins000.exe'));
+    return uninstaller.existsSync()
+        ? InstallMethod.windowsSetup
+        : InstallMethod.manual;
+  }
+  if (Platform.isMacOS) return InstallMethod.macosImage;
+  if (exe.startsWith('/nix/store/')) return InstallMethod.nix;
+  return InstallMethod.manual;
+}
+
+/// Something went wrong fetching or verifying an update, phrased for the user.
+class UpdateException implements Exception {
+  const UpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The user closed the save panel. Not an error; nothing happened.
+class UpdateCancelled implements Exception {
+  const UpdateCancelled();
+}
+
+/// Headers for every request the updater sends. GitHub refuses requests
+/// without a User-Agent; this one names the app and nothing about the user.
+Map<String, String> updateRequestHeaders({bool api = false}) => {
+  'User-Agent': '$kAppName/$kAppVersion',
+  if (api) 'Accept': 'application/vnd.github+json',
+  if (api) 'X-GitHub-Api-Version': '2022-11-28',
+};
+
+/// Downloads release files, checks them against the release's checksums, and
+/// hands them to the operating system.
+class UpdateInstaller {
+  UpdateInstaller({
+    required this.client,
+    required this.method,
+    Future<Directory> Function()? downloadDirectory,
+    Future<String?> Function(String suggestedName)? chooseSaveLocation,
+  }) : _downloadDirectory = downloadDirectory ?? _defaultDownloadDirectory,
+       _chooseSaveLocation = chooseSaveLocation ?? _defaultChooseSaveLocation;
+
+  final http.Client client;
+  final InstallMethod method;
+  final Future<Directory> Function() _downloadDirectory;
+  final Future<String?> Function(String suggestedName) _chooseSaveLocation;
+
+  static Future<String?> _defaultChooseSaveLocation(String suggestedName) =>
+      chooseSaveLocation(suggestedName: suggestedName);
+
+  static Future<Directory> _defaultDownloadDirectory() async {
+    final temp = await getTemporaryDirectory();
+    // Recursive: on macOS the temporary directory is a per-app folder under
+    // the sandbox's Caches that does not exist until somebody creates it.
+    return Directory(
+      p.join(temp.path, 'hardline-update'),
+    ).create(recursive: true);
+  }
+
+  /// The file this installation needs from [release], or null when it cannot
+  /// install one itself.
+  String? assetNameFor(ReleaseInfo release) => switch (method) {
+    InstallMethod.windowsSetup => release.windowsSetupName,
+    InstallMethod.macosImage => release.macosImageName,
+    InstallMethod.nix || InstallMethod.manual => null,
+  };
+
+  /// True when [release] carries everything [install] needs.
+  bool canInstall(ReleaseInfo release) {
+    final name = assetNameFor(release);
+    return name != null &&
+        release.asset(name) != null &&
+        release.asset(ReleaseInfo.checksumsAssetName) != null;
+  }
+
+  /// Fetches [assetName] from [release] and returns it only if its SHA-256
+  /// matches the release's `SHA256SUMS.txt`.
+  ///
+  /// The checksum file comes from the same release page, so this catches a
+  /// broken or swapped download rather than a compromised release. It is what
+  /// the release notes ask anybody downloading by hand to do, done for them.
+  ///
+  /// Written to [target] when given, otherwise to the download directory.
+  Future<File> downloadVerified(
+    ReleaseInfo release,
+    String assetName, {
+    void Function(double? progress)? onProgress,
+    File? target,
+  }) async {
+    final asset = release.asset(assetName);
+    if (asset == null) {
+      throw UpdateException('Release ${release.tag} has no $assetName.');
+    }
+    final sumsAsset = release.asset(ReleaseInfo.checksumsAssetName);
+    if (sumsAsset == null) {
+      throw UpdateException(
+        'Release ${release.tag} has no ${ReleaseInfo.checksumsAssetName}, so '
+        'the download cannot be verified.',
+      );
+    }
+
+    final sumsResponse = await client.get(
+      sumsAsset.url,
+      headers: updateRequestHeaders(),
+    );
+    if (sumsResponse.statusCode != 200) {
+      throw UpdateException(
+        'Could not fetch the checksums (HTTP ${sumsResponse.statusCode}).',
+      );
+    }
+    final expected = parseChecksums(
+      utf8.decode(sumsResponse.bodyBytes, allowMalformed: true),
+    )[assetName];
+    if (expected == null) {
+      throw UpdateException(
+        '${ReleaseInfo.checksumsAssetName} has no entry for $assetName, so '
+        'the download cannot be verified.',
+      );
+    }
+
+    final request = http.Request('GET', asset.url)
+      ..headers.addAll(updateRequestHeaders());
+    final response = await client.send(request);
+    if (response.statusCode != 200) {
+      await response.stream.drain<void>();
+      throw UpdateException(
+        'Could not download $assetName (HTTP ${response.statusCode}).',
+      );
+    }
+
+    final destination =
+        target ?? File(p.join((await _downloadDirectory()).path, assetName));
+    // A chosen target is written in place: the macOS sandbox grants access
+    // to exactly the file picked in the save panel, not to a sibling `.part`.
+    final partial = target ?? File('${destination.path}.part');
+    final total = response.contentLength ?? asset.size;
+    final digest = _DigestSink();
+    final hasher = sha256.startChunkedConversion(digest);
+    final sink = partial.openWrite();
+    var received = 0;
+    try {
+      await for (final chunk in response.stream) {
+        sink.add(chunk);
+        hasher.add(chunk);
+        received += chunk.length;
+        onProgress?.call(
+          total == null || total <= 0 ? null : (received / total).clamp(0, 1),
+        );
+      }
+    } finally {
+      await sink.close();
+      hasher.close();
+    }
+
+    if (digest.value.toString() != expected) {
+      await partial.delete();
+      throw const UpdateException(
+        'The download does not match the checksum published with the '
+        'release, so it was thrown away. Nothing was installed.',
+      );
+    }
+    if (partial.path == destination.path) return destination;
+    if (await destination.exists()) await destination.delete();
+    return partial.rename(destination.path);
+  }
+
+  /// Downloads, verifies and starts installing [release].
+  ///
+  /// On Windows this does not return: the running app has to be gone before
+  /// setup can replace its files, so it exits and setup starts it again.
+  Future<void> install(
+    ReleaseInfo release, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    final name = assetNameFor(release);
+    if (name == null) {
+      throw const UpdateException(
+        'This installation cannot update itself. Download the new version '
+        'from the release page instead.',
+      );
+    }
+    switch (method) {
+      case InstallMethod.windowsSetup:
+        final file = await downloadVerified(
+          release,
+          name,
+          onProgress: onProgress,
+        );
+        await _runWindowsSetup(file);
+      case InstallMethod.macosImage:
+        // See [InstallMethod.macosImage] for why the user picks the place.
+        final path = await _chooseSaveLocation(name);
+        if (path == null) throw const UpdateCancelled();
+        final file = await downloadVerified(
+          release,
+          name,
+          onProgress: onProgress,
+          target: File(path),
+        );
+        // Through Launch Services: it hands the image to Finder, which mounts
+        // it, without the app running anything itself.
+        if (!await launchUrl(Uri.file(file.path))) {
+          throw UpdateException('Could not open ${p.basename(file.path)}.');
+        }
+      case InstallMethod.nix || InstallMethod.manual:
+        break;
+    }
+  }
+
+  Future<void> _runWindowsSetup(File setup) async {
+    final exeDir = p.dirname(Platform.resolvedExecutable);
+    final programFiles = Platform.environment['ProgramFiles'];
+    // A machine-wide install lives under Program Files and needs elevation to
+    // replace; setup asks for it itself. Saying which kind keeps setup from
+    // putting a per-user copy beside the machine-wide one.
+    final allUsers =
+        programFiles != null &&
+        p.isWithin(programFiles.toLowerCase(), exeDir.toLowerCase());
+    final arguments = windowsSetupArguments(allUsers: allUsers);
+
+    // Setup refuses to run while the app's mutex is held, and the app cannot
+    // let go of it while it is still waiting for setup to start. A hidden
+    // PowerShell bridges the two: it waits for this process to end, then
+    // starts setup.
+    final (executable, launchArguments) = windowsSetupLaunchCommand(
+      windowsSetupLauncherScript(
+        processId: pid,
+        setupPath: setup.path,
+        arguments: arguments,
+      ),
+    );
+    await Process.start(
+      executable,
+      launchArguments,
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
+  }
+}
+
+/// Inno Setup switches for an unattended upgrade. `/RELAUNCH=1` is read by
+/// `tool/hardline.iss` to start the app again when setup has finished.
+List<String> windowsSetupArguments({required bool allUsers}) => [
+  '/SILENT',
+  '/SUPPRESSMSGBOXES',
+  '/NORESTART',
+  '/RELAUNCH=1',
+  allUsers ? '/ALLUSERS' : '/CURRENTUSER',
+];
+
+/// The PowerShell command that waits for [processId] to exit and then starts
+/// setup. Every value is a single-quoted literal, so nothing in a path is
+/// interpreted.
+String windowsSetupLauncherScript({
+  required int processId,
+  required String setupPath,
+  required List<String> arguments,
+}) {
+  String quote(String value) => "'${value.replaceAll("'", "''")}'";
+  return 'Wait-Process -Id $processId -ErrorAction SilentlyContinue; '
+      'Start-Process -FilePath ${quote(setupPath)} '
+      '-ArgumentList ${arguments.map(quote).join(',')}';
+}
+
+/// How to start [script] so that it outlives the app.
+///
+/// A PowerShell started directly as a detached process gets no console and
+/// exits before it runs its command. `cmd /c start` gives it a console of its
+/// own (minimised, and hidden by PowerShell itself). The script goes in as
+/// `-EncodedCommand`, Base64 of UTF-16LE, so cmd never sees quotes or other
+/// characters it would interpret.
+(String, List<String>) windowsSetupLaunchCommand(String script) {
+  final utf16 = <int>[];
+  for (final unit in script.codeUnits) {
+    utf16
+      ..add(unit & 0xff)
+      ..add(unit >> 8);
+  }
+  return (
+    'cmd.exe',
+    [
+      '/d',
+      '/c',
+      'start',
+      '',
+      '/min',
+      'powershell.exe',
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-EncodedCommand',
+      base64.encode(utf16),
+    ],
+  );
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? _value;
+
+  Digest get value => _value!;
+
+  @override
+  void add(Digest data) => _value = data;
+
+  @override
+  void close() {}
+}
+
+/// The HTTP client the updater uses. Overridden in tests.
+final updateHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+});
+
+/// The installer for this machine. Overridden in tests.
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => UpdateInstaller(
+    client: ref.watch(updateHttpClientProvider),
+    method: detectInstallMethod(),
+  ),
+);
