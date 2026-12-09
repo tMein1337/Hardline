@@ -82,9 +82,15 @@ Stated plainly, because they are design positions rather than oversights:
   the same cipher as the other platforms. A build that somehow lacked the
   cipher would refuse to enable the feature rather than appear to encrypt and
   write plaintext. See [`NIX-PACKAGING.md`](NIX-PACKAGING.md).
-- **There is no auto-updater.** Updates are downloaded and installed manually,
-  so there is no update channel to compromise — and no automatic delivery of
-  security fixes either. Watch the releases page.
+- **The update check trusts GitHub.** Hardline asks the GitHub Releases API of
+  this repository for newer versions (it can be turned off under Settings →
+  Updates). Before installing, it checks the downloaded file against the
+  release's `SHA256SUMS.txt`. Both files come from the same GitHub release, so
+  the checksum guards against a corrupted or truncated download, not against a
+  compromised GitHub account or release. Windows setups are not
+  Authenticode-signed, and nothing is installed without a click. The Nix
+  package and the zip archives are never updated by the app. See
+  `lib/features/updates/`.
 - **Release signing:** see [`RELEASING.md`](RELEASING.md) for the signing and
   checksum status of the current release, and always verify the published
   SHA-256 checksum of what you downloaded.
