@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Privacy information for Hardline
 
-Last updated: 2026-11-15.
+Last updated: 2026-12-09.
 
 This document describes what Hardline stores, what it sends, and to whom. It
 describes the software **as it is built from this repository**, rather than any
@@ -80,9 +80,10 @@ What that protects against, and what it does not:
   Full-disk encryption is what covers that.
 - It does not cover the preference store described below, which stays a
   readable file either way.
-- On the Linux package built with Nix the setting is not available yet: that
-  build links an SQLite without the cipher, and Hardline refuses to switch the
-  setting on rather than pretend.
+- The Linux package built with Nix encrypts the same way: it builds SQLite3
+  Multiple Ciphers from source, with the same cipher. A build without the
+  cipher would refuse to switch the setting on rather than pretend. See
+  [`NIX-PACKAGING.md`](NIX-PACKAGING.md).
 
 ### Message and room data
 
