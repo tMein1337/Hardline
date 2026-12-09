@@ -162,4 +162,25 @@ void main() {
     );
     expect(windowsSetupArguments(allUsers: true).last, '/ALLUSERS');
   });
+
+  test('setup is launched through cmd start with an encoded command', () {
+    const script = "Start-Process -FilePath 'C:\\Temp\\Ünïcode & \"x\".exe'";
+    final (executable, arguments) = windowsSetupLaunchCommand(script);
+    expect(executable, 'cmd.exe');
+    expect(arguments.sublist(0, 6), [
+      '/d',
+      '/c',
+      'start',
+      '',
+      '/min',
+      'powershell.exe',
+    ]);
+    expect(arguments[arguments.length - 2], '-EncodedCommand');
+    final bytes = base64.decode(arguments.last);
+    final units = [
+      for (var i = 0; i < bytes.length; i += 2) bytes[i] | (bytes[i + 1] << 8),
+    ];
+    expect(String.fromCharCodes(units), script);
+    expect(arguments.last, matches(RegExp(r'^[A-Za-z0-9+/=]+$')));
+  });
 }

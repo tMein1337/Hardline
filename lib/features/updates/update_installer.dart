@@ -270,22 +270,21 @@ class UpdateInstaller {
     final arguments = windowsSetupArguments(allUsers: allUsers);
 
     // Setup refuses to run while the app's mutex is held, and the app cannot
-    // let go of it while it is still waiting for setup to start. A detached
+    // let go of it while it is still waiting for setup to start. A hidden
     // PowerShell bridges the two: it waits for this process to end, then
     // starts setup.
-    final script = windowsSetupLauncherScript(
-      processId: pid,
-      setupPath: setup.path,
-      arguments: arguments,
+    final (executable, launchArguments) = windowsSetupLaunchCommand(
+      windowsSetupLauncherScript(
+        processId: pid,
+        setupPath: setup.path,
+        arguments: arguments,
+      ),
     );
-    await Process.start('powershell.exe', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-WindowStyle',
-      'Hidden',
-      '-Command',
-      script,
-    ], mode: ProcessStartMode.detached);
+    await Process.start(
+      executable,
+      launchArguments,
+      mode: ProcessStartMode.detached,
+    );
     exit(0);
   }
 }
@@ -312,6 +311,39 @@ String windowsSetupLauncherScript({
   return 'Wait-Process -Id $processId -ErrorAction SilentlyContinue; '
       'Start-Process -FilePath ${quote(setupPath)} '
       '-ArgumentList ${arguments.map(quote).join(',')}';
+}
+
+/// How to start [script] so that it outlives the app.
+///
+/// A PowerShell started directly as a detached process gets no console and
+/// exits before it runs its command. `cmd /c start` gives it a console of its
+/// own (minimised, and hidden by PowerShell itself). The script goes in as
+/// `-EncodedCommand`, Base64 of UTF-16LE, so cmd never sees quotes or other
+/// characters it would interpret.
+(String, List<String>) windowsSetupLaunchCommand(String script) {
+  final utf16 = <int>[];
+  for (final unit in script.codeUnits) {
+    utf16
+      ..add(unit & 0xff)
+      ..add(unit >> 8);
+  }
+  return (
+    'cmd.exe',
+    [
+      '/d',
+      '/c',
+      'start',
+      '',
+      '/min',
+      'powershell.exe',
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-EncodedCommand',
+      base64.encode(utf16),
+    ],
+  );
 }
 
 class _DigestSink implements Sink<Digest> {
