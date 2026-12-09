@@ -121,7 +121,6 @@ is a JSON file inside the same application data directory:
 | `theme_library_v1` | Your themes, including any you imported |
 | `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, per-person volumes and local mutes |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
-| `chat_prefs_v1` | Whether unsent message text is kept when you leave a room |
 | `call_hotkeys_v1` | The global hotkeys you have bound |
 | `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
 | `sas_display_v1` | Whether verification shows emoji or numbers |
