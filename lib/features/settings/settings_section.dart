@@ -18,6 +18,7 @@ enum SettingsSection {
   activity('Activity', Icons.bolt, group: SettingsGroup.app),
   appearance('Appearance', Icons.palette_outlined, group: SettingsGroup.app),
   security('Security', Icons.shield_outlined, group: SettingsGroup.app),
+  updates('Updates', Icons.system_update_alt, group: SettingsGroup.about),
   about('About', Icons.info_outline, group: SettingsGroup.about);
 
   const SettingsSection(this.label, this.icon, {required this.group});

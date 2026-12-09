@@ -98,7 +98,11 @@ class LiveSession {
     final realPaths = PathProviderPlatform.instance;
     final support = Directory.systemTemp.createTempSync('hardline_live');
     PathProviderPlatform.instance = _TempPathProvider(support.path);
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // The update check stays off: a test run talks to its homeserver and to
+    // nothing else, and a banner for a newer release would move the layout.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'update_prefs_v1': '{"checkAutomatically":false}',
+    });
     final prefs = await SharedPreferences.getInstance();
 
     final encryption = await initEncryption();
