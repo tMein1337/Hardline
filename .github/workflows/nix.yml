@@ -52,12 +52,13 @@ jobs:
     # `locked` is the nixpkgs in flake.lock: the build the binary cache serves
     # (`packages.*`, the NixOS module's default). The others are what a user
     # gets with `inputs.hardline.inputs.nixpkgs.follows` or the overlay: the
-    # package has to build against those too (nix/package.nix). Keep the
-    # stable entry on the current NixOS release.
+    # package has to build against those too (nix/package.nix). Keep a
+    # stable entry on the current NixOS release; 26.05 stays as the oldest
+    # nixpkgs the package supports.
     strategy:
       fail-fast: false
       matrix:
-        nixpkgs: [ locked, nixos-unstable, nixos-26.05 ]
+        nixpkgs: [ locked, nixos-unstable, nixos-26.11, nixos-26.05 ]
     name: build (${{ matrix.nixpkgs }})
     runs-on: ubuntu-latest
     steps:

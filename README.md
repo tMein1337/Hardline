@@ -140,6 +140,15 @@ stable release. It brings what used to tie it to one revision with it (Flutter
 The module takes any of them: `programs.hardline.package = pkgs.hardline;`
 with the overlay, for example.
 
+**The locked nixpkgs must not be older than your system's.** The GPU driver
+under `/run/opengl-driver` comes from your system and is loaded into
+Hardline's process, which runs on the glibc of Hardline's nixpkgs. A driver
+built against a newer glibc fails to load, EGL is left without a driver,
+and Hardline aborts at start with
+`No provider of eglGetPlatformDisplayEXT found`. If you see that, use
+`inputs.hardline.inputs.nixpkgs.follows = "nixpkgs"` or the overlay until the
+lock catches up.
+
 ### The binary cache
 
 CI pushes every build of `main` and of each release to
