@@ -42,7 +42,11 @@ void main() {
       final colors = json['colors']! as Map<String, Object?>;
 
       // Order matters: it is what makes two exported themes diff line for line.
-      expect(colors.keys, ColorSlot.all);
+      // Inherited slots nobody set are left out, so they keep following.
+      expect(colors.keys, [
+        for (final slot in ColorSlot.all)
+          if (!ColorSlot.isInherited(slot)) slot,
+      ]);
     });
 
     test('declares the format and version', () {
@@ -98,7 +102,10 @@ void main() {
 
       // Completeness is the point: a partial file must still yield a theme
       // that renders, rather than sixty magenta slots.
-      expect(entry.colors.keys.toSet(), ColorSlot.all.toSet());
+      expect(entry.colors.keys.toSet(), {
+        for (final slot in ColorSlot.all)
+          if (!ColorSlot.isInherited(slot)) slot,
+      });
       expect(entry.toColors().timelineBackground, dark.timelineBackground);
     });
 
@@ -110,7 +117,10 @@ void main() {
       );
 
       expect(entry.colors.containsKey('slotFromTheFuture'), isFalse);
-      expect(entry.colors.keys.toSet(), ColorSlot.all.toSet());
+      expect(entry.colors.keys.toSet(), {
+        for (final slot in ColorSlot.all)
+          if (!ColorSlot.isInherited(slot)) slot,
+      });
     });
 
     test('a single unparseable colour costs only that colour', () {

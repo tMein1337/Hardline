@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/app_tooltip.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_controller.dart';
@@ -28,7 +29,6 @@ class ThemeLibraryCard extends ConsumerWidget {
     final activeId = ref.watch(
       themeControllerProvider.select((state) => state.presetId),
     );
-    final missing = library.missingSeededIds;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,30 +54,10 @@ class ThemeLibraryCard extends ConsumerWidget {
           child: Column(
             children: [
               for (final entry in library.entries)
-                _ThemeRow(
-                  entry: entry,
-                  active: entry.id == activeId,
-                  // The last theme cannot be deleted: `presetId` would name
-                  // nothing and the list would offer no way back.
-                  deletable: library.entries.length > 1,
-                ),
+                _ThemeRow(entry: entry, active: entry.id == activeId),
             ],
           ),
         ),
-        if (missing.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () =>
-                  ref.read(themeLibraryProvider.notifier).restoreBuiltIns(),
-              icon: const Icon(Icons.settings_backup_restore, size: 16),
-              label: Text(
-                missing.length == 1
-                    ? 'Restore 1 built-in theme'
-                    : 'Restore ${missing.length} built-in themes',
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -138,15 +118,15 @@ class ThemeLibraryCard extends ConsumerWidget {
 }
 
 class _ThemeRow extends ConsumerWidget {
-  const _ThemeRow({
-    required this.entry,
-    required this.active,
-    required this.deletable,
-  });
+  const _ThemeRow({required this.entry, required this.active});
 
   final ThemeEntry entry;
   final bool active;
-  final bool deletable;
+
+  /// Built-in themes are fixed: they can be duplicated and exported, never
+  /// renamed, edited or deleted. Always being there is what makes them a safe
+  /// place to go back to.
+  bool get _builtIn => entry.isSeeded;
 
   /// The five slots that tell two themes apart at a glance: the three surfaces
   /// stacked left to right as they are on screen, then the accent and the text.
@@ -189,6 +169,17 @@ class _ThemeRow extends ConsumerWidget {
                   color: active ? colors.accent : colors.textFaint,
                 ),
                 const SizedBox(width: 10),
+                if (_builtIn) ...[
+                  AppTooltip(
+                    message: 'Built-in. Duplicate it to make changes.',
+                    child: Icon(
+                      Icons.lock_outline,
+                      size: 14,
+                      color: colors.textFaint,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Expanded(
                   child: Text(
                     entry.name,
@@ -213,11 +204,12 @@ class _ThemeRow extends ConsumerWidget {
                   const SizedBox(width: 4),
                 ],
                 const SizedBox(width: 8),
-                _Action(
-                  icon: Icons.drive_file_rename_outline,
-                  tooltip: 'Rename',
-                  onPressed: () => _rename(context, ref),
-                ),
+                if (!_builtIn)
+                  _Action(
+                    icon: Icons.drive_file_rename_outline,
+                    tooltip: 'Rename',
+                    onPressed: () => _rename(context, ref),
+                  ),
                 _Action(
                   icon: Icons.content_copy_outlined,
                   tooltip: 'Duplicate',
@@ -228,14 +220,13 @@ class _ThemeRow extends ConsumerWidget {
                   tooltip: 'Export to a file',
                   onPressed: () => _export(context),
                 ),
-                _Action(
-                  icon: Icons.delete_outline,
-                  tooltip: deletable
-                      ? 'Delete'
-                      : 'The last theme cannot be deleted',
-                  color: colors.danger,
-                  onPressed: deletable ? () => _delete(context, ref) : null,
-                ),
+                if (!_builtIn)
+                  _Action(
+                    icon: Icons.delete_outline,
+                    tooltip: 'Delete',
+                    color: colors.danger,
+                    onPressed: () => _delete(context, ref),
+                  ),
               ],
             ),
           ),
@@ -287,11 +278,7 @@ class _ThemeRow extends ConsumerWidget {
         backgroundColor: colors.floatingSurface,
         title: Text('Delete "${entry.name}"?', style: context.text.title),
         content: Text(
-          entry.isSeeded
-              ? 'This is one of the built-in themes. It can be put back later '
-                    'with "Restore built-in themes", but any changes you have '
-                    'made to it are lost.'
-              : 'Its colours are lost unless you have exported it to a file.',
+          'Its colours are lost unless you have exported it to a file.',
           style: context.text.subtitle,
         ),
         actions: [

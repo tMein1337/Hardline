@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
+import 'color_slots.dart';
 import 'palettes.dart';
 import 'theme_entry.dart';
+import 'theme_shape.dart';
 
 const _prefsKey = 'theme_library_v1';
 
@@ -23,9 +25,18 @@ const _prefsKey = 'theme_library_v1';
 /// that and still does, so there is one answer to that question rather than two
 /// that can disagree.
 class ThemeLibrary extends Notifier<ThemeLibraryState> {
+  /// Built-in ids whose edited contents were moved to a copy when the library
+  /// was loaded, mapped to the copy's id. See [lockBuiltIns].
+  ///
+  /// Read once by `ThemeController`, so that somebody who had edited "Dark"
+  /// and had it selected is still looking at their edit afterwards.
+  Map<String, String> movedOnLoad = const {};
+
   @override
   ThemeLibraryState build() {
-    final raw = ref.watch(prefsProvider).getString(_prefsKey);
+    movedOnLoad = const {};
+    final prefs = ref.watch(prefsProvider);
+    final raw = prefs.getString(_prefsKey);
     if (raw == null) return ThemeLibraryState.seeded();
 
     try {
@@ -34,7 +45,14 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
       );
       // An empty list is as unusable as a corrupt one: with no themes there is
       // nothing to select, nothing to edit, and nothing to duplicate from.
-      return stored.isEmpty ? ThemeLibraryState.seeded() : stored;
+      if (stored.isEmpty) return ThemeLibraryState.seeded();
+
+      final (locked, moved) = lockBuiltIns(stored);
+      if (moved.isNotEmpty || locked != stored) {
+        movedOnLoad = moved;
+        unawaited(prefs.setString(_prefsKey, jsonEncode(locked.toJson())));
+      }
+      return locked;
     } catch (error, stack) {
       // A corrupt or hand-edited library must never prevent startup, and
       // re-seeding at least leaves the app usable and recognisable.
@@ -80,7 +98,7 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     return copy.id;
   }
 
-  Future<void> rename(String id, String name) => _update(
+  Future<void> rename(String id, String name) => _updateOwn(
     id,
     (entry) => entry.copyWith(name: state.uniqueName(name, exceptId: id)),
   );
@@ -97,23 +115,24 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     String slot,
     Color color, {
     bool commit = true,
-  }) => _update(
+  }) => _updateOwn(
     id,
     (entry) => entry.copyWith(colors: {slot: color.toARGB32()}),
     write: commit,
   );
 
-  /// Puts one slot back to what the built-in palette of the same id says.
-  ///
-  /// A no-op for a theme the user made or imported: it was never a copy of a
-  /// built-in, so there is nothing to go back to.
-  Future<void> revertSlot(String id, String slot) {
-    final builtIn = AppPalettes.byIdMap[id];
-    if (builtIn == null) return Future.value();
-    return setSlot(id, slot, builtIn.slot(slot));
-  }
+  /// Lets an inherited slot (see [ColorSlot.inherited]) follow its parents
+  /// again. A no-op for any other slot, and for a built-in theme.
+  Future<void> inheritSlot(String id, String slot) =>
+      _updateOwn(id, (entry) => entry.withoutColor(slot));
 
-  /// Removes a theme. A no-op for the last one.
+  /// Sets the corners, card background and avatars of one theme.
+  ///
+  /// [commit] false while the radius slider is dragged, as for [setSlot].
+  Future<void> setShape(String id, ThemeShape shape, {bool commit = true}) =>
+      _updateOwn(id, (entry) => entry.copyWith(shape: shape), write: commit);
+
+  /// Removes a theme. A no-op for the last one, and for a built-in.
   ///
   /// The library is never allowed to empty: `presetId` would then name nothing,
   /// and while `AppPalettes.byId` falls back to dark rather than crashing,
@@ -121,6 +140,7 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
   /// pane disables the action too — this is the backstop, not the message.
   Future<void> remove(String id) {
     if (state.entries.length <= 1) return Future.value();
+    if (AppPalettes.byIdMap.containsKey(id)) return Future.value();
     return _persist(
       state.copyWith(
         entries: [
@@ -131,22 +151,15 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     );
   }
 
-  /// Puts back whichever of the three built-in themes have been deleted, in
-  /// their original order, leaving any that are still present untouched.
-  ///
-  /// The escape hatch for built-ins being ordinary, deletable entries. It
-  /// restores what is *missing* rather than resetting everything, so it cannot
-  /// undo edits to a built-in that is still there.
-  Future<void> restoreBuiltIns() {
-    final missing = state.missingSeededIds;
-    if (missing.isEmpty) return Future.value();
-
-    final seeded = ThemeLibraryState.seeded();
-    return _persist(
-      state.copyWith(
-        entries: [...state.entries, for (final id in missing) ?seeded.byId(id)],
-      ),
-    );
+  /// [_update] for a theme the user owns. Built-in themes are never changed in
+  /// place, colours and shape alike: the way to change one is to duplicate it.
+  Future<void> _updateOwn(
+    String id,
+    ThemeEntry Function(ThemeEntry) change, {
+    bool write = true,
+  }) {
+    if (AppPalettes.byIdMap.containsKey(id)) return Future.value();
+    return _update(id, change, write: write);
   }
 
   Future<void> _update(
@@ -187,3 +200,46 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
 final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
   ThemeLibrary.new,
 );
+
+/// [library] with every built-in theme present and exactly as shipped.
+///
+/// Built-ins used to be ordinary, editable, deletable entries. Now they are
+/// fixed, so on the first load after that change an edited built-in is turned
+/// into a theme of the user's own, right below the original, and a deleted one
+/// comes back. Nothing anybody made is lost: the second value maps each
+/// built-in id whose edits moved to the id they moved to.
+(ThemeLibraryState, Map<String, String>) lockBuiltIns(
+  ThemeLibraryState library,
+) {
+  final seeded = ThemeLibraryState.seeded();
+  final moved = <String, String>{};
+  var working = library;
+  final entries = <ThemeEntry>[];
+
+  for (final entry in library.entries) {
+    final pristine = seeded.byId(entry.id);
+    if (pristine == null || entry == pristine) {
+      entries.add(entry);
+      continue;
+    }
+    // Edited. The copy keeps a renamed built-in's new name; otherwise it says
+    // what it is, so the two rows in the list can be told apart.
+    final copy = entry.copyAs(
+      id: generateThemeId(),
+      name: working.uniqueName(
+        entry.name == pristine.name ? '${entry.name} (edited)' : entry.name,
+      ),
+    );
+    moved[entry.id] = copy.id;
+    entries
+      ..add(pristine)
+      ..add(copy);
+    working = working.copyWith(entries: [...working.entries, copy]);
+  }
+
+  for (final id in AppPalettes.byIdMap.keys) {
+    if (!entries.any((e) => e.id == id)) entries.add(seeded.byId(id)!);
+  }
+
+  return (library.copyWith(entries: entries), moved);
+}

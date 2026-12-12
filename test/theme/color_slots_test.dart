@@ -16,9 +16,16 @@ void main() {
       test('"${entry.key}" defines every slot exactly once', () {
         expect(
           entry.value.slots.keys.toSet(),
-          ColorSlot.all.toSet(),
-          reason: 'palette slots must match ColorSlot.all',
+          {
+            for (final slot in ColorSlot.all)
+              if (!ColorSlot.isInherited(slot)) slot,
+          },
+          reason: 'palette slots must match ColorSlot.all, less the inherited',
         );
+        // And every slot, inherited or not, resolves to a real colour.
+        for (final slot in ColorSlot.all) {
+          expect(entry.value.slot(slot), isNot(const Color(0xFFFF00FF)));
+        }
         expect(entry.value.avatarPalette, isNotEmpty);
       });
     }
