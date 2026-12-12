@@ -91,6 +91,12 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setNoiseGate(bool gate) =>
       _persist(state.copyWith(noiseGate: gate));
 
+  /// Ignores anything [kMicBitrateChoicesKbps] does not offer.
+  Future<void> setMicBitrateKbps(int kbps) async {
+    if (!kMicBitrateChoicesKbps.contains(kbps)) return;
+    await _persist(state.copyWith(micBitrateKbps: kbps));
+  }
+
   /// [commit] false while a slider is being dragged: state updates so audio
   /// follows the thumb, but the write is deferred to `onChangeEnd`.
   ///
