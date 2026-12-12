@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,8 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/panes/appearance_pane.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/color_derivation.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/theme/theme_library.dart';
 import 'package:hardline/theme/theme_shape.dart';
@@ -110,5 +114,58 @@ void main() {
       find.textContaining('Built-in themes can’t be changed'),
       findsNothing,
     );
+  });
+
+  testWidgets('colors come in Simple, Advanced and Full', (tester) async {
+    await pump(tester);
+    expect(find.byKey(const Key('swatch_accent')), findsOneWidget);
+    expect(find.text('Cards'), findsOneWidget);
+    expect(find.byKey(const Key('swatch_voiceConnected')), findsNothing);
+
+    await tester.tap(find.text('Advanced'));
+    await tester.pump();
+    expect(find.text('Cards and menus'), findsOneWidget);
+    expect(find.byKey(const Key('swatch_menuHighlight')), findsOneWidget);
+
+    await tester.tap(find.text('Full'));
+    await tester.pump();
+    expect(find.byKey(const Key('swatch_voiceConnected')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('color_search')), 'unread');
+    await tester.pump();
+    expect(find.byKey(const Key('swatch_voiceConnected')), findsNothing);
+    expect(find.byKey(const Key('swatch_unreadBadge')), findsOneWidget);
+  });
+
+  test('Simple keeps text readable on hover and selection', () {
+    for (final (background, cards, text) in [
+      (
+        const Color(0xFF151517),
+        const Color(0xFF1E1E22),
+        const Color(0xFFF5F5F7),
+      ),
+      (
+        const Color(0xFFF6F4F1),
+        const Color(0xFFFFFFFF),
+        const Color(0xFF0C0C0A),
+      ),
+    ]) {
+      final derived = deriveFromBases(
+        accent: const Color(0xFFFF7A18),
+        background: background,
+        cards: cards,
+        text: text,
+      );
+      for (final slot in [
+        ColorSlot.listItemHover,
+        ColorSlot.listItemSelected,
+      ]) {
+        final a = derived[slot]!.computeLuminance();
+        final b = text.computeLuminance();
+        final ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05);
+        expect(ratio, greaterThan(7), reason: slot);
+      }
+      expect(derived[ColorSlot.textHeader], text);
+      expect(derived[ColorSlot.menuHighlight], const Color(0xFFFF7A18));
+    }
   });
 }
