@@ -54,7 +54,8 @@ The two blockers are solved with two builders of our own:
   and no crate downloads** happen during the Flutter build.
 
 Runtime self-containment (replacing the devShell's `LD_LIBRARY_PATH`): the wrapper
-adds the runtime libs, `/run/opengl-driver/lib` and the app's bundled `lib/`, and
+(our own `wrapProgram` in `postFixup`, not `extraWrapProgramArgs`, whose string
+form nixpkgs stopped passing through a shell after 26.05) adds the runtime libs, `/run/opengl-driver/lib` and the app's bundled `lib/`, and
 `NIX_LDFLAGS = -rpath …` bakes the libwebrtc DT_NEEDED libs (libgbm/libdrm/X11/…)
 into the binaries — which is also what lets the final executable *link* against
 the prebuilt `libwebrtc.so` (GNU ld resolves a transitive shared-lib dep via

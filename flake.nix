@@ -149,7 +149,7 @@
               export LD_LIBRARY_PATH="/run/opengl-driver/lib:${lib.makeLibraryPath runtimeLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
               # NVIDIA's Wayland EGL plugins: same reason as in the package
-              # wrapper (extraWrapProgramArgs above).
+              # wrapper (postFixup in nix/package.nix).
               export __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS="''${__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS:-/run/opengl-driver/share/egl/egl_external_platform.d}"
 
               # The app's own Rust plugin libs (e.g. libvodozemac_bindings_dart.so)
