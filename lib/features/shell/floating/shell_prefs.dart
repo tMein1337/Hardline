@@ -11,6 +11,7 @@ import '../../../core/providers/injected_providers.dart';
 /// What a tab of the side card shows.
 enum SideTab {
   members('Members'),
+  media('Media'),
   activity('Activity');
 
   const SideTab(this.label);

@@ -78,44 +78,10 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
     }
   }
 
-  Future<ImageProvider?> _resolve() async {
-    final event = widget.event;
-    if (!event.hasAttachment) return null;
-
-    try {
-      final uri = await event.getAttachmentUri(getThumbnail: true);
-
-      // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
-      if (uri != null) {
-        if (!mounted) return null;
-        return NetworkImage(
-          uri.toString(),
-          headers: ref.read(mediaRequestHeaders),
-        );
-      }
-
-      // Encrypted: getAttachmentUri returns null because the bytes on the
-      // server are ciphertext and Image.network cannot do anything with them.
-      // The SDK downloads, decrypts and caches instead.
-      if (!_canDecryptInline(event)) return null;
-
-      final file = await event.downloadAndDecryptAttachment(
-        // Passing true without a thumbnail present throws rather than falling
-        // back, so the presence check has to happen here.
-        getThumbnail: event.hasThumbnail,
-      );
-      return MemoryImage(file.bytes);
-    } catch (error) {
-      debugPrint('Could not load the attachment ${event.eventId}: $error');
-      return null;
-    }
-  }
-
-  bool _canDecryptInline(Event event) {
-    if (event.hasThumbnail) return true;
-    final size = event.infoMap.tryGet<int>('size');
-    return size == null || size <= _maxInlineDecryptBytes;
-  }
+  Future<ImageProvider?> _resolve() => resolveAttachmentImage(
+    widget.event,
+    headers: ref.read(mediaRequestHeaders),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -262,4 +228,46 @@ String? _durationOf(Event event) {
   return hours > 0
       ? '$hours:${minutes.toString().padLeft(2, '0')}:$seconds'
       : '$minutes:$seconds';
+}
+
+/// The picture for an image or video event, as small as the server offers.
+///
+/// Unencrypted media is fetched by URL; encrypted media is downloaded,
+/// decrypted and cached by the SDK, and only when there is a thumbnail or the
+/// file is small enough to decrypt in memory.
+Future<ImageProvider?> resolveAttachmentImage(
+  Event event, {
+  required Map<String, String> headers,
+}) async {
+  if (!event.hasAttachment) return null;
+
+  try {
+    final uri = await event.getAttachmentUri(getThumbnail: true);
+
+    // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
+    if (uri != null) {
+      return NetworkImage(uri.toString(), headers: headers);
+    }
+
+    // Encrypted: getAttachmentUri returns null because the bytes on the
+    // server are ciphertext and Image.network cannot do anything with them.
+    // The SDK downloads, decrypts and caches instead.
+    if (!_canDecryptInline(event)) return null;
+
+    final file = await event.downloadAndDecryptAttachment(
+      // Passing true without a thumbnail present throws rather than falling
+      // back, so the presence check has to happen here.
+      getThumbnail: event.hasThumbnail,
+    );
+    return MemoryImage(file.bytes);
+  } catch (error) {
+    debugPrint('Could not load the attachment ${event.eventId}: $error');
+    return null;
+  }
+}
+
+bool _canDecryptInline(Event event) {
+  if (event.hasThumbnail) return true;
+  final size = event.infoMap.tryGet<int>('size');
+  return size == null || size <= _maxInlineDecryptBytes;
 }
