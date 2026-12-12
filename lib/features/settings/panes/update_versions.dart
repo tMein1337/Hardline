@@ -143,7 +143,11 @@ class _VersionCard extends ConsumerWidget {
         ? compareReleases(releases, current: current, target: release)
         : null;
     final status = ref.watch(updateControllerProvider);
-    final action = newest ? updateActionFor(ref, release) : null;
+    final action = newest
+        ? updateActionFor(ref, release)
+        : selected && release.version.compareTo(current) < 0
+        ? downgradeActionFor(context, ref, release)
+        : null;
 
     return Material(
       color: selected ? colors.listItemSelected : colors.elevatedSurface,
