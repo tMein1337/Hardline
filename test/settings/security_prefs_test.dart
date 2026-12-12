@@ -55,4 +55,13 @@ void main() {
       );
     });
   });
+
+  test('trusted sites cover subdomains and round-trip', () {
+    const state = SecurityPrefsState(trustedSites: {'github.com': 1});
+    expect(state.trusts('github.com'), isTrue);
+    expect(state.trusts('gist.GitHub.com'), isTrue);
+    expect(state.trusts('notgithub.com'), isFalse);
+    expect(SecurityPrefsState.fromJson(state.toJson()), state);
+    expect(siteOf('www.Example.org'), 'example.org');
+  });
 }

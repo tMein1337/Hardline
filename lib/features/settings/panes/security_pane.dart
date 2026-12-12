@@ -52,6 +52,7 @@ class SecurityPane extends ConsumerWidget {
                       .setConfirmLinks(value),
                 ),
               ),
+              if (prefs.confirmLinks) const _TrustedSites(),
               const SettingsDivider(),
               Text(
                 'A link to a room or a message you are already in opens here '
@@ -68,6 +69,77 @@ class SecurityPane extends ConsumerWidget {
         const _DeviceEncryptionCard(),
       ],
     );
+  }
+}
+
+/// Sites whose links open without asking, added with “Always open” in the
+/// link dialog. Folded away, since the list can grow long.
+class _TrustedSites extends ConsumerStatefulWidget {
+  const _TrustedSites();
+
+  @override
+  ConsumerState<_TrustedSites> createState() => _TrustedSitesState();
+}
+
+class _TrustedSitesState extends ConsumerState<_TrustedSites> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sites = ref.watch(securityPrefsProvider).trustedSites.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextButton.icon(
+          key: const Key('security_trusted_sites'),
+          style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+          onPressed: () => setState(() => _open = !_open),
+          icon: Icon(
+            _open ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+            color: colors.textMuted,
+          ),
+          label: Text(
+            'Sites that open without asking · ${sites.length}',
+            style: context.text.subtitle.copyWith(color: colors.textMuted),
+          ),
+        ),
+        if (_open && sites.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 8),
+            child: Text(
+              'None yet. Use Always open in the link dialog.',
+              style: context.text.timestamp,
+            ),
+          ),
+        if (_open)
+          for (final MapEntry(key: site, value: added) in sites)
+            Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: SettingsRow(
+                title: site,
+                subtitle: _added(added),
+                trailing: TextButton(
+                  key: Key('security_forget_$site'),
+                  onPressed: () =>
+                      ref.read(securityPrefsProvider.notifier).forgetSite(site),
+                  child: const Text('Remove'),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  static String _added(int millis) {
+    final d = DateTime.fromMillisecondsSinceEpoch(millis);
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return 'Added ${d.day} ${months[d.month - 1]} ${d.year}';
   }
 }
 
