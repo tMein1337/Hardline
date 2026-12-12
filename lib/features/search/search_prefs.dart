@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/providers/injected_providers.dart';
+import '../hotkeys/hotkey.dart';
+import '../hotkeys/hotkey_keys.dart';
+
+/// Whether new messages are added to the search index on this computer.
+///
+/// On by default: without it, encrypted rooms cannot be searched at all,
+/// because the homeserver only ever sees ciphertext. Switching it off stops
+/// indexing; what is already indexed stays until "Delete index".
+class SearchIndexEnabled extends Notifier<bool> {
+  static const _key = 'search_index_v1';
+
+  @override
+  bool build() => ref.watch(prefsProvider).getBool(_key) ?? true;
+
+  void set(bool enabled) {
+    state = enabled;
+    ref.read(prefsProvider).setBool(_key, enabled);
+  }
+}
+
+final searchIndexEnabledProvider = NotifierProvider<SearchIndexEnabled, bool>(
+  SearchIndexEnabled.new,
+);
+
+/// Chords that only work while Hardline is in front.
+///
+/// Not registered with the system, unlike `HotkeyAction`: they are read from
+/// the app's own key events, so they never take a chord away from another
+/// program.
+enum AppHotkey {
+  searchEverywhere('Search everywhere'),
+  searchRoom('Search this room');
+
+  const AppHotkey(this.label);
+
+  final String label;
+
+  /// Ctrl+K and Ctrl+F.
+  Hotkey get defaultChord => switch (this) {
+    AppHotkey.searchEverywhere => const Hotkey(
+      modifiers: HotkeyModifier.control,
+      key: 0x4B,
+    ),
+    AppHotkey.searchRoom => const Hotkey(
+      modifiers: HotkeyModifier.control,
+      key: 0x46,
+    ),
+  };
+}
+
+class AppHotkeys extends Notifier<Map<AppHotkey, Hotkey>> {
+  static const _key = 'app_hotkeys_v1';
+
+  @override
+  Map<AppHotkey, Hotkey> build() {
+    final stored = <String, Object?>{};
+    final raw = ref.watch(prefsProvider).getString(_key);
+    if (raw != null) {
+      try {
+        stored.addAll((jsonDecode(raw) as Map).cast<String, Object?>());
+      } on FormatException {
+        // A broken value is the same as none.
+      } on TypeError {
+        // Likewise.
+      }
+    }
+    return {
+      for (final action in AppHotkey.values)
+        action: switch (stored[action.name]) {
+          final Map<dynamic, dynamic> json => Hotkey.fromJson(
+            json.cast<String, Object?>(),
+          ),
+          _ => action.defaultChord,
+        },
+    };
+  }
+
+  void set(AppHotkey action, Hotkey hotkey) {
+    state = {...state, action: hotkey};
+    ref
+        .read(prefsProvider)
+        .setString(
+          _key,
+          jsonEncode({
+            for (final entry in state.entries)
+              entry.key.name: entry.value.toJson(),
+          }),
+        );
+  }
+}
+
+final appHotkeysProvider = NotifierProvider<AppHotkeys, Map<AppHotkey, Hotkey>>(
+  AppHotkeys.new,
+);
+
+/// Which in-app chord [event] presses, if any.
+///
+/// On macOS Command counts as Ctrl, so Cmd+K does what Ctrl+K does elsewhere.
+AppHotkey? appHotkeyFor(
+  KeyEvent event,
+  Map<AppHotkey, Hotkey> bindings,
+  Set<LogicalKeyboardKey> pressed,
+) {
+  if (event is! KeyDownEvent) return null;
+  final key = virtualKeyFor(event.logicalKey);
+  if (key == null) return null;
+  var modifiers = modifiersFrom(pressed);
+  if (Platform.isMacOS &&
+      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight))) {
+    modifiers |= HotkeyModifier.control;
+  }
+  for (final entry in bindings.entries) {
+    final chord = entry.value;
+    if (chord.isBound && chord.key == key && chord.modifiers == modifiers) {
+      return entry.key;
+    }
+  }
+  return null;
+}
