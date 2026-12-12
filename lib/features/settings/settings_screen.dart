@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../shell/widgets/shell_divider.dart';
+import '../../theme/app_layout.dart';
 import 'panes/about_pane.dart';
 import 'panes/account_pane.dart';
 import 'panes/activity_pane.dart';
@@ -114,15 +115,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   };
 }
 
-class _Sidebar extends StatelessWidget {
+class _Sidebar extends ConsumerWidget {
   const _Sidebar({required this.selected, required this.onSelect});
 
   final SettingsSection selected;
   final ValueChanged<SettingsSection> onSelect;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    // The floating layouts list the pages flat; Log out sits beside each
+    // account on the Account page.
+    if (ref.watch(layoutProvider).isFloating) {
+      return Container(
+        key: const Key('settings_nav'),
+        width: 220,
+        color: colors.roomSidebar,
+        padding: const EdgeInsets.only(top: 60, bottom: 16),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          children: [
+            for (final section in SettingsSection.values)
+              _SidebarItem(
+                section: section,
+                selected: section == selected,
+                onTap: () => onSelect(section),
+              ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       width: 232,
@@ -180,7 +202,11 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final radius = BorderRadius.circular(context.metrics.rowRadius);
+    final radius = BorderRadius.circular(
+      context.shapes.floating
+          ? context.shapes.rowRadius
+          : context.metrics.rowRadius,
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
