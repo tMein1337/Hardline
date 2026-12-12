@@ -4,6 +4,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/transfers.dart';
+
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -394,6 +396,15 @@ class TimelineController extends ChangeNotifier {
       } catch (error) {
         debugPrint('Could not send the caption to $roomId: $error');
       }
+    }
+
+    for (final file in files) {
+      // Lets the upload be shown with its progress and real name.
+      Transfers.instance.expectUpload(
+        roomId: roomId,
+        name: file.name,
+        size: file.bytes.length,
+      );
     }
 
     for (final file in files) {
