@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../chat/chat_prefs.dart';
 import '../../theme/app_layout.dart';
+import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
@@ -58,8 +59,11 @@ bool shouldNotify({
   required ChatPrefsState prefs,
   required bool appFocused,
   required String? openRoomId,
+  bool doNotDisturb = false,
 }) {
   if (!prefs.notify) return false;
+  // Matrix has no "do not disturb"; this is the part of it that is ours.
+  if (doNotDisturb) return false;
   if (appFocused && openRoomId == roomId) return false;
   return true;
 }
@@ -88,6 +92,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
       prefs: prefs,
       appFocused: focused(),
       openRoomId: ref.read(selectedRoomIdProvider),
+      doNotDisturb: ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb,
     )) {
       return;
     }

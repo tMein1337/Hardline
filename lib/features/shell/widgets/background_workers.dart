@@ -8,6 +8,7 @@ import '../../activity/message_activity_log.dart';
 import '../../hotkeys/hotkey_provider.dart';
 import '../../notifications/message_notifications.dart';
 import '../../overlay/overlay_provider.dart';
+import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
 import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/stale_ring_sweeper.dart';
@@ -51,6 +52,8 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(hotkeyDriverProvider);
     ref.watch(messageNotificationsProvider);
     ref.watch(updateDriverProvider);
+    // Applies the saved status to the first sync, whatever the layout.
+    ref.watch(ownStatusProvider);
     return const SizedBox.shrink();
   }
 }

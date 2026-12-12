@@ -13,7 +13,7 @@ import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
 import '../../activity/widgets/user_context_menu.dart';
-import 'room_manage_dialog.dart';
+import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
 
@@ -68,7 +68,7 @@ class RoomListTile extends StatelessWidget {
       // a way through to it, so leaving one is not stranded behind knowing to
       // right-click somewhere else.
       onSecondaryTap: room.directUserId == null
-          ? () => RoomManageDialog.show(context, room.id)
+          ? () => openRoomMenu(context, room.id)
           : () => UserContextMenu.show(
               context,
               userId: room.directUserId!,

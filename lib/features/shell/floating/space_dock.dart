@@ -12,7 +12,7 @@ import '../../common/unread_badge.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../rooms/invites_provider.dart';
 import '../../rooms/room_list_item.dart';
-import '../../rooms/widgets/room_manage_dialog.dart';
+import '../../rooms/widgets/room_menu.dart';
 import '../../spaces/space_rail.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
@@ -55,7 +55,7 @@ class SpaceDock extends ConsumerWidget {
       onTap: () => _onTap(ref, space.id, selectedId),
       onSecondaryTap: space.isHome || space.isOther
           ? null
-          : () => RoomManageDialog.show(context, space.id),
+          : () => openRoomMenu(context, space.id),
     );
 
     final list = ScrollConfiguration(

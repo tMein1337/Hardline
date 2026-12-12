@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
+import '../common/context_card.dart';
 import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../spaces/space_rail.dart';
@@ -27,6 +28,8 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Context cards open where the pointer went down.
+    PointerTracker.ensure();
     final layout = ref.watch(layoutProvider);
     // "Other rooms" exists only in the floating layouts; the legacy rail
     // files those rooms under Home.
