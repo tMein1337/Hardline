@@ -22,6 +22,24 @@ Future<List<String>> pickAttachmentPaths() async {
   return [for (final file in files) file.path];
 }
 
+/// Opens the system file dialog for photos and videos, with "All files" still
+/// on offer in the type list.
+Future<List<String>> pickMediaPaths() async {
+  final files = await openFiles(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Photos and videos',
+        extensions: [
+          'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp', //
+          'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v',
+        ],
+      ),
+      XTypeGroup(label: 'All files'),
+    ],
+  );
+  return [for (final file in files) file.path];
+}
+
 /// Opens the system file dialog filtered to images. Null when the user cancels.
 ///
 /// Used by the avatar picker rather than [pickAttachmentPaths] because a

@@ -57,8 +57,8 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
   final startsGroup =
       crossesDay ||
       older.senderId != event.senderId ||
-      older.type != EventTypes.Message ||
-      event.type != EventTypes.Message ||
+      !isMessageType(older.type) ||
+      !isMessageType(event.type) ||
       event.timestamp.difference(older.timestamp).abs() > kGroupWindow;
 
   return (startsGroup: startsGroup, crossesDay: crossesDay);
@@ -91,7 +91,7 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
     final original = originals[i];
 
     items.add(
-      event.type == EventTypes.Message
+      isMessageType(event.type)
           ? MessageItem(
               event: event,
               original: original,
@@ -142,9 +142,17 @@ bool _isRenderable(Event event) {
 /// shows who is in a call.
 @visibleForTesting
 bool isRenderableType(String type) =>
-    type == EventTypes.Message ||
+    isMessageType(type) ||
     _systemEventTypes.contains(type) ||
     kRtcRingEventTypes.contains(type);
+
+/// Events drawn as messages: with a sender line, grouping with the sender's
+/// other messages, open to replies and reactions. Text and files, stickers,
+/// and polls.
+bool isMessageType(String type) =>
+    type == EventTypes.Message ||
+    type == EventTypes.Sticker ||
+    type == PollEventContent.startType;
 
 bool _isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;

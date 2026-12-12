@@ -20,6 +20,12 @@ import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
 import '../composer_insert.dart';
+import '../attachments/attachment_clipboard_source.dart';
+import '../polls/poll_block.dart';
+import '../polls/poll_draft.dart';
+import '../../common/context_card.dart';
+import '../../shell/floating/floating_card.dart';
+import 'composer_card.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -54,6 +60,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   bool _sending = false;
+  bool _hadText = false;
 
   TypingNotifier? _typing;
 
@@ -76,6 +83,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) _typing = TypingNotifier(room);
+
+    // The floating card's send button and note depend on whether there is
+    // text; rebuild when that flips, not on every keystroke.
+    _controller.addListener(() {
+      final hasText = _controller.text.trim().isNotEmpty;
+      if (hasText != _hadText && mounted) setState(() => _hadText = hasText);
+    });
 
     // Withdrawn on blur as well as on send: leaving the box to read something
     // else is not typing, and the badge would otherwise stand until the
@@ -194,9 +208,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       return;
     }
 
-    if (text.trim().isEmpty && attachments.isEmpty) return;
+    final poll = ref.read(roomPollDraftProvider(widget.roomId));
+    if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
+    // Nor send half a poll.
+    if (poll != null && !poll.isComplete) return;
+    // In the floating card every message of a send answers the reply; the
+    // legacy composer keeps answering it once.
+    final replyEach = context.shapes.floating;
 
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
@@ -212,6 +232,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     try {
       final controller = ref.read(timelineControllerProvider(widget.roomId));
 
+      // In the order of the blocks: the poll, then the files or the text.
+      if (poll != null) {
+        ref.read(pollDraftsProvider.notifier).clear(widget.roomId);
+        await controller.sendPoll(
+          question: poll.question.trim(),
+          answers: poll.filledOptions,
+          disclosed: poll.disclosed,
+          inReplyTo: inReplyTo,
+        );
+      }
+
       if (attachments.isEmpty) {
         await controller.send(
           text,
@@ -219,7 +250,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           inReplyTo: inReplyTo,
         );
       } else {
-        await _sendAttachments(controller, attachments, text, inReplyTo);
+        await _sendAttachments(
+          controller,
+          attachments,
+          text,
+          inReplyTo,
+          replyEach: replyEach,
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -271,8 +308,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     TimelineController controller,
     List<PendingAttachment> attachments,
     String caption,
-    Event? inReplyTo,
-  ) async {
+    Event? inReplyTo, {
+    bool replyEach = false,
+  }) async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -296,12 +334,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // for. sendFiles owns its errors; the controller outliving a room switch is
     // fine because the upload runs against the SDK's Room, not this object.
     unawaited(
-      controller.sendFiles(files, caption: caption, inReplyTo: inReplyTo),
+      controller.sendFiles(
+        files,
+        caption: caption,
+        inReplyTo: inReplyTo,
+        replyEach: replyEach,
+      ),
     );
   }
 
-  Future<void> _pickFiles() async {
-    final paths = await pickAttachmentPaths();
+  Future<void> _pickFiles({bool media = false}) async {
+    final paths = media ? await pickMediaPaths() : await pickAttachmentPaths();
     if (!mounted) return;
     await stagePaths(ref, roomId: widget.roomId, paths: paths);
   }
@@ -431,6 +474,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       if (next != null && next.roomId == widget.roomId) _insert(next.text);
     });
 
+    if (context.shapes.floating) {
+      return _floatingCard(context, target, suggestions, attachments, blocked);
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         metrics.contentPadding,
@@ -465,6 +512,214 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
   }
 
+  Widget _textField(BuildContext context, AppPalette colors, String hint) {
+    // Actions sits outside the Focus so it is an ancestor of the TextField —
+    // that is what EditableText's overridable paste action looks up — while
+    // still being a descendant of the root DefaultTextEditingActions it
+    // delegates back to.
+    return Actions(
+      actions: <Type, Action<Intent>>{PasteTextIntent: _pasteAction},
+      child: Focus(
+        onKeyEvent: _onKey,
+        child: TextField(
+          key: const Key('composer_field'),
+          controller: _controller,
+          focusNode: _focus,
+          onChanged: _onChanged,
+          style: context.text.inputText,
+          maxLines: 8,
+          minLines: 1,
+          cursorColor: colors.textHeader,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: context.text.inputText.copyWith(color: colors.textFaint),
+            // The container already provides the surface and padding.
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            isDense: true,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The composer as a card over the chat, in the floating layouts: blocks for
+  /// the reply, the poll and the files, a line on what will be sent, and the
+  /// input row with the add menu, emoji and a round send button.
+  Widget _floatingCard(
+    BuildContext context,
+    ComposerTarget? target,
+    List<MentionCandidate> suggestions,
+    List<PendingAttachment> attachments,
+    bool blocked,
+  ) {
+    final colors = context.colors;
+    final poll = ref.watch(roomPollDraftProvider(widget.roomId));
+    final pollUnfinished = poll != null && !poll.isComplete;
+    // Rebuilt on every keystroke by the listener below, for the note and the
+    // send button.
+    final hasText = _controller.text.trim().isNotEmpty;
+    final replyName = target is ReplyTarget
+        ? displaySafeName(
+            target.event.senderFromMemoryOrFallback.calcDisplayname(),
+          )
+        : null;
+    final note = target is EditTarget
+        ? null
+        : composerSendNote(
+            poll: poll != null,
+            files: attachments.length,
+            hasText: hasText,
+            replyTo: replyName,
+          );
+
+    final hint = switch (target) {
+      EditTarget() => 'Edit message',
+      _ when attachments.isNotEmpty => 'Add a caption…',
+      _ when poll != null => 'Add a message (optional)…',
+      ReplyTarget() => 'Reply to $replyName…',
+      _ => 'Message #${widget.roomName}',
+    };
+
+    final canSend =
+        !_sending &&
+        !blocked &&
+        !pollUnfinished &&
+        (hasText || attachments.isNotEmpty || poll != null);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (suggestions.isNotEmpty)
+          _MentionList(
+            suggestions: suggestions,
+            selected: _mentionIndex.clamp(0, suggestions.length - 1),
+            onPick: _accept,
+          ),
+        FloatingCard(
+          key: const Key('composer_card'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (target != null)
+                ComposerTargetBlock(
+                  target: target,
+                  onCancel: () => ref
+                      .read(composerTargetsProvider.notifier)
+                      .clear(widget.roomId),
+                ),
+              if (poll != null && target is! EditTarget)
+                PollBlock(roomId: widget.roomId),
+              if (attachments.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                  child: AttachmentTray(roomId: widget.roomId, bare: true),
+                ),
+              if (note != null) ComposerSendNote(text: note),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Builder(
+                        builder: (buttonContext) => ComposerIconButton(
+                          key: const Key('composer_add'),
+                          icon: Icons.add,
+                          tooltip: 'Add',
+                          selected: _addMenuOpen,
+                          turns: _addMenuOpen ? 0.125 : 0,
+                          onPressed: _sending || target is EditTarget
+                              ? null
+                              : () => _openAddMenu(buttonContext),
+                        ),
+                      ),
+                      Expanded(child: _textField(context, colors, hint)),
+                      ComposerSendButton(
+                        sending: _sending,
+                        tooltip: blocked
+                            ? 'Remove the files this server will not accept'
+                            : pollUnfinished
+                            ? 'A poll needs a question and two options'
+                            : 'Send',
+                        onPressed: canSend ? _send : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool _addMenuOpen = false;
+
+  Future<void> _openAddMenu(BuildContext anchor) async {
+    setState(() => _addMenuOpen = true);
+    final hasPoll = ref.read(roomPollDraftProvider(widget.roomId)) != null;
+    await showContextCard<void>(
+      anchor,
+      above: true,
+      width: 270,
+      builder: (context) => ContextMenuCard(
+        actions: [
+          CardAction(
+            key: const Key('composer_add_media'),
+            label: 'Photos and videos',
+            icon: Icons.photo_outlined,
+            onTap: () => unawaited(_pickFiles(media: true)),
+          ),
+          CardAction(
+            key: const Key('composer_add_file'),
+            label: 'File',
+            icon: Icons.insert_drive_file_outlined,
+            onTap: () => unawaited(_pickFiles()),
+          ),
+          CardAction(
+            key: const Key('composer_add_paste'),
+            label: 'Paste from clipboard',
+            icon: Icons.content_paste,
+            shortcut: 'Ctrl+V',
+            onTap: () => unawaited(_pasteFromMenu()),
+          ),
+          kContextDivider,
+          CardAction(
+            key: const Key('composer_add_poll'),
+            label: hasPoll ? 'Remove poll' : 'Poll',
+            icon: Icons.bar_chart_rounded,
+            onTap: () {
+              final polls = ref.read(pollDraftsProvider.notifier);
+              hasPoll ? polls.clear(widget.roomId) : polls.start(widget.roomId);
+            },
+          ),
+        ],
+      ),
+    );
+    if (mounted) setState(() => _addMenuOpen = false);
+  }
+
+  /// The menu's "Paste from clipboard": files and images go to the tray, text
+  /// goes into the box, as Ctrl+V would.
+  Future<void> _pasteFromMenu() async {
+    final found = await readClipboardAttachments();
+    if (!mounted) return;
+    if (found != null && await _stageFromClipboard(found)) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (!mounted || text == null || text.isEmpty) return;
+    _insert(text);
+  }
+
   Widget _inputBox(
     BuildContext context,
     AppPalette colors,
@@ -485,46 +740,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                // Actions sits outside the Focus so it is an ancestor of the
-                // TextField — that is what EditableText's overridable paste
-                // action looks up — while still being a descendant of the
-                // root DefaultTextEditingActions it delegates back to.
-                child: Actions(
-                  actions: <Type, Action<Intent>>{
-                    PasteTextIntent: _pasteAction,
-                  },
-                  child: Focus(
-                    onKeyEvent: _onKey,
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focus,
-                      onChanged: _onChanged,
-                      style: context.text.inputText,
-                      maxLines: 8,
-                      minLines: 1,
-                      cursorColor: colors.textHeader,
-                      decoration: InputDecoration(
-                        hintText: _editing
-                            ? 'Edit message'
-                            : attachments.isEmpty
-                            ? 'Message #${widget.roomName}'
-                            : 'Add a caption',
-                        hintStyle: context.text.inputText.copyWith(
-                          color: colors.textFaint,
-                        ),
-                        // The container already provides the surface and
-                        // padding.
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
+                child: _textField(
+                  context,
+                  colors,
+                  _editing
+                      ? 'Edit message'
+                      : attachments.isEmpty
+                      ? 'Message #${widget.roomName}'
+                      : 'Add a caption',
                 ),
               ),
               IconButton(

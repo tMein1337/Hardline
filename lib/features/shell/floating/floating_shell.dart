@@ -17,9 +17,6 @@ import 'side_card.dart';
 import 'space_dock.dart';
 import 'user_card.dart';
 
-/// Space around the cards and between them.
-const kCardMargin = 12.0;
-
 /// The room card never gets shorter than this to make room for the cards
 /// below it.
 const kMinRoomCardHeight = 180.0;

@@ -25,12 +25,15 @@ class ChatHeader extends ConsumerWidget {
     final floating = context.shapes.floating;
 
     return Container(
-      height: context.metrics.headerHeight,
+      height: context.metrics.headerHeight + (floating ? 8 : 0),
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: colors.timelineBackground,
-        border: Border(bottom: BorderSide(color: colors.dividerStrong)),
-      ),
+      // On a floating card the card is the surface.
+      decoration: floating
+          ? null
+          : BoxDecoration(
+              color: colors.timelineBackground,
+              border: Border(bottom: BorderSide(color: colors.dividerStrong)),
+            ),
       child: Row(
         children: [
           // Everything that describes the room, in a row of its own, so the
