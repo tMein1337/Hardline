@@ -4,6 +4,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../../theme/app_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
 
@@ -112,6 +114,16 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+
+    if (ref.watch(layoutProvider.select((l) => l.isFloating))) {
+      return _FloatingVerification(
+        step: verificationStep(_session.state),
+        failed: _session.state == KeyVerificationState.error,
+        title: _title,
+        body: _body(context),
+        actions: _actions(context),
+      );
+    }
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
@@ -324,6 +336,135 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
       KeyVerificationState.error => [close('Close')],
       _ => [close('Cancel')],
     };
+  }
+}
+
+/// Where a verification is: 0 accept, 1 compare, 2 done.
+int verificationStep(KeyVerificationState state) => switch (state) {
+  KeyVerificationState.askChoice ||
+  KeyVerificationState.askAccept ||
+  KeyVerificationState.waitingAccept => 0,
+  KeyVerificationState.askSas ||
+  KeyVerificationState.waitingSas ||
+  KeyVerificationState.showQRSuccess ||
+  KeyVerificationState.confirmQRScan => 1,
+  KeyVerificationState.askSSSS ||
+  KeyVerificationState.done ||
+  KeyVerificationState.error => 2,
+};
+
+/// The verification as a card in the middle of the window, with the three
+/// steps along its top.
+class _FloatingVerification extends StatelessWidget {
+  const _FloatingVerification({
+    required this.step,
+    required this.failed,
+    required this.title,
+    required this.body,
+    required this.actions,
+  });
+
+  final int step;
+  final bool failed;
+  final String title;
+  final Widget body;
+  final List<Widget> actions;
+
+  static const _steps = ['Accept', 'Compare', 'Done'];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+
+    Widget dot(int index) {
+      final reached = index <= step;
+      final current = index == step;
+      final color = failed && current
+          ? colors.danger
+          : reached
+          ? colors.success
+          : colors.textFaint;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: reached ? color.withValues(alpha: 0.2) : null,
+              border: Border.all(color: color, width: 1.5),
+            ),
+            child: index < step
+                ? Icon(Icons.check, size: 12, color: color)
+                : Text(
+                    '${index + 1}',
+                    style: context.text.timestamp.copyWith(
+                      color: reached ? colors.textHeader : colors.textMuted,
+                      fontSize: context.text.sized(11),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _steps[index],
+            style: context.text.timestamp.copyWith(
+              color: current ? colors.textHeader : colors.textMuted,
+              fontWeight: current ? FontWeight.w600 : null,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Dialog(
+      key: const Key('verification_card'),
+      backgroundColor: colors.cardSurface,
+      shape: shapes.rounded(
+        shapes.cardRadius,
+        BorderSide(color: colors.cardBorder),
+      ),
+      child: SizedBox(
+        width: 500,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  for (var i = 0; i < _steps.length; i++) ...[
+                    if (i > 0)
+                      Expanded(
+                        child: Container(
+                          height: 1.5,
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
+                          color: i <= step ? colors.success : colors.divider,
+                        ),
+                      ),
+                    dot(i),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 20),
+              Text(title, style: context.text.title),
+              const SizedBox(height: 12),
+              body,
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: actions,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
