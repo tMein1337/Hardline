@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
 import '../message_links.dart';
 import 'message_link_opener.dart';
 
@@ -100,10 +100,9 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
   }
 
   void _openProfile(String userId) {
-    UserContextMenu.show(
+    openPerson(
       context,
-      userId: userId,
-      displayName: widget.mentions[userId] ?? userId,
+      PersonRef(userId: userId, displayName: widget.mentions[userId] ?? userId),
     );
   }
 

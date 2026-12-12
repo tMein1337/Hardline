@@ -19,6 +19,7 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
+import '../composer_insert.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -157,6 +158,28 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (_editing) return;
     if (!ref.read(chatPrefsProvider).keepDrafts) return;
     ref.read(messageDraftsProvider.notifier).set(widget.roomId, text);
+  }
+
+  /// Puts [text] in at the cursor (or the end), with a space on either side
+  /// where one is missing, and focuses the field.
+  void _insert(String text) {
+    final value = _controller.value;
+    final at = value.selection.isValid
+        ? value.selection.start
+        : value.text.length;
+    final before = value.text.substring(0, at);
+    final after = value.text.substring(
+      value.selection.isValid ? value.selection.end : at,
+    );
+    final lead = before.isEmpty || before.endsWith(' ') ? '' : ' ';
+    final tail = after.startsWith(' ') ? '' : ' ';
+    final inserted = '$lead$text$tail';
+    _controller.value = TextEditingValue(
+      text: before + inserted + after,
+      selection: TextSelection.collapsed(offset: at + inserted.length),
+    );
+    _onChanged(_controller.text);
+    _focus.requestFocus();
   }
 
   Future<void> _send() async {
@@ -404,6 +427,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       composerTargetProvider(widget.roomId),
       _onTargetChanged,
     );
+    ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
+      if (next != null && next.roomId == widget.roomId) _insert(next.text);
+    });
 
     return Padding(
       padding: EdgeInsets.fromLTRB(

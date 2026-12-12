@@ -10,7 +10,7 @@ import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
-import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
 import 'message_link_opener.dart';
@@ -106,7 +106,7 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
       },
       openLink: (uri) => openMessageLink(context, ref, uri),
       openProfile: (userId, name) =>
-          UserContextMenu.show(context, userId: userId, displayName: name),
+          openPerson(context, PersonRef(userId: userId, displayName: name)),
       isRevealed: _revealed.contains,
       reveal: (index) => setState(() => _revealed.add(index)),
     );

@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/activity/activity_prefs_controller.dart';
+import 'package:hardline/features/activity/widgets/user_context_menu.dart';
+import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/features/people/own_status.dart';
+import 'package:hardline/features/people/person_cards.dart';
+import 'package:hardline/features/rooms/widgets/room_menu.dart';
+import 'package:hardline/features/shell/floating/user_card.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _room = '!room:example.org';
+const _alice = '@alice:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+  late ProviderContainer container;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_room, name: 'Lobby', members: [_alice]);
+  });
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget Function(BuildContext) child, {
+    bool floating = true,
+  }) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            floating: floating,
+          ),
+          home: Scaffold(body: Builder(builder: child)),
+        ),
+      ),
+    );
+  }
+
+  Widget opener(void Function(BuildContext) open) => Builder(
+    builder: (context) => Center(
+      child: TextButton(
+        key: const Key('open'),
+        onPressed: () => open(context),
+        child: const Text('open'),
+      ),
+    ),
+  );
+
+  testWidgets('a person menu opens as a card at the pointer', (tester) async {
+    await pump(
+      tester,
+      (_) => opener(
+        (context) =>
+            UserContextMenu.show(context, userId: _alice, displayName: 'Alice'),
+      ),
+    );
+    final at = tester.getCenter(find.byKey(const Key('open')));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(ContextMenuCard), findsOneWidget);
+    final card = tester.getTopLeft(find.byType(ContextMenuCard));
+    expect((card - at).distance, lessThan(2));
+
+    await tester.tap(find.byKey(const Key('person_menu_follow')));
+    await tester.pumpAndSettle();
+    expect(container.read(activityPrefsProvider).isFollowing(_alice), isTrue);
+    expect(find.byType(ContextMenuCard), findsNothing);
+  });
+
+  testWidgets('the legacy layout keeps its dialog', (tester) async {
+    await pump(
+      tester,
+      (_) => opener(
+        (context) =>
+            UserContextMenu.show(context, userId: _alice, displayName: 'Alice'),
+      ),
+      floating: false,
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('a card near the corner opens towards the window', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (_) => opener(
+        (context) => showProfileCard(
+          context,
+          const PersonRef(userId: _alice, displayName: 'Alice'),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(1190, 890));
+    // Nothing there to press; open it as if the press had landed.
+    final context = tester.element(find.byKey(const Key('open')));
+    showContextCard(
+      context,
+      at: const Offset(1190, 890),
+      builder: (_) => const SizedBox(height: 300),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.byType(SizedBox).last);
+    expect(rect.right, lessThanOrEqualTo(1200));
+    expect(rect.bottom, lessThanOrEqualTo(900));
+  });
+
+  testWidgets('the profile card offers the common actions', (tester) async {
+    await pump(
+      tester,
+      (_) => opener(
+        (context) => showProfileCard(
+          context,
+          const PersonRef(userId: _alice, displayName: 'Alice'),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile_card')), findsOneWidget);
+    expect(find.byKey(const Key('profile_message')), findsOneWidget);
+    expect(find.byKey(const Key('profile_call')), findsOneWidget);
+    expect(find.byKey(const Key('profile_more')), findsOneWidget);
+  });
+
+  testWidgets('a room menu offers settings and leaving', (tester) async {
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('room_menu_settings')), findsOneWidget);
+    expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
+  });
+
+  group('own status', () {
+    test('round-trips and maps to presence', () {
+      const status = OwnStatus(
+        kind: StatusKind.doNotDisturb,
+        message: 'Deep in a build',
+      );
+      expect(OwnStatus.fromJson(status.toJson()), status);
+      expect(StatusKind.doNotDisturb.presence, PresenceType.unavailable);
+      expect(StatusKind.invisible.presence, PresenceType.offline);
+      expect(OwnStatus.fromJson({'kind': 'nonsense'}).kind, StatusKind.online);
+    });
+
+    testWidgets('picking a status from the user card applies it', (
+      tester,
+    ) async {
+      await pump(tester, (_) => const Center(child: UserCard()));
+      await tester.tap(find.byKey(const Key('own_status')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('status_away')));
+      await tester.pumpAndSettle();
+
+      expect(container.read(ownStatusProvider).kind, StatusKind.away);
+      expect(client.syncPresence, PresenceType.unavailable);
+      expect(find.text('Away'), findsOneWidget);
+    });
+  });
+}

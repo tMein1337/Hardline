@@ -8,7 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../activity/activity_providers.dart';
 import '../../activity/widgets/following_manager.dart';
 import '../../activity/widgets/message_activity_row.dart';
-import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
@@ -208,18 +208,16 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final shapes = context.shapes;
-    void open() => UserContextMenu.show(
-      context,
+    final person = PersonRef(
       userId: member.userId,
       displayName: member.name,
       avatarMxc: member.avatarMxc,
-      roomId: roomId,
     );
 
     return Hoverable(
       key: Key('side_member_${member.userId}'),
-      onTap: open,
-      onSecondaryTap: open,
+      onTap: () => showProfileCard(context, person),
+      onSecondaryTap: () => showPersonMenu(context, person),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         height: 38,
