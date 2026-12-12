@@ -26,6 +26,7 @@ import '../polls/poll_draft.dart';
 import '../../common/context_card.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
+import 'emoji_picker.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -642,6 +643,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                         ),
                       ),
                       Expanded(child: _textField(context, colors, hint)),
+                      Builder(
+                        builder: (buttonContext) => ComposerIconButton(
+                          key: const Key('composer_emoji'),
+                          icon: Icons.sentiment_satisfied_alt_outlined,
+                          tooltip: 'Emoji and stickers',
+                          selected: _emojiOpen,
+                          onPressed: () => _openEmoji(buttonContext),
+                        ),
+                      ),
                       ComposerSendButton(
                         sending: _sending,
                         tooltip: blocked
@@ -663,6 +673,50 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   bool _addMenuOpen = false;
+  bool _emojiOpen = false;
+
+  Future<void> _openEmoji(BuildContext anchor) async {
+    setState(() => _emojiOpen = true);
+    await showEmojiPicker(
+      anchor,
+      roomId: widget.roomId,
+      onEmoji: _insertRaw,
+      onSticker: (sticker) => unawaited(_sendSticker(sticker)),
+    );
+    if (mounted) setState(() => _emojiOpen = false);
+  }
+
+  /// Puts [text] in at the cursor as it is, without the spaces [_insert]
+  /// adds: emoji sit against the words around them.
+  void _insertRaw(String text) {
+    final value = _controller.value;
+    final start = value.selection.isValid
+        ? value.selection.start
+        : value.text.length;
+    final end = value.selection.isValid ? value.selection.end : start;
+    _controller.value = TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+    _onChanged(_controller.text);
+  }
+
+  Future<void> _sendSticker(StickerChoice sticker) async {
+    final target = ref.read(composerTargetProvider(widget.roomId));
+    final inReplyTo = target is ReplyTarget ? target.event : null;
+    if (inReplyTo != null) {
+      ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+    }
+    await ref
+        .read(timelineControllerProvider(widget.roomId))
+        .sendSticker(
+          body: sticker.label,
+          url: sticker.image.url.toString(),
+          info: sticker.image.info,
+          inReplyTo: inReplyTo,
+        );
+    if (mounted) _focus.requestFocus();
+  }
 
   Future<void> _openAddMenu(BuildContext anchor) async {
     setState(() => _addMenuOpen = true);
