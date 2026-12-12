@@ -239,6 +239,8 @@ class VoicePrefsState {
     this.micGainDb = 0,
     this.noiseGate = false,
     this.doubleClickToJoin = false,
+    this.callSounds = true,
+    this.participantSounds = true,
     this.inputDevice,
     this.outputDevice,
     this.users = const {},
@@ -304,6 +306,20 @@ class VoicePrefsState {
   /// paid by the people who asked for it and by nobody else.
   final bool doubleClickToJoin;
 
+  /// Whether a short cue plays when you join or leave a call.
+  ///
+  /// On by default: without one, the only sign that a join went through is a
+  /// change in a sidebar you may not be looking at — and a call that dropped
+  /// you is silent in exactly the way a quiet call is.
+  final bool callSounds;
+
+  /// Whether a softer cue plays when somebody else joins or leaves your call.
+  ///
+  /// Separate from [callSounds] because it is the one that can get busy: a
+  /// large channel with people coming and going would chime all evening. Never
+  /// played while deafened, whatever this says.
+  final bool participantSounds;
+
   /// Null means "whatever the platform picks".
   ///
   /// Worth setting explicitly: livekit_client does not follow the OS default,
@@ -335,6 +351,8 @@ class VoicePrefsState {
     double? micGainDb,
     bool? noiseGate,
     bool? doubleClickToJoin,
+    bool? callSounds,
+    bool? participantSounds,
     AudioDeviceRef? inputDevice,
     AudioDeviceRef? outputDevice,
     Map<String, VoiceUserPrefs>? users,
@@ -347,6 +365,8 @@ class VoicePrefsState {
     micGainDb: micGainDb ?? this.micGainDb,
     noiseGate: noiseGate ?? this.noiseGate,
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
+    callSounds: callSounds ?? this.callSounds,
+    participantSounds: participantSounds ?? this.participantSounds,
     inputDevice: inputDevice ?? this.inputDevice,
     outputDevice: outputDevice ?? this.outputDevice,
     users: users ?? this.users,
@@ -363,6 +383,8 @@ class VoicePrefsState {
     'micGainDb': micGainDb,
     'noiseGate': noiseGate,
     'doubleClickToJoin': doubleClickToJoin,
+    'callSounds': callSounds,
+    'participantSounds': participantSounds,
     if (inputDevice != null) 'inputDevice': inputDevice!.toJson(),
     if (outputDevice != null) 'outputDevice': outputDevice!.toJson(),
     'users': {
@@ -399,6 +421,10 @@ class VoicePrefsState {
       },
       noiseGate: json['noiseGate'] == true,
       doubleClickToJoin: json['doubleClickToJoin'] == true,
+      // `!= false`, not `== true`: on by default, including for settings saved
+      // before these existed.
+      callSounds: json['callSounds'] != false,
+      participantSounds: json['participantSounds'] != false,
       inputDevice: AudioDeviceRef.fromJson(json['inputDevice']),
       outputDevice: AudioDeviceRef.fromJson(json['outputDevice']),
       users: rawUsers is Map
@@ -423,6 +449,8 @@ class VoicePrefsState {
           micGainDb == other.micGainDb &&
           noiseGate == other.noiseGate &&
           doubleClickToJoin == other.doubleClickToJoin &&
+          callSounds == other.callSounds &&
+          participantSounds == other.participantSounds &&
           inputDevice == other.inputDevice &&
           outputDevice == other.outputDevice &&
           mapEquals(users, other.users);
@@ -437,6 +465,8 @@ class VoicePrefsState {
     micGainDb,
     noiseGate,
     doubleClickToJoin,
+    callSounds,
+    participantSounds,
     inputDevice,
     outputDevice,
     Object.hashAllUnordered(

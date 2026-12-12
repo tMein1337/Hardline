@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 173
-- Declared directly by this project: 28
+- Declared directly by this project: 29
 
 ## Platform and native components
 
@@ -1926,7 +1926,7 @@ Apache License
 ### ffi 2.2.0
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/ffi
 
 ```text

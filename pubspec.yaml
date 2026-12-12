@@ -13,6 +13,7 @@ dependencies:
   flutter_vodozemac: ^0.6.0
   # Direct HTTP to the LiveKit JWT service, which is not part of the homeserver
   # and so is not reachable through the Matrix client's own request plumbing.
+  ffi: ^2.1.0
   http: ^1.2.0
   # Concrete WebRTC implementation for voice/video calls. 1.5.0 is the floor:
   # that release added Windows loopback capture, which is what lets a screen

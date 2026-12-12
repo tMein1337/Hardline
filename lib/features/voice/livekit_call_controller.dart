@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/util/display_name.dart';
 import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
+import 'call_sounds.dart';
 import 'call_logging.dart';
 import 'live_participant.dart';
 import 'delayed_leave.dart';
@@ -163,6 +164,7 @@ class LiveKitCallController extends ChangeNotifier {
     required this.client,
     required this.tokenService,
     required this.readPrefs,
+    this.playSound = playCallSound,
   }) {
     assert(() {
       liveInstanceCount++;
@@ -179,6 +181,12 @@ class LiveKitCallController extends ChangeNotifier {
   /// latest preferences without having to be rebuilt — and so it stays free of
   /// Riverpod, which keeps it testable.
   final VoicePrefsState Function() readPrefs;
+
+  /// Plays a join or leave cue. Replaceable so a test can listen instead.
+  ///
+  /// Whether a cue is wanted at all is decided here, in [_cue], against the
+  /// settings — this only makes the noise.
+  final void Function(CallSound sound) playSound;
 
   /// Persist hooks, wired by the provider.
   ///
@@ -532,6 +540,7 @@ class LiveKitCallController extends ChangeNotifier {
       timer.step('restoring mute and volume');
 
       notifyListeners();
+      _cue(CallSound.selfJoin);
       debugPrint('[voice] join: connected after ${timer.elapsedMs} ms');
 
       // Deliberately after the call is reported connected, and deliberately
@@ -572,8 +581,13 @@ class LiveKitCallController extends ChangeNotifier {
     if (_room == null && _status == CallStatus.idle) return;
 
     final matrixRoomId = _roomId;
+    // Only a call that was actually up gets a leave cue. A join that failed
+    // half way tears down through here too, and a "you left" sound after a
+    // "could not join" error would say you had been in.
+    final wasConnected = _status == CallStatus.connected;
     _status = CallStatus.leaving;
     notifyListeners();
+    if (wasConnected) _cue(CallSound.selfLeave);
 
     final timer = CallStepTimer('leave');
     await _teardown(matrixRoomId, timer);
@@ -1374,6 +1388,23 @@ class LiveKitCallController extends ChangeNotifier {
     });
   }
 
+  /// Plays [sound] if the settings want it.
+  ///
+  /// Other people's cues only while we are connected: the participants LiveKit
+  /// clears out as our own connection goes down are not people leaving, and
+  /// our own leave cue already covers that moment. Never while deafened —
+  /// deafening is asking for quiet.
+  void _cue(CallSound sound) {
+    if (_disposed) return;
+    final prefs = readPrefs();
+    final wanted = sound.isOwn
+        ? prefs.callSounds
+        : prefs.participantSounds &&
+              !_deafened &&
+              _status == CallStatus.connected;
+    if (wanted) playSound(sound);
+  }
+
   // ---------------------------------------------------------------------------
   // LiveKit side
   // ---------------------------------------------------------------------------
@@ -1407,6 +1438,7 @@ class LiveKitCallController extends ChangeNotifier {
       ..on<lk.TrackUnsubscribedEvent>((_) => _safeNotify())
       ..on<lk.ParticipantConnectedEvent>((event) {
         debugPrint('[voice] participant joined ${event.participant.identity}');
+        _cue(CallSound.otherJoin);
         _safeNotify();
       })
       ..on<lk.ParticipantDisconnectedEvent>((event) {
@@ -1414,6 +1446,7 @@ class LiveKitCallController extends ChangeNotifier {
         // until the next sampling tick noticed their track was gone.
         _audible = _audible.difference({event.participant.identity});
         _publishSpeaking();
+        _cue(CallSound.otherLeave);
         _safeNotify();
       })
       ..on<lk.TrackMutedEvent>((_) => _safeNotify())
