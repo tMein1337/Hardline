@@ -13,6 +13,7 @@ import '../../activity/widgets/voice_activity_row.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
+import '../../search/media_tab.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
@@ -76,6 +77,7 @@ class SideCard extends ConsumerWidget {
             Expanded(
               child: switch (tab) {
                 SideTab.members => const _MembersTab(),
+                SideTab.media => const MediaTab(),
                 SideTab.activity => const _ActivityTab(),
               },
             ),
