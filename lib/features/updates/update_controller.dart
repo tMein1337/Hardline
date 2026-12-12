@@ -142,9 +142,10 @@ class UpdateController extends Notifier<UpdateStatus> {
     }
   }
 
-  /// Downloads and starts installing the release found by [check].
-  Future<void> install() async {
-    final release = state.release;
+  /// Downloads and starts installing the release found by [check], or
+  /// [target] when one is given (an older version, to go back to).
+  Future<void> install([ReleaseInfo? target]) async {
+    final release = target ?? state.release;
     if (release == null || state.busy) return;
     state = state.copyWith(
       phase: UpdatePhase.downloading,

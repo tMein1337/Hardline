@@ -28,9 +28,9 @@ UpdateAction updateActionFor(WidgetRef ref, ReleaseInfo release) {
       InstallMethod.windowsSetup => UpdateAction(
         'Update and restart',
         Icons.system_update_alt,
-        controller.install,
+        () => controller.install(),
       ),
-      _ => UpdateAction('Download', Icons.download, controller.install),
+      _ => UpdateAction('Download', Icons.download, () => controller.install()),
     };
   }
   return UpdateAction(
@@ -38,6 +38,59 @@ UpdateAction updateActionFor(WidgetRef ref, ReleaseInfo release) {
     Icons.open_in_new,
     () => openReleasePage(release),
   );
+}
+
+/// Going back to [release], older than this build.
+///
+/// Asks first: a newer Hardline may have changed what it stores in ways an
+/// older one does not read.
+UpdateAction downgradeActionFor(
+  BuildContext context,
+  WidgetRef ref,
+  ReleaseInfo release,
+) {
+  final installer = ref.read(updateInstallerProvider);
+  final controller = ref.read(updateControllerProvider.notifier);
+  if (!installer.canInstall(release)) {
+    return UpdateAction(
+      'Open release page',
+      Icons.open_in_new,
+      () => openReleasePage(release),
+    );
+  }
+  Future<void> run() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Go back to ${release.version}?'),
+        content: const Text(
+          'Settings and data only newer versions know about may be ignored '
+          'or lost. Your account and messages stay on the homeserver.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('downgrade_confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Install older version'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await controller.install(release);
+  }
+
+  return switch (installer.method) {
+    InstallMethod.windowsSetup => UpdateAction(
+      'Install this version',
+      Icons.history,
+      run,
+    ),
+    _ => UpdateAction('Download', Icons.download, run),
+  };
 }
 
 Future<void> openReleasePage(ReleaseInfo release) =>
