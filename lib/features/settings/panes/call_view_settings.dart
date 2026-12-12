@@ -170,6 +170,23 @@ class ReceiveVideoSettings extends ConsumerWidget {
           ),
           const SettingsDivider(),
           SettingsSwitchTile(
+            key: const Key('call_send_screen_layers'),
+            value: prefs.sendScreenLayers,
+            title: 'Send my screen in lower qualities too',
+            onChanged: (v) =>
+                notifier.update((p) => p.copyWith(sendScreenLayers: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+            child: Text(
+              '• Lets others pick 720p or 360p\n'
+              '• More upload, only while someone watches that quality\n'
+              '• Applies to the next share',
+              style: text.timestamp,
+            ),
+          ),
+          const SettingsDivider(),
+          SettingsSwitchTile(
             key: const Key('call_show_cameras'),
             value: prefs.showCameras,
             title: "Show others' cameras",

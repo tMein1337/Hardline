@@ -133,32 +133,44 @@ class TileMenu extends ConsumerWidget {
                       notifier.setUserScreenVolume(person.userId, deviceId, v),
                 ),
             ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-              child: Text(
-                'Receive video up to'
-                '${personal == null ? ' · default' : ''}',
-                style: text.timestamp,
+            if (screen && controller.sendsOneScreenQuality(person.userId))
+              Padding(
+                key: const Key('tile_limit_off'),
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                child: Text(
+                  '${person.displayName} turned off lower qualities for '
+                  'their screen share',
+                  style: text.timestamp,
+                ),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                child: Text(
+                  'Receive video up to'
+                  '${personal == null ? ' · default' : ''}',
+                  style: text.timestamp,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final limit in ReceiveLimit.values)
-                    _Chip(
-                      key: Key('tile_limit_${limit.name}'),
-                      label: limit.label,
-                      selected:
-                          controller.receiveLimitFor(person.userId) == limit,
-                      onTap: () =>
-                          controller.setReceiveLimit(person.userId, limit),
-                    ),
-                ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final limit in ReceiveLimit.values)
+                      _Chip(
+                        key: Key('tile_limit_${limit.name}'),
+                        label: limit.label,
+                        selected:
+                            controller.receiveLimitFor(person.userId) == limit,
+                        onTap: () =>
+                            controller.setReceiveLimit(person.userId, limit),
+                      ),
+                  ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 4),
           ],
           const ContextDivider(),

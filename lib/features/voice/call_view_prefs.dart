@@ -57,6 +57,7 @@ class CallViewPrefs {
     this.showCameras = true,
     this.showScreens = true,
     this.hiddenDisplay = HiddenStreamDisplay.placeholder,
+    this.sendScreenLayers = true,
   });
 
   final CallLayout layout;
@@ -89,6 +90,10 @@ class CallViewPrefs {
 
   final HiddenStreamDisplay hiddenDisplay;
 
+  /// My screen shares also go out at 720p and 360p, so others can pick a
+  /// lower quality. Costs upload, but only while someone receives them.
+  final bool sendScreenLayers;
+
   static const minDoubleClickMs = 150;
   static const maxDoubleClickMs = 500;
 
@@ -104,6 +109,7 @@ class CallViewPrefs {
     bool? showCameras,
     bool? showScreens,
     HiddenStreamDisplay? hiddenDisplay,
+    bool? sendScreenLayers,
   }) => CallViewPrefs(
     layout: layout ?? this.layout,
     hideBars: hideBars ?? this.hideBars,
@@ -116,6 +122,7 @@ class CallViewPrefs {
     showCameras: showCameras ?? this.showCameras,
     showScreens: showScreens ?? this.showScreens,
     hiddenDisplay: hiddenDisplay ?? this.hiddenDisplay,
+    sendScreenLayers: sendScreenLayers ?? this.sendScreenLayers,
   );
 
   Map<String, Object?> toJson() => {
@@ -130,6 +137,7 @@ class CallViewPrefs {
     'showCameras': showCameras,
     'showScreens': showScreens,
     'hiddenDisplay': hiddenDisplay.name,
+    'sendScreenLayers': sendScreenLayers,
   };
 
   factory CallViewPrefs.fromJson(Map<String, Object?> json) {
@@ -157,6 +165,7 @@ class CallViewPrefs {
         'hiddenDisplay',
         d.hiddenDisplay,
       ),
+      sendScreenLayers: flag('sendScreenLayers', d.sendScreenLayers),
     );
   }
 

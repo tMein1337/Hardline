@@ -7,12 +7,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/call_view_prefs.dart';
 import 'package:hardline/features/voice/call_view_provider.dart';
 import 'package:hardline/features/voice/floating/call_stage.dart';
 import 'package:hardline/features/voice/floating/side_call.dart';
+import 'package:hardline/features/voice/floating/tile_menu.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/voice/floating/stage_layout.dart';
 import 'package:hardline/features/voice/live_participant.dart';
@@ -94,6 +96,27 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
     required bool showScreens,
   }) {}
 
+  /// People whose screen share comes in one quality only.
+  final Set<String> oneQuality = {};
+
+  @override
+  bool sendsOneScreenQuality(String userId) => oneQuality.contains(userId);
+
+  @override
+  bool hasScreenAudio(String userId) => false;
+
+  @override
+  ReceiveLimit? personalReceiveLimit(String userId) => null;
+
+  @override
+  ReceiveLimit receiveLimitFor(String userId) => ReceiveLimit.none;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Never drawn: the tile menu only asks whether a feed is a screen.
+class _Track implements lk.VideoTrack {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -172,6 +195,7 @@ void main() {
         receiveLimit: ReceiveLimit.p720,
         showScreens: false,
         hiddenDisplay: HiddenStreamDisplay.remove,
+        sendScreenLayers: false,
       );
       expect(
         CallViewPrefs.fromJson(
@@ -387,6 +411,67 @@ void main() {
       await tester.pump();
       expect(container.read(fullscreenTileProvider), isNull);
       await tester.pump(const Duration(seconds: 3));
+    });
+  });
+  group('tile menu', () {
+    Future<void> show(WidgetTester tester, _Call call, CallTile tile) async {
+      SharedPreferences.setMockInitialValues({});
+      final sp = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(sp),
+            clientProvider.overrideWithValue(FakeMatrixClient()),
+            callControllerProvider.overrideWithValue(call),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(
+              AppPalettes.dark,
+              AppMetrics.standard,
+              floating: true,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) =>
+                    TileMenu(tile: tile, roomId: _room, host: context),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('says so when the streamer sends one quality only', (
+      tester,
+    ) async {
+      final lena = person('lena');
+      final call = _Call([lena]);
+      final screen = CallTile(
+        person: lena,
+        feed: CallVideoFeed(
+          key: '${lena.identity}|TR_1',
+          track: _Track(),
+          isScreenShare: true,
+          isLocal: false,
+        ),
+      );
+
+      await show(tester, call, screen);
+      expect(find.byKey(const Key('tile_limit_p720')), findsOneWidget);
+      expect(find.byKey(const Key('tile_limit_off')), findsNothing);
+
+      call.oneQuality.add(lena.userId);
+      await show(tester, call, screen);
+      expect(find.byKey(const Key('tile_limit_p720')), findsNothing);
+      expect(
+        find.text('lena turned off lower qualities for their screen share'),
+        findsOneWidget,
+      );
+
+      // The camera still has its layers.
+      await show(tester, call, CallTile(person: lena));
+      expect(find.byKey(const Key('tile_limit_p720')), findsOneWidget);
     });
   });
 }
