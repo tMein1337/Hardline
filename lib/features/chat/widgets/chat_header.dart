@@ -10,6 +10,7 @@ import '../../shell/floating/shell_prefs.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
+import 'transfer_progress.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
 /// to the member list, and — in a room whose call we have joined — the switch
@@ -94,6 +95,7 @@ class ChatHeader extends ConsumerWidget {
           // The floating layouts show members in the side card instead, and
           // this button opens and closes it — for direct chats too, since the
           // card has other tabs.
+          if (floating) const TransfersButton(),
           if (floating)
             IconButton(
               key: const Key('chat_header_side_card'),
