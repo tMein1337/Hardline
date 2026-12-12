@@ -12,6 +12,8 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import 'link_preview_prefs.dart';
+import 'preview_template_prefs.dart';
+import 'preview_templates.dart';
 import 'site_groups.dart';
 
 /// What a preview card shows.
@@ -24,6 +26,8 @@ class LinkPreview {
     this.description,
     this.image,
     this.selfLoaded = false,
+    this.card,
+    this.template,
   });
 
   final Uri url;
@@ -38,7 +42,23 @@ class LinkPreview {
   /// Loaded by this computer rather than the homeserver.
   final bool selfLoaded;
 
-  bool get isEmpty => title == null && description == null && image == null;
+  /// Laid out by a preview template, named by [template].
+  final TemplateCard? card;
+  final String? template;
+
+  bool get isEmpty =>
+      card == null && title == null && description == null && image == null;
+
+  LinkPreview withCard(TemplateCard card, String template) => LinkPreview(
+    url: url,
+    siteName: siteName,
+    title: title,
+    description: description,
+    image: image,
+    selfLoaded: selfLoaded,
+    card: card,
+    template: template,
+  );
 
   /// From Open Graph properties, as the homeserver returns them or as they
   /// were read from the page.
@@ -132,56 +152,114 @@ final linkPreviewProvider =
         allowUnlisted: prefs.allowUnlisted,
       );
 
-      Future<LinkPreview?> loadMyself() async {
+      Future<http.StreamedResponse?> get(Uri target, String accept) async {
+        final response = await ref
+            .read(linkPreviewHttpProvider)
+            .send(
+              http.Request('GET', target)
+                ..headers['user-agent'] = 'Hardline (link preview)'
+                ..headers['accept'] = accept,
+            )
+            .timeout(const Duration(seconds: 8));
+        final type = response.headers['content-type'] ?? '';
+        if (response.statusCode != 200 ||
+            !type.contains(accept.split('/')[1])) {
+          return null;
+        }
+        return response;
+      }
+
+      Future<String?> read(http.StreamedResponse response) async {
+        final bytes = <int>[];
+        await for (final chunk in response.stream) {
+          bytes.addAll(chunk);
+          if (bytes.length >= _maxPageBytes) return null;
+        }
+        return utf8.decode(bytes, allowMalformed: true);
+      }
+
+      Future<Map<String, String>?> loadPage() async {
         if (!site.allowed || url.scheme != 'https') return null;
         try {
-          final response = await ref
-              .read(linkPreviewHttpProvider)
-              .send(
-                http.Request('GET', url)
-                  ..headers['user-agent'] = 'Hardline (link preview)'
-                  ..headers['accept'] = 'text/html',
-              )
-              .timeout(const Duration(seconds: 8));
-          final type = response.headers['content-type'] ?? '';
-          if (response.statusCode != 200 || !type.contains('html')) return null;
+          final response = await get(url, 'text/html');
+          if (response == null) return null;
           final bytes = <int>[];
           await for (final chunk in response.stream) {
             bytes.addAll(chunk);
+            // The head is at the top; the rest of a large page can go.
             if (bytes.length >= _maxPageBytes) break;
           }
-          final page = utf8.decode(bytes, allowMalformed: true);
-          final preview = LinkPreview.fromOpenGraph(
-            url,
-            readOpenGraph(page),
-            selfLoaded: true,
-          );
-          return preview.isEmpty ? null : preview;
+          return readOpenGraph(utf8.decode(bytes, allowMalformed: true));
         } catch (error) {
           debugPrint('Could not load a preview of ${url.host}: $error');
           return null;
         }
       }
 
-      if (source == PreviewSource.loadMyself) return loadMyself();
-
-      // Via the homeserver.
-      try {
-        final client = ref.read(clientProvider);
-        PreviewForUrl result;
+      Map<String, String>? og;
+      var selfLoaded = false;
+      if (source == PreviewSource.loadMyself) {
+        og = await loadPage();
+        selfLoaded = true;
+      } else {
         try {
-          result = await client.getUrlPreviewAuthed(url);
-        } on MatrixException {
-          // Servers before Matrix 1.11 only have the old endpoint.
-          result = await client.getUrlPreview(url);
+          final client = ref.read(clientProvider);
+          PreviewForUrl result;
+          try {
+            result = await client.getUrlPreviewAuthed(url);
+          } on MatrixException {
+            // Servers before Matrix 1.11 only have the old endpoint.
+            result = await client.getUrlPreview(url);
+          }
+          og = {
+            for (final MapEntry(:key, :value)
+                in result.additionalProperties.entries)
+              if (value is String || value is num) key.toLowerCase(): '$value',
+            if (result.ogImage != null) 'og:image': result.ogImage.toString(),
+          };
+        } catch (error) {
+          debugPrint('The homeserver has no preview of ${url.host}: $error');
         }
-        final preview = LinkPreview.fromOpenGraph(url, {
-          ...result.additionalProperties,
-          if (result.ogImage != null) 'og:image': result.ogImage.toString(),
-        });
-        if (!preview.isEmpty) return preview;
-      } catch (error) {
-        debugPrint('The homeserver has no preview of ${url.host}: $error');
+        if ((og == null || og.isEmpty) && prefs.fallback) {
+          og = await loadPage();
+          selfLoaded = true;
+        }
       }
-      return prefs.fallback ? loadMyself() : null;
+      if (og == null) return null;
+      if (og['og:image'] case final image?) {
+        og['og:image'] = url.resolve(image).toString();
+      }
+
+      var preview = LinkPreview.fromOpenGraph(url, og, selfLoaded: selfLoaded);
+      final picked = pickTemplate(
+        url,
+        ref.watch(previewTemplatesProvider).enabled,
+      );
+      if (picked != null) {
+        Object? json;
+        // Only when this computer loads previews anyway, and only for a
+        // site the lists allow.
+        final target = selfLoaded ? picked.template.fetchUrl(picked) : null;
+        if (target != null &&
+            decideSite(
+              target.host,
+              prefs.groups,
+              allowUnlisted: prefs.allowUnlisted,
+            ).allowed) {
+          try {
+            final response = await get(target, 'application/json');
+            final text = response == null ? null : await read(response);
+            if (text != null) json = jsonDecode(text);
+          } catch (error) {
+            debugPrint('Could not fetch ${target.host} for a template: $error');
+          }
+        }
+        final card = picked.template.render(
+          TemplateInputs(params: picked.params, og: og, json: json),
+        );
+        if (card != null) {
+          preview = preview.withCard(card, picked.template.name);
+        }
+      }
+      return preview.isEmpty ? null : preview;
     });
