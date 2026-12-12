@@ -330,13 +330,7 @@ class _ProfileCard extends ConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-            child: Text(
-              'Right-click for more options.',
-              style: context.text.timestamp,
-            ),
-          ),
+          const SizedBox(height: 4),
         ],
       ),
     );

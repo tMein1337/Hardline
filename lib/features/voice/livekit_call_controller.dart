@@ -387,6 +387,16 @@ class LiveKitCallController extends ChangeNotifier {
           // stamps.
           adaptiveStream: true,
           dynacast: true,
+          // LiveKit's default for a screen share is two layers, full and
+          // half size. "Receive video up to 720p" then had nothing between
+          // 1080p and 540p to switch to, and looked as if it did nothing.
+          // 360p and 720p layers give every step of that setting its own.
+          defaultVideoPublishOptions: const lk.VideoPublishOptions(
+            screenShareSimulcastLayers: [
+              kScreenShareLayer360,
+              kScreenShareLayer720,
+            ],
+          ),
         ),
       );
       _listener = lkRoom.createListener();
@@ -1889,3 +1899,14 @@ class HiddenStream {
   /// Matches the tile key scheme closely enough to be unique.
   String get key => '$identity|hidden|${screen ? 'screen' : 'camera'}';
 }
+
+/// The lower layers a screen share is sent in, besides its own size.
+const kScreenShareLayer360 = lk.VideoParameters(
+  dimensions: lk.VideoDimensions(640, 360),
+  encoding: lk.VideoEncoding(maxBitrate: 400 * 1000, maxFramerate: 15),
+);
+
+const kScreenShareLayer720 = lk.VideoParameters(
+  dimensions: lk.VideoDimensions(1280, 720),
+  encoding: lk.VideoEncoding(maxBitrate: 1500 * 1000, maxFramerate: 15),
+);

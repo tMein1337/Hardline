@@ -15,6 +15,8 @@ import '../../voice/floating/pip_card.dart';
 import '../../search/search_prefs.dart';
 import '../../search/search_query.dart';
 import 'fill_cards.dart';
+import '../../chat/backgrounds/chat_background.dart';
+import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'room_card.dart';
 import 'shell_prefs.dart';
@@ -140,7 +142,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final leftReserve = portrait
             ? 0.0
             : kCardMargin +
-                  (dockPinned ? kDockWidth + kCardMargin : 0) +
+                  // A dock opened by a click stays, so the chat makes room
+                  // for it; one only peeking on hover floats over.
+                  (dockPinned || _clickOpen ? kDockWidth + kCardMargin : 0) +
                   kRoomCardWidth;
         final rightReserve = sideOpen && !portrait
             ? kSideCardWidth + 2 * kCardMargin
@@ -161,6 +165,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         return Stack(
           key: Key('floating_shell_${shape.name}'),
           children: [
+            // The base plate's background reaches every edge; only what is
+            // on it keeps clear of the pinned cards.
+            const Positioned.fill(child: _BasePlateBackground()),
             AnimatedPositioned(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOutCubic,
@@ -171,7 +178,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
               child: chat,
             ),
             // The hover strip along the left edge that brings the dock out.
-            if (!dockOut)
+            // It stays while the dock is out: a pointer that opened the dock
+            // and leaves without ever touching it must close it again, and
+            // only this region sees that pointer leave.
+            if (!dockPinned)
               Positioned(
                 key: const Key('dock_hover_strip'),
                 left: 0,
@@ -517,6 +527,25 @@ class _FillEdgeState extends State<_FillEdge> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The chat background, under the whole window.
+class _BasePlateBackground extends ConsumerWidget {
+  const _BasePlateBackground();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roomId = ref.watch(selectedRoomIdProvider);
+    final background = roomId == null
+        ? ref.watch(chatBackgroundsProvider).global
+        : ref.watch(roomChatBackgroundProvider(roomId));
+    return RepaintBoundary(
+      child: ChatBackdropView(
+        background: background,
+        base: context.colors.timelineBackground,
       ),
     );
   }

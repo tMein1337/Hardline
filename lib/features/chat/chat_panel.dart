@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../common/measure_size.dart';
-import 'backgrounds/chat_background.dart';
 import '../shell/floating/floating_card.dart';
 import '../activity/activity_page.dart';
 import '../home/home_view.dart';
@@ -205,14 +204,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
         }
         return Stack(
           children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: ChatBackdropView(
-                  background: ref.watch(roomChatBackgroundProvider(roomId)),
-                  base: context.colors.timelineBackground,
-                ),
-              ),
-            ),
+            // The background is the shell's, under the whole window.
             Positioned.fill(child: conversation),
             Positioned(
               left: margin,
