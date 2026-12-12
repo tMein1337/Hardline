@@ -17,6 +17,7 @@ import '../../voice/stale_ring_sweeper.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
+import '../../home/for_you.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -61,6 +62,8 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(ownStatusProvider);
     // The search index collects while no search is open.
     ref.listen(searchIndexerProvider, (_, _) {});
+    // Home's "For you" notes replies, mentions and reactions as they arrive.
+    ref.listen(forYouProvider, (_, _) {});
     // The share hotkey could not tell what to share: ask here.
     ref.listen(sharePickerRequestsProvider, (_, _) async {
       final source = await ScreenSourcePicker.show(context);

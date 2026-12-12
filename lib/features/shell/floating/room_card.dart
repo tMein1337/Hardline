@@ -24,6 +24,7 @@ import '../../voice/widgets/voice_status_footer.dart';
 import '../selection_providers.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
+import '../../home/home_prefs.dart';
 import 'pinned_dms.dart';
 import 'user_card.dart';
 import '../../hotkeys/hotkey_keys.dart';
@@ -74,9 +75,17 @@ class RoomCard extends ConsumerWidget {
               dockHidden: dockHidden,
               onSpaceName: onSpaceName,
             ),
-            if (isHome)
-              for (final invite in ref.watch(roomInvitesProvider).items)
-                InviteCard(key: ValueKey(invite.roomId), invite: invite),
+            if (isHome) ...[
+              _OverviewRow(selected: selectedRoomId == null),
+              // Home lists them in a card of its own, unless that is hidden.
+              if (ref.watch(
+                homeLayoutProvider.select(
+                  (l) => l.hidden.contains(HomeCard.invites),
+                ),
+              ))
+                for (final invite in ref.watch(roomInvitesProvider).items)
+                  InviteCard(key: ValueKey(invite.roomId), invite: invite),
+            ],
             CardSectionTitle(isHome ? 'Direct messages' : 'Rooms'),
             Expanded(
               child: rooms.isEmpty
@@ -127,6 +136,51 @@ class RoomCard extends ConsumerWidget {
             ),
             const VoiceStatusFooter(),
             if (userInside) const UserCard(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Back to Home's cards from a direct chat.
+class _OverviewRow extends ConsumerWidget {
+  const _OverviewRow({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return Hoverable(
+      key: const Key('room_card_overview'),
+      onTap: () =>
+          ref.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: ShapeDecoration(
+          color: selected
+              ? colors.listItemSelected
+              : (hovered ? colors.listItemHover : null),
+          shape: context.shapes.row(),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.dashboard_outlined,
+              size: 18,
+              color: selected ? colors.textHeader : colors.textMuted,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Overview',
+              style: context.text.username.copyWith(
+                fontSize: context.text.sized(13),
+                color: selected ? colors.textHeader : colors.textPrimary,
+              ),
+            ),
           ],
         ),
       ),

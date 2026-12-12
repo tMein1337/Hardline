@@ -9,6 +9,8 @@ import '../common/measure_size.dart';
 import 'backgrounds/chat_background.dart';
 import '../shell/floating/floating_card.dart';
 import '../activity/activity_page.dart';
+import '../home/home_view.dart';
+import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
@@ -245,7 +247,9 @@ class _NoRoomView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
+    final floating = ref.watch(layoutProvider.select((l) => l.isFloating));
     return switch (spaceId) {
+      kHomeSpaceId when floating => const HomeView(),
       kHomeSpaceId => const ActivityPage(),
       // "Other rooms" is a list, not a space: there is no overview of it.
       kOtherRoomsId => const EmptyChatView(),
