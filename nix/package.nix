@@ -165,7 +165,9 @@ flutter.buildFlutterApplication {
   #   * /run/opengl-driver/lib — the NixOS GPU driver (mesa EGL + DRI);
   #     without it Flutter renders no frame and shows no window.
   #   * libwebrtc.so's DT_NEEDED libs (libgbm/libdrm/X11/glib/libstdc++)
-  #     and the bare-name dlopen'd libsqlite3/libpulse.
+  #     and the bare-name dlopen'd libsqlite3/libpulse. The executable's
+  #     RUNPATH does not cover these: ld.so applies a RUNPATH only to the
+  #     object's own NEEDED entries, not to those of libwebrtc.so.
   #   * $out/app/hardline/lib — the app's own bundled Rust .so's
   #     (libvodozemac_bindings_dart.so, libsuper_native_extensions.so).
   #   * __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS — NVIDIA's EGL looks for its
@@ -175,10 +177,21 @@ flutter.buildFlutterApplication {
   #     and the app crashes. NixOS ships the descriptors under
   #     /run/opengl-driver; a value the user set still wins.
   # NixOS-first by design; non-NixOS users launch via nixGL (see README).
-  # One line: dartFixupHook evals this string, so a newline would end
-  # the wrapProgram command.
-  extraWrapProgramArgs = ''
-    --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib:$out/app/hardline/lib" --set-default __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS /run/opengl-driver/share/egl/egl_external_platform.d
+  #
+  # Done in postFixup with our own wrapProgram call instead of through
+  # buildFlutterApplication's extraWrapProgramArgs, whose meaning changed
+  # between nixpkgs releases: up to 26.05 it was a string the dartFixupHook
+  # eval'd (so quotes and $out were shell syntax), newer nixpkgs splits a
+  # string on whitespace into literal arguments without any shell. There
+  # the quotes stayed in the value, which broke the first and last
+  # LD_LIBRARY_PATH entries (libgbm and $out/app/hardline/lib) and made
+  # the app fail with "libgbm.so.1: cannot open shared object file".
+  # postFixup runs after the dartFixupHook (a postFixupHooks entry), so
+  # this wraps its GApps wrapper once more, the same on every nixpkgs.
+  postFixup = ''
+    wrapProgram "$out/bin/hardline" \
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib:$out/app/hardline/lib" \
+      --set-default __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS /run/opengl-driver/share/egl/egl_external_platform.d
   '';
 
   meta = {
