@@ -14,6 +14,7 @@ import 'attachment_card.dart';
 import 'attachment_image.dart';
 import 'formatted_body.dart';
 import 'linkified_text.dart';
+import '../polls/poll_view.dart';
 
 const _localizations = MatrixDefaultLocalizations();
 
@@ -44,6 +45,7 @@ class MessageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isPollStart(event)) return PollView(event: event);
     final kind = attachmentKindOf(event);
     if (kind == null) {
       return _Text(event: event, isPending: isPending, edited: edited);

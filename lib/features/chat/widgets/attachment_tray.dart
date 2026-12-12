@@ -15,9 +15,13 @@ import 'attachment_chip.dart';
 /// has no drafts, which keeps the composer byte-identical to before this
 /// feature for a plain text message.
 class AttachmentTray extends ConsumerWidget {
-  const AttachmentTray({super.key, required this.roomId});
+  const AttachmentTray({super.key, required this.roomId, this.bare = false});
 
   final String roomId;
+
+  /// Drawn as a block of the floating composer card: chips that wrap, on the
+  /// card itself rather than on a tray of their own.
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,6 +29,23 @@ class AttachmentTray extends ConsumerWidget {
     if (attachments.isEmpty) return const SizedBox.shrink();
 
     final colors = context.colors;
+
+    final chips = [
+      for (final attachment in attachments)
+        AttachmentChip(
+          key: ValueKey(attachment.id),
+          attachment: attachment,
+          onRemove: () => ref
+              .read(attachmentDraftsProvider.notifier)
+              .remove(roomId, attachment.id),
+        ),
+    ];
+    if (bare) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -35,19 +56,7 @@ class AttachmentTray extends ConsumerWidget {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(
-          spacing: 8,
-          children: [
-            for (final attachment in attachments)
-              AttachmentChip(
-                key: ValueKey(attachment.id),
-                attachment: attachment,
-                onRemove: () => ref
-                    .read(attachmentDraftsProvider.notifier)
-                    .remove(roomId, attachment.id),
-              ),
-          ],
-        ),
+        child: Row(spacing: 8, children: chips),
       ),
     );
   }

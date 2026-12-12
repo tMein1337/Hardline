@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../polls/poll_view.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
@@ -19,7 +20,13 @@ const _localizations = MatrixDefaultLocalizations();
 /// Plain text with the reply fallback and the edit marker stripped, and line
 /// breaks folded into spaces: a quote is a reminder of the message, not the
 /// message, and must stay one line high.
-String messageSnippet(Event event) => event
+String messageSnippet(Event event) {
+  final question = pollQuestion(event);
+  if (question != null) return 'Poll: $question';
+  return _bodySnippet(event);
+}
+
+String _bodySnippet(Event event) => event
     .calcLocalizedBodyFallback(
       _localizations,
       hideReply: true,

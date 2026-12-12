@@ -8,6 +8,9 @@ import 'package:flutter/material.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_shape.dart';
 
+/// Space around the cards and between them.
+const kCardMargin = 12.0;
+
 /// A card floating over the base plate: the dock, the room card, the side
 /// card.
 ///

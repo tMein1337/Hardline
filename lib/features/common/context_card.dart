@@ -72,11 +72,15 @@ Future<T?> showContextCard<T>(
   required WidgetBuilder builder,
   Offset? at,
   double width = 240,
+  bool above = false,
 }) {
   PointerTracker.ensure();
   final box = context.findRenderObject() as RenderBox?;
   final anchor =
       at ??
+      (above && box != null && box.hasSize
+          ? box.localToGlobal(Offset.zero)
+          : null) ??
       PointerTracker.lastDown ??
       (box != null && box.hasSize
           ? box.localToGlobal(box.size.center(Offset.zero))
@@ -88,8 +92,12 @@ Future<T?> showContextCard<T>(
     barrierLabel: 'Close',
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 160),
-    pageBuilder: (dialogContext, _, _) =>
-        _Placed(anchor: anchor, width: width, child: builder(dialogContext)),
+    pageBuilder: (dialogContext, _, _) => _Placed(
+      anchor: anchor,
+      width: width,
+      above: above,
+      child: builder(dialogContext),
+    ),
     transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -99,7 +107,7 @@ Future<T?> showContextCard<T>(
         opacity: curved,
         child: ScaleTransition(
           scale: Tween(begin: 0.96, end: 1.0).animate(curved),
-          alignment: Alignment.topLeft,
+          alignment: above ? Alignment.bottomLeft : Alignment.topLeft,
           child: child,
         ),
       );
@@ -111,27 +119,37 @@ class _Placed extends StatelessWidget {
   const _Placed({
     required this.anchor,
     required this.width,
+    required this.above,
     required this.child,
   });
 
   final Offset anchor;
   final double width;
+  final bool above;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return CustomSingleChildLayout(
-      delegate: _PlaceDelegate(anchor: anchor, width: width),
+      delegate: _PlaceDelegate(anchor: anchor, width: width, above: above),
       child: child,
     );
   }
 }
 
 class _PlaceDelegate extends SingleChildLayoutDelegate {
-  _PlaceDelegate({required this.anchor, required this.width});
+  _PlaceDelegate({
+    required this.anchor,
+    required this.width,
+    this.above = false,
+  });
 
   final Offset anchor;
   final double width;
+
+  /// Opens upwards from [anchor], the top-left corner of the button that
+  /// opened it: for buttons at the bottom of the window, like the composer's.
+  final bool above;
 
   static const _margin = 8.0;
 
@@ -149,11 +167,13 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size child) {
     var x = anchor.dx;
-    var y = anchor.dy;
+    var y = above ? anchor.dy - child.height - _margin : anchor.dy;
     // Flip rather than slide where there is room on the other side, so the
     // card stays next to the pointer.
     if (x + child.width > size.width - _margin) x = anchor.dx - child.width;
-    if (y + child.height > size.height - _margin) y = anchor.dy - child.height;
+    if (!above && y + child.height > size.height - _margin) {
+      y = anchor.dy - child.height;
+    }
     return Offset(
       x.clamp(
         _margin,
@@ -168,7 +188,7 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_PlaceDelegate old) =>
-      old.anchor != anchor || old.width != width;
+      old.anchor != anchor || old.width != width || old.above != above;
 }
 
 /// The surface of a context card: the theme's menu colour, blurred behind,
