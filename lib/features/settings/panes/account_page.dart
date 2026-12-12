@@ -23,6 +23,7 @@ import '../../people/person_actions.dart';
 import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
+import 'account_extras.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -306,7 +307,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
               _MoreToggle(
                 key: const Key('account_more'),
                 open: _more,
-                label: 'Password, ignored people',
+                label: 'Password, email, ignored people, deactivate',
                 onTap: () => setState(() => _more = !_more),
               ),
               if (_more) ...[
@@ -320,10 +321,14 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                   ),
                 ),
                 const SettingsDivider(),
+                const AccountContacts(),
+                const SettingsDivider(),
                 _IgnoredPeople(
                   open: _ignored,
                   onToggle: () => setState(() => _ignored = !_ignored),
                 ),
+                const SettingsDivider(),
+                const DeactivateAccountRow(),
                 const SizedBox(height: 8),
               ],
             ],
