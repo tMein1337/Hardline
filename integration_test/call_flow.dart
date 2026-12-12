@@ -249,6 +249,9 @@ void main() {
     await aPrefs.setNoiseGate(false);
     await aPrefs.setMicGainDb(0);
     await aPrefs.setSelfMuted(false);
+    // See B's prefs below: the cues must not land on the cable.
+    await aPrefs.setCallSounds(false);
+    await aPrefs.setParticipantSounds(false);
 
     final roomId = await live.roomWithBoth(encrypted: encrypted);
 
@@ -332,6 +335,10 @@ void main() {
       tokenService: LiveKitTokenService(client: live.b),
       readPrefs: () => VoicePrefsState(
         selfMuted: false,
+        // The cues would play into whatever the default output is, which on a
+        // machine set up for this test can be the cable being measured.
+        callSounds: false,
+        participantSounds: false,
         inputDevice: micRef,
         outputDevice: speakerRef,
       ),

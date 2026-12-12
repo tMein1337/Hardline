@@ -86,7 +86,8 @@ fixes five distinct NixOS breakages, each of which failed differently:
    search path → `undefined reference to gbm_create_device` / `drmGetDevices2`.
    On `LD_LIBRARY_PATH` (nix-ld reads it at runtime too). `libpulse` is included
    as well — enables flutter_webrtc's system-audio loopback and silences its
-   CMake warning.
+   CMake warning — and its `libpulse-simple` plays the call join/leave cues
+   (`dlopen`'d by bare name; without it the cues are silently skipped).
 3. **GPU driver for rendering** *(silent — app runs, no window).* Foreign GL
    apps need the system's mesa driver at `/run/opengl-driver/lib`; without it EGL
    has no backend, Flutter renders no frame, and on Wayland a bufferless surface

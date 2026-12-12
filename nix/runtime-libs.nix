@@ -16,7 +16,9 @@ with pkgs;
   gtk3 # gtk/gdk — Flutter's Linux shell
   stdenv.cc.cc.lib # libstdc++.so.6
   pulseaudio # libpulse — enables system-audio loopback capture and
-  #             silences flutter_webrtc's CMake libpulse warning
+  #             silences flutter_webrtc's CMake libpulse warning;
+  #             libpulse-simple — plays the call join/leave cues
+  #             (lib/features/voice/call_sounds.dart)
   sqlite # libsqlite3.so — the store itself no longer loads this: the
   #        package links SQLite3 Multiple Ciphers by absolute path (see
   #        sqlite3mc.nix and postPatch in package.nix). Kept because a

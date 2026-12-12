@@ -227,6 +227,35 @@ class VoicePane extends ConsumerWidget {
           const SettingsLabel('Video from others'),
           const ReceiveVideoSettings(),
         ],
+        // Outside "more" in both layouts: whether a call makes a sound is
+        // something people look for, not a detail.
+        const SizedBox(height: 24),
+        const SettingsLabel('Sounds'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                value: prefs.callSounds,
+                title: 'Play a sound when you join or leave a call',
+                subtitle:
+                    'Also when a call drops you. Plays on your system\'s '
+                    'default output.',
+                onChanged: (value) =>
+                    ref.read(voicePrefsProvider.notifier).setCallSounds(value),
+              ),
+              const SettingsDivider(),
+              SettingsSwitchTile(
+                value: prefs.participantSounds,
+                title: 'Play a sound when others join or leave your call',
+                subtitle: 'A quieter one, and never while you are deafened.',
+                onChanged: (value) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setParticipantSounds(value),
+              ),
+            ],
+          ),
+        ),
         ...moreOrInline(floating, [
           const SizedBox(height: 24),
           const SettingsLabel('Screen sharing'),
