@@ -16,6 +16,7 @@ import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
 import '../../overlay/overlay_prefs_state.dart';
 import '../../overlay/overlay_provider.dart';
+import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
 
 /// The always-on-top call overlay: whether it runs, where, and what it looks
@@ -34,6 +35,7 @@ class OverlayPane extends ConsumerWidget {
 
     final prefs = ref.watch(overlayPrefsProvider);
     final notifier = ref.read(overlayPrefsProvider.notifier);
+    final floating = ref.watch(layoutProvider).isFloating;
 
     return SettingsPane(
       title: 'Call overlay',
@@ -104,21 +106,43 @@ class OverlayPane extends ConsumerWidget {
           ),
         ),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Fading'),
-        SettingsCard(child: _LingerCard(linger: prefs.linger)),
+        if (floating) ...[
+          const SizedBox(height: 24),
+          const SettingsLabel('Layouts'),
+          _LayoutList(prefs: prefs),
+          const SizedBox(height: 16),
+          SettingsMore(
+            key: const Key('overlay_more'),
+            label: 'More: games, fading, placement',
+            children: [
+              const SizedBox(height: 8),
+              const SettingsLabel('Which layout each game gets'),
+              _Assignments(prefs: prefs),
+              const SizedBox(height: 24),
+              const SettingsLabel('Fading'),
+              SettingsCard(child: _LingerCard(linger: prefs.linger)),
+              const SizedBox(height: 24),
+              const SettingsLabel('Placement'),
+              SettingsCard(child: _MonitorPicker(prefs: prefs)),
+            ],
+          ),
+        ] else ...[
+          const SizedBox(height: 24),
+          const SettingsLabel('Fading'),
+          SettingsCard(child: _LingerCard(linger: prefs.linger)),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Placement'),
-        SettingsCard(child: _MonitorPicker(prefs: prefs)),
+          const SizedBox(height: 24),
+          const SettingsLabel('Placement'),
+          SettingsCard(child: _MonitorPicker(prefs: prefs)),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Layouts'),
-        _LayoutList(prefs: prefs),
+          const SizedBox(height: 24),
+          const SettingsLabel('Layouts'),
+          _LayoutList(prefs: prefs),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Which layout each game gets'),
-        _Assignments(prefs: prefs),
+          const SizedBox(height: 24),
+          const SettingsLabel('Which layout each game gets'),
+          _Assignments(prefs: prefs),
+        ],
       ],
     );
   }

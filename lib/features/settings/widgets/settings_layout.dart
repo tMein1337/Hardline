@@ -305,3 +305,52 @@ class SettingsDivider extends StatelessWidget {
   Widget build(BuildContext context) =>
       Divider(height: 32, color: context.colors.divider);
 }
+
+/// A "More" row that folds away the settings few people change.
+///
+/// Used by the floating layouts, where each section shows only what most
+/// people need and the rest one click away.
+class SettingsMore extends StatefulWidget {
+  const SettingsMore({super.key, required this.label, required this.children});
+
+  /// What is behind it, e.g. "More: fading, placement".
+  final String label;
+  final List<Widget> children;
+
+  @override
+  State<SettingsMore> createState() => _SettingsMoreState();
+}
+
+class _SettingsMoreState extends State<SettingsMore> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _open = !_open),
+            icon: AnimatedRotation(
+              turns: _open ? 0.25 : 0,
+              duration: const Duration(milliseconds: 160),
+              child: Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: colors.textMuted,
+              ),
+            ),
+            label: Text(
+              _open ? 'Show less' : widget.label,
+              style: context.text.subtitle.copyWith(color: colors.textMuted),
+            ),
+          ),
+        ),
+        if (_open) ...widget.children,
+      ],
+    );
+  }
+}

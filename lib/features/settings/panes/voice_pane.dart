@@ -29,6 +29,18 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
+    final floating = ref.watch(layoutProvider).isFloating;
+
+    List<Widget> moreOrInline(bool fold, List<Widget> children) => fold
+        ? [
+            const SizedBox(height: 16),
+            SettingsMore(
+              key: const Key('voice_more'),
+              label: 'More: screen sharing, joining, diagnostics',
+              children: children,
+            ),
+          ]
+        : children;
 
     return SettingsPane(
       title: 'Voice & Video',
@@ -76,14 +88,16 @@ class VoicePane extends ConsumerWidget {
                     await ref.read(callControllerProvider).applyAudioDevices();
                   },
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Changing the microphone during a call reopens it, so others '
-                  'may miss a moment. Changing the output is silent. On the '
-                  'system default, Windows may move you to a different device '
-                  'mid-call without saying so — naming one here avoids that.',
-                  style: context.text.timestamp,
-                ),
+                if (!floating) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Changing the microphone during a call reopens it, so others '
+                    'may miss a moment. Changing the output is silent. On the '
+                    'system default, Windows may move you to a different device '
+                    'mid-call without saying so — naming one here avoids that.',
+                    style: context.text.timestamp,
+                  ),
+                ],
               ],
             ),
           ),
@@ -133,15 +147,17 @@ class VoicePane extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Gain moves the measurement only — nobody hears you any '
-                'louder, and it cannot make you louder to them. A quiet '
-                'microphone can read far below where the breakpoint is '
-                'allowed to go, which is what this is for: bring the reading '
-                'up first, then set the breakpoint underneath your voice.',
-                style: context.text.timestamp,
-              ),
+              if (!floating) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Gain moves the measurement only — nobody hears you any '
+                  'louder, and it cannot make you louder to them. A quiet '
+                  'microphone can read far below where the breakpoint is '
+                  'allowed to go, which is what this is for: bring the reading '
+                  'up first, then set the breakpoint underneath your voice.',
+                  style: context.text.timestamp,
+                ),
+              ],
               const SizedBox(height: 12),
               SettingsHint(
                 message:
@@ -203,7 +219,7 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
-        if (ref.watch(layoutProvider).isFloating) ...[
+        if (floating) ...[
           const SizedBox(height: 24),
           const SettingsLabel('Call view'),
           const CallViewSettings(),
@@ -211,60 +227,63 @@ class VoicePane extends ConsumerWidget {
           const SettingsLabel('Video from others'),
           const ReceiveVideoSettings(),
         ],
-        const SizedBox(height: 24),
-        const SettingsLabel('Screen sharing'),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.shareSystemAudio,
-            title: 'Share system audio when sharing a screen',
-            subtitle:
-                'Sends the audio of what you share. On speakers this can echo '
-                'the others back to them — headphones avoid that.',
-            onChanged: (value) => ref
-                .read(voicePrefsProvider.notifier)
-                .setShareSystemAudio(value),
+        ...moreOrInline(floating, [
+          const SizedBox(height: 24),
+          const SettingsLabel('Screen sharing'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.shareSystemAudio,
+              title: 'Share system audio when sharing a screen',
+              subtitle:
+                  'Sends the audio of what you share. On speakers this can echo '
+                  'the others back to them — headphones avoid that.',
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setShareSystemAudio(value),
+            ),
           ),
-        ),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Joining'),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.doubleClickToJoin,
-            title: 'Double-click a channel to join its call',
-            subtitle:
-                'Only when a call is already running there. Off by default '
-                'because binding a double-click makes every single click on a '
-                'channel wait to see whether a second one is coming, which '
-                'makes switching rooms feel slow.',
-            onChanged: (value) => ref
-                .read(voicePrefsProvider.notifier)
-                .setDoubleClickToJoin(value),
+          const SizedBox(height: 24),
+          const SettingsLabel('Joining'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.doubleClickToJoin,
+              title: 'Double-click a channel to join its call',
+              subtitle:
+                  'Only when a call is already running there. Off by default '
+                  'because binding a double-click makes every single click on a '
+                  'channel wait to see whether a second one is coming, which '
+                  'makes switching rooms feel slow.',
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setDoubleClickToJoin(value),
+            ),
           ),
-        ),
 
-        const SizedBox(height: 24),
-        const SettingsLabel('Diagnostics'),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.verboseCallLog,
-            onChanged: (value) =>
-                ref.read(voicePrefsProvider.notifier).setVerboseCallLog(value),
-            title: 'Log call connection details',
-            // On the page rather than behind a hover, because somebody reads
-            // this while a call is already refusing to connect — which is
-            // exactly when a control whose meaning is hidden is no use.
-            subtitle:
-                'Prints what the call server offers and whether the media '
-                'connection is ever made. Off by default: it is several lines '
-                'a second during a call. Turn it on when a call will not '
-                'connect — the error alone cannot say whether the problem is '
-                'the server, the network between you, or a firewall.',
+          const SizedBox(height: 24),
+          const SettingsLabel('Diagnostics'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.verboseCallLog,
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setVerboseCallLog(value),
+              title: 'Log call connection details',
+              // On the page rather than behind a hover, because somebody reads
+              // this while a call is already refusing to connect — which is
+              // exactly when a control whose meaning is hidden is no use.
+              subtitle:
+                  'Prints what the call server offers and whether the media '
+                  'connection is ever made. Off by default: it is several lines '
+                  'a second during a call. Turn it on when a call will not '
+                  'connect — the error alone cannot say whether the problem is '
+                  'the server, the network between you, or a firewall.',
+            ),
           ),
-        ),
+        ]),
       ],
     );
   }
