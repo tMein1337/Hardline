@@ -15,6 +15,7 @@ import 'package:hardline/features/overlay/overlay_channel.dart';
 import 'package:hardline/features/overlay/overlay_controller.dart';
 import 'package:hardline/features/overlay/overlay_provider.dart';
 import 'package:hardline/features/settings/panes/hotkeys_pane.dart';
+import 'package:hardline/features/settings/panes/overlay_pane.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -104,7 +105,16 @@ void main() {
                 ref.watch(hotkeyDriverProvider);
                 return child!;
               },
-              child: const HotkeysPane(),
+              // The overlay's switch lives on its own page; the chords it
+              // governs are on the Hotkeys page. Both side by side, as
+              // somebody switching between the two would see them.
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: OverlayPane()),
+                  Expanded(child: HotkeysPane()),
+                ],
+              ),
             ),
           ),
         ),
@@ -343,14 +353,14 @@ void main() {
   ) async {
     await pumpPane(tester);
     expect(
-      find.textContaining('not bound while the overlay is switched off'),
+      find.textContaining('Not held while the overlay is off'),
       findsOneWidget,
     );
 
     await tester.tap(find.text('Show the overlay during calls'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('held system-wide while the overlay is switched on'),
+      find.textContaining('Held while the overlay is switched on'),
       findsOneWidget,
     );
 
