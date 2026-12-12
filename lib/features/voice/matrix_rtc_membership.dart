@@ -28,6 +28,13 @@ const String kCallApplication = 'm.call';
 /// other client omits it always.
 const String kDeafenedKey = 'io.hardline.deafened';
 
+/// What this device sends besides its voice: `camera`, `screen`, or neither.
+///
+/// Like [kDeafenedKey] not in the MSC, and read only from Hardline. Its
+/// absence means "this client does not say", which is not the same as an
+/// empty list: another app's camera may well be on.
+const String kStreamsKey = 'io.hardline.streams';
+
 /// The timeline events a client sends to make everyone else's phone ring.
 ///
 /// Five spellings because the MSC has been renamed three times and clients in
@@ -211,6 +218,7 @@ class MatrixRtcMembership {
     required this.focusPreferred,
     required this.intent,
     this.deafened = false,
+    this.streams,
   });
 
   final String userId;
@@ -242,6 +250,10 @@ class MatrixRtcMembership {
   /// False for every client that does not publish it, which is all of them
   /// except this one.
   final bool deafened;
+
+  /// `camera` and `screen`, as far as this device says; null when it says
+  /// nothing (another client). See [kStreamsKey].
+  final Set<String>? streams;
 
   DateTime get expiresAt => createdTs.add(expires);
 
@@ -302,6 +314,13 @@ class MatrixRtcMembership {
       focusPreferred: foci,
       intent: intent is String ? intent : null,
       deafened: content[kDeafenedKey] == true,
+      streams: switch (content[kStreamsKey]) {
+        final List<dynamic> list => {
+          for (final s in list)
+            if (s == 'camera' || s == 'screen') s as String,
+        },
+        _ => null,
+      },
     );
   }
 

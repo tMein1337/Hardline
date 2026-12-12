@@ -187,61 +187,8 @@ class _Controls extends ConsumerWidget {
     );
   }
 
-  /// The screen-share button.
-  ///
-  /// Nothing shared yet means there is nothing to choose between: go straight
-  /// to the picker. Once something is up, the button opens the list instead —
-  /// with several shares running, "stop sharing" is no longer a question with
-  /// one answer.
-  Future<void> _onScreenShare(BuildContext context, WidgetRef ref) async {
-    if (controller.screenSharing) {
-      await ScreenShareMenu.show(
-        context,
-        onAddShare: () => _pickAndShare(context, ref),
-      );
-      return;
-    }
-    await _pickAndShare(context, ref);
-  }
-
-  Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
-    // On a Linux Wayland session flutter_webrtc's capturer must not be
-    // touched: its bundled libwebrtc only knows X11, gets no capturer at
-    // all here, and listing sources dereferences that null capturer, which
-    // takes the whole app down. The desktop's portal picks instead, in its
-    // own dialog; see `WaylandScreencast`.
-    if (WaylandScreencast.applies) {
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      if (await WaylandScreencast.isAvailable()) {
-        await controller.startWaylandScreenShare();
-      } else {
-        messenger?.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Screen sharing on Wayland needs xdg-desktop-portal with '
-              'PipeWire, and this build has no support for it.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    // Ours, not livekit_client's. Theirs is hard-coded white, offers every
-    // shell window Windows will admit to, and returns an id with the window
-    // title thrown away — see `ScreenSourcePicker` for the full account.
-    final source = await ScreenSourcePicker.show(context);
-    if (source == null) return;
-
-    // Whether to include system audio is a stored setting rather than another
-    // prompt here: it can cause echo, so it deserves a considered choice made
-    // once in settings, not a checkbox clicked in a hurry.
-    await controller.startScreenShare(
-      source.id,
-      withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
-      name: source.name,
-    );
-  }
+  Future<void> _onScreenShare(BuildContext context, WidgetRef ref) =>
+      shareScreenButton(context, ref);
 }
 
 class _ControlButton extends StatelessWidget {
@@ -273,4 +220,62 @@ class _ControlButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The screen-share button.
+///
+/// Nothing shared yet means there is nothing to choose between: go straight
+/// to the picker. Once something is up, the button opens the list instead —
+/// with several shares running, "stop sharing" is no longer a question with
+/// one answer.
+Future<void> shareScreenButton(BuildContext context, WidgetRef ref) async {
+  final controller = ref.read(callControllerProvider);
+  if (controller.screenSharing) {
+    await ScreenShareMenu.show(
+      context,
+      onAddShare: () => _pickAndShare(context, ref),
+    );
+    return;
+  }
+  await _pickAndShare(context, ref);
+}
+
+Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
+  final controller = ref.read(callControllerProvider);
+  // On a Linux Wayland session flutter_webrtc's capturer must not be
+  // touched: its bundled libwebrtc only knows X11, gets no capturer at
+  // all here, and listing sources dereferences that null capturer, which
+  // takes the whole app down. The desktop's portal picks instead, in its
+  // own dialog; see `WaylandScreencast`.
+  if (WaylandScreencast.applies) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (await WaylandScreencast.isAvailable()) {
+      await controller.startWaylandScreenShare();
+    } else {
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Screen sharing on Wayland needs xdg-desktop-portal with '
+            'PipeWire, and this build has no support for it.',
+          ),
+        ),
+      );
+    }
+    return;
+  }
+
+  // Ours, not livekit_client's. Theirs is hard-coded white, offers every
+  // shell window Windows will admit to, and returns an id with the window
+  // title thrown away — see `ScreenSourcePicker` for the full account.
+  final source = await ScreenSourcePicker.show(context);
+  if (source == null) return;
+
+  // Whether to include system audio is a stored setting rather than another
+  // prompt here: it can cause echo, so it deserves a considered choice made
+  // once in settings, not a checkbox clicked in a hurry.
+  await controller.startScreenShare(
+    source.id,
+    withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+    name: source.name,
+  );
 }

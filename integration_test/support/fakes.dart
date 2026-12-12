@@ -64,6 +64,16 @@ class FakeCallController extends ChangeNotifier
   @override
   Future<void> stopAllScreenShares() async => sharesStopped++;
 
+  // What the floating call view reads, should a suite ever show it.
+  @override
+  List<HiddenStream> get hiddenStreams => const [];
+
+  @override
+  bool get cameraOn => false;
+
+  @override
+  bool get screenSharing => false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

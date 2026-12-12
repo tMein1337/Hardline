@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../voice/audio_devices_provider.dart';
 import '../../voice/call_controller_provider.dart';
@@ -11,6 +12,7 @@ import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/settings_layout.dart';
+import 'call_view_settings.dart';
 
 /// Voice & video settings: which microphone to capture and where to play.
 ///
@@ -201,6 +203,14 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
+        if (ref.watch(layoutProvider).isFloating) ...[
+          const SizedBox(height: 24),
+          const SettingsLabel('Call view'),
+          const CallViewSettings(),
+          const SizedBox(height: 24),
+          const SettingsLabel('Video from others'),
+          const ReceiveVideoSettings(),
+        ],
         const SizedBox(height: 24),
         const SettingsLabel('Screen sharing'),
         SettingsCard(

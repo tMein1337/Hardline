@@ -17,6 +17,7 @@ import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../people/presence_provider.dart';
 import '../voice/voice_participants_provider.dart';
+import '../voice/widgets/stream_badges.dart';
 import 'search_card.dart';
 import 'search_engine.dart';
 import 'search_index.dart';
@@ -463,9 +464,18 @@ class _CallPreview extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                StreamBadges(participant: p, unknown: true),
               ],
             ),
           ),
+        if (people.any((p) => p.streams == null)) ...[
+          const SizedBox(height: 8),
+          Text(
+            'LIVE and CAM are shown for people using Hardline. “?” means '
+            'another app: its call entry does not say what it sends.',
+            style: text.timestamp,
+          ),
+        ],
         const SizedBox(height: 14),
         Align(
           alignment: Alignment.centerLeft,

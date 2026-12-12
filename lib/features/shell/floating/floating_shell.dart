@@ -11,6 +11,7 @@ import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/chat_panel.dart';
 import '../../search/search_card.dart';
+import '../../voice/floating/pip_card.dart';
 import '../../search/search_prefs.dart';
 import '../../search/search_query.dart';
 import 'fill_cards.dart';
@@ -249,6 +250,8 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 ),
               ),
             ),
+            // The call, small, while it is not on screen.
+            const PipCard(),
           ],
         );
       },

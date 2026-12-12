@@ -28,6 +28,7 @@ class VoiceParticipant {
     required this.avatarMxc,
     required this.isSelf,
     this.deafened = false,
+    this.streams,
   });
 
   final String userId;
@@ -53,6 +54,13 @@ class VoiceParticipant {
   /// this client puts it there — see `kDeafenedKey`. Mute still cannot be
   /// shown here; it never reaches room state at all.
   final bool deafened;
+
+  /// `camera` and `screen`, as their Hardline says; null when their client
+  /// does not say. See `kStreamsKey`.
+  final Set<String>? streams;
+
+  bool get isLive => streams?.contains('screen') ?? false;
+  bool get hasCamera => streams?.contains('camera') ?? false;
 
   /// The same person, described from a call we are connected to.
   ///
@@ -82,6 +90,7 @@ class VoiceParticipant {
       identical(this, other) ||
       other is VoiceParticipant &&
           deafened == other.deafened &&
+          setEquals(streams, other.streams) &&
           userId == other.userId &&
           listEquals(deviceIds, other.deviceIds) &&
           displayName == other.displayName &&
@@ -96,5 +105,6 @@ class VoiceParticipant {
     avatarMxc,
     isSelf,
     deafened,
+    streams == null ? null : Object.hashAllUnordered(streams!),
   );
 }
