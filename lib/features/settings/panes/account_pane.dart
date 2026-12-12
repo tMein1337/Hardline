@@ -17,6 +17,8 @@ import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
+import '../../../theme/app_layout.dart';
+import 'account_page.dart';
 
 /// Who you are signed in as, what that looks like to other people, and which
 /// other accounts this computer remembers.
@@ -25,6 +27,9 @@ class AccountPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(layoutProvider).isFloating) {
+      return const FloatingAccountPane();
+    }
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final active = ref.watch(activeClientProvider);
@@ -37,7 +42,7 @@ class AccountPane extends ConsumerWidget {
     ];
 
     return SettingsPane(
-      title: 'My Account',
+      title: 'Account',
       children: [
         SettingsCard(
           child: Column(

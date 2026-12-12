@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../hotkeys/hotkey.dart';
+import '../../hotkeys/hotkey_action.dart';
+import '../../hotkeys/hotkey_provider.dart';
+import '../../hotkeys/hotkeys_controller.dart';
+import '../../hotkeys/share_hotkey.dart';
+import '../../overlay/overlay_prefs_controller.dart';
+import '../widgets/hotkey_row.dart';
+import '../widgets/settings_layout.dart';
+
+/// Every system-wide chord on one page: the call actions and the overlay's.
+///
+/// Unbound call chords out of the box: see [kDefaultHotkeys] for why
+/// guessing at Alt+M on somebody's behalf would take a chord away from
+/// whatever already used it.
+class HotkeysPane extends ConsumerWidget {
+  const HotkeysPane({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overlayOn = ref.watch(overlayPrefsProvider).enabled;
+    final target = ref.watch(shareHotkeyTargetProvider);
+
+    return SettingsPane(
+      title: 'Hotkeys',
+      description: 'Click a hotkey to record a new one. Esc clears it.',
+      children: [
+        const SettingsLabel('Calls · system-wide'),
+        SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '• Work while another program is in front\n'
+                '• Do nothing outside a call',
+                style: context.text.timestamp,
+              ),
+              const SizedBox(height: 8),
+              for (final (index, action) in HotkeyAction.alwaysOn.indexed) ...[
+                if (index > 0) const SettingsDivider(),
+                _ChordRow(action: action),
+                if (action == HotkeyAction.startScreenShare)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 160,
+                          child: Text(
+                            'The hotkey shares',
+                            style: context.text.messageBody,
+                          ),
+                        ),
+                        Expanded(
+                          child: SettingsChoice<ShareHotkeyTarget>(
+                            key: const Key('share_hotkey_target'),
+                            values: ShareHotkeyTarget.values,
+                            selected: target,
+                            labelOf: (t) => t.label,
+                            onChanged: ref
+                                .read(shareHotkeyTargetProvider.notifier)
+                                .set,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (target != ShareHotkeyTarget.ask)
+                Text(
+                  '• Opens the picker when it cannot tell'
+                  '${target == ShareHotkeyTarget.focusedScreen ? ' (more than one screen)' : ''}',
+                  style: context.text.timestamp,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        const SettingsLabel('Overlay · system-wide'),
+        SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                overlayOn
+                    ? '• Held while the overlay is switched on'
+                    : '• Not held while the overlay is off, so other programs '
+                          'can use them',
+                style: context.text.timestamp,
+              ),
+              const SizedBox(height: 8),
+              const _ChordRow(
+                action: HotkeyAction.overlayToggle,
+                hint: 'Hides the overlay without switching it off.',
+              ),
+              const SettingsDivider(),
+              const _ChordRow(
+                action: HotkeyAction.overlayEdit,
+                hint: 'Hold to drag the overlay into place.',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One chord, bound through the shared registry, naming a refused or doubly
+/// bound chord.
+class _ChordRow extends ConsumerWidget {
+  const _ChordRow({required this.action, this.hint});
+
+  final HotkeyAction action;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bindings = ref.watch(hotkeysProvider);
+    final binder = ref.watch(hotkeyBinderProvider);
+
+    // Listened to, not read once: Windows answers after the rebuild that
+    // binding the chord causes.
+    return ValueListenableBuilder(
+      valueListenable: binder.rejected,
+      builder: (context, rejected, _) => HotkeyRow(
+        key: Key('hotkey_${action.name}'),
+        label: action.label,
+        hint: hint,
+        problem: hotkeyProblem(bindings, rejected, action),
+        hotkey: bindings[action] ?? const Hotkey.none(),
+        onChanged: (hotkey) => ref
+            .read(hotkeysProvider.notifier)
+            .setBinding(action, hotkey.isBound ? hotkey : null),
+      ),
+    );
+  }
+}

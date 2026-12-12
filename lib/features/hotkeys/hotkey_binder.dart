@@ -35,6 +35,7 @@ class HotkeyBinder {
     required this.channel,
     required this.controller,
     required this.overlay,
+    this.onStartShare,
   }) {
     _subscription = channel.hotkeys.listen(_onHotkey);
   }
@@ -42,6 +43,10 @@ class HotkeyBinder {
   final OverlayChannel channel;
   final LiveKitCallController controller;
   final OverlayController overlay;
+
+  /// Starts a screen share for the hotkey, following the user's choice of
+  /// what it shares. Null in tests.
+  final Future<void> Function()? onStartShare;
 
   StreamSubscription<int>? _subscription;
   bool _disposed = false;
@@ -193,6 +198,8 @@ class HotkeyBinder {
         if (controller.isInCall) {
           unawaited(controller.setDeafened(!controller.deafened));
         }
+      case HotkeyAction.startScreenShare:
+        if (controller.isInCall) unawaited(onStartShare?.call());
       case HotkeyAction.stopScreenShares:
         if (controller.isInCall) unawaited(controller.stopAllScreenShares());
     }

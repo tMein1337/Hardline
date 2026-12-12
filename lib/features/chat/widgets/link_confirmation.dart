@@ -21,7 +21,8 @@ Future<bool> confirmOpenLink(
   WidgetRef ref,
   Uri url,
 ) async {
-  if (!ref.read(securityPrefsProvider).confirmLinks) return true;
+  final prefs = ref.read(securityPrefsProvider);
+  if (!prefs.confirmLinks || prefs.trusts(url.host)) return true;
   final security = ref.read(securityPrefsProvider.notifier);
 
   final answer = await showDialog<_LinkAnswer>(
@@ -30,6 +31,7 @@ Future<bool> confirmOpenLink(
   );
 
   if (answer == null || !answer.open) return false;
+  if (answer.always) await security.trustSite(url.host);
   if (answer.stopAsking) await security.setConfirmLinks(false);
   return true;
 }
@@ -41,10 +43,17 @@ Future<bool> confirmOpenLink(
 /// switch a safeguard off for good.
 @immutable
 class _LinkAnswer {
-  const _LinkAnswer({required this.open, required this.stopAsking});
+  const _LinkAnswer({
+    required this.open,
+    required this.stopAsking,
+    this.always = false,
+  });
 
   final bool open;
   final bool stopAsking;
+
+  /// Open links to this site without asking from now on.
+  final bool always;
 }
 
 class _LinkConfirmation extends StatefulWidget {
@@ -59,9 +68,9 @@ class _LinkConfirmation extends StatefulWidget {
 class _LinkConfirmationState extends State<_LinkConfirmation> {
   bool _stopAsking = false;
 
-  void _close({required bool open}) => Navigator.of(
+  void _close({required bool open, bool always = false}) => Navigator.of(
     context,
-  ).pop(_LinkAnswer(open: open, stopAsking: _stopAsking));
+  ).pop(_LinkAnswer(open: open, stopAsking: _stopAsking, always: always));
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +138,17 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
         ),
       ),
       actions: [
+        if (host.isNotEmpty)
+          TextButton(
+            key: const Key('link_always_open'),
+            onPressed: () => _close(open: true, always: true),
+            child: Tooltip(
+              message:
+                  'Links to ${siteOf(host)} and its subdomains open '
+                  'without asking. Settings › Security lists them.',
+              child: const Text('Always open'),
+            ),
+          ),
         TextButton(
           onPressed: () => _close(open: false),
           child: Text('Cancel', style: TextStyle(color: colors.textMuted)),

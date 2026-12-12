@@ -12,6 +12,8 @@ import '../../updates/update_controller.dart';
 import '../../updates/update_installer.dart';
 import '../../updates/update_prefs.dart';
 import '../widgets/settings_layout.dart';
+import '../../../theme/app_layout.dart';
+import 'update_versions.dart';
 
 /// **Settings → Updates**: which releases to follow, and the one on offer.
 class UpdatesPane extends ConsumerWidget {
@@ -67,6 +69,11 @@ class UpdatesPane extends ConsumerWidget {
             ],
           ),
         ),
+        if (ref.watch(layoutProvider).isFloating) ...[
+          const SizedBox(height: 32),
+          const SettingsLabel('Versions'),
+          const UpdateVersions(),
+        ],
         const SizedBox(height: 32),
         const SettingsLabel('Settings'),
         SettingsCard(

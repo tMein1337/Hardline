@@ -72,3 +72,61 @@ bool canMentionIn(Client client, String? roomId) {
   final room = client.getRoomById(roomId);
   return room != null && !room.isSpace && room.membership == Membership.join;
 }
+
+/// Hides everything [userId] sends, after asking. The SDK reloads the rooms
+/// from the server afterwards, so their old messages go too.
+Future<void> ignorePerson(
+  BuildContext context,
+  WidgetRef ref,
+  String userId,
+  String name,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Ignore $name?'),
+      content: const Text(
+        '• Their messages and invites are hidden\n'
+        '• They are not told\n'
+        '• Undo in Settings › Account › Ignored people',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('ignore_confirm'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Ignore'),
+        ),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  try {
+    // Direct chats stay: leaving them is a separate, visible choice.
+    await ref.read(clientProvider).ignoreUser(userId, leaveRooms: false);
+  } catch (error) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Could not ignore $name: $error')),
+    );
+  }
+}
+
+/// Shows [userId]'s messages again.
+Future<void> unignorePerson(
+  BuildContext context,
+  WidgetRef ref,
+  String userId,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await ref.read(clientProvider).unignoreUser(userId);
+  } catch (error) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Could not stop ignoring $userId: $error')),
+    );
+  }
+}

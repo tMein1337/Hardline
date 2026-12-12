@@ -44,6 +44,8 @@ enum HotkeyAction {
   overlayEdit(2, 'Move the overlay', HotkeyGate.overlayEnabled),
   toggleMute(3, 'Mute or unmute yourself', HotkeyGate.always),
   toggleDeafen(4, 'Deafen or undeafen', HotkeyGate.always),
+  // Listed before 5 on purpose: the settings show start above stop.
+  startScreenShare(6, 'Start sharing your screen', HotkeyGate.always),
   stopScreenShares(5, 'Stop sharing your screen', HotkeyGate.always);
 
   const HotkeyAction(this.id, this.label, this.gate);

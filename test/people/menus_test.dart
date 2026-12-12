@@ -90,6 +90,7 @@ void main() {
     expect(find.byType(ContextMenuCard), findsOneWidget);
     final card = tester.getTopLeft(find.byType(ContextMenuCard));
     expect((card - at).distance, lessThan(2));
+    expect(find.byKey(const Key('person_menu_ignore')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('person_menu_follow')));
     await tester.pumpAndSettle();
