@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../people/person_cards.dart';
 import '../message_links.dart';
+import 'link_menu.dart';
 import 'message_link_opener.dart';
 
 /// Message text whose links can be clicked, and which is still selectable.
@@ -87,7 +88,7 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
     for (final span in _spans) {
       final target = span.target;
       if (target != null) {
-        _recognizers.add(TapGestureRecognizer()..onTap = () => _open(target));
+        _recognizers.add(TapGestureRecognizer()..onTap = (() => _open(target)));
         continue;
       }
       final userId = span.userId;
@@ -133,15 +134,28 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
       fontWeight: FontWeight.w600,
     );
 
+    // Links get a right-click card only in the floating layouts; legacy
+    // keeps the message's own menu.
+    final floating = context.shapes.floating;
+
     final children = <InlineSpan>[];
     var recognizer = 0;
     for (final span in _spans) {
       if (span.isLink) {
+        final target = span.target!;
         children.add(
           TextSpan(
             text: span.text,
             style: linkStyle,
-            recognizer: _recognizers[recognizer++],
+            recognizer: _recognizers[recognizer++]
+              ..onSecondaryTapUp = floating
+                  ? (details) => showLinkMenu(
+                      context,
+                      ref,
+                      target,
+                      details.globalPosition,
+                    )
+                  : null,
             mouseCursor: SystemMouseCursors.click,
           ),
         );

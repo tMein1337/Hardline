@@ -172,6 +172,50 @@ class LinkPreviewPrefsController extends Notifier<LinkPreviewPrefs> {
     groups.insert(to, groups.removeAt(from));
     return p.copyWith(groups: groups);
   });
+
+  /// Adds [group], read from a group file, above every other group so it
+  /// decides first. Returns the group as added.
+  SiteGroup importGroup(String source) {
+    final group = parseSiteGroupFile(
+      source,
+      id: 'user-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    update((p) => p.copyWith(groups: [group, ...p.groups]));
+    return group;
+  }
+
+  /// Removes a group the user added. Built-ins stay; they can be switched
+  /// off instead.
+  void removeGroup(String id) => update(
+    (p) => p.copyWith(
+      groups: [
+        for (final group in p.groups)
+          if (group.id != id || group.builtIn) group,
+      ],
+    ),
+  );
+
+  /// Allows or blocks [domain] in "My sites", which is made on first use and
+  /// put at the top so the choice wins over every other group.
+  void addSite(String domain, {required bool allow}) => update((p) {
+    final site = domain.trim().toLowerCase();
+    if (site.isEmpty) return p;
+    final groups = [...p.groups];
+    var index = groups.indexWhere((g) => g.id == kMySitesId);
+    if (index < 0) {
+      groups.insert(0, const SiteGroup(id: kMySitesId, name: 'My sites'));
+      index = 0;
+    }
+    final mine = groups[index];
+    groups[index] = SiteGroup(
+      id: mine.id,
+      name: mine.name,
+      allow: [...mine.allow.where((d) => d != site), if (allow) site],
+      block: [...mine.block.where((d) => d != site), if (!allow) site],
+      enabled: true,
+    );
+    return p.copyWith(groups: groups);
+  });
 }
 
 final linkPreviewPrefsProvider =

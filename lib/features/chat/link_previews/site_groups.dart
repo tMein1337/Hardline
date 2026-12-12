@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 /// Whether a group lets its sites be loaded, keeps them out, or both.
@@ -87,6 +89,66 @@ class SiteGroup {
       enabled: json['enabled'] != false,
     );
   }
+}
+
+/// The id of the group right-clicking a link adds to.
+const kMySitesId = 'my-sites';
+
+/// File ending for exported groups.
+const kSiteGroupExtension = '.hlsites.json';
+
+/// Largest group file read.
+const kMaxSiteGroupBytes = 256 * 1024;
+
+class SiteGroupFileException implements Exception {
+  const SiteGroupFileException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// A group as a file to share: name and the two lists, nothing else.
+String siteGroupFile(SiteGroup group) =>
+    const JsonEncoder.withIndent('  ').convert({
+      'format': 'hardline-site-group',
+      'version': 1,
+      'name': group.name,
+      if (group.allow.isNotEmpty) 'allow': group.allow,
+      if (group.block.isNotEmpty) 'block': group.block,
+    });
+
+/// Reads a group file. The group gets [id]; it is never a built-in.
+SiteGroup parseSiteGroupFile(String source, {required String id}) {
+  final Object? json;
+  try {
+    json = jsonDecode(source);
+  } on FormatException {
+    throw const SiteGroupFileException('That file is not a site group.');
+  }
+  if (json is! Map || json['format'] != 'hardline-site-group') {
+    throw const SiteGroupFileException('That file is not a site group.');
+  }
+  final version = json['version'];
+  if (version is! int || version > 1) {
+    throw const SiteGroupFileException(
+      'That group was made by a newer Hardline.',
+    );
+  }
+  final name = json['name'];
+  final group = SiteGroup.fromJson({
+    'id': id,
+    'name': name is String && name.trim().isNotEmpty
+        ? name.trim()
+        : 'Imported sites',
+    'allow': json['allow'],
+    'block': json['block'],
+  });
+  if (group == null || group.size == 0) {
+    throw const SiteGroupFileException('That group names no sites.');
+  }
+  return group;
 }
 
 /// [host] is [domain] or one of its subdomains.
