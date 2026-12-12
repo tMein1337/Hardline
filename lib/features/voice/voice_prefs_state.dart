@@ -233,10 +233,12 @@ const kMicBitrateChoicesKbps = [32, 48, 64, 96, 128];
 
 /// The microphone bitrate a fresh install sends, in kbit/s.
 ///
-/// livekit_client's own default is 48 (`AudioEncoding.presetMusic`). 64 is a
-/// step above it: a voice call is a handful of tracks, so the extra 16 kbit/s
-/// each costs nothing worth saving, and it was asked for.
-const kDefaultMicBitrateKbps = 64;
+/// The highest offered. livekit_client's own default is 48
+/// (`AudioEncoding.presetMusic`), but a voice call is a handful of tracks:
+/// even ten people at 128 kbit/s each is about 1.3 Mbit/s down and 128 kbit/s
+/// up, which no connection that can carry a call at all will notice. Lower
+/// stops are there for one that cannot.
+const kDefaultMicBitrateKbps = 128;
 
 /// Everything the voice feature remembers between runs.
 ///

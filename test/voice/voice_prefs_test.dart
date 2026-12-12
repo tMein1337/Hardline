@@ -196,9 +196,9 @@ void main() {
   });
 
   group('micBitrateKbps', () {
-    test('defaults to 64 kbit/s, also for settings saved before it', () {
-      expect(const VoicePrefsState().micBitrateKbps, 64);
-      expect(VoicePrefsState.fromJson({'version': 2}).micBitrateKbps, 64);
+    test('defaults to 128 kbit/s, also for settings saved before it', () {
+      expect(const VoicePrefsState().micBitrateKbps, 128);
+      expect(VoicePrefsState.fromJson({'version': 2}).micBitrateKbps, 128);
     });
 
     test('round-trips every offered value', () {
