@@ -54,23 +54,39 @@ class SpeakingRing extends StatelessWidget {
     // its radius is the avatar's plus the ring's width, or the corners drift
     // apart and it reads as a badly drawn box rather than an outline.
     final inner = size * kAvatarRadiusFraction;
+    final shapes = context.shapes;
 
     return SpeakingWatch(
       userId: userId,
       roomId: roomId,
-      builder: (context, isSpeaking) => AnimatedContainer(
-        duration: kSpeakingFade,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(inner + kSpeakingRingWidth),
-          border: Border.all(
-            color: isSpeaking
-                ? context.colors.voiceSpeakingRing
-                : Colors.transparent,
-            width: kSpeakingRingWidth,
+      builder: (context, isSpeaking) {
+        final color = isSpeaking
+            ? context.colors.voiceSpeakingRing
+            : Colors.transparent;
+        // The floating layouts draw avatars in the theme's shape; the ring
+        // takes the same shape, grown by its own width.
+        if (shapes.floating) {
+          return AnimatedContainer(
+            duration: kSpeakingFade,
+            decoration: ShapeDecoration(
+              shape: shapes
+                  .avatar(size + 2 * kSpeakingRingWidth)
+                  .copyWith(
+                    side: BorderSide(color: color, width: kSpeakingRingWidth),
+                  ),
+            ),
+            child: child,
+          );
+        }
+        return AnimatedContainer(
+          duration: kSpeakingFade,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(inner + kSpeakingRingWidth),
+            border: Border.all(color: color, width: kSpeakingRingWidth),
           ),
-        ),
-        child: child,
-      ),
+          child: child,
+        );
+      },
     );
   }
 }

@@ -50,13 +50,21 @@ class MxAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final radius =
-        borderRadius ?? BorderRadius.circular(size * kAvatarRadiusFraction);
+    // A caller's own radius wins. Otherwise the floating layouts use the
+    // theme's avatar shape, and the legacy layout its rounded squares.
+    final shapes = context.shapes;
+    final ShapeBorder shape = borderRadius != null
+        ? RoundedRectangleBorder(borderRadius: borderRadius!)
+        : shapes.floating
+        ? shapes.avatar(size)
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(size * kAvatarRadiusFraction),
+          );
     final fallback = _Fallback(
       name: name,
       seed: seed,
       size: size,
-      borderRadius: radius,
+      shape: shape,
     );
 
     final mxc = mxcUri;
@@ -69,8 +77,8 @@ class MxAvatar extends ConsumerWidget {
     return resolved.maybeWhen(
       data: (uri) {
         if (uri == null) return fallback;
-        return ClipRRect(
-          borderRadius: radius,
+        return ClipPath(
+          clipper: ShapeBorderClipper(shape: shape),
           child: Image.network(
             uri.toString(),
             width: size,
@@ -98,13 +106,13 @@ class _Fallback extends StatelessWidget {
     required this.name,
     required this.seed,
     required this.size,
-    required this.borderRadius,
+    required this.shape,
   });
 
   final String name;
   final String seed;
   final double size;
-  final BorderRadius borderRadius;
+  final ShapeBorder shape;
 
   @override
   Widget build(BuildContext context) {
@@ -113,9 +121,9 @@ class _Fallback extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: colors.avatarColorFor(seed),
-        borderRadius: borderRadius,
+        shape: shape,
       ),
       alignment: Alignment.center,
       child: Text(

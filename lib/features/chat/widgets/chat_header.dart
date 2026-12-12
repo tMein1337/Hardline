@@ -3,8 +3,10 @@
 
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
@@ -12,14 +14,15 @@ import '../../voice/widgets/call_view_toggle.dart';
 /// Title bar of the chat column: room name, topic when there is one, the way
 /// to the member list, and — in a room whose call we have joined — the switch
 /// between the call and the conversation.
-class ChatHeader extends StatelessWidget {
+class ChatHeader extends ConsumerWidget {
   const ChatHeader({super.key, required this.header});
 
   final RoomHeader header;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final floating = context.shapes.floating;
 
     return Container(
       height: context.metrics.headerHeight,
@@ -84,7 +87,25 @@ class ChatHeader extends StatelessWidget {
           // Who is in here. At the far end, where it stays put whatever the
           // name and the topic do. Not for a direct chat: that has one other
           // person in it and they are already in the title.
-          if (!header.isDirect)
+          //
+          // The floating layouts show members in the side card instead, and
+          // this button opens and closes it — for direct chats too, since the
+          // card has other tabs.
+          if (floating)
+            IconButton(
+              key: const Key('chat_header_side_card'),
+              tooltip: 'Side card',
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              isSelected: ref.watch(
+                shellPrefsProvider.select((p) => p.sideCardOpen),
+              ),
+              icon: Icon(Icons.view_sidebar_outlined, color: colors.textMuted),
+              selectedIcon: Icon(Icons.view_sidebar, color: colors.textHeader),
+              onPressed: () =>
+                  ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+            )
+          else if (!header.isDirect)
             IconButton(
               key: const Key('chat_header_members'),
               tooltip: 'Members',

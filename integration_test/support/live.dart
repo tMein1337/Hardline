@@ -100,8 +100,12 @@ class LiveSession {
     PathProviderPlatform.instance = _TempPathProvider(support.path);
     // The update check stays off: a test run talks to its homeserver and to
     // nothing else, and a banner for a newer release would move the layout.
+    //
+    // The legacy layout, because the suites written before 1.0 find their way
+    // around its rail; the floating layouts have suites of their own.
     SharedPreferences.setMockInitialValues(<String, Object>{
       'update_prefs_v1': '{"checkAutomatically":false}',
+      'app_layout_v1': 'legacy',
     });
     final prefs = await SharedPreferences.getInstance();
 
