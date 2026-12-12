@@ -820,7 +820,10 @@ class LiveKitCallController extends ChangeNotifier {
 
       for (final track in tracks) {
         if (track is lk.LocalVideoTrack) {
-          video = await participant.publishVideoTrack(track);
+          video = await participant.publishVideoTrack(
+            track,
+            publishOptions: _screenPublishOptions,
+          );
         } else if (track is lk.LocalAudioTrack) {
           audio = await participant.publishAudioTrack(track);
         }
@@ -899,7 +902,10 @@ class LiveKitCallController extends ChangeNotifier {
         share.stream.getVideoTracks().first,
         lk.ScreenShareCaptureOptions(sourceId: share.sessionId),
       );
-      final video = await participant.publishVideoTrack(track);
+      final video = await participant.publishVideoTrack(
+        track,
+        publishOptions: _screenPublishOptions,
+      );
 
       // The portal does not say what was picked, so there is no window title
       // to show, only a number.
@@ -991,6 +997,32 @@ class LiveKitCallController extends ChangeNotifier {
   ReceiveLimit _defaultLimit = ReceiveLimit.none;
   bool _showCameras = true;
   bool _showScreens = true;
+
+  /// My screen shares also go out at lower qualities. Read when a share
+  /// starts; a running share keeps what it started with.
+  bool sendScreenLayers = true;
+
+  /// Null keeps the room's defaults, which carry the 360p and 720p layers.
+  lk.VideoPublishOptions? get _screenPublishOptions =>
+      sendScreenLayers ? null : const lk.VideoPublishOptions(simulcast: false);
+
+  /// Whether [userId] shares a screen in one quality only, so a receive
+  /// limit cannot pick a smaller one. LiveKit reports this for every client,
+  /// not only Hardline.
+  bool sendsOneScreenQuality(String userId) {
+    final room = _room;
+    if (room == null) return false;
+    for (final participant in room.remoteParticipants.values) {
+      if (matrixUserIdOf(participant.identity) != userId) continue;
+      for (final publication in participant.trackPublications.values) {
+        if (publication.source == lk.TrackSource.screenShareVideo &&
+            !publication.simulcasted) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   static String streamKey(String userId, {required bool screen}) =>
       '$userId|${screen ? 'screen' : 'camera'}';

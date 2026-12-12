@@ -88,11 +88,15 @@ final callControllerProvider = Provider<LiveKitCallController>((ref) {
   );
 
   // What this computer receives follows the call view settings.
-  void applyVideoPolicy(CallViewPrefs prefs) => controller.setVideoPolicy(
-    limit: prefs.receiveLimit,
-    showCameras: prefs.showCameras,
-    showScreens: prefs.showScreens,
-  );
+  void applyVideoPolicy(CallViewPrefs prefs) {
+    controller.setVideoPolicy(
+      limit: prefs.receiveLimit,
+      showCameras: prefs.showCameras,
+      showScreens: prefs.showScreens,
+    );
+    controller.sendScreenLayers = prefs.sendScreenLayers;
+  }
+
   applyVideoPolicy(ref.read(callViewPrefsProvider));
   ref.listen(callViewPrefsProvider, (_, next) => applyVideoPolicy(next));
 
