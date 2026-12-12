@@ -214,7 +214,9 @@ void main() {
     ) async {
       await pump(
         tester,
-        values: {'shell_prefs_v1': jsonEncode({'sideCardOpen': true})},
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
       );
       ProviderScope.containerOf(
         tester.element(find.byType(FloatingShell)),

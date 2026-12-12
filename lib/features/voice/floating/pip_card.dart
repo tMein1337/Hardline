@@ -16,6 +16,7 @@ import '../call_view_prefs.dart';
 import '../call_view_provider.dart';
 import '../live_participant.dart';
 import 'call_stage.dart' show NameChip;
+import 'side_call.dart' show callInSideCardProvider;
 
 /// Size of the floating video.
 const kPipSize = Size(256, 144);
@@ -73,7 +74,9 @@ class _PipCardState extends ConsumerState<PipCard> {
   @override
   Widget build(BuildContext context) {
     final shown =
-        ref.watch(pipShownProvider) && ref.watch(callOffScreenProvider);
+        ref.watch(pipShownProvider) &&
+        ref.watch(callOffScreenProvider) &&
+        !ref.watch(callInSideCardProvider);
     if (!shown) return _nothing;
     final controller = ref.watch(callControllerProvider);
     final speaking = ref.watch(_speakingProvider);

@@ -16,6 +16,8 @@ import '../../rooms/room_members.dart';
 import '../../search/media_tab.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
+import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/side_call.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import 'user_card.dart';
@@ -40,6 +42,22 @@ class SideCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(shellPrefsProvider);
     final tab = second ? prefs.secondTab : prefs.sideTab;
+
+    // The call moved here from the stage.
+    final callHere =
+        !second &&
+        ref.watch(callInSideCardProvider) &&
+        ref.watch(callControllerProvider).isInCall;
+    if (callHere) {
+      return const FloatingCard(
+        key: Key('side_card'),
+        inCall: true,
+        child: SizedBox(width: kSideCardWidth, child: SideCallView()),
+      );
+    }
+    // The call on the stage: its chat can sit here.
+    final offersChat = !second && ref.watch(callOnStageProvider);
+    final chat = offersChat && ref.watch(sideChatShownProvider);
 
     // Home's overview has no room for the tabs to be about: the people you
     // follow instead.
@@ -74,6 +92,18 @@ class SideCard extends ConsumerWidget {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
+                          if (offersChat)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: _TabChip(
+                                key: const Key('side_tab_1_chat'),
+                                label: 'Chat',
+                                selected: chat,
+                                onTap: () => ref
+                                    .read(sideChatShownProvider.notifier)
+                                    .set(true),
+                              ),
+                            ),
                           for (final t in SideTab.values)
                             Padding(
                               padding: const EdgeInsets.only(right: 4),
@@ -82,10 +112,17 @@ class SideCard extends ConsumerWidget {
                                   'side_tab_${second ? 2 : 1}_${t.name}',
                                 ),
                                 label: t.label,
-                                selected: t == tab,
-                                onTap: () => ref
-                                    .read(shellPrefsProvider.notifier)
-                                    .showTab(t, second: second),
+                                selected: t == tab && !chat,
+                                onTap: () {
+                                  if (!second) {
+                                    ref
+                                        .read(sideChatShownProvider.notifier)
+                                        .set(false);
+                                  }
+                                  ref
+                                      .read(shellPrefsProvider.notifier)
+                                      .showTab(t, second: second);
+                                },
                               ),
                             ),
                         ],
@@ -103,11 +140,13 @@ class SideCard extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: switch (tab) {
-                SideTab.members => const _MembersTab(),
-                SideTab.media => const MediaTab(),
-                SideTab.activity => const _ActivityTab(),
-              },
+              child: chat
+                  ? const SideChatView()
+                  : switch (tab) {
+                      SideTab.members => const _MembersTab(),
+                      SideTab.media => const MediaTab(),
+                      SideTab.activity => const _ActivityTab(),
+                    },
             ),
           ],
         ),

@@ -23,6 +23,7 @@ import '../livekit_call_controller.dart';
 import '../widgets/speaking_border.dart';
 import '../widgets/speaking_ring.dart';
 import '../widgets/voice_status_footer.dart' show shareScreenButton;
+import 'side_call.dart' show callInSideCardProvider;
 import 'stage_layout.dart';
 import 'tile_menu.dart';
 
@@ -144,7 +145,7 @@ class _CallStageState extends ConsumerState<CallStage> {
                     right: kBareEdge,
                     top: bars.top ? kTopBarSpace : kBareEdge,
                     bottom: bars.controls ? kControlBarSpace : kBareEdge,
-                    child: _Tiles(
+                    child: CallTiles(
                       entries: entries,
                       layout: layout,
                       focused: focused,
@@ -218,8 +219,9 @@ class _Bar extends StatelessWidget {
   }
 }
 
-class _Tiles extends StatelessWidget {
-  const _Tiles({
+class CallTiles extends StatelessWidget {
+  const CallTiles({
+    super.key,
     required this.entries,
     required this.layout,
     required this.focused,
@@ -899,6 +901,13 @@ class _ControlBar extends ConsumerWidget {
             tooltip: pip ? 'Hide floating video' : 'Show floating video',
             active: pip,
             onTap: ref.read(pipShownProvider.notifier).toggle,
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_to_side'),
+            icon: Icons.view_sidebar_outlined,
+            tooltip: 'Move the call to the side card',
+            onTap: ref.read(callInSideCardProvider.notifier).move,
           ),
           gap(),
           _RoundButton(

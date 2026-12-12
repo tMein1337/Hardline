@@ -12,6 +12,8 @@ import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/call_view_prefs.dart';
 import 'package:hardline/features/voice/call_view_provider.dart';
 import 'package:hardline/features/voice/floating/call_stage.dart';
+import 'package:hardline/features/voice/floating/side_call.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/voice/floating/stage_layout.dart';
 import 'package:hardline/features/voice/live_participant.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
@@ -311,6 +313,27 @@ void main() {
       await tester.pump();
       expect(call.left, isTrue);
       // The clock.
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('the call moves into the side card and back', (tester) async {
+      await pump(
+        tester,
+        prefs: {
+          'call_view_v1': jsonEncode(
+            const CallViewPrefs(hideBars: false).toJson(),
+          ),
+        },
+      );
+      await tester.tap(find.byKey(const Key('call_to_side')));
+      await tester.pump();
+      expect(container.read(callInSideCardProvider), isTrue);
+      expect(container.read(timelinePreferredProvider), isTrue);
+      expect(container.read(shellPrefsProvider).sideCardOpen, isTrue);
+
+      container.read(callInSideCardProvider.notifier).back();
+      expect(container.read(callInSideCardProvider), isFalse);
+      expect(container.read(timelinePreferredProvider), isFalse);
       await tester.pump(const Duration(seconds: 3));
     });
 

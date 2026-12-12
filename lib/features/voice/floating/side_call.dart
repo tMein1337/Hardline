@@ -1,0 +1,151 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../chat/widgets/message_composer.dart';
+import '../../chat/widgets/message_list.dart';
+import '../../rooms/room_list_provider.dart';
+import '../../shell/floating/floating_card.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../call_controller_provider.dart';
+import '../call_view_prefs.dart';
+import '../call_view_provider.dart';
+import 'call_stage.dart';
+import 'pip_card.dart';
+import 'stage_layout.dart';
+
+/// Whether the call sits in the side card while the chat has the base plate.
+class CallInSideCard extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  /// Moves the call into the side card, opening it, and the chat onto the
+  /// base plate.
+  void move() {
+    state = true;
+    ref.read(timelinePreferredProvider.notifier).showTimeline();
+    final prefs = ref.read(shellPrefsProvider);
+    if (!prefs.sideCardOpen) {
+      ref.read(shellPrefsProvider.notifier).toggleSideCard();
+    }
+  }
+
+  /// Back onto the base plate.
+  void back() {
+    state = false;
+    ref.read(timelinePreferredProvider.notifier).showCall();
+  }
+}
+
+final callInSideCardProvider = NotifierProvider<CallInSideCard, bool>(
+  CallInSideCard.new,
+);
+
+/// Whether the side card shows the chat next to the call on the stage.
+class SideChatShown extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool shown) => state = shown;
+}
+
+final sideChatShownProvider = NotifierProvider<SideChatShown, bool>(
+  SideChatShown.new,
+);
+
+/// Whether the call fills the base plate right now.
+final callOnStageProvider = Provider<bool>((ref) {
+  final controller = ref.watch(callControllerProvider);
+  ref.watch(callStatusTickProvider);
+  return controller.isInCall && !ref.watch(callOffScreenProvider);
+});
+
+/// The call, small, in the side card.
+class SideCallView extends ConsumerWidget {
+  const SideCallView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(callControllerProvider);
+    ref.watch(callStatusTickProvider);
+    final prefs = ref.watch(callViewPrefsProvider);
+    final roomId = controller.roomId;
+    if (roomId == null) return const SizedBox.shrink();
+    final name = ref.watch(roomHeaderProvider(roomId))?.name ?? 'Call';
+    final entries = stageEntries(controller, prefs.hiddenDisplay);
+
+    return Column(
+      key: const Key('side_call'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CardSectionTitle(name),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: CallTiles(
+              entries: entries,
+              layout: CallLayout.grid,
+              focused: null,
+              roomId: roomId,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('side_call_back'),
+                  onPressed: ref.read(callInSideCardProvider.notifier).back,
+                  icon: const Icon(Icons.open_in_full, size: 16),
+                  label: const Text('Back to the call'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const Key('side_call_leave'),
+                tooltip: 'Leave call',
+                color: context.colors.danger,
+                onPressed: controller.leave,
+                icon: const Icon(Icons.call_end),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The call's chat in the side card, next to the call on the stage.
+class SideChatView extends ConsumerWidget {
+  const SideChatView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roomId = ref.watch(callControllerProvider).roomId;
+    if (roomId == null) return const SizedBox.shrink();
+    final name = ref.watch(roomHeaderProvider(roomId))?.name ?? '';
+    return Column(
+      key: const Key('side_chat'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: MessageList(
+            roomId: roomId,
+            roomName: name,
+            padding: const EdgeInsets.only(bottom: 8),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+          child: MessageComposer(roomId: roomId, roomName: name),
+        ),
+      ],
+    );
+  }
+}
