@@ -1,0 +1,280 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/floating/pinned_dms.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _space = '!space:example.org';
+const _inSpace = '!inspace:example.org';
+const _loose = '!loose:example.org';
+const _dm = '!dm:example.org';
+const _friend = '@friend:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_space, name: 'Games', space: true);
+    client.addRoom(_inSpace, name: 'Lobby');
+    client.child(_space, _inSpace);
+    client.addRoom(_loose, name: 'Loose ends');
+    client.addRoom(_dm, members: [_friend]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _friend: [_dm],
+      },
+    );
+  });
+
+  Future<ProviderContainer> container([
+    Map<String, Object> values = const {},
+  ]) async {
+    SharedPreferences.setMockInitialValues(values);
+    final prefs = await SharedPreferences.getInstance();
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  group('ShellPrefs', () {
+    test('round-trips through JSON', () {
+      const prefs = ShellPrefs(
+        dockAutoHide: false,
+        fillHeight: 140,
+        showForYou: false,
+        sideCardOpen: true,
+        sideTab: SideTab.activity,
+        secondTab: SideTab.members,
+        portraitBelow: 1000,
+      );
+      expect(
+        ShellPrefs.fromJson(
+          jsonDecode(jsonEncode(prefs.toJson())) as Map<String, Object?>,
+        ),
+        prefs,
+      );
+    });
+
+    test('falls back to defaults for junk', () {
+      final prefs = ShellPrefs.fromJson({
+        'dockAutoHide': 'yes',
+        'portraitBelow': 1e9,
+        'sideTab': 'nonsense',
+        'fillHeight': 'tall',
+      });
+      expect(prefs.dockAutoHide, isTrue);
+      expect(prefs.portraitBelow, kPortraitRange.$2);
+      expect(prefs.sideTab, SideTab.members);
+      expect(prefs.fillHeight, isNull);
+    });
+
+    test('never shows one tab in both cards', () {
+      final prefs = ShellPrefs.fromJson({
+        'sideTab': 'activity',
+        'secondTab': 'activity',
+      });
+      expect(prefs.secondTab, isNot(prefs.sideTab));
+    });
+
+    test('picking the other card\'s tab swaps them', () async {
+      final c = await container();
+      await c.read(shellPrefsProvider.notifier).showTab(SideTab.activity);
+      final prefs = c.read(shellPrefsProvider);
+      expect(prefs.sideTab, SideTab.activity);
+      expect(prefs.secondTab, SideTab.members);
+    });
+
+    test('window shapes follow the limits', () {
+      const prefs = ShellPrefs();
+      expect(WindowShape.of(800, prefs), WindowShape.portrait);
+      expect(WindowShape.of(1440, prefs), WindowShape.normal);
+      expect(WindowShape.of(3440, prefs), WindowShape.ultrawide);
+    });
+  });
+
+  group('dock entries', () {
+    test('Home, Other rooms, then the spaces', () async {
+      final c = await container();
+      final ids = c.read(dockEntriesProvider).items.map((e) => e.id);
+      expect(ids, [kHomeSpaceId, kOtherRoomsId, _space]);
+    });
+
+    test('Home lists direct chats, Other rooms the rest', () async {
+      final c = await container();
+      List<String> rooms(String id) =>
+          c.read(floatingRoomListProvider(id)).items.map((r) => r.id).toList();
+      expect(rooms(kHomeSpaceId), [_dm]);
+      expect(rooms(kOtherRoomsId), [_loose]);
+      expect(rooms(_space), [_inSpace]);
+    });
+
+    test('a pinned direct chat gets a dock entry', () async {
+      final c = await container();
+      expect(c.read(pinnedDockDmsProvider).items, isEmpty);
+      await c.read(pinnedDmsProvider.notifier).toggle(_dm);
+      expect(c.read(pinnedDockDmsProvider).items.map((r) => r.id), [_dm]);
+      await c.read(pinnedDmsProvider.notifier).toggle(_dm);
+      expect(c.read(pinnedDockDmsProvider).items, isEmpty);
+    });
+
+    test('rooms are found where each layout files them', () async {
+      expect(placeOfRoom(client, _dm, AppLayout.simple), kHomeSpaceId);
+      expect(placeOfRoom(client, _loose, AppLayout.simple), kOtherRoomsId);
+      expect(placeOfRoom(client, _inSpace, AppLayout.simple), _space);
+      expect(placeOfRoom(client, _loose, AppLayout.legacy), kHomeSpaceId);
+    });
+  });
+
+  group('floating shell', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      Size size = const Size(1440, 900),
+      AppLayout layout = AppLayout.simple,
+      Map<String, Object> values = const {},
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues(values);
+      final prefs = await SharedPreferences.getInstance();
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        floating: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(body: FloatingShell(layout: layout)),
+          ),
+        ),
+      );
+      // Other rooms has no overview page, which keeps the base plate simple.
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+    }
+
+    double dockOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('dock_pin')),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    testWidgets('the dock hides by default and the room card stays', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(dockOpacity(tester), 0);
+      expect(find.text('Loose ends'), findsOneWidget);
+      expect(find.byKey(const Key('user_card')), findsOneWidget);
+    });
+
+    testWidgets('clicking the space name opens the dock and keeps it', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('room_card_space_name')));
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await tester.tap(find.byKey(const Key('dock_$_space')));
+      await tester.pumpAndSettle();
+      expect(find.text('Lobby'), findsOneWidget);
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('resting on the left edge brings the dock out', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      final strip = tester.getRect(find.byKey(const Key('dock_hover_strip')));
+      await mouse.addPointer(location: strip.center);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(dockOpacity(tester), 0);
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(tester.getCenter(find.byKey(const Key('dock_pin'))));
+      await tester.pump();
+      await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('a pinned dock stays out', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+        },
+      );
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('pinned direct chats sit in the dock', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'pinned_dms_v1:@me:example.org': [_dm],
+        },
+      );
+      expect(find.byKey(const Key('dock_dm_$_dm')), findsOneWidget);
+    });
+
+    testWidgets('narrow windows pin nothing', (tester) async {
+      await pump(tester, size: const Size(800, 900));
+      expect(find.byKey(const Key('floating_shell_portrait')), findsOneWidget);
+    });
+
+    testWidgets('Information-rich gives the account its own card', (
+      tester,
+    ) async {
+      await pump(tester, layout: AppLayout.informationRich);
+      expect(find.byKey(const Key('user_card')), findsOneWidget);
+      // Nobody followed, no calls: no empty fill cards.
+      expect(find.byKey(const Key('fill_live_now')), findsNothing);
+      expect(find.byKey(const Key('fill_for_you')), findsNothing);
+    });
+  });
+}

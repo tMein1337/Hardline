@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../../theme/theme_shape.dart';
+
+/// Space around the cards and between them.
+const kCardMargin = 12.0;
+
+/// A card floating over the base plate: the dock, the room card, the side
+/// card.
+///
+/// Its fill follows the theme's card background: real blur behind a
+/// translucent surface, translucency alone, or a solid surface. Corners,
+/// colours and translucency all come from the theme, so a duplicated theme can
+/// change every card at once.
+class FloatingCard extends StatelessWidget {
+  const FloatingCard({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.inCall = false,
+    this.radius,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  /// Whether a call view is up, which may ask for a cheaper background.
+  final bool inCall;
+
+  /// Overrides the theme's card radius.
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final background = shapes.backgroundFor(inCall: inCall);
+
+    final surface = colors.cardSurface;
+    final fill = background == CardBackground.solid
+        ? surface
+        : surface.withValues(alpha: surface.a * (1 - shapes.translucency));
+
+    final outline = shapes.rounded(radius);
+    final bordered = shapes.rounded(
+      radius,
+      BorderSide(color: colors.cardBorder),
+    );
+
+    Widget body = DecoratedBox(
+      decoration: ShapeDecoration(color: fill, shape: bordered),
+      child: Padding(padding: padding, child: child),
+    );
+    if (background == CardBackground.blur) {
+      body = BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: body,
+      );
+    }
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: outline,
+        shadows: [
+          BoxShadow(
+            color: colors.scrim.withValues(alpha: 0.28),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: outline),
+        child: body,
+      ),
+    );
+  }
+}
+
+/// The small caps title at the top of a card section ("Rooms", "Live now").
+class CardSectionTitle extends StatelessWidget {
+  const CardSectionTitle(this.text, {super.key, this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text.toUpperCase(),
+              style: context.text.timestamp.copyWith(
+                fontSize: context.text.sized(11),
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}

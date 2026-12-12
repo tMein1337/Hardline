@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/providers/own_profile_provider.dart';
+import '../../../theme/shapes.dart';
 import '../../../theme/theme_context.dart';
+import '../../people/person_cards.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../activity_prefs_controller.dart';
@@ -50,15 +52,30 @@ class UserContextMenu extends ConsumerWidget {
     required String displayName,
     String? avatarMxc,
     String? roomId,
-  }) => showDialog(
-    context: context,
-    builder: (context) => UserContextMenu(
-      userId: userId,
-      displayName: displayName,
-      avatarMxc: avatarMxc,
-      roomId: roomId,
-    ),
-  );
+  }) {
+    // The floating layouts use a card at the mouse instead; the legacy
+    // layout keeps this dialog as it was.
+    if (Theme.of(context).extension<AppShapes>()?.floating ?? false) {
+      return showPersonMenu(
+        context,
+        PersonRef(
+          userId: userId,
+          displayName: displayName,
+          avatarMxc: avatarMxc,
+          directRoomId: roomId,
+        ),
+      );
+    }
+    return showDialog(
+      context: context,
+      builder: (context) => UserContextMenu(
+        userId: userId,
+        displayName: displayName,
+        avatarMxc: avatarMxc,
+        roomId: roomId,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

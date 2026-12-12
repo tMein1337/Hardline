@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
+import '../common/measure_size.dart';
+import 'backgrounds/chat_background.dart';
+import '../shell/floating/floating_card.dart';
 import '../activity/activity_page.dart';
 import '../rooms/room_list_provider.dart';
 import '../shell/selection_providers.dart';
@@ -44,6 +47,10 @@ class ChatPanel extends ConsumerWidget {
     // lines deep. `CallViewToggle` in the header is the way back.
     final controller = ref.watch(callControllerProvider);
     final timeline = ref.watch(timelinePreferredProvider);
+
+    if (context.shapes.floating) {
+      return _FloatingChat(roomId: roomId, header: header);
+    }
 
     // The timeline subtree is built once and captured, not built inside the
     // `ListenableBuilder`: it holds the keyed `MessageList`, and rebuilding
@@ -105,6 +112,126 @@ class ChatPanel extends ConsumerWidget {
   }
 }
 
+/// The chat in the floating layouts: the messages are the base plate and run
+/// the full height, with the header and the composer as cards over them.
+///
+/// The list leaves room at both ends for exactly what the cards take up, so the
+/// newest message sits just above the composer and the oldest can scroll out
+/// under the header — behind the blur, rather than being cut off at an edge.
+class _FloatingChat extends ConsumerStatefulWidget {
+  const _FloatingChat({required this.roomId, required this.header});
+
+  final String roomId;
+  final RoomHeader header;
+
+  @override
+  ConsumerState<_FloatingChat> createState() => _FloatingChatState();
+}
+
+class _FloatingChatState extends ConsumerState<_FloatingChat> {
+  double _headerHeight = 56;
+  double _composerHeight = 72;
+
+  void _setHeader(Size size) {
+    if (size.height != _headerHeight) {
+      setState(() => _headerHeight = size.height);
+    }
+  }
+
+  void _setComposer(Size size) {
+    if (size.height != _composerHeight) {
+      setState(() => _composerHeight = size.height);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roomId = widget.roomId;
+    final header = widget.header;
+    final controller = ref.watch(callControllerProvider);
+    final timeline = ref.watch(timelinePreferredProvider);
+    const margin = kCardMargin;
+
+    final conversation = ChatDropTarget(
+      roomId: roomId,
+      roomName: header.name,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: MessageList(
+              key: ValueKey(roomId),
+              roomId: roomId,
+              roomName: header.name,
+              padding: EdgeInsets.only(
+                top: _headerHeight + 2 * margin,
+                bottom: _composerHeight + margin + 8,
+              ),
+            ),
+          ),
+          Positioned(
+            left: margin,
+            right: margin,
+            bottom: margin,
+            child: MeasureSize(
+              onChange: _setComposer,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TypingIndicator(roomId: roomId),
+                  MessageComposer(
+                    key: ValueKey(roomId),
+                    roomId: roomId,
+                    roomName: header.name,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: ChatBackdropView(
+              background: ref.watch(roomChatBackgroundProvider(roomId)),
+              base: context.colors.timelineBackground,
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, child) =>
+                controller.isInCallFor(roomId) && !timeline
+                ? Padding(
+                    padding: EdgeInsets.only(top: _headerHeight + 2 * margin),
+                    child: CallGrid(roomId: roomId),
+                  )
+                : child!,
+            child: conversation,
+          ),
+        ),
+        Positioned(
+          left: margin,
+          right: margin,
+          top: margin,
+          child: MeasureSize(
+            onChange: _setHeader,
+            child: FloatingCard(
+              key: const Key('chat_header_card'),
+              child: ChatHeader(header: header),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// What fills the column when no room is open.
 ///
 /// On Home that is the activity summary, which is the whole point of following
@@ -119,8 +246,11 @@ class _NoRoomView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
-    return spaceId == kHomeSpaceId
-        ? const ActivityPage()
-        : SpaceHome(spaceId: spaceId);
+    return switch (spaceId) {
+      kHomeSpaceId => const ActivityPage(),
+      // "Other rooms" is a list, not a space: there is no overview of it.
+      kOtherRoomsId => const EmptyChatView(),
+      _ => SpaceHome(spaceId: spaceId),
+    };
   }
 }

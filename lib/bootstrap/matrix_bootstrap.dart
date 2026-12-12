@@ -10,10 +10,12 @@ import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 // does not re-export.
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/transfers.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -106,6 +108,8 @@ Future<Client> buildMatrixClient({
   return Client(
     clientName,
     database: database,
+    // Counts the bytes of media uploads, for the progress on messages.
+    httpClient: ProgressHttpClient(http.Client()),
     logLevel: kDebugMode ? Level.warning : Level.error,
     // Rooms start out `partial` and stay that way until their timeline is
     // opened. While partial, the SDK drops every state event that is not on

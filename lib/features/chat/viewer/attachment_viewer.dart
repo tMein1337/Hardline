@@ -1,0 +1,688 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
+
+import '../../../core/matrix/avatar_uri_provider.dart';
+import '../../../core/util/byte_format.dart';
+import '../../../core/util/display_name.dart';
+import '../../../theme/theme_context.dart';
+import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
+import '../../shell/floating/floating_card.dart';
+import '../attachments/attachment_download.dart';
+import '../attachments/attachment_kind.dart';
+import '../attachments/file_types.dart';
+import '../attachments/text_files.dart';
+import '../timeline_provider.dart';
+import 'viewer_items.dart';
+
+/// One viewer for every kind of attachment, in the floating layouts: the
+/// picture, the poster of a video, the text of a text file, or the file's
+/// icon — with arrows to the other attachments sent together, and a floating
+/// bar of what can be done with the one on show.
+class AttachmentViewer extends ConsumerStatefulWidget {
+  const AttachmentViewer({super.key, required this.items, required this.start});
+
+  final List<Event> items;
+  final int start;
+
+  static Future<void> open(BuildContext context, WidgetRef ref, Event event) {
+    final roomId = event.roomId;
+    final items = roomId == null
+        ? [event]
+        : viewerSiblings(
+            ref.read(timelineControllerProvider(roomId)).items,
+            event,
+          );
+    final start = items.indexWhere((e) => e.eventId == event.eventId);
+    return Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: context.colors.scrim.withValues(alpha: 0.85),
+        transitionDuration: const Duration(milliseconds: 140),
+        pageBuilder: (_, _, _) =>
+            AttachmentViewer(items: items, start: start < 0 ? 0 : start),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<AttachmentViewer> createState() => _AttachmentViewerState();
+}
+
+class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
+  late int _index = widget.start;
+  final _zoom = TransformationController();
+  bool _busy = false;
+
+  /// The text of the text file on show, for "Copy all".
+  TextFileLines? _text;
+
+  Event get _event => widget.items[_index];
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _go(int delta) {
+    final next = _index + delta;
+    if (next < 0 || next >= widget.items.length) return;
+    setState(() {
+      _index = next;
+      _text = null;
+      _zoom.value = Matrix4.identity();
+    });
+  }
+
+  void _scale(double factor) {
+    final current = _zoom.value.getMaxScaleOnAxis();
+    final target = (current * factor).clamp(1.0, 8.0);
+    _zoom.value = Matrix4.identity()..scaleByDouble(target, target, 1, 1);
+    setState(() {});
+  }
+
+  Future<void> _run(Future<void> Function() action, String failure) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await action();
+    } catch (error) {
+      messenger?.showSnackBar(SnackBar(content: Text('$failure: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final event = _event;
+    final kind = attachmentKindOf(event);
+    final name = attachmentName(event);
+    final isText = kind == AttachmentKind.file && canPreviewText(event);
+    final isImage = kind == AttachmentKind.image;
+    final count = widget.items.length;
+    final sender = displaySafeName(
+      event.senderFromMemoryOrFallback.calcDisplayname(),
+    );
+    final where = count == 1
+        ? 'Only file here'
+        : '${_index + 1} of $count from $sender';
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _go(1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          key: const Key('attachment_viewer'),
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(72, 72, 72, 96),
+                  child: KeyedSubtree(
+                    key: ValueKey(event.eventId),
+                    child: switch (kind) {
+                      AttachmentKind.image => _ImagePane(
+                        event: event,
+                        zoom: _zoom,
+                      ),
+                      _ when isText => _TextPane(
+                        event: event,
+                        onLoaded: (lines) => _text = lines,
+                      ),
+                      _ => _FilePane(event: event, kind: kind),
+                    },
+                  ),
+                ),
+              ),
+              // Who sent it and which one this is.
+              Positioned(
+                top: 16,
+                left: 16,
+                right: 16,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.title.copyWith(
+                              color: colors.textHeader,
+                            ),
+                          ),
+                          Text(
+                            where,
+                            style: context.text.timestamp.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_index > 0)
+                Positioned(
+                  left: 16,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _RoundButton(
+                      key: const Key('viewer_previous'),
+                      icon: Icons.chevron_left,
+                      tooltip: 'Previous (←)',
+                      onTap: () => _go(-1),
+                    ),
+                  ),
+                ),
+              if (_index < count - 1)
+                Positioned(
+                  right: 16,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: _RoundButton(
+                      key: const Key('viewer_next'),
+                      icon: Icons.chevron_right,
+                      tooltip: 'Next (→)',
+                      onTap: () => _go(1),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 20,
+                child: Center(
+                  child: FloatingCard(
+                    key: const Key('viewer_bar'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isImage) ...[
+                          _BarButton(
+                            icon: Icons.remove,
+                            tooltip: 'Zoom out',
+                            onTap: () => _scale(1 / 1.25),
+                          ),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              '${(_zoom.value.getMaxScaleOnAxis() * 100).round()}%',
+                              textAlign: TextAlign.center,
+                              style: context.text.timestamp,
+                            ),
+                          ),
+                          _BarButton(
+                            icon: Icons.add,
+                            tooltip: 'Zoom in',
+                            onTap: () => _scale(1.25),
+                          ),
+                          const _BarDivider(),
+                        ],
+                        if (isText)
+                          _BarButton(
+                            key: const Key('viewer_copy'),
+                            icon: Icons.copy_all_outlined,
+                            tooltip: 'Copy all',
+                            onTap: () {
+                              final text = _text;
+                              if (text == null) return;
+                              unawaited(
+                                Clipboard.setData(
+                                  ClipboardData(text: text.lines.join('\n')),
+                                ),
+                              );
+                            },
+                          ),
+                        _BarButton(
+                          key: const Key('viewer_download'),
+                          icon: Icons.download_outlined,
+                          tooltip: 'Download',
+                          onTap: () => unawaited(
+                            _run(() => saveAttachment(event), 'Could not save'),
+                          ),
+                        ),
+                        if (canOpenExternally(event))
+                          _BarButton(
+                            key: const Key('viewer_open'),
+                            icon: Icons.open_in_new,
+                            tooltip: 'Open with default app',
+                            onTap: () => unawaited(
+                              _run(
+                                () => openExternally(event),
+                                'Could not open',
+                              ),
+                            ),
+                          ),
+                        const _BarDivider(),
+                        _BarButton(
+                          key: const Key('viewer_close'),
+                          icon: Icons.close,
+                          tooltip: 'Close (Esc)',
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImagePane extends ConsumerStatefulWidget {
+  const _ImagePane({required this.event, required this.zoom});
+
+  final Event event;
+  final TransformationController zoom;
+
+  @override
+  ConsumerState<_ImagePane> createState() => _ImagePaneState();
+}
+
+class _ImagePaneState extends ConsumerState<_ImagePane> {
+  static const _maxDecryptBytes = 60 * 1024 * 1024;
+
+  late final Future<ImageProvider?> _image = _resolve();
+
+  Future<ImageProvider?> _resolve() async {
+    final event = widget.event;
+    try {
+      final uri = await event.getAttachmentUri(getThumbnail: false);
+      if (uri != null) {
+        if (!mounted) return null;
+        return NetworkImage(
+          uri.toString(),
+          headers: ref.read(mediaRequestHeaders),
+        );
+      }
+      final size = event.infoMap.tryGet<int>('size');
+      if (size != null && size > _maxDecryptBytes) return null;
+      final file = await event.downloadAndDecryptAttachment();
+      return MemoryImage(file.bytes);
+    } catch (error) {
+      debugPrint('Could not load ${event.eventId} full size: $error');
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<ImageProvider?>(
+      future: _image,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final image = snapshot.data;
+        if (image == null) {
+          return Center(
+            child: Text(
+              'Could not load this picture at full size. It can still be '
+              'downloaded.',
+              style: context.text.messageBody,
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+        return InteractiveViewer(
+          transformationController: widget.zoom,
+          maxScale: 8,
+          child: Center(
+            child: Image(image: image, fit: BoxFit.contain),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A text file: line numbers, find (Ctrl+F) and line wrapping.
+class _TextPane extends StatefulWidget {
+  const _TextPane({required this.event, required this.onLoaded});
+
+  final Event event;
+  final ValueChanged<TextFileLines> onLoaded;
+
+  @override
+  State<_TextPane> createState() => _TextPaneState();
+}
+
+class _TextPaneState extends State<_TextPane> {
+  late final Future<TextFileLines> _lines = loadTextFile(widget.event).then((
+    lines,
+  ) {
+    widget.onLoaded(lines);
+    return lines;
+  });
+  final _find = TextEditingController();
+  final _findFocus = FocusNode();
+  bool _finding = false;
+  bool _wrap = false;
+
+  @override
+  void dispose() {
+    _find.dispose();
+    _findFocus.dispose();
+    super.dispose();
+  }
+
+  void _openFind() {
+    setState(() => _finding = true);
+    _findFocus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final mono = context.text.messageBody.copyWith(
+      fontFamily: 'Cascadia Mono',
+      fontFamilyFallback: const ['Consolas', 'Menlo', 'monospace'],
+      fontSize: context.text.sized(12.5),
+      height: 1.5,
+    );
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _openFind,
+      },
+      child: FloatingCard(
+        child: FutureBuilder<TextFileLines>(
+          future: _lines,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Text(
+                  'Could not read this file.',
+                  style: context.text.messageBody,
+                ),
+              );
+            }
+            final file = snapshot.data;
+            if (file == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final query = _find.text.toLowerCase();
+            final hits = query.isEmpty
+                ? 0
+                : file.lines
+                      .where((line) => line.toLowerCase().contains(query))
+                      .length;
+            final digits = '${file.lines.length}'.length;
+
+            final body = ListView.builder(
+              key: const Key('viewer_text'),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              itemCount: file.lines.length + (file.cut ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == file.lines.length) {
+                  return Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'The file goes on; only the first '
+                      '${formatBytes(kMaxTextBytes)} are shown. Download it '
+                      'for the rest.',
+                      style: context.text.timestamp,
+                    ),
+                  );
+                }
+                final line = file.lines[index];
+                final hit =
+                    query.isNotEmpty && line.toLowerCase().contains(query);
+                return Container(
+                  color: hit ? colors.accent.withValues(alpha: 0.18) : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: digits * 9.0 + 8,
+                        child: Text(
+                          '${index + 1}',
+                          textAlign: TextAlign.right,
+                          style: mono.copyWith(color: colors.textFaint),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          line,
+                          style: mono,
+                          softWrap: _wrap,
+                          overflow: _wrap
+                              ? TextOverflow.visible
+                              : TextOverflow.clip,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${file.lines.length} lines',
+                        style: context.text.timestamp,
+                      ),
+                      const Spacer(),
+                      if (_finding) ...[
+                        SizedBox(
+                          width: 200,
+                          child: TextField(
+                            key: const Key('viewer_find'),
+                            controller: _find,
+                            focusNode: _findFocus,
+                            onChanged: (_) => setState(() {}),
+                            style: context.text.inputText,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: 'Find in file',
+                              prefixIcon: const Icon(Icons.search, size: 16),
+                              suffixText: query.isEmpty ? null : '$hits',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ] else
+                        _BarButton(
+                          icon: Icons.search,
+                          tooltip: 'Find in file (Ctrl+F)',
+                          onTap: _openFind,
+                        ),
+                      _BarButton(
+                        key: const Key('viewer_wrap'),
+                        icon: Icons.wrap_text,
+                        tooltip: _wrap ? 'Do not wrap lines' : 'Wrap lines',
+                        selected: _wrap,
+                        onTap: () => setState(() => _wrap = !_wrap),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(child: SelectionArea(child: body)),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// A file with nothing to show inline: its icon, name and size. A video
+/// shows its poster here; it plays in the default app.
+class _FilePane extends StatelessWidget {
+  const _FilePane({required this.event, required this.kind});
+
+  final Event event;
+  final AttachmentKind? kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final name = attachmentName(event);
+    final size = event.infoMap.tryGet<int>('size');
+    final mime = event.infoMap.tryGet<String>('mimetype');
+    final type = fileTypeOf(name, mimeType: mime);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          FileTypeIcon(name: name, mimeType: mime, size: 96),
+          Text(name, style: context.text.title),
+          Text(
+            [
+              type?.label ?? 'File',
+              if (size != null) formatBytes(size),
+            ].join(' · '),
+            style: context.text.timestamp.copyWith(color: colors.textMuted),
+          ),
+          if (kind == AttachmentKind.video)
+            Text(
+              'Videos play in your default app.',
+              style: context.text.timestamp.copyWith(color: colors.textMuted),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppTooltip(
+      message: tooltip,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: hovered
+                ? colors.cardSurface
+                : colors.cardSurface.withValues(alpha: 0.6),
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Icon(icon, color: colors.textHeader),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppTooltip(
+      message: tooltip,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 36,
+          height: 36,
+          decoration: ShapeDecoration(
+            color: selected
+                ? colors.listItemSelected
+                : hovered
+                ? colors.listItemHover
+                : null,
+            shape: context.shapes.rounded(10),
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: hovered || selected ? colors.textHeader : colors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarDivider extends StatelessWidget {
+  const _BarDivider();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 20,
+    margin: const EdgeInsets.symmetric(horizontal: 4),
+    color: context.colors.divider,
+  );
+}

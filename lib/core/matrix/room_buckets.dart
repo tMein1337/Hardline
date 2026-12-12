@@ -60,3 +60,17 @@ List<Room> roomsOfSpace(Client client, String spaceId) {
     for (final id in childRoomIdsOf(space)) ?joined[id],
   ];
 }
+
+/// Direct chats, wherever they are filed. What Home lists in the floating
+/// layouts.
+List<Room> directRooms(Client client) => [
+  for (final room in joinedRoomsById(client).values)
+    if (room.isDirectChat) room,
+];
+
+/// Rooms belonging to no space that are not direct chats: the floating
+/// layouts' "Other rooms".
+List<Room> otherRooms(Client client) => [
+  for (final room in homeRooms(client))
+    if (!room.isDirectChat) room,
+];

@@ -53,7 +53,10 @@ void main() {
 
       expect(completed[ColorSlot.spaceRail], 0xFF111111);
       expect(completed[ColorSlot.accent], AppPalettes.dark.accent.toARGB32());
-      expect(completed.keys.toSet(), ColorSlot.all.toSet());
+      expect(completed.keys.toSet(), {
+        for (final slot in ColorSlot.all)
+          if (!ColorSlot.isInherited(slot)) slot,
+      });
     });
   });
 

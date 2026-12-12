@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../activity/activity_providers.dart';
+import '../../activity/widgets/following_manager.dart';
+import '../../activity/widgets/message_activity_row.dart';
+import '../../people/person_cards.dart';
+import '../../activity/widgets/voice_activity_row.dart';
+import '../../common/hoverable.dart';
+import '../../common/mx_avatar.dart';
+import '../../rooms/room_members.dart';
+import '../selection_providers.dart';
+import 'floating_card.dart';
+import 'shell_prefs.dart';
+import 'user_card.dart';
+
+/// Width of the side card.
+const kSideCardWidth = 300.0;
+
+/// The card on the right: one tab at a time, chosen in its own tab row.
+///
+/// [second] is the card below it in Information-rich, which shows the other
+/// tab. A tab is never in both: picking the one the other card shows swaps
+/// them.
+class SideCard extends ConsumerWidget {
+  const SideCard({super.key, this.second = false, this.onClose});
+
+  final bool second;
+
+  /// Shown as a close button on the top card.
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(shellPrefsProvider);
+    final tab = second ? prefs.secondTab : prefs.sideTab;
+
+    return FloatingCard(
+      key: Key(second ? 'side_card_second' : 'side_card'),
+      child: SizedBox(
+        width: kSideCardWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Row(
+                children: [
+                  for (final t in SideTab.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: _TabChip(
+                        key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
+                        label: t.label,
+                        selected: t == tab,
+                        onTap: () => ref
+                            .read(shellPrefsProvider.notifier)
+                            .showTab(t, second: second),
+                      ),
+                    ),
+                  const Spacer(),
+                  if (onClose case final close?)
+                    CardIconButton(
+                      icon: Icons.close,
+                      tooltip: 'Close the side card',
+                      size: 26,
+                      onTap: close,
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: switch (tab) {
+                SideTab.members => const _MembersTab(),
+                SideTab.activity => const _ActivityTab(),
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabChip extends StatelessWidget {
+  const _TabChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: selected
+              ? colors.listItemSelected
+              : hovered
+              ? colors.listItemHover
+              : null,
+          shape: shapes.row(),
+        ),
+        child: Text(
+          label,
+          style: context.text.timestamp.copyWith(
+            color: selected || hovered ? colors.textHeader : colors.textMuted,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Who is in the open room.
+class _MembersTab extends ConsumerStatefulWidget {
+  const _MembersTab();
+
+  @override
+  ConsumerState<_MembersTab> createState() => _MembersTabState();
+}
+
+class _MembersTabState extends ConsumerState<_MembersTab> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roomId = ref.watch(selectedRoomIdProvider);
+    if (roomId == null) {
+      return const _TabHint('Open a room to see who is in it.');
+    }
+    // Asks the homeserver for everyone once; until it answers, the people
+    // already known are shown.
+    ref.watch(roomMembersLoadProvider(roomId));
+    final all = ref.watch(roomMembersProvider(roomId));
+    final list = all.matching(_search.text);
+
+    final rows = <Widget>[];
+    for (final standing in MemberStanding.values) {
+      final members = list.standing(standing);
+      if (members.isEmpty) continue;
+      rows.add(CardSectionTitle('${standing.heading} · ${members.length}'));
+      for (final member in members) {
+        rows.add(_MemberRow(member: member, roomId: roomId));
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+          child: TextField(
+            key: const Key('side_members_search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            style: context.text.subtitle,
+            decoration: const InputDecoration(
+              isDense: true,
+              hintText: 'Find someone',
+              prefixIcon: Icon(Icons.search, size: 16),
+            ),
+          ),
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? const _TabHint('Nobody matches.')
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                  children: rows,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({required this.member, required this.roomId});
+
+  final RoomMember member;
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final person = PersonRef(
+      userId: member.userId,
+      displayName: member.name,
+      avatarMxc: member.avatarMxc,
+    );
+
+    return Hoverable(
+      key: Key('side_member_${member.userId}'),
+      onTap: () => showProfileCard(context, person),
+      onSecondaryTap: () => showPersonMenu(context, person),
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: ShapeDecoration(
+          color: hovered ? colors.listItemHover : null,
+          shape: shapes.row(),
+        ),
+        child: Row(
+          children: [
+            MxAvatar(
+              name: member.name,
+              seed: member.userId,
+              mxcUri: member.avatarMxc,
+              size: 26,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                member.name,
+                style: context.text.channelNameActive,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (member.level > 0)
+              Text(member.role, style: context.text.timestamp),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the people you follow are doing.
+class _ActivityTab extends ConsumerWidget {
+  const _ActivityTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final voice = ref.watch(followedVoiceActivityProvider).items;
+    final messages = ref.watch(followedMessagesProvider).items;
+    if (voice.isEmpty && messages.isEmpty) {
+      return const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _TabHint('Follow people to see here what they are up to.'),
+          SizedBox(height: 8),
+          AddPeopleButton(),
+        ],
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+      children: [
+        if (voice.isNotEmpty) ...[
+          const CardSectionTitle('In calls'),
+          for (final entry in voice) VoiceActivityRow(activity: entry),
+        ],
+        if (messages.isNotEmpty) ...[
+          const CardSectionTitle('Messages'),
+          for (final entry in messages) MessageActivityRow(activity: entry),
+        ],
+      ],
+    );
+  }
+}
+
+class _TabHint extends StatelessWidget {
+  const _TabHint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(20),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: context.text.subtitle,
+    ),
+  );
+}

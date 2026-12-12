@@ -13,6 +13,10 @@ import 'package:flutter/material.dart';
 /// Adding a slot is a four-step change: add the constant here, add it to
 /// [ColorSlot.all], add a typed accessor on [AppPalette], and give it a
 /// value in every palette. `color_slots_test.dart` enforces the last step.
+///
+/// The exception is an *inherited* slot (see [inherited]): it has no value of
+/// its own until somebody sets one, and follows the slots it is derived from
+/// until then. Palettes leave those out on purpose.
 abstract final class ColorSlot {
   // Surfaces, darkest to lightest.
   static const spaceRail = 'spaceRail';
@@ -21,6 +25,16 @@ abstract final class ColorSlot {
   static const elevatedSurface = 'elevatedSurface';
   static const floatingSurface = 'floatingSurface';
   static const scrim = 'scrim';
+
+  // Cards and menus (the floating layouts).
+  //
+  // All four are inherited: a theme made before cards existed gets cards that
+  // match it, and a theme that changes its accent gets a menu highlight that
+  // follows, until somebody gives the slot a colour of its own.
+  static const cardSurface = 'cardSurface';
+  static const cardBorder = 'cardBorder';
+  static const menuSurface = 'menuSurface';
+  static const menuHighlight = 'menuHighlight';
 
   // Interaction states.
   static const messageHover = 'messageHover';
@@ -109,6 +123,10 @@ abstract final class ColorSlot {
     elevatedSurface,
     floatingSurface,
     scrim,
+    cardSurface,
+    cardBorder,
+    menuSurface,
+    menuHighlight,
     messageHover,
     listItemHover,
     listItemSelected,
@@ -165,6 +183,39 @@ abstract final class ColorSlot {
     volumeSliderActive,
   ];
 
+  /// Slots that follow other slots until they are given a colour of their own,
+  /// mapped to the slots they are worked out from.
+  ///
+  /// The first entry of each list is the one a settings screen names ("follows
+  /// Accent"); the rest only take part in the mix.
+  static const Map<String, List<String>> inherited = {
+    cardSurface: [elevatedSurface],
+    cardBorder: [cardSurface, textHeader],
+    menuSurface: [cardSurface, textHeader],
+    menuHighlight: [accent],
+  };
+
+  static bool isInherited(String slot) => inherited.containsKey(slot);
+
+  /// The value of the inherited [slot], worked out from the palette [read].
+  ///
+  /// Borders and menus are the card colour pulled a little towards the text
+  /// colour, so they stay visible on a dark theme and a light one alike
+  /// without either needing its own rule.
+  static Color derive(String slot, Color Function(String slot) read) {
+    switch (slot) {
+      case cardSurface:
+        return read(elevatedSurface);
+      case cardBorder:
+        return Color.lerp(read(cardSurface), read(textHeader), 0.10)!;
+      case menuSurface:
+        return Color.lerp(read(cardSurface), read(textHeader), 0.06)!;
+      case menuHighlight:
+        return read(accent);
+    }
+    throw ArgumentError.value(slot, 'slot', 'is not an inherited slot');
+  }
+
   /// Human-readable labels for a future settings UI.
   static String labelOf(String slot) {
     final withSpaces = slot.replaceAllMapped(
@@ -197,9 +248,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   Color slot(String name) {
     final color = slots[name];
-    assert(color != null, 'AppPalette is missing slot "$name"');
-    return color ?? _missing;
+    if (color != null) return color;
+    if (ColorSlot.isInherited(name)) return ColorSlot.derive(name, slot);
+    assert(false, 'AppPalette is missing slot "$name"');
+    return _missing;
   }
+
+  /// Whether [name] has a colour of its own here, rather than following the
+  /// slots it inherits from.
+  bool hasOwn(String name) => slots.containsKey(name);
 
   /// Picks a stable avatar color for [seed] (a user or room id).
   Color avatarColorFor(String seed) =>
@@ -212,6 +269,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get elevatedSurface => slot(ColorSlot.elevatedSurface);
   Color get floatingSurface => slot(ColorSlot.floatingSurface);
   Color get scrim => slot(ColorSlot.scrim);
+
+  Color get cardSurface => slot(ColorSlot.cardSurface);
+  Color get cardBorder => slot(ColorSlot.cardBorder);
+  Color get menuSurface => slot(ColorSlot.menuSurface);
+  Color get menuHighlight => slot(ColorSlot.menuHighlight);
 
   Color get messageHover => slot(ColorSlot.messageHover);
   Color get listItemHover => slot(ColorSlot.listItemHover);
@@ -291,10 +353,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   @override
   AppPalette lerp(covariant AppPalette? other, double t) {
-    if (other == null) return this;
+    if (other == null || t <= 0) return this;
+    if (t >= 1) return other;
     return AppPalette(
+      // The union, so a slot one side sets and the other inherits still
+      // travels: the inheriting side contributes its derived value.
       slots: {
-        for (final name in slots.keys)
+        for (final name in {...slots.keys, ...other.slots.keys})
           name: Color.lerp(slot(name), other.slot(name), t)!,
       },
       avatarPalette: [
@@ -318,7 +383,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     if (overrides.isEmpty) return this;
     final patch = <String, Color>{};
     for (final entry in overrides.entries) {
-      if (slots.containsKey(entry.key)) patch[entry.key] = Color(entry.value);
+      if (ColorSlot.all.contains(entry.key)) {
+        patch[entry.key] = Color(entry.value);
+      }
     }
     return patch.isEmpty ? this : copyWith(slots: patch);
   }

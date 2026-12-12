@@ -317,3 +317,77 @@ abstract final class AppPalettes {
   /// prevent the app from starting.
   static AppPalette byId(String id) => byIdMap[id] ?? dark;
 }
+
+/// The glows of the built-in chat backgrounds. Fixed rather than taken from
+/// the palette: they are pictures behind the chat, like a wallpaper, and a
+/// dim layer over them keeps any palette's text readable.
+abstract final class ChatBackdropColors {
+  static const auroraBase = Color(0xFF111116);
+  static const auroraViolet = Color(0x8C6E46C8);
+  static const auroraTeal = Color(0x80148C87);
+  static const auroraOrange = Color(0x40FF7A18);
+
+  static const emberBase = Color(0xFF121012);
+  static const emberOrange = Color(0x8CBE5014);
+  static const emberPlum = Color(0x738C2864);
+
+  static const dotsBase = Color(0xFF151517);
+  static const dot = Color(0x12FFFFFF);
+
+  static const dim = Color(0xFF000000);
+}
+
+/// One colour per file type, as in VS Code's file icons: fixed in every
+/// theme so a type is recognised by its colour; light themes darken them.
+abstract final class FileTypeColors {
+  static const image = Color(0xFFA074C4);
+  static const vector = Color(0xFFFFB13B);
+  static const video = Color(0xFFE0566B);
+  static const audio = Color(0xFF4EC9B0);
+  static const pdf = Color(0xFFE5534B);
+  static const archive = Color(0xFFD4A72C);
+  static const text = Color(0xFFB8B8BF);
+  static const log = Color(0xFF9DA5B4);
+  static const markdown = Color(0xFF519ABA);
+  static const json = Color(0xFFCBCB41);
+  static const yaml = Color(0xFFA074C4);
+  static const config = Color(0xFF8A8A92);
+  static const html = Color(0xFFE37933);
+  static const css = Color(0xFF42A5F5);
+  static const javascript = Color(0xFFCBCB41);
+  static const typescript = Color(0xFF3178C6);
+  static const dart = Color(0xFF40C4FF);
+  static const python = Color(0xFF4B8BBE);
+  static const rust = Color(0xFFDEA584);
+  static const go = Color(0xFF00ADD8);
+  static const c = Color(0xFFA8B9CC);
+  static const java = Color(0xFFE76F00);
+  static const shell = Color(0xFF8DC149);
+  static const powershell = Color(0xFF5391FE);
+  static const nix = Color(0xFF7EBAE4);
+  static const lockfile = Color(0xFF8A8A92);
+  static const windowsProgram = Color(0xFF00A4EF);
+  static const installer = Color(0xFF7CB342);
+  static const macApp = Color(0xFFB0B7C3);
+  static const executable = Color(0xFFF2C94C);
+  static const diskImage = Color(0xFFC0C0C8);
+  static const linuxPackage = Color(0xFFC9A26B);
+  static const android = Color(0xFF3DDC84);
+  static const word = Color(0xFF2B7CD3);
+  static const sheet = Color(0xFF21A366);
+  static const slides = Color(0xFFD35230);
+  static const tableData = Color(0xFF89D185);
+  static const database = Color(0xFF44A0D0);
+  static const font = Color(0xFFF48FB1);
+  static const git = Color(0xFFF14E32);
+  static const key = Color(0xFFE5C07B);
+  static const calendar = Color(0xFFE06C75);
+  static const fallback = Color(0xFF8A8A92);
+}
+
+/// Colours preview templates may name that no palette slot covers. Fixed,
+/// like the file-type colours: “merged” is purple on every theme.
+abstract final class PreviewTemplateColors {
+  static const purple = Color(0xFFBF7AF0);
+  static const blue = Color(0xFF64A8FF);
+}

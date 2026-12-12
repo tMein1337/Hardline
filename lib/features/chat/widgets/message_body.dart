@@ -14,6 +14,9 @@ import 'attachment_card.dart';
 import 'attachment_image.dart';
 import 'formatted_body.dart';
 import 'linkified_text.dart';
+import '../link_previews/link_preview_card.dart';
+import '../polls/poll_view.dart';
+import 'transfer_progress.dart';
 
 const _localizations = MatrixDefaultLocalizations();
 
@@ -44,12 +47,24 @@ class MessageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isPollStart(event)) return PollView(event: event);
     final kind = attachmentKindOf(event);
     if (kind == null) {
-      return _Text(event: event, isPending: isPending, edited: edited);
+      final text = _Text(event: event, isPending: isPending, edited: edited);
+      // Link previews are part of the floating layouts only.
+      if (!context.shapes.floating || isPending) return text;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          text,
+          LinkPreviews(event: event),
+        ],
+      );
     }
 
     final caption = attachmentCaption(event.content);
+    final floating = context.shapes.floating;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,6 +74,14 @@ class MessageBody extends StatelessWidget {
           _FailedUpload(event: event)
         else
           switch (kind) {
+            AttachmentKind.image ||
+            AttachmentKind.video when floating && isPending => Stack(
+              alignment: Alignment.center,
+              children: [
+                AttachmentImage(event: event, kind: kind, isPending: isPending),
+                UploadRing(event: event),
+              ],
+            ),
             AttachmentKind.image || AttachmentKind.video => AttachmentImage(
               event: event,
               kind: kind,
@@ -70,7 +93,13 @@ class MessageBody extends StatelessWidget {
               isPending: isPending,
             ),
           },
-        if (isPending && !event.status.isError) _UploadProgress(event: event),
+        // The floating layouts show the upload on the element itself: a ring
+        // over a picture, a bar under a file.
+        if (isPending && !event.status.isError)
+          if (!floating)
+            _UploadProgress(event: event)
+          else if (kind == AttachmentKind.audio || kind == AttachmentKind.file)
+            UploadBar(event: event),
         if (caption != null) ...[
           const SizedBox(height: 4),
           LinkifiedText(text: caption, style: context.text.messageBody),

@@ -14,6 +14,7 @@ import '../../../theme/color_slots.dart';
 import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
 import 'image_viewer.dart';
+import '../viewer/attachment_viewer.dart';
 
 /// The inline preview ceiling. Past this an image is scaled down rather than
 /// allowed to push the rest of the timeline off screen.
@@ -119,19 +120,24 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final size = _boxFor(widget.event);
+    final floating = context.shapes.floating;
+    final size = _boxFor(widget.event, max: floating ? _floatingMax : null);
 
     // Not clickable while it is still uploading: there is nothing on the
     // server to fetch at full size yet, and the viewer would open onto its own
-    // error message.
+    // error message. The floating layouts' viewer takes videos too.
     final openable =
         !widget.isPending &&
         widget.event.hasAttachment &&
-        widget.kind == AttachmentKind.image;
+        (widget.kind == AttachmentKind.image || floating);
 
     return GestureDetector(
       onTap: openable
-          ? () => unawaited(ImageViewer.open(context, widget.event))
+          ? () => unawaited(
+              floating
+                  ? AttachmentViewer.open(context, ref, widget.event)
+                  : ImageViewer.open(context, widget.event),
+            )
           : null,
       child: MouseRegion(
         cursor: openable ? SystemMouseCursors.click : MouseCursor.defer,
@@ -141,8 +147,16 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   }
 
   Widget _body(BuildContext context, AppPalette colors, Size size) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+    final length =
+        widget.kind == AttachmentKind.video && context.shapes.floating
+        ? _durationOf(widget.event)
+        : null;
+    return ClipPath(
+      clipper: ShapeBorderClipper(
+        shape: context.shapes.floating
+            ? context.shapes.rounded(context.shapes.rowRadius + 4)
+            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
       child: SizedBox(
         width: size.width,
         height: size.height,
@@ -184,6 +198,27 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
                   color: colors.textOnAccent,
                 ),
               ),
+            if (length != null)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: colors.cardSurface.withValues(alpha: 0.85),
+                    shape: context.shapes.rounded(6),
+                  ),
+                  child: Text(
+                    length,
+                    style: context.text.timestamp.copyWith(
+                      color: colors.textHeader,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -191,17 +226,40 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   }
 }
 
+/// The floating layouts keep every thumbnail within 360 px either way, in
+/// its own proportions.
+const _floatingMax = 360.0;
+
 /// Reserves the final box from the event's own dimensions.
-Size _boxFor(Event event) {
+Size _boxFor(Event event, {double? max}) {
   final info = event.infoMap;
   final width = info.tryGet<int>('w');
   final height = info.tryGet<int>('h');
 
   if (width == null || height == null || width <= 0 || height <= 0) {
-    return const Size(_fallbackWidth, _fallbackHeight);
+    return max == null
+        ? const Size(_fallbackWidth, _fallbackHeight)
+        : Size(max, max * 9 / 16);
   }
 
+  if (max != null) {
+    final scale = math.min(1.0, math.min(max / width, max / height));
+    return Size(width * scale, height * scale);
+  }
   final scaled = math.min(width.toDouble(), _maxWidth);
   final ratio = height / width;
   return Size(scaled, math.min(scaled * ratio, _maxHeight));
+}
+
+/// "1:23" from a video's `info.duration`, in milliseconds.
+String? _durationOf(Event event) {
+  final ms = event.infoMap.tryGet<int>('duration');
+  if (ms == null || ms <= 0) return null;
+  final total = (ms / 1000).round();
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  return hours > 0
+      ? '$hours:${minutes.toString().padLeft(2, '0')}:$seconds'
+      : '$minutes:$seconds';
 }

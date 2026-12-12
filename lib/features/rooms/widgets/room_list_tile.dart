@@ -13,7 +13,7 @@ import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
 import '../../activity/widgets/user_context_menu.dart';
-import 'room_manage_dialog.dart';
+import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
 
@@ -28,6 +28,8 @@ class RoomListTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onDoubleTap,
+    this.pinned = false,
+    this.onTogglePin,
   });
 
   final RoomListItem room;
@@ -42,10 +44,17 @@ class RoomListTile extends StatelessWidget {
   /// switching rooms feel slow for everybody who never asked for this.
   final VoidCallback? onDoubleTap;
 
+  /// Whether this direct chat is pinned to the spaces dock.
+  final bool pinned;
+
+  /// Pins or unpins it. Null where pinning is not offered: the legacy column,
+  /// and anything that is not a direct chat.
+  final VoidCallback? onTogglePin;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final metrics = context.metrics;
+    final shapes = context.shapes;
 
     return Hoverable(
       key: Key('room_tile_${room.id}'),
@@ -59,7 +68,7 @@ class RoomListTile extends StatelessWidget {
       // a way through to it, so leaving one is not stranded behind knowing to
       // right-click somewhere else.
       onSecondaryTap: room.directUserId == null
-          ? () => RoomManageDialog.show(context, room.id)
+          ? () => openRoomMenu(context, room.id)
           : () => UserContextMenu.show(
               context,
               userId: room.directUserId!,
@@ -84,10 +93,7 @@ class RoomListTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: Container(
             height: 34,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(metrics.rowRadius),
-            ),
+            decoration: ShapeDecoration(color: background, shape: shapes.row()),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
@@ -120,9 +126,33 @@ class RoomListTile extends StatelessWidget {
                     child: Icon(Icons.lock, size: 12, color: colors.textFaint),
                   ),
                 ],
+                if (onTogglePin case final toggle? when hovered || pinned) ...[
+                  const SizedBox(width: 4),
+                  AppTooltip(
+                    message: pinned
+                        ? 'Unpin from the spaces dock'
+                        : 'Pin to the spaces dock',
+                    child: Hoverable(
+                      key: Key('room_pin_${room.id}'),
+                      onTap: toggle,
+                      builder: (context, iconHovered) => Icon(
+                        pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                        size: 14,
+                        color: iconHovered
+                            ? colors.textHeader
+                            : colors.textFaint,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 4),
                 _JoinCallIcon(room: room, rowHovered: hovered),
-                if (room.hasMention) ...[
+                // The floating layouts count every unread message, as a number
+                // like the dock does; the legacy column badges mentions only.
+                if (shapes.floating && room.hasUnread) ...[
+                  const SizedBox(width: 6),
+                  UnreadBadge(count: room.notificationCount),
+                ] else if (!shapes.floating && room.hasMention) ...[
                   const SizedBox(width: 6),
                   UnreadBadge(count: room.highlightCount),
                 ],

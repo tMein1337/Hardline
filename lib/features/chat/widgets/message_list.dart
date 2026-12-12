@@ -38,10 +38,19 @@ const _maxRevealPages = 4;
 const _maxRevealFrames = 3;
 
 class MessageList extends ConsumerStatefulWidget {
-  const MessageList({super.key, required this.roomId, required this.roomName});
+  const MessageList({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    this.padding = const EdgeInsets.only(bottom: 16),
+  });
 
   final String roomId;
   final String roomName;
+
+  /// Room left around the messages. The floating layouts scroll the list
+  /// under the header and composer cards, so they leave room for both.
+  final EdgeInsets padding;
 
   @override
   ConsumerState<MessageList> createState() => _MessageListState();
@@ -277,7 +286,7 @@ class _MessageListState extends ConsumerState<MessageList> {
           child: ListView.builder(
             controller: _scroll,
             reverse: true,
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: widget.padding,
             // One extra row at the end (visually the top) for the loader or
             // the start-of-history block.
             itemCount: items.length + 1,

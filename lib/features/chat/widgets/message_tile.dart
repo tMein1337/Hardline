@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/util/time_format.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import 'message_actions.dart';
@@ -205,8 +206,9 @@ class MessageTile extends StatelessWidget {
 
 /// Right-click on a sender's avatar or name opens what can be done about them.
 ///
-/// Secondary tap only: left-clicking a name is how you select text, and taking
-/// that over to open a dialog would break copying a message.
+/// In the legacy layout that is all: left-clicking a name is how you select
+/// text there. The floating layouts open the profile card on a left click,
+/// which only a tap triggers, so dragging across the name still selects.
 class _SenderTarget extends StatelessWidget {
   const _SenderTarget({
     required this.event,
@@ -222,8 +224,16 @@ class _SenderTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final person = PersonRef(
+      userId: event.senderId,
+      displayName: senderName,
+      avatarMxc: sender.avatarUrl?.toString(),
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: context.shapes.floating
+          ? () => showProfileCard(context, person)
+          : null,
       onSecondaryTap: () => UserContextMenu.show(
         context,
         userId: event.senderId,

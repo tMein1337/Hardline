@@ -4,6 +4,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/transfers.dart';
+
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -55,6 +57,10 @@ class TimelineController extends ChangeNotifier {
   List<TimelineItem> get items => _items;
   bool get isLoadingMore => _loadingMore;
   bool get canLoadMore => _timeline?.canRequestHistory ?? false;
+
+  /// The SDK timeline, for what is aggregated onto an event — poll votes.
+  /// Null until the room has opened.
+  Timeline? get timeline => _timeline;
 
   Future<void> start() async {
     try {
@@ -368,6 +374,7 @@ class TimelineController extends ChangeNotifier {
     List<MatrixFile> files, {
     String caption = '',
     Event? inReplyTo,
+    bool replyEach = false,
   }) async {
     if (files.isEmpty) return;
 
@@ -385,15 +392,24 @@ class TimelineController extends ChangeNotifier {
     if (text.isNotEmpty && files.length > 1) {
       try {
         await room.sendTextEvent(text, inReplyTo: replyTo);
-        replyTo = null;
+        if (!replyEach) replyTo = null;
       } catch (error) {
         debugPrint('Could not send the caption to $roomId: $error');
       }
     }
 
     for (final file in files) {
+      // Lets the upload be shown with its progress and real name.
+      Transfers.instance.expectUpload(
+        roomId: roomId,
+        name: file.name,
+        size: file.bytes.length,
+      );
+    }
+
+    for (final file in files) {
       final answering = replyTo;
-      replyTo = null;
+      if (!replyEach) replyTo = null;
       try {
         await room.sendFileEvent(
           file,
@@ -412,6 +428,66 @@ class TimelineController extends ChangeNotifier {
         // send() above.
         debugPrint('Could not send an attachment to $roomId: $error');
       }
+    }
+  }
+
+  /// Sends a sticker from an image pack.
+  Future<void> sendSticker({
+    required String body,
+    required String url,
+    Map<String, Object?>? info,
+    Event? inReplyTo,
+  }) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return;
+    try {
+      await room.sendEvent(
+        {'body': body, 'url': url, 'info': info ?? const {}},
+        type: EventTypes.Sticker,
+        inReplyTo: inReplyTo,
+      );
+    } catch (error) {
+      debugPrint('Could not send a sticker to $roomId: $error');
+    }
+  }
+
+  /// Sends an MSC3381 poll: one answer per person, [answers] in order.
+  ///
+  /// [disclosed] shows the results while the poll runs; otherwise they show
+  /// once it has ended.
+  Future<void> sendPoll({
+    required String question,
+    required List<String> answers,
+    bool disclosed = false,
+    Event? inReplyTo,
+  }) async {
+    final room = client.getRoomById(roomId);
+    if (room == null || question.isEmpty || answers.length < 2) return;
+
+    final body = StringBuffer(question);
+    for (final (index, answer) in answers.indexed) {
+      body.write('\n${index + 1}. $answer');
+    }
+    final content = PollEventContent(
+      mText: body.toString(),
+      pollStartContent: PollStartContent(
+        kind: disclosed ? PollKind.disclosed : PollKind.undisclosed,
+        maxSelections: 1,
+        question: PollQuestion(mText: question),
+        answers: [
+          for (final (index, answer) in answers.indexed)
+            PollAnswer(id: 'option-$index', mText: answer),
+        ],
+      ),
+    ).toJson();
+    try {
+      await room.sendEvent(
+        content,
+        type: PollEventContent.startType,
+        inReplyTo: inReplyTo,
+      );
+    } catch (error) {
+      debugPrint('Could not send the poll to $roomId: $error');
     }
   }
 

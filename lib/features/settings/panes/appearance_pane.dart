@@ -5,16 +5,20 @@ import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_layout.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../../../theme/app_theme_state.dart';
 import '../../../theme/color_slots.dart';
-import '../../../theme/palettes.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_controller.dart';
 import '../../../theme/theme_entry.dart';
 import '../../../theme/theme_library.dart';
+import '../../../theme/theme_shape.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/slot_color_editor.dart';
 import '../widgets/theme_library_card.dart';
+import '../../chat/backgrounds/background_picker.dart';
+import '../../chat/backgrounds/chat_background.dart';
 
 /// The theme library, and the colours of whichever theme is selected.
 ///
@@ -42,6 +46,14 @@ class AppearancePane extends ConsumerWidget {
           'Changes apply immediately across the whole app and are remembered '
           'on this computer.',
       children: [
+        const SettingsLabel('Layout'),
+        const _LayoutCard(),
+        const SizedBox(height: 24),
+        if (ref.watch(layoutProvider).isFloating) ...[
+          const SettingsLabel('Chat background'),
+          const _ChatBackgroundCard(),
+          const SizedBox(height: 24),
+        ],
         const ThemeLibraryCard(),
         if (theme.overrides.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -55,7 +67,14 @@ class AppearancePane extends ConsumerWidget {
         _TooltipDelayCard(delay: theme.tooltipDelay),
         const SizedBox(height: 24),
         if (active != null) ...[
+          SettingsLabel('Shape · ${active.name}'),
+          _ShapeCard(entry: active),
+          const SizedBox(height: 24),
           SettingsLabel('Colors · ${active.name}'),
+          if (active.isSeeded) ...[
+            const _BuiltInNote(),
+            const SizedBox(height: 12),
+          ],
           GridView.builder(
             shrinkWrap: true,
             // The pane already scrolls; a second scrollable inside it would
@@ -70,25 +89,23 @@ class AppearancePane extends ConsumerWidget {
             itemCount: ColorSlot.all.length,
             itemBuilder: (context, index) {
               final slot = ColorSlot.all[index];
+              final follows =
+                  ColorSlot.isInherited(slot) &&
+                  !active.colors.containsKey(slot);
               return _SwatchTile(
                 slot: slot,
-                changed: _divergesFromBuiltIn(active, slot),
-                onEdit: () => _edit(context, ref, active.id, slot),
+                follows: follows
+                    ? ColorSlot.labelOf(ColorSlot.inherited[slot]!.first)
+                    : null,
+                onEdit: active.isSeeded
+                    ? null
+                    : () => _edit(context, ref, active.id, slot),
               );
             },
           ),
         ],
       ],
     );
-  }
-
-  /// Whether [slot] has moved away from the built-in palette this theme was
-  /// seeded from. False for a theme the user made or imported — it was never a
-  /// copy of anything, so "changed" would have nothing to mean.
-  static bool _divergesFromBuiltIn(ThemeEntry entry, String slot) {
-    final builtIn = AppPalettes.byIdMap[entry.id];
-    if (builtIn == null) return false;
-    return entry.colors[slot] != builtIn.slot(slot).toARGB32();
   }
 
   Future<void> _edit(
@@ -105,13 +122,15 @@ class AppearancePane extends ConsumerWidget {
       context,
       slot: slot,
       initial: ref.read(paletteProvider).slot(slot),
-      canRevert: _divergesFromBuiltIn(entry, slot),
+      // Only an inherited slot that has a colour of its own has anything to
+      // go back to.
+      canRevert: ColorSlot.isInherited(slot) && entry.colors.containsKey(slot),
     );
     if (result == null) return;
 
     final controller = ref.read(themeLibraryProvider.notifier);
     if (result.reset) {
-      await controller.revertSlot(themeId, slot);
+      await controller.inheritSlot(themeId, slot);
     } else if (result.color case final color?) {
       await controller.setSlot(themeId, slot, color);
     }
@@ -337,17 +356,18 @@ class _TooltipDelayCard extends ConsumerWidget {
 class _SwatchTile extends ConsumerWidget {
   const _SwatchTile({
     required this.slot,
-    required this.changed,
+    required this.follows,
     required this.onEdit,
   });
 
   final String slot;
 
-  /// Whether this slot has been moved away from the built-in palette the theme
-  /// was seeded from. Always false once the theme is one of the user's own.
-  final bool changed;
+  /// The label of the slot this one follows, while it has no colour of its
+  /// own; null otherwise.
+  final String? follows;
 
-  final VoidCallback onEdit;
+  /// Null for a built-in theme, which cannot be edited.
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -360,6 +380,9 @@ class _SwatchTile extends ConsumerWidget {
       borderRadius: radius,
       child: InkWell(
         onTap: onEdit,
+        mouseCursor: onEdit == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
         borderRadius: radius,
         hoverColor: colors.listItemHover,
         child: Container(
@@ -369,8 +392,8 @@ class _SwatchTile extends ConsumerWidget {
               // The marker is a border rather than a badge so a customised slot
               // is findable by scanning the grid, which is how someone hunts
               // down the one change they regret.
-              color: changed ? colors.accent : colors.divider,
-              width: changed ? 2 : 1,
+              color: colors.divider,
+              width: 1,
             ),
           ),
           padding: const EdgeInsets.all(8),
@@ -398,8 +421,12 @@ class _SwatchTile extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '#${value.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
+                      follows != null
+                          ? 'Follows $follows'
+                          : '#${value.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
                       style: context.text.timestamp,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -408,6 +435,403 @@ class _SwatchTile extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Simple, Information-rich or the legacy columns.
+class _ChatBackgroundCard extends ConsumerWidget {
+  const _ChatBackgroundCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final global = ref.watch(chatBackgroundsProvider.select((b) => b.global));
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ChatBackgroundPicker(
+            value: global,
+            fallback: global,
+            showDim: false,
+            onChanged: ref.read(chatBackgroundsProvider.notifier).setGlobal,
+          ),
+          const SizedBox(height: 6),
+          _MoreSection(
+            title: 'Dim, per-room backgrounds',
+            children: [
+              ChatBackgroundDim(
+                value: global,
+                onChanged: ref.read(chatBackgroundsProvider.notifier).setGlobal,
+              ),
+              Text(
+                '• A room or space can have its own: right-click it\n'
+                '• Images stay on this computer',
+                style: context.text.subtitle,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LayoutCard extends ConsumerWidget {
+  const _LayoutCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layout = ref.watch(layoutProvider);
+    final prefs = ref.watch(shellPrefsProvider);
+    final shell = ref.read(shellPrefsProvider.notifier);
+    final rich = layout == AppLayout.informationRich;
+
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsChoice<AppLayout>(
+            values: AppLayout.values,
+            selected: layout,
+            labelOf: (layout) => layout.label,
+            onChanged: ref.read(layoutProvider.notifier).set,
+          ),
+          const SizedBox(height: 8),
+          Text(switch (layout) {
+            AppLayout.simple =>
+              'Spaces dock and room card run the full height, your account '
+                  'sits in the room card, one side card.',
+            AppLayout.informationRich =>
+              'Your account gets its own card, and "Live now" and "For you" '
+                  'fill the space below the rooms.',
+            AppLayout.legacy =>
+              'The fixed columns from before 1.0: space rail, room list, chat.',
+          }, style: context.text.subtitle),
+          if (layout.isFloating) ...[
+            const SizedBox(height: 8),
+            SettingsSwitchTile(
+              key: const Key('layout_dock_auto_hide'),
+              value: prefs.dockAutoHide,
+              title: 'Hide the spaces dock',
+              hint:
+                  'It comes out when you rest the pointer on the left edge or '
+                  'click the space name.',
+              onChanged: (v) =>
+                  shell.update((p) => p.copyWith(dockAutoHide: v)),
+            ),
+            if (rich) ...[
+              SettingsSwitchTile(
+                key: const Key('layout_show_live_now'),
+                value: prefs.showLiveNow,
+                title: 'Live now',
+                hint:
+                    'Calls running in your rooms. Hidden while there are none.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showLiveNow: v)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('layout_show_for_you'),
+                value: prefs.showForYou,
+                title: 'For you',
+                hint:
+                    'Recent messages from people you follow. Hidden while '
+                    'there are none.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showForYou: v)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('layout_show_second_side_card'),
+                value: prefs.showSecondSideCard,
+                title: 'Second side card',
+                hint: 'Shows another tab under the side card.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showSecondSideCard: v)),
+              ),
+            ],
+            _MoreSection(
+              title: 'More',
+              children: [
+                if (rich)
+                  SettingsSwitchTile(
+                    key: const Key('layout_drag_fill_edge'),
+                    value: prefs.dragFillEdge,
+                    title: 'Drag the edge above "Live now"',
+                    hint:
+                        'Shares the height between the rooms and the cards '
+                        'below. Double-click the edge to reset it.',
+                    onChanged: (v) =>
+                        shell.update((p) => p.copyWith(dragFillEdge: v)),
+                  ),
+                _PixelSlider(
+                  key: const Key('layout_portrait_below'),
+                  title: 'Narrow window below',
+                  hint: 'Narrower than this, cards only float over the chat.',
+                  value: prefs.portraitBelow,
+                  range: kPortraitRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(portraitBelow: v),
+                    commit: commit,
+                  ),
+                ),
+                _PixelSlider(
+                  key: const Key('layout_ultrawide_above'),
+                  title: 'Wide window above',
+                  hint:
+                      'Wider than this, the chat stops growing and the side '
+                      'card stays open.',
+                  value: prefs.ultrawideAbove,
+                  range: kUltrawideRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(ultrawideAbove: v),
+                    commit: commit,
+                  ),
+                ),
+                _PixelSlider(
+                  key: const Key('layout_max_chat_width'),
+                  title: 'Chat width on wide windows',
+                  value: prefs.maxChatWidth,
+                  range: kMaxChatRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(maxChatWidth: v),
+                    commit: commit,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A row that unfolds the settings nobody needs every day.
+class _MoreSection extends StatefulWidget {
+  const _MoreSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  State<_MoreSection> createState() => _MoreSectionState();
+}
+
+class _MoreSectionState extends State<_MoreSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextButton.icon(
+          key: Key('more_${widget.title}'),
+          style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+          onPressed: () => setState(() => _open = !_open),
+          icon: Icon(
+            _open ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+            color: colors.textMuted,
+          ),
+          label: Text(
+            widget.title,
+            style: context.text.subtitle.copyWith(color: colors.textMuted),
+          ),
+        ),
+        if (_open) ...widget.children,
+      ],
+    );
+  }
+}
+
+/// A width in pixels: slider plus the number.
+class _PixelSlider extends StatelessWidget {
+  const _PixelSlider({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.range,
+    required this.onChanged,
+    this.hint,
+  });
+
+  final String title;
+  final String? hint;
+  final double value;
+  final (double, double) range;
+  final void Function(double value, bool commit) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: context.text.messageBody)),
+          SizedBox(
+            width: 220,
+            child: Slider(
+              value: value.clamp(range.$1, range.$2),
+              min: range.$1,
+              max: range.$2,
+              divisions: ((range.$2 - range.$1) / 50).round(),
+              label: '${value.round()} px',
+              onChanged: (v) => onChanged(v, false),
+              onChangeEnd: (v) => onChanged(v, true),
+            ),
+          ),
+          SizedBox(
+            width: 64,
+            child: Text(
+              '${value.round()} px',
+              textAlign: TextAlign.right,
+              style: context.text.timestamp,
+            ),
+          ),
+        ],
+      ),
+    );
+    return hint == null ? row : SettingsHint(message: hint!, child: row);
+  }
+}
+
+/// Shown above the colours of a built-in theme, which cannot be edited.
+class _BuiltInNote extends StatelessWidget {
+  const _BuiltInNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(Icons.lock_outline, size: 16, color: context.colors.textMuted),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Built-in themes can’t be changed. Duplicate it to make your own.',
+            style: context.text.subtitle,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Corners, card background and avatars of the selected theme.
+///
+/// Part of the theme rather than a setting of its own, so a built-in theme's
+/// shape is as fixed as its colours: the controls are shown but inert.
+class _ShapeCard extends ConsumerWidget {
+  const _ShapeCard({required this.entry});
+
+  final ThemeEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shape = entry.shape;
+    final locked = entry.isSeeded;
+    final library = ref.read(themeLibraryProvider.notifier);
+
+    void set(ThemeShape next, {bool commit = true}) =>
+        library.setShape(entry.id, next, commit: commit);
+
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsRow(title: 'Card background'),
+        SettingsChoice<CardBackground>(
+          values: CardBackground.values,
+          selected: shape.cardBackground,
+          labelOf: (value) => switch (value) {
+            CardBackground.blur => 'Real blur',
+            CardBackground.translucent => 'Translucent',
+            CardBackground.solid => 'Solid',
+          },
+          onChanged: (value) => set(shape.copyWith(cardBackground: value)),
+        ),
+        const SizedBox(height: 4),
+        Text(switch (shape.cardBackground) {
+          CardBackground.blur =>
+            'Looks best. Blurs what is behind every card on each frame, which '
+                'costs the most GPU time.',
+          CardBackground.translucent =>
+            'The background shows through without being blurred. Much cheaper.',
+          CardBackground.solid => 'Opaque cards. The cheapest to draw.',
+        }, style: context.text.subtitle),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'During calls and while the overlay is up'),
+        SettingsChoice<CallCardBackground>(
+          values: CallCardBackground.values,
+          selected: shape.callBackground,
+          labelOf: (value) => switch (value) {
+            CallCardBackground.noChange => 'No change',
+            CallCardBackground.translucent => 'Translucent',
+            CallCardBackground.solid => 'Solid',
+          },
+          onChanged: (value) => set(shape.copyWith(callBackground: value)),
+        ),
+        const SizedBox(height: 16),
+        SettingsRow(
+          title: 'Card corners',
+          subtitle: '${shape.cardRadius.round()} px',
+        ),
+        Slider(
+          value: shape.cardRadius,
+          max: kMaxCardRadius,
+          divisions: kMaxCardRadius.round(),
+          label: '${shape.cardRadius.round()} px',
+          onChanged: (value) =>
+              set(shape.copyWith(cardRadius: value), commit: false),
+          onChangeEnd: (value) => set(shape.copyWith(cardRadius: value)),
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final preset in kCardRadiusPresets.entries)
+              TextButton(
+                onPressed: () => set(shape.copyWith(cardRadius: preset.value)),
+                child: Text(preset.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'Corner style'),
+        SettingsChoice<CornerStyle>(
+          values: CornerStyle.values,
+          selected: shape.cornerStyle,
+          labelOf: (value) => switch (value) {
+            CornerStyle.squircle => 'Squircle',
+            CornerStyle.circular => 'Circular',
+          },
+          onChanged: (value) => set(shape.copyWith(cornerStyle: value)),
+        ),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'Avatars'),
+        SettingsChoice<AvatarShape>(
+          values: AvatarShape.values,
+          selected: shape.avatarShape,
+          labelOf: (value) => switch (value) {
+            AvatarShape.round => 'Round',
+            AvatarShape.squircle => 'Squircle',
+            AvatarShape.roundedSquare => 'Rounded square',
+          },
+          onChanged: (value) => set(shape.copyWith(avatarShape: value)),
+        ),
+      ],
+    );
+
+    return SettingsCard(
+      child: locked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _BuiltInNote(),
+                const SizedBox(height: 12),
+                IgnorePointer(child: Opacity(opacity: 0.5, child: controls)),
+              ],
+            )
+          : controls,
     );
   }
 }
