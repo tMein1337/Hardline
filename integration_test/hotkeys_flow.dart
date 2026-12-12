@@ -14,7 +14,7 @@ import 'package:hardline/features/hotkeys/hotkey_provider.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
 import 'package:hardline/features/overlay/overlay_controller.dart';
 import 'package:hardline/features/overlay/overlay_provider.dart';
-import 'package:hardline/features/settings/panes/overlay_pane.dart';
+import 'package:hardline/features/settings/panes/hotkeys_pane.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -104,7 +104,7 @@ void main() {
                 ref.watch(hotkeyDriverProvider);
                 return child!;
               },
-              child: const OverlayPane(),
+              child: const HotkeysPane(),
             ),
           ),
         ),

@@ -6,12 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../activity/message_activity_log.dart';
 import '../../hotkeys/hotkey_provider.dart';
+import '../../hotkeys/share_hotkey.dart';
 import '../../notifications/message_notifications.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
 import '../../voice/stale_membership_sweeper.dart';
+import '../../voice/call_controller_provider.dart';
 import '../../voice/stale_ring_sweeper.dart';
+import '../../voice/voice_prefs_controller.dart';
+import '../../voice/widgets/screen_source_picker.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -54,6 +58,18 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(updateDriverProvider);
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
+    // The share hotkey could not tell what to share: ask here.
+    ref.listen(sharePickerRequestsProvider, (_, _) async {
+      final source = await ScreenSourcePicker.show(context);
+      if (source == null) return;
+      await ref
+          .read(callControllerProvider)
+          .startScreenShare(
+            source.id,
+            withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+            name: source.name,
+          );
+    });
     return const SizedBox.shrink();
   }
 }
