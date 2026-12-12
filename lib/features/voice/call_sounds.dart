@@ -11,7 +11,20 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 
-/// The short cues a call plays when somebody arrives or goes.
+/// Which setting switches a [CallSound] on or off.
+enum CallSoundKind {
+  /// You joining or leaving.
+  presence,
+
+  /// Somebody else joining or leaving.
+  others,
+
+  /// You muting, deafening or sharing a screen.
+  controls,
+}
+
+/// The short cues a call plays: people arriving or going, and your own
+/// microphone, headphones and screen share switching.
 enum CallSound {
   /// You are in the call. A rising pair.
   selfJoin,
@@ -23,10 +36,32 @@ enum CallSound {
   otherJoin,
 
   /// Somebody else left the call you are in.
-  otherLeave;
+  otherLeave,
 
-  /// Whether this is about you rather than about somebody else.
-  bool get isOwn => this == selfJoin || this == selfLeave;
+  /// Your microphone went off. A short falling pair.
+  mute,
+
+  /// Your microphone came back on. The same pair, rising.
+  unmute,
+
+  /// You stopped hearing the call. Lower than the microphone cues, so the
+  /// two can be told apart by ear.
+  deafen,
+
+  /// You can hear the call again.
+  undeafen,
+
+  /// Your screen share went live. A rising three-note figure.
+  streamStart,
+
+  /// Your screen share ended. The figure, falling.
+  streamStop;
+
+  CallSoundKind get kind => switch (this) {
+    selfJoin || selfLeave => CallSoundKind.presence,
+    otherJoin || otherLeave => CallSoundKind.others,
+    _ => CallSoundKind.controls,
+  };
 }
 
 /// Sample rate of the synthesised cues. Every output device takes 48 kHz.
@@ -39,6 +74,9 @@ typedef _Note = ({double hz, double start, double length});
 // pair reads as one gesture rather than two beeps, and the two sets are far
 // enough apart in pitch to tell which one you heard without looking.
 const double _c5 = 523.25, _g5 = 783.99, _e5 = 659.25, _b5 = 987.77;
+
+// The microphone between A5 and E5, the headphones a step lower, D5 to G4.
+const double _a5 = 880.0, _d5 = 587.33, _g4 = 392.0;
 
 ({List<_Note> notes, double volume}) _score(CallSound sound) => switch (sound) {
   CallSound.selfJoin => (
@@ -68,6 +106,50 @@ const double _c5 = 523.25, _g5 = 783.99, _e5 = 659.25, _b5 = 987.77;
       (hz: _e5, start: 0.06, length: 0.16),
     ],
     volume: 0.2,
+  ),
+  CallSound.mute => (
+    notes: const [
+      (hz: _a5, start: 0.0, length: 0.08),
+      (hz: _e5, start: 0.05, length: 0.12),
+    ],
+    volume: 0.24,
+  ),
+  CallSound.unmute => (
+    notes: const [
+      (hz: _e5, start: 0.0, length: 0.08),
+      (hz: _a5, start: 0.05, length: 0.12),
+    ],
+    volume: 0.24,
+  ),
+  CallSound.deafen => (
+    notes: const [
+      (hz: _d5, start: 0.0, length: 0.10),
+      (hz: _g4, start: 0.07, length: 0.16),
+    ],
+    volume: 0.26,
+  ),
+  CallSound.undeafen => (
+    notes: const [
+      (hz: _g4, start: 0.0, length: 0.10),
+      (hz: _d5, start: 0.07, length: 0.16),
+    ],
+    volume: 0.26,
+  ),
+  CallSound.streamStart => (
+    notes: const [
+      (hz: _c5, start: 0.0, length: 0.12),
+      (hz: _e5, start: 0.07, length: 0.12),
+      (hz: _g5, start: 0.14, length: 0.22),
+    ],
+    volume: 0.26,
+  ),
+  CallSound.streamStop => (
+    notes: const [
+      (hz: _g5, start: 0.0, length: 0.12),
+      (hz: _e5, start: 0.07, length: 0.12),
+      (hz: _c5, start: 0.14, length: 0.22),
+    ],
+    volume: 0.26,
   ),
 };
 
@@ -192,7 +274,7 @@ abstract final class _WindowsPlayer {
   /// One buffer per cue, allocated on first use and never freed.
   ///
   /// `SND_ASYNC` returns before the sound has played, and the memory has to
-  /// stay valid until it has — PlaySound reads from it as it goes. Four cues of
+  /// stay valid until it has — PlaySound reads from it as it goes. Ten cues of
   /// a few kilobytes each, so keeping them for the life of the process is far
   /// simpler than finding out when it is safe to let go.
   static final _buffers = <CallSound, Pointer<Uint8>>{};

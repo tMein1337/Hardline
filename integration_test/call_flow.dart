@@ -252,6 +252,7 @@ void main() {
     // See B's prefs below: the cues must not land on the cable.
     await aPrefs.setCallSounds(false);
     await aPrefs.setParticipantSounds(false);
+    await aPrefs.setControlSounds(false);
 
     final roomId = await live.roomWithBoth(encrypted: encrypted);
 
@@ -339,6 +340,7 @@ void main() {
         // machine set up for this test can be the cable being measured.
         callSounds: false,
         participantSounds: false,
+        controlSounds: false,
         inputDevice: micRef,
         outputDevice: speakerRef,
       ),

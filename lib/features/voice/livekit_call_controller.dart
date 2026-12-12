@@ -688,8 +688,15 @@ class LiveKitCallController extends ChangeNotifier {
       // it pinned the device and did nothing. `applyAudioDevices` is what
       // keeps those options current, including while muted.
       await participant.setMicrophoneEnabled(!muted);
+      final changed = _micMuted != muted;
       _micMuted = muted;
-      if (persist) onSelfMuteChanged?.call(muted);
+      // Only for a toggle the user made. `persist: false` is the app moving
+      // the microphone on their behalf — restoring it on join, or as part of
+      // deafening, which has its own cue.
+      if (persist) {
+        onSelfMuteChanged?.call(muted);
+        if (changed) _cue(muted ? CallSound.mute : CallSound.unmute);
+      }
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] mute toggle failed: $error\n$stack');
@@ -703,6 +710,11 @@ class LiveKitCallController extends ChangeNotifier {
   /// clients commonly do, on the reasoning that someone who cannot hear the room
   /// should not be talking into it.
   Future<void> setDeafened(bool deafened) async {
+    if (deafened != _deafened && _room != null) {
+      // Before the work rather than after it: undeafening re-applies every
+      // volume first, and the cue is the confirmation the hotkey was heard.
+      _cue(deafened ? CallSound.deafen : CallSound.undeafen);
+    }
     if (deafened) {
       _micMutedBeforeDeafen = _micMuted;
       _deafened = true;
@@ -854,6 +866,7 @@ class LiveKitCallController extends ChangeNotifier {
           audioSid: audio?.sid,
         ),
       );
+      _cue(CallSound.streamStart);
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] screen share failed: $error\n$stack');
@@ -913,6 +926,7 @@ class LiveKitCallController extends ChangeNotifier {
           audioSid: null,
         ),
       );
+      _cue(CallSound.streamStart);
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] Wayland screen share failed: $error\n$stack');
@@ -948,6 +962,7 @@ class LiveKitCallController extends ChangeNotifier {
     final index = _shares.indexWhere((share) => share.videoSid == videoSid);
     if (index < 0) return;
     final share = _shares.removeAt(index);
+    _cue(CallSound.streamStop);
     notifyListeners();
 
     try {
@@ -1397,11 +1412,14 @@ class LiveKitCallController extends ChangeNotifier {
   void _cue(CallSound sound) {
     if (_disposed) return;
     final prefs = readPrefs();
-    final wanted = sound.isOwn
-        ? prefs.callSounds
-        : prefs.participantSounds &&
-              !_deafened &&
-              _status == CallStatus.connected;
+    final wanted = switch (sound.kind) {
+      CallSoundKind.presence => prefs.callSounds,
+      CallSoundKind.others =>
+        prefs.participantSounds &&
+            !_deafened &&
+            _status == CallStatus.connected,
+      CallSoundKind.controls => prefs.controlSounds,
+    };
     if (wanted) playSound(sound);
   }
 
@@ -1463,7 +1481,12 @@ class LiveKitCallController extends ChangeNotifier {
         for (final share in _shares.where((share) => share.videoSid == sid)) {
           unawaited(WaylandScreencast.stop(share.sourceId));
         }
+        // Ended from outside the app — Windows' own "stop sharing" banner.
+        // A share stopped from inside is already off the list by now, and has
+        // had its cue.
+        final before = _shares.length;
         _shares.removeWhere((share) => share.videoSid == sid);
+        if (_shares.length < before) _cue(CallSound.streamStop);
         _safeNotify();
       });
 

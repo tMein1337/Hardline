@@ -71,6 +71,9 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setParticipantSounds(bool enabled) =>
       _persist(state.copyWith(participantSounds: enabled));
 
+  Future<void> setControlSounds(bool enabled) =>
+      _persist(state.copyWith(controlSounds: enabled));
+
   /// Where the microphone stops being background noise.
   ///
   /// Written on every change rather than deferred to `onChangeEnd` like the
