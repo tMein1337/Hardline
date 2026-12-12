@@ -317,3 +317,22 @@ abstract final class AppPalettes {
   /// prevent the app from starting.
   static AppPalette byId(String id) => byIdMap[id] ?? dark;
 }
+
+/// The glows of the built-in chat backgrounds. Fixed rather than taken from
+/// the palette: they are pictures behind the chat, like a wallpaper, and a
+/// dim layer over them keeps any palette's text readable.
+abstract final class ChatBackdropColors {
+  static const auroraBase = Color(0xFF111116);
+  static const auroraViolet = Color(0x8C6E46C8);
+  static const auroraTeal = Color(0x80148C87);
+  static const auroraOrange = Color(0x40FF7A18);
+
+  static const emberBase = Color(0xFF121012);
+  static const emberOrange = Color(0x8CBE5014);
+  static const emberPlum = Color(0x738C2864);
+
+  static const dotsBase = Color(0xFF151517);
+  static const dot = Color(0x12FFFFFF);
+
+  static const dim = Color(0xFF000000);
+}

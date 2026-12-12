@@ -9,6 +9,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/shapes.dart';
 import '../../../theme/theme_context.dart';
+import '../../chat/backgrounds/background_picker.dart';
 import '../../common/context_card.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
@@ -81,6 +82,19 @@ class _RoomMenu extends ConsumerWidget {
             );
             messenger?.showSnackBar(
               const SnackBar(content: Text('Link copied.')),
+            );
+          },
+        ),
+        CardAction(
+          key: const Key('room_menu_background'),
+          label: 'Chat background…',
+          icon: Icons.wallpaper_outlined,
+          onTap: () {
+            if (!host.mounted) return;
+            showRoomBackgroundCard(
+              host,
+              id: roomId,
+              name: displaySafeName(room.getLocalizedDisplayname()),
             );
           },
         ),

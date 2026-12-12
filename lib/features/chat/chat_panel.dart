@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../common/measure_size.dart';
+import 'backgrounds/chat_background.dart';
 import '../shell/floating/floating_card.dart';
 import '../activity/activity_page.dart';
 import '../rooms/room_list_provider.dart';
@@ -191,37 +192,42 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
       ),
     );
 
-    return ColoredBox(
-      color: context.colors.timelineBackground,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, child) =>
-                  controller.isInCallFor(roomId) && !timeline
-                  ? Padding(
-                      padding: EdgeInsets.only(top: _headerHeight + 2 * margin),
-                      child: CallGrid(roomId: roomId),
-                    )
-                  : child!,
-              child: conversation,
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: ChatBackdropView(
+              background: ref.watch(roomChatBackgroundProvider(roomId)),
+              base: context.colors.timelineBackground,
             ),
           ),
-          Positioned(
-            left: margin,
-            right: margin,
-            top: margin,
-            child: MeasureSize(
-              onChange: _setHeader,
-              child: FloatingCard(
-                key: const Key('chat_header_card'),
-                child: ChatHeader(header: header),
-              ),
+        ),
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (context, child) =>
+                controller.isInCallFor(roomId) && !timeline
+                ? Padding(
+                    padding: EdgeInsets.only(top: _headerHeight + 2 * margin),
+                    child: CallGrid(roomId: roomId),
+                  )
+                : child!,
+            child: conversation,
+          ),
+        ),
+        Positioned(
+          left: margin,
+          right: margin,
+          top: margin,
+          child: MeasureSize(
+            onChange: _setHeader,
+            child: FloatingCard(
+              key: const Key('chat_header_card'),
+              child: ChatHeader(header: header),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
