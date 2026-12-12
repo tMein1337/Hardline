@@ -10,6 +10,9 @@ import '../overlay/overlay_provider.dart';
 import '../voice/call_controller_provider.dart';
 import 'hotkey_binder.dart';
 import 'hotkeys_controller.dart';
+import 'share_hotkey.dart';
+import '../voice/voice_prefs_controller.dart';
+import '../voice/wayland_screencast.dart';
 
 /// Owns the binder for the life of the app.
 ///
@@ -28,6 +31,28 @@ final hotkeyBinderProvider = Provider<HotkeyBinder>((ref) {
     channel: ref.watch(overlayChannelProvider),
     controller: ref.watch(callControllerProvider),
     overlay: ref.watch(overlayControllerProvider),
+    onStartShare: () async {
+      final controller = ref.read(callControllerProvider);
+      // Listing sources would crash on Wayland; the portal asks instead.
+      if (WaylandScreencast.applies) {
+        if (await WaylandScreencast.isAvailable()) {
+          await controller.startWaylandScreenShare();
+        }
+        return;
+      }
+      final source = await focusedShareSource(
+        ref.read(shareHotkeyTargetProvider),
+      );
+      if (source == null) {
+        ref.read(sharePickerRequestsProvider.notifier).request();
+        return;
+      }
+      await controller.startScreenShare(
+        source.id,
+        withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+        name: source.name,
+      );
+    },
   );
   ref.onDispose(() => unawaited(binder.dispose()));
   return binder;

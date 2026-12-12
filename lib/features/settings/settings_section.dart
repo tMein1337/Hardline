@@ -10,14 +10,15 @@ import 'package:flutter/material.dart';
 /// one entry here and one `case` in the content switch, and it cannot be added
 /// to one place while being forgotten in the other.
 enum SettingsSection {
-  account('My Account', Icons.person_outline, group: SettingsGroup.user),
+  account('Account', Icons.person_outline, group: SettingsGroup.user),
   sessions('Sessions', Icons.devices, group: SettingsGroup.user),
-  chat('Chat', Icons.chat_bubble_outline, group: SettingsGroup.app),
-  voice('Voice & Video', Icons.mic_none, group: SettingsGroup.app),
-  overlay('Call overlay', Icons.layers_outlined, group: SettingsGroup.app),
-  activity('Activity', Icons.bolt, group: SettingsGroup.app),
+  security('Security', Icons.shield_outlined, group: SettingsGroup.user),
   appearance('Appearance', Icons.palette_outlined, group: SettingsGroup.app),
-  security('Security', Icons.shield_outlined, group: SettingsGroup.app),
+  chat('Chat', Icons.chat_bubble_outline, group: SettingsGroup.app),
+  activity('Activity', Icons.bolt, group: SettingsGroup.app),
+  voice('Voice and video', Icons.mic_none, group: SettingsGroup.app),
+  overlay('Overlay', Icons.layers_outlined, group: SettingsGroup.app),
+  hotkeys('Hotkeys', Icons.keyboard_outlined, group: SettingsGroup.app),
   updates('Updates', Icons.system_update_alt, group: SettingsGroup.about),
   about('About', Icons.info_outline, group: SettingsGroup.about);
 

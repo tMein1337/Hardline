@@ -8,12 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey.dart';
 import '../../hotkeys/hotkey_action.dart';
 import '../../hotkeys/hotkey_keys.dart';
-import '../../hotkeys/hotkey_provider.dart';
 import '../../hotkeys/hotkeys_controller.dart';
-import '../widgets/hotkey_row.dart';
 import '../../overlay/overlay_channel.dart';
 import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
@@ -114,45 +111,6 @@ class OverlayPane extends ConsumerWidget {
         const SizedBox(height: 24),
         const SettingsLabel('Placement'),
         SettingsCard(child: _MonitorPicker(prefs: prefs)),
-
-        const SizedBox(height: 24),
-        const SettingsLabel('Shortcuts'),
-        // Said out loud because the alternative is somebody wondering why
-        // their chord does nothing: a global shortcut is taken from every
-        // other program on the machine while it is held, so these are only
-        // bound while the overlay is switched on.
-        SettingsCard(
-          child: Text(
-            prefs.enabled
-                ? 'These are held system-wide while the overlay is switched '
-                      'on, and released when it is off.'
-                : 'These are not bound while the overlay is switched off, so '
-                      'they stay available to everything else on the machine.',
-            style: context.text.subtitle,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _OverlayHotkeyRow(
-                action: HotkeyAction.overlayToggle,
-                description:
-                    'Pushes the HUD out of the way without switching the '
-                    'feature off, so the same chord brings it back.',
-              ),
-              const SettingsDivider(),
-              _OverlayHotkeyRow(
-                action: HotkeyAction.overlayEdit,
-                description:
-                    'Lets you drag the overlay into place. The game loses '
-                    'the foreground while you do, which is unavoidable — a '
-                    'window that cannot be clicked cannot be arranged.',
-              ),
-            ],
-          ),
-        ),
 
         const SizedBox(height: 24),
         const SettingsLabel('Layouts'),
@@ -482,7 +440,7 @@ class _LayoutEditor extends ConsumerWidget {
                   '${hotkeyLabel(chord)}.',
             _ =>
               'Position is set by dragging the overlay itself. Bind '
-                  '"${HotkeyAction.overlayEdit.label}" under Shortcuts to be '
+                  '"${HotkeyAction.overlayEdit.label}" in Settings › Hotkeys to be '
                   'able to.',
           },
           style: context.text.timestamp,
@@ -775,40 +733,6 @@ class _LingerCard extends ConsumerWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// One of the overlay's two chords, bound through the shared registry.
-///
-/// A widget rather than two inline `HotkeyRow`s because each needs to watch
-/// the bindings and the binder to report a refused or doubly-bound chord, and
-/// `OverlayPane.build` already watches enough.
-class _OverlayHotkeyRow extends ConsumerWidget {
-  const _OverlayHotkeyRow({required this.action, required this.description});
-
-  final HotkeyAction action;
-
-  /// What the chord does, shown when there is nothing wrong with it.
-  final String description;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bindings = ref.watch(hotkeysProvider);
-    final binder = ref.watch(hotkeyBinderProvider);
-
-    return ValueListenableBuilder(
-      valueListenable: binder.rejected,
-      builder: (context, rejected, _) => HotkeyRow(
-        key: Key('hotkey_${action.name}'),
-        label: action.label,
-        hint: description,
-        problem: hotkeyProblem(bindings, rejected, action),
-        hotkey: bindings[action] ?? const Hotkey.none(),
-        onChanged: (hotkey) => ref
-            .read(hotkeysProvider.notifier)
-            .setBinding(action, hotkey.isBound ? hotkey : null),
-      ),
     );
   }
 }

@@ -5,16 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey_provider.dart';
-import '../../hotkeys/hotkeys_controller.dart';
-import '../../hotkeys/hotkey.dart';
-import '../../hotkeys/hotkey_action.dart';
 import '../../voice/audio_devices_provider.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/widgets/mic_level_meter.dart';
-import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
 
 /// Voice & video settings: which microphone to capture and where to play.
@@ -241,10 +236,6 @@ class VoicePane extends ConsumerWidget {
         ),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Shortcuts'),
-        const _CallHotkeys(),
-
-        const SizedBox(height: 24),
         const SettingsLabel('Diagnostics'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -362,58 +353,6 @@ class _DeviceSection extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The global chords that work from inside a game.
-///
-/// Unbound out of the box: see [kDefaultHotkeys] for why guessing at
-/// Alt+M on somebody's behalf would be taking a chord away from whatever
-/// already used it.
-class _CallHotkeys extends ConsumerWidget {
-  const _CallHotkeys();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bindings = ref.watch(hotkeysProvider);
-    final notifier = ref.read(hotkeysProvider.notifier);
-    final binder = ref.watch(hotkeyBinderProvider);
-
-    return SettingsCard(
-      // Listened to, not read once: Windows answers after the rebuild that
-      // binding the chord causes, so the refusal would otherwise only show up
-      // whenever something else next rebuilt this card.
-      child: ValueListenableBuilder(
-        valueListenable: binder.rejected,
-        builder: (context, rejected, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'These work while another program has the foreground, which is '
-              'the point of them — the app does not need to be in front, or '
-              'even visible. They do nothing unless you are in a call.',
-              style: context.text.timestamp,
-            ),
-            const SizedBox(height: 8),
-            for (final (index, action) in HotkeyAction.alwaysOn.indexed) ...[
-              if (index > 0) const SettingsDivider(),
-              HotkeyRow(
-                key: Key('hotkey_${action.name}'),
-                label: action.label,
-                hotkey: bindings[action] ?? const Hotkey.none(),
-                // Named by the conflict rather than a generic refusal: two
-                // actions on one chord means only one of them ever fires,
-                // which reads exactly like the second binding having silently
-                // failed.
-                problem: hotkeyProblem(bindings, rejected, action),
-                onChanged: (hotkey) =>
-                    notifier.setBinding(action, hotkey.isBound ? hotkey : null),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
