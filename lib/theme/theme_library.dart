@@ -121,6 +121,17 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     write: commit,
   );
 
+  /// Sets several slots of one theme in one write (the Simple colour view).
+  Future<void> setSlots(String id, Map<String, Color> colors) => _updateOwn(
+    id,
+    (entry) => entry.copyWith(
+      colors: {
+        for (final MapEntry(:key, :value) in colors.entries)
+          key: value.toARGB32(),
+      },
+    ),
+  );
+
   /// Lets an inherited slot (see [ColorSlot.inherited]) follow its parents
   /// again. A no-op for any other slot, and for a built-in theme.
   Future<void> inheritSlot(String id, String slot) =>

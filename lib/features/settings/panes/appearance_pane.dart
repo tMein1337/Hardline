@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/app_layout.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../../theme/app_theme_state.dart';
+import '../../../theme/color_derivation.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_controller.dart';
@@ -75,40 +76,23 @@ class AppearancePane extends ConsumerWidget {
             const _BuiltInNote(),
             const SizedBox(height: 12),
           ],
-          GridView.builder(
-            shrinkWrap: true,
-            // The pane already scrolls; a second scrollable inside it would
-            // trap the wheel over the grid.
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 300,
-              mainAxisExtent: 64,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
+          if (ref.watch(layoutProvider).isFloating)
+            _ColorViews(
+              entry: active,
+              onEdit: (slot) => _edit(context, ref, active.id, slot),
+            )
+          else
+            _SwatchGrid(
+              entry: active,
+              slots: ColorSlot.all,
+              onEdit: (slot) => _edit(context, ref, active.id, slot),
             ),
-            itemCount: ColorSlot.all.length,
-            itemBuilder: (context, index) {
-              final slot = ColorSlot.all[index];
-              final follows =
-                  ColorSlot.isInherited(slot) &&
-                  !active.colors.containsKey(slot);
-              return _SwatchTile(
-                slot: slot,
-                follows: follows
-                    ? ColorSlot.labelOf(ColorSlot.inherited[slot]!.first)
-                    : null,
-                onEdit: active.isSeeded
-                    ? null
-                    : () => _edit(context, ref, active.id, slot),
-              );
-            },
-          ),
         ],
       ],
     );
   }
 
-  Future<void> _edit(
+  static Future<void> _edit(
     BuildContext context,
     WidgetRef ref,
     String themeId,
@@ -134,6 +118,175 @@ class AppearancePane extends ConsumerWidget {
     } else if (result.color case final color?) {
       await controller.setSlot(themeId, slot, color);
     }
+  }
+}
+
+/// Swatches for [slots] of [entry]; tapping one edits it, unless the theme
+/// is built in.
+class _SwatchGrid extends StatelessWidget {
+  const _SwatchGrid({
+    required this.entry,
+    required this.slots,
+    required this.onEdit,
+    this.labels = const {},
+  });
+
+  final ThemeEntry entry;
+  final List<String> slots;
+  final void Function(String slot) onEdit;
+  final Map<String, String> labels;
+
+  @override
+  Widget build(BuildContext context) => GridView.builder(
+    shrinkWrap: true,
+    // The pane already scrolls; a second scrollable inside it would trap the
+    // wheel over the grid.
+    physics: const NeverScrollableScrollPhysics(),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 300,
+      mainAxisExtent: 64,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+    ),
+    itemCount: slots.length,
+    itemBuilder: (context, index) {
+      final slot = slots[index];
+      final follows =
+          ColorSlot.isInherited(slot) && !entry.colors.containsKey(slot);
+      return _SwatchTile(
+        key: Key('swatch_$slot'),
+        slot: slot,
+        label: labels[slot],
+        follows: follows
+            ? ColorSlot.labelOf(ColorSlot.inherited[slot]!.first)
+            : null,
+        onEdit: entry.isSeeded ? null : () => onEdit(slot),
+      );
+    },
+  );
+}
+
+enum _ColorView { simple, advanced, full }
+
+/// Simple (four base colours, the rest worked out), Advanced (the most-used
+/// slots, grouped) and Full (every slot, with search).
+class _ColorViews extends ConsumerStatefulWidget {
+  const _ColorViews({required this.entry, required this.onEdit});
+
+  final ThemeEntry entry;
+  final void Function(String slot) onEdit;
+
+  @override
+  ConsumerState<_ColorViews> createState() => _ColorViewsState();
+}
+
+class _ColorViewsState extends ConsumerState<_ColorViews> {
+  _ColorView _view = _ColorView.simple;
+  String _query = '';
+
+  Future<void> _editBase(String slot) async {
+    final palette = ref.read(paletteProvider);
+    final result = await SlotColorEditor.show(
+      context,
+      slot: slot,
+      initial: palette.slot(slot),
+      canRevert: false,
+    );
+    final color = result?.color;
+    if (color == null) return;
+    Color base(String s) => s == slot ? color : palette.slot(s);
+    await ref
+        .read(themeLibraryProvider.notifier)
+        .setSlots(
+          widget.entry.id,
+          deriveFromBases(
+            accent: base(ColorSlot.accent),
+            background: base(ColorSlot.timelineBackground),
+            cards: base(ColorSlot.cardSurface),
+            text: base(ColorSlot.textHeader),
+          ),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final query = _query.trim().toLowerCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsChoice<_ColorView>(
+          key: const Key('color_view'),
+          values: _ColorView.values,
+          selected: _view,
+          labelOf: (v) => switch (v) {
+            _ColorView.simple => 'Simple',
+            _ColorView.advanced => 'Advanced',
+            _ColorView.full => 'Full',
+          },
+          onChanged: (v) => setState(() => _view = v),
+        ),
+        const SizedBox(height: 12),
+        switch (_view) {
+          _ColorView.simple => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SwatchGrid(
+                entry: entry,
+                slots: simpleColorSlots.keys.toList(),
+                labels: simpleColorSlots,
+                onEdit: _editBase,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '• Changing one sets the other colors from these four\n'
+                '• Advanced and Full change single colors',
+                style: context.text.timestamp,
+              ),
+            ],
+          ),
+          _ColorView.advanced => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final MapEntry(key: title, value: slots)
+                  in advancedColorGroups.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: Text(title, style: context.text.fieldLabel),
+                ),
+                _SwatchGrid(entry: entry, slots: slots, onEdit: widget.onEdit),
+                const SizedBox(height: 12),
+              ],
+            ],
+          ),
+          _ColorView.full => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('color_search'),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search, size: 18),
+                  hintText: 'Search colors',
+                  isDense: true,
+                ),
+                onChanged: (text) => setState(() => _query = text),
+              ),
+              const SizedBox(height: 12),
+              _SwatchGrid(
+                entry: entry,
+                slots: [
+                  for (final slot in ColorSlot.all)
+                    if (query.isEmpty ||
+                        ColorSlot.labelOf(slot).toLowerCase().contains(query))
+                      slot,
+                ],
+                onEdit: widget.onEdit,
+              ),
+            ],
+          ),
+        },
+      ],
+    );
   }
 }
 
@@ -355,12 +508,17 @@ class _TooltipDelayCard extends ConsumerWidget {
 
 class _SwatchTile extends ConsumerWidget {
   const _SwatchTile({
+    super.key,
     required this.slot,
     required this.follows,
     required this.onEdit,
+    this.label,
   });
 
   final String slot;
+
+  /// Shown instead of the slot's own name (the Simple view's names).
+  final String? label;
 
   /// The label of the slot this one follows, while it has no colour of its
   /// own; null otherwise.
@@ -415,7 +573,7 @@ class _SwatchTile extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      ColorSlot.labelOf(slot),
+                      label ?? ColorSlot.labelOf(slot),
                       style: context.text.username,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
