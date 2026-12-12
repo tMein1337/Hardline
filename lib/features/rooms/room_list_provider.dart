@@ -29,9 +29,12 @@ final roomListProvider = Provider.family<ListSnapshot<RoomListItem>, String>((
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
 
-  final rooms = spaceId == kHomeSpaceId
-      ? homeRooms(client)
-      : roomsOfSpace(client, spaceId);
+  final rooms = switch (spaceId) {
+    kHomeSpaceId => homeRooms(client),
+    kOtherRoomsId => otherRooms(client),
+    kDirectRoomsId => directRooms(client),
+    _ => roomsOfSpace(client, spaceId),
+  };
 
   // Direct chats have no name until their members are loaded. This is
   // fire-once-per-room; see HeroLoader for why that matters.
@@ -39,6 +42,10 @@ final roomListProvider = Provider.family<ListSnapshot<RoomListItem>, String>((
 
   return ListSnapshot([for (final room in rooms) RoomListItem.from(room)]);
 });
+
+/// Key for [roomListProvider] that lists every direct chat: Home's list in
+/// the floating layouts. Not a selectable space.
+const kDirectRoomsId = '@direct';
 
 /// Header details for the open room.
 ///

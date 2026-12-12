@@ -7,11 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
-import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
 import '../chat/chat_prefs.dart';
+import '../../theme/app_layout.dart';
 import '../shell/selection_providers.dart';
-import '../spaces/space_summary.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
 
@@ -37,8 +36,11 @@ final appFocusedProvider = Provider<bool Function()>(
 /// `openRoom` in `activity_navigation.dart` makes, from a provider rather than
 /// a widget.
 void _openRoom(Ref ref, String roomId) {
-  final spaceId =
-      spaceIdOfRoom(ref.read(clientProvider), roomId) ?? kHomeSpaceId;
+  final spaceId = placeOfRoom(
+    ref.read(clientProvider),
+    roomId,
+    ref.read(layoutProvider),
+  );
   ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
   ref
       .read(selectedRoomIdsProvider.notifier)

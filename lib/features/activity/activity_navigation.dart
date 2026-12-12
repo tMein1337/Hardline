@@ -12,11 +12,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
+import '../../theme/app_layout.dart';
 import '../shell/selection_providers.dart';
-import '../spaces/space_summary.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/voice_joinability.dart';
 
@@ -25,8 +24,11 @@ import '../voice/voice_joinability.dart';
 /// The room list is keyed by space, so selecting a room without selecting its
 /// space leaves the selection pointing at a tile that is not in the column.
 void openRoom(WidgetRef ref, String roomId) {
-  final spaceId =
-      spaceIdOfRoom(ref.read(clientProvider), roomId) ?? kHomeSpaceId;
+  final spaceId = placeOfRoom(
+    ref.read(clientProvider),
+    roomId,
+    ref.read(layoutProvider),
+  );
 
   ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
   ref

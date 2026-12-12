@@ -8,6 +8,11 @@ import '../../core/util/display_name.dart';
 /// Identifier for the pseudo-space holding rooms that belong to no real space.
 const kHomeSpaceId = '@home';
 
+/// Identifier for the floating layouts' "Other rooms" entry: rooms that belong
+/// to no space and are not direct chats. In those layouts Home holds the
+/// direct chats; the legacy rail keeps both in Home.
+const kOtherRoomsId = '@other';
+
 /// One entry in the left icon rail.
 ///
 /// Value type with no `Room` reference, for the reasons in `room_summary.dart`.
@@ -33,6 +38,16 @@ class SpaceSummary {
        depth = 0,
        foldedCount = 0;
 
+  /// The "Other rooms" entry of the floating layouts' dock.
+  const SpaceSummary.other({
+    required this.notificationCount,
+    required this.highlightCount,
+  }) : id = kOtherRoomsId,
+       name = 'Other rooms',
+       avatarMxc = null,
+       depth = 0,
+       foldedCount = 0;
+
   final String id;
   final String name;
   final String? avatarMxc;
@@ -52,6 +67,7 @@ class SpaceSummary {
   final int foldedCount;
 
   bool get isHome => id == kHomeSpaceId;
+  bool get isOther => id == kOtherRoomsId;
   bool get hasUnread => notificationCount > 0;
   bool get hasMention => highlightCount > 0;
 

@@ -119,8 +119,11 @@ class _NoRoomView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
-    return spaceId == kHomeSpaceId
-        ? const ActivityPage()
-        : SpaceHome(spaceId: spaceId);
+    return switch (spaceId) {
+      kHomeSpaceId => const ActivityPage(),
+      // "Other rooms" is a list, not a space: there is no overview of it.
+      kOtherRoomsId => const EmptyChatView(),
+      _ => SpaceHome(spaceId: spaceId),
+    };
   }
 }

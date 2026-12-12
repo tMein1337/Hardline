@@ -2,49 +2,68 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
 import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../spaces/space_rail.dart';
 import '../updates/update_banner.dart';
+import '../spaces/space_summary.dart';
+import 'floating/floating_shell.dart';
+import 'selection_providers.dart';
 import 'widgets/background_workers.dart';
 import 'widgets/shell_divider.dart';
 
-/// The main three-column layout: space rail, room list, chat.
+/// The main window: the floating layouts, or the legacy three columns (space
+/// rail, room list, chat).
 ///
-/// Watches nothing sync-related itself — each column subscribes to its own
-/// provider, so a change in one cannot repaint the others.
-class HomeShell extends StatelessWidget {
+/// Watches nothing sync-related itself — each column or card subscribes to
+/// its own provider, so a change in one cannot repaint the others.
+class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layout = ref.watch(layoutProvider);
+    // "Other rooms" exists only in the floating layouts; the legacy rail
+    // files those rooms under Home.
+    ref.listen(layoutProvider, (_, next) {
+      if (!next.isFloating &&
+          ref.read(selectedSpaceIdProvider) == kOtherRoomsId) {
+        ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      }
+    });
+
     // Wraps the whole shell so a verification started on another device is
     // answerable from any screen, not only from the settings pane that lists
     // sessions.
     return IncomingVerificationListener(
       child: Scaffold(
         backgroundColor: context.colors.timelineBackground,
-        body: const Column(
+        body: Column(
           children: [
-            UpdateBanner(),
+            const UpdateBanner(),
+            // Zero-sized. Starts the activity log so it collects from the
+            // first sync rather than from the first time somebody opens the
+            // Home screen, and drives the sweep that clears badges left behind
+            // by calls that have ended. Outside the layouts, so switching
+            // layout does not restart it.
+            const BackgroundWorkers(),
             Expanded(
-              child: Row(
-                children: [
-                  // Zero-sized. Starts the activity log so it collects from the first
-                  // sync rather than from the first time somebody opens the Home
-                  // screen, and drives the sweep that clears badges left behind by
-                  // calls that have ended.
-                  BackgroundWorkers(),
-                  SpaceRail(),
-                  ShellDivider(),
-                  RoomListPanel(),
-                  ShellDivider(),
-                  Expanded(child: ChatPanel()),
-                ],
-              ),
+              child: layout.isFloating
+                  ? FloatingShell(layout: layout)
+                  : const Row(
+                      children: [
+                        SpaceRail(),
+                        ShellDivider(),
+                        RoomListPanel(),
+                        ShellDivider(),
+                        Expanded(child: ChatPanel()),
+                      ],
+                    ),
             ),
           ],
         ),

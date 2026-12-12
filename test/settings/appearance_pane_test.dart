@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/panes/appearance_pane.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/theme/theme_library.dart';
@@ -46,6 +47,27 @@ void main() {
     await tester.pump();
 
     expect(container.read(layoutProvider), AppLayout.legacy);
+  });
+
+  testWidgets('the floating layouts have their own options', (tester) async {
+    await pump(tester);
+    final dock = find.byKey(const Key('layout_dock_auto_hide'));
+    expect(dock, findsOneWidget);
+    expect(find.byKey(const Key('layout_show_live_now')), findsNothing);
+
+    await tester.tap(dock);
+    await tester.pump();
+    expect(container.read(shellPrefsProvider).dockAutoHide, isFalse);
+
+    await tester.tap(find.text('Information-rich'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('layout_show_live_now')));
+    await tester.pump();
+    expect(container.read(shellPrefsProvider).showLiveNow, isFalse);
+
+    await tester.tap(find.text('Legacy'));
+    await tester.pump();
+    expect(dock, findsNothing);
   });
 
   testWidgets('a built-in theme shows its shape but will not change it', (

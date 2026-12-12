@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/app_layout.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../../../theme/app_theme_state.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
@@ -438,6 +439,10 @@ class _LayoutCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final layout = ref.watch(layoutProvider);
+    final prefs = ref.watch(shellPrefsProvider);
+    final shell = ref.read(shellPrefsProvider.notifier);
+    final rich = layout == AppLayout.informationRich;
+
     return SettingsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -459,9 +464,192 @@ class _LayoutCard extends ConsumerWidget {
             AppLayout.legacy =>
               'The fixed columns from before 1.0: space rail, room list, chat.',
           }, style: context.text.subtitle),
+          if (layout.isFloating) ...[
+            const SizedBox(height: 8),
+            SettingsSwitchTile(
+              key: const Key('layout_dock_auto_hide'),
+              value: prefs.dockAutoHide,
+              title: 'Hide the spaces dock',
+              hint:
+                  'It comes out when you rest the pointer on the left edge or '
+                  'click the space name.',
+              onChanged: (v) =>
+                  shell.update((p) => p.copyWith(dockAutoHide: v)),
+            ),
+            if (rich) ...[
+              SettingsSwitchTile(
+                key: const Key('layout_show_live_now'),
+                value: prefs.showLiveNow,
+                title: 'Live now',
+                hint:
+                    'Calls running in your rooms. Hidden while there are none.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showLiveNow: v)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('layout_show_for_you'),
+                value: prefs.showForYou,
+                title: 'For you',
+                hint:
+                    'Recent messages from people you follow. Hidden while '
+                    'there are none.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showForYou: v)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('layout_show_second_side_card'),
+                value: prefs.showSecondSideCard,
+                title: 'Second side card',
+                hint: 'Shows another tab under the side card.',
+                onChanged: (v) =>
+                    shell.update((p) => p.copyWith(showSecondSideCard: v)),
+              ),
+            ],
+            _MoreSection(
+              title: 'More',
+              children: [
+                if (rich)
+                  SettingsSwitchTile(
+                    key: const Key('layout_drag_fill_edge'),
+                    value: prefs.dragFillEdge,
+                    title: 'Drag the edge above "Live now"',
+                    hint:
+                        'Shares the height between the rooms and the cards '
+                        'below. Double-click the edge to reset it.',
+                    onChanged: (v) =>
+                        shell.update((p) => p.copyWith(dragFillEdge: v)),
+                  ),
+                _PixelSlider(
+                  key: const Key('layout_portrait_below'),
+                  title: 'Narrow window below',
+                  hint: 'Narrower than this, cards only float over the chat.',
+                  value: prefs.portraitBelow,
+                  range: kPortraitRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(portraitBelow: v),
+                    commit: commit,
+                  ),
+                ),
+                _PixelSlider(
+                  key: const Key('layout_ultrawide_above'),
+                  title: 'Wide window above',
+                  hint:
+                      'Wider than this, the chat stops growing and the side '
+                      'card stays open.',
+                  value: prefs.ultrawideAbove,
+                  range: kUltrawideRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(ultrawideAbove: v),
+                    commit: commit,
+                  ),
+                ),
+                _PixelSlider(
+                  key: const Key('layout_max_chat_width'),
+                  title: 'Chat width on wide windows',
+                  value: prefs.maxChatWidth,
+                  range: kMaxChatRange,
+                  onChanged: (v, commit) => shell.update(
+                    (p) => p.copyWith(maxChatWidth: v),
+                    commit: commit,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+}
+
+/// A row that unfolds the settings nobody needs every day.
+class _MoreSection extends StatefulWidget {
+  const _MoreSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  State<_MoreSection> createState() => _MoreSectionState();
+}
+
+class _MoreSectionState extends State<_MoreSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextButton.icon(
+          key: Key('more_${widget.title}'),
+          style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+          onPressed: () => setState(() => _open = !_open),
+          icon: Icon(
+            _open ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+            color: colors.textMuted,
+          ),
+          label: Text(
+            widget.title,
+            style: context.text.subtitle.copyWith(color: colors.textMuted),
+          ),
+        ),
+        if (_open) ...widget.children,
+      ],
+    );
+  }
+}
+
+/// A width in pixels: slider plus the number.
+class _PixelSlider extends StatelessWidget {
+  const _PixelSlider({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.range,
+    required this.onChanged,
+    this.hint,
+  });
+
+  final String title;
+  final String? hint;
+  final double value;
+  final (double, double) range;
+  final void Function(double value, bool commit) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: context.text.messageBody)),
+          SizedBox(
+            width: 220,
+            child: Slider(
+              value: value.clamp(range.$1, range.$2),
+              min: range.$1,
+              max: range.$2,
+              divisions: ((range.$2 - range.$1) / 50).round(),
+              label: '${value.round()} px',
+              onChanged: (v) => onChanged(v, false),
+              onChangeEnd: (v) => onChanged(v, true),
+            ),
+          ),
+          SizedBox(
+            width: 64,
+            child: Text(
+              '${value.round()} px',
+              textAlign: TextAlign.right,
+              style: context.text.timestamp,
+            ),
+          ),
+        ],
+      ),
+    );
+    return hint == null ? row : SettingsHint(message: hint!, child: row);
   }
 }
 
