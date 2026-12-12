@@ -47,6 +47,7 @@ class UpdateStatus {
     this.progress,
     this.error,
     this.lastChecked,
+    this.releases = const [],
   });
 
   final UpdatePhase phase;
@@ -60,6 +61,9 @@ class UpdateStatus {
   final String? error;
   final DateTime? lastChecked;
 
+  /// Every release from the last successful check, for the version list.
+  final List<ReleaseInfo> releases;
+
   bool get busy =>
       phase == UpdatePhase.checking || phase == UpdatePhase.downloading;
 
@@ -69,12 +73,14 @@ class UpdateStatus {
     double? Function()? progress,
     String? Function()? error,
     DateTime? lastChecked,
+    List<ReleaseInfo>? releases,
   }) => UpdateStatus(
     phase: phase ?? this.phase,
     release: release != null ? release() : this.release,
     progress: progress != null ? progress() : this.progress,
     error: error != null ? error() : this.error,
     lastChecked: lastChecked ?? this.lastChecked,
+    releases: releases ?? this.releases,
   );
 }
 
@@ -120,6 +126,7 @@ class UpdateController extends Notifier<UpdateStatus> {
         phase: newest == null ? UpdatePhase.upToDate : UpdatePhase.available,
         release: newest,
         lastChecked: DateTime.now(),
+        releases: releases,
       );
     } catch (error) {
       debugPrint('Update check failed: $error');
