@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/message_grouping.dart';
 import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
@@ -108,6 +109,15 @@ void main() {
     expect(isRenderableType(PollEventContent.responseType), isFalse);
   });
 
+  group('withSkinTone', () {
+    test('tones hands and people, and nothing else', () {
+      expect(withSkinTone('👍', 0), '👍');
+      expect(withSkinTone('👍', 3), '👍\u{1F3FD}');
+      expect(withSkinTone('✌️', 1), '✌\u{1F3FB}');
+      expect(withSkinTone('🎉', 2), '🎉');
+    });
+  });
+
   group('the composer card', () {
     late FakeMatrixClient client;
     late ProviderContainer container;
@@ -206,6 +216,32 @@ void main() {
       await tester.tap(find.byKey(const Key('composer_poll_remove')));
       await tester.pump();
       expect(find.byKey(const Key('composer_poll')), findsNothing);
+    });
+
+    testWidgets('the emoji picker types into the box and stays open', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('composer_emoji')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('emoji_picker')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('emoji_😀')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('emoji_😃')));
+      await tester.pump();
+      expect(find.byKey(const Key('emoji_picker')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer_field')))
+            .controller!
+            .text,
+        '😀😃',
+      );
+
+      await tester.tap(find.byKey(const Key('emoji_picker_stickers')));
+      await tester.pump();
+      expect(find.textContaining('No sticker packs here'), findsOneWidget);
     });
   });
 }

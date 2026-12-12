@@ -420,6 +420,26 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Sends a sticker from an image pack.
+  Future<void> sendSticker({
+    required String body,
+    required String url,
+    Map<String, Object?>? info,
+    Event? inReplyTo,
+  }) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return;
+    try {
+      await room.sendEvent(
+        {'body': body, 'url': url, 'info': info ?? const {}},
+        type: EventTypes.Sticker,
+        inReplyTo: inReplyTo,
+      );
+    } catch (error) {
+      debugPrint('Could not send a sticker to $roomId: $error');
+    }
+  }
+
   /// Sends an MSC3381 poll: one answer per person, [answers] in order.
   ///
   /// [disclosed] shows the results while the poll runs; otherwise they show

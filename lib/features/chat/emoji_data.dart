@@ -424,3 +424,60 @@ List<String> searchEmoji(String query) {
         if (words.every(entry.keywords.contains)) entry.emoji,
   ];
 }
+
+/// What the picker shows for [entry] on hover: a name and a shortcode, both
+/// from its first keywords.
+({String name, String shortcode}) emojiLabel(EmojiEntry entry) {
+  final words = entry.keywords.split(' ');
+  final first = words.first;
+  return (
+    name: first.isEmpty
+        ? entry.emoji
+        : first[0].toUpperCase() + first.substring(1),
+    shortcode: ':${first.replaceAll(' ', '_')}:',
+  );
+}
+
+/// The keyword entry for [emoji], if the picker knows it.
+EmojiEntry? emojiEntry(String emoji) {
+  for (final category in emojiCategories) {
+    for (final entry in category.emoji) {
+      if (entry.emoji == emoji) return entry;
+    }
+  }
+  return null;
+}
+
+/// The five Fitzpatrick modifiers, lightest first. Index 0 of the picker's
+/// tone setting is "none".
+const skinToneModifiers = [
+  '\u{1F3FB}',
+  '\u{1F3FC}',
+  '\u{1F3FD}',
+  '\u{1F3FE}',
+  '\u{1F3FF}',
+];
+
+/// The emoji in this set take a skin tone after their first code point.
+final _toneable = {
+  for (final emoji
+      in '👍👎👋🤚✋🖐👌🤌🤏✌🤞🤟🤘🤙👈👉👆🖕👇☝👏🙌👐🤲🙏✍💅🤳💪🦵🦶👂🦻👃'
+              '👶🧒👦👧🧑👱👨🧔👩🧓👴👵🙍🙎🙅🙆💁🙋🧏🙇🤦🤷👮🕵💂🥷👷🤴👸👳👲🧕🤵👰🤰🤱👼🎅🤶'
+              '🦸🦹🧙🧚🧛🧜🧝💆💇🚶🧍🧎🏃💃🕺🧗🏇🏂🏌🏄🚣🏊⛹🏋🚴🚵🤸🤽🤾🤹🧘🛀🛌🤝🫶🫰🫵🫱🫲🫳🫴🫷🫸'
+          .runes)
+    emoji,
+};
+
+/// [emoji] in skin tone [tone] (1–5), or unchanged when it takes none or
+/// [tone] is 0.
+String withSkinTone(String emoji, int tone) {
+  if (tone < 1 || tone > skinToneModifiers.length) return emoji;
+  final runes = emoji.runes.toList();
+  if (runes.isEmpty || !_toneable.contains(runes.first)) return emoji;
+  final rest = runes.skip(1).toList();
+  // A variation selector after the base is replaced by the modifier.
+  if (rest.isNotEmpty && rest.first == 0xFE0F) rest.removeAt(0);
+  return String.fromCharCode(runes.first) +
+      skinToneModifiers[tone - 1] +
+      String.fromCharCodes(rest);
+}
