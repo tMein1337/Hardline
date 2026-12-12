@@ -253,6 +253,18 @@ class VoicePane extends ConsumerWidget {
                     .read(voicePrefsProvider.notifier)
                     .setParticipantSounds(value),
               ),
+              const SettingsDivider(),
+              SettingsSwitchTile(
+                value: prefs.controlSounds,
+                title:
+                    'Play a sound when you mute, deafen or share your screen',
+                subtitle:
+                    'And when you switch them back. Handy with the hotkeys, '
+                    'when the app is not on screen.',
+                onChanged: (value) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setControlSounds(value),
+              ),
             ],
           ),
         ),

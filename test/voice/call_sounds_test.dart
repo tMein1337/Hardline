@@ -33,6 +33,17 @@ void main() {
       expect(peak(CallSound.otherLeave), lessThan(peak(CallSound.selfLeave)));
     });
 
+    test('every cue sounds different from every other', () {
+      final seen = <String>{};
+      for (final sound in CallSound.values) {
+        expect(
+          seen.add(callSoundPcm(sound).join(',')),
+          isTrue,
+          reason: '${sound.name} duplicates another cue',
+        );
+      }
+    });
+
     test('the WAV file has a valid header around the samples', () {
       final wav = callSoundWav(CallSound.selfJoin);
       final pcm = callSoundPcm(CallSound.selfJoin);
@@ -52,15 +63,18 @@ void main() {
     test('are on by default, also for settings saved before they existed', () {
       expect(const VoicePrefsState().callSounds, isTrue);
       expect(const VoicePrefsState().participantSounds, isTrue);
+      expect(const VoicePrefsState().controlSounds, isTrue);
       final old = VoicePrefsState.fromJson({'version': 2, 'selfMuted': true});
       expect(old.callSounds, isTrue);
       expect(old.participantSounds, isTrue);
+      expect(old.controlSounds, isTrue);
     });
 
     test('survive being switched off', () {
       const state = VoicePrefsState(
         callSounds: false,
         participantSounds: false,
+        controlSounds: false,
       );
       expect(VoicePrefsState.fromJson(state.toJson()), state);
     });

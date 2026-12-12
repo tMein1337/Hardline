@@ -241,6 +241,7 @@ class VoicePrefsState {
     this.doubleClickToJoin = false,
     this.callSounds = true,
     this.participantSounds = true,
+    this.controlSounds = true,
     this.inputDevice,
     this.outputDevice,
     this.users = const {},
@@ -320,6 +321,13 @@ class VoicePrefsState {
   /// played while deafened, whatever this says.
   final bool participantSounds;
 
+  /// Whether a cue plays when you mute or unmute, deafen or undeafen, or
+  /// start or stop sharing a screen.
+  ///
+  /// Mostly for the hotkeys: pressed from inside a game, they change state in
+  /// a window you cannot see, and the cue is the only confirmation you get.
+  final bool controlSounds;
+
   /// Null means "whatever the platform picks".
   ///
   /// Worth setting explicitly: livekit_client does not follow the OS default,
@@ -353,6 +361,7 @@ class VoicePrefsState {
     bool? doubleClickToJoin,
     bool? callSounds,
     bool? participantSounds,
+    bool? controlSounds,
     AudioDeviceRef? inputDevice,
     AudioDeviceRef? outputDevice,
     Map<String, VoiceUserPrefs>? users,
@@ -367,6 +376,7 @@ class VoicePrefsState {
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
     callSounds: callSounds ?? this.callSounds,
     participantSounds: participantSounds ?? this.participantSounds,
+    controlSounds: controlSounds ?? this.controlSounds,
     inputDevice: inputDevice ?? this.inputDevice,
     outputDevice: outputDevice ?? this.outputDevice,
     users: users ?? this.users,
@@ -385,6 +395,7 @@ class VoicePrefsState {
     'doubleClickToJoin': doubleClickToJoin,
     'callSounds': callSounds,
     'participantSounds': participantSounds,
+    'controlSounds': controlSounds,
     if (inputDevice != null) 'inputDevice': inputDevice!.toJson(),
     if (outputDevice != null) 'outputDevice': outputDevice!.toJson(),
     'users': {
@@ -425,6 +436,7 @@ class VoicePrefsState {
       // before these existed.
       callSounds: json['callSounds'] != false,
       participantSounds: json['participantSounds'] != false,
+      controlSounds: json['controlSounds'] != false,
       inputDevice: AudioDeviceRef.fromJson(json['inputDevice']),
       outputDevice: AudioDeviceRef.fromJson(json['outputDevice']),
       users: rawUsers is Map
@@ -451,6 +463,7 @@ class VoicePrefsState {
           doubleClickToJoin == other.doubleClickToJoin &&
           callSounds == other.callSounds &&
           participantSounds == other.participantSounds &&
+          controlSounds == other.controlSounds &&
           inputDevice == other.inputDevice &&
           outputDevice == other.outputDevice &&
           mapEquals(users, other.users);
@@ -467,6 +480,7 @@ class VoicePrefsState {
     doubleClickToJoin,
     callSounds,
     participantSounds,
+    controlSounds,
     inputDevice,
     outputDevice,
     Object.hashAllUnordered(
