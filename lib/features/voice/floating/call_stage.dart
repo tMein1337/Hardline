@@ -1,0 +1,999 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
+
+import '../../../core/providers/injected_providers.dart';
+import '../../../theme/theme_context.dart';
+import '../../common/app_tooltip.dart';
+import '../../common/mx_avatar.dart';
+import '../../shell/floating/floating_card.dart';
+import '../call_controller_provider.dart';
+import '../call_grid_layout.dart';
+import '../call_view_prefs.dart';
+import '../call_view_provider.dart';
+import '../live_participant.dart';
+import '../livekit_call_controller.dart';
+import '../widgets/speaking_border.dart';
+import '../widgets/speaking_ring.dart';
+import '../widgets/voice_status_footer.dart' show shareScreenButton;
+import 'stage_layout.dart';
+import 'tile_menu.dart';
+
+/// When each call started on this computer, for the clock in the top bar.
+final Map<String, DateTime> _callStarts = {};
+
+/// The call, as the floating layouts show it: tiles on the base plate with a
+/// top bar and a control bar that get out of the way.
+///
+/// The bars go when the pointer rests, and only when the tiles can use their
+/// room — top first, then bottom. Nothing is drawn over a tile: the tiles
+/// grow into the room instead.
+class CallStage extends ConsumerStatefulWidget {
+  const CallStage({super.key, required this.roomId});
+
+  final String roomId;
+
+  @override
+  ConsumerState<CallStage> createState() => _CallStageState();
+}
+
+class _CallStageState extends ConsumerState<CallStage> {
+  bool _moving = true;
+  bool _nearBottom = false;
+  bool _pinTop = false;
+  bool _pinControls = false;
+  Timer? _rest;
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _wake();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  void _wake() {
+    _rest?.cancel();
+    if (!_moving) setState(() => _moving = true);
+    _rest = Timer(kBarRest, () {
+      if (mounted) setState(() => _moving = false);
+    });
+  }
+
+  void _onHover(PointerEvent event, double height) {
+    final near = height - event.localPosition.dy < kControlZone;
+    if (near != _nearBottom) setState(() => _nearBottom = near);
+    _wake();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.watch(callControllerProvider);
+    final prefs = ref.watch(callViewPrefsProvider);
+    final focused = ref.watch(focusedTileProvider);
+    final fullscreen = ref.watch(fullscreenTileProvider);
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        if (!controller.isInCallFor(widget.roomId)) {
+          _callStarts.remove(widget.roomId);
+          return const SizedBox.shrink();
+        }
+        final started = _callStarts.putIfAbsent(widget.roomId, DateTime.now);
+        final entries = stageEntries(controller, prefs.hiddenDisplay);
+        if (entries.isEmpty) return const SizedBox.shrink();
+
+        final full = fullscreen == null
+            ? null
+            : entries.whereType<LiveEntry>().where((e) => e.key == fullscreen);
+        if (full != null && full.isNotEmpty) {
+          return _Fullscreen(entry: full.first, roomId: widget.roomId);
+        }
+
+        final layout = effectiveLayout(
+          prefs.layout,
+          hasScreen: entries.any((e) => e.isScreen),
+          hasFocus: focused != null && entries.any((e) => e.key == focused),
+        );
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            final bars = decideBars(
+              size: size,
+              count: entries.length,
+              layout: layout,
+              wantTop:
+                  !prefs.hideBars || prefs.alwaysShowTop || _pinTop || _moving,
+              wantControls:
+                  !prefs.hideBars ||
+                  prefs.alwaysShowControls ||
+                  _pinControls ||
+                  (_moving && _nearBottom),
+            );
+            return MouseRegion(
+              onHover: (event) => _onHover(event, size.height),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: context.colors.videoTileBackground,
+                    ),
+                  ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    left: kBareEdge,
+                    right: kBareEdge,
+                    top: bars.top ? kTopBarSpace : kBareEdge,
+                    bottom: bars.controls ? kControlBarSpace : kBareEdge,
+                    child: _Tiles(
+                      entries: entries,
+                      layout: layout,
+                      focused: focused,
+                      roomId: widget.roomId,
+                    ),
+                  ),
+                  _Bar(
+                    visible: bars.top,
+                    top: true,
+                    child: _TopBar(
+                      roomId: widget.roomId,
+                      count: controller.participants
+                          .map((p) => p.userId)
+                          .toSet()
+                          .length,
+                      since: started,
+                      pinned: prefs.alwaysShowTop ? null : _pinTop,
+                      showPin: prefs.pinButtons && prefs.hideBars,
+                      onPin: () => setState(() => _pinTop = !_pinTop),
+                    ),
+                  ),
+                  _Bar(
+                    visible: bars.controls,
+                    top: false,
+                    child: _ControlBar(
+                      controller: controller,
+                      layout: layout,
+                      pinned: prefs.alwaysShowControls ? null : _pinControls,
+                      showPin: prefs.pinButtons && prefs.hideBars,
+                      onPin: () => setState(() => _pinControls = !_pinControls),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.visible, required this.top, required this.child});
+
+  final bool visible;
+  final bool top;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: top ? 8 : null,
+      bottom: top ? null : 10,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedSlide(
+          offset: visible ? Offset.zero : Offset(0, top ? -0.4 : 0.4),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tiles extends StatelessWidget {
+  const _Tiles({
+    required this.entries,
+    required this.layout,
+    required this.focused,
+    required this.roomId,
+  });
+
+  final List<StageEntry> entries;
+  final CallLayout layout;
+  final String? focused;
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final area = constraints.biggest;
+        if (layout == CallLayout.focus && entries.length > 1) {
+          final main = mainEntry(entries, focused);
+          final others = [
+            for (final e in entries)
+              if (e.key != main.key) e,
+          ];
+          final stripHeight = focusStripHeight(area);
+          final stripTile = Size(stripHeight * 16 / 9, stripHeight);
+          return Column(
+            children: [
+              Expanded(
+                child: _EntryView(
+                  key: ValueKey(main.key),
+                  entry: main,
+                  roomId: roomId,
+                  large: true,
+                ),
+              ),
+              const SizedBox(height: kTileGap),
+              SizedBox(
+                height: stripHeight,
+                child: Center(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: others.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: kTileGap),
+                    itemBuilder: (context, i) => SizedBox.fromSize(
+                      size: stripTile,
+                      child: _EntryView(
+                        key: ValueKey(others[i].key),
+                        entry: others[i],
+                        roomId: roomId,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        final shape = chooseGrid(entries.length, area, spacing: kTileGap);
+        if (shape.isEmpty) return const SizedBox.shrink();
+        final rows = <Widget>[];
+        for (var row = 0; row < shape.rows; row++) {
+          final first = row * shape.columns;
+          if (first >= entries.length) break;
+          final last = (first + shape.columns).clamp(0, entries.length);
+          rows.add(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = first; i < last; i++) ...[
+                  if (i > first) const SizedBox(width: kTileGap),
+                  SizedBox.fromSize(
+                    size: shape.tile,
+                    child: _EntryView(
+                      key: ValueKey(entries[i].key),
+                      entry: entries[i],
+                      roomId: roomId,
+                      large: entries.length == 1,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const SizedBox(height: kTileGap),
+              rows[i],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One tile, with click, double click and right click.
+///
+/// A click acts at once and never waits to see whether a second one follows;
+/// a second click inside the double-click time then counts as a double click
+/// on top of it.
+class _EntryView extends ConsumerStatefulWidget {
+  const _EntryView({
+    super.key,
+    required this.entry,
+    required this.roomId,
+    this.large = false,
+  });
+
+  final StageEntry entry;
+  final String roomId;
+  final bool large;
+
+  @override
+  ConsumerState<_EntryView> createState() => _EntryViewState();
+}
+
+class _EntryViewState extends ConsumerState<_EntryView> {
+  DateTime? _lastClick;
+  bool _hover = false;
+
+  bool _primaryDown = false;
+
+  void _onPointerDown(PointerDownEvent event) =>
+      _primaryDown = event.buttons == kPrimaryButton;
+
+  void _onPointerUp(PointerUpEvent event) {
+    if (!_primaryDown) return;
+    _primaryDown = false;
+    final now = DateTime.now();
+    final window = Duration(
+      milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
+    );
+    final last = _lastClick;
+    if (last != null && now.difference(last) <= window) {
+      _lastClick = null;
+      _toggleFullscreen();
+      return;
+    }
+    _lastClick = now;
+    ref.read(focusedTileProvider.notifier).set(widget.entry.key);
+  }
+
+  void _toggleFullscreen() {
+    if (widget.entry is! LiveEntry ||
+        !(widget.entry as LiveEntry).tile.isVideo) {
+      return;
+    }
+    final notifier = ref.read(fullscreenTileProvider.notifier);
+    notifier.set(
+      ref.read(fullscreenTileProvider) == widget.entry.key
+          ? null
+          : widget.entry.key,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final radius = context.shapes.cardRadius.clamp(4.0, 16.0).toDouble();
+    final body = switch (entry) {
+      LiveEntry(:final tile) =>
+        tile.isVideo
+            ? _VideoBody(tile: tile)
+            : _AvatarBody(person: tile.person, large: widget.large),
+      HiddenEntry() => _HiddenBody(entry: entry),
+    };
+    final userId = switch (entry) {
+      LiveEntry(:final tile) => tile.person.userId,
+      HiddenEntry(:final stream) => stream.userId,
+    };
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Listener(
+        onPointerDown: _onPointerDown,
+        onPointerUp: _onPointerUp,
+        child: GestureDetector(
+          onSecondaryTapUp: (details) {
+            if (entry case LiveEntry(:final tile)) {
+              unawaited(
+                showTileMenu(
+                  context,
+                  tile: tile,
+                  roomId: widget.roomId,
+                  at: details.globalPosition,
+                ),
+              );
+            }
+          },
+          child: SpeakingBorder(
+            userId: userId,
+            roomId: widget.roomId,
+            radius: radius,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  body,
+                  if (entry case LiveEntry(:final tile) when tile.isVideo)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: AnimatedOpacity(
+                        opacity: _hover ? 1 : 0,
+                        duration: const Duration(milliseconds: 140),
+                        child: _RoundButton(
+                          key: Key('tile_fullscreen_${entry.key}'),
+                          icon: Icons.fullscreen,
+                          tooltip: 'Fullscreen (double-click)',
+                          size: 30,
+                          onTap: _toggleFullscreen,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VideoBody extends StatelessWidget {
+  const _VideoBody({required this.tile});
+
+  final CallTile tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final feed = tile.feed!;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: context.colors.videoTilePlaceholder),
+        // Contain: a stream keeps its own shape; the tile shows the bars.
+        lk.VideoTrackRenderer(
+          feed.track,
+          fit: lk.VideoViewFit.contain,
+          mirrorMode: feed.isLocal && !feed.isScreenShare
+              ? lk.VideoViewMirrorMode.mirror
+              : lk.VideoViewMirrorMode.off,
+        ),
+        Positioned(
+          left: 8,
+          bottom: 8,
+          child: NameChip(person: tile.person, screen: feed.isScreenShare),
+        ),
+      ],
+    );
+  }
+}
+
+class _AvatarBody extends StatelessWidget {
+  const _AvatarBody({required this.person, required this.large});
+
+  final LiveParticipant person;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: context.colors.videoTilePlaceholder,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final avatar = (constraints.biggest.shortestSide * 0.4).clamp(
+            24.0,
+            large ? 140.0 : 96.0,
+          );
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SpeakingRing(
+                userId: person.userId,
+                size: avatar,
+                child: MxAvatar(
+                  name: person.displayName,
+                  seed: person.userId,
+                  mxcUri: person.avatarMxc,
+                  size: avatar,
+                ),
+              ),
+              const SizedBox(height: 8),
+              NameChip(person: person, plain: true),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HiddenBody extends ConsumerWidget {
+  const _HiddenBody({required this.entry});
+
+  final HiddenEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final what = entry.isScreen ? 'screen' : 'camera';
+    return ColoredBox(
+      color: colors.videoTilePlaceholder,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                entry.isScreen
+                    ? Icons.stop_screen_share_outlined
+                    : Icons.videocam_off_outlined,
+                color: colors.textMuted,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                "${entry.name}'s $what is hidden for you",
+                style: context.text.timestamp,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                key: Key('tile_show_${entry.key}'),
+                onPressed: () => ref
+                    .read(callControllerProvider)
+                    .setStreamHidden(
+                      entry.stream.userId,
+                      screen: entry.isScreen,
+                      hidden: false,
+                    ),
+                child: const Text('Show'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The name on a tile, with their mute and deafen state — on your own tile
+/// too, so you can see that you are deafened.
+class NameChip extends StatelessWidget {
+  const NameChip({
+    super.key,
+    required this.person,
+    this.screen = false,
+    this.plain = false,
+  });
+
+  final LiveParticipant person;
+  final bool screen;
+
+  /// Without the dark chip behind it, for an avatar tile.
+  final bool plain;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (screen) ...[
+          Icon(
+            Icons.screen_share,
+            size: 12,
+            color: colors.voiceControlIconActive,
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (person.deafened) ...[
+          Icon(Icons.headset_off, size: 12, color: colors.voiceDeafenedIcon),
+          const SizedBox(width: 4),
+        ] else if (person.micMuted) ...[
+          Icon(Icons.mic_off, size: 12, color: colors.voiceMutedIcon),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            person.isLocal
+                ? '${person.displayName} (you)'
+                : screen
+                ? "${person.displayName}'s screen"
+                : person.displayName,
+            style: context.text.timestamp.copyWith(color: colors.textPrimary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+    if (plain) return row;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.scrim.withValues(alpha: 0.7),
+        shape: context.shapes.row(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        child: row,
+      ),
+    );
+  }
+}
+
+/// One stream over the whole call view. Esc or a double click leaves.
+class _Fullscreen extends ConsumerStatefulWidget {
+  const _Fullscreen({required this.entry, required this.roomId});
+
+  final LiveEntry entry;
+  final String roomId;
+
+  @override
+  ConsumerState<_Fullscreen> createState() => _FullscreenState();
+}
+
+class _FullscreenState extends ConsumerState<_Fullscreen> {
+  final _focus = FocusNode(debugLabel: 'call fullscreen');
+  DateTime? _lastClick;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _leave() => ref.read(fullscreenTileProvider.notifier).set(null);
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = widget.entry.tile;
+    final colors = context.colors;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _leave,
+        const SingleActivator(LogicalKeyboardKey.keyF): _leave,
+      },
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        child: Listener(
+          onPointerUp: (_) {
+            final now = DateTime.now();
+            final window = Duration(
+              milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
+            );
+            if (_lastClick != null && now.difference(_lastClick!) <= window) {
+              _leave();
+            }
+            _lastClick = now;
+          },
+          child: Stack(
+            key: const Key('call_fullscreen'),
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: colors.videoTileBackground),
+              lk.VideoTrackRenderer(
+                tile.feed!.track,
+                fit: lk.VideoViewFit.contain,
+                mirrorMode: tile.feed!.isLocal && !tile.feed!.isScreenShare
+                    ? lk.VideoViewMirrorMode.mirror
+                    : lk.VideoViewMirrorMode.off,
+              ),
+              Positioned(
+                top: 12,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: colors.scrim.withValues(alpha: 0.7),
+                      shape: context.shapes.row(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        '${tile.feed!.isScreenShare ? "${tile.person.displayName}'s screen" : tile.person.displayName}'
+                        '  ·  Esc or double-click to leave',
+                        style: context.text.timestamp.copyWith(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopBar extends ConsumerWidget {
+  const _TopBar({
+    required this.roomId,
+    required this.count,
+    required this.since,
+    required this.pinned,
+    required this.showPin,
+    required this.onPin,
+  });
+
+  final String roomId;
+  final int count;
+  final DateTime since;
+
+  /// Null when the settings pin it for good.
+  final bool? pinned;
+  final bool showPin;
+  final VoidCallback onPin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final room = ref.read(clientProvider).getRoomById(roomId);
+    final name = room?.getLocalizedDisplayname() ?? '';
+    final elapsed = DateTime.now().difference(since);
+    final text = context.text;
+    return FloatingCard(
+      key: const Key('call_top_bar'),
+      inCall: true,
+      radius: 14,
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.graphic_eq,
+            size: 16,
+            color: context.colors.voiceConnected,
+          ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 260),
+            child: Text(
+              name,
+              style: text.username,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '${count == 1 ? '1 person' : '$count people'} · '
+            '${formatCallDuration(elapsed)}',
+            style: text.timestamp,
+          ),
+          const SizedBox(width: 6),
+          if (showPin && pinned != null)
+            _RoundButton(
+              key: const Key('call_top_pin'),
+              icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
+              tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
+              size: 28,
+              onTap: onPin,
+            )
+          else
+            const SizedBox(width: 8),
+        ],
+      ),
+    );
+  }
+}
+
+/// "4:05", "1:02:09".
+String formatCallDuration(Duration elapsed) {
+  final total = elapsed.inSeconds;
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = (total % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
+}
+
+class _ControlBar extends ConsumerWidget {
+  const _ControlBar({
+    required this.controller,
+    required this.layout,
+    required this.pinned,
+    required this.showPin,
+    required this.onPin,
+  });
+
+  final LiveKitCallController controller;
+  final CallLayout layout;
+  final bool? pinned;
+  final bool showPin;
+  final VoidCallback onPin;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final micLive = !controller.micMuted && !controller.deafened;
+    final pip = ref.watch(pipShownProvider);
+    final focus = layout == CallLayout.focus;
+
+    Widget gap() => const SizedBox(width: 6);
+    Widget divider() => Container(
+      width: 1,
+      height: 24,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: colors.cardBorder,
+    );
+
+    return FloatingCard(
+      key: const Key('call_control_bar'),
+      inCall: true,
+      radius: 22,
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _RoundButton(
+            key: const Key('call_mic'),
+            icon: micLive ? Icons.mic : Icons.mic_off,
+            tooltip: micLive ? 'Mute' : 'Unmute',
+            active: !micLive,
+            onTap: () => controller.setMicMuted(!controller.micMuted),
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_deafen'),
+            icon: controller.deafened ? Icons.headset_off : Icons.headset,
+            tooltip: controller.deafened ? 'Undeafen' : 'Deafen',
+            active: controller.deafened,
+            onTap: () => controller.setDeafened(!controller.deafened),
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_camera'),
+            icon: controller.cameraOn ? Icons.videocam : Icons.videocam_off,
+            tooltip: controller.cameraOn ? 'Turn off camera' : 'Turn on camera',
+            onTap: () => controller.setCameraEnabled(!controller.cameraOn),
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_share'),
+            icon: controller.screenSharing
+                ? Icons.stop_screen_share
+                : Icons.screen_share,
+            tooltip: controller.screenSharing ? 'Sharing' : 'Share screen',
+            onTap: () => shareScreenButton(context, ref),
+          ),
+          divider(),
+          _RoundButton(
+            key: const Key('call_layout'),
+            icon: focus ? Icons.grid_view : Icons.view_sidebar_outlined,
+            tooltip: focus ? 'Grid' : 'Focus',
+            onTap: () {
+              ref.read(focusedTileProvider.notifier).set(null);
+              ref
+                  .read(callViewPrefsProvider.notifier)
+                  .update(
+                    (p) => p.copyWith(
+                      layout: focus ? CallLayout.grid : CallLayout.focus,
+                    ),
+                  );
+            },
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_pip'),
+            icon: Icons.picture_in_picture_alt,
+            tooltip: pip ? 'Hide floating video' : 'Show floating video',
+            active: pip,
+            onTap: ref.read(pipShownProvider.notifier).toggle,
+          ),
+          gap(),
+          _RoundButton(
+            key: const Key('call_show_chat'),
+            icon: Icons.chat_bubble_outline,
+            tooltip: 'Show chat',
+            onTap: ref.read(timelinePreferredProvider.notifier).showTimeline,
+          ),
+          if (showPin && pinned != null) ...[
+            gap(),
+            _RoundButton(
+              key: const Key('call_controls_pin'),
+              icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
+              tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
+              onTap: onPin,
+            ),
+          ],
+          divider(),
+          _RoundButton(
+            key: const Key('call_leave'),
+            icon: Icons.call_end,
+            tooltip: 'Disconnect',
+            danger: true,
+            onTap: controller.leave,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatefulWidget {
+  const _RoundButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.size = 40,
+    this.active = false,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final double size;
+  final bool active;
+  final bool danger;
+
+  @override
+  State<_RoundButton> createState() => _RoundButtonState();
+}
+
+class _RoundButtonState extends State<_RoundButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fill = widget.danger
+        ? colors.danger
+        : widget.active
+        ? colors.voiceMutedIcon.withValues(alpha: 0.25)
+        : _hover
+        ? colors.listItemSelected
+        : colors.listItemHover;
+    final iconColor = widget.danger
+        ? colors.textOnAccent
+        : widget.active
+        ? colors.voiceMutedIcon
+        : colors.textPrimary;
+    return AppTooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: _hover ? 1.06 : 1,
+            duration: const Duration(milliseconds: 140),
+            child: Container(
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              child: Icon(
+                widget.icon,
+                size: widget.size * 0.5,
+                color: iconColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

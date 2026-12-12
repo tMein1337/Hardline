@@ -15,6 +15,7 @@ import '../spaces/space_summary.dart';
 import '../spaces/widgets/space_home.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
+import '../voice/floating/call_stage.dart';
 import '../voice/widgets/call_grid.dart';
 import 'widgets/chat_drop_target.dart';
 import 'widgets/chat_header.dart';
@@ -192,42 +193,40 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
       ),
     );
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: ChatBackdropView(
-              background: ref.watch(roomChatBackgroundProvider(roomId)),
-              base: context.colors.timelineBackground,
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        // In the call, the stage takes the whole base plate: it has its own
+        // top bar, and the chat is a button away in its control bar.
+        if (controller.isInCallFor(roomId) && !timeline) {
+          return CallStage(roomId: roomId);
+        }
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: ChatBackdropView(
+                  background: ref.watch(roomChatBackgroundProvider(roomId)),
+                  base: context.colors.timelineBackground,
+                ),
+              ),
             ),
-          ),
-        ),
-        Positioned.fill(
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (context, child) =>
-                controller.isInCallFor(roomId) && !timeline
-                ? Padding(
-                    padding: EdgeInsets.only(top: _headerHeight + 2 * margin),
-                    child: CallGrid(roomId: roomId),
-                  )
-                : child!,
-            child: conversation,
-          ),
-        ),
-        Positioned(
-          left: margin,
-          right: margin,
-          top: margin,
-          child: MeasureSize(
-            onChange: _setHeader,
-            child: FloatingCard(
-              key: const Key('chat_header_card'),
-              child: ChatHeader(header: header),
+            Positioned.fill(child: conversation),
+            Positioned(
+              left: margin,
+              right: margin,
+              top: margin,
+              child: MeasureSize(
+                onChange: _setHeader,
+                child: FloatingCard(
+                  key: const Key('chat_header_card'),
+                  child: ChatHeader(header: header),
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

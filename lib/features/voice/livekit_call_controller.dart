@@ -21,6 +21,7 @@ import 'focus_policy.dart';
 import 'join_failure.dart';
 import 'audio_device_wake.dart';
 import 'audio_level_sampler.dart';
+import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
 import 'speaking_participants.dart';
@@ -756,6 +757,7 @@ class LiveKitCallController extends ChangeNotifier {
       await participant.setCameraEnabled(enabled);
       _cameraOn = enabled;
       notifyListeners();
+      unawaited(_republishMembership());
     } catch (error, stack) {
       debugPrint('[voice] camera toggle failed: $error\n$stack');
       _error = 'Could not switch the camera on.';
@@ -968,6 +970,128 @@ class LiveKitCallController extends ChangeNotifier {
   /// Identity order rather than the map's own is what stops tiles reshuffling
   /// when somebody unrelated reconnects; putting ourselves last stops our own
   /// tile jumping around as other people come and go.
+  // ---------------------------------------------------------------------------
+  // What this computer receives
+  // ---------------------------------------------------------------------------
+
+  /// Streams somebody chose to see or not to see, by [streamKey]. What is not
+  /// in here follows [setVideoPolicy].
+  final Map<String, bool> _streamShown = {};
+  final Map<String, ReceiveLimit> _personLimit = {};
+  ReceiveLimit _defaultLimit = ReceiveLimit.none;
+  bool _showCameras = true;
+  bool _showScreens = true;
+
+  static String streamKey(String userId, {required bool screen}) =>
+      '$userId|${screen ? 'screen' : 'camera'}';
+
+  /// Whether [userId]'s camera or screen is hidden for this computer only.
+  ///
+  /// Hidden means not subscribed: the SFU stops sending it, so it costs
+  /// nothing.
+  bool isStreamHidden(String userId, {required bool screen}) =>
+      !(_streamShown[streamKey(userId, screen: screen)] ??
+          (screen ? _showScreens : _showCameras));
+
+  void setStreamHidden(
+    String userId, {
+    required bool screen,
+    required bool hidden,
+  }) {
+    _streamShown[streamKey(userId, screen: screen)] = !hidden;
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// The most this computer asks for from [userId]'s video.
+  ReceiveLimit receiveLimitFor(String userId) =>
+      _personLimit[userId] ?? _defaultLimit;
+
+  /// A limit set for [userId] alone, if any.
+  ReceiveLimit? personalReceiveLimit(String userId) => _personLimit[userId];
+
+  void setReceiveLimit(String userId, ReceiveLimit? limit) {
+    if (limit == null) {
+      _personLimit.remove(userId);
+    } else {
+      _personLimit[userId] = limit;
+    }
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// The defaults from the settings.
+  void setVideoPolicy({
+    required ReceiveLimit limit,
+    required bool showCameras,
+    required bool showScreens,
+  }) {
+    if (limit == _defaultLimit &&
+        showCameras == _showCameras &&
+        showScreens == _showScreens) {
+      return;
+    }
+    _defaultLimit = limit;
+    _showCameras = showCameras;
+    _showScreens = showScreens;
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// Remote video that is there but hidden for this computer, for the
+  /// placeholder tiles.
+  List<HiddenStream> get hiddenStreams {
+    final room = _room;
+    if (room == null) return const [];
+    final hidden = <HiddenStream>[];
+    for (final participant in room.remoteParticipants.values) {
+      final userId = matrixUserIdOf(participant.identity);
+      for (final publication in participant.trackPublications.values) {
+        if (publication.kind != lk.TrackType.VIDEO || publication.muted) {
+          continue;
+        }
+        final screen = publication.source == lk.TrackSource.screenShareVideo;
+        if (!isStreamHidden(userId, screen: screen)) continue;
+        hidden.add(
+          HiddenStream(
+            userId: userId,
+            identity: participant.identity,
+            screen: screen,
+          ),
+        );
+      }
+    }
+    return hidden;
+  }
+
+  void _applyVideoPolicy() {
+    final room = _room;
+    if (room == null || _disposed) return;
+    for (final participant in room.remoteParticipants.values) {
+      final userId = matrixUserIdOf(participant.identity);
+      for (final publication in participant.trackPublications.values) {
+        if (publication.kind != lk.TrackType.VIDEO) continue;
+        final screen = publication.source == lk.TrackSource.screenShareVideo;
+        if (isStreamHidden(userId, screen: screen)) {
+          if (publication.subscribed) unawaited(publication.unsubscribe());
+          continue;
+        }
+        if (!publication.subscribed) unawaited(publication.subscribe());
+        final dimensions = switch (receiveLimitFor(userId)) {
+          ReceiveLimit.none => null,
+          ReceiveLimit.p1080 => const lk.VideoDimensions(1920, 1080),
+          ReceiveLimit.p720 => const lk.VideoDimensions(1280, 720),
+          ReceiveLimit.p360 => const lk.VideoDimensions(640, 360),
+        };
+        unawaited(
+          dimensions == null
+              ? publication.setVideoQuality(lk.VideoQuality.HIGH)
+              : publication.setVideoDimensions(dimensions),
+        );
+      }
+    }
+  }
+
   List<LiveParticipant> get participants {
     final room = _room;
     if (room == null) return const [];
@@ -1284,6 +1408,10 @@ class LiveKitCallController extends ChangeNotifier {
         // Not in the MSC; see `kDeafenedKey`. Always written, so clearing it
         // is a republish rather than a delete.
         kDeafenedKey: _deafened,
+        kStreamsKey: [
+          if (_cameraOn) 'camera',
+          if (_shares.isNotEmpty) 'screen',
+        ],
         'foci_preferred': [focus.toJson()],
         'focus_active': {
           'type': 'livekit',
@@ -1402,6 +1530,7 @@ class LiveKitCallController extends ChangeNotifier {
         // across, so without this every reconnect quietly resets that person's
         // volume, which is exactly what "persistent across reconnects" means.
         unawaited(_reapplyAudioState());
+        if (event.publication.kind == lk.TrackType.VIDEO) _applyVideoPolicy();
         _safeNotify();
       })
       ..on<lk.TrackUnsubscribedEvent>((_) => _safeNotify())
@@ -1424,13 +1553,24 @@ class LiveKitCallController extends ChangeNotifier {
       // app entirely — Windows' own "stop sharing" banner unpublishes the
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
-      ..on<lk.LocalTrackPublishedEvent>((_) => _safeNotify())
+      ..on<lk.LocalTrackPublishedEvent>((event) {
+        if (event.publication.source == lk.TrackSource.screenShareVideo) {
+          unawaited(_republishMembership());
+        }
+        _safeNotify();
+      })
+      ..on<lk.TrackPublishedEvent>((_) {
+        _applyVideoPolicy();
+        _safeNotify();
+      })
       ..on<lk.LocalTrackUnpublishedEvent>((event) {
         final sid = event.publication.sid;
         for (final share in _shares.where((share) => share.videoSid == sid)) {
           unawaited(WaylandScreencast.stop(share.sourceId));
         }
+        final hadShare = _shares.any((share) => share.videoSid == sid);
         _shares.removeWhere((share) => share.videoSid == sid);
+        if (hadShare) unawaited(_republishMembership());
         _safeNotify();
       });
 
@@ -1731,4 +1871,21 @@ class _VoiceUserError implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// A remote camera or screen hidden for this computer.
+@immutable
+class HiddenStream {
+  const HiddenStream({
+    required this.userId,
+    required this.identity,
+    required this.screen,
+  });
+
+  final String userId;
+  final String identity;
+  final bool screen;
+
+  /// Matches the tile key scheme closely enough to be unique.
+  String get key => '$identity|hidden|${screen ? 'screen' : 'camera'}';
 }

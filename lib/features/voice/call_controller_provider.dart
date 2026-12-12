@@ -16,6 +16,7 @@ import 'livekit_token_service.dart';
 import 'noise_gate.dart';
 import 'speaking_participants.dart';
 import 'voice_prefs_controller.dart';
+import 'call_view_prefs.dart';
 
 /// Exchanges Matrix OpenID tokens for LiveKit JWTs. Stateless apart from its
 /// HTTP client, so one for the app is plenty.
@@ -85,6 +86,15 @@ final callControllerProvider = Provider<LiveKitCallController>((ref) {
       return AppExitResponse.exit;
     },
   );
+
+  // What this computer receives follows the call view settings.
+  void applyVideoPolicy(CallViewPrefs prefs) => controller.setVideoPolicy(
+    limit: prefs.receiveLimit,
+    showCameras: prefs.showCameras,
+    showScreens: prefs.showScreens,
+  );
+  applyVideoPolicy(ref.read(callViewPrefsProvider));
+  ref.listen(callViewPrefsProvider, (_, next) => applyVideoPolicy(next));
 
   ref.onDispose(lifecycle.dispose);
   ref.onDispose(controller.dispose);
