@@ -16,6 +16,7 @@ import '../../voice/call_controller_provider.dart';
 import '../../voice/stale_ring_sweeper.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
+import '../../search/search_indexer.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -58,6 +59,8 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(updateDriverProvider);
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
+    // The search index collects while no search is open.
+    ref.listen(searchIndexerProvider, (_, _) {});
     // The share hotkey could not tell what to share: ask here.
     ref.listen(sharePickerRequestsProvider, (_, _) async {
       final source = await ScreenSourcePicker.show(context);

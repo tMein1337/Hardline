@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -206,6 +207,32 @@ void main() {
       expect(dockOpacity(tester), 0);
       expect(find.text('Loose ends'), findsOneWidget);
       expect(find.byKey(const Key('user_card')), findsOneWidget);
+    });
+
+    testWidgets('Ctrl+K and the search button open the search card', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.byKey(const Key('search_card')), findsNothing);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+      // A second Ctrl+K over the open card opens nothing more.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('room_card_search')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
     });
 
     testWidgets('clicking the space name opens the dock and keeps it', (

@@ -26,6 +26,9 @@ import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import 'pinned_dms.dart';
 import 'user_card.dart';
+import '../../hotkeys/hotkey_keys.dart';
+import '../../search/search_card.dart';
+import '../../search/search_prefs.dart';
 
 /// Width of the room card.
 const kRoomCardWidth = 272.0;
@@ -205,6 +208,13 @@ class _RoomCardHeader extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
+          CardIconButton(
+            key: const Key('room_card_search'),
+            icon: Icons.search,
+            tooltip:
+                'Search (${hotkeyLabel(ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!)})',
+            onTap: () => showSearchCard(context, ref),
           ),
           if (_canCreateHere(ref))
             CardIconButton(

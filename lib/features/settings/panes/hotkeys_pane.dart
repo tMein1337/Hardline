@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../hotkeys/hotkey.dart';
 import '../../hotkeys/hotkey_action.dart';
@@ -11,6 +12,7 @@ import '../../hotkeys/hotkey_provider.dart';
 import '../../hotkeys/hotkeys_controller.dart';
 import '../../hotkeys/share_hotkey.dart';
 import '../../overlay/overlay_prefs_controller.dart';
+import '../../search/search_prefs.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
 
@@ -31,6 +33,11 @@ class HotkeysPane extends ConsumerWidget {
       title: 'Hotkeys',
       description: 'Click a hotkey to record a new one. Esc clears it.',
       children: [
+        if (ref.watch(layoutProvider).isFloating) ...[
+          const SettingsLabel('In the app'),
+          const SettingsCard(child: _AppChords()),
+          const SizedBox(height: 24),
+        ],
         const SettingsLabel('Calls · system-wide'),
         SettingsCard(
           child: Column(
@@ -139,6 +146,38 @@ class _ChordRow extends ConsumerWidget {
             .read(hotkeysProvider.notifier)
             .setBinding(action, hotkey.isBound ? hotkey : null),
       ),
+    );
+  }
+}
+
+/// Chords Hardline reads itself while it is in front.
+class _AppChords extends ConsumerWidget {
+  const _AppChords();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bindings = ref.watch(appHotkeysProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, action) in AppHotkey.values.indexed) ...[
+          if (index > 0) const SettingsDivider(),
+          HotkeyRow(
+            key: Key('app_hotkey_${action.name}'),
+            label: action.label,
+            problem: [
+              for (final other in AppHotkey.values)
+                if (other != action &&
+                    bindings[other]!.isBound &&
+                    bindings[other] == bindings[action])
+                  'Same as "${other.label}"',
+            ].firstOrNull,
+            hotkey: bindings[action]!,
+            onChanged: (hotkey) =>
+                ref.read(appHotkeysProvider.notifier).set(action, hotkey),
+          ),
+        ],
+      ],
     );
   }
 }

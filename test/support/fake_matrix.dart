@@ -353,6 +353,9 @@ class _NoDatabase extends Fake implements DatabaseApi {
   Future<List<User>> getUsers(Room room) async => const [];
 
   @override
+  Future<User?> getUser(String userId, Room room) async => null;
+
+  @override
   Future<void> storeEventUpdate(
     String roomId,
     StrippedStateEvent event,

@@ -10,6 +10,7 @@ import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
 import 'link_preview_settings.dart';
 import 'preview_template_settings.dart';
+import 'search_settings.dart';
 
 /// How the chat panel behaves, as distinct from what it looks like.
 ///
@@ -26,6 +27,8 @@ class ChatPane extends ConsumerWidget {
       description: 'How messages are written, sent and announced.',
       children: [
         if (ref.watch(layoutProvider).isFloating) ...[
+          const SettingsLabel('Search'),
+          const SearchSettings(),
           const SettingsLabel('Link previews'),
           const LinkPreviewSettings(),
           const SettingsLabel('Preview templates'),
