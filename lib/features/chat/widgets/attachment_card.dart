@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../core/matrix/transfers.dart';
 import '../../../core/util/byte_format.dart';
@@ -10,10 +14,13 @@ import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
 import '../attachments/attachment_errors.dart';
 import '../attachments/attachment_kind.dart';
+import '../attachments/file_types.dart';
+import '../attachments/text_files.dart';
+import '../viewer/attachment_viewer.dart';
 import 'attachment_icons.dart';
 
 /// A non-previewable attachment: an icon, the name, the size and a save button.
-class AttachmentCard extends StatefulWidget {
+class AttachmentCard extends ConsumerStatefulWidget {
   const AttachmentCard({
     super.key,
     required this.event,
@@ -29,10 +36,10 @@ class AttachmentCard extends StatefulWidget {
   final bool isPending;
 
   @override
-  State<AttachmentCard> createState() => _AttachmentCardState();
+  ConsumerState<AttachmentCard> createState() => _AttachmentCardState();
 }
 
-class _AttachmentCardState extends State<AttachmentCard> {
+class _AttachmentCardState extends ConsumerState<AttachmentCard> {
   bool _saving = false;
   String? _error;
 
@@ -68,6 +75,7 @@ class _AttachmentCardState extends State<AttachmentCard> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) return _floating(context);
     final colors = context.colors;
     final event = widget.event;
     final name = event.content.tryGet<String>('filename') ?? event.body;
@@ -146,6 +154,207 @@ class _AttachmentCardState extends State<AttachmentCard> {
                     ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// The card in the floating layouts: the file's own icon, name and size,
+  /// and for a text file its first lines. Clicking it opens the viewer.
+  Widget _floating(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final event = widget.event;
+    final name = event.content.tryGet<String>('filename') ?? event.body;
+    final mime = event.infoMap.tryGet<String>('mimetype');
+    final size = event.infoMap.tryGet<int>('size');
+    final type = fileTypeOf(name, mimeType: mime);
+    final error = _error;
+    final text = !widget.isPending && canPreviewText(event);
+    final shape = shapes.rounded(
+      shapes.rowRadius + 4,
+      BorderSide(color: colors.attachmentCardBorder),
+    );
+
+    final header = Row(
+      children: [
+        FileTypeIcon(name: name, mimeType: mime, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                style: context.text.messageBody.copyWith(
+                  color: colors.textHeader,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                error ??
+                    [
+                      if (size != null) formatBytes(size),
+                      type?.label ??
+                          p.extension(name).replaceFirst('.', '').toUpperCase(),
+                    ].where((part) => part.isNotEmpty).join(' · '),
+                style: context.text.timestamp.copyWith(
+                  color: error == null ? colors.textMuted : colors.danger,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        if (!widget.isPending)
+          IconButton(
+            key: Key('attachment_save_${event.eventId}'),
+            onPressed: _saving ? null : _save,
+            iconSize: 20,
+            color: error == null ? colors.textMuted : colors.danger,
+            tooltip: error ?? 'Download',
+            icon: _saving
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: ListenableBuilder(
+                      listenable: Transfers.instance,
+                      builder: (context, _) => CircularProgressIndicator(
+                        value: _transfer?.fraction,
+                        strokeWidth: 2.2,
+                        color: colors.accent,
+                        backgroundColor: colors.divider,
+                      ),
+                    ),
+                  )
+                : Icon(
+                    error == null
+                        ? Icons.download_outlined
+                        : Icons.error_outline,
+                  ),
+          ),
+      ],
+    );
+
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: Key('attachment_card_${event.eventId}'),
+        customBorder: shape,
+        onTap: widget.isPending
+            ? null
+            : () => unawaited(AttachmentViewer.open(context, ref, event)),
+        child: Ink(
+          width: 400,
+          padding: const EdgeInsets.all(10),
+          decoration: ShapeDecoration(
+            color: colors.attachmentCard,
+            shape: shape,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              header,
+              if (text) ...[
+                const SizedBox(height: 8),
+                TextFilePeek(event: event),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The first lines of a text file inside its card: six lines high, scrolling
+/// through the first 200.
+class TextFilePeek extends StatefulWidget {
+  const TextFilePeek({super.key, required this.event});
+
+  final Event event;
+
+  static const visibleLines = 6;
+  static const maxLines = 200;
+
+  @override
+  State<TextFilePeek> createState() => _TextFilePeekState();
+}
+
+class _TextFilePeekState extends State<TextFilePeek> {
+  late final Future<TextFileLines> _lines = loadTextFile(widget.event);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final mono = context.text.timestamp.copyWith(
+      fontFamily: 'Cascadia Mono',
+      fontFamilyFallback: const ['Consolas', 'Menlo', 'monospace'],
+      color: colors.textPrimary,
+      height: 1.45,
+    );
+    final lineHeight = (mono.fontSize ?? 12) * 1.45;
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: context.shapes.rounded(8)),
+      child: Container(
+        key: Key('text_peek_${widget.event.eventId}'),
+        height: lineHeight * TextFilePeek.visibleLines + 12,
+        color: colors.inputBackground,
+        child: FutureBuilder<TextFileLines>(
+          future: _lines,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Text('Could not read this file.', style: mono),
+              );
+            }
+            final file = snapshot.data;
+            if (file == null) {
+              return const Center(
+                child: SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            }
+            final lines = file.lines.take(TextFilePeek.maxLines).toList();
+            final digits = '${lines.length}'.length;
+            return ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              itemCount: lines.length,
+              itemExtent: lineHeight,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: digits * 8.0 + 4,
+                      child: Text(
+                        '${index + 1}',
+                        textAlign: TextAlign.right,
+                        style: mono.copyWith(color: colors.textFaint),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        lines[index],
+                        style: mono,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
