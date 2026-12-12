@@ -384,3 +384,10 @@ abstract final class FileTypeColors {
   static const calendar = Color(0xFFE06C75);
   static const fallback = Color(0xFF8A8A92);
 }
+
+/// Colours preview templates may name that no palette slot covers. Fixed,
+/// like the file-type colours: “merged” is purple on every theme.
+abstract final class PreviewTemplateColors {
+  static const purple = Color(0xFFBF7AF0);
+  static const blue = Color(0xFF64A8FF);
+}

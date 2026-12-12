@@ -15,6 +15,7 @@ import '../widgets/message_link_opener.dart';
 import '../widgets/reply_preview.dart';
 import 'link_preview.dart';
 import 'link_preview_prefs.dart';
+import 'template_card_view.dart';
 
 /// The web links of a message that could get a preview, in order, once each.
 List<Uri> previewableLinks(String body) {
@@ -131,7 +132,12 @@ class LinkPreviewCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
-    final image = preview.image;
+    final card = preview.card;
+    final side = card == null ? null : sideThumbnail(card);
+    final image = card == null ? preview.image : side?.image;
+    final edge = card?.edge == null
+        ? colors.textLink
+        : templateColor(context, card!.edge!);
     final shape = shapes.rounded(
       shapes.rowRadius + 4,
       BorderSide(color: colors.attachmentCardBorder),
@@ -172,45 +178,47 @@ class LinkPreviewCard extends ConsumerWidget {
                 height: 44,
                 margin: const EdgeInsets.only(right: 10, top: 2),
                 decoration: BoxDecoration(
-                  color: colors.textLink,
+                  color: edge,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      preview.siteName ?? preview.url.host,
-                      style: context.text.timestamp.copyWith(
-                        color: colors.textMuted,
+                child: card != null
+                    ? TemplateCardBody(card: card)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            preview.siteName ?? preview.url.host,
+                            style: context.text.timestamp.copyWith(
+                              color: colors.textMuted,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (preview.title case final title?)
+                            Text(
+                              title,
+                              style: context.text.messageBody.copyWith(
+                                color: colors.textLink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          if (preview.description case final description?)
+                            Text(
+                              description,
+                              style: context.text.timestamp.copyWith(
+                                color: colors.textPrimary,
+                              ),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (preview.title case final title?)
-                      Text(
-                        title,
-                        style: context.text.messageBody.copyWith(
-                          color: colors.textLink,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    if (preview.description case final description?)
-                      Text(
-                        description,
-                        style: context.text.timestamp.copyWith(
-                          color: colors.textPrimary,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
-                ),
               ),
               if (picture != null) ...[
                 const SizedBox(width: 10),
