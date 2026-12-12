@@ -14,6 +14,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
 import '../../search/media_tab.dart';
+import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
@@ -40,6 +41,21 @@ class SideCard extends ConsumerWidget {
     final prefs = ref.watch(shellPrefsProvider);
     final tab = second ? prefs.secondTab : prefs.sideTab;
 
+    // Home's overview has no room for the tabs to be about: the people you
+    // follow instead.
+    final onHome =
+        ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
+        ref.watch(selectedRoomIdProvider) == null;
+    if (onHome && !second) {
+      return FloatingCard(
+        key: const Key('side_card'),
+        child: SizedBox(
+          width: kSideCardWidth,
+          child: _FollowingPanel(onClose: onClose),
+        ),
+      );
+    }
+
     return FloatingCard(
       key: Key(second ? 'side_card_second' : 'side_card'),
       child: SizedBox(
@@ -51,19 +67,31 @@ class SideCard extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: Row(
                 children: [
-                  for (final t in SideTab.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: _TabChip(
-                        key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
-                        label: t.label,
-                        selected: t == tab,
-                        onTap: () => ref
-                            .read(shellPrefsProvider.notifier)
-                            .showTab(t, second: second),
+                  // Scrolls rather than overflows when the tabs outgrow the
+                  // card (larger text, more tabs).
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final t in SideTab.values)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: _TabChip(
+                                key: Key(
+                                  'side_tab_${second ? 2 : 1}_${t.name}',
+                                ),
+                                label: t.label,
+                                selected: t == tab,
+                                onTap: () => ref
+                                    .read(shellPrefsProvider.notifier)
+                                    .showTab(t, second: second),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  const Spacer(),
+                  ),
                   if (onClose case final close?)
                     CardIconButton(
                       icon: Icons.close,
@@ -283,6 +311,140 @@ class _ActivityTab extends ConsumerWidget {
           const CardSectionTitle('Messages'),
           for (final entry in messages) MessageActivityRow(activity: entry),
         ],
+      ],
+    );
+  }
+}
+
+/// Who you follow and where they are, for Home.
+class _FollowingPanel extends ConsumerWidget {
+  const _FollowingPanel({this.onClose});
+
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final people = ref.watch(followingProvider).items;
+    final inCalls = {
+      for (final entry in ref.watch(followedVoiceActivityProvider).items)
+        entry.userId: entry,
+    };
+
+    return Column(
+      key: const Key('side_following'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+          child: Row(
+            children: [
+              const Expanded(child: CardSectionTitle('Following')),
+              if (onClose case final close?)
+                CardIconButton(
+                  icon: Icons.close,
+                  tooltip: 'Close the side card',
+                  size: 26,
+                  onTap: close,
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: people.isEmpty
+              ? const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _TabHint('Follow people to see here where they are.'),
+                  ],
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                  children: [
+                    for (final person in people)
+                      Builder(
+                        builder: (anchor) {
+                          final call = inCalls[person.userId];
+                          return Hoverable(
+                            key: Key('following_${person.userId}'),
+                            onTap: () => showProfileCard(
+                              anchor,
+                              PersonRef(
+                                userId: person.userId,
+                                displayName: person.displayName,
+                              ),
+                            ),
+                            onSecondaryTap: () => showPersonMenu(
+                              anchor,
+                              PersonRef(
+                                userId: person.userId,
+                                displayName: person.displayName,
+                              ),
+                            ),
+                            builder: (context, hovered) => AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                              decoration: ShapeDecoration(
+                                color: hovered ? colors.listItemHover : null,
+                                shape: context.shapes.row(),
+                              ),
+                              child: Row(
+                                children: [
+                                  MxAvatar(
+                                    name: person.displayName,
+                                    seed: person.userId,
+                                    mxcUri: person.avatarMxc,
+                                    size: 28,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          person.displayName,
+                                          style: context.text.username.copyWith(
+                                            fontSize: context.text.sized(13),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          call == null
+                                              ? person.userId
+                                              : 'In ${call.roomName}',
+                                          style: context.text.timestamp
+                                              .copyWith(
+                                                color: call == null
+                                                    ? null
+                                                    : colors.voiceConnected,
+                                              ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AddPeopleButton(),
+          ),
+        ),
       ],
     );
   }

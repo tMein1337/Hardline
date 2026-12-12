@@ -209,6 +209,22 @@ void main() {
       expect(find.byKey(const Key('user_card')), findsOneWidget);
     });
 
+    testWidgets('Home shows its cards, and the side card who you follow', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {'shell_prefs_v1': jsonEncode({'sideCardOpen': true})},
+      );
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_view')), findsOneWidget);
+      expect(find.byKey(const Key('room_card_overview')), findsOneWidget);
+      expect(find.byKey(const Key('side_following')), findsOneWidget);
+    });
+
     testWidgets('Ctrl+K and the search button open the search card', (
       tester,
     ) async {
