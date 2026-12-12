@@ -17,6 +17,8 @@ import '../../../theme/theme_shape.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/slot_color_editor.dart';
 import '../widgets/theme_library_card.dart';
+import '../../chat/backgrounds/background_picker.dart';
+import '../../chat/backgrounds/chat_background.dart';
 
 /// The theme library, and the colours of whichever theme is selected.
 ///
@@ -47,6 +49,11 @@ class AppearancePane extends ConsumerWidget {
         const SettingsLabel('Layout'),
         const _LayoutCard(),
         const SizedBox(height: 24),
+        if (ref.watch(layoutProvider).isFloating) ...[
+          const SettingsLabel('Chat background'),
+          const _ChatBackgroundCard(),
+          const SizedBox(height: 24),
+        ],
         const ThemeLibraryCard(),
         if (theme.overrides.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -433,6 +440,43 @@ class _SwatchTile extends ConsumerWidget {
 }
 
 /// Simple, Information-rich or the legacy columns.
+class _ChatBackgroundCard extends ConsumerWidget {
+  const _ChatBackgroundCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final global = ref.watch(chatBackgroundsProvider.select((b) => b.global));
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ChatBackgroundPicker(
+            value: global,
+            fallback: global,
+            showDim: false,
+            onChanged: ref.read(chatBackgroundsProvider.notifier).setGlobal,
+          ),
+          const SizedBox(height: 6),
+          _MoreSection(
+            title: 'Dim, per-room backgrounds',
+            children: [
+              ChatBackgroundDim(
+                value: global,
+                onChanged: ref.read(chatBackgroundsProvider.notifier).setGlobal,
+              ),
+              Text(
+                '• A room or space can have its own: right-click it\n'
+                '• Images stay on this computer',
+                style: context.text.subtitle,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LayoutCard extends ConsumerWidget {
   const _LayoutCard();
 
