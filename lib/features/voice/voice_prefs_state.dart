@@ -223,6 +223,21 @@ const kMeterScale = 2;
 /// useful range.
 const kMaxMicGainDb = 60.0;
 
+/// The microphone bitrates offered, in kbit/s.
+///
+/// A fixed list rather than a slider: Opus does not get audibly better in
+/// small steps, and five stops cover everything from "a weak connection" to
+/// "as good as voice gets". 32 is where Opus speech in mono stops sounding
+/// thin; past 128 a single voice gains nothing a listener could pick out.
+const kMicBitrateChoicesKbps = [32, 48, 64, 96, 128];
+
+/// The microphone bitrate a fresh install sends, in kbit/s.
+///
+/// livekit_client's own default is 48 (`AudioEncoding.presetMusic`). 64 is a
+/// step above it: a voice call is a handful of tracks, so the extra 16 kbit/s
+/// each costs nothing worth saving, and it was asked for.
+const kDefaultMicBitrateKbps = 64;
+
 /// Everything the voice feature remembers between runs.
 ///
 /// Mirrors `AppThemeState` in shape deliberately: immutable, JSON round-trip,
@@ -238,6 +253,7 @@ class VoicePrefsState {
     this.micThresholdDb = kDefaultThresholdDb,
     this.micGainDb = 0,
     this.noiseGate = false,
+    this.micBitrateKbps = kDefaultMicBitrateKbps,
     this.doubleClickToJoin = false,
     this.callSounds = true,
     this.participantSounds = true,
@@ -296,6 +312,14 @@ class VoicePrefsState {
   /// is a failure you cannot notice yourself. Turning it on is a decision made
   /// while watching the meter, which is where the setting lives.
   final bool noiseGate;
+
+  /// The most the microphone may send, in kbit/s. One of
+  /// [kMicBitrateChoicesKbps].
+  ///
+  /// The ceiling WebRTC hands the Opus encoder, and without send-side
+  /// bandwidth estimation for audio it is also what Opus aims for. Read when a
+  /// call is joined, so a change applies from the next call.
+  final int micBitrateKbps;
 
   /// Whether double-clicking a channel joins the call running in it.
   ///
@@ -358,6 +382,7 @@ class VoicePrefsState {
     double? micThresholdDb,
     double? micGainDb,
     bool? noiseGate,
+    int? micBitrateKbps,
     bool? doubleClickToJoin,
     bool? callSounds,
     bool? participantSounds,
@@ -373,6 +398,7 @@ class VoicePrefsState {
     micThresholdDb: micThresholdDb ?? this.micThresholdDb,
     micGainDb: micGainDb ?? this.micGainDb,
     noiseGate: noiseGate ?? this.noiseGate,
+    micBitrateKbps: micBitrateKbps ?? this.micBitrateKbps,
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
     callSounds: callSounds ?? this.callSounds,
     participantSounds: participantSounds ?? this.participantSounds,
@@ -392,6 +418,7 @@ class VoicePrefsState {
     'micThresholdDb': micThresholdDb,
     'micGainDb': micGainDb,
     'noiseGate': noiseGate,
+    'micBitrateKbps': micBitrateKbps,
     'doubleClickToJoin': doubleClickToJoin,
     'callSounds': callSounds,
     'participantSounds': participantSounds,
@@ -431,6 +458,13 @@ class VoicePrefsState {
         _ => 0.0,
       },
       noiseGate: json['noiseGate'] == true,
+      // Only a value the settings offer: anything else could not be shown as
+      // selected, and a hand-edited 5 or 500 would not be a choice anybody
+      // made.
+      micBitrateKbps: switch (json['micBitrateKbps']) {
+        final int value when kMicBitrateChoicesKbps.contains(value) => value,
+        _ => kDefaultMicBitrateKbps,
+      },
       doubleClickToJoin: json['doubleClickToJoin'] == true,
       // `!= false`, not `== true`: on by default, including for settings saved
       // before these existed.
@@ -460,6 +494,7 @@ class VoicePrefsState {
           micThresholdDb == other.micThresholdDb &&
           micGainDb == other.micGainDb &&
           noiseGate == other.noiseGate &&
+          micBitrateKbps == other.micBitrateKbps &&
           doubleClickToJoin == other.doubleClickToJoin &&
           callSounds == other.callSounds &&
           participantSounds == other.participantSounds &&
@@ -477,6 +512,7 @@ class VoicePrefsState {
     micThresholdDb,
     micGainDb,
     noiseGate,
+    micBitrateKbps,
     doubleClickToJoin,
     callSounds,
     participantSounds,

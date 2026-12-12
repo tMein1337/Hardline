@@ -405,6 +405,15 @@ class LiveKitCallController extends ChangeNotifier {
               kScreenShareLayer720,
             ],
           ),
+          // Without this livekit_client sends the microphone at 48 kbit/s
+          // (`AudioEncoding.presetMusic`). Also reaches a screen share's
+          // audio, which is published without options of its own and is
+          // music or a game more often than not, so it is no worse off.
+          defaultAudioPublishOptions: lk.AudioPublishOptions(
+            encoding: lk.AudioEncoding(
+              maxBitrate: readPrefs().micBitrateKbps * 1000,
+            ),
+          ),
         ),
       );
       _listener = lkRoom.createListener();

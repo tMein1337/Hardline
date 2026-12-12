@@ -219,6 +219,31 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 24),
+        const SettingsLabel('Microphone quality'),
+        SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsChoice<int>(
+                key: const Key('voice_mic_bitrate'),
+                values: kMicBitrateChoicesKbps,
+                selected: prefs.micBitrateKbps,
+                labelOf: (kbps) => '$kbps kbit/s',
+                onChanged: (kbps) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setMicBitrateKbps(kbps),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'How much of your voice is sent. Higher sounds fuller, lower '
+                'holds up better on a weak connection. Applies from the next '
+                'call you join.',
+                style: context.text.timestamp,
+              ),
+            ],
+          ),
+        ),
         if (floating) ...[
           const SizedBox(height: 24),
           const SettingsLabel('Call view'),
