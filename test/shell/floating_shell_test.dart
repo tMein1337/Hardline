@@ -287,6 +287,25 @@ void main() {
       expect(dockOpacity(tester), 0);
     });
 
+    testWidgets('the dock goes again when the pointer never touches it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      final strip = tester.getRect(find.byKey(const Key('dock_hover_strip')));
+      // At the very edge, left of the dock itself.
+      await mouse.addPointer(location: Offset(1, strip.center.dy));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
     testWidgets('a pinned dock stays out', (tester) async {
       await pump(
         tester,
