@@ -1,0 +1,203 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/foundation.dart';
+
+/// Whether a group lets its sites be loaded, keeps them out, or both.
+enum SiteGroupKind {
+  allow('Allow'),
+  block('Block'),
+  mixed('Mixed');
+
+  const SiteGroupKind(this.label);
+
+  final String label;
+}
+
+/// A named list of sites for previews this computer loads itself.
+///
+/// A domain matches itself and its subdomains. Inside a group a blocked site
+/// wins over an allowed one; between groups the higher one wins.
+@immutable
+class SiteGroup {
+  const SiteGroup({
+    required this.id,
+    required this.name,
+    this.allow = const [],
+    this.block = const [],
+    this.enabled = true,
+    this.builtIn = false,
+  });
+
+  final String id;
+  final String name;
+  final List<String> allow;
+  final List<String> block;
+  final bool enabled;
+  final bool builtIn;
+
+  SiteGroupKind get kind => allow.isEmpty
+      ? SiteGroupKind.block
+      : block.isEmpty
+      ? SiteGroupKind.allow
+      : SiteGroupKind.mixed;
+
+  int get size => allow.length + block.length;
+
+  /// True to allow, false to block, null when the group does not name [host].
+  bool? decide(String host) {
+    if (block.any((domain) => matchesDomain(host, domain))) return false;
+    if (allow.any((domain) => matchesDomain(host, domain))) return true;
+    return null;
+  }
+
+  SiteGroup copyWith({bool? enabled}) => SiteGroup(
+    id: id,
+    name: name,
+    allow: allow,
+    block: block,
+    enabled: enabled ?? this.enabled,
+    builtIn: builtIn,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (allow.isNotEmpty) 'allow': allow,
+    if (block.isNotEmpty) 'block': block,
+    'enabled': enabled,
+  };
+
+  static SiteGroup? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    final name = json['name'];
+    if (id is! String || name is! String || id.isEmpty) return null;
+    List<String> domains(Object? list) => [
+      if (list is List)
+        for (final entry in list)
+          if (entry is String && entry.trim().isNotEmpty)
+            entry.trim().toLowerCase(),
+    ];
+    return SiteGroup(
+      id: id,
+      name: name,
+      allow: domains(json['allow']),
+      block: domains(json['block']),
+      enabled: json['enabled'] != false,
+    );
+  }
+}
+
+/// [host] is [domain] or one of its subdomains.
+bool matchesDomain(String host, String domain) {
+  final h = host.toLowerCase();
+  final d = domain.toLowerCase();
+  return h == d || h.endsWith('.$d');
+}
+
+/// Whether a preview of [host] may be loaded by this computer: the first
+/// enabled group that names it decides; otherwise [allowUnlisted].
+({bool allowed, SiteGroup? group}) decideSite(
+  String host,
+  List<SiteGroup> groups, {
+  required bool allowUnlisted,
+}) {
+  for (final group in groups) {
+    if (!group.enabled) continue;
+    if (group.decide(host) case final verdict?) {
+      return (allowed: verdict, group: group);
+    }
+  }
+  return (allowed: allowUnlisted, group: null);
+}
+
+/// The groups Hardline comes with, highest first. Built-ins cannot be edited;
+/// they can be switched off and moved.
+const builtInSiteGroups = <SiteGroup>[
+  SiteGroup(
+    id: 'trackers',
+    name: 'IP loggers and trackers',
+    builtIn: true,
+    block: [
+      'grabify.link', 'iplogger.org', 'iplogger.com', 'iplogger.ru', //
+      '2no.co', 'yip.su', 'blasze.com', 'bmwforum.co', 'leancoding.co',
+      'spottyfly.com', 'stopify.co', 'joinmy.site', 'curiouscat.club',
+    ],
+  ),
+  SiteGroup(
+    id: 'shorteners',
+    name: 'Link shorteners',
+    builtIn: true,
+    block: [
+      'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', //
+      'buff.ly', 'rebrand.ly', 'cutt.ly', 'shorturl.at',
+    ],
+  ),
+  SiteGroup(
+    id: 'code',
+    name: 'Code hosting',
+    builtIn: true,
+    allow: [
+      'github.com', 'gitlab.com', 'codeberg.org', 'bitbucket.org', //
+      'sourceforge.net', 'sr.ht',
+    ],
+  ),
+  SiteGroup(
+    id: 'docs',
+    name: 'Developer docs',
+    builtIn: true,
+    allow: [
+      'docs.flutter.dev', 'api.flutter.dev', 'pub.dev', //
+      'developer.mozilla.org', 'docs.python.org', 'learn.microsoft.com',
+      'doc.rust-lang.org', 'spec.matrix.org', 'matrix.org', 'nixos.org',
+      'wiki.archlinux.org', 'stackoverflow.com',
+    ],
+  ),
+  SiteGroup(
+    id: 'media',
+    name: 'Video and music',
+    builtIn: true,
+    allow: [
+      'youtube.com', 'youtu.be', 'twitch.tv', 'vimeo.com', //
+      'soundcloud.com', 'open.spotify.com', 'bandcamp.com',
+    ],
+  ),
+  SiteGroup(
+    id: 'reference',
+    name: 'Reference',
+    builtIn: true,
+    allow: [
+      'wikipedia.org', 'wiktionary.org', 'archive.org', //
+      'openstreetmap.org',
+    ],
+  ),
+  SiteGroup(
+    id: 'news',
+    name: 'News',
+    builtIn: true,
+    allow: [
+      'heise.de', 'golem.de', 'theverge.com', 'arstechnica.com', //
+      'bbc.co.uk', 'tagesschau.de', 'spiegel.de',
+    ],
+  ),
+  SiteGroup(
+    id: 'gaming',
+    name: 'Gaming',
+    builtIn: true,
+    allow: [
+      'store.steampowered.com', 'steamcommunity.com', 'itch.io', //
+      'gog.com', 'epicgames.com',
+    ],
+  ),
+  SiteGroup(
+    id: 'social',
+    name: 'Social',
+    builtIn: true,
+    enabled: false,
+    allow: [
+      'reddit.com', 'x.com', 'twitter.com', 'mastodon.social', //
+      'bsky.app', 'instagram.com',
+    ],
+  ),
+];
