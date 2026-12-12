@@ -1,0 +1,297 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/home/for_you.dart';
+import 'package:hardline/features/home/home_prefs.dart';
+import 'package:hardline/features/home/home_view.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _me = '@me:example.org';
+const _friend = '@friend:example.org';
+const _room = '!room:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_room, name: 'General', members: [_friend]);
+  });
+
+  Future<ProviderContainer> container([
+    Map<String, Object> values = const {},
+  ]) async {
+    SharedPreferences.setMockInitialValues(values);
+    final prefs = await SharedPreferences.getInstance();
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  group('HomeLayout', () {
+    test('moves, hides, adds back and resets', () async {
+      final c = await container();
+      final prefs = c.read(homeLayoutProvider.notifier);
+      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+
+      prefs.move(0, 2);
+      expect(c.read(homeLayoutProvider).visible.take(3), [
+        HomeCard.forYou,
+        HomeCard.invites,
+        HomeCard.live,
+      ]);
+
+      prefs.hide(HomeCard.invites);
+      expect(
+        c.read(homeLayoutProvider).visible,
+        isNot(contains(HomeCard.invites)),
+      );
+
+      prefs.add(HomeCard.invites);
+      expect(c.read(homeLayoutProvider).visible.last, HomeCard.invites);
+
+      prefs.reset();
+      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+    });
+
+    test('survives a restart and adds cards it did not know', () async {
+      final c = await container({
+        'home_cards_v1': '{"order":["unread","live"],"hidden":["live"]}',
+      });
+      final layout = c.read(homeLayoutProvider);
+      expect(layout.order.first, HomeCard.unread);
+      expect(layout.hidden, {HomeCard.live});
+      expect(layout.order.toSet(), HomeCard.values.toSet());
+    });
+  });
+
+  group('classifyForYou', () {
+    Event event(
+      Map<String, Object?> content, {
+      String type = 'm.room.message',
+      String sender = _friend,
+    }) => Event(
+      content: content,
+      type: type,
+      eventId: '\$${content.hashCode}',
+      senderId: sender,
+      originServerTs: DateTime(2026, 12, 12, 14),
+      room: client.getRoomById(_room)!,
+    );
+
+    Event mine() =>
+        event({'body': 'my message', 'msgtype': 'm.text'}, sender: _me);
+
+    Future<Event?> lookup(String _) async => mine();
+
+    test('a reply to my message', () async {
+      final found = await classifyForYou(
+        event({
+          'msgtype': 'm.text',
+          'body': '> <@me:example.org> my message\n\nsounds good',
+          'm.relates_to': {
+            'm.in_reply_to': {'event_id': r'$mine'},
+          },
+        }),
+        _me,
+        lookup,
+      );
+      expect(found?.kind, ForYouKind.reply);
+      expect(found?.text, 'sounds good');
+    });
+
+    test('a mention', () async {
+      final found = await classifyForYou(
+        event({
+          'msgtype': 'm.text',
+          'body': 'hey me',
+          'm.mentions': {
+            'user_ids': [_me],
+          },
+        }),
+        _me,
+        (_) async => null,
+      );
+      expect(found?.kind, ForYouKind.mention);
+    });
+
+    test('a reaction to my message', () async {
+      final found = await classifyForYou(
+        event({
+          'm.relates_to': {
+            'rel_type': 'm.annotation',
+            'event_id': r'$mine',
+            'key': '👍',
+          },
+        }, type: 'm.reaction'),
+        _me,
+        lookup,
+      );
+      expect(found?.kind, ForYouKind.reaction);
+      expect(found?.text, 'my message');
+      expect(found?.reaction, '👍');
+    });
+
+    test('nothing for my own messages or other people\'s', () async {
+      expect(await classifyForYou(mine(), _me, lookup), isNull);
+      expect(
+        await classifyForYou(
+          event({'msgtype': 'm.text', 'body': 'hello all'}),
+          _me,
+          (_) async => null,
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('ForYouLog', () {
+    ForYouEntry entry(String id, int minute) => ForYouEntry(
+      eventId: id,
+      roomId: _room,
+      senderId: _friend,
+      kind: ForYouKind.mention,
+      text: id,
+      time: DateTime(2026, 12, 12, 14, minute),
+    );
+
+    test('keeps entries newest first and remembers what was read', () async {
+      final c = await container();
+      final log = c.read(forYouProvider.notifier)
+        ..record(entry('a', 1))
+        ..record(entry('b', 2))
+        ..record(entry('a', 1));
+      expect(c.read(forYouProvider).entries.map((e) => e.eventId), ['b', 'a']);
+      expect(c.read(forYouProvider).unread, 2);
+
+      log.markRead(entry('b', 2));
+      expect(c.read(forYouProvider).unread, 1);
+      log.markAllRead();
+      expect(c.read(forYouProvider).unread, 0);
+
+      // A second container reads the same preferences back.
+      final prefs = c.read(prefsProvider);
+      final again = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(again.dispose);
+      expect(again.read(forYouProvider).entries, hasLength(2));
+      expect(again.read(forYouProvider).unread, 0);
+    });
+  });
+
+  group('HomeView', () {
+    Future<ProviderContainer> pump(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(
+              AppPalettes.dark,
+              AppMetrics.standard,
+              floating: true,
+            ),
+            home: const Scaffold(body: HomeView()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return ProviderScope.containerOf(tester.element(find.byType(HomeView)));
+    }
+
+    testWidgets('greets and shows every card with its chip', (tester) async {
+      await pump(tester);
+      expect(
+        find.textContaining(RegExp('^Good (morning|afternoon|evening), ')),
+        findsOneWidget,
+      );
+      for (final card in HomeCard.values) {
+        expect(find.byKey(Key('home_card_${card.name}')), findsOneWidget);
+        expect(find.byKey(Key('home_chip_${card.name}')), findsOneWidget);
+      }
+      expect(find.text('All caught up.'), findsOneWidget);
+      expect(find.text('No open invites.'), findsOneWidget);
+    });
+
+    testWidgets('lists what is for you and marks it read', (tester) async {
+      final c = await pump(tester);
+      c
+          .read(forYouProvider.notifier)
+          .record(
+            ForYouEntry(
+              eventId: r'$hi',
+              roomId: _room,
+              senderId: _friend,
+              kind: ForYouKind.reply,
+              text: 'sounds good',
+              time: DateTime.now(),
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('sounds good'), findsOneWidget);
+      expect(find.text('1 for you'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('home_mark_all_read')));
+      await tester.pumpAndSettle();
+      expect(find.text('All caught up'), findsOneWidget);
+    });
+
+    testWidgets('Customize hides a card and adds it back', (tester) async {
+      final c = await pump(tester);
+      await tester.tap(find.byKey(const Key('home_customize')));
+      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('home_hide_invites')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_card_invites')), findsNothing);
+      expect(c.read(homeLayoutProvider).hidden, {HomeCard.invites});
+
+      await tester.tap(find.byKey(const Key('home_add_card')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_gallery_add_invites')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_card_invites')), findsOneWidget);
+      expect(c.read(homeLayoutProvider).visible.last, HomeCard.invites);
+
+      await tester.tap(find.byKey(const Key('home_reset')));
+      await tester.tap(find.byKey(const Key('home_customize')));
+      await tester.pumpAndSettle();
+      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+      expect(find.text('Customize'), findsOneWidget);
+    });
+
+    test('greeting follows the clock', () {
+      expect(greetingFor(DateTime(2026, 1, 1, 8)), 'Good morning');
+      expect(greetingFor(DateTime(2026, 1, 1, 13)), 'Good afternoon');
+      expect(greetingFor(DateTime(2026, 1, 1, 22)), 'Good evening');
+      expect(greetingFor(DateTime(2026, 1, 1, 2)), 'Good evening');
+    });
+  });
+}

@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
+
+import '../../core/providers/injected_providers.dart';
+
+/// Most entries kept.
+const kForYouKept = 30;
+
+enum ForYouKind { reply, mention, reaction }
+
+/// Something somebody did to you: replied, mentioned you or reacted.
+@immutable
+class ForYouEntry {
+  const ForYouEntry({
+    required this.eventId,
+    required this.roomId,
+    required this.senderId,
+    required this.kind,
+    required this.text,
+    required this.time,
+    this.reaction,
+  });
+
+  factory ForYouEntry.fromJson(Map<String, Object?> json) => ForYouEntry(
+    eventId: json['event'] as String,
+    roomId: json['room'] as String,
+    senderId: json['sender'] as String,
+    kind: ForYouKind.values.byName(json['kind'] as String),
+    text: json['text'] as String? ?? '',
+    time: DateTime.fromMillisecondsSinceEpoch(json['ts'] as int),
+    reaction: json['key'] as String?,
+  );
+
+  /// The reply, the mention or the reaction itself.
+  final String eventId;
+  final String roomId;
+  final String senderId;
+  final ForYouKind kind;
+
+  /// The message for a reply or mention; your own message for a reaction.
+  final String text;
+  final DateTime time;
+
+  /// The emoji of a reaction.
+  final String? reaction;
+
+  /// Where to jump: a reaction has no place of its own in the timeline.
+  String get what => switch (kind) {
+    ForYouKind.reply => 'replied to you',
+    ForYouKind.mention => 'mentioned you',
+    ForYouKind.reaction =>
+      'reacted ${reaction ?? ''} to your message'.replaceAll('  ', ' '),
+  };
+
+  Map<String, Object?> toJson() => {
+    'event': eventId,
+    'room': roomId,
+    'sender': senderId,
+    'kind': kind.name,
+    'text': text,
+    'ts': time.millisecondsSinceEpoch,
+    'key': ?reaction,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ForYouEntry && other.eventId == eventId;
+
+  @override
+  int get hashCode => eventId.hashCode;
+}
+
+@immutable
+class ForYouState {
+  const ForYouState({this.entries = const [], this.read = const {}});
+
+  /// Newest first.
+  final List<ForYouEntry> entries;
+  final Set<String> read;
+
+  int get unread => entries.where((e) => !read.contains(e.eventId)).length;
+
+  bool isRead(ForYouEntry entry) => read.contains(entry.eventId);
+}
+
+/// Decides whether [event] is for [me], and how.
+///
+/// [lookup] finds the event a reply or reaction points at; only its sender
+/// matters.
+Future<ForYouEntry?> classifyForYou(
+  Event event,
+  String me,
+  Future<Event?> Function(String eventId) lookup,
+) async {
+  if (event.senderId == me) return null;
+  if (event.relationshipType == RelationshipTypes.edit) return null;
+  if (event.redacted) return null;
+
+  ForYouEntry entry(ForYouKind kind, String text, {String? reaction}) =>
+      ForYouEntry(
+        eventId: event.eventId,
+        roomId: event.roomId ?? '',
+        senderId: event.senderId,
+        kind: kind,
+        text: text,
+        time: event.originServerTs,
+        reaction: reaction,
+      );
+
+  if (event.type == EventTypes.Reaction) {
+    final target = event.relationshipEventId;
+    if (target == null) return null;
+    final original = await lookup(target);
+    if (original == null || original.senderId != me) return null;
+    final key = event.content
+        .tryGetMap<String, Object?>('m.relates_to')
+        ?.tryGet<String>('key');
+    return entry(ForYouKind.reaction, _plain(original.body), reaction: key);
+  }
+
+  if (event.type != EventTypes.Message) return null;
+  final body = _plain(_withoutFallback(event.body));
+
+  final replyTo = event.inReplyToEventId();
+  if (replyTo != null) {
+    final original = await lookup(replyTo);
+    if (original?.senderId == me) return entry(ForYouKind.reply, body);
+  }
+
+  final mentions = event.content.tryGetMap<String, Object?>('m.mentions');
+  final ids = mentions?.tryGetList<String>('user_ids') ?? const [];
+  if (ids.contains(me) || (mentions == null && event.body.contains(me))) {
+    return entry(ForYouKind.mention, body);
+  }
+  return null;
+}
+
+/// A reply's body starts with the quoted original, which is not news.
+String _withoutFallback(String body) {
+  if (!body.startsWith('> ')) return body;
+  final lines = body.split('\n');
+  final start = lines.indexWhere((l) => !l.startsWith('> ') && l.isNotEmpty);
+  return start < 0 ? body : lines.skip(start).join('\n');
+}
+
+String _plain(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Replies, mentions and reactions to you, as they arrive.
+///
+/// Kept on this computer, so Home still lists them after a restart; what the
+/// homeserver's notification counts cannot say is who did what.
+class ForYouLog extends Notifier<ForYouState> {
+  static const _key = 'home_for_you_v1';
+
+  StreamSubscription<Event>? _subscription;
+
+  @override
+  ForYouState build() {
+    final client = ref.watch(clientProvider);
+    _subscription = client.onTimelineEvent.stream.listen(
+      (event) => unawaited(_consider(client, event)),
+    );
+    ref.onDispose(() => _subscription?.cancel());
+    return _load();
+  }
+
+  ForYouState _load() {
+    final raw = ref.read(prefsProvider).getString(_key);
+    if (raw == null) return const ForYouState();
+    try {
+      final json = (jsonDecode(raw) as Map).cast<String, Object?>();
+      return ForYouState(
+        entries: [
+          for (final e in json['entries'] as List? ?? const [])
+            ForYouEntry.fromJson((e as Map).cast<String, Object?>()),
+        ],
+        read: {...(json['read'] as List? ?? const []).cast<String>()},
+      );
+    } on FormatException {
+      return const ForYouState();
+    } on TypeError {
+      return const ForYouState();
+    }
+  }
+
+  void _save(ForYouState next) {
+    state = next;
+    ref
+        .read(prefsProvider)
+        .setString(
+          _key,
+          jsonEncode({
+            'entries': [for (final e in next.entries) e.toJson()],
+            'read': next.read.toList(),
+          }),
+        );
+  }
+
+  Future<void> _consider(Client client, Event event) async {
+    final me = client.userID;
+    final room = event.room;
+    if (me == null) return;
+    try {
+      final found = await classifyForYou(event, me, room.getEventById);
+      if (found != null) record(found);
+    } catch (error) {
+      debugPrint('for you: ${event.eventId}: $error');
+    }
+  }
+
+  /// Adds [entry] unless it is already there.
+  @visibleForTesting
+  void record(ForYouEntry entry) {
+    if (state.entries.contains(entry)) return;
+    final entries = [entry, ...state.entries]
+      ..sort((a, b) => b.time.compareTo(a.time));
+    final kept = entries.take(kForYouKept).toList();
+    final ids = {for (final e in kept) e.eventId};
+    _save(
+      ForYouState(entries: kept, read: state.read.where(ids.contains).toSet()),
+    );
+  }
+
+  void markRead(ForYouEntry entry) => _save(
+    ForYouState(entries: state.entries, read: {...state.read, entry.eventId}),
+  );
+
+  void markAllRead() => _save(
+    ForYouState(
+      entries: state.entries,
+      read: {for (final e in state.entries) e.eventId},
+    ),
+  );
+}
+
+final forYouProvider = NotifierProvider<ForYouLog, ForYouState>(ForYouLog.new);
