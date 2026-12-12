@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
+import '../../common/context_card.dart';
 import '../../chat/link_previews/site_groups.dart';
 import '../widgets/settings_layout.dart';
 
@@ -116,7 +121,17 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
                 last: index == prefs.groups.length - 1,
                 onToggle: (on) => controller.toggleGroup(group.id, on),
                 onMove: (delta) => controller.moveGroup(group.id, delta),
+                onMore: (anchor) => _groupMenu(anchor, group),
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('site_groups_import'),
+                onPressed: _import,
+                icon: const Icon(Icons.file_open_outlined, size: 16),
+                label: const Text('Import group…'),
+              ),
+            ),
             const SizedBox(height: 6),
             Row(
               children: [
@@ -145,6 +160,88 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       ),
     );
   }
+
+  void _groupMenu(BuildContext anchor, SiteGroup group) {
+    final controller = ref.read(linkPreviewPrefsProvider.notifier);
+    showContextCard<void>(
+      anchor,
+      builder: (menu) => ContextMenuCard(
+        actions: [
+          CardAction(
+            key: Key('site_group_export_${group.id}'),
+            label: 'Export…',
+            icon: Icons.save_alt,
+            onTap: () {
+              Navigator.of(menu).pop();
+              _export(group);
+            },
+          ),
+          if (!group.builtIn)
+            CardAction(
+              key: Key('site_group_remove_${group.id}'),
+              label: 'Remove',
+              icon: Icons.delete_outline,
+              danger: true,
+              onTap: () {
+                Navigator.of(menu).pop();
+                controller.removeGroup(group.id);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _import() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'Site group', extensions: ['json']),
+        ],
+      );
+      if (file == null) return;
+      if (await file.length() > kMaxSiteGroupBytes) {
+        throw const SiteGroupFileException(
+          'That file is larger than 256 KB, too large for a group.',
+        );
+      }
+      final group = ref
+          .read(linkPreviewPrefsProvider.notifier)
+          .importGroup(await file.readAsString());
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Imported “${group.name}” at the top')),
+      );
+    } catch (error) {
+      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+    }
+  }
+
+  Future<void> _export(SiteGroup group) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final stem = group.name
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-|-$'), '');
+      final path = await chooseSaveLocation(
+        suggestedName: '${stem.isEmpty ? 'sites' : stem}$kSiteGroupExtension',
+      );
+      if (path == null) return;
+      await File(path).writeAsString(siteGroupFile(group), flush: true);
+      messenger?.showSnackBar(SnackBar(content: Text('Saved to $path')));
+    } catch (error) {
+      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+    }
+  }
+
+  static String _describe(Object error) => switch (error) {
+    SiteGroupFileException(:final message) => message,
+    PathAccessException() =>
+      'No permission to write there. Pick another folder.',
+    FileSystemException() => 'Could not read or write that file.',
+    _ => '$error',
+  };
 }
 
 class _GroupRow extends StatelessWidget {
@@ -154,8 +251,10 @@ class _GroupRow extends StatelessWidget {
     required this.last,
     required this.onToggle,
     required this.onMove,
+    required this.onMore,
   });
 
+  final void Function(BuildContext anchor) onMore;
   final SiteGroup group;
   final bool first;
   final bool last;
@@ -222,6 +321,16 @@ class _GroupRow extends StatelessWidget {
               visualDensity: VisualDensity.compact,
               onPressed: last ? null : () => onMove(1),
               icon: const Icon(Icons.arrow_downward),
+            ),
+            Builder(
+              builder: (anchor) => IconButton(
+                key: Key('site_group_more_${group.id}'),
+                tooltip: 'More',
+                iconSize: 16,
+                visualDensity: VisualDensity.compact,
+                onPressed: () => onMore(anchor),
+                icon: const Icon(Icons.more_horiz),
+              ),
             ),
             Switch(
               key: Key('site_group_${group.id}'),
