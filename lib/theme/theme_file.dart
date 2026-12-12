@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'color_slots.dart';
 import 'hex_color.dart';
 import 'theme_entry.dart';
+import 'theme_shape.dart';
 
 /// Marks a file as ours. Checked on import, because JSON alone says nothing:
 /// without it, any object with a `colors` key would silently become a theme.
@@ -63,9 +64,16 @@ String encodeThemeFile(ThemeEntry entry) {
     'version': kThemeFileVersion,
     'name': entry.name,
     'colors': {
-      for (final slot in ColorSlot.all) slot: hexOf(colors.slot(slot)),
+      for (final slot in ColorSlot.all)
+        // An inherited slot nobody set is left out, so it keeps following
+        // the theme's own colours wherever the file is imported.
+        if (!ColorSlot.isInherited(slot) || colors.hasOwn(slot))
+          slot: hexOf(colors.slot(slot)),
     },
     'avatarPalette': [for (final color in colors.avatarPalette) hexOf(color)],
+    // Optional on import, so files from before shapes existed still open;
+    // older builds skip a key they do not know.
+    'shape': entry.shape.toJson(),
   });
 }
 
@@ -154,6 +162,7 @@ ThemeEntry decodeThemeFile(String contents, {String? fallbackName}) {
     ),
     colors: completeColors(colors),
     avatarPalette: ramp.isEmpty ? defaultAvatarPalette : ramp,
+    shape: ThemeShape.fromJson(decoded['shape']),
   );
 }
 

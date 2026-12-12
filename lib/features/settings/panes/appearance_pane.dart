@@ -5,13 +5,14 @@ import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_layout.dart';
 import '../../../theme/app_theme_state.dart';
 import '../../../theme/color_slots.dart';
-import '../../../theme/palettes.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_controller.dart';
 import '../../../theme/theme_entry.dart';
 import '../../../theme/theme_library.dart';
+import '../../../theme/theme_shape.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/slot_color_editor.dart';
 import '../widgets/theme_library_card.dart';
@@ -42,6 +43,9 @@ class AppearancePane extends ConsumerWidget {
           'Changes apply immediately across the whole app and are remembered '
           'on this computer.',
       children: [
+        const SettingsLabel('Layout'),
+        const _LayoutCard(),
+        const SizedBox(height: 24),
         const ThemeLibraryCard(),
         if (theme.overrides.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -55,7 +59,14 @@ class AppearancePane extends ConsumerWidget {
         _TooltipDelayCard(delay: theme.tooltipDelay),
         const SizedBox(height: 24),
         if (active != null) ...[
+          SettingsLabel('Shape · ${active.name}'),
+          _ShapeCard(entry: active),
+          const SizedBox(height: 24),
           SettingsLabel('Colors · ${active.name}'),
+          if (active.isSeeded) ...[
+            const _BuiltInNote(),
+            const SizedBox(height: 12),
+          ],
           GridView.builder(
             shrinkWrap: true,
             // The pane already scrolls; a second scrollable inside it would
@@ -70,25 +81,23 @@ class AppearancePane extends ConsumerWidget {
             itemCount: ColorSlot.all.length,
             itemBuilder: (context, index) {
               final slot = ColorSlot.all[index];
+              final follows =
+                  ColorSlot.isInherited(slot) &&
+                  !active.colors.containsKey(slot);
               return _SwatchTile(
                 slot: slot,
-                changed: _divergesFromBuiltIn(active, slot),
-                onEdit: () => _edit(context, ref, active.id, slot),
+                follows: follows
+                    ? ColorSlot.labelOf(ColorSlot.inherited[slot]!.first)
+                    : null,
+                onEdit: active.isSeeded
+                    ? null
+                    : () => _edit(context, ref, active.id, slot),
               );
             },
           ),
         ],
       ],
     );
-  }
-
-  /// Whether [slot] has moved away from the built-in palette this theme was
-  /// seeded from. False for a theme the user made or imported — it was never a
-  /// copy of anything, so "changed" would have nothing to mean.
-  static bool _divergesFromBuiltIn(ThemeEntry entry, String slot) {
-    final builtIn = AppPalettes.byIdMap[entry.id];
-    if (builtIn == null) return false;
-    return entry.colors[slot] != builtIn.slot(slot).toARGB32();
   }
 
   Future<void> _edit(
@@ -105,13 +114,15 @@ class AppearancePane extends ConsumerWidget {
       context,
       slot: slot,
       initial: ref.read(paletteProvider).slot(slot),
-      canRevert: _divergesFromBuiltIn(entry, slot),
+      // Only an inherited slot that has a colour of its own has anything to
+      // go back to.
+      canRevert: ColorSlot.isInherited(slot) && entry.colors.containsKey(slot),
     );
     if (result == null) return;
 
     final controller = ref.read(themeLibraryProvider.notifier);
     if (result.reset) {
-      await controller.revertSlot(themeId, slot);
+      await controller.inheritSlot(themeId, slot);
     } else if (result.color case final color?) {
       await controller.setSlot(themeId, slot, color);
     }
@@ -337,17 +348,18 @@ class _TooltipDelayCard extends ConsumerWidget {
 class _SwatchTile extends ConsumerWidget {
   const _SwatchTile({
     required this.slot,
-    required this.changed,
+    required this.follows,
     required this.onEdit,
   });
 
   final String slot;
 
-  /// Whether this slot has been moved away from the built-in palette the theme
-  /// was seeded from. Always false once the theme is one of the user's own.
-  final bool changed;
+  /// The label of the slot this one follows, while it has no colour of its
+  /// own; null otherwise.
+  final String? follows;
 
-  final VoidCallback onEdit;
+  /// Null for a built-in theme, which cannot be edited.
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -360,6 +372,9 @@ class _SwatchTile extends ConsumerWidget {
       borderRadius: radius,
       child: InkWell(
         onTap: onEdit,
+        mouseCursor: onEdit == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
         borderRadius: radius,
         hoverColor: colors.listItemHover,
         child: Container(
@@ -369,8 +384,8 @@ class _SwatchTile extends ConsumerWidget {
               // The marker is a border rather than a badge so a customised slot
               // is findable by scanning the grid, which is how someone hunts
               // down the one change they regret.
-              color: changed ? colors.accent : colors.divider,
-              width: changed ? 2 : 1,
+              color: colors.divider,
+              width: 1,
             ),
           ),
           padding: const EdgeInsets.all(8),
@@ -398,8 +413,12 @@ class _SwatchTile extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '#${value.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
+                      follows != null
+                          ? 'Follows $follows'
+                          : '#${value.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
                       style: context.text.timestamp,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -408,6 +427,179 @@ class _SwatchTile extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Simple, Information-rich or the legacy columns.
+class _LayoutCard extends ConsumerWidget {
+  const _LayoutCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layout = ref.watch(layoutProvider);
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsChoice<AppLayout>(
+            values: AppLayout.values,
+            selected: layout,
+            labelOf: (layout) => layout.label,
+            onChanged: ref.read(layoutProvider.notifier).set,
+          ),
+          const SizedBox(height: 8),
+          Text(switch (layout) {
+            AppLayout.simple =>
+              'Spaces dock and room card run the full height, your account '
+                  'sits in the room card, one side card.',
+            AppLayout.informationRich =>
+              'Your account gets its own card, and "Live now" and "For you" '
+                  'fill the space below the rooms.',
+            AppLayout.legacy =>
+              'The fixed columns from before 1.0: space rail, room list, chat.',
+          }, style: context.text.subtitle),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown above the colours of a built-in theme, which cannot be edited.
+class _BuiltInNote extends StatelessWidget {
+  const _BuiltInNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(Icons.lock_outline, size: 16, color: context.colors.textMuted),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Built-in themes can’t be changed. Duplicate it to make your own.',
+            style: context.text.subtitle,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Corners, card background and avatars of the selected theme.
+///
+/// Part of the theme rather than a setting of its own, so a built-in theme's
+/// shape is as fixed as its colours: the controls are shown but inert.
+class _ShapeCard extends ConsumerWidget {
+  const _ShapeCard({required this.entry});
+
+  final ThemeEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shape = entry.shape;
+    final locked = entry.isSeeded;
+    final library = ref.read(themeLibraryProvider.notifier);
+
+    void set(ThemeShape next, {bool commit = true}) =>
+        library.setShape(entry.id, next, commit: commit);
+
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsRow(title: 'Card background'),
+        SettingsChoice<CardBackground>(
+          values: CardBackground.values,
+          selected: shape.cardBackground,
+          labelOf: (value) => switch (value) {
+            CardBackground.blur => 'Real blur',
+            CardBackground.translucent => 'Translucent',
+            CardBackground.solid => 'Solid',
+          },
+          onChanged: (value) => set(shape.copyWith(cardBackground: value)),
+        ),
+        const SizedBox(height: 4),
+        Text(switch (shape.cardBackground) {
+          CardBackground.blur =>
+            'Looks best. Blurs what is behind every card on each frame, which '
+                'costs the most GPU time.',
+          CardBackground.translucent =>
+            'The background shows through without being blurred. Much cheaper.',
+          CardBackground.solid => 'Opaque cards. The cheapest to draw.',
+        }, style: context.text.subtitle),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'During calls and while the overlay is up'),
+        SettingsChoice<CallCardBackground>(
+          values: CallCardBackground.values,
+          selected: shape.callBackground,
+          labelOf: (value) => switch (value) {
+            CallCardBackground.noChange => 'No change',
+            CallCardBackground.translucent => 'Translucent',
+            CallCardBackground.solid => 'Solid',
+          },
+          onChanged: (value) => set(shape.copyWith(callBackground: value)),
+        ),
+        const SizedBox(height: 16),
+        SettingsRow(
+          title: 'Card corners',
+          subtitle: '${shape.cardRadius.round()} px',
+        ),
+        Slider(
+          value: shape.cardRadius,
+          max: kMaxCardRadius,
+          divisions: kMaxCardRadius.round(),
+          label: '${shape.cardRadius.round()} px',
+          onChanged: (value) =>
+              set(shape.copyWith(cardRadius: value), commit: false),
+          onChangeEnd: (value) => set(shape.copyWith(cardRadius: value)),
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final preset in kCardRadiusPresets.entries)
+              TextButton(
+                onPressed: () => set(shape.copyWith(cardRadius: preset.value)),
+                child: Text(preset.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'Corner style'),
+        SettingsChoice<CornerStyle>(
+          values: CornerStyle.values,
+          selected: shape.cornerStyle,
+          labelOf: (value) => switch (value) {
+            CornerStyle.squircle => 'Squircle',
+            CornerStyle.circular => 'Circular',
+          },
+          onChanged: (value) => set(shape.copyWith(cornerStyle: value)),
+        ),
+        const SizedBox(height: 16),
+        const SettingsRow(title: 'Avatars'),
+        SettingsChoice<AvatarShape>(
+          values: AvatarShape.values,
+          selected: shape.avatarShape,
+          labelOf: (value) => switch (value) {
+            AvatarShape.round => 'Round',
+            AvatarShape.squircle => 'Squircle',
+            AvatarShape.roundedSquare => 'Rounded square',
+          },
+          onChanged: (value) => set(shape.copyWith(avatarShape: value)),
+        ),
+      ],
+    );
+
+    return SettingsCard(
+      child: locked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _BuiltInNote(),
+                const SizedBox(height: 12),
+                IgnorePointer(child: Opacity(opacity: 0.5, child: controls)),
+              ],
+            )
+          : controls,
     );
   }
 }

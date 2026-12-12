@@ -162,7 +162,7 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
             onPressed: () =>
                 Navigator.of(context).pop(const SlotColorResult.reset()),
             child: Text(
-              'Reset to built-in',
+              'Follow ${ColorSlot.labelOf(ColorSlot.inherited[widget.slot]?.first ?? widget.slot)} again',
               style: TextStyle(color: colors.textMuted),
             ),
           ),
