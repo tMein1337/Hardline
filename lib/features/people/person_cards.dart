@@ -143,6 +143,25 @@ class _PersonMenu extends ConsumerWidget {
           icon: Icons.copy_all_outlined,
           onTap: () => copyUserId(host, person.userId),
         ),
+        if (!isSelf) ...[
+          kContextDivider,
+          if (client.ignoredUsers.contains(person.userId))
+            CardAction(
+              key: const Key('person_menu_unignore'),
+              label: 'Stop ignoring',
+              icon: Icons.visibility_outlined,
+              onTap: () => unignorePerson(host, ref, person.userId),
+            )
+          else
+            CardAction(
+              key: const Key('person_menu_ignore'),
+              label: 'Ignore…',
+              icon: Icons.block,
+              danger: true,
+              onTap: () =>
+                  ignorePerson(host, ref, person.userId, person.displayName),
+            ),
+        ],
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,
           CardAction(
