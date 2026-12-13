@@ -10,13 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
-import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/floating/floating_card.dart';
-import '../shell/floating/user_card.dart' show CardIconButton;
 import '../shell/selection_providers.dart';
 import 'search_engine.dart';
 import 'search_indexer.dart';
@@ -436,8 +434,10 @@ class _SearchCardState extends ConsumerState<SearchCard> {
                     _ScopeRow(
                       scope: _scope,
                       hasRoom: widget.roomId != null,
+                      filters: _filters,
                       onScope: _setScope,
                       onFilter: _addFilter,
+                      onRemoveFilter: _removeFilter,
                       onTypeFilter: _typeFilter,
                     ),
                     Divider(height: 1, color: context.colors.cardBorder),
@@ -516,7 +516,7 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 12),
       child: Row(
         children: [
           busy
@@ -546,7 +546,11 @@ class _SearchField extends StatelessWidget {
               ),
               decoration: InputDecoration(
                 isDense: true,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 hintText: filters.isEmpty
                     ? 'Search rooms, people and messages'
                     : 'Search',
@@ -557,11 +561,27 @@ class _SearchField extends StatelessWidget {
               ),
             ),
           ),
-          CardIconButton(
-            icon: Icons.close,
-            tooltip: 'Close (Esc)',
-            size: 26,
+          Hoverable(
+            key: const Key('search_close'),
             onTap: onClose,
+            builder: (context, hovered) => Container(
+              height: 24,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: colors.textHeader.withValues(
+                  alpha: hovered ? 0.14 : 0.08,
+                ),
+                shape: context.shapes.rounded(6),
+              ),
+              child: Text(
+                'Esc',
+                style: context.text.timestamp.copyWith(
+                  fontSize: context.text.sized(11.5),
+                  color: hovered ? colors.textHeader : colors.textMuted,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -620,83 +640,151 @@ class _ScopeRow extends StatelessWidget {
   const _ScopeRow({
     required this.scope,
     required this.hasRoom,
+    required this.filters,
     required this.onScope,
     required this.onFilter,
+    required this.onRemoveFilter,
     required this.onTypeFilter,
   });
 
   final SearchScope scope;
   final bool hasRoom;
+  final List<QueryFilter> filters;
   final ValueChanged<SearchScope> onScope;
   final ValueChanged<QueryFilter> onFilter;
+  final ValueChanged<QueryFilter> onRemoveFilter;
   final ValueChanged<String> onTypeFilter;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final label = context.text.timestamp.copyWith(
+      fontSize: context.text.sized(11),
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.6,
+      color: colors.textMuted,
+    );
+    HasFilter? active(SearchHas has) =>
+        filters.whereType<HasFilter>().where((f) => f.has == has).firstOrNull;
+
+    Widget has(SearchHas which, String text, IconData icon) {
+      final on = active(which);
+      return _FilterPill(
+        key: Key('search_filter_has_${which.name}'),
+        label: text,
+        icon: icon,
+        selected: on != null,
+        onTap: () =>
+            on == null ? onFilter(HasFilter(which)) : onRemoveFilter(on),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
-      child: Row(
-        children: [
-          Text('Where', style: context.text.timestamp),
-          const SizedBox(width: 10),
-          for (final s in SearchScope.values)
-            if (s != SearchScope.room || hasRoom)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _Pill(
-                  key: Key('search_scope_${s.name}'),
-                  label: s.label,
-                  selected: s == scope,
-                  onTap: () => onScope(s),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            Text('WHERE', style: label),
+            const SizedBox(width: 10),
+            for (final s in SearchScope.values)
+              if (s != SearchScope.room || hasRoom)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _Pill(
+                    key: Key('search_scope_${s.name}'),
+                    label: s.label,
+                    selected: s == scope,
+                    onTap: () => onScope(s),
+                  ),
                 ),
-              ),
-          const Spacer(),
-          Builder(
-            builder: (context) => _Pill(
-              key: const Key('search_add_filter'),
-              label: '+ Filter',
+            Container(
+              width: 1,
+              height: 16,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              color: colors.textHeader.withValues(alpha: 0.12),
+            ),
+            Text('+ FILTER', style: label),
+            const SizedBox(width: 8),
+            _FilterPill(
+              key: const Key('search_filter_from'),
+              label: 'From…',
+              icon: Icons.person_outline,
               selected: false,
-              onTap: () => showContextCard<void>(
-                context,
-                width: 200,
-                builder: (_) => ContextMenuCard(
-                  actions: [
-                    CardAction(
-                      label: 'From…',
-                      icon: Icons.person_outline,
-                      shortcut: 'from:',
-                      onTap: () => onTypeFilter('from:'),
-                    ),
-                    for (final has in SearchHas.values)
-                      CardAction(
-                        key: Key('search_filter_has_${has.name}'),
-                        label: has.label,
-                        icon: switch (has) {
-                          SearchHas.image => Icons.image_outlined,
-                          SearchHas.video => Icons.movie_outlined,
-                          SearchHas.file => Icons.description_outlined,
-                          SearchHas.link => Icons.link,
-                        },
-                        onTap: () => onFilter(HasFilter(has)),
-                      ),
-                    CardAction(
-                      label: 'Before date…',
-                      icon: Icons.event_outlined,
-                      shortcut: 'before:',
-                      onTap: () => onTypeFilter('before:'),
-                    ),
-                    CardAction(
-                      label: 'In room…',
-                      icon: Icons.tag,
-                      shortcut: 'in:',
-                      onTap: () => onTypeFilter('in:'),
-                    ),
-                  ],
-                ),
+              onTap: () => onTypeFilter('from:'),
+            ),
+            has(SearchHas.image, 'Images', Icons.image_outlined),
+            has(SearchHas.file, 'Files', Icons.description_outlined),
+            has(SearchHas.link, 'Links', Icons.link),
+            _FilterPill(
+              key: const Key('search_filter_before'),
+              label: 'Date…',
+              icon: Icons.event_outlined,
+              selected: false,
+              onTap: () => onTypeFilter('before:'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter as the design board draws it: an outlined chip with an icon.
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: ShapeDecoration(
+            color: selected
+                ? colors.cardSelected
+                : colors.textHeader.withValues(alpha: hovered ? 0.1 : 0.05),
+            shape: context.shapes.rounded(
+              7,
+              BorderSide(
+                color: selected
+                    ? colors.textHeader.withValues(alpha: 0.3)
+                    : Colors.transparent,
               ),
             ),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13, color: colors.textMuted),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: context.text.timestamp.copyWith(
+                  color: selected || hovered
+                      ? colors.textHeader
+                      : colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -888,12 +976,26 @@ class _ResultRow extends StatelessWidget {
       String? live,
     ) = switch (result) {
       RoomResult(:final room) => (
-        MxAvatar(
-          name: room.name,
-          seed: room.id,
-          mxcUri: room.avatarMxc,
-          size: 30,
-        ),
+        room.avatarMxc == null
+            ? Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: colors.textHeader.withValues(alpha: 0.08),
+                  shape: context.shapes.rounded(8),
+                ),
+                child: Text(
+                  '#',
+                  style: text.buttonLabel.copyWith(color: colors.textMuted),
+                ),
+              )
+            : MxAvatar(
+                name: room.name,
+                seed: room.id,
+                mxcUri: room.avatarMxc,
+                size: 30,
+              ),
         room.name,
         room.isEncrypted ? 'Room · encrypted' : 'Room',
         null,
@@ -962,6 +1064,13 @@ class _ResultRow extends StatelessWidget {
             color: selected ? colors.cardSelected : null,
             shape: context.shapes.row(),
           ),
+          foregroundDecoration: selected
+              ? BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: colors.accent, width: 2),
+                  ),
+                )
+              : null,
           child: Row(
             crossAxisAlignment: result is MessageResult
                 ? CrossAxisAlignment.start
@@ -1010,8 +1119,10 @@ class _ResultRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: HitText(
                           snippet,
-                          style: text.messageBody,
-                          maxLines: 2,
+                          style: text.messageBody.copyWith(
+                            fontSize: text.sized(13),
+                          ),
+                          maxLines: 1,
                         ),
                       ),
                   ],

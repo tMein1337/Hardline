@@ -176,6 +176,18 @@ void main() {
     expect(find.byKey(const Key('search_filter_has:')), findsNothing);
   });
 
+  testWidgets('the Images pill adds and removes the has:image filter', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('search_filter_has_image')));
+    await tester.pump();
+    expect(find.byKey(const Key('search_filter_has:')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search_filter_has_image')));
+    await tester.pump();
+    expect(find.byKey(const Key('search_filter_has:')), findsNothing);
+  });
+
   testWidgets('nothing found says so', (tester) async {
     await pump(tester);
     await type(tester, 'zzzz');
