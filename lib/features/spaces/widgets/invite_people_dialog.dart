@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../settings/widgets/identity_server_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -66,6 +67,10 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
     return null;
   }
 
+  /// Whether [text] is an email address rather than a Matrix ID.
+  static bool looksLikeEmail(String text) =>
+      RegExp(r'^[^@\s:]+@[^@\s:]+\.[^@\s:]+$').hasMatch(text.trim());
+
   @override
   ConsumerState<InvitePeopleDialog> createState() => _InvitePeopleDialogState();
 }
@@ -90,6 +95,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
 
   Future<void> _invite() async {
     final userId = _input.text.trim();
+    if (InvitePeopleDialog.looksLikeEmail(userId)) return _inviteEmail(userId);
     final problem = InvitePeopleDialog.validateUserId(userId);
     if (problem != null) {
       // What was typed is not an id. If it names exactly one person this
@@ -102,6 +108,46 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
       return;
     }
     await _inviteId(userId);
+  }
+
+  /// Invites by email through the identity server: to the account the
+  /// address belongs to when the server knows it, otherwise with an email
+  /// that carries the invitation until the address is registered.
+  Future<void> _inviteEmail(String email) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final session = await openIdentitySession(context, ref);
+    if (!mounted) return;
+    if (session == null) {
+      setState(() => _busy = false);
+      return;
+    }
+    String? failure;
+    var label = email;
+    try {
+      final userId = await session.lookupEmail(email);
+      if (userId != null) {
+        label = '$email ($userId)';
+        await ref
+            .read(clientProvider)
+            .getRoomById(widget.roomId)
+            ?.invite(userId);
+      } else {
+        await session.inviteEmail(widget.roomId, email);
+        label = '$email (by email)';
+      }
+    } catch (error) {
+      failure = _describe(error);
+    }
+    if (!mounted) return;
+    setState(() {
+      _results[label] = failure;
+      _busy = false;
+      _input.clear();
+    });
   }
 
   /// People already known to this account whom the text could mean.
@@ -179,7 +225,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
               enabled: !_busy,
               style: context.text.inputText,
               decoration: InputDecoration(
-                labelText: 'User ID',
+                labelText: 'User ID or email',
                 hintText: '@alice:example.org',
                 suffixIcon: IconButton(
                   tooltip: 'Invite to this $noun',

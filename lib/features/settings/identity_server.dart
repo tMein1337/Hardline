@@ -1,0 +1,193 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:matrix/matrix.dart';
+
+import '../../core/providers/injected_providers.dart';
+import '../../core/providers/matrix_tick_provider.dart';
+
+/// Where the account keeps its choice of identity server, as Element does.
+const kIdentityServerAccountData = 'm.identity_server';
+
+/// The identity server this account uses, or null for none.
+///
+/// The account's own choice (`m.identity_server` account data) wins; a
+/// `base_url` of null there means "none" on purpose. Without a choice, the
+/// one the homeserver suggests in `.well-known`, if any.
+final identityServerProvider = FutureProvider<Uri?>((ref) async {
+  ref.watch(matrixTickProvider);
+  final client = ref.watch(clientProvider);
+  final data = client.accountData[kIdentityServerAccountData]?.content;
+  if (data != null) {
+    final url = data['base_url'];
+    return url is String && url.isNotEmpty ? Uri.tryParse(url) : null;
+  }
+  try {
+    final wellKnown = await client.getWellknown();
+    return wellKnown.mIdentityServer?.baseUrl;
+  } catch (_) {
+    return null;
+  }
+});
+
+/// Stores the choice in account data, so every client of the account agrees.
+Future<void> setIdentityServer(Client client, Uri? server) =>
+    client.setAccountData(client.userID!, kIdentityServerAccountData, {
+      'base_url': server?.toString(),
+    });
+
+/// A policy the identity server wants accepted before it serves an account.
+typedef IdentityPolicy = ({String name, String url});
+
+/// Talking to an identity server (Identity Service API v2) on behalf of the
+/// signed-in account: registering with it through an OpenID token from the
+/// homeserver, its terms, and looking people up by email.
+///
+/// Uses the Matrix client's own HTTP client, so a proxy set for the app is
+/// used here too.
+class IdentityServerSession {
+  IdentityServerSession._(this.client, this.server, this.token);
+
+  final Client client;
+  final Uri server;
+
+  /// The identity server's access token for this account.
+  final String token;
+
+  http.Client get _http => client.httpClient;
+
+  Uri _url(String path) => server.replace(
+    path:
+        '${server.path.replaceAll(RegExp(r'/$'), '')}/_matrix/identity/v2/$path',
+  );
+
+  /// Registers with [server] and returns a session.
+  static Future<IdentityServerSession> open(Client client, Uri server) async {
+    final openId = await client.requestOpenIdToken(client.userID!, {});
+    final probe = IdentityServerSession._(client, server, '');
+    final response = await probe._http.post(
+      probe._url('account/register'),
+      headers: {'content-type': 'application/json'},
+      body: jsonEncode(openId.toJson()),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'The identity server refused to register this account '
+        '(${response.statusCode}).',
+      );
+    }
+    final body = jsonDecode(response.body) as Map<String, Object?>;
+    final token = body['token'] ?? body['access_token'];
+    if (token is! String) throw Exception('No token from the identity server.');
+    return IdentityServerSession._(client, server, token);
+  }
+
+  Map<String, String> get _auth => {
+    'authorization': 'Bearer $token',
+    'content-type': 'application/json',
+  };
+
+  /// The policies not yet accepted. Empty when there is nothing to accept.
+  Future<List<IdentityPolicy>> pendingTerms() async {
+    final response = await _http.get(_url('terms'));
+    if (response.statusCode != 200) return const [];
+    return policiesFromTerms(jsonDecode(response.body) as Map<String, Object?>);
+  }
+
+  /// Accepts [policies] (their URLs, as the API wants them).
+  Future<void> acceptTerms(List<IdentityPolicy> policies) async {
+    final response = await _http.post(
+      _url('terms'),
+      headers: _auth,
+      body: jsonEncode({
+        'user_accepts': [for (final policy in policies) policy.url],
+      }),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('The terms were not accepted (${response.statusCode}).');
+    }
+  }
+
+  /// The Matrix account [email] belongs to, if the server knows one.
+  ///
+  /// Hashed as the API asks, so the identity server never sees the address
+  /// itself when it supports that.
+  Future<String?> lookupEmail(String email) async {
+    final details = await _http.get(_url('hash_details'), headers: _auth);
+    if (details.statusCode != 200) return null;
+    final json = jsonDecode(details.body) as Map<String, Object?>;
+    final pepper = json['lookup_pepper'] as String? ?? '';
+    final algorithms = (json['algorithms'] as List?)?.cast<String>() ?? [];
+    final hashed = algorithms.contains('sha256');
+    if (!hashed && !algorithms.contains('none')) return null;
+    final address = hashed
+        ? hashThreePid(email, 'email', pepper)
+        : '${email.toLowerCase()} email';
+    final response = await _http.post(
+      _url('lookup'),
+      headers: _auth,
+      body: jsonEncode({
+        'addresses': [address],
+        'algorithm': hashed ? 'sha256' : 'none',
+        'pepper': pepper,
+      }),
+    );
+    if (response.statusCode != 200) return null;
+    final mappings =
+        (jsonDecode(response.body) as Map<String, Object?>)['mappings'];
+    return mappings is Map ? mappings[address] as String? : null;
+  }
+
+  /// Invites [email] to [roomId]: the identity server mails a link, and the
+  /// invitation becomes theirs once they register the address.
+  Future<void> inviteEmail(String roomId, String email) => client.inviteBy3PID(
+    roomId,
+    Invite3pid(
+      address: email,
+      idAccessToken: token,
+      idServer: server.host + (server.hasPort ? ':${server.port}' : ''),
+      medium: 'email',
+    ),
+  );
+}
+
+/// The `sha256` lookup hash: unpadded URL-safe base64 of
+/// `"<address> <medium> <pepper>"`, the address lowercased for email.
+String hashThreePid(String address, String medium, String pepper) {
+  final digest = sha256.convert(
+    utf8.encode('${address.trim().toLowerCase()} $medium $pepper'),
+  );
+  return base64Url.encode(digest.bytes).replaceAll('=', '');
+}
+
+/// The policies in a `GET /terms` answer, in English where offered.
+List<IdentityPolicy> policiesFromTerms(Map<String, Object?> json) {
+  final policies = json['policies'];
+  if (policies is! Map) return const [];
+  return [
+    for (final MapEntry(key: id, value: policy) in policies.entries)
+      if (policy is Map)
+        if (_translation(policy) case (final name, final url))
+          (name: name ?? '$id', url: url),
+  ];
+}
+
+(String?, String)? _translation(Map policy) {
+  Map? pick = policy['en'] is Map ? policy['en'] as Map : null;
+  if (pick == null) {
+    for (final value in policy.values) {
+      if (value is Map && value['url'] is String) {
+        pick = value;
+        break;
+      }
+    }
+  }
+  final url = pick?['url'];
+  if (url is! String) return null;
+  return (pick?['name'] as String?, url);
+}
