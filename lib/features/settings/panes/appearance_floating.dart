@@ -718,8 +718,9 @@ class _SlotEditor extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final chip in ColorChips.all)
+              for (final (i, chip) in ColorChips.all.indexed)
                 _Pressable(
+                  key: Key('color_chip_$i'),
                   onTap: () => onPick(chip),
                   builder: (hovered) => AnimatedContainer(
                     duration: const Duration(milliseconds: 120),
@@ -1206,18 +1207,23 @@ class _LivePreview extends ConsumerWidget {
           child: SizedBox(
             width: _width,
             height: _height,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: layout == AppLayout.legacy
-                      ? ColoredBox(color: colors.timelineBackground)
-                      : ChatBackdropView(
-                          background: backdrop,
-                          base: colors.timelineBackground,
-                        ),
-                ),
-                ...scene,
-              ],
+            child: DefaultTextStyle.merge(
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.clip,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: layout == AppLayout.legacy
+                        ? ColoredBox(color: colors.timelineBackground)
+                        : ChatBackdropView(
+                            background: backdrop,
+                            base: colors.timelineBackground,
+                          ),
+                  ),
+                  ...scene,
+                ],
+              ),
             ),
           ),
         ),
@@ -1422,7 +1428,7 @@ class _LivePreview extends ConsumerWidget {
                   children: [
                     avatar('Kai', 14),
                     const SizedBox(width: 6),
-                    Text('Kai', style: bold),
+                    Flexible(child: Text('Kai', style: bold)),
                   ],
                 ),
               ),

@@ -233,6 +233,34 @@ class SettingsCard extends StatelessWidget {
   }
 }
 
+/// A boxed card in the floating layouts' second column (the design's
+/// "Encryption", "Preview" and the like); a plain [SettingsCard] in legacy.
+class SettingsAsideCard extends StatelessWidget {
+  const SettingsAsideCard({super.key, required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.shapes.floating) {
+      return SettingsCard(padding: padding, child: child);
+    }
+    final colors = context.colors;
+    return Container(
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: colors.textHeader.withValues(alpha: 0.04),
+        shape: context.shapes.rounded(
+          16,
+          BorderSide(color: colors.textHeader.withValues(alpha: 0.06)),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// A labelled row with a control on the right.
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
@@ -372,6 +400,7 @@ class SettingsChoice<T> extends StatelessWidget {
     required this.onChanged,
     this.accent = false,
     this.compact = false,
+    this.dotOf,
   });
 
   final List<T> values;
@@ -388,7 +417,17 @@ class SettingsChoice<T> extends StatelessWidget {
   /// the whole row shared out: for a choice that sits beside a title.
   final bool compact;
 
-  Widget _segments(BuildContext context) {
+  /// In the floating layouts, a coloured dot before each label (a status).
+  final Color? Function(T)? dotOf;
+
+  Widget _segments(BuildContext context) => LayoutBuilder(
+    // In a row that gives no width (where the legacy chips simply wrapped),
+    // each segment takes its label's width.
+    builder: (context, constraints) =>
+        _segmentsFor(context, compact || !constraints.hasBoundedWidth),
+  );
+
+  Widget _segmentsFor(BuildContext context, bool compact) {
     final colors = context.colors;
     Widget segment(T value) => _Segment(
       key: ValueKey('segment_$value'),
@@ -396,6 +435,7 @@ class SettingsChoice<T> extends StatelessWidget {
       selected: value == selected,
       accent: accent,
       compact: compact,
+      dot: dotOf?.call(value),
       onTap: () => onChanged(value),
     );
     return Container(
@@ -524,36 +564,10 @@ class _SettingsMoreState extends State<SettingsMore> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _HoverText(
-              onTap: () => setState(() => _open = !_open),
-              builder: (hovered) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedRotation(
-                      turns: _open ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 160),
-                      child: Icon(
-                        Icons.chevron_right,
-                        size: 14,
-                        color: hovered ? colors.textHeader : colors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _open ? 'Show less' : widget.label,
-                      style: context.text.subtitle.copyWith(
-                        fontSize: context.text.sized(13),
-                        color: hovered ? colors.textHeader : colors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          SettingsMoreHeader(
+            open: _open,
+            label: widget.label,
+            onTap: () => setState(() => _open = !_open),
           ),
           if (_open) ...[const SizedBox(height: 8), ...widget.children],
         ],
@@ -583,6 +597,66 @@ class _SettingsMoreState extends State<SettingsMore> {
         ),
         if (_open) ...widget.children,
       ],
+    );
+  }
+}
+
+/// The row that opens a floating [SettingsMore]; on its own for a page that
+/// keeps the open state itself.
+class SettingsMoreHeader extends StatelessWidget {
+  const SettingsMoreHeader({
+    super.key,
+    required this.open,
+    required this.label,
+    required this.onTap,
+    this.tapKey,
+  });
+
+  final bool open;
+  final String label;
+  final VoidCallback onTap;
+
+  /// A key on the clickable part itself, for tests.
+  final Key? tapKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: _HoverText(
+        key: tapKey,
+        onTap: onTap,
+        builder: (hovered) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedRotation(
+                turns: open ? 0.25 : 0,
+                duration: const Duration(milliseconds: 160),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: hovered ? colors.textHeader : colors.textMuted,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  open ? 'Show less' : label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.subtitle.copyWith(
+                    fontSize: context.text.sized(13),
+                    color: hovered ? colors.textHeader : colors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -782,7 +856,7 @@ class _HoverRowState extends State<_HoverRow> {
 }
 
 class _HoverText extends StatefulWidget {
-  const _HoverText({required this.builder, required this.onTap});
+  const _HoverText({super.key, required this.builder, required this.onTap});
 
   final Widget Function(bool hovered) builder;
   final VoidCallback onTap;
@@ -816,12 +890,14 @@ class _Segment extends StatefulWidget {
     required this.accent,
     required this.onTap,
     this.compact = false,
+    this.dot,
   });
 
   final String label;
   final bool selected;
   final bool accent;
   final bool compact;
+  final Color? dot;
   final VoidCallback onTap;
 
   @override
@@ -863,15 +939,30 @@ class _SegmentState extends State<_Segment> {
             color: fill,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(
-            widget.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.buttonLabel.copyWith(
-              fontSize: context.text.sized(widget.compact ? 12 : 12.5),
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.dot case final dot?) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 7),
+              ],
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.buttonLabel.copyWith(
+                    fontSize: context.text.sized(widget.compact ? 12 : 12.5),
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
