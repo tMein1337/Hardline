@@ -246,6 +246,7 @@ class _NoRoomView extends ConsumerWidget {
       kHomeSpaceId => const ActivityPage(),
       // "Other rooms" is a list, not a space: there is no overview of it.
       kOtherRoomsId => const EmptyChatView(),
+      _ when floating => HomeView(spaceId: spaceId),
       _ => SpaceHome(spaceId: spaceId),
     };
     if (!floating) return view;
