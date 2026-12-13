@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../message_grouping.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -23,6 +24,28 @@ class SystemEventTile extends ConsumerWidget {
 
   bool get _isRing => kRtcRingEventTypes.contains(event.type);
 
+  bool get _isBeacon =>
+      event.type == kBeaconInfoType || event.type == kBeaconInfoStableType;
+
+  /// Live location from a phone: who, and whether it is still going. The
+  /// positions themselves arrive as separate events and are not drawn.
+  static String _beaconText(Event event) {
+    final who = displaySafeName(
+      event.senderFromMemoryOrFallback.calcDisplayname(),
+    );
+    final live = event.content['live'] == true;
+    final timeout = event.content['timeout'];
+    final until = timeout is int
+        ? event.originServerTs.add(Duration(milliseconds: timeout))
+        : null;
+    if (!live || (until != null && until.isBefore(DateTime.now()))) {
+      return '$who shared their live location';
+    }
+    return '$who is sharing their live location'
+        '${until == null ? '' : ' until ${formatClockTime(until.toLocal())}'}'
+        ' (open it on a phone to follow it)';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
@@ -44,7 +67,9 @@ class SystemEventTile extends ConsumerWidget {
         !isRingExpired(event.content, originServerTs: event.originServerTs) &&
         ref.watch(voiceParticipantsProvider(event.roomId ?? '')).isNotEmpty;
 
-    final text = _isRing
+    final text = _isBeacon
+        ? _beaconText(event)
+        : _isRing
         // The SDK has no phrasing for this — it would render "Unknown event
         // org.matrix.msc4075.rtc.notification" — and unlike a member event the
         // body carries no actor, so the name is prefixed here.
@@ -141,6 +166,7 @@ class SystemEventTile extends ConsumerWidget {
     EventTypes.RoomTopic => Icons.subject,
     EventTypes.Encryption => Icons.lock_outline,
     EventTypes.RoomCreate => Icons.auto_awesome,
+    kBeaconInfoType || kBeaconInfoStableType => Icons.my_location,
     _ => Icons.info_outline,
   };
 }

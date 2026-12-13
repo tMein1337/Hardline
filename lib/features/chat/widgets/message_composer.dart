@@ -20,6 +20,8 @@ import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
 import '../composer_format.dart';
+import '../location/geo.dart';
+import '../location/location_widgets.dart';
 import '../composer_insert.dart';
 import '../attachments/attachment_clipboard_source.dart';
 import '../polls/poll_block.dart';
@@ -821,6 +823,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           ),
           kContextDivider,
           CardAction(
+            key: const Key('composer_add_location'),
+            label: 'Location',
+            icon: Icons.place_outlined,
+            onTap: () => unawaited(_shareLocation()),
+          ),
+          CardAction(
             key: const Key('composer_add_poll'),
             label: hasPoll ? 'Remove poll' : 'Poll',
             icon: Icons.bar_chart_rounded,
@@ -833,6 +841,23 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       ),
     );
     if (mounted) setState(() => _addMenuOpen = false);
+  }
+
+  Future<void> _shareLocation() async {
+    final picked = await askForLocation(context);
+    if (picked == null || !mounted) return;
+    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    if (room == null) return;
+    try {
+      await room.sendEvent(
+        locationContent(picked.point, description: picked.description),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not share the location: $error')),
+      );
+    }
   }
 
   /// The menu's "Paste from clipboard": files and images go to the tray, text

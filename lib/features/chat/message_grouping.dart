@@ -22,7 +22,13 @@ const _systemEventTypes = {
   EventTypes.Encryption,
   EventTypes.RoomAvatar,
   EventTypes.RoomTombstone,
+  // Live location (MSC3672): a row when somebody starts or stops sharing.
+  kBeaconInfoType,
+  kBeaconInfoStableType,
 };
+
+const kBeaconInfoType = 'org.matrix.msc3672.beacon_info';
+const kBeaconInfoStableType = 'm.beacon_info';
 
 /// The only facts the grouping rule needs about an event.
 typedef GroupingEvent = ({String senderId, String type, DateTime timestamp});

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../location/location_widgets.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -50,6 +51,9 @@ class MessageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isPollStart(event)) return PollView(event: event);
+    if (event.messageType == MessageTypes.Location) {
+      return LocationCard(event: event);
+    }
     final kind = attachmentKindOf(event);
     if (kind == null) {
       final text = _Text(event: event, isPending: isPending, edited: edited);
