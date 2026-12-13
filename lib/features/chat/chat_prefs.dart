@@ -27,6 +27,7 @@ class ChatPrefsState {
     this.sendTyping = true,
     this.publicReceipts = true,
     this.sharePresence = true,
+    this.showFormattingBar = false,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -53,6 +54,7 @@ class ChatPrefsState {
       sendTyping: read('sendTyping'),
       publicReceipts: read('publicReceipts'),
       sharePresence: read('sharePresence'),
+      showFormattingBar: read('showFormattingBar', fallback: false),
     );
   }
 
@@ -94,6 +96,10 @@ class ChatPrefsState {
   /// Whether the server may tell others this account is online.
   final bool sharePresence;
 
+  /// Whether the composer shows its row of formatting buttons. Toggled from
+  /// the composer itself.
+  final bool showFormattingBar;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
@@ -106,6 +112,7 @@ class ChatPrefsState {
     bool? sendTyping,
     bool? publicReceipts,
     bool? sharePresence,
+    bool? showFormattingBar,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
@@ -118,6 +125,7 @@ class ChatPrefsState {
     sendTyping: sendTyping ?? this.sendTyping,
     publicReceipts: publicReceipts ?? this.publicReceipts,
     sharePresence: sharePresence ?? this.sharePresence,
+    showFormattingBar: showFormattingBar ?? this.showFormattingBar,
   );
 
   Map<String, Object?> toJson() => {
@@ -132,6 +140,7 @@ class ChatPrefsState {
     'sendTyping': sendTyping,
     'publicReceipts': publicReceipts,
     'sharePresence': sharePresence,
+    'showFormattingBar': showFormattingBar,
   };
 
   /// What the timeline needs from these, as one comparable value.

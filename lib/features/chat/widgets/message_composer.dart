@@ -19,6 +19,7 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
+import '../composer_format.dart';
 import '../composer_insert.dart';
 import '../attachments/attachment_clipboard_source.dart';
 import '../polls/poll_block.dart';
@@ -27,6 +28,7 @@ import '../../common/context_card.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
+import 'formatting_bar.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -421,8 +423,35 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _onChanged(text);
   }
 
+  void _format(ComposerFormat format) {
+    _controller.value = applyComposerFormat(_controller.value, format);
+    _onChanged(_controller.text);
+    _focus.requestFocus();
+  }
+
+  void _toggleFormattingBar() {
+    ref
+        .read(chatPrefsProvider.notifier)
+        .update((p) => p.copyWith(showFormattingBar: !p.showFormattingBar));
+    _focus.requestFocus();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final keyboard = HardwareKeyboard.instance;
+    if ((keyboard.isControlPressed || keyboard.isMetaPressed) &&
+        !keyboard.isAltPressed) {
+      final format = switch (event.logicalKey) {
+        LogicalKeyboardKey.keyB => ComposerFormat.bold,
+        LogicalKeyboardKey.keyI => ComposerFormat.italic,
+        _ => null,
+      };
+      if (format != null) {
+        _format(format);
+        return KeyEventResult.handled;
+      }
+    }
 
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
@@ -611,6 +640,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _ => 'Message #${widget.roomName}',
     };
 
+    final showBar = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
+    );
+
     final canSend =
         !_sending &&
         !blocked &&
@@ -648,6 +681,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   child: AttachmentTray(roomId: widget.roomId, bare: true),
                 ),
               if (note != null) ComposerSendNote(text: note),
+              if (showBar)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                  child: FormattingBar(onFormat: _format),
+                ),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
@@ -669,6 +707,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                         ),
                       ),
                       Expanded(child: _textField(context, colors, hint)),
+                      ComposerIconButton(
+                        key: const Key('composer_formatting'),
+                        icon: Icons.text_format,
+                        tooltip: showBar
+                            ? 'Hide formatting'
+                            : 'Show formatting',
+                        selected: showBar,
+                        onPressed: _toggleFormattingBar,
+                      ),
                       Builder(
                         builder: (buttonContext) => ComposerIconButton(
                           key: const Key('composer_emoji'),
@@ -806,6 +853,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     List<PendingAttachment> attachments,
     bool blocked,
   ) {
+    final showBar = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
+    );
     return Container(
       decoration: BoxDecoration(
         color: colors.inputBackground,
@@ -816,6 +866,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AttachmentTray(roomId: widget.roomId),
+          if (showBar)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FormattingBar(onFormat: _format),
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -829,6 +884,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                       ? 'Message #${widget.roomName}'
                       : 'Add a caption',
                 ),
+              ),
+              IconButton(
+                key: const Key('composer_formatting'),
+                onPressed: _toggleFormattingBar,
+                iconSize: 20,
+                color: showBar ? colors.textHeader : colors.textMuted,
+                tooltip: showBar ? 'Hide formatting' : 'Show formatting',
+                icon: const Icon(Icons.text_format),
               ),
               IconButton(
                 onPressed: _sending ? null : _pickFiles,
