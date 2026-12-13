@@ -75,8 +75,10 @@ class RoomCard extends ConsumerWidget {
               dockHidden: dockHidden,
               onSpaceName: onSpaceName,
             ),
+            // "Other rooms" is a list, not a space: it has no overview.
+            if (spaceId != kOtherRoomsId)
+              _OverviewRow(spaceId: spaceId, selected: selectedRoomId == null),
             if (isHome) ...[
-              _OverviewRow(selected: selectedRoomId == null),
               // Home lists them in a card of its own, unless that is hidden.
               if (ref.watch(
                 homeLayoutProvider.select(
@@ -143,10 +145,11 @@ class RoomCard extends ConsumerWidget {
   }
 }
 
-/// Back to Home's cards from a direct chat.
+/// Back to the overview: Home's cards, or the rooms in a space.
 class _OverviewRow extends ConsumerWidget {
-  const _OverviewRow({required this.selected});
+  const _OverviewRow({required this.spaceId, required this.selected});
 
+  final String spaceId;
   final bool selected;
 
   @override
@@ -154,8 +157,7 @@ class _OverviewRow extends ConsumerWidget {
     final colors = context.colors;
     return Hoverable(
       key: const Key('room_card_overview'),
-      onTap: () =>
-          ref.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId),
+      onTap: () => ref.read(selectedRoomIdsProvider.notifier).clear(spaceId),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),
