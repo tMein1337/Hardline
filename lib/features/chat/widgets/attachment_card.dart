@@ -15,6 +15,7 @@ import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
 import '../attachments/attachment_errors.dart';
 import '../attachments/attachment_kind.dart';
+import '../attachments/media_prefs.dart';
 import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../viewer/attachment_viewer.dart';
@@ -186,7 +187,10 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
     final size = event.infoMap.tryGet<int>('size');
     final type = fileTypeOf(name, mimeType: mime);
     final error = _error;
-    final text = !widget.isPending && canPreviewText(event);
+    final text =
+        !widget.isPending &&
+        canPreviewText(event) &&
+        ref.watch(mediaPrefsProvider).loadsOnItsOwn(event);
     final shape = shapes.rounded(
       shapes.rowRadius + 4,
       BorderSide(color: colors.attachmentCardBorder),

@@ -4,12 +4,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../attachments/attachment_errors.dart';
 import '../attachments/attachment_kind.dart';
+import '../attachments/media_prefs.dart';
 import 'attachment_card.dart';
 import 'attachment_image.dart';
 import 'formatted_body.dart';
@@ -81,6 +83,23 @@ class MessageBody extends StatelessWidget {
                 AttachmentImage(event: event, kind: kind, isPending: isPending),
                 UploadRing(event: event),
               ],
+            ),
+            AttachmentKind.image ||
+            AttachmentKind.video when floating => Consumer(
+              builder: (context, ref, _) =>
+                  ref.watch(mediaPrefsProvider).loadsOnItsOwn(event)
+                  ? AttachmentImage(
+                      event: event,
+                      kind: kind,
+                      isPending: isPending,
+                    )
+                  // Too large to load on its own, or previews are off: a
+                  // card with the size and a download button instead.
+                  : AttachmentCard(
+                      event: event,
+                      kind: kind,
+                      isPending: isPending,
+                    ),
             ),
             AttachmentKind.image || AttachmentKind.video => AttachmentImage(
               event: event,

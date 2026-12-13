@@ -242,7 +242,8 @@ class _TemplateRow extends StatelessWidget {
                 onDelete,
                 Key('preview_template_delete_${template.id}'),
               ),
-            Switch(
+            const SizedBox(width: 6),
+            CompactSwitch(
               key: Key('preview_template_${template.id}'),
               value: enabled,
               onChanged: onToggle,

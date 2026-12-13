@@ -768,30 +768,35 @@ class CompactSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        width: 38,
-        height: 22,
-        decoration: BoxDecoration(
-          color: value
-              ? colors.accent
-              : colors.textHeader.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: AnimatedAlign(
+    return MouseRegion(
+      cursor: onChanged == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 18,
-            height: 18,
-            margin: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: colors.textHeader,
-              shape: BoxShape.circle,
+          width: 38,
+          height: 22,
+          decoration: BoxDecoration(
+            color: value
+                ? colors.accent
+                : colors.textHeader.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: Container(
+              width: 18,
+              height: 18,
+              margin: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: colors.textHeader,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),
