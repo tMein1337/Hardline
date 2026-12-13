@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../widgets/text_prompt.dart';
+import 'recovery_key_prompt.dart';
 import 'encryption_setup.dart';
 import 'encryption_status.dart';
 
@@ -57,14 +58,12 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
         confirmLabel: 'Confirm',
         obscure: true,
       ),
-      askRecoveryKey: () => promptForText(
+      askRecoveryKey: () => promptForRecoveryKey(
         context,
         title: 'Existing recovery key',
         description:
             'This account already has secret storage. Enter its recovery key '
             'so it can be reused instead of replaced.',
-        hint: 'EsT_ …',
-        confirmLabel: 'Unlock',
       ),
     );
 
@@ -264,13 +263,12 @@ Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
   // Captured before the prompt: everything after it is across an async gap.
   final messenger = ScaffoldMessenger.of(context);
 
-  final key = await promptForText(
+  final key = await promptForRecoveryKey(
     context,
     title: 'Verify with your recovery key',
     description:
         'Unlocks this account\'s encryption keys and signs this session with '
         'them, so other clients stop flagging your messages.',
-    hint: 'EsT_ …',
     confirmLabel: 'Verify',
   );
   if (key == null || key.isEmpty) return false;

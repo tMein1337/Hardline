@@ -15,8 +15,8 @@ import '../../common/mx_avatar.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
 import '../encryption/recovery_key_field.dart';
+import '../encryption/recovery_key_prompt.dart';
 import '../widgets/settings_layout.dart';
-import '../widgets/text_prompt.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
 
@@ -107,14 +107,12 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   }
 
   Future<void> _enterRecoveryKey() async {
-    final key = await promptForText(
+    final key = await promptForRecoveryKey(
       context,
       title: 'Recovery key',
       description:
           'Unlocks your account\'s signing keys so this verification is '
           'published, not just remembered here.',
-      hint: 'EsT_ …',
-      confirmLabel: 'Unlock',
     );
     if (key == null || key.isEmpty) return;
     await _session.unlockSsss(key);
