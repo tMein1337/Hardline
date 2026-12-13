@@ -132,19 +132,29 @@ void main() {
         recorders: recorders,
       );
 
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('composer_voice')));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      });
+      // Starting and discarding touch the disk, which only real time moves.
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 100 && !done(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await tester.tap(find.byKey(const Key('composer_voice')));
+      await until(
+        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isNotEmpty,
+      );
       await tester.pump();
       expect(find.byKey(const Key('voice_recorder_bar')), findsOneWidget);
       expect(find.byKey(const Key('composer_field')), findsNothing);
       expect(recorders.last!.started, isTrue);
 
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('voice_discard')));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      });
+      await tester.tap(find.byKey(const Key('voice_discard')));
+      await until(
+        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isEmpty,
+      );
       await tester.pump();
       expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
       expect(find.byKey(const Key('composer_field')), findsOneWidget);
