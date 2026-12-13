@@ -15,6 +15,7 @@ import 'panes/account_pane.dart';
 import 'panes/activity_pane.dart';
 import 'panes/appearance_pane.dart';
 import 'panes/hotkeys_pane.dart';
+import 'panes/system_pane.dart';
 import 'panes/overlay_pane.dart';
 import 'panes/security_pane.dart';
 import 'panes/updates_pane.dart';
@@ -145,6 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     SettingsSection.voice => const VoicePane(),
     SettingsSection.overlay => const OverlayPane(),
     SettingsSection.hotkeys => const HotkeysPane(),
+    SettingsSection.system => const SystemPane(),
     SettingsSection.activity => const ActivityPane(),
     SettingsSection.appearance => const AppearancePane(),
     SettingsSection.security => const SecurityPane(),

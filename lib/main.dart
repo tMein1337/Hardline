@@ -18,6 +18,7 @@ import 'features/accounts/active_client.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
+import 'features/settings/system/network_prefs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,9 @@ Future<void> main() async {
   // synchronously and the first frame is already correctly colored, on the
   // right account.
   final prefs = await SharedPreferences.getInstance();
+
+  // Before any HTTP client exists: a client keeps the proxy it was made with.
+  applyNetworkPrefs(NetworkPrefs.read(prefs));
 
   // Must precede client construction: the SDK only builds its encryption layer
   // if vodozemac is initialised at that point. Failure is non-fatal.
