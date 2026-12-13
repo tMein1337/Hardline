@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/active_client.dart';
+import 'browser_login.dart';
 import 'login_controller.dart';
 import 'register_screen.dart';
 import 'widgets/login_card.dart';
@@ -58,17 +62,134 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _homeserver = TextEditingController(
       text: ref.read(prefsProvider).getString(_lastHomeserverKey) ?? '',
     );
+    _homeserver.addListener(_homeserverChanged);
+    // A remembered server is asked about straight away. Through the timer
+    // anyway, because changing a provider from initState is not allowed.
+    _discovered = _homeserver.text.trim();
+    _scheduleDiscovery(Duration.zero);
   }
 
   @override
   void dispose() {
+    _discoverTimer?.cancel();
     _homeserver.dispose();
     _username.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  /// Waits for typing to pause before asking the homeserver what it offers.
+  Timer? _discoverTimer;
+  String? _discovered;
+
+  void _homeserverChanged() {
+    // The listener fires on cursor moves as well.
+    final homeserver = _homeserver.text.trim();
+    if (homeserver == _discovered) return;
+    _discovered = homeserver;
+    _scheduleDiscovery(const Duration(milliseconds: 600));
+  }
+
+  void _scheduleDiscovery(Duration delay) {
+    _discoverTimer?.cancel();
+    _discoverTimer = Timer(delay, () {
+      ref.read(loginControllerProvider.notifier).discover(_discovered!);
+    });
+  }
+
+  /// Which kind of attempt is running, for where to put the spinner.
+  bool _viaBrowser = false;
+
+  Future<void> _submit() {
+    setState(() => _viaBrowser = false);
+    return _attempt(
+      (login, homeserver, target) => login.signIn(
+        homeserver: homeserver,
+        username: _username.text,
+        password: _password.text,
+        target: target,
+      ),
+    );
+  }
+
+  Future<void> _submitInBrowser({
+    String? identityProvider,
+    bool register = false,
+  }) {
+    setState(() => _viaBrowser = true);
+    return _attempt(
+      (login, homeserver, target) => login.signInWithBrowser(
+        homeserver: homeserver,
+        identityProvider: identityProvider,
+        register: register,
+        target: target,
+      ),
+    );
+  }
+
+  Widget _spinner(Color color) => SizedBox(
+    width: 20,
+    height: 20,
+    child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
+  );
+
+  /// One button for next-gen auth, which picks the provider on its own page;
+  /// for SSO one per provider the server named, or a single one if it named
+  /// none. [primary] when there is no password form above them.
+  List<Widget> _browserButtons(
+    LoginOptions options,
+    bool busy, {
+    required bool primary,
+  }) {
+    final colors = context.colors;
+    Widget button(Key key, String label, VoidCallback onPressed) {
+      final child = busy && _viaBrowser
+          ? _spinner(primary ? colors.textOnAccent : colors.textPrimary)
+          : Text(label);
+      return primary
+          ? FilledButton(
+              key: key,
+              onPressed: busy ? null : onPressed,
+              child: child,
+            )
+          : OutlinedButton(
+              key: key,
+              onPressed: busy ? null : onPressed,
+              child: child,
+            );
+    }
+
+    if (options.oauth || options.identityProviders.isEmpty) {
+      return [
+        button(
+          const Key('login_browser'),
+          options.oauth
+              ? 'Continue in browser'
+              : 'Continue with single sign-on',
+          _submitInBrowser,
+        ),
+      ];
+    }
+    return [
+      for (final (i, provider) in options.identityProviders.indexed) ...[
+        if (i > 0) const SizedBox(height: 8),
+        button(
+          Key('login_sso_${provider.id}'),
+          'Continue with ${provider.name}',
+          () => _submitInBrowser(identityProvider: provider.id),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _attempt(
+    Future<bool> Function(
+      LoginController login,
+      String homeserver,
+      Client? target,
+    )
+    signIn,
+  ) async {
     final pending = widget.pending;
     final homeserver = _homeserver.text.trim();
 
@@ -89,12 +210,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final prefs = ref.read(prefsProvider);
     final accounts = ref.read(accountActionsProvider.notifier);
 
-    final ok = await login.signIn(
-      homeserver: homeserver,
-      username: _username.text,
-      password: _password.text,
-      target: pending?.client,
-    );
+    final ok = await signIn(login, homeserver, pending?.client);
 
     if (homeserver.isNotEmpty) {
       await prefs.setString(_lastHomeserverKey, homeserver);
@@ -114,6 +230,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final state = ref.watch(loginControllerProvider);
     final encryptionAvailable = ref.watch(encryptionAvailableProvider);
     final adding = widget.pending != null;
+    final options = state.options;
+    // Until the server has answered, and when it cannot be reached, the form
+    // looks as it always did. It loses the password fields only for a server
+    // that said it takes none.
+    final showPassword =
+        options == null || options.password || !options.browser;
 
     return Scaffold(
       backgroundColor: colors.timelineBackground,
@@ -152,37 +274,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               autofocus: true,
               enabled: !state.busy,
             ),
-            const SizedBox(height: 20),
-            LoginTextField(
-              label: 'Username',
-              controller: _username,
-              hintText: 'alice',
-              enabled: !state.busy,
-            ),
-            const SizedBox(height: 20),
-            LoginTextField(
-              label: 'Password',
-              controller: _password,
-              obscureText: true,
-              enabled: !state.busy,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: 24),
+            if (showPassword) ...[
+              const SizedBox(height: 20),
+              LoginTextField(
+                label: 'Username',
+                controller: _username,
+                hintText: 'alice',
+                enabled: !state.busy,
+              ),
+              const SizedBox(height: 20),
+              LoginTextField(
+                label: 'Password',
+                controller: _password,
+                obscureText: true,
+                enabled: !state.busy,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 24),
 
-            FilledButton(
-              onPressed: state.busy ? null : _submit,
-              child: state.busy
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: colors.textOnAccent,
-                      ),
-                    )
-                  : const Text('Log In'),
-            ),
+              FilledButton(
+                key: const Key('login_submit'),
+                onPressed: state.busy ? null : _submit,
+                child: state.busy && !_viaBrowser
+                    ? _spinner(colors.textOnAccent)
+                    : const Text('Log In'),
+              ),
+            ] else
+              const SizedBox(height: 24),
+
+            if (state.waitingForBrowser) ...[
+              const SizedBox(height: 16),
+              _BrowserWait(
+                onCancel: ref
+                    .read(loginControllerProvider.notifier)
+                    .cancelBrowserSignIn,
+              ),
+            ] else if (options != null && options.browser) ...[
+              if (showPassword) ...[
+                const SizedBox(height: 16),
+                const _OrDivider(),
+                const SizedBox(height: 16),
+              ],
+              ..._browserButtons(options, state.busy, primary: !showPassword),
+            ],
 
             // Not offered while adding an account to an app already signed
             // in: that flow is "sign this second account in", and registering
@@ -193,6 +328,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               TextButton(
                 onPressed: state.busy
                     ? null
+                    // A next-gen-auth server registers on its own pages; the
+                    // in-app form would only find its /register switched off.
+                    : options != null && options.oauthRegistration
+                    ? () => _submitInBrowser(register: true)
                     : () => RegisterScreen.open(context),
                 child: const Text('Create an account'),
               ),
@@ -233,6 +372,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Shown while the login page is open in the browser.
+class _BrowserWait extends StatelessWidget {
+  const _BrowserWait({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colors.accent,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Finish signing in on the page that opened in your browser. '
+                'This window continues on its own once you are done.',
+                style: context.text.subtitle,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          key: const Key('login_browser_cancel'),
+          onPressed: onCancel,
+          child: const Text('Stop waiting'),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final line = Expanded(child: Divider(color: colors.divider, height: 1));
+
+    return Row(
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text('or', style: context.text.subtitle),
+        ),
+        line,
+      ],
     );
   }
 }

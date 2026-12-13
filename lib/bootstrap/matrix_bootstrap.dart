@@ -108,6 +108,14 @@ Future<Client> buildMatrixClient({
   return Client(
     clientName,
     database: database,
+    // Password, plus what a browser sign-in ends in. Without the last two,
+    // `checkHomeserver` refuses a server that offers no password login at all
+    // — matrix.org, and every other server that moved to next-gen auth.
+    supportedLoginTypes: {
+      AuthenticationTypes.password,
+      AuthenticationTypes.sso,
+      AuthenticationTypes.token,
+    },
     // Counts the bytes of media uploads, for the progress on messages.
     httpClient: ProgressHttpClient(http.Client()),
     logLevel: kDebugMode ? Level.warning : Level.error,
