@@ -337,6 +337,25 @@ abstract final class ChatBackdropColors {
   static const dim = Color(0xFF000000);
 }
 
+/// Quick picks in the floating colour editor, next to "Custom…": the
+/// common accents, two card greys and the text whites.
+abstract final class ColorChips {
+  static const all = [
+    Color(0xFFFF7A18),
+    Color(0xFF0A84FF),
+    Color(0xFF30D158),
+    Color(0xFFBF5AF2),
+    Color(0xFFFF375F),
+    Color(0xFFFFD60A),
+    Color(0xFF64D2FF),
+    Color(0xFF1E1E22),
+    Color(0xFF2C2C31),
+    Color(0xFFF5F5F7),
+    Color(0xFF101820),
+    Color(0xFFFFFFFF),
+  ];
+}
+
 /// One colour per file type, as in VS Code's file icons: fixed in every
 /// theme so a type is recognised by its colour; light themes darken them.
 abstract final class FileTypeColors {
