@@ -212,4 +212,50 @@ void main() {
     await tester.tap(find.byKey(const Key('verification_request_accept')));
     expect(accepted, 1);
   });
+
+  testWidgets(
+    'the request card has no fallback text style outside a Scaffold',
+    (tester) async {
+      // The listener stacks the card over the shell's Scaffold, so nothing
+      // above it is a Material. Text there would otherwise get Flutter's
+      // yellow double underline.
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [prefsProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            theme: buildThemeData(
+              AppPalettes.dark,
+              AppMetrics.standard,
+              floating: true,
+            ),
+            home: Stack(
+              children: [
+                Positioned(
+                  top: 16,
+                  right: 16,
+                  width: 340,
+                  child: VerificationRequestCard(
+                    session: _FakeSession(KeyVerificationState.askAccept),
+                    onAccept: () {},
+                    onDecline: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final texts = tester.widgetList<RichText>(
+        find.descendant(
+          of: find.byKey(const Key('verification_request_card')),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(texts, isNotEmpty);
+      for (final text in texts) {
+        expect(text.text.style?.decoration, isNot(TextDecoration.underline));
+      }
+    },
+  );
 }

@@ -452,12 +452,19 @@ class _EncryptionCard extends ConsumerWidget {
       data: (data) {
         if (data.isComplete) {
           return SettingsAsideCard(
-            child: SettingsRow(
-              leading: Icon(Icons.verified_user, color: colors.success),
-              title: 'This session is verified',
-              subtitle: data.keyBackupEnabled
-                  ? 'Signed by your account and backing up message keys.'
-                  : 'Signed by your account. Message key backup is off.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SettingsRow(
+                  leading: Icon(Icons.verified_user, color: colors.success),
+                  title: 'This session is verified',
+                  subtitle: data.keyBackupEnabled
+                      ? 'Signed by your account and backing up message keys.'
+                      : 'Signed by your account. Message key backup is off.',
+                ),
+                const SizedBox(height: 12),
+                const _RecoveryKeyActions(canChange: true),
+              ],
             ),
           );
         }
@@ -519,10 +526,60 @@ class _EncryptionCard extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (!needsSetup) ...[
+                const SizedBox(height: 8),
+                // A verified session can re-key without the old key; one that
+                // is not can only change it by unlocking the old storage,
+                // which "Use recovery key" already leads to. What it may need
+                // is the way out when that key is gone.
+                _RecoveryKeyActions(canChange: data.ownDeviceSigned),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// "Change recovery key" and "Reset encryption", under the encryption state.
+class _RecoveryKeyActions extends StatelessWidget {
+  const _RecoveryKeyActions({required this.canChange});
+
+  final bool canChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        if (canChange)
+          AppTooltip(
+            message: 'New recovery key, same identity and backup',
+            child: TextButton(
+              key: const Key('encryption_change_key'),
+              onPressed: () => EncryptionSetupDialog.show(
+                context,
+                action: RecoveryAction.change,
+              ),
+              child: const Text('Change recovery key'),
+            ),
+          ),
+        AppTooltip(
+          message: 'For a lost recovery key: new identity, key and backup',
+          child: TextButton(
+            key: const Key('encryption_reset'),
+            style: TextButton.styleFrom(foregroundColor: colors.danger),
+            onPressed: () => EncryptionSetupDialog.show(
+              context,
+              action: RecoveryAction.reset,
+            ),
+            child: const Text('Reset encryption…'),
+          ),
+        ),
+      ],
     );
   }
 }

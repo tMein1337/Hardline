@@ -10,7 +10,9 @@ import 'package:matrix/matrix.dart';
 
 import '../../../theme/theme_context.dart';
 import '../composer_target.dart';
+import '../forwarding.dart';
 import '../message_content.dart';
+import 'forward_dialog.dart';
 import '../pinned_messages.dart';
 import 'pinned_banner.dart';
 import 'reaction_row.dart';
@@ -77,6 +79,13 @@ class MessageActionBar extends ConsumerWidget {
                   : null,
             ),
             if (text != null) _CopyTextButton(text: text),
+            if (canForward(original, shown))
+              MessageActionButton(
+                key: const Key('message_action_forward'),
+                icon: Icons.shortcut,
+                tooltip: 'Forward',
+                onPressed: () => ForwardDialog.show(context, shown),
+              ),
             // Only for whoever may change the pins: a button that is refused
             // after the click teaches people not to trust the bar.
             if (pins.canEdit && canRelate && !original.redacted)

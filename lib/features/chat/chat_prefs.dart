@@ -19,6 +19,7 @@ class ChatPrefsState {
     this.keepDrafts = true,
     this.notify = true,
     this.notificationPreview = true,
+    this.showReadReceipts = true,
     this.pinnedBanner = true,
   });
 
@@ -38,6 +39,7 @@ class ChatPrefsState {
       keepDrafts: read('keepDrafts'),
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
+      showReadReceipts: read('showReadReceipts'),
       pinnedBanner: read('pinnedBanner'),
     );
   }
@@ -52,6 +54,13 @@ class ChatPrefsState {
   /// there is one.
   final bool notificationPreview;
 
+  /// Whether the timeline shows who has read up to which message, as small
+  /// avatars at the end of the row.
+  ///
+  /// Only about what is *shown*. Whether Hardline sends receipts of its own is
+  /// a separate question, and this does not change it.
+  final bool showReadReceipts;
+
   /// Whether a room's pinned messages are named in a strip under its header.
   /// Off, they are still pinned, and still listed from a button in the header.
   final bool pinnedBanner;
@@ -60,11 +69,13 @@ class ChatPrefsState {
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
+    bool? showReadReceipts,
     bool? pinnedBanner,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
+    showReadReceipts: showReadReceipts ?? this.showReadReceipts,
     pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
 
@@ -72,6 +83,7 @@ class ChatPrefsState {
     'keepDrafts': keepDrafts,
     'notify': notify,
     'notificationPreview': notificationPreview,
+    'showReadReceipts': showReadReceipts,
     'pinnedBanner': pinnedBanner,
   };
 
@@ -82,11 +94,17 @@ class ChatPrefsState {
           keepDrafts == other.keepDrafts &&
           notify == other.notify &&
           notificationPreview == other.notificationPreview &&
+          showReadReceipts == other.showReadReceipts &&
           pinnedBanner == other.pinnedBanner;
 
   @override
-  int get hashCode =>
-      Object.hash(keepDrafts, notify, notificationPreview, pinnedBanner);
+  int get hashCode => Object.hash(
+    keepDrafts,
+    notify,
+    notificationPreview,
+    showReadReceipts,
+    pinnedBanner,
+  );
 }
 
 class ChatPrefsController extends Notifier<ChatPrefsState> {
@@ -111,6 +129,8 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
   Future<void> setNotificationPreview(bool preview) =>
       _persist(state.copyWith(notificationPreview: preview));
 
+  Future<void> setShowReadReceipts(bool show) =>
+      _persist(state.copyWith(showReadReceipts: show));
   Future<void> setPinnedBanner(bool shown) =>
       _persist(state.copyWith(pinnedBanner: shown));
 

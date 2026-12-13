@@ -107,6 +107,11 @@ dev_dependencies:
   # Comes with the above: substituting a platform instance needs the mixin
   # that tells the interface's token check this is a deliberate fake.
   plugin_platform_interface: ^2.1.8
+  # Test-only, and already resolved through flutter_vodozemac. The encryption
+  # setup test runs real cryptography against a vodozemac library built from
+  # flutter_vodozemac's Rust sources, and only this package's `init` lets it
+  # say where that library is.
+  vodozemac: ^0.5.0
 
 flutter:
   uses-material-design: true

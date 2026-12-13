@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -11,6 +13,7 @@ import 'message_content.dart';
 import 'message_grouping.dart';
 import 'message_item.dart';
 import 'reactions.dart';
+import 'read_receipts.dart';
 
 enum TimelineStatus { loading, ready, error }
 
@@ -51,12 +54,21 @@ class TimelineController extends ChangeNotifier {
   Object? _error;
   TimelineStatus _status = TimelineStatus.loading;
   List<TimelineItem> _items = const [];
+  Map<String, List<ReadMark>> _readMarks = const {};
+
+  /// Receipts arrive as ephemeral sync data, which the SDK's `Timeline` does
+  /// not report — it only knows about events.
+  StreamSubscription<SyncUpdate>? _receiptSub;
 
   TimelineStatus get status => _status;
   Object? get error => _error;
   List<TimelineItem> get items => _items;
   bool get isLoadingMore => _loadingMore;
   bool get canLoadMore => _timeline?.canRequestHistory ?? false;
+
+  /// Who else has read up to each message row, by row key. A row nobody's
+  /// receipt lands on is absent.
+  Map<String, List<ReadMark>> get readMarks => _readMarks;
 
   /// The SDK timeline, for what is aggregated onto an event — poll votes.
   /// Null until the room has opened.
@@ -90,6 +102,7 @@ class TimelineController extends ChangeNotifier {
 
       _timeline = timeline;
       _status = TimelineStatus.ready;
+      _receiptSub = client.onSync.stream.listen(_onSync);
       _rebuildItems();
       notifyListeners();
 
@@ -117,6 +130,42 @@ class TimelineController extends ChangeNotifier {
   void _rebuildItems() {
     final timeline = _timeline;
     _items = timeline == null ? const [] : buildTimelineItems(timeline);
+    _rebuildReadMarks();
+  }
+
+  void _rebuildReadMarks() {
+    final timeline = _timeline;
+    if (timeline == null) {
+      _readMarks = const {};
+      return;
+    }
+    final rows = <String>{
+      for (final item in _items)
+        if (item is MessageItem) item.key,
+    };
+    final order = [for (final event in timeline.events) event.eventId];
+    _readMarks = placeReadMarks(
+      events: [
+        for (final id in order)
+          (eventId: id, rowKey: rows.contains(id) ? id : null),
+      ],
+      receipts: othersReceipts(timeline.room, order),
+    );
+  }
+
+  /// Redraws when a sync carried receipts for this room.
+  ///
+  /// `onSync` fires after the SDK has folded them into `Room.receiptState`, so
+  /// reading that here sees the new state.
+  void _onSync(SyncUpdate sync) {
+    if (_disposed) return;
+    final ephemeral = sync.rooms?.join?[roomId]?.ephemeral;
+    if (ephemeral == null ||
+        !ephemeral.any((event) => event.type == 'm.receipt')) {
+      return;
+    }
+    _rebuildReadMarks();
+    notifyListeners();
   }
 
   /// The newest event a read receipt may point at, or null if there is none.
@@ -494,6 +543,7 @@ class TimelineController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _receiptSub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _timeline?.cancelSubscriptions();
