@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Privacy information for Hardline
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-13.
 
 This document describes what Hardline stores, what it sends, and to whom. It
 describes the software **as it is built from this repository**, rather than any
@@ -17,7 +17,9 @@ longer be accurate for it.
 
 - Hardline is a **client**. It talks to the Matrix homeserver you sign in to,
   to the call server that homeserver advertises, and — to look for new
-  versions — to GitHub. Nothing else. The update check can be turned off.
+  versions — to GitHub. The update check can be turned off.
+- It contacts the sites that links in messages point to **only if you switch
+  that on** (`Load myself` for link previews, off by default). Nothing else.
 - **The developer of Hardline receives nothing.** No telemetry, no analytics,
   no crash reporting, no licence checks. There is no server operated by the
   developer for this application to talk to; the update check reads GitHub's
@@ -93,6 +95,21 @@ The same database holds a local copy of what your account can already see on the
 server: rooms you are in, their state, the timeline you have loaded, room
 members, read receipts and your own read markers.
 
+### Search index
+
+So that encrypted rooms can be searched at all — the homeserver only ever sees
+their ciphertext — Hardline keeps a full-text index of the messages it has
+loaded: for each message its event id, room id, sender, time, kind and text.
+It lives in two extra tables (`hardline_search_events` and an FTS5 index,
+`hardline_search`) **inside the same account database**, so on-device
+encryption covers it page by page, and signing the account out deletes it with
+the rest of the database. Edits replace the indexed text, redactions remove it,
+and leaving a room removes that room's messages.
+
+Indexing runs in the Simple and Information-rich layouts and is on by default.
+`Settings → Chat → Index messages on this computer` turns it off; what is
+already indexed stays until `Delete index…` next to it is used.
+
 ### Attachments and media
 
 | What | Where | Retention |
@@ -110,6 +127,12 @@ opens the account.
 Files you explicitly save with **Save as** go wherever you put them, and
 Hardline does not track them afterwards.
 
+**Open with default app** in the attachment viewer writes a decrypted copy of
+the file to a `hardline-open` folder in your temporary directory and hands it to
+the program your system uses for that type. That copy is outside the account
+database, so on-device encryption does not cover it, and Hardline does not
+delete it afterwards; your system's temporary-file cleanup, or you, does.
+
 ### Preferences
 
 Stored in the Windows preference store (`shared_preferences`), which on Windows
@@ -121,12 +144,26 @@ is a JSON file inside the same application data directory:
 | `last_homeserver` | The homeserver address last typed at the sign-in screen |
 | `app_theme_v1` | Selected theme, tooltip delay |
 | `theme_library_v1` | Your themes, including any you imported |
-| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, per-person volumes and local mutes |
+| `app_layout_v1` | Which window layout is in use (Simple, Information-rich or Legacy) |
+| `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
+| `home_cards_v1` | Which cards Home shows, and in what order |
+| `home_for_you_v1` | The last 30 replies, mentions and reactions addressed to you, for Home's "For you": room, sender, time and **the text of the message** (for a reaction, your own message), and which you have read. Shared by all accounts on this computer |
+| `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
+| `own_status_v1:<user id>` | The status and status message you last set |
+| `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
+| `emoji_skin_tone_v1` | The skin tone chosen in the emoji picker |
+| `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
+| `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
+| `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
+| `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
+| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, call sounds, per-person volumes and local mutes |
+| `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
 | `call_hotkeys_v1` | The global hotkeys you have bound |
+| `share_hotkey_target_v1` | What the screen-share hotkey shares: the focused window, the focused screen, or ask each time |
 | `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
 | `sas_display_v1` | Whether verification shows emoji or numbers |
-| `security_prefs_v1` | Whether a link is confirmed before it is opened |
+| `security_prefs_v1` | Whether a link is confirmed before it is opened, and the sites you chose to **Always open** |
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
@@ -134,8 +171,10 @@ is a JSON file inside the same application data directory:
 turned on — it has to be readable before the passphrase is asked for, to draw
 the account switcher and the lock screen. Anyone who can read your files can
 therefore see which accounts are signed in here, their display names and
-homeservers, and which programs you have given an overlay layout. It holds no
-messages, keys or tokens.
+homeservers, which programs you have given an overlay layout, which sites you
+trust, the path of a chat background picture, and — in `home_for_you_v1` — the
+text of recent messages that replied to, mentioned or reacted to you, including
+messages from encrypted rooms. It holds no keys or tokens.
 
 No preference records whether on-device encryption is on. Hardline works that
 out from the database files themselves, so there is nothing in the preference
@@ -147,6 +186,9 @@ never leave your computer.
 The account list is what lets the account switcher show a row for an account
 whose session is not currently running, which is why it holds a display name and
 avatar rather than only a user id. Signing an account out removes its entry.
+The keys marked `<user id>` above are not removed when you sign out, so they
+are back if you sign in to the same account again; `home_for_you_v1` is not
+removed either.
 
 ### What is *not* stored
 
@@ -166,8 +208,26 @@ avatar rather than only a user id. Signing an account out removes its entry.
 ### Your homeserver
 
 Everything an ordinary Matrix client sends: authentication, sync, messages you
-send, read receipts, presence if the server offers it, media uploads and
-downloads, device and key management traffic.
+send, read receipts, presence and the status message you set (if the server
+offers presence), media uploads and downloads, device and key management
+traffic. Also, when you use the matching feature:
+
+- **Search:** for rooms that are not encrypted, the words you search for, so
+  the homeserver can search its own copy. Encrypted rooms are searched only in
+  the local index.
+- **Link previews:** with `Via homeserver` (the default for rooms that are not
+  encrypted; off for encrypted rooms), the address of each link shown in a
+  message, through `/_matrix/client/v1/media/preview_url` (or the older
+  `/_matrix/media/v3/preview_url`). The homeserver then loads that page itself,
+  from its own address, and may keep the result.
+- **Account settings:** an email address you add (the homeserver sends it a
+  confirmation mail), a password change, or deactivating the account.
+
+Your call membership (see below) also carries two Hardline-only fields that
+other Hardline users read: whether you have deafened yourself
+(`io.hardline.deafened`) and whether you are sending camera or screen
+(`io.hardline.streams`). Like the rest of the membership they are room state,
+visible to the room's members and the homeserver.
 
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include
@@ -211,15 +271,47 @@ with any network client.
 
 ### Links you click
 
-Hardline never fetches a link in a message. Clicking one hands the address to
-your operating system, which opens it in your browser, and from that moment the
-site sees an ordinary visit from your browser — including your IP address.
+Clicking a link hands the address to your operating system, which opens it in
+your browser, and from that moment the site sees an ordinary visit from your
+browser — including your IP address.
 
 Because the address was written by somebody else, **Hardline asks first by
-default**, showing where the link goes before anything opens. That confirmation
-can be turned off, and back on, under `Settings → Security`. A link that points
-at a room or a message you are already in opens inside the app and is not handed
-to anything.
+default**, showing where the link goes before anything opens. `Always open` in
+that dialog skips the question for that site from then on; the list of such
+sites, and the confirmation as a whole, can be changed under
+`Settings → Security`. A link that points at a room or a message you are
+already in opens inside the app and is not handed to anything.
+
+### Link previews
+
+Under `Settings → Chat → Link previews` you choose, separately for rooms with
+and without end-to-end encryption, where a preview of a link in a message
+comes from:
+
+- **Via homeserver** — the default for rooms without encryption. Hardline asks
+  your homeserver (see above); the site sees your homeserver, not you.
+- **Load myself** — Hardline loads the page from this computer, with the
+  `User-Agent` `Hardline (link preview)`. The site sees your IP address and the
+  time, as it would if you had opened the link. Only `https://` pages are
+  loaded, and only for sites your site lists (`Sites for self-loaded
+  previews`) allow; `Sites in no active group` are blocked unless you set them
+  to `Allow`. Redirects are followed. With
+  `Load it myself when the homeserver has none` (off by default),
+  `Via homeserver` falls back to this.
+- **Off** — the default for encrypted rooms, because asking the homeserver
+  would hand it the address that the encryption was keeping from it.
+
+When a preview was loaded by this computer, the picture the page names is
+loaded from wherever that picture is, which can be a different site from the
+page. A preview from the homeserver uses a copy the homeserver keeps.
+
+**Preview templates** turn a preview into a richer card for particular sites.
+Some, such as the built-in ones for GitHub and Wikipedia, read an extra JSON
+document, for example `https://api.github.com/repos/<owner>/<repo>/pulls/<n>`.
+That is fetched only when the preview is loaded by this computer anyway, only
+from the template's own sites, and only if your site lists allow it — the same
+conditions as the page itself. Templates you import come from a file you pick;
+Hardline does not download templates or site lists from anywhere.
 
 ### Update checks (GitHub)
 
@@ -235,7 +327,8 @@ and the time, as with any visit to github.com, and its own privacy statement
 governs what it does with them. The developer of Hardline cannot see who
 checked.
 
-When you choose to install an update, Hardline downloads the installer
+When you choose to install an update — or an older version, if you go back to
+one — Hardline downloads the installer
 (Windows) or disk image (macOS) and the release's `SHA256SUMS.txt` from the
 same GitHub release, and refuses the file unless its SHA-256 matches. On
 Windows the download is kept in your temporary directory; on macOS it goes
@@ -247,8 +340,9 @@ to GitHub except the ones you start yourself.
 
 ### Nobody else
 
-There are no other outbound destinations. There is no analytics endpoint and no
-error-reporting endpoint.
+Apart from the destinations above — and the sites of links, only as described
+under *Link previews* — there are no outbound destinations. There is no
+analytics endpoint and no error-reporting endpoint.
 
 ## Device access
 
@@ -259,9 +353,9 @@ feature:
 |---|---|---|
 | **Microphone** | When you join a call, or change input device in settings. Enumerating devices may require permission. | Captured audio goes only to the call server for that call. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
 | **Camera** | Only when you turn your camera on in a call. | Off by default; never enabled without an explicit action. |
-| **Screen sharing** | Only when you start a screen share and pick a source. | You choose the specific screen or window. |
+| **Screen sharing** | Only when you start a screen share and pick a source, or press the screen-share hotkey. | You choose the specific screen or window. The hotkey, by default, shares the window that is in front when you press it (or its screen, if you chose that); to find it, Hardline asks Windows which window is in front. |
 | **System audio** | Only as part of a screen share, when you enable it. | Uses Windows loopback capture; captures the shared application's audio. |
-| **Clipboard** | When you paste into the composer, or copy from the app. | Read only on an explicit paste. |
+| **Clipboard** | When you paste into the composer or use `Paste from clipboard`, or copy from the app. | Read only on an explicit paste. |
 | **Drag and drop** | When you drop a file onto the window. | Reads the dropped file, including virtual files that have no path on disk. |
 | **File dialogs** | When you attach a file or save one. | Only the files you pick. |
 | **Notifications** | When a message arrives that your push rules say should notify you, unless you turned notifications off under Settings → Chat. | The room name, the sender and — unless you turned previews off — the start of the message are handed to the operating system, which may keep them in its notification history (Windows Action Center, macOS Notification Center, your Linux desktop's notification daemon), outside Hardline's encryption. On Windows, the first notification registers Hardline's app id under `HKCU\Software\Classes\AppUserModelId`. macOS asks for permission the first time. |
@@ -276,7 +370,9 @@ a share.
   its cached attachment directory, and removes its entry from the account list.
   See `deleteAccountStorage` in `lib/bootstrap/matrix_bootstrap.dart`.
 - **Remove everything:** sign out of all accounts, close Hardline, and delete
-  the application data directory named above.
+  the application data directory named above, and the `hardline-open` folder
+  in your temporary directory if you have used **Open with default app**.
+- **Search index only:** `Settings → Chat → Delete index…`.
 - **If you have forgotten the on-device passphrase:** the lock screen at
   startup offers to erase every account stored here and start over. That is a
   deletion, not a recovery — you can sign in again afterwards, but the Megolm
