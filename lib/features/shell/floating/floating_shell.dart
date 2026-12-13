@@ -38,6 +38,12 @@ const kDockCloseDelay = Duration(milliseconds: 450);
 /// margin and the room card's own padding, up to its room icons.
 const kDockHoverStripWidth = kCardMargin + 12;
 
+/// How far the region reaches once the dock is out: past the dock card's
+/// right edge. Showing and hiding use different edges, so the dock only goes
+/// once the pointer has left the dock itself, not the narrow strip that
+/// brought it out.
+const kDockOpenStripWidth = kCardMargin + kDockWidth + kCardMargin;
+
 /// The floating layouts: the conversation as a base plate, with the spaces
 /// dock, the room card and the side card laid over it.
 ///
@@ -282,7 +288,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   left: 0,
                   top: 0,
                   bottom: 0,
-                  width: kDockHoverStripWidth,
+                  width: _peek ? kDockOpenStripWidth : kDockHoverStripWidth,
                   child: MouseRegion(
                     opaque: false,
                     onEnter: (_) => _hoverIn(),
