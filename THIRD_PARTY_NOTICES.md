@@ -41,7 +41,9 @@ release also contains components that are not resolved through
 - **libopus**, **libogg**, **opusfile** and **libopusenc**
   (all BSD-3-Clause, Xiph.Org), the Ogg/Opus codec and
   container behind voice messages, linked statically into
-  `ogg_opus_player` from prebuilt copies that package ships;
+  `ogg_opus_player` (on macOS release builds compiled from
+  the Xiph release tarballs by `tool/build_macos_opus.sh`,
+  elsewhere the prebuilt copies the package ships);
   with **Sonic** (Apache-2.0) for playback speed, and on
   Windows **SDL2** (zlib), redistributed as `SDL2.dll`. On
   Linux SDL2, libopus and libogg are the system's own.

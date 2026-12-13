@@ -46,7 +46,7 @@ jobs:
   build:
     # Apple silicon. `flutter build macos --release` builds a universal binary
     # (arm64 + x86_64), and cargokit builds the two Rust plugins for both.
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -69,17 +69,14 @@ jobs:
       - name: Rust targets
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
-      # Take the newest Xcode 27 on the image. Xcode 26 is the floor for the
-      # SDK (connectivity_plus uses `#available(macOS 26.0, *)` APIs), and 27
-      # is needed to link ogg_opus_player: its prebuilt libopus/libogg/opusfile/
-      # libopusenc for macOS are LLVM bitcode written by Apple clang 21, which
-      # Xcode 26's linker (LLVM 17) refuses to read. The app still targets
-      # macOS 12.0.
-      - name: Select Xcode 27
+      # The image defaults to Xcode 16, whose macOS 15 SDK lacks APIs that
+      # plugins already use behind `#available(macOS 26.0, *)` (connectivity_plus:
+      # NWPath.isUltraConstrained), so Swift refuses to compile them. Take the
+      # newest Xcode 26 on the image; the app still targets macOS 12.0.
+      - name: Select Xcode 26
         run: |
-          ls -d /Applications/Xcode*.app
-          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)"
-          test -n "$xcode" || { echo "no Xcode 27 on this runner image" >&2; exit 1; }
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$xcode" || { echo "no Xcode 26 on this runner image" >&2; exit 1; }
           sudo xcode-select -s "$xcode"
 
       # macos/Podfile.lock records the CocoaPods version that wrote it, and
@@ -108,6 +105,12 @@ jobs:
           flutter pub get
           git status --porcelain
           dart run tool/write_build_info.dart --allow-dirty
+
+      # ogg_opus_player ships its macOS codec libraries as bitcode from a newer
+      # Apple clang than this Xcode's linker reads; build them from Xiph's
+      # source instead. See the script for details.
+      - name: Opus libraries for voice messages
+        run: tool/build_macos_opus.sh
 
       - name: Build
         run: flutter build macos --release
