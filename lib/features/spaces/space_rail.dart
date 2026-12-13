@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/theme_context.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../rooms/directory/explore_rooms_card.dart';
+import '../rooms/directory/room_directory.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/widgets/invite_card.dart';
 import '../shell/selection_providers.dart';
@@ -274,6 +276,16 @@ class AddSpaceDialog extends StatelessWidget {
               onTap: () {
                 Navigator.of(context).pop();
                 JoinSpaceDialog.show(context);
+              },
+            ),
+            const SizedBox(height: 8),
+            _Choice(
+              icon: Icons.public,
+              title: 'Explore public spaces',
+              blurb: 'Browse the spaces your server, or another one, lists.',
+              onTap: () {
+                Navigator.of(context).pop();
+                showExploreRoomsCard(context, kind: DirectoryKind.spaces);
               },
             ),
             const SizedBox(height: 12),

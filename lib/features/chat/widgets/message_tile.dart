@@ -14,6 +14,8 @@ import 'message_actions.dart';
 import '../reactions.dart';
 import 'message_body.dart';
 import 'reaction_row.dart';
+import 'read_marks.dart';
+import '../read_receipts.dart';
 import 'reply_preview.dart';
 import '../threads/thread_summary.dart';
 import '../threads/thread_summary_row.dart';
@@ -39,6 +41,7 @@ class MessageTile extends StatelessWidget {
     this.highlighted = false,
     this.anchorKey,
     this.thread,
+    this.readMarks,
   }) : original = original ?? event;
 
   /// The thread under this message, drawn below it as a way in.
@@ -68,6 +71,10 @@ class MessageTile extends StatelessWidget {
   /// what keeps element identity stable as the list is rebuilt.
   final GlobalKey? anchorKey;
 
+  /// Who else has read up to this message. Null while read receipts are not
+  /// shown at all, which also gives back the gutter they are drawn in.
+  final List<ReadMark>? readMarks;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -81,6 +88,7 @@ class MessageTile extends StatelessWidget {
     // the thread's newest message, for clients without threads. That is a
     // fallback, not a reply, and gets no quote.
     final replyTo = original.inReplyToEventId(includingFallback: false);
+    final marks = readMarks;
 
     return Hoverable(
       cursor: SystemMouseCursors.basic,
@@ -195,6 +203,7 @@ class MessageTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (marks != null) const SizedBox(width: kReadMarksGutter),
             ],
           ),
         );
@@ -202,6 +211,12 @@ class MessageTile extends StatelessWidget {
         return Stack(
           children: [
             row,
+            if (marks != null && marks.isNotEmpty)
+              Positioned(
+                right: metrics.contentPadding,
+                bottom: 3,
+                child: ReadMarks(room: event.room, marks: marks),
+              ),
             if (hovered)
               Positioned(
                 top: 2,
