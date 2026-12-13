@@ -10,16 +10,22 @@ import '../../theme/theme_context.dart';
 /// Already themed, because preferences are loaded before `runApp` — there is no
 /// flash of default colors before this appears.
 class AppSplash extends StatelessWidget {
-  const AppSplash({super.key, this.message});
+  const AppSplash({super.key, this.message, this.transparent = false});
 
   final String? message;
+
+  /// Leaves the background to whatever is behind: the floating layouts'
+  /// backdrop, while a room opens.
+  final bool transparent;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
     return Scaffold(
-      backgroundColor: colors.timelineBackground,
+      backgroundColor: transparent
+          ? Colors.transparent
+          : colors.timelineBackground,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

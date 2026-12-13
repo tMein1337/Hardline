@@ -407,7 +407,9 @@ class _Segments extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: ShapeDecoration(
                     color: kind == selected
-                        ? colors.listItemSelected
+                        ? (context.shapes.floating
+                              ? colors.cardSelected
+                              : colors.listItemSelected)
                         : hovered
                         ? colors.listItemHover
                         : null,
@@ -503,7 +505,9 @@ class _CategoryButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: selected
-                ? colors.listItemSelected
+                ? (context.shapes.floating
+                      ? colors.cardSelected
+                      : colors.listItemSelected)
                 : hovered
                 ? colors.listItemHover
                 : null,

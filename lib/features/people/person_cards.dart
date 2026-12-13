@@ -390,7 +390,11 @@ class _ProfileButton extends StatelessWidget {
         duration: const Duration(milliseconds: 140),
         height: 52,
         decoration: ShapeDecoration(
-          color: hovered ? colors.listItemSelected : colors.listItemHover,
+          color: hovered
+              ? (context.shapes.floating
+                    ? colors.cardSelected
+                    : colors.listItemSelected)
+              : colors.listItemHover,
           shape: shapes.row(),
         ),
         child: Column(

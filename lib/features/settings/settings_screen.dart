@@ -249,7 +249,11 @@ class _SidebarItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: selected ? colors.listItemSelected : Colors.transparent,
+        color: selected
+            ? (context.shapes.floating
+                  ? colors.cardSelected
+                  : colors.listItemSelected)
+            : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
           onTap: onTap,

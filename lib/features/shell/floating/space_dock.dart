@@ -185,7 +185,7 @@ class DockButton extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       color: selected
-                          ? colors.listItemSelected
+                          ? colors.cardSelected
                           : (space.isHome || space.isOther)
                           ? (hovered ? colors.listItemHover : colors.railIdle)
                           : null,

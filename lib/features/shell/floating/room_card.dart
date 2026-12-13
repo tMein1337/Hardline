@@ -162,7 +162,7 @@ class _OverviewRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: ShapeDecoration(
           color: selected
-              ? colors.listItemSelected
+              ? colors.cardSelected
               : (hovered ? colors.listItemHover : null),
           shape: context.shapes.row(),
         ),

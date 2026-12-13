@@ -15,7 +15,11 @@ class AppErrorView extends StatelessWidget {
     required this.error,
     this.title = 'Something went wrong',
     this.onRetry,
+    this.transparent = false,
   });
+
+  /// See [AppSplash.transparent].
+  final bool transparent;
 
   final Object error;
   final String title;
@@ -26,7 +30,9 @@ class AppErrorView extends StatelessWidget {
     final colors = context.colors;
 
     return Scaffold(
-      backgroundColor: colors.timelineBackground,
+      backgroundColor: transparent
+          ? Colors.transparent
+          : colors.timelineBackground,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),

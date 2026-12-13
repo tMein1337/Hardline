@@ -41,7 +41,9 @@ class SpaceHome extends ConsumerWidget {
         .firstOrNull;
 
     return Container(
-      color: context.colors.timelineBackground,
+      color: context.shapes.floating
+          ? Colors.transparent
+          : context.colors.timelineBackground,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _maxContentWidth),

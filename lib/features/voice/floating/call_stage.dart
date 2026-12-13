@@ -972,7 +972,7 @@ class _RoundButtonState extends State<_RoundButton> {
         : widget.active
         ? colors.voiceMutedIcon.withValues(alpha: 0.25)
         : _hover
-        ? colors.listItemSelected
+        ? colors.cardSelected
         : colors.listItemHover;
     final iconColor = widget.danger
         ? colors.textOnAccent

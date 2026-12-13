@@ -235,7 +235,7 @@ class ComposerIconButton extends StatelessWidget {
             width: box,
             height: box,
             decoration: ShapeDecoration(
-              color: selected ? colors.listItemSelected : null,
+              color: selected ? colors.cardSelected : null,
               shape: context.shapes.rounded(10),
             ),
             child: AnimatedRotation(
