@@ -164,6 +164,7 @@ is a JSON file inside the same application data directory:
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
+| `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
 | `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, call sounds, per-person volumes and local mutes |
 | `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
@@ -229,6 +230,9 @@ traffic. Also, when you use the matching feature:
   message, through `/_matrix/client/v1/media/preview_url` (or the older
   `/_matrix/media/v3/preview_url`). The homeserver then loads that page itself,
   from its own address, and may keep the result.
+- **Room directory:** in "Explore public rooms", the words you search for and,
+  when you browse another server, that server's name. Your homeserver then asks
+  that server for its directory itself, from its own address.
 - **Account settings:** an email address you add (the homeserver sends it a
   confirmation mail), a password change, or deactivating the account.
 

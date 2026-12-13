@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 175
-- Declared directly by this project: 30
+- Declared directly by this project: 32
 
 ## Platform and native components
 
@@ -6718,7 +6718,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### pointycastle 4.0.0
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/pointycastle
 
 ```text
@@ -8794,7 +8794,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### vodozemac 0.5.0
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct dev
 - https://pub.dev/packages/vodozemac
 
 ```text
