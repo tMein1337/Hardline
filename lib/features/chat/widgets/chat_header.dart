@@ -11,6 +11,9 @@ import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
 import 'transfer_progress.dart';
+import 'pinned_banner.dart';
+import '../chat_prefs.dart';
+import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
@@ -25,6 +28,11 @@ class ChatHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final floating = context.shapes.floating;
+    // With the strip under the header switched off, the pins are a button
+    // away instead — never nowhere.
+    final pinsButton =
+        !ref.watch(pinnedMessagesProvider(header.id)).isEmpty &&
+        !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner));
 
     return Container(
       height: context.metrics.headerHeight + (floating ? 8 : 0),
@@ -101,6 +109,17 @@ class ChatHeader extends ConsumerWidget {
           // The floating layouts show members in the side card instead, and
           // this button opens and closes it — for direct chats too, since the
           // card has other tabs.
+          if (pinsButton)
+            Builder(
+              builder: (context) => IconButton(
+                key: const Key('chat_header_pins'),
+                tooltip: 'Pinned messages',
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.push_pin_outlined, color: colors.textMuted),
+                onPressed: () => showPinnedMessages(context, header.id),
+              ),
+            ),
           if (floating) const TransfersButton(),
           if (floating)
             const SideCardButton(key: Key('chat_header_side_card'))

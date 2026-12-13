@@ -11,6 +11,8 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../composer_target.dart';
 import '../message_content.dart';
+import '../pinned_messages.dart';
+import 'pinned_banner.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 
@@ -38,6 +40,8 @@ class MessageActionBar extends ConsumerWidget {
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
     final text = copyableText(shown);
+    final pins = ref.watch(pinnedMessagesProvider(original.roomId!));
+    final pinned = pins.contains(original.eventId);
 
     return Material(
       color: colors.floatingSurface,
@@ -73,6 +77,20 @@ class MessageActionBar extends ConsumerWidget {
                   : null,
             ),
             if (text != null) _CopyTextButton(text: text),
+            // Only for whoever may change the pins: a button that is refused
+            // after the click teaches people not to trust the bar.
+            if (pins.canEdit && canRelate && !original.redacted)
+              MessageActionButton(
+                key: const Key('message_action_pin'),
+                icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                tooltip: pinned ? 'Unpin' : 'Pin',
+                onPressed: () => pinOrReport(
+                  context,
+                  original.room,
+                  original.eventId,
+                  pinned: !pinned,
+                ),
+              ),
             if (isEditableByMe(original))
               MessageActionButton(
                 key: const Key('message_action_edit'),

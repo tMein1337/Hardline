@@ -19,6 +19,7 @@ class ChatPrefsState {
     this.keepDrafts = true,
     this.notify = true,
     this.notificationPreview = true,
+    this.pinnedBanner = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -37,6 +38,7 @@ class ChatPrefsState {
       keepDrafts: read('keepDrafts'),
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
+      pinnedBanner: read('pinnedBanner'),
     );
   }
 
@@ -50,20 +52,27 @@ class ChatPrefsState {
   /// there is one.
   final bool notificationPreview;
 
+  /// Whether a room's pinned messages are named in a strip under its header.
+  /// Off, they are still pinned, and still listed from a button in the header.
+  final bool pinnedBanner;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
+    bool? pinnedBanner,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
+    pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
 
   Map<String, Object?> toJson() => {
     'keepDrafts': keepDrafts,
     'notify': notify,
     'notificationPreview': notificationPreview,
+    'pinnedBanner': pinnedBanner,
   };
 
   @override
@@ -72,10 +81,12 @@ class ChatPrefsState {
       other is ChatPrefsState &&
           keepDrafts == other.keepDrafts &&
           notify == other.notify &&
-          notificationPreview == other.notificationPreview;
+          notificationPreview == other.notificationPreview &&
+          pinnedBanner == other.pinnedBanner;
 
   @override
-  int get hashCode => Object.hash(keepDrafts, notify, notificationPreview);
+  int get hashCode =>
+      Object.hash(keepDrafts, notify, notificationPreview, pinnedBanner);
 }
 
 class ChatPrefsController extends Notifier<ChatPrefsState> {
@@ -99,6 +110,9 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setNotificationPreview(bool preview) =>
       _persist(state.copyWith(notificationPreview: preview));
+
+  Future<void> setPinnedBanner(bool shown) =>
+      _persist(state.copyWith(pinnedBanner: shown));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;
