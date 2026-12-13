@@ -16,8 +16,13 @@ import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
 import '../../overlay/overlay_prefs_state.dart';
 import '../../overlay/overlay_provider.dart';
+import '../../../core/util/initials.dart';
 import '../../../theme/app_layout.dart';
+import '../../overlay/overlay_wire.dart';
+import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
+
+part 'overlay_floating.dart';
 
 /// The always-on-top call overlay: whether it runs, where, and what it looks
 /// like over each game.
@@ -29,13 +34,20 @@ import '../widgets/settings_layout.dart';
 class OverlayPane extends ConsumerWidget {
   const OverlayPane({super.key});
 
+  /// Lets a widget test show the page off Windows. The channel itself still
+  /// does nothing there.
+  @visibleForTesting
+  static bool debugAssumeSupported = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!OverlayChannel.isSupported) return const _Unsupported();
+    if (!OverlayChannel.isSupported && !debugAssumeSupported) {
+      return const _Unsupported();
+    }
+    if (ref.watch(layoutProvider).isFloating) return const _FloatingOverlay();
 
     final prefs = ref.watch(overlayPrefsProvider);
     final notifier = ref.read(overlayPrefsProvider.notifier);
-    final floating = ref.watch(layoutProvider).isFloating;
 
     return SettingsPane(
       title: 'Call overlay',
@@ -106,43 +118,21 @@ class OverlayPane extends ConsumerWidget {
           ),
         ),
 
-        if (floating) ...[
-          const SizedBox(height: 24),
-          const SettingsLabel('Layouts'),
-          _LayoutList(prefs: prefs),
-          const SizedBox(height: 16),
-          SettingsMore(
-            key: const Key('overlay_more'),
-            label: 'More: games, fading, placement',
-            children: [
-              const SizedBox(height: 8),
-              const SettingsLabel('Which layout each game gets'),
-              _Assignments(prefs: prefs),
-              const SizedBox(height: 24),
-              const SettingsLabel('Fading'),
-              SettingsCard(child: _LingerCard(linger: prefs.linger)),
-              const SizedBox(height: 24),
-              const SettingsLabel('Placement'),
-              SettingsCard(child: _MonitorPicker(prefs: prefs)),
-            ],
-          ),
-        ] else ...[
-          const SizedBox(height: 24),
-          const SettingsLabel('Fading'),
-          SettingsCard(child: _LingerCard(linger: prefs.linger)),
+        const SizedBox(height: 24),
+        const SettingsLabel('Fading'),
+        SettingsCard(child: _LingerCard(linger: prefs.linger)),
 
-          const SizedBox(height: 24),
-          const SettingsLabel('Placement'),
-          SettingsCard(child: _MonitorPicker(prefs: prefs)),
+        const SizedBox(height: 24),
+        const SettingsLabel('Placement'),
+        SettingsCard(child: _MonitorPicker(prefs: prefs)),
 
-          const SizedBox(height: 24),
-          const SettingsLabel('Layouts'),
-          _LayoutList(prefs: prefs),
+        const SizedBox(height: 24),
+        const SettingsLabel('Layouts'),
+        _LayoutList(prefs: prefs),
 
-          const SizedBox(height: 24),
-          const SettingsLabel('Which layout each game gets'),
-          _Assignments(prefs: prefs),
-        ],
+        const SizedBox(height: 24),
+        const SettingsLabel('Which layout each game gets'),
+        _Assignments(prefs: prefs),
       ],
     );
   }
@@ -153,6 +143,21 @@ class _Unsupported extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) {
+      return SettingsPane(
+        title: 'Overlay',
+        description: 'Shows who is talking on top of a full-screen game.',
+        children: [
+          Text(
+            '• Windows only for now.',
+            style: context.text.timestamp.copyWith(
+              color: context.colors.textMuted,
+              height: 1.6,
+            ),
+          ),
+        ],
+      );
+    }
     return SettingsPane(
       title: 'Call overlay',
       children: [
@@ -511,8 +516,13 @@ class _Slider extends StatelessWidget {
             value: value.clamp(min, max),
             min: min,
             max: max,
-            activeColor: colors.volumeSliderActive,
-            inactiveColor: colors.volumeSliderTrack,
+            // The floating settings theme brings its own, neutral slider.
+            activeColor: context.shapes.floating
+                ? null
+                : colors.volumeSliderActive,
+            inactiveColor: context.shapes.floating
+                ? null
+                : colors.volumeSliderTrack,
             // Live while dragging, written on release: a continuous gesture
             // emits far faster than a write is worth, and only the last value
             // is a decision. The same split the volume sliders use.
