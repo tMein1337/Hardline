@@ -34,6 +34,10 @@ const kDockOpenDelay = Duration(milliseconds: 300);
 /// How long the dock stays after the pointer has left it.
 const kDockCloseDelay = Duration(milliseconds: 450);
 
+/// How far in from the window edge the pointer brings the dock out: the
+/// margin and the room card's own padding, up to its room icons.
+const kDockHoverStripWidth = kCardMargin + 12;
+
 /// The floating layouts: the conversation as a base plate, with the spaces
 /// dock, the room card and the side card laid over it.
 ///
@@ -123,6 +127,22 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
     if (!_clickOpen) _peek = false;
   });
 
+  /// A click on the space name pins the dock, and a second one unpins it:
+  /// the same setting as Appearance › Hide the spaces dock, so it stays
+  /// after a restart. Portrait windows pin nothing, so there the click only
+  /// opens the dock until the next click.
+  void _onSpaceName({required bool portrait}) {
+    if (portrait) return _toggleClickOpen();
+    final notifier = ref.read(shellPrefsProvider.notifier);
+    setState(() {
+      _peek = false;
+      _clickOpen = false;
+    });
+    unawaited(
+      notifier.update((p) => p.copyWith(dockAutoHide: !p.dockAutoHide)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(shellPrefsProvider);
@@ -162,107 +182,122 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
 
         final groupWidth = kDockWidth + kCardMargin + kRoomCardWidth;
 
-        return Stack(
-          key: Key('floating_shell_${shape.name}'),
-          children: [
-            // The base plate's background reaches every edge; only what is
-            // on it keeps clear of the pinned cards.
-            const Positioned.fill(child: _BasePlateBackground()),
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              left: leftReserve,
-              right: rightReserve,
-              top: 0,
-              bottom: 0,
-              child: chat,
-            ),
-            // The hover strip along the left edge that brings the dock out.
-            // It stays while the dock is out: a pointer that opened the dock
-            // and leaves without ever touching it must close it again, and
-            // only this region sees that pointer leave.
-            if (!dockPinned)
-              Positioned(
-                key: const Key('dock_hover_strip'),
-                left: 0,
+        // Coming back into the window anywhere but the strip or the cards
+        // puts away a dock that came out as the pointer left.
+        return MouseRegion(
+          opaque: false,
+          onEnter: (_) => _hoverOut(),
+          child: Stack(
+            key: Key('floating_shell_${shape.name}'),
+            children: [
+              // The base plate's background reaches every edge; only what is
+              // on it keeps clear of the pinned cards.
+              const Positioned.fill(child: _BasePlateBackground()),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                left: leftReserve,
+                right: rightReserve,
                 top: 0,
                 bottom: 0,
-                width: kCardMargin + 4,
+                child: chat,
+              ),
+              Positioned(
+                left: kCardMargin,
+                top: kCardMargin,
+                bottom: kCardMargin,
+                width: groupWidth,
                 child: MouseRegion(
                   opaque: false,
-                  onEnter: (_) => _hoverIn(),
+                  hitTestBehavior: HitTestBehavior.deferToChild,
+                  onEnter: (_) => _hoverKeep(),
                   onExit: (_) => _hoverOut(),
-                ),
-              ),
-            Positioned(
-              left: kCardMargin,
-              top: kCardMargin,
-              bottom: kCardMargin,
-              width: groupWidth,
-              child: MouseRegion(
-                opaque: false,
-                hitTestBehavior: HitTestBehavior.deferToChild,
-                onEnter: (_) => _hoverKeep(),
-                onExit: (_) => _hoverOut(),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: dockOut ? 1 : 0),
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, t, _) => _LeftGroup(
-                    dockT: t,
-                    roomOut: roomOut,
-                    rich: rich,
-                    wideFill: rich && dockPinned,
-                    dockHidden: !dockOut,
-                    onSpaceName: _toggleClickOpen,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: kCardMargin,
-              top: kCardMargin,
-              bottom: kCardMargin,
-              width: kSideCardWidth,
-              child: IgnorePointer(
-                ignoring: !sideOpen,
-                child: AnimatedSlide(
-                  offset: sideOpen ? Offset.zero : const Offset(0.08, 0),
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: sideOpen ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: SideCard(
-                            onClose: shape == WindowShape.ultrawide
-                                ? null
-                                : () => ref
-                                      .read(shellPrefsProvider.notifier)
-                                      .update(
-                                        (p) => p.copyWith(sideCardOpen: false),
-                                      ),
-                          ),
-                        ),
-                        if (rich && prefs.showSecondSideCard) ...[
-                          const SizedBox(height: kCardMargin),
-                          const Expanded(
-                            flex: 2,
-                            child: SideCard(second: true),
-                          ),
-                        ],
-                      ],
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: dockOut ? 1 : 0),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, _) => _LeftGroup(
+                      dockT: t,
+                      roomOut: roomOut,
+                      rich: rich,
+                      wideFill: rich && dockPinned,
+                      dockHidden: !dockOut,
+                      onSpaceName: () => _onSpaceName(portrait: portrait),
                     ),
                   ),
                 ),
               ),
-            ),
-            // The call, small, while it is not on screen.
-            const PipCard(),
-          ],
+              Positioned(
+                right: kCardMargin,
+                top: kCardMargin,
+                bottom: kCardMargin,
+                width: kSideCardWidth,
+                child: IgnorePointer(
+                  ignoring: !sideOpen,
+                  child: AnimatedSlide(
+                    offset: sideOpen ? Offset.zero : const Offset(0.08, 0),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: sideOpen ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: SideCard(
+                              onClose: shape == WindowShape.ultrawide
+                                  ? null
+                                  : () => ref
+                                        .read(shellPrefsProvider.notifier)
+                                        .update(
+                                          (p) =>
+                                              p.copyWith(sideCardOpen: false),
+                                        ),
+                            ),
+                          ),
+                          if (rich && prefs.showSecondSideCard) ...[
+                            const SizedBox(height: kCardMargin),
+                            const Expanded(
+                              flex: 2,
+                              child: SideCard(second: true),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // The hover strip along the left edge that brings the dock out:
+              // from the window edge to just before the room icons. Above the
+              // cards, so the room card under it cannot swallow the hover, and
+              // translucent, so clicks still reach the card. It stays while the
+              // dock is out: a pointer that opened the dock and leaves without
+              // ever touching it must close it again, and only this region sees
+              // that pointer leave.
+              if (!dockPinned)
+                Positioned(
+                  key: const Key('dock_hover_strip'),
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: kDockHoverStripWidth,
+                  child: MouseRegion(
+                    opaque: false,
+                    onEnter: (_) => _hoverIn(),
+                    // Out through the window's own left edge, onto the
+                    // desktop or a macOS Dock beside the window, still means
+                    // "I went to the edge": the dock comes out anyway.
+                    onExit: (event) {
+                      if (event.localPosition.dx > 0.5) _hoverOut();
+                    },
+                  ),
+                ),
+              // The call, small, while it is not on screen.
+              const PipCard(),
+            ],
+          ),
         );
       },
     );
