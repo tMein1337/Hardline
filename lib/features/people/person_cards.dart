@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../chat/report_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show Room;
@@ -161,6 +162,19 @@ class _PersonMenu extends ConsumerWidget {
               onTap: () =>
                   ignorePerson(host, ref, person.userId, person.displayName),
             ),
+          CardAction(
+            key: const Key('person_menu_report'),
+            label: 'Report…',
+            icon: Icons.flag_outlined,
+            danger: true,
+            onTap: () => reportContent(
+              host,
+              client: client,
+              target: ReportTarget.person,
+              roomId: openRoom ?? '',
+              userId: person.userId,
+            ),
+          ),
         ],
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,

@@ -8,7 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/context_card.dart';
+import '../devtools/source_view.dart';
+import '../report_content.dart';
 import '../composer_target.dart';
 import '../message_content.dart';
 import 'reaction_row.dart';
@@ -82,10 +86,54 @@ class MessageActionBar extends ConsumerWidget {
                     .read(composerTargetsProvider.notifier)
                     .edit(original, text: editableText(shown)),
               ),
+            Builder(
+              builder: (context) => MessageActionButton(
+                key: const Key('message_action_more'),
+                icon: Icons.more_horiz,
+                tooltip: 'More',
+                onPressed: () => showContextCard<void>(
+                  context,
+                  width: 200,
+                  builder: (_) =>
+                      ContextMenuCard(actions: _moreActions(context, ref)),
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
+  }
+}
+
+extension on MessageActionBar {
+  /// The rarer actions, behind "…". [host] is the bar; the card is closed by
+  /// the time an action runs.
+  List<CardAction> _moreActions(BuildContext host, WidgetRef ref) {
+    final client = ref.read(clientProvider);
+    final mine = original.senderId == client.userID;
+    return [
+      CardAction(
+        key: const Key('message_action_source'),
+        label: 'View source',
+        icon: Icons.code,
+        onTap: () => showEventSource(host, original),
+      ),
+      if (!mine && original.status.isSent)
+        CardAction(
+          key: const Key('message_action_report'),
+          label: 'Report…',
+          icon: Icons.flag_outlined,
+          danger: true,
+          onTap: () => reportContent(
+            host,
+            client: client,
+            target: ReportTarget.message,
+            roomId: original.roomId!,
+            eventId: original.eventId,
+          ),
+        ),
+    ];
   }
 }
 
