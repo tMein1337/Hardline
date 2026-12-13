@@ -36,14 +36,17 @@ class VoicePane extends ConsumerWidget {
             const SizedBox(height: 16),
             SettingsMore(
               key: const Key('voice_more'),
-              label: 'More: screen sharing, joining, diagnostics',
-              children: children,
+              label: 'Bars, hidden video, video quality, double-click',
+              children: [const InCallMoreSettings(), ...children],
             ),
           ]
         : children;
 
     return SettingsPane(
-      title: 'Voice & Video',
+      title: floating ? 'Voice and video' : 'Voice & Video',
+      description: floating
+          ? 'Your devices, and how calls look and behave.'
+          : null,
       children: [
         devices.when(
           loading: () => const Padding(
@@ -246,11 +249,8 @@ class VoicePane extends ConsumerWidget {
         ),
         if (floating) ...[
           const SizedBox(height: 24),
-          const SettingsLabel('Call view'),
-          const CallViewSettings(),
-          const SizedBox(height: 24),
-          const SettingsLabel('Video from others'),
-          const ReceiveVideoSettings(),
+          const SettingsLabel('In a call'),
+          const InCallSettings(),
         ],
         // Outside "more" in both layouts: whether a call makes a sound is
         // something people look for, not a detail.
