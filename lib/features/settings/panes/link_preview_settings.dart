@@ -16,7 +16,11 @@ import '../widgets/settings_layout.dart';
 
 /// Settings › Chat › Link previews, for the floating layouts.
 class LinkPreviewSettings extends ConsumerStatefulWidget {
-  const LinkPreviewSettings({super.key});
+  const LinkPreviewSettings({super.key, this.sites = false});
+
+  /// The site groups for self-loaded previews instead of the sources: the
+  /// design keeps them behind Chat's "more" row.
+  final bool sites;
 
   @override
   ConsumerState<LinkPreviewSettings> createState() =>
@@ -24,8 +28,6 @@ class LinkPreviewSettings extends ConsumerStatefulWidget {
 }
 
 class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
-  bool _sites = false;
-
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(linkPreviewPrefsProvider);
@@ -53,6 +55,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
               key: key,
               values: PreviewSource.values,
               selected: value,
+              accent: true,
               labelOf: (source) => source.label,
               onChanged: onChanged,
             ),
@@ -61,103 +64,127 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       ),
     );
 
-    return SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          source(
-            'Normal rooms',
-            prefs.normalRooms,
-            const Key('link_previews_normal'),
-            (value) => controller.update((p) => p.copyWith(normalRooms: value)),
+    if (widget.sites) return _sitesList(context, prefs, controller);
+
+    final note = context.text.timestamp.copyWith(
+      color: colors.textMuted,
+      height: 1.6,
+    );
+    TextSpan bold(String lead, String rest) => TextSpan(
+      children: [
+        TextSpan(
+          text: lead,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: colors.textPrimary,
           ),
-          source(
-            'Encrypted rooms',
-            prefs.encryptedRooms,
-            const Key('link_previews_encrypted'),
-            (value) =>
-                controller.update((p) => p.copyWith(encryptedRooms: value)),
+        ),
+        TextSpan(text: rest),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        source(
+          'Normal rooms',
+          prefs.normalRooms,
+          const Key('link_previews_normal'),
+          (value) => controller.update((p) => p.copyWith(normalRooms: value)),
+        ),
+        source(
+          'Encrypted rooms',
+          prefs.encryptedRooms,
+          const Key('link_previews_encrypted'),
+          (value) =>
+              controller.update((p) => p.copyWith(encryptedRooms: value)),
+        ),
+        if (usesServer)
+          SettingsToggleRow(
+            key: const Key('link_previews_fallback'),
+            value: prefs.fallback,
+            title: 'Load myself if the server has none',
+            inline: 'Off by default',
+            onChanged: (value) =>
+                controller.update((p) => p.copyWith(fallback: value)),
           ),
-          if (usesServer)
-            SettingsSwitchTile(
-              key: const Key('link_previews_fallback'),
-              value: prefs.fallback,
-              title: 'Load it myself when the homeserver has none',
-              contentPadding: EdgeInsets.zero,
-              onChanged: (value) =>
-                  controller.update((p) => p.copyWith(fallback: value)),
-            ),
-          const SizedBox(height: 4),
-          Text(
-            '• Via homeserver: your server sees the link\n'
-            '• Load myself: the site sees your IP address\n'
-            '• Loading yourself only works for sites the list below allows',
-            style: context.text.subtitle,
+        const SizedBox(height: 6),
+        Text.rich(
+          TextSpan(
+            children: [
+              bold('Via homeserver: ', 'your server sees the URL.\n'),
+              bold('Load myself: ', 'the website sees your IP.\n'),
+              bold('Off: ', 'nobody sees anything.'),
+            ],
           ),
-          TextButton.icon(
-            key: const Key('link_previews_sites'),
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-            onPressed: () => setState(() => _sites = !_sites),
-            icon: Icon(
-              _sites ? Icons.expand_less : Icons.expand_more,
-              size: 18,
-              color: colors.textMuted,
-            ),
-            label: Text(
-              'Sites for self-loaded previews',
-              style: context.text.subtitle.copyWith(color: colors.textMuted),
-            ),
+          style: note,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Messages stay encrypted either way. Only the link is looked up, '
+          'and only by readers who have previews on. Loading yourself only '
+          'works for the sites allowed under More.',
+          style: note,
+        ),
+      ],
+    );
+  }
+
+  Widget _sitesList(
+    BuildContext context,
+    LinkPreviewPrefs prefs,
+    LinkPreviewPrefsController controller,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Sites for self-loaded previews. Higher groups win; a site counts '
+          'with its subdomains.',
+          style: context.text.timestamp.copyWith(
+            color: context.colors.textMuted,
           ),
-          if (_sites) ...[
-            Text(
-              'Higher groups win. Sites in a group and its subdomains.',
-              style: context.text.subtitle,
-            ),
-            const SizedBox(height: 6),
-            for (final (index, group) in prefs.groups.indexed)
-              _GroupRow(
-                group: group,
-                first: index == 0,
-                last: index == prefs.groups.length - 1,
-                onToggle: (on) => controller.toggleGroup(group.id, on),
-                onMove: (delta) => controller.moveGroup(group.id, delta),
-                onMore: (anchor) => _groupMenu(anchor, group),
+        ),
+        const SizedBox(height: 6),
+        for (final (index, group) in prefs.groups.indexed)
+          _GroupRow(
+            group: group,
+            first: index == 0,
+            last: index == prefs.groups.length - 1,
+            onToggle: (on) => controller.toggleGroup(group.id, on),
+            onMove: (delta) => controller.moveGroup(group.id, delta),
+            onMore: (anchor) => _groupMenu(anchor, group),
+          ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Sites in no active group',
+                style: context.text.messageBody,
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('site_groups_import'),
-                onPressed: _import,
-                icon: const Icon(Icons.file_open_outlined, size: 16),
-                label: const Text('Import group…'),
-              ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                SizedBox(
-                  width: 200,
-                  child: Text(
-                    'Sites in no active group',
-                    style: context.text.messageBody,
-                  ),
-                ),
-                Expanded(
-                  child: SettingsChoice<bool>(
-                    key: const Key('link_previews_unlisted'),
-                    values: const [false, true],
-                    selected: prefs.allowUnlisted,
-                    labelOf: (allow) => allow ? 'Allow' : 'Block',
-                    onChanged: (allow) => controller.update(
-                      (p) => p.copyWith(allowUnlisted: allow),
-                    ),
-                  ),
-                ),
-              ],
+            SettingsChoice<bool>(
+              key: const Key('link_previews_unlisted'),
+              values: const [false, true],
+              selected: prefs.allowUnlisted,
+              compact: true,
+              labelOf: (allow) => allow ? 'Allow' : 'Block',
+              onChanged: (allow) =>
+                  controller.update((p) => p.copyWith(allowUnlisted: allow)),
             ),
           ],
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('site_groups_import'),
+            onPressed: _import,
+            child: const Text('Import group…'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -332,7 +359,8 @@ class _GroupRow extends StatelessWidget {
                 icon: const Icon(Icons.more_horiz),
               ),
             ),
-            Switch(
+            const SizedBox(width: 6),
+            CompactSwitch(
               key: Key('site_group_${group.id}'),
               value: group.enabled,
               onChanged: onToggle,

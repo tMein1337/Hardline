@@ -9,7 +9,7 @@ import '../../chat/message_drafts.dart';
 import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
 import 'link_preview_settings.dart';
-import 'preview_template_settings.dart';
+import 'chat_floating.dart';
 import 'search_settings.dart';
 
 /// How the chat panel behaves, as distinct from what it looks like.
@@ -22,17 +22,31 @@ class ChatPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(chatPrefsProvider);
 
+    final floating = ref.watch(layoutProvider).isFloating;
     return SettingsPane(
       title: 'Chat',
-      description: 'How messages are written, sent and announced.',
+      description: floating
+          ? 'How files, media and links show up in the timeline.'
+          : 'How messages are written, sent and announced.',
+      aside: floating ? const ChatPreviewAside() : null,
       children: [
-        if (ref.watch(layoutProvider).isFloating) ...[
-          const SettingsLabel('Search'),
-          const SearchSettings(),
+        if (floating) ...[
+          const SettingsLabel('Media and files'),
+          const MediaSettings(),
+          const SizedBox(height: 22),
           const SettingsLabel('Link previews'),
           const LinkPreviewSettings(),
-          const SettingsLabel('Preview templates'),
-          const PreviewTemplateSettings(),
+          const SizedBox(height: 22),
+          const SettingsLabel('More'),
+          const SettingsMore(
+            key: Key('chat_more'),
+            label: 'Templates and which sites Hardline may contact itself',
+            children: [ChatMore()],
+          ),
+          const SizedBox(height: 22),
+          const SettingsLabel('Search'),
+          const SearchSettings(),
+          const SizedBox(height: 22),
         ],
         const SettingsLabel('Drafts'),
         SettingsCard(
@@ -40,11 +54,12 @@ class ChatPane extends ConsumerWidget {
           child: SettingsSwitchTile(
             value: prefs.keepDrafts,
             title: 'Keep what I have typed but not sent',
-            subtitle:
-                'A half-written message stays in the box when you open '
-                'settings, join a call, or switch to another channel and come '
-                'back. Drafts are held in memory only and do not survive '
-                'closing the app.',
+            subtitle: floating
+                ? 'Kept in memory until Hardline closes.'
+                : 'A half-written message stays in the box when you open '
+                      'settings, join a call, or switch to another channel and come '
+                      'back. Drafts are held in memory only and do not survive '
+                      'closing the app.',
             onChanged: (value) async {
               await ref.read(chatPrefsProvider.notifier).setKeepDrafts(value);
               // Forgetting what was already kept, rather than leaving drafts
@@ -64,11 +79,12 @@ class ChatPane extends ConsumerWidget {
                 key: const Key('settings_notify'),
                 value: prefs.notify,
                 title: 'Show desktop notifications',
-                subtitle:
-                    'For the messages your notification settings on the '
-                    'server say should notify you: mentions, direct messages '
-                    'and rooms you have not muted. Not for the room you are '
-                    'reading while Hardline is in front.',
+                subtitle: floating
+                    ? 'Mentions, direct messages and rooms you have not muted.'
+                    : 'For the messages your notification settings on the '
+                          'server say should notify you: mentions, direct messages '
+                          'and rooms you have not muted. Not for the room you are '
+                          'reading while Hardline is in front.',
                 onChanged: (value) =>
                     ref.read(chatPrefsProvider.notifier).setNotify(value),
               ),
@@ -76,10 +92,11 @@ class ChatPane extends ConsumerWidget {
                 key: const Key('settings_notification_preview'),
                 value: prefs.notificationPreview,
                 title: 'Show message text in notifications',
-                subtitle:
-                    'Off, a notification says only who wrote and where. '
-                    'Notifications are kept in the system\'s history, '
-                    'outside Hardline\'s encryption.',
+                subtitle: floating
+                    ? 'Off: only who wrote and where.'
+                    : 'Off, a notification says only who wrote and where. '
+                          'Notifications are kept in the system\'s history, '
+                          'outside Hardline\'s encryption.',
                 onChanged: prefs.notify
                     ? (value) => ref
                           .read(chatPrefsProvider.notifier)

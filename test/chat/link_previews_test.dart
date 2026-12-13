@@ -255,16 +255,20 @@ void main() {
             floating: true,
           ),
           home: const Scaffold(
-            body: SingleChildScrollView(child: LinkPreviewSettings()),
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  LinkPreviewSettings(),
+                  LinkPreviewSettings(sites: true),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
     expect(find.byKey(const Key('link_previews_fallback')), findsOneWidget);
-    expect(find.byKey(const Key('site_group_code')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('link_previews_sites')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('site_group_code')));
     await tester.pump();
     final groups = container.read(linkPreviewPrefsProvider).groups;
