@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
@@ -16,6 +17,7 @@ import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
+import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 
 /// Right-click on a room or space.
@@ -48,7 +50,6 @@ class _RoomMenu extends ConsumerWidget {
     if (room == null) return const SizedBox.shrink();
     final isSpace = room.isSpace;
     final noun = room.isDirectChat ? 'chat' : (isSpace ? 'space' : 'room');
-    final unread = room.notificationCount > 0 || room.hasNewMessages;
     final address = room.canonicalAlias.isNotEmpty
         ? room.canonicalAlias
         : room.id;
@@ -74,16 +75,7 @@ class _RoomMenu extends ConsumerWidget {
         ],
       ),
       actions: [
-        if (!isSpace && unread)
-          CardAction(
-            key: const Key('room_menu_read'),
-            label: 'Mark as read',
-            icon: Icons.done_all,
-            onTap: () async {
-              final last = room.lastEvent?.eventId;
-              if (last != null) await room.setReadMarker(last, mRead: last);
-            },
-          ),
+        if (!isSpace) ...roomListActions(host, room),
         CardAction(
           label: 'Copy link',
           icon: Icons.link,
@@ -196,4 +188,75 @@ class _NotifyChoice extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Read state and placement of a room in your own list: what the room menu
+/// and a direct chat's person menu both offer, so they cannot drift apart.
+///
+/// Built from the room as it is when the card opens. [host] is where a
+/// failure is reported, since the card has closed by then.
+List<CardAction> roomListActions(BuildContext host, Room room) {
+  void run(Future<void> Function() change) {
+    final messenger = ScaffoldMessenger.maybeOf(host);
+    change().catchError((Object error) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Could not change this room: $error')),
+      );
+    });
+  }
+
+  final unread =
+      room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
+  final placement = placementOf(room);
+  return [
+    if (unread)
+      CardAction(
+        key: const Key('room_menu_read'),
+        label: 'Mark as read',
+        icon: Icons.done_all,
+        onTap: () => run(() => markRoomRead(room)),
+      )
+    else
+      CardAction(
+        key: const Key('room_menu_unread'),
+        label: 'Mark as unread',
+        icon: Icons.mark_chat_unread_outlined,
+        onTap: () => run(() => room.markUnread(true)),
+      ),
+    CardAction(
+      key: const Key('room_menu_favourite'),
+      label: placement == RoomPlacement.favourite
+          ? 'Remove from favourites'
+          : 'Add to favourites',
+      icon: placement == RoomPlacement.favourite
+          ? Icons.star
+          : Icons.star_outline,
+      onTap: () => run(
+        () => setRoomPlacement(
+          room,
+          placement == RoomPlacement.favourite
+              ? RoomPlacement.normal
+              : RoomPlacement.favourite,
+        ),
+      ),
+    ),
+    CardAction(
+      key: const Key('room_menu_low_priority'),
+      label: placement == RoomPlacement.lowPriority
+          ? 'Remove from low priority'
+          : 'Move to low priority',
+      icon: placement == RoomPlacement.lowPriority
+          ? Icons.arrow_upward
+          : Icons.arrow_downward,
+      onTap: () => run(
+        () => setRoomPlacement(
+          room,
+          placement == RoomPlacement.lowPriority
+              ? RoomPlacement.normal
+              : RoomPlacement.lowPriority,
+        ),
+      ),
+    ),
+    kContextDivider,
+  ];
 }

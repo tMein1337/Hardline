@@ -13,7 +13,10 @@ import '../voice/voice_participants_provider.dart';
 import '../voice/voice_prefs_controller.dart';
 import '../voice/widgets/voice_channel_participants.dart';
 import '../voice/widgets/voice_status_footer.dart';
+import '../shell/floating/floating_card.dart';
+import 'room_list_item.dart';
 import 'room_list_provider.dart';
+import 'room_tags.dart';
 import 'invites_provider.dart';
 import 'widgets/invite_card.dart';
 import 'widgets/room_list_header.dart';
@@ -29,6 +32,12 @@ class RoomListPanel extends ConsumerWidget {
     final colors = context.colors;
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final rooms = ref.watch(roomListProvider(spaceId));
+    // The column has no headings of its own; they only appear once there are
+    // favourites or low priority rooms to set apart.
+    final sections = RoomSections.of(rooms.items);
+    final entries = sections.entries(
+      roomsTitle: sections.isSplit ? 'Rooms' : null,
+    );
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     final doubleClickToJoin = ref.watch(
       voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
@@ -62,9 +71,16 @@ class RoomListPanel extends ConsumerWidget {
                 ? _EmptyRoomList(isHome: spaceId == kHomeSpaceId)
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: rooms.length,
+                    itemCount: entries.length,
                     itemBuilder: (context, index) {
-                      final room = rooms[index];
+                      final entry = entries[index];
+                      if (entry is String) {
+                        return CardSectionTitle(
+                          entry,
+                          key: Key('room_section_$entry'),
+                        );
+                      }
+                      final room = entry as RoomListItem;
                       // The participant list collapses to nothing when no call
                       // is running, so this Column is a plain tile in the
                       // overwhelmingly common case.
