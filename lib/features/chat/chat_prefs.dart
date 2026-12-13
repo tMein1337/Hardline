@@ -20,6 +20,7 @@ class ChatPrefsState {
     this.notify = true,
     this.notificationPreview = true,
     this.showDeleted = true,
+    this.showReadReceipts = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -39,6 +40,7 @@ class ChatPrefsState {
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
       showDeleted: read('showDeleted'),
+      showReadReceipts: read('showReadReceipts'),
     );
   }
 
@@ -56,16 +58,25 @@ class ChatPrefsState {
   /// or disappears from the timeline without a trace.
   final bool showDeleted;
 
+  /// Whether the timeline shows who has read up to which message, as small
+  /// avatars at the end of the row.
+  ///
+  /// Only about what is *shown*. Whether Hardline sends receipts of its own is
+  /// a separate question, and this does not change it.
+  final bool showReadReceipts;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
     bool? showDeleted,
+    bool? showReadReceipts,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
     showDeleted: showDeleted ?? this.showDeleted,
+    showReadReceipts: showReadReceipts ?? this.showReadReceipts,
   );
 
   Map<String, Object?> toJson() => {
@@ -73,6 +84,7 @@ class ChatPrefsState {
     'notify': notify,
     'notificationPreview': notificationPreview,
     'showDeleted': showDeleted,
+    'showReadReceipts': showReadReceipts,
   };
 
   @override
@@ -82,11 +94,17 @@ class ChatPrefsState {
           keepDrafts == other.keepDrafts &&
           notify == other.notify &&
           notificationPreview == other.notificationPreview &&
-          showDeleted == other.showDeleted;
+          showDeleted == other.showDeleted &&
+          showReadReceipts == other.showReadReceipts;
 
   @override
-  int get hashCode =>
-      Object.hash(keepDrafts, notify, notificationPreview, showDeleted);
+  int get hashCode => Object.hash(
+    keepDrafts,
+    notify,
+    notificationPreview,
+    showDeleted,
+    showReadReceipts,
+  );
 }
 
 class ChatPrefsController extends Notifier<ChatPrefsState> {
@@ -113,6 +131,8 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setShowDeleted(bool show) =>
       _persist(state.copyWith(showDeleted: show));
+  Future<void> setShowReadReceipts(bool show) =>
+      _persist(state.copyWith(showReadReceipts: show));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;
