@@ -25,3 +25,30 @@ String _firstRunes(String value, int count) {
   final take = runes.length < count ? runes.length : count;
   return String.fromCharCodes(runes.take(take)).toUpperCase();
 }
+
+/// The floating layouts' initials, as the design has them: one letter for a
+/// one-word name, first and last word's letters otherwise. Only spaces part
+/// words, so "hardline-test" is one word.
+String floatingInitialsOf(String name) {
+  final words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return '?';
+  if (words.length == 1) return _lead(words.first);
+  return '${_lead(words.first)}${_lead(words.last)}';
+}
+
+final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+/// The word's first letter or digit, so "(work)" gives "W"; a word without
+/// any (an emoji) gives its first character.
+String _lead(String word) {
+  final runes = word.runes.toList();
+  for (final rune in runes) {
+    final char = String.fromCharCode(rune);
+    if (_letter.hasMatch(char)) return char.toUpperCase();
+  }
+  return String.fromCharCode(runes.first);
+}

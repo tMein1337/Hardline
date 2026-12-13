@@ -12,6 +12,7 @@ import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_derivation.dart';
 import 'package:hardline/theme/color_slots.dart';
+import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/theme/theme_library.dart';
 import 'package:hardline/theme/theme_shape.dart';
@@ -55,10 +56,13 @@ void main() {
 
   testWidgets('the floating layouts have their own options', (tester) async {
     await pump(tester);
-    final dock = find.byKey(const Key('layout_dock_auto_hide'));
-    expect(dock, findsOneWidget);
+    final dock = find.byKey(const Key('layout_dock_pinned'));
+    expect(dock, findsNothing);
     expect(find.byKey(const Key('layout_show_live_now')), findsNothing);
 
+    await tester.tap(find.text('Corners, avatars, pinned dock, window sizes'));
+    await tester.pump();
+    await tester.ensureVisible(dock);
     await tester.tap(dock);
     await tester.pump();
     expect(container.read(shellPrefsProvider).dockAutoHide, isFalse);
@@ -72,6 +76,19 @@ void main() {
     await tester.tap(find.text('Legacy'));
     await tester.pump();
     expect(dock, findsNothing);
+  });
+
+  testWidgets('a theme tile selects the theme', (tester) async {
+    await pump(tester);
+    final library = container.read(themeLibraryProvider);
+    final other = library.entries.firstWhere(
+      (e) => e.id != container.read(themeControllerProvider).presetId,
+    );
+
+    await tester.tap(find.byKey(Key('theme_tile_${other.id}')));
+    await tester.pump();
+
+    expect(container.read(themeControllerProvider).presetId, other.id);
   });
 
   testWidgets('a built-in theme shows its shape but will not change it', (
@@ -118,6 +135,9 @@ void main() {
 
   testWidgets('colors come in Simple, Advanced and Full', (tester) async {
     await pump(tester);
+    expect(find.byKey(const Key('swatch_accent')), findsNothing);
+    await tester.tap(find.text('Customize colors'));
+    await tester.pump();
     expect(find.byKey(const Key('swatch_accent')), findsOneWidget);
     expect(find.text('Cards'), findsOneWidget);
     expect(find.byKey(const Key('swatch_voiceConnected')), findsNothing);
@@ -134,6 +154,34 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('swatch_voiceConnected')), findsNothing);
     expect(find.byKey(const Key('swatch_unreadBadge')), findsOneWidget);
+  });
+
+  testWidgets('a picked color lands in the selected slot of an own theme', (
+    tester,
+  ) async {
+    await pump(tester);
+    final id = container
+        .read(themeLibraryProvider.notifier)
+        .duplicate(container.read(themeControllerProvider).presetId);
+    await container.read(themeControllerProvider.notifier).setPreset(id);
+    await tester.pump();
+    await tester.tap(find.text('Customize colors'));
+    await tester.pump();
+    await tester.tap(find.text('Advanced'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('swatch_menuHighlight')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('color_chip_1')));
+    await tester.pump();
+
+    expect(
+      container
+          .read(themeLibraryProvider)
+          .byId(id)!
+          .colors[ColorSlot.menuHighlight],
+      ColorChips.all[1].toARGB32(),
+    );
   });
 
   test('Simple keeps text readable on hover and selection', () {

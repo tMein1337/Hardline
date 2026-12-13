@@ -155,7 +155,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           key: const Key('account_name'),
                           controller: _name,
                           decoration: const InputDecoration(
-                            labelText: 'Display name',
+                            hintText: 'Display name',
+                            suffixText: 'Display name',
                             isDense: true,
                           ),
                         ),
@@ -193,6 +194,9 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                             ),
                             if (profile?.avatarUrl != null)
                               TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: colors.danger,
+                                ),
                                 onPressed: busy
                                     ? null
                                     : ref
@@ -221,6 +225,12 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                       values: StatusKind.values,
                       selected: _kind!,
                       labelOf: (k) => k.label,
+                      dotOf: (k) => switch (k) {
+                        StatusKind.online => colors.success,
+                        StatusKind.away => colors.warning,
+                        StatusKind.doNotDisturb => colors.danger,
+                        StatusKind.invisible => colors.textFaint,
+                      },
                       onChanged: (k) => setState(() {
                         _kind = k;
                         _saved = false;
@@ -299,41 +309,33 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
         const _Accounts(),
         const SizedBox(height: 24),
         const SettingsLabel('More'),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _MoreToggle(
-                key: const Key('account_more'),
-                open: _more,
-                label: 'Password, email, ignored people, deactivate',
-                onTap: () => setState(() => _more = !_more),
-              ),
-              if (_more) ...[
-                SettingsRow(
-                  title: 'Password',
-                  subtitle: 'You stay signed in here.',
-                  trailing: OutlinedButton(
-                    key: const Key('account_password'),
-                    onPressed: () => _changePassword(context),
-                    child: const Text('Change…'),
-                  ),
-                ),
-                const SettingsDivider(),
-                const AccountContacts(),
-                const SettingsDivider(),
-                _IgnoredPeople(
-                  open: _ignored,
-                  onToggle: () => setState(() => _ignored = !_ignored),
-                ),
-                const SettingsDivider(),
-                const DeactivateAccountRow(),
-                const SizedBox(height: 8),
-              ],
-            ],
-          ),
+        SettingsMoreHeader(
+          tapKey: const Key('account_more'),
+          open: _more,
+          label: 'Password, email, ignored people, deactivate',
+          onTap: () => setState(() => _more = !_more),
         ),
+        if (_more) ...[
+          const SizedBox(height: 8),
+          SettingsRow(
+            title: 'Password',
+            subtitle: 'You stay signed in here.',
+            trailing: OutlinedButton(
+              key: const Key('account_password'),
+              onPressed: () => _changePassword(context),
+              child: const Text('Change…'),
+            ),
+          ),
+          const SettingsDivider(),
+          const AccountContacts(),
+          const SettingsDivider(),
+          _IgnoredPeople(
+            open: _ignored,
+            onToggle: () => setState(() => _ignored = !_ignored),
+          ),
+          const SettingsDivider(),
+          const DeactivateAccountRow(),
+        ],
       ],
     );
 
@@ -346,52 +348,12 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       pending: dirty,
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 1040;
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(40, 60, 40, 80),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: wide ? 1000 : SettingsPane.maxContentWidth,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Account',
-                    style: context.text.title.copyWith(
-                      fontSize: context.text.sized(20),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Your profile, status and the accounts on this computer.',
-                    style: context.text.subtitle,
-                  ),
-                  const SizedBox(height: 24),
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: form),
-                        const SizedBox(width: 32),
-                        SizedBox(width: 300, child: preview),
-                      ],
-                    )
-                  else ...[
-                    form,
-                    const SizedBox(height: 24),
-                    preview,
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    return SettingsPane(
+      title: 'Account',
+      description: 'Your profile, status and the accounts on this computer.',
+      floatingDescription: false,
+      aside: preview,
+      children: [form],
     );
   }
 
@@ -420,38 +382,6 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       );
     }
   }
-}
-
-class _MoreToggle extends StatelessWidget {
-  const _MoreToggle({
-    super.key,
-    required this.open,
-    required this.label,
-    required this.onTap,
-  });
-
-  final bool open;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-    style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-    onPressed: onTap,
-    icon: AnimatedRotation(
-      turns: open ? 0.25 : 0,
-      duration: const Duration(milliseconds: 150),
-      child: Icon(
-        Icons.chevron_right,
-        size: 18,
-        color: context.colors.textMuted,
-      ),
-    ),
-    label: Text(
-      open ? 'Show less' : label,
-      style: context.text.subtitle.copyWith(color: context.colors.textMuted),
-    ),
-  );
 }
 
 class _Accounts extends ConsumerWidget {
@@ -636,7 +566,7 @@ class _HowOthersSeeYou extends StatelessWidget {
     };
     return Column(
       key: const Key('account_preview'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -651,13 +581,37 @@ class _HowOthersSeeYou extends StatelessWidget {
             ],
           ],
         ),
-        SettingsCard(
+        Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.all(16),
+          decoration: ShapeDecoration(
+            color: colors.cardSurface,
+            shape: context.shapes.rounded(
+              null,
+              BorderSide(color: colors.cardBorder),
+            ),
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 6,
             children: [
-              MxAvatar(name: name, seed: userId, mxcUri: avatar, size: 56),
-              Text(name, style: context.text.title),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: MxAvatar(
+                  name: name,
+                  seed: userId,
+                  mxcUri: avatar,
+                  size: 60,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                name,
+                style: context.text.title.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textHeader,
+                ),
+              ),
               Text(userId, style: context.text.timestamp),
               Row(
                 spacing: 6,
@@ -667,17 +621,55 @@ class _HowOthersSeeYou extends StatelessWidget {
                 ],
               ),
               if (message.isNotEmpty && kind != StatusKind.invisible)
-                Text(message, style: context.text.messageBody),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.textHeader.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(message, style: context.text.messageBody),
+                ),
+              const SizedBox(height: 4),
+              // What the card offers others; inert here.
+              IgnorePointer(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    for (final action in const ['Message', 'Call', 'More'])
+                      Expanded(
+                        child: Container(
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: colors.textHeader.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            action,
+                            style: context.text.buttonLabel.copyWith(
+                              fontSize: context.text.sized(12.5),
+                              fontWeight: FontWeight.w600,
+                              color: colors.textHeader,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          '• Name and picture are public on your homeserver\n'
-          '• Status goes to people in your rooms; Appear offline shares '
-          'nothing\n'
-          '• Do not disturb looks like Away to others',
-          style: context.text.timestamp,
+          '• Name and picture are public on your homeserver.\n'
+          '• Status is shared with people in your rooms. Appear offline '
+          'shares nothing.\n'
+          '• Do not disturb looks like Away to others.',
+          style: context.text.timestamp.copyWith(height: 1.6),
         ),
       ],
     );

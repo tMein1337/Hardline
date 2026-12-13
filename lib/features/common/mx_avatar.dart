@@ -129,7 +129,7 @@ class _Fallback extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Text(
-        initialsOf(name),
+        context.shapes.floating ? floatingInitialsOf(name) : initialsOf(name),
         style: TextStyle(
           color: colors.textOnAccent,
           fontSize: size * 0.36,
