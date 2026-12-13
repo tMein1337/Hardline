@@ -10,12 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../common/hoverable.dart';
+import '../../common/mx_avatar.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
+
+part 'verification_floating.dart';
 
 /// Drives one verification from either end.
 ///
@@ -59,6 +63,9 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   /// way to find out you changed it.
   SasDisplay? _override;
 
+  /// The recovery key, typed straight into the floating card.
+  final _recoveryKey = TextEditingController();
+
   SasDisplay get _display => resolveSasDisplay(
     _override ?? ref.watch(sasDisplayProvider),
     showsEmoji: _session.showsEmoji,
@@ -74,6 +81,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   @override
   void dispose() {
     _session.removeListener(_onChanged);
+    _recoveryKey.dispose();
     super.dispose();
   }
 
@@ -116,13 +124,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     final colors = context.colors;
 
     if (ref.watch(layoutProvider.select((l) => l.isFloating))) {
-      return _FloatingVerification(
-        step: verificationStep(_session.state),
-        failed: _session.state == KeyVerificationState.error,
-        title: _title,
-        body: _body(context),
-        actions: _actions(context),
-      );
+      return _floating(context);
     }
 
     return AlertDialog(
@@ -133,6 +135,200 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
       content: SizedBox(width: 460, child: _body(context)),
       actions: _actions(context),
     );
+  }
+
+  /// The other side as the card names it: the device for one of our own
+  /// sessions, the person otherwise.
+  String get _peerName {
+    if (_session.isSelfVerification) {
+      return _session.deviceName ?? _session.deviceId ?? 'your other session';
+    }
+    return _session.userId;
+  }
+
+  /// The floating card, as the design board draws it: this computer and the
+  /// other side either side of a shield, the three steps, then the step.
+  Widget _floating(BuildContext context) {
+    final own = _session.isSelfVerification;
+    final state = _session.state;
+    final peer = _peerName;
+    final ownSession = own ? 'your other session' : peer;
+    final device = _session.deviceId;
+    final peerLine = own ? [?_session.deviceName, ?device].join(' · ') : peer;
+
+    final result = switch (state) {
+      KeyVerificationState.done =>
+        _signed == false ? _VerifyMark.warn : _VerifyMark.ok,
+      KeyVerificationState.error => _VerifyMark.err,
+      _ => _VerifyMark.wait,
+    };
+
+    final title = switch (state) {
+      KeyVerificationState.askAccept =>
+        own ? 'Verify your other session' : 'Verify $peer',
+      KeyVerificationState.askSas => 'Do these match?',
+      KeyVerificationState.askSSSS => 'Unlock your account keys',
+      KeyVerificationState.done =>
+        _signed == false
+            ? 'Verified on this computer only'
+            : own
+            ? 'Session verified'
+            : '$peer is verified',
+      KeyVerificationState.error => 'Verification stopped',
+      _ => 'Waiting for $ownSession',
+    };
+
+    void close() => Navigator.of(context).pop();
+
+    final Widget body;
+    _VerifyAction? left;
+    _VerifyAction? right;
+    switch (state) {
+      case KeyVerificationState.askAccept:
+        body = _VerifyRequestFacts(
+          text: own
+              ? 'Check that this is your device and that you just started '
+                    'the verification on it.'
+              : '$peer asked to verify you. Afterwards each of you knows '
+                    'the other\'s messages really come from them.',
+          facts: [
+            if (own) ...[
+              if (_session.deviceName case final name?) ('Device', name, false),
+              if (device != null) ('Session ID', device, true),
+            ] else
+              ('User', peer, true),
+          ],
+        );
+        left = _VerifyAction.danger('Decline', () async {
+          await _session.reject();
+          if (context.mounted) close();
+        }, key: const Key('verification_decline'));
+        right = _VerifyAction.primary(
+          'Start',
+          _session.accept,
+          key: const Key('verification_start'),
+        );
+      case KeyVerificationState.askSas:
+        body = _VerifyCompare(
+          text: own
+              ? '$peer shows the same code right now. Confirm only if it is '
+                    'identical.'
+              : 'Compare with $peer, in person or on a call. Confirm only if '
+                    'it is identical.',
+          emoji: _display == SasDisplay.emoji,
+          emojis: _session.emojis,
+          digits: _session.digitGroups,
+          onShow: _session.showsEmoji && _session.showsDigits
+              ? (emoji) => setState(
+                  () =>
+                      _override = emoji ? SasDisplay.emoji : SasDisplay.numbers,
+                )
+              : null,
+        );
+        left = _VerifyAction.danger("They don't match", () async {
+          await _session.denyMatch();
+          if (context.mounted) close();
+        }, key: const Key('verification_no_match'));
+        right = _VerifyAction.success(
+          'They match',
+          _session.confirmMatch,
+          key: const Key('verification_match'),
+        );
+      case KeyVerificationState.askSSSS:
+        body = _VerifyRecoveryKey(
+          controller: _recoveryKey,
+          onSubmit: _unlockTyped,
+        );
+        left = _VerifyAction.neutral(
+          'Continue without it',
+          _session.skipSsss,
+          key: const Key('verification_skip_key'),
+        );
+        right = _VerifyAction.primary(
+          'Unlock',
+          _unlockTyped,
+          key: const Key('verification_unlock'),
+          enabledBy: _recoveryKey,
+        );
+      case KeyVerificationState.done:
+        body = _VerifyText(switch (_signed) {
+          false =>
+            'Messages can be decrypted, but other apps still show this '
+                'session as unverified until it is signed with your recovery '
+                'key.',
+          _ when own =>
+            'Both sessions trust each other. Every app sees $peer as '
+                'verified.',
+          _ =>
+            'Messages from $peer\'s sessions are now trusted. You will be '
+                'warned if their keys change.',
+        });
+        if (_signed == false) {
+          // Null while loading: offering "set up" to an account that only
+          // needs unlocking is the smaller mistake.
+          final needsSetup =
+              ref.watch(encryptionStatusProvider).value?.needsSetup ?? true;
+          left = _VerifyAction.neutral(
+            'Later',
+            close,
+            key: const Key('verification_later'),
+          );
+          right = _VerifyAction.primary(
+            needsSetup ? 'Set up encryption' : 'Use recovery key',
+            () async {
+              if (needsSetup) {
+                await EncryptionSetupDialog.show(context);
+              } else {
+                await unlockWithRecoveryKey(context, ref);
+              }
+              await _resolveSigned();
+            },
+            key: const Key('verification_fix'),
+          );
+        } else {
+          right = _VerifyAction.primary(
+            'Done',
+            close,
+            key: const Key('verification_done'),
+          );
+        }
+      case KeyVerificationState.error:
+        body = _VerifyText(describeVerificationEnd(_session));
+        left = _VerifyAction.neutral(
+          'Close',
+          close,
+          key: const Key('verification_close'),
+        );
+      case _:
+        body = _VerifyWaiting(
+          state == KeyVerificationState.waitingSas
+              ? 'Waiting for $peer to confirm…'
+              : 'Waiting for $peer to accept…',
+        );
+        left = _VerifyAction.neutral(
+          'Cancel',
+          close,
+          key: const Key('verification_cancel'),
+        );
+    }
+
+    return _VerificationCard(
+      own: own,
+      peer: peer,
+      peerLine: peerLine,
+      mark: result,
+      step: verificationStep(state),
+      title: title,
+      body: body,
+      left: left,
+      right: right,
+    );
+  }
+
+  Future<void> _unlockTyped() async {
+    final key = _recoveryKey.text.trim();
+    if (key.replaceAll(RegExp(r'\s'), '').length < 8) return;
+    await _session.unlockSsss(key);
   }
 
   String get _title => switch (_session.state) {
@@ -352,121 +548,6 @@ int verificationStep(KeyVerificationState state) => switch (state) {
   KeyVerificationState.done ||
   KeyVerificationState.error => 2,
 };
-
-/// The verification as a card in the middle of the window, with the three
-/// steps along its top.
-class _FloatingVerification extends StatelessWidget {
-  const _FloatingVerification({
-    required this.step,
-    required this.failed,
-    required this.title,
-    required this.body,
-    required this.actions,
-  });
-
-  final int step;
-  final bool failed;
-  final String title;
-  final Widget body;
-  final List<Widget> actions;
-
-  static const _steps = ['Accept', 'Compare', 'Done'];
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final shapes = context.shapes;
-
-    Widget dot(int index) {
-      final reached = index <= step;
-      final current = index == step;
-      final color = failed && current
-          ? colors.danger
-          : reached
-          ? colors.success
-          : colors.textFaint;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 20,
-            height: 20,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: reached ? color.withValues(alpha: 0.2) : null,
-              border: Border.all(color: color, width: 1.5),
-            ),
-            child: index < step
-                ? Icon(Icons.check, size: 12, color: color)
-                : Text(
-                    '${index + 1}',
-                    style: context.text.timestamp.copyWith(
-                      color: reached ? colors.textHeader : colors.textMuted,
-                      fontSize: context.text.sized(11),
-                    ),
-                  ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            _steps[index],
-            style: context.text.timestamp.copyWith(
-              color: current ? colors.textHeader : colors.textMuted,
-              fontWeight: current ? FontWeight.w600 : null,
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Dialog(
-      key: const Key('verification_card'),
-      backgroundColor: colors.cardSurface,
-      shape: shapes.rounded(
-        shapes.cardRadius,
-        BorderSide(color: colors.cardBorder),
-      ),
-      child: SizedBox(
-        width: 500,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  for (var i = 0; i < _steps.length; i++) ...[
-                    if (i > 0)
-                      Expanded(
-                        child: Container(
-                          height: 1.5,
-                          margin: const EdgeInsets.symmetric(horizontal: 8),
-                          color: i <= step ? colors.success : colors.divider,
-                        ),
-                      ),
-                    dot(i),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(title, style: context.text.title),
-              const SizedBox(height: 12),
-              body,
-              const SizedBox(height: 20),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: actions,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Everything the two sides agreed to show, because they may not draw the same
 /// one.

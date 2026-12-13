@@ -8,6 +8,7 @@ import 'package:matrix/encryption.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
 import '../encryption/encryption_status.dart';
 import '../sessions_provider.dart';
@@ -40,54 +41,82 @@ class VerificationRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final device = session.deviceId;
+    final shapes = context.shapes;
+    final own = session.isSelfVerification;
+    final device = session.deviceName ?? session.deviceId;
+    final who = own ? (device ?? 'Another of your sessions') : session.userId;
     return FloatingCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       child: Column(
         key: const Key('verification_request_card'),
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.verified_user_outlined,
-                size: 18,
-                color: colors.textLink,
-              ),
-              const SizedBox(width: 8),
+              if (own)
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: ShapeDecoration(
+                    color: colors.textHeader.withValues(alpha: 0.08),
+                    shape: shapes.rounded(11),
+                  ),
+                  child: Icon(
+                    Icons.laptop_outlined,
+                    size: 19,
+                    color: colors.textHeader,
+                  ),
+                )
+              else
+                MxAvatar(name: who, seed: who, size: 38),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Verification request',
-                  style: context.text.username,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      own
+                          ? '$who wants to verify this session'
+                          : '$who wants to verify with you',
+                      style: context.text.username.copyWith(
+                        color: colors.textHeader,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      own
+                          ? 'Started on that device. Only accept if it was you.'
+                          : 'Only accept if you expect it.',
+                      style: context.text.subtitle,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            session.isSelfVerification
-                ? 'Another of your sessions${device == null ? '' : ' ($device)'} '
-                      'wants to verify this one. Accept only if you started it.'
-                : '${session.request.userId} wants to verify with you.',
-            style: context.text.subtitle,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                key: const Key('verification_request_decline'),
-                onPressed: onDecline,
-                child: Text('Decline', style: TextStyle(color: colors.danger)),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: const Key('verification_request_accept'),
-                onPressed: onAccept,
-                child: const Text('Accept'),
-              ),
-            ],
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(left: 50),
+            child: Row(
+              children: [
+                VerificationButton(
+                  key: const Key('verification_request_decline'),
+                  label: 'Decline',
+                  danger: true,
+                  compact: true,
+                  onPressed: onDecline,
+                ),
+                const SizedBox(width: 8),
+                VerificationButton(
+                  key: const Key('verification_request_accept'),
+                  label: 'Verify',
+                  compact: true,
+                  onPressed: onAccept,
+                ),
+              ],
+            ),
           ),
         ],
       ),
