@@ -513,13 +513,5 @@ class _NoDatabase extends Fake implements DatabaseApi {
   Future<void> storeRoomAccountData(String roomId, BasicEvent event) async {}
 
   @override
-  Future<void> storeRoomUpdate(
-    String roomId,
-    SyncRoomUpdate roomUpdate,
-    Event? lastEvent,
-    Client client,
-  ) async {}
-
-  @override
   Future<void> transaction(Future<void> Function() action) => action();
 }
