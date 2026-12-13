@@ -221,6 +221,60 @@ class FakeMatrixClient extends Client {
     synced();
   }
 
+  /// A room tag, written to the room's account data as sync would bring it.
+  @override
+  Future<void> setRoomTag(
+    String userId,
+    String roomId,
+    String tag,
+    Tag body,
+  ) async {
+    _request('tag $roomId $tag');
+    _setTags(roomId, (tags) => tags[tag] = body.toJson());
+  }
+
+  @override
+  Future<void> deleteRoomTag(String userId, String roomId, String tag) async {
+    _request('untag $roomId $tag');
+    _setTags(roomId, (tags) => tags.remove(tag));
+  }
+
+  void _setTags(String roomId, void Function(Map<String, Object?>) change) {
+    final room = getRoomById(roomId)!;
+    final tags = Map<String, Object?>.from(
+      (room.roomAccountData['m.tag']?.content['tags'] as Map?) ?? const {},
+    );
+    change(tags);
+    room.roomAccountData['m.tag'] = BasicEvent(
+      type: 'm.tag',
+      content: {'tags': tags},
+    );
+  }
+
+  @override
+  Future<void> setAccountDataPerRoom(
+    String userId,
+    String roomId,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    _request('account-data $roomId $type ${content['unread']}');
+    getRoomById(roomId)!.roomAccountData[type] = BasicEvent(
+      type: type,
+      content: content,
+    );
+  }
+
+  @override
+  Future<void> setReadMarker(
+    String roomId, {
+    String? mFullyRead,
+    String? mRead,
+    String? mReadPrivate,
+  }) async {
+    _request('read $roomId $mFullyRead');
+  }
+
   @override
   Future<void> kick(String roomId, String userId, {String? reason}) async {
     _request('kick $roomId $userId');
@@ -447,6 +501,17 @@ class _NoDatabase extends Fake implements DatabaseApi {
   ) async {}
 
   /// Sending a message writes its local echo through here.
+  @override
+  Future<void> storeRoomUpdate(
+    String roomId,
+    SyncRoomUpdate roomUpdate,
+    Event? lastEvent,
+    Client client,
+  ) async {}
+
+  @override
+  Future<void> storeRoomAccountData(String roomId, BasicEvent event) async {}
+
   @override
   Future<void> storeRoomUpdate(
     String roomId,
