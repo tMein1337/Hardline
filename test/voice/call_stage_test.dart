@@ -319,7 +319,11 @@ void main() {
       expect(find.text('lena'), findsOneWidget);
       expect(find.text('kai (you)'), findsOneWidget);
       expect(find.byKey(const Key('call_top_bar')), findsOneWidget);
-      expect(find.textContaining('3 people'), findsOneWidget);
+      expect(find.textContaining('3 in call'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('call_top_side_card')));
+      await tester.pump();
+      expect(container.read(shellPrefsProvider).sideCardOpen, isTrue);
 
       await tester.tap(find.byKey(const Key('call_mic')));
       await tester.pump();
