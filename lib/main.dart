@@ -13,6 +13,7 @@ import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
 import 'core/storage/store_cipher.dart';
+import 'core/util/app_log.dart';
 import 'features/accounts/account_registry.dart';
 import 'features/accounts/active_client.dart';
 import 'features/auth/unlock_screen.dart';
@@ -22,6 +23,8 @@ import 'features/settings/system/network_prefs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // First, so a problem report has the whole start.
+  AppLog.install();
 
   // Puts this project's own licence into the same registry Flutter fills with
   // every package's, so `showLicensePage` under Settings -> About lists
