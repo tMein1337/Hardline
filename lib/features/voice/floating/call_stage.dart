@@ -12,8 +12,10 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../call_controller_provider.dart';
 import '../call_grid_layout.dart';
 import '../call_view_prefs.dart';
@@ -211,7 +213,12 @@ class _Bar extends StatelessWidget {
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
             duration: const Duration(milliseconds: 200),
-            child: Center(child: child),
+            child: top
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: kBareEdge),
+                    child: child,
+                  )
+                : Center(child: child),
           ),
         ),
       ),
@@ -426,19 +433,60 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                 fit: StackFit.expand,
                 children: [
                   body,
-                  if (entry case LiveEntry(:final tile) when tile.isVideo)
+                  if (entry case LiveEntry(:final tile))
                     Positioned(
-                      top: 6,
-                      right: 6,
+                      top: 8,
+                      right: 8,
                       child: AnimatedOpacity(
                         opacity: _hover ? 1 : 0,
                         duration: const Duration(milliseconds: 140),
-                        child: _RoundButton(
-                          key: Key('tile_fullscreen_${entry.key}'),
-                          icon: Icons.fullscreen,
-                          tooltip: 'Fullscreen (double-click)',
-                          size: 30,
-                          onTap: _toggleFullscreen,
+                        child: IgnorePointer(
+                          ignoring: !_hover,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (tile.isVideo) ...[
+                                _TileButton(
+                                  key: Key('tile_fullscreen_${entry.key}'),
+                                  icon: Icons.fullscreen,
+                                  tooltip: 'Fullscreen (double-click)',
+                                  onTap: _toggleFullscreen,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              _TileButton(
+                                key: Key('tile_focus_${entry.key}'),
+                                icon: Icons.view_quilt_outlined,
+                                tooltip: 'Focus',
+                                onTap: () => ref
+                                    .read(focusedTileProvider.notifier)
+                                    .set(entry.key),
+                              ),
+                              const SizedBox(width: 4),
+                              Builder(
+                                builder: (context) => _TileButton(
+                                  key: Key('tile_more_${entry.key}'),
+                                  icon: Icons.more_horiz,
+                                  tooltip: 'More',
+                                  onTap: () {
+                                    final box =
+                                        context.findRenderObject()!
+                                            as RenderBox;
+                                    unawaited(
+                                      showTileMenu(
+                                        context,
+                                        tile: tile,
+                                        roomId: widget.roomId,
+                                        at: box.localToGlobal(
+                                          box.size.bottomLeft(Offset.zero),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -491,28 +539,37 @@ class _AvatarBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: context.colors.videoTilePlaceholder,
+      color: context.colors.cardSurface.withValues(alpha: 0.55),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final avatar = (constraints.biggest.shortestSide * 0.4).clamp(
+          final avatar = (constraints.biggest.shortestSide * 0.42).clamp(
             24.0,
             large ? 140.0 : 96.0,
           );
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          return Stack(
+            fit: StackFit.expand,
             children: [
-              SpeakingRing(
-                userId: person.userId,
-                size: avatar,
-                child: MxAvatar(
-                  name: person.displayName,
-                  seed: person.userId,
-                  mxcUri: person.avatarMxc,
+              Center(
+                child: SpeakingRing(
+                  userId: person.userId,
                   size: avatar,
+                  child: MxAvatar(
+                    name: person.displayName,
+                    seed: person.userId,
+                    mxcUri: person.avatarMxc,
+                    size: avatar,
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              NameChip(person: person, plain: true),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                right: 8,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: NameChip(person: person),
+                ),
+              ),
             ],
           );
         },
@@ -591,23 +648,17 @@ class NameChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final text = context.text;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (screen) ...[
           Icon(
-            Icons.screen_share,
-            size: 12,
-            color: colors.voiceControlIconActive,
+            Icons.desktop_windows_outlined,
+            size: 13,
+            color: colors.textHeader,
           ),
-          const SizedBox(width: 4),
-        ],
-        if (person.deafened) ...[
-          Icon(Icons.headset_off, size: 12, color: colors.voiceDeafenedIcon),
-          const SizedBox(width: 4),
-        ] else if (person.micMuted) ...[
-          Icon(Icons.mic_off, size: 12, color: colors.voiceMutedIcon),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
         ],
         Flexible(
           child: Text(
@@ -616,22 +667,66 @@ class NameChip extends StatelessWidget {
                 : screen
                 ? "${person.displayName}'s screen"
                 : person.displayName,
-            style: context.text.timestamp.copyWith(color: colors.textPrimary),
+            style: text.timestamp.copyWith(
+              fontSize: text.sized(12),
+              fontWeight: FontWeight.w600,
+              color: plain ? colors.textPrimary : colors.textHeader,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (person.deafened) ...[
+          const SizedBox(width: 6),
+          Icon(Icons.headset_off, size: 13, color: colors.voiceDeafenedIcon),
+        ] else if (person.micMuted) ...[
+          const SizedBox(width: 6),
+          Icon(Icons.mic_off, size: 13, color: colors.voiceMutedIcon),
+        ],
       ],
     );
     if (plain) return row;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colors.scrim.withValues(alpha: 0.7),
-        shape: context.shapes.row(),
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: colors.scrim.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(13),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        child: row,
+      child: row,
+    );
+  }
+}
+
+/// A small button over a tile's corner, shown on hover.
+class _TileButton extends StatelessWidget {
+  const _TileButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppTooltip(
+      message: tooltip,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: colors.scrim.withValues(alpha: hovered ? 0.8 : 0.62),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 16, color: colors.textHeader),
+        ),
       ),
     );
   }
@@ -753,48 +848,108 @@ class _TopBar extends ConsumerWidget {
     final room = ref.read(clientProvider).getRoomById(roomId);
     final name = room?.getLocalizedDisplayname() ?? '';
     final elapsed = DateTime.now().difference(since);
+    final colors = context.colors;
     final text = context.text;
+    final sideOpen = ref.watch(
+      shellPrefsProvider.select((p) => p.sideCardOpen),
+    );
     return FloatingCard(
       key: const Key('call_top_bar'),
       inCall: true,
-      radius: 14,
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.graphic_eq,
-            size: 16,
-            color: context.colors.voiceConnected,
-          ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(
-              name,
-              style: text.username,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+      child: SizedBox(
+        height: 44,
+        width: double.infinity,
+        child: Row(
+          children: [
+            Icon(Icons.volume_up_outlined, size: 18, color: colors.textMuted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      style: text.username.copyWith(
+                        fontSize: text.sized(15),
+                        color: colors.textHeader,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (room?.encrypted ?? false) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.lock_outline, size: 13, color: colors.success),
+                  ],
+                  const SizedBox(width: 10),
+                  Text(
+                    '$count in call · ${formatCallDuration(elapsed)}',
+                    style: text.timestamp.copyWith(fontSize: text.sized(13)),
+                  ),
+                ],
+              ),
             ),
+            _BarIcon(
+              key: const Key('call_top_side_card'),
+              icon: sideOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+              tooltip: 'Side card',
+              selected: sideOpen,
+              onTap: () =>
+                  ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+            ),
+            if (showPin && pinned != null) ...[
+              const SizedBox(width: 2),
+              _BarIcon(
+                key: const Key('call_top_pin'),
+                icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
+                tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
+                selected: pinned!,
+                onTap: onPin,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A plain icon button in the top bar, like the chat header's.
+class _BarIcon extends StatelessWidget {
+  const _BarIcon({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppTooltip(
+      message: tooltip,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => Container(
+          width: 34,
+          height: 34,
+          decoration: ShapeDecoration(
+            color: selected || hovered ? colors.cardSelected : null,
+            shape: context.shapes.rounded(10),
           ),
-          const SizedBox(width: 10),
-          Text(
-            '${count == 1 ? '1 person' : '$count people'} · '
-            '${formatCallDuration(elapsed)}',
-            style: text.timestamp,
+          child: Icon(
+            icon,
+            size: 18,
+            color: selected || hovered ? colors.textHeader : colors.textMuted,
           ),
-          const SizedBox(width: 6),
-          if (showPin && pinned != null)
-            _RoundButton(
-              key: const Key('call_top_pin'),
-              icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-              tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
-              size: 28,
-              onTap: onPin,
-            )
-          else
-            const SizedBox(width: 8),
-        ],
+        ),
       ),
     );
   }
@@ -842,8 +997,8 @@ class _ControlBar extends ConsumerWidget {
     return FloatingCard(
       key: const Key('call_control_bar'),
       inCall: true,
-      radius: 22,
-      padding: const EdgeInsets.all(6),
+      radius: 31,
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -881,7 +1036,7 @@ class _ControlBar extends ConsumerWidget {
           divider(),
           _RoundButton(
             key: const Key('call_layout'),
-            icon: focus ? Icons.grid_view : Icons.view_sidebar_outlined,
+            icon: focus ? Icons.grid_view : Icons.view_quilt_outlined,
             tooltip: focus ? 'Grid' : 'Focus',
             onTap: () {
               ref.read(focusedTileProvider.notifier).set(null);
@@ -928,6 +1083,7 @@ class _ControlBar extends ConsumerWidget {
           divider(),
           _RoundButton(
             key: const Key('call_leave'),
+            width: 60,
             icon: Icons.call_end,
             tooltip: 'Disconnect',
             danger: true,
@@ -945,7 +1101,7 @@ class _RoundButton extends StatefulWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.size = 40,
+    this.width,
     this.active = false,
     this.danger = false,
   });
@@ -953,7 +1109,10 @@ class _RoundButton extends StatefulWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final double size;
+  static const double size = 44;
+
+  /// Wider than high: a pill, for the mic and Disconnect.
+  final double? width;
   final bool active;
   final bool danger;
 
@@ -991,12 +1150,15 @@ class _RoundButtonState extends State<_RoundButton> {
             scale: _hover ? 1.06 : 1,
             duration: const Duration(milliseconds: 140),
             child: Container(
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              width: widget.width ?? _RoundButton.size,
+              height: _RoundButton.size,
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(_RoundButton.size / 2),
+              ),
               child: Icon(
                 widget.icon,
-                size: widget.size * 0.5,
+                size: _RoundButton.size * 0.46,
                 color: iconColor,
               ),
             ),
