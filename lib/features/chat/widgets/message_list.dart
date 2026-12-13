@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
+import '../../home/for_you.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
@@ -136,12 +137,16 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Tells the receipt sender what is newest, and whether it is being looked at.
   void _markReadIfLooking() {
     if (_controller.status != TimelineStatus.ready) return;
-    _receipts.onNewest(
-      _controller.newestSyncedEventId,
-      // Before the first layout there is no scroll position, and the list
-      // starts pinned to the newest end — so "no clients yet" is at the bottom.
-      atBottom: !_scroll.hasClients || isAtNewestEnd(_scroll.position),
-    );
+    // Before the first layout there is no scroll position, and the list
+    // starts pinned to the newest end — so "no clients yet" is at the bottom.
+    final atBottom = !_scroll.hasClients || isAtNewestEnd(_scroll.position);
+    _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
+    // A reaction moves no read receipt, so Home's "For you" is told directly
+    // that this room has been looked at.
+    if (atBottom &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      ref.read(forYouProvider.notifier).markRoomRead(widget.roomId);
+    }
   }
 
   void _maybePaginate() {

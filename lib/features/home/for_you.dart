@@ -167,8 +167,47 @@ class ForYouLog extends Notifier<ForYouState> {
     _subscription = client.onTimelineEvent.stream.listen(
       (event) => unawaited(_consider(client, event)),
     );
-    ref.onDispose(() => _subscription?.cancel());
+    // Read somewhere else (another device, another client) counts too: once
+    // your own read receipt in a room is newer than an entry, it was seen.
+    _syncSubscription = client.onSync.stream.listen(
+      (_) => _catchUpWithReceipts(client),
+    );
+    ref.onDispose(() {
+      _subscription?.cancel();
+      _syncSubscription?.cancel();
+    });
     return _load();
+  }
+
+  StreamSubscription<SyncUpdate>? _syncSubscription;
+
+  void _catchUpWithReceipts(Client client) {
+    final seen = <String>{};
+    for (final entry in state.entries) {
+      if (state.isRead(entry)) continue;
+      final readAt = client
+          .getRoomById(entry.roomId)
+          ?.receiptState
+          .global
+          .latestOwnReceipt
+          ?.ts;
+      if (readAt != null && readAt >= entry.time.millisecondsSinceEpoch) {
+        seen.add(entry.eventId);
+      }
+    }
+    if (seen.isEmpty) return;
+    _save(ForYouState(entries: state.entries, read: {...state.read, ...seen}));
+  }
+
+  /// Everything in [roomId] counts as seen: the room is open, scrolled to
+  /// its newest message, in a window that has focus.
+  void markRoomRead(String roomId) {
+    final ids = {
+      for (final e in state.entries)
+        if (e.roomId == roomId && !state.isRead(e)) e.eventId,
+    };
+    if (ids.isEmpty) return;
+    _save(ForYouState(entries: state.entries, read: {...state.read, ...ids}));
   }
 
   ForYouState _load() {
