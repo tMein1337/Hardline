@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
+import '../../../theme/theme_context.dart';
 import '../../home/for_you.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
@@ -274,9 +275,10 @@ class _MessageListState extends ConsumerState<MessageList> {
       builder: (context, _) {
         switch (controller.status) {
           case TimelineStatus.loading:
-            return const AppSplash();
+            return AppSplash(transparent: context.shapes.floating);
           case TimelineStatus.error:
             return AppErrorView(
+              transparent: context.shapes.floating,
               title: 'Could not open this room',
               error: controller.error ?? 'Unknown error',
             );

@@ -348,7 +348,7 @@ class _Chip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: ShapeDecoration(
-          color: selected ? colors.listItemSelected : colors.listItemHover,
+          color: selected ? colors.cardSelected : colors.listItemHover,
           shape: context.shapes.row(),
         ),
         child: Text(

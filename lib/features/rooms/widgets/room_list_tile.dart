@@ -78,7 +78,9 @@ class RoomListTile extends StatelessWidget {
             ),
       builder: (context, hovered) {
         final background = selected
-            ? colors.listItemSelected
+            ? (context.shapes.floating
+                  ? colors.cardSelected
+                  : colors.listItemSelected)
             : hovered
             ? colors.listItemHover
             : Colors.transparent;

@@ -693,7 +693,7 @@ class _SmallButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: hovered
-              ? colors.listItemSelected
+              ? colors.cardSelected
               : strong
               ? colors.listItemHover
               : null,

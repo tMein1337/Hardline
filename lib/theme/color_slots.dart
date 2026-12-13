@@ -36,6 +36,11 @@ abstract final class ColorSlot {
   static const menuSurface = 'menuSurface';
   static const menuHighlight = 'menuHighlight';
 
+  /// The selected row inside a card (a room, a space, a tab). Legacy keeps
+  /// [listItemSelected]; this one follows the card, so a selection on a card
+  /// is a lighter card rather than the legacy cockpit tint.
+  static const cardSelected = 'cardSelected';
+
   // Interaction states.
   static const messageHover = 'messageHover';
   static const listItemHover = 'listItemHover';
@@ -127,6 +132,7 @@ abstract final class ColorSlot {
     cardBorder,
     menuSurface,
     menuHighlight,
+    cardSelected,
     messageHover,
     listItemHover,
     listItemSelected,
@@ -193,6 +199,7 @@ abstract final class ColorSlot {
     cardBorder: [cardSurface, textHeader],
     menuSurface: [cardSurface, textHeader],
     menuHighlight: [accent],
+    cardSelected: [cardSurface, textHeader],
   };
 
   static bool isInherited(String slot) => inherited.containsKey(slot);
@@ -212,6 +219,8 @@ abstract final class ColorSlot {
         return Color.lerp(read(cardSurface), read(textHeader), 0.06)!;
       case menuHighlight:
         return read(accent);
+      case cardSelected:
+        return Color.lerp(read(cardSurface), read(textHeader), 0.10)!;
     }
     throw ArgumentError.value(slot, 'slot', 'is not an inherited slot');
   }
@@ -306,6 +315,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get cardBorder => slot(ColorSlot.cardBorder);
   Color get menuSurface => slot(ColorSlot.menuSurface);
   Color get menuHighlight => slot(ColorSlot.menuHighlight);
+  Color get cardSelected => slot(ColorSlot.cardSelected);
 
   Color get messageHover => slot(ColorSlot.messageHover);
   Color get listItemHover => slot(ColorSlot.listItemHover);

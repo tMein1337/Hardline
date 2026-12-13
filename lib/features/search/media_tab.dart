@@ -182,7 +182,7 @@ class _KindChip extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: selected
-              ? colors.listItemSelected
+              ? colors.cardSelected
               : hovered
               ? colors.listItemHover
               : null,

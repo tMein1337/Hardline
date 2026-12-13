@@ -24,6 +24,7 @@ const advancedColorGroups = <String, List<String>>{
     ColorSlot.cardBorder,
     ColorSlot.menuSurface,
     ColorSlot.menuHighlight,
+    ColorSlot.cardSelected,
   ],
   'Surfaces': [
     ColorSlot.timelineBackground,

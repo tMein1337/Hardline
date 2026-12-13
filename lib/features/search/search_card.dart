@@ -583,7 +583,7 @@ class _FilterChip extends StatelessWidget {
       height: 26,
       padding: const EdgeInsets.only(left: 8, right: 2),
       decoration: ShapeDecoration(
-        color: colors.listItemSelected,
+        color: colors.cardSelected,
         shape: context.shapes.row(),
       ),
       child: Row(
@@ -726,7 +726,7 @@ class _Pill extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: selected
-              ? colors.listItemSelected
+              ? colors.cardSelected
               : hovered
               ? colors.listItemHover
               : null,
@@ -959,7 +959,7 @@ class _ResultRow extends StatelessWidget {
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: ShapeDecoration(
-            color: selected ? colors.listItemSelected : null,
+            color: selected ? colors.cardSelected : null,
             shape: context.shapes.row(),
           ),
           child: Row(

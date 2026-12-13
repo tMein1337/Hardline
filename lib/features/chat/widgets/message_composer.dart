@@ -936,7 +936,9 @@ class _MentionList extends StatelessWidget {
               onTap: () => onPick(candidate),
               builder: (context, hovered) => Container(
                 color: index == selected
-                    ? colors.listItemSelected
+                    ? (context.shapes.floating
+                          ? colors.cardSelected
+                          : colors.listItemSelected)
                     : hovered
                     ? colors.listItemHover
                     : Colors.transparent,
