@@ -196,6 +196,30 @@ void main() {
       expect(again.read(forYouProvider).entries, hasLength(2));
       expect(again.read(forYouProvider).unread, 0);
     });
+
+    test('looking at a room reads what came from it', () async {
+      final c = await container();
+      final log = c.read(forYouProvider.notifier)
+        ..record(entry('a', 1))
+        ..record(
+          ForYouEntry(
+            eventId: 'elsewhere',
+            roomId: '!other:example.org',
+            senderId: _friend,
+            kind: ForYouKind.reaction,
+            text: 'x',
+            time: DateTime(2026, 12, 12, 14, 3),
+            reaction: '👍',
+          ),
+        );
+      log.markRoomRead(_room);
+      final state = c.read(forYouProvider);
+      expect(state.unread, 1);
+      expect(
+        state.isRead(state.entries.firstWhere((e) => e.eventId == 'a')),
+        isTrue,
+      );
+    });
   });
 
   group('HomeView', () {
