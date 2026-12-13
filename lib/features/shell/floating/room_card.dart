@@ -247,20 +247,12 @@ class _RoomCardHeader extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (dockHidden) ...[
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.unfold_more,
-                        size: 16,
-                        color: colors.textMuted,
+                    if (dockHidden && elsewhere > 0) ...[
+                      const SizedBox(width: 8),
+                      AppTooltip(
+                        message: 'Unread in your other spaces',
+                        child: UnreadBadge(count: elsewhere),
                       ),
-                      if (elsewhere > 0) ...[
-                        const SizedBox(width: 6),
-                        AppTooltip(
-                          message: 'Unread in your other spaces',
-                          child: UnreadBadge(count: elsewhere),
-                        ),
-                      ],
                     ],
                   ],
                 ),
