@@ -408,7 +408,7 @@ class _HomeCardFrame extends ConsumerWidget {
     };
 
     Widget head = Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 6),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
       child: Row(
         children: [
           if (editing) ...[
@@ -416,15 +416,31 @@ class _HomeCardFrame extends ConsumerWidget {
             const SizedBox(width: 6),
           ],
           Text(
-            card.title,
-            style: context.text.username.copyWith(
-              fontSize: context.text.sized(14),
-              color: colors.textHeader,
+            card.title.toUpperCase(),
+            style: context.text.timestamp.copyWith(
+              fontSize: context.text.sized(11.5),
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.7,
+              color: colors.textMuted,
             ),
           ),
           if (count > 0) ...[
             const SizedBox(width: 8),
-            Text('$count', style: context.text.timestamp),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: colors.textHeader.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                '$count',
+                style: context.text.timestamp.copyWith(
+                  fontSize: context.text.sized(11),
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
           ],
           const Spacer(),
           ?action,
