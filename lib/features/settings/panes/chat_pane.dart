@@ -106,6 +106,24 @@ class ChatPane extends ConsumerWidget {
             ],
           ),
         ),
+        const SettingsLabel('Read receipts'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsSwitchTile(
+            key: const Key('settings_show_read_receipts'),
+            value: prefs.showReadReceipts,
+            title: "Show who has read what",
+            subtitle: floating
+                ? 'Small avatars at the end of the last message each person '
+                      'has read.'
+                : 'Small avatars at the end of the newest message each person '
+                      'has read, with names and times when you point at them. '
+                      'This only changes what you see; it does not stop others '
+                      'from seeing what you have read.',
+            onChanged: (value) =>
+                ref.read(chatPrefsProvider.notifier).setShowReadReceipts(value),
+          ),
+        ),
       ],
     );
   }
