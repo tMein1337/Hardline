@@ -244,6 +244,24 @@ void main() {
       expect(find.byKey(const Key('side_following')), findsOneWidget);
     });
 
+    testWidgets('a space has an Overview row that leads back to its rooms', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      container.read(selectedSpaceIdProvider.notifier).select(_space);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lobby'));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), isNotNull);
+
+      await tester.tap(find.byKey(const Key('room_card_overview')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), isNull);
+    });
+
     testWidgets('Ctrl+K and the search button open the search card', (
       tester,
     ) async {
