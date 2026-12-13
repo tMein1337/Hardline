@@ -147,6 +147,7 @@ is a JSON file inside the same application data directory:
 | `app_layout_v1` | Which window layout is in use (Simple, Information-rich or Legacy) |
 | `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
 | `home_cards_v1` | Which cards Home shows, and in what order |
+| `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
 | `home_for_you_v1` | The last 30 replies, mentions and reactions addressed to you, for Home's "For you": room, sender, time and **the text of the message** (for a reaction, your own message), and which you have read. Shared by all accounts on this computer |
 | `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
 | `own_status_v1:<user id>` | The status and status message you last set |
