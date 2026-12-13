@@ -253,18 +253,27 @@ void main() {
       expect(find.byKey(const Key('search_card')), findsOneWidget);
     });
 
-    testWidgets('clicking the space name opens the dock and keeps it', (
+    testWidgets('clicking the space name pins the dock, again unpins it', (
       tester,
     ) async {
       await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('room_card_space_name'))),
+      );
       await tester.tap(find.byKey(const Key('room_card_space_name')));
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 1);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isFalse);
 
       await tester.tap(find.byKey(const Key('dock_$_space')));
       await tester.pumpAndSettle();
       expect(find.text('Lobby'), findsOneWidget);
       expect(dockOpacity(tester), 1);
+
+      await tester.tap(find.byKey(const Key('room_card_space_name')));
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
     });
 
     testWidgets('resting on the left edge brings the dock out', (tester) async {
@@ -301,6 +310,43 @@ void main() {
       expect(dockOpacity(tester), 1);
 
       await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the room card does not hide the hover strip', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      // Over the room card's own left padding, not the bare window edge.
+      await mouse.addPointer(
+        location: const Offset(kDockHoverStripWidth - 2, 300),
+      );
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('leaving through the left edge still brings the dock', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(30, 300));
+      await tester.pump();
+      await mouse.moveTo(const Offset(6, 300));
+      await tester.pump(const Duration(milliseconds: 60));
+      // Straight on past the window edge, as onto a macOS Dock beside it.
+      await mouse.moveTo(const Offset(0, 300));
+      await mouse.removePointer();
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Back in over the chat: the dock goes again.
+      await mouse.addPointer(location: const Offset(900, 450));
+      addTearDown(mouse.removePointer);
       await tester.pump(kDockCloseDelay);
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 0);
