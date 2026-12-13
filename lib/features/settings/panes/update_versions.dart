@@ -75,21 +75,11 @@ class _UpdateVersionsState extends ConsumerState<UpdateVersions> {
       children: [
         for (final r in recent) card(r),
         if (older.isNotEmpty)
-          TextButton.icon(
+          _OlderRow(
             key: const Key('versions_older'),
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-            onPressed: () => setState(() => _older = !_older),
-            icon: Icon(
-              _older ? Icons.expand_less : Icons.expand_more,
-              size: 18,
-              color: context.colors.textMuted,
-            ),
-            label: Text(
-              'Older versions · ${older.length}',
-              style: context.text.subtitle.copyWith(
-                color: context.colors.textMuted,
-              ),
-            ),
+            open: _older,
+            count: older.length,
+            onTap: () => setState(() => _older = !_older),
           ),
         if (_older)
           for (final r in older) card(r),
@@ -97,7 +87,10 @@ class _UpdateVersionsState extends ConsumerState<UpdateVersions> {
           '• The lists come from “Quick patch notes” in each release; older '
           'releases use a list that ships with Hardline\n'
           '• Release notes ↗ opens the full text on GitHub',
-          style: context.text.timestamp,
+          style: context.text.timestamp.copyWith(
+            color: context.colors.textMuted,
+            height: 1.6,
+          ),
         ),
       ],
     );
@@ -150,17 +143,19 @@ class _VersionCard extends ConsumerWidget {
         : null;
 
     return Material(
-      color: selected ? colors.listItemSelected : colors.elevatedSurface,
+      color: colors.textHeader.withValues(alpha: selected ? 0.06 : 0.03),
       shape: context.shapes.rounded(
-        12,
-        BorderSide(color: selected ? colors.dividerStrong : colors.divider),
+        14,
+        BorderSide(
+          color: colors.textHeader.withValues(alpha: selected ? 0.22 : 0.06),
+        ),
       ),
       child: InkWell(
         onTap: onTap,
-        customBorder: context.shapes.rounded(12),
-        hoverColor: colors.listItemHover,
+        customBorder: context.shapes.rounded(14),
+        hoverColor: colors.textHeader.withValues(alpha: 0.03),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 4,
@@ -173,13 +168,18 @@ class _VersionCard extends ConsumerWidget {
                   ],
                   Text(
                     'Hardline ${release.version}',
-                    style: context.text.username,
+                    style: context.text.username.copyWith(
+                      color: colors.textHeader,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       tag,
-                      style: context.text.timestamp,
+                      textAlign: TextAlign.right,
+                      style: context.text.timestamp.copyWith(
+                        color: colors.textMuted,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -232,6 +232,7 @@ class _VersionCard extends ConsumerWidget {
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
+                  alignment: WrapAlignment.end,
                   children: [
                     TextButton(
                       onPressed: () => openReleasePage(release),
@@ -247,6 +248,62 @@ class _VersionCard extends ConsumerWidget {
                   ],
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The fold for releases older than this one, drawn like a version card.
+class _OlderRow extends StatelessWidget {
+  const _OlderRow({
+    super.key,
+    required this.open,
+    required this.count,
+    required this.onTap,
+  });
+
+  final bool open;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: Colors.transparent,
+      shape: context.shapes.rounded(
+        14,
+        BorderSide(color: colors.textHeader.withValues(alpha: 0.1)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: context.shapes.rounded(14),
+        hoverColor: colors.textHeader.withValues(alpha: 0.03),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Icon(
+                open ? Icons.arrow_drop_down : Icons.arrow_right,
+                size: 18,
+                color: colors.textHeader,
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  'Older versions',
+                  style: context.text.username.copyWith(
+                    color: colors.textHeader,
+                  ),
+                ),
+              ),
+              Text(
+                count == 1 ? '1 release' : '$count releases',
+                style: context.text.timestamp.copyWith(color: colors.textMuted),
+              ),
             ],
           ),
         ),
