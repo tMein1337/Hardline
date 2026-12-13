@@ -12,6 +12,7 @@ import '../../core/util/display_name.dart';
 import '../../core/util/time_format.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../activity/activity_entries.dart' show MessageActivity;
 import '../activity/activity_providers.dart';
 import '../activity/widgets/message_activity_row.dart';
 import '../common/context_card.dart';
@@ -19,6 +20,7 @@ import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../rooms/invites_provider.dart';
+import '../../core/matrix/room_capabilities.dart' show canInvite;
 import '../rooms/room_list_item.dart';
 import '../rooms/widgets/invite_card.dart';
 import '../search/search_card.dart' show JoinPill;
@@ -26,7 +28,11 @@ import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/fill_cards.dart' show liveCallRoomsProvider;
 import '../shell/floating/floating_card.dart';
 import '../shell/selection_providers.dart';
+import '../spaces/space_hierarchy_provider.dart';
 import '../spaces/space_summary.dart';
+import '../spaces/widgets/invite_people_dialog.dart';
+import '../spaces/widgets/space_home.dart'
+    show SpaceRoomsList, spaceContentsSummary;
 import '../voice/call_controller_provider.dart';
 import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
@@ -63,12 +69,34 @@ final homeUnreadProvider = Provider<List<UnreadGroup>>((ref) {
   ];
 });
 
+/// The rooms a space's overview is about: those its room card lists.
+/// Null on Home, which is about everything.
+Set<String>? _scope(WidgetRef ref, String? spaceId) => spaceId == null
+    ? null
+    : {
+        for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
+          room.id,
+      };
+
+bool _within(Set<String>? scope, String roomId) =>
+    scope == null || scope.contains(roomId);
+
+/// The layout a Home or a space overview keeps its cards in.
+NotifierProvider<HomeLayoutPrefs, HomeLayout> _layoutOf(String? spaceId) =>
+    spaceId == null ? homeLayoutProvider : spaceLayoutProvider;
+
 /// Home in the floating layouts: a greeting and a column of cards.
+///
+/// With [spaceId], the overview of that space: the same cards, about only
+/// what is in it, and its rooms with Join.
 ///
 /// Which cards show and in which order is the user's: Customize lets them
 /// drag a card by its top, hide it, or add it back.
 class HomeView extends ConsumerStatefulWidget {
-  const HomeView({super.key});
+  const HomeView({super.key, this.spaceId});
+
+  /// The space this is the overview of; null for Home.
+  final String? spaceId;
 
   @override
   ConsumerState<HomeView> createState() => _HomeViewState();
@@ -95,7 +123,9 @@ class _HomeViewState extends ConsumerState<HomeView> {
 
   @override
   Widget build(BuildContext context) {
-    final layout = ref.watch(homeLayoutProvider);
+    final spaceId = widget.spaceId;
+    final provider = _layoutOf(spaceId);
+    final layout = ref.watch(provider);
     final visible = layout.visible;
 
     Widget card(HomeCard which, int index) => Padding(
@@ -104,6 +134,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
       child: _HomeCardFrame(
         key: _keys[which],
         card: which,
+        spaceId: spaceId,
         index: index,
         editing: _editing,
         flash: _flash == which,
@@ -116,8 +147,8 @@ class _HomeViewState extends ConsumerState<HomeView> {
             buildDefaultDragHandles: false,
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             onReorderItem: (from, to) =>
-                ref.read(homeLayoutProvider.notifier).move(from, to),
-            footer: _AddCardButton(hidden: layout.hidden),
+                ref.read(provider.notifier).move(from, to),
+            footer: _AddCardButton(spaceId: spaceId, hidden: layout.hidden),
             children: [
               for (final (i, which) in visible.indexed) card(which, i),
             ],
@@ -147,14 +178,15 @@ class _HomeViewState extends ConsumerState<HomeView> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kHomeMaxWidth + 48),
         child: Column(
-          key: const Key('home_view'),
+          key: Key(spaceId == null ? 'home_view' : 'space_overview'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Greeting(
+              spaceId: spaceId,
               editing: _editing,
-              canReset: !layout.isStandard,
+              canReset: !ref.read(provider.notifier).isStandard,
               onEdit: () => setState(() => _editing = !_editing),
-              onReset: () => ref.read(homeLayoutProvider.notifier).reset(),
+              onReset: () => ref.read(provider.notifier).reset(),
             ),
             if (_editing)
               Padding(
@@ -165,7 +197,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
                 ),
               )
             else
-              _Chips(cards: visible, onTap: _goTo),
+              _Chips(spaceId: spaceId, cards: visible, onTap: _goTo),
             Expanded(child: list),
           ],
         ),
@@ -176,12 +208,14 @@ class _HomeViewState extends ConsumerState<HomeView> {
 
 class _Greeting extends ConsumerWidget {
   const _Greeting({
+    required this.spaceId,
     required this.editing,
     required this.canReset,
     required this.onEdit,
     required this.onReset,
   });
 
+  final String? spaceId;
   final bool editing;
   final bool canReset;
   final VoidCallback onEdit;
@@ -189,6 +223,26 @@ class _Greeting extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pills = [
+      if (editing && canReset) ...[
+        _PillButton(
+          key: const Key('home_reset'),
+          label: 'Reset',
+          onTap: onReset,
+        ),
+        const SizedBox(width: 8),
+      ],
+      _PillButton(
+        key: const Key('home_customize'),
+        label: editing ? 'Done' : 'Customize',
+        strong: editing,
+        onTap: onEdit,
+      ),
+    ];
+    if (spaceId case final spaceId?) {
+      return _SpaceHead(spaceId: spaceId, editing: editing, pills: pills);
+    }
+
     final userId = ref.watch(ownUserIdProvider);
     final name =
         ref.watch(ownProfileProvider).value?.displayName ?? localpartOf(userId);
@@ -208,20 +262,97 @@ class _Greeting extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (editing && canReset) ...[
+          ...pills,
+        ],
+      ),
+    );
+  }
+}
+
+/// A space's overview opens with the space: its picture, name, what is in
+/// it, and Invite where the server would take one.
+class _SpaceHead extends ConsumerWidget {
+  const _SpaceHead({
+    required this.spaceId,
+    required this.editing,
+    required this.pills,
+  });
+
+  final String spaceId;
+  final bool editing;
+  final List<Widget> pills;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entry = ref
+        .watch(dockEntriesProvider)
+        .items
+        .where((e) => e.id == spaceId)
+        .firstOrNull;
+    final name = entry?.name ?? 'Space';
+    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    final contents = ref.watch(spaceHierarchyProvider(spaceId)).value;
+    // From the room summary; before sync has sent one, whoever is loaded.
+    final members =
+        space?.summary.mJoinedMemberCount ?? space?.getParticipants().length;
+    final facts = [
+      if (contents != null && contents.children.isNotEmpty)
+        spaceContentsSummary(contents.children, truncated: contents.truncated),
+      if (members != null && members > 0)
+        '$members ${members == 1 ? 'member' : 'members'}',
+    ];
+    final topic = space?.topic ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 72, 24, 12),
+      child: Row(
+        children: [
+          MxAvatar(
+            name: name,
+            seed: spaceId,
+            mxcUri: entry?.avatarMxc,
+            size: 44,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  key: const Key('space_overview_name'),
+                  style: context.text.title.copyWith(
+                    fontSize: context.text.sized(24),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (facts.isNotEmpty || topic.isNotEmpty)
+                  Text(
+                    [...facts, if (topic.isNotEmpty) topic].join(' · '),
+                    style: context.text.timestamp,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (!editing && space != null && canInvite(space)) ...[
             _PillButton(
-              key: const Key('home_reset'),
-              label: 'Reset',
-              onTap: onReset,
+              key: const Key('space_invite'),
+              label: 'Invite',
+              onTap: () => InvitePeopleDialog.show(
+                context,
+                roomId: spaceId,
+                roomName: name,
+                isSpace: true,
+              ),
             ),
             const SizedBox(width: 8),
           ],
-          _PillButton(
-            key: const Key('home_customize'),
-            label: editing ? 'Done' : 'Customize',
-            strong: editing,
-            onTap: onEdit,
-          ),
+          ...pills,
         ],
       ),
     );
@@ -277,19 +408,29 @@ class _PillButton extends StatelessWidget {
 ///
 /// Fixed above the cards, so it stays while they scroll.
 class _Chips extends ConsumerWidget {
-  const _Chips({required this.cards, required this.onTap});
+  const _Chips({
+    required this.spaceId,
+    required this.cards,
+    required this.onTap,
+  });
 
+  final String? spaceId;
   final List<HomeCard> cards;
   final void Function(HomeCard) onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final calls = ref.watch(liveCallRoomsProvider).items.length;
-    final forYou = ref.watch(forYouProvider).unread;
+    final scope = _scope(ref, spaceId);
+    final calls = _liveIn(ref, scope).length;
+    final forYou = _forYouIn(ref, scope).where((e) => !e.$2).length;
     final invites = ref.watch(roomInvitesProvider).items.length;
-    final following = ref.watch(followedMessagesProvider).items.length;
-    final unread = ref.watch(homeUnreadProvider).fold(0, (n, g) => n + g.count);
+    final following = _followingIn(ref, scope).length;
+    final unread = _unreadIn(ref, spaceId);
+    final rooms = spaceId == null
+        ? 0
+        : ref.watch(spaceHierarchyProvider(spaceId!)).value?.children.length ??
+              0;
 
     (String, Color?) chip(HomeCard card) => switch (card) {
       HomeCard.live => (
@@ -316,6 +457,7 @@ class _Chips extends ConsumerWidget {
         unread == 0 ? 'Nothing unread' : '$unread unread',
         unread == 0 ? null : colors.unreadBadge,
       ),
+      HomeCard.rooms => ('$rooms ${rooms == 1 ? 'room' : 'rooms'}', null),
     };
 
     return Padding(
@@ -375,12 +517,14 @@ class _HomeCardFrame extends ConsumerWidget {
   const _HomeCardFrame({
     super.key,
     required this.card,
+    required this.spaceId,
     required this.index,
     required this.editing,
     required this.flash,
   });
 
   final HomeCard card;
+  final String? spaceId;
   final int index;
   final bool editing;
   final bool flash;
@@ -388,23 +532,28 @@ class _HomeCardFrame extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final forYou = ref.watch(forYouProvider);
+    final scope = _scope(ref, spaceId);
+    final forYou = _forYouIn(ref, scope).where((e) => !e.$2).length;
 
     final (int count, Widget? action) = switch (card) {
-      HomeCard.live => (ref.watch(liveCallRoomsProvider).items.length, null),
+      HomeCard.live => (_liveIn(ref, scope).length, null),
       HomeCard.forYou => (
-        forYou.unread,
-        forYou.unread == 0
+        forYou,
+        forYou == 0
             ? null
             : _TextAction(
                 key: const Key('home_mark_all_read'),
                 label: 'Mark all read',
-                onTap: () => ref.read(forYouProvider.notifier).markAllRead(),
+                onTap: () {
+                  final log = ref.read(forYouProvider.notifier);
+                  scope == null ? log.markAllRead() : log.markAllReadIn(scope);
+                },
               ),
       ),
       HomeCard.invites => (ref.watch(roomInvitesProvider).items.length, null),
       HomeCard.following => (0, null),
       HomeCard.unread => (0, null),
+      HomeCard.rooms => (0, null),
     };
 
     Widget head = Padding(
@@ -447,7 +596,7 @@ class _HomeCardFrame extends ConsumerWidget {
           if (editing)
             Hoverable(
               key: Key('home_hide_${card.name}'),
-              onTap: () => ref.read(homeLayoutProvider.notifier).hide(card),
+              onTap: () => ref.read(_layoutOf(spaceId).notifier).hide(card),
               builder: (context, hovered) => Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
@@ -488,11 +637,15 @@ class _HomeCardFrame extends ConsumerWidget {
           children: [
             head,
             switch (card) {
-              HomeCard.live => const _LiveBody(),
-              HomeCard.forYou => const _ForYouBody(),
+              HomeCard.live => _LiveBody(spaceId: spaceId),
+              HomeCard.forYou => _ForYouBody(spaceId: spaceId),
               HomeCard.invites => const _InvitesBody(),
-              HomeCard.following => const _FollowingBody(),
-              HomeCard.unread => const _UnreadBody(),
+              HomeCard.following => _FollowingBody(spaceId: spaceId),
+              HomeCard.unread =>
+                spaceId == null
+                    ? const _UnreadBody()
+                    : _SpaceUnreadBody(spaceId: spaceId!),
+              HomeCard.rooms => SpaceRoomsList(spaceId: spaceId!),
             },
           ],
         ),
@@ -601,12 +754,43 @@ class _Row extends StatelessWidget {
   }
 }
 
+/// Calls running in [scope], or everywhere.
+List<RoomListItem> _liveIn(WidgetRef ref, Set<String>? scope) => [
+  for (final room in ref.watch(liveCallRoomsProvider).items)
+    if (_within(scope, room.id)) room,
+];
+
+/// What is for you from [scope], each with whether it was read.
+List<(ForYouEntry, bool)> _forYouIn(WidgetRef ref, Set<String>? scope) {
+  final state = ref.watch(forYouProvider);
+  return [
+    for (final entry in state.entries)
+      if (_within(scope, entry.roomId)) (entry, state.isRead(entry)),
+  ];
+}
+
+/// Messages from people you follow, from [scope].
+List<MessageActivity> _followingIn(WidgetRef ref, Set<String>? scope) => [
+  for (final message in ref.watch(followedMessagesProvider).items)
+    if (_within(scope, message.roomId)) message,
+];
+
+/// Unread messages in [spaceId]'s rooms, or everywhere.
+int _unreadIn(WidgetRef ref, String? spaceId) => spaceId == null
+    ? ref.watch(homeUnreadProvider).fold(0, (n, g) => n + g.count)
+    : ref
+          .watch(floatingRoomListProvider(spaceId))
+          .items
+          .fold(0, (n, r) => n + r.notificationCount);
+
 class _LiveBody extends ConsumerWidget {
-  const _LiveBody();
+  const _LiveBody({required this.spaceId});
+
+  final String? spaceId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rooms = ref.watch(liveCallRoomsProvider).items;
+    final rooms = _liveIn(ref, _scope(ref, spaceId));
     if (rooms.isEmpty) return const _Empty('No calls right now.');
     return Column(
       children: [
@@ -669,18 +853,20 @@ class _LiveRow extends ConsumerWidget {
 }
 
 class _ForYouBody extends ConsumerWidget {
-  const _ForYouBody();
+  const _ForYouBody({required this.spaceId});
+
+  final String? spaceId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(forYouProvider);
-    if (state.entries.isEmpty) {
+    final entries = _forYouIn(ref, _scope(ref, spaceId));
+    if (entries.isEmpty) {
       return const _Empty('All caught up.');
     }
     return Column(
       children: [
-        for (final entry in state.entries.take(kHomeListMax))
-          _ForYouRow(entry: entry, read: state.isRead(entry)),
+        for (final (entry, read) in entries.take(kHomeListMax))
+          _ForYouRow(entry: entry, read: read),
       ],
     );
   }
@@ -775,11 +961,13 @@ class _InvitesBody extends ConsumerWidget {
 }
 
 class _FollowingBody extends ConsumerWidget {
-  const _FollowingBody();
+  const _FollowingBody({required this.spaceId});
+
+  final String? spaceId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final messages = ref.watch(followedMessagesProvider).items;
+    final messages = _followingIn(ref, _scope(ref, spaceId));
     if (messages.isEmpty) {
       return const _Empty('Nothing new from people you follow.');
     }
@@ -849,11 +1037,47 @@ class _UnreadBody extends ConsumerWidget {
   }
 }
 
+/// A space's unread rooms, each on its own row.
+class _SpaceUnreadBody extends ConsumerWidget {
+  const _SpaceUnreadBody({required this.spaceId});
+
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rooms = [
+      for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
+        if (room.notificationCount > 0 || room.highlightCount > 0) room,
+    ];
+    if (rooms.isEmpty) return const _Empty('Nothing unread.');
+    return Column(
+      children: [
+        for (final room in rooms)
+          _Row(
+            key: Key('home_unread_${room.id}'),
+            onTap: () => ref
+                .read(selectedRoomIdsProvider.notifier)
+                .select(spaceId: spaceId, roomId: room.id),
+            leading: MxAvatar(
+              name: room.name,
+              seed: room.id,
+              mxcUri: room.avatarMxc,
+              size: 32,
+            ),
+            title: Text(room.name),
+            trailing: UnreadBadge(count: room.notificationCount),
+          ),
+      ],
+    );
+  }
+}
+
 /// "+ Add card" under the cards in Customize: every card, the hidden ones
 /// with Add.
 class _AddCardButton extends ConsumerWidget {
-  const _AddCardButton({required this.hidden});
+  const _AddCardButton({required this.spaceId, required this.hidden});
 
+  final String? spaceId;
   final Set<HomeCard> hidden;
 
   @override
@@ -871,12 +1095,13 @@ class _AddCardButton extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const CardSectionTitle('Cards'),
-                for (final card in HomeCard.values)
+                for (final card in ref.read(_layoutOf(spaceId).notifier).all)
                   _GalleryRow(
                     card: card,
+                    space: spaceId != null,
                     added: !hidden.contains(card),
                     onAdd: () {
-                      ref.read(homeLayoutProvider.notifier).add(card);
+                      ref.read(_layoutOf(spaceId).notifier).add(card);
                       Navigator.of(menu).pop();
                     },
                   ),
@@ -920,11 +1145,13 @@ class _AddCardButton extends ConsumerWidget {
 class _GalleryRow extends StatelessWidget {
   const _GalleryRow({
     required this.card,
+    required this.space,
     required this.added,
     required this.onAdd,
   });
 
   final HomeCard card;
+  final bool space;
   final bool added;
   final VoidCallback onAdd;
 
@@ -947,7 +1174,10 @@ class _GalleryRow extends StatelessWidget {
                     fontSize: context.text.sized(13),
                   ),
                 ),
-                Text(card.description, style: context.text.timestamp),
+                Text(
+                  card.describe(space: space),
+                  style: context.text.timestamp,
+                ),
               ],
             ),
           ),

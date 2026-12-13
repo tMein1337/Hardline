@@ -47,7 +47,7 @@ void main() {
     test('moves, hides, adds back and resets', () async {
       final c = await container();
       final prefs = c.read(homeLayoutProvider.notifier);
-      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+      expect(c.read(homeLayoutProvider.notifier).isStandard, isTrue);
 
       prefs.move(0, 2);
       expect(c.read(homeLayoutProvider).visible.take(3), [
@@ -66,7 +66,7 @@ void main() {
       expect(c.read(homeLayoutProvider).visible.last, HomeCard.invites);
 
       prefs.reset();
-      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+      expect(c.read(homeLayoutProvider.notifier).isStandard, isTrue);
     });
 
     test('survives a restart and adds cards it did not know', () async {
@@ -76,7 +76,7 @@ void main() {
       final layout = c.read(homeLayoutProvider);
       expect(layout.order.first, HomeCard.unread);
       expect(layout.hidden, {HomeCard.live});
-      expect(layout.order.toSet(), HomeCard.values.toSet());
+      expect(layout.order.toSet(), homeCards.toSet());
     });
   });
 
@@ -255,7 +255,7 @@ void main() {
         find.textContaining(RegExp('^Good (morning|afternoon|evening), ')),
         findsOneWidget,
       );
-      for (final card in HomeCard.values) {
+      for (final card in homeCards) {
         expect(find.byKey(Key('home_card_${card.name}')), findsOneWidget);
         expect(find.byKey(Key('home_chip_${card.name}')), findsOneWidget);
       }
@@ -307,7 +307,7 @@ void main() {
       await tester.tap(find.byKey(const Key('home_reset')));
       await tester.tap(find.byKey(const Key('home_customize')));
       await tester.pumpAndSettle();
-      expect(c.read(homeLayoutProvider).isStandard, isTrue);
+      expect(c.read(homeLayoutProvider.notifier).isStandard, isTrue);
       expect(find.text('Customize'), findsOneWidget);
     });
 
@@ -316,6 +316,104 @@ void main() {
       expect(greetingFor(DateTime(2026, 1, 1, 13)), 'Good afternoon');
       expect(greetingFor(DateTime(2026, 1, 1, 22)), 'Good evening');
       expect(greetingFor(DateTime(2026, 1, 1, 2)), 'Good evening');
+    });
+  });
+
+  group('space overview', () {
+    const space = '!space:example.org';
+    const far = '!far:example.org';
+    const elsewhere = '!else:example.org';
+
+    Future<ProviderContainer> pump(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      client.addRoom(space, name: 'Crew', space: true);
+      client.child(space, _room);
+      client.addRoom(elsewhere, name: 'Elsewhere');
+      client.hierarchyPages[space] = [
+        [
+          FakeMatrixClient.summary(_room, name: 'General', members: 2),
+          FakeMatrixClient.summary(far, name: 'Far away', members: 9),
+        ],
+      ];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(
+              AppPalettes.dark,
+              AppMetrics.standard,
+              floating: true,
+            ),
+            home: const Scaffold(body: HomeView(spaceId: space)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return ProviderScope.containerOf(tester.element(find.byType(HomeView)));
+    }
+
+    ForYouEntry entry(String id, String roomId, String text) => ForYouEntry(
+      eventId: id,
+      roomId: roomId,
+      senderId: _friend,
+      kind: ForYouKind.reply,
+      text: text,
+      time: DateTime.now(),
+    );
+
+    testWidgets('opens with the space and lists its rooms with Join', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.byKey(const Key('space_overview')), findsOneWidget);
+      expect(find.text('Crew'), findsOneWidget);
+      expect(find.text('2 rooms · 1 member'), findsOneWidget);
+      for (final card in spaceCards) {
+        expect(find.byKey(Key('home_card_${card.name}')), findsOneWidget);
+      }
+      // Invites have nothing to do with one space.
+      expect(find.byKey(const Key('home_card_invites')), findsNothing);
+      expect(find.byKey(const Key('space_join_$far')), findsOneWidget);
+      expect(find.byKey(const Key('space_join_$_room')), findsNothing);
+      expect(find.text('2 rooms'), findsOneWidget);
+      expect([
+        for (final card in spaceCards) card.inSpace,
+      ], everyElement(isTrue));
+    });
+
+    testWidgets('shows only what is for you from the space', (tester) async {
+      final c = await pump(tester);
+      c.read(forYouProvider.notifier)
+        ..record(entry(r'$in', _room, 'from the crew'))
+        ..record(entry(r'$out', elsewhere, 'from elsewhere'));
+      await tester.pumpAndSettle();
+      expect(find.text('from the crew'), findsOneWidget);
+      expect(find.text('from elsewhere'), findsNothing);
+      expect(find.text('1 for you'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('home_mark_all_read')));
+      await tester.pumpAndSettle();
+      // Only the space's own is read; Home still has the other.
+      expect(c.read(forYouProvider).unread, 1);
+      expect(find.text('All caught up'), findsOneWidget);
+    });
+
+    testWidgets('keeps its own cards, apart from Home', (tester) async {
+      final c = await pump(tester);
+      await tester.tap(find.byKey(const Key('home_customize')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_hide_rooms')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_card_rooms')), findsNothing);
+      expect(c.read(spaceLayoutProvider).hidden, {HomeCard.rooms});
+      expect(c.read(homeLayoutProvider).hidden, isEmpty);
     });
   });
 }

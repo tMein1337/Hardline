@@ -271,6 +271,19 @@ class ForYouLog extends Notifier<ForYouState> {
     ForYouState(entries: state.entries, read: {...state.read, entry.eventId}),
   );
 
+  /// Marks read what came from [roomIds] only: "Mark all read" on a
+  /// space's overview.
+  void markAllReadIn(Set<String> roomIds) => _save(
+    ForYouState(
+      entries: state.entries,
+      read: {
+        ...state.read,
+        for (final e in state.entries)
+          if (roomIds.contains(e.roomId)) e.eventId,
+      },
+    ),
+  );
+
   void markAllRead() => _save(
     ForYouState(
       entries: state.entries,

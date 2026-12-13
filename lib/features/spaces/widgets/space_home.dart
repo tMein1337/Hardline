@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_admin.dart';
@@ -75,6 +76,79 @@ class SpaceHome extends ConsumerWidget {
   }
 }
 
+/// "3 rooms and 2 spaces", or "The first …" when the server had more.
+///
+/// Counted apart, because a space listed inside another is a place with
+/// contents of its own and calling it a room undersells what is behind it.
+String spaceContentsSummary(List<SpaceChild> rooms, {required bool truncated}) {
+  final spaces = rooms.where((room) => room.isSpace).length;
+  final plain = rooms.length - spaces;
+  final parts = [
+    if (plain > 0) '$plain ${plain == 1 ? "room" : "rooms"}',
+    if (spaces > 0) '$spaces ${spaces == 1 ? "space" : "spaces"}',
+  ];
+  // Not "all of it" when it is not: a list that stops without a word reads
+  // as the whole list.
+  return '${truncated ? "The first " : ""}${parts.join(" and ")}';
+}
+
+/// What a space contains, as the body of the Rooms card on its overview in
+/// the floating layouts: each room with Join or a way in.
+class SpaceRoomsList extends ConsumerWidget {
+  const SpaceRoomsList({super.key, required this.spaceId});
+
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    final removable = space != null && canRemoveFromSpace(space);
+    Widget note(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+      child: Text(text, style: context.text.subtitle),
+    );
+
+    return ref
+        .watch(spaceHierarchyProvider(spaceId))
+        .when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          ),
+          error: (error, _) => note('Could not read what is in this space.'),
+          data: (contents) => contents.children.isEmpty
+              ? note('Nothing in this space you can see.')
+              : Column(
+                  key: const Key('space_contents'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final room in contents.children)
+                      _Row(
+                        key: ValueKey(room.roomId),
+                        spaceId: spaceId,
+                        room: room,
+                        removable: removable,
+                      ),
+                    if (contents.truncated)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
+                        child: Text(
+                          'Only the first $kMaxHierarchyRooms are listed.',
+                          style: context.text.timestamp,
+                        ),
+                      ),
+                  ],
+                ),
+        );
+  }
+}
+
 class _Message extends StatelessWidget {
   const _Message({required this.text});
 
@@ -106,21 +180,8 @@ class _List extends ConsumerWidget {
   /// Whether the server had more than was fetched.
   final bool truncated;
 
-  /// "3 rooms and 2 spaces in here."
-  ///
-  /// Counted apart, because a space listed inside another is a place with
-  /// contents of its own and calling it a room undersells what is behind it.
-  String get _summary {
-    final spaces = rooms.where((room) => room.isSpace).length;
-    final plain = rooms.length - spaces;
-    final parts = [
-      if (plain > 0) '$plain ${plain == 1 ? "room" : "rooms"}',
-      if (spaces > 0) '$spaces ${spaces == 1 ? "space" : "spaces"}',
-    ];
-    // Not "all of it" when it is not: a list that stops without a word reads
-    // as the whole list.
-    return '${truncated ? "The first " : ""}${parts.join(" and ")} in here.';
-  }
+  String get _summary =>
+      '${spaceContentsSummary(rooms, truncated: truncated)} in here.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -335,6 +396,7 @@ class _RowState extends ConsumerState<_Row> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) return _floating(context);
     final colors = context.colors;
     final room = widget.room;
 
@@ -432,6 +494,131 @@ class _RowState extends ConsumerState<_Row> {
     );
   }
 
+  /// A row on the overview's Rooms card: like the other rows there.
+  Widget _floating(BuildContext context) {
+    final colors = context.colors;
+    final room = widget.room;
+    final open = room.isSpace ? _openSpace : _open;
+    final members =
+        '${room.memberCount} ${room.memberCount == 1 ? "member" : "members"}';
+
+    return Hoverable(
+      key: Key('space_room_${room.roomId}'),
+      cursor: room.joined ? SystemMouseCursors.click : MouseCursor.defer,
+      onTap: room.joined ? open : null,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: ShapeDecoration(
+          color: hovered && room.joined ? colors.listItemHover : null,
+          shape: context.shapes.row(),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MxAvatar(
+              name: room.name,
+              seed: room.roomId,
+              mxcUri: room.avatarMxc,
+              size: 32,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          room.name,
+                          style: context.text.username.copyWith(
+                            fontSize: context.text.sized(13),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (room.isEncrypted) ...[
+                        const SizedBox(width: 6),
+                        Icon(Icons.lock, size: 12, color: colors.textFaint),
+                      ],
+                    ],
+                  ),
+                  Text(
+                    [
+                      if (room.isSpace) 'Space',
+                      members,
+                      if (room.topic case final topic? when topic.isNotEmpty)
+                        topic,
+                    ].join(' · '),
+                    style: context.text.timestamp,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (_error case final message?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        message,
+                        style: context.text.timestamp.copyWith(
+                          color: colors.danger,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (_joining)
+              const Padding(
+                padding: EdgeInsets.all(4),
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else ...[
+              if (!room.joined)
+                _Pill(
+                  key: Key('space_join_${room.roomId}'),
+                  label: room.isSpace ? 'Join space' : 'Join',
+                  onTap: _join,
+                )
+              else if (hovered)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
+                ),
+              if (widget.removable && hovered)
+                Hoverable(
+                  key: Key('space_remove_${room.roomId}'),
+                  onTap: _remove,
+                  builder: (context, over) => AppTooltip(
+                    message: 'Take out of this space',
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 3, 0, 3),
+                      child: Icon(
+                        Icons.link_off,
+                        size: 16,
+                        color: over ? colors.textHeader : colors.textFaint,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _action(BuildContext context) {
     if (_joining) {
       return const SizedBox(
@@ -455,6 +642,39 @@ class _RowState extends ConsumerState<_Row> {
     return FilledButton(
       onPressed: _join,
       child: Text(widget.room.isSpace ? 'Join space' : 'Join'),
+    );
+  }
+}
+
+/// Join on the overview's Rooms card.
+class _Pill extends StatelessWidget {
+  const _Pill({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: colors.textLink.withValues(alpha: hovered ? 0.3 : 0.18),
+          shape: context.shapes.row(),
+        ),
+        child: Text(
+          label,
+          style: context.text.timestamp.copyWith(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
     );
   }
 }
