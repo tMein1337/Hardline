@@ -23,7 +23,8 @@ import 'shell_prefs.dart';
 import 'user_card.dart';
 
 /// Width of the side card.
-const kSideCardWidth = 300.0;
+/// The side card's default width; it can be dragged wider or narrower.
+const kSideCardWidth = kDefaultSideCardWidth;
 
 /// The card on the right: one tab at a time, chosen in its own tab row.
 ///
@@ -42,6 +43,7 @@ class SideCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(shellPrefsProvider);
     final tab = second ? prefs.secondTab : prefs.sideTab;
+    final width = prefs.sideCardWidth;
 
     // The call moved here from the stage.
     final callHere =
@@ -49,10 +51,10 @@ class SideCard extends ConsumerWidget {
         ref.watch(callInSideCardProvider) &&
         ref.watch(callControllerProvider).isInCall;
     if (callHere) {
-      return const FloatingCard(
-        key: Key('side_card'),
+      return FloatingCard(
+        key: const Key('side_card'),
         inCall: true,
-        child: SizedBox(width: kSideCardWidth, child: SideCallView()),
+        child: SizedBox(width: width, child: const SideCallView()),
       );
     }
     // The call on the stage: its chat can sit here.
@@ -68,7 +70,7 @@ class SideCard extends ConsumerWidget {
       return FloatingCard(
         key: const Key('side_card'),
         child: SizedBox(
-          width: kSideCardWidth,
+          width: width,
           child: _FollowingPanel(onClose: onClose),
         ),
       );
@@ -77,7 +79,7 @@ class SideCard extends ConsumerWidget {
     return FloatingCard(
       key: Key(second ? 'side_card_second' : 'side_card'),
       child: SizedBox(
-        width: kSideCardWidth,
+        width: width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

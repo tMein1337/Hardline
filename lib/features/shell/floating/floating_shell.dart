@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -181,16 +182,28 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final roomOut = !portrait || _peek || _clickOpen;
         final sideOpen = prefs.sideCardOpen || shape == WindowShape.ultrawide;
 
+        // A dock opened by a click stays, so the chat makes room for it; one
+        // only peeking on hover floats over.
+        final dockReserve = dockPinned || _clickOpen
+            ? kDockWidth + kCardMargin
+            : 0.0;
+        final sideBeside = sideOpen && !portrait;
+        final (roomWidth, sideWidth) = cardWidths(
+          window: constraints.maxWidth,
+          room: prefs.roomCardWidth,
+          side: prefs.sideCardWidth,
+          dockReserve: dockReserve,
+          sideBeside: sideBeside,
+          portrait: portrait,
+        );
+
         final leftReserve = portrait
             ? 0.0
-            : kCardMargin +
-                  // A dock opened by a click stays, so the chat makes room
-                  // for it; one only peeking on hover floats over.
-                  (dockPinned || _clickOpen ? kDockWidth + kCardMargin : 0) +
-                  kRoomCardWidth;
-        final rightReserve = sideOpen && !portrait
-            ? kSideCardWidth + 2 * kCardMargin
-            : 0.0;
+            : kCardMargin + dockReserve + roomWidth;
+        // The chat keeps its own margin to whatever is beside it, so each
+        // side reserves the card and the margin outside it, nothing more:
+        // the gaps either side of the chat's cards stay the same.
+        final rightReserve = sideBeside ? sideWidth + kCardMargin : 0.0;
 
         Widget chat = const ChatPanel();
         if (shape == WindowShape.ultrawide) {
@@ -202,7 +215,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
           );
         }
 
-        final groupWidth = kDockWidth + kCardMargin + kRoomCardWidth;
+        final groupWidth = kDockWidth + kCardMargin + roomWidth;
 
         // A pinned dock has nothing to bring out or put away.
         //
@@ -234,7 +247,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 right: rightReserve,
                 top: 0,
                 bottom: 0,
-                child: chat,
+                child: KeyedSubtree(
+                  key: const Key('floating_chat_area'),
+                  child: chat,
+                ),
               ),
               Positioned(
                 left: kCardMargin,
@@ -247,6 +263,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   curve: Curves.easeOutCubic,
                   builder: (context, t, _) => _LeftGroup(
                     dockT: t,
+                    roomWidth: roomWidth,
                     roomOut: roomOut,
                     rich: rich,
                     wideFill: rich && dockPinned,
@@ -259,7 +276,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 right: kCardMargin,
                 top: kCardMargin,
                 bottom: kCardMargin,
-                width: kSideCardWidth,
+                width: sideWidth,
                 child: IgnorePointer(
                   ignoring: !sideOpen,
                   child: AnimatedSlide(
@@ -297,6 +314,64 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   ),
                 ),
               ),
+              // The cards' inner edges can be dragged. Nothing shows: the
+              // pointer turns into a resize cursor a few pixels either side.
+              if (roomOut)
+                _EdgeDrag(
+                  key: const Key('room_card_edge'),
+                  x:
+                      kCardMargin +
+                      (dockOut ? kDockWidth + kCardMargin : 0) +
+                      roomWidth,
+                  width: roomWidth,
+                  grows: 1,
+                  max: _maxWidth(
+                    kRoomCardRange,
+                    constraints.maxWidth -
+                        kCardMargin -
+                        dockReserve -
+                        (sideBeside ? sideWidth + kCardMargin : 0),
+                    portrait,
+                  ),
+                  min: kRoomCardRange.$1,
+                  onChanged: (w, {required commit}) => ref
+                      .read(shellPrefsProvider.notifier)
+                      .update(
+                        (p) => p.copyWith(roomCardWidth: w),
+                        commit: commit,
+                      ),
+                  onReset: () => ref
+                      .read(shellPrefsProvider.notifier)
+                      .update(
+                        (p) => p.copyWith(roomCardWidth: kDefaultRoomCardWidth),
+                      ),
+                ),
+              if (sideOpen)
+                _EdgeDrag(
+                  key: const Key('side_card_edge'),
+                  x: constraints.maxWidth - kCardMargin - sideWidth,
+                  width: sideWidth,
+                  grows: -1,
+                  max: _maxWidth(
+                    kSideCardRange,
+                    portrait
+                        ? constraints.maxWidth - 2 * kCardMargin
+                        : constraints.maxWidth - kCardMargin - leftReserve,
+                    portrait,
+                  ),
+                  min: kSideCardRange.$1,
+                  onChanged: (w, {required commit}) => ref
+                      .read(shellPrefsProvider.notifier)
+                      .update(
+                        (p) => p.copyWith(sideCardWidth: w),
+                        commit: commit,
+                      ),
+                  onReset: () => ref
+                      .read(shellPrefsProvider.notifier)
+                      .update(
+                        (p) => p.copyWith(sideCardWidth: kDefaultSideCardWidth),
+                      ),
+                ),
               // The call, small, while it is not on screen.
               const PipCard(),
             ],
@@ -311,6 +386,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
 class _LeftGroup extends ConsumerWidget {
   const _LeftGroup({
     required this.dockT,
+    required this.roomWidth,
     required this.roomOut,
     required this.rich,
     required this.wideFill,
@@ -320,6 +396,7 @@ class _LeftGroup extends ConsumerWidget {
 
   /// 0 hidden, 1 out.
   final double dockT;
+  final double roomWidth;
   final bool roomOut;
   final bool rich;
 
@@ -352,7 +429,12 @@ class _LeftGroup extends ConsumerWidget {
     );
 
     return CustomMultiChildLayout(
-      delegate: _LeftLayout(dockT: dockT, wideFill: wideFill, rich: rich),
+      delegate: _LeftLayout(
+        dockT: dockT,
+        roomWidth: roomWidth,
+        wideFill: wideFill,
+        rich: rich,
+      ),
       children: [
         LayoutId(
           id: _Slot.room,
@@ -376,22 +458,24 @@ enum _Slot { dock, room, fill }
 class _LeftLayout extends MultiChildLayoutDelegate {
   _LeftLayout({
     required this.dockT,
+    required this.roomWidth,
     required this.wideFill,
     required this.rich,
   });
 
   final double dockT;
+  final double roomWidth;
   final bool wideFill;
   final bool rich;
 
   @override
   void performLayout(Size size) {
     final roomX = dockT * (kDockWidth + kCardMargin);
-    final fullWidth = kDockWidth + kCardMargin + kRoomCardWidth;
+    final fullWidth = kDockWidth + kCardMargin + roomWidth;
 
     var fillHeight = 0.0;
     if (hasChild(_Slot.fill)) {
-      final width = wideFill ? fullWidth : kRoomCardWidth;
+      final width = wideFill ? fullWidth : roomWidth;
       final fill = layoutChild(
         _Slot.fill,
         BoxConstraints(
@@ -410,7 +494,7 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     final roomHeight = (size.height - fillHeight).clamp(0.0, size.height);
     layoutChild(
       _Slot.room,
-      BoxConstraints.tightFor(width: kRoomCardWidth, height: roomHeight),
+      BoxConstraints.tightFor(width: roomWidth, height: roomHeight),
     );
     positionChild(_Slot.room, Offset(roomX, 0));
 
@@ -428,7 +512,10 @@ class _LeftLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_LeftLayout old) =>
-      old.dockT != dockT || old.wideFill != wideFill || old.rich != rich;
+      old.dockT != dockT ||
+      old.roomWidth != roomWidth ||
+      old.wideFill != wideFill ||
+      old.rich != rich;
 }
 
 /// Information-rich: the edge to drag, "Live now", "For you", then the
@@ -584,6 +671,133 @@ class _BasePlateBackground extends ConsumerWidget {
       child: ChatBackdropView(
         background: background,
         base: context.colors.timelineBackground,
+      ),
+    );
+  }
+}
+
+/// The widths the cards get in a window [window] wide: what was dragged,
+/// but never so wide that the conversation beside them drops below
+/// [kMinChatWidthWhenDragging], and never below each card's minimum.
+@visibleForTesting
+(double, double) cardWidths({
+  required double window,
+  required double room,
+  required double side,
+  required double dockReserve,
+  required bool sideBeside,
+  required bool portrait,
+}) {
+  if (portrait) {
+    final most = window - 2 * kCardMargin;
+    return (
+      room.clamp(kRoomCardRange.$1, most.clamp(kRoomCardRange.$1, room)),
+      side.clamp(kSideCardRange.$1, most.clamp(kSideCardRange.$1, side)),
+    );
+  }
+  var r = room;
+  var s = side;
+  double chat() =>
+      window -
+      kCardMargin -
+      dockReserve -
+      r -
+      (sideBeside ? s + kCardMargin : 0);
+  // Too little room: take it back from the side card first, then the room
+  // card, each down to its minimum.
+  var short = kMinChatWidthWhenDragging - chat();
+  if (short > 0 && sideBeside) {
+    final give = (s - kSideCardRange.$1).clamp(0.0, short);
+    s -= give;
+    short -= give;
+  }
+  if (short > 0) {
+    r -= (r - kRoomCardRange.$1).clamp(0.0, short);
+  }
+  return (r, s);
+}
+
+double _maxWidth((double, double) range, double space, bool portrait) {
+  final room = portrait ? space : space - kMinChatWidthWhenDragging;
+  return room.clamp(range.$1, range.$2).toDouble();
+}
+
+/// An invisible strip over a card's edge that drags it wider or narrower.
+/// Double-click puts the default back.
+class _EdgeDrag extends StatefulWidget {
+  const _EdgeDrag({
+    super.key,
+    required this.x,
+    required this.width,
+    required this.grows,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+    required this.onReset,
+  });
+
+  /// Where the edge is, from the left.
+  final double x;
+  final double width;
+
+  /// 1 when dragging right widens the card, -1 when dragging left does.
+  final int grows;
+  final double min;
+  final double max;
+  final void Function(double width, {required bool commit}) onChanged;
+  final VoidCallback onReset;
+
+  /// How far either side of the edge the pointer catches it.
+  static const tolerance = 6.0;
+
+  @override
+  State<_EdgeDrag> createState() => _EdgeDragState();
+}
+
+class _EdgeDragState extends State<_EdgeDrag> {
+  double? _startX;
+  double _startWidth = 0;
+  double _last = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: widget.x - _EdgeDrag.tolerance,
+      top: kCardMargin,
+      bottom: kCardMargin,
+      width: 2 * _EdgeDrag.tolerance,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // Measured from where the button went down, so the edge stays
+          // under the pointer instead of lagging by the drag slop.
+          dragStartBehavior: DragStartBehavior.down,
+          onDoubleTap: widget.onReset,
+          onHorizontalDragStart: (details) {
+            _startX = details.globalPosition.dx;
+            _startWidth = widget.width;
+            _last = widget.width;
+          },
+          onHorizontalDragUpdate: (details) {
+            final start = _startX;
+            if (start == null) return;
+            final next =
+                (_startWidth +
+                        widget.grows * (details.globalPosition.dx - start))
+                    .clamp(widget.min, widget.max)
+                    .roundToDouble();
+            if (next == _last) return;
+            _last = next;
+            widget.onChanged(next, commit: false);
+          },
+          onHorizontalDragEnd: (_) {
+            if (_startX == null) return;
+            _startX = null;
+            widget.onChanged(_last, commit: true);
+          },
+          onHorizontalDragCancel: () => _startX = null,
+        ),
       ),
     );
   }

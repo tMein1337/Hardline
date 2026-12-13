@@ -26,13 +26,15 @@ import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import '../../home/home_prefs.dart';
 import 'pinned_dms.dart';
+import 'shell_prefs.dart';
 import 'user_card.dart';
 import '../../hotkeys/hotkey_keys.dart';
 import '../../search/search_card.dart';
 import '../../search/search_prefs.dart';
 
 /// Width of the room card.
-const kRoomCardWidth = 272.0;
+/// The room card's default width; it can be dragged wider or narrower.
+const kRoomCardWidth = kDefaultRoomCardWidth;
 
 /// The rooms of the selected dock entry, in a card.
 ///
@@ -67,7 +69,7 @@ class RoomCard extends ConsumerWidget {
 
     return FloatingCard(
       child: SizedBox(
-        width: kRoomCardWidth,
+        width: ref.watch(shellPrefsProvider.select((p) => p.roomCardWidth)),
         child: Column(
           children: [
             _RoomCardHeader(

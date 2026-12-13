@@ -487,6 +487,91 @@ void main() {
       expect(dockOpacity(tester), 0);
     });
 
+    testWidgets('the room card edge drags, and a double click resets it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final edge = tester.getCenter(find.byKey(const Key('room_card_edge')));
+      // Grabbed a few pixels off the exact edge.
+      final drag = await tester.startGesture(edge + const Offset(4, 0));
+      await drag.moveBy(const Offset(30, 0));
+      await drag.moveBy(const Offset(50, 0));
+      await tester.pump();
+      expect(container.read(shellPrefsProvider).roomCardWidth, 352);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+        container.read(prefsProvider).getString('shell_prefs_v1'),
+        contains('"roomCardWidth":352.0'),
+      );
+
+      final moved = tester.getCenter(find.byKey(const Key('room_card_edge')));
+      await tester.tapAt(moved);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(moved);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(shellPrefsProvider).roomCardWidth,
+        kDefaultRoomCardWidth,
+      );
+    });
+
+    testWidgets('the side card edge drags the other way, within limits', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final edge = tester.getCenter(find.byKey(const Key('side_card_edge')));
+      final drag = await tester.startGesture(edge);
+      await drag.moveBy(const Offset(-40, 0));
+      await drag.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(container.read(shellPrefsProvider).sideCardWidth, 400);
+
+      await drag.moveBy(const Offset(2000, 0));
+      await tester.pump();
+      expect(
+        container.read(shellPrefsProvider).sideCardWidth,
+        kSideCardRange.$1,
+      );
+      await drag.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the conversation keeps the same gap to the cards either '
+        'side', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      final room = tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(const Key('room_card_space_name')),
+              matching: find.byType(FloatingCard),
+            )
+            .first,
+      );
+      final side = tester.getRect(find.byKey(const Key('side_card')));
+      final chat = tester.getRect(find.byKey(const Key('floating_chat_area')));
+      // The chat's own cards keep kCardMargin inside this area on both
+      // sides, so the area meets the cards on both sides.
+      expect(chat.left, room.right);
+      expect(chat.right, side.left);
+    });
+
     testWidgets('a pinned dock stays out', (tester) async {
       await pump(
         tester,
@@ -520,6 +605,40 @@ void main() {
       // Nobody followed, no calls: no empty fill cards.
       expect(find.byKey(const Key('fill_live_now')), findsNothing);
       expect(find.byKey(const Key('fill_for_you')), findsNothing);
+    });
+  });
+
+  group('card widths', () {
+    test('the conversation keeps its minimum, the side card gives first', () {
+      final (room, side) = cardWidths(
+        window: 1200,
+        room: 480,
+        side: 600,
+        dockReserve: 0,
+        sideBeside: true,
+        portrait: false,
+      );
+      // Only as much as the conversation needs, from the side card.
+      expect(room, 480);
+      expect(side, 336);
+      expect(
+        1200 - kCardMargin - room - side - kCardMargin,
+        greaterThanOrEqualTo(kMinChatWidthWhenDragging - 0.001),
+      );
+    });
+
+    test('a wide window keeps what was dragged', () {
+      expect(
+        cardWidths(
+          window: 2000,
+          room: 400,
+          side: 500,
+          dockReserve: 76,
+          sideBeside: true,
+          portrait: false,
+        ),
+        (400.0, 500.0),
+      );
     });
   });
 }

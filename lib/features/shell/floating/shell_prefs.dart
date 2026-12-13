@@ -39,6 +39,8 @@ class ShellPrefs {
     this.portraitBelow = kDefaultPortraitBelow,
     this.ultrawideAbove = kDefaultUltrawideAbove,
     this.maxChatWidth = kDefaultMaxChatWidth,
+    this.roomCardWidth = kDefaultRoomCardWidth,
+    this.sideCardWidth = kDefaultSideCardWidth,
   });
 
   /// The spaces dock slides away until the pointer reaches the left edge.
@@ -74,6 +76,12 @@ class ShellPrefs {
   /// How wide the conversation gets on an ultrawide window.
   final double maxChatWidth;
 
+  /// How wide the room card is: its outer edge can be dragged.
+  final double roomCardWidth;
+
+  /// How wide the side card is: its inner edge can be dragged.
+  final double sideCardWidth;
+
   ShellPrefs copyWith({
     bool? dockAutoHide,
     bool? dragFillEdge,
@@ -87,6 +95,8 @@ class ShellPrefs {
     double? portraitBelow,
     double? ultrawideAbove,
     double? maxChatWidth,
+    double? roomCardWidth,
+    double? sideCardWidth,
   }) => ShellPrefs(
     dockAutoHide: dockAutoHide ?? this.dockAutoHide,
     dragFillEdge: dragFillEdge ?? this.dragFillEdge,
@@ -100,6 +110,8 @@ class ShellPrefs {
     portraitBelow: portraitBelow ?? this.portraitBelow,
     ultrawideAbove: ultrawideAbove ?? this.ultrawideAbove,
     maxChatWidth: maxChatWidth ?? this.maxChatWidth,
+    roomCardWidth: roomCardWidth ?? this.roomCardWidth,
+    sideCardWidth: sideCardWidth ?? this.sideCardWidth,
   );
 
   Map<String, Object?> toJson() => {
@@ -115,6 +127,8 @@ class ShellPrefs {
     'portraitBelow': portraitBelow,
     'ultrawideAbove': ultrawideAbove,
     'maxChatWidth': maxChatWidth,
+    'roomCardWidth': roomCardWidth,
+    'sideCardWidth': sideCardWidth,
   };
 
   /// Reads what [toJson] wrote. Anything missing or of the wrong type falls
@@ -162,6 +176,12 @@ class ShellPrefs {
       maxChatWidth: (n('maxChatWidth') ?? d.maxChatWidth)
           .clamp(kMaxChatRange.$1, kMaxChatRange.$2)
           .toDouble(),
+      roomCardWidth: (n('roomCardWidth') ?? d.roomCardWidth)
+          .clamp(kRoomCardRange.$1, kRoomCardRange.$2)
+          .toDouble(),
+      sideCardWidth: (n('sideCardWidth') ?? d.sideCardWidth)
+          .clamp(kSideCardRange.$1, kSideCardRange.$2)
+          .toDouble(),
     );
   }
 
@@ -180,6 +200,13 @@ const kDefaultMaxChatWidth = 1200.0;
 const kPortraitRange = (600.0, 1400.0);
 const kUltrawideRange = (1600.0, 4000.0);
 const kMaxChatRange = (800.0, 2000.0);
+const kDefaultRoomCardWidth = 272.0;
+const kDefaultSideCardWidth = 300.0;
+const kRoomCardRange = (220.0, 480.0);
+const kSideCardRange = (240.0, 600.0);
+
+/// The narrowest the conversation gets from dragging a card wider.
+const kMinChatWidthWhenDragging = 360.0;
 
 const _prefsKey = 'shell_prefs_v1';
 
