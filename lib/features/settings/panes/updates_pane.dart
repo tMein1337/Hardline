@@ -11,6 +11,7 @@ import '../../updates/update_actions.dart';
 import '../../updates/update_controller.dart';
 import '../../updates/update_installer.dart';
 import '../../updates/update_prefs.dart';
+import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import '../../../theme/app_layout.dart';
 import 'update_versions.dart';
@@ -25,6 +26,9 @@ class UpdatesPane extends ConsumerWidget {
     final prefsController = ref.read(updatePrefsProvider.notifier);
     final status = ref.watch(updateControllerProvider);
     final method = ref.watch(updateInstallerProvider).method;
+    if (context.shapes.floating) {
+      return _floating(context, ref, prefs, status, method);
+    }
 
     return SettingsPane(
       title: 'Updates',
@@ -114,6 +118,208 @@ class UpdatesPane extends ConsumerWidget {
       ],
     );
   }
+
+  /// The design board's page: this version as a card, two settings, and
+  /// the version list beside them.
+  Widget _floating(
+    BuildContext context,
+    WidgetRef ref,
+    UpdatePrefsState prefs,
+    UpdateStatus status,
+    InstallMethod method,
+  ) {
+    final colors = context.colors;
+    final text = context.text;
+    final prefsController = ref.read(updatePrefsProvider.notifier);
+    final (line, tint) = _floatingStatus(context, status);
+    final note = text.timestamp.copyWith(color: colors.textMuted, height: 1.6);
+
+    return SettingsPane(
+      title: 'Updates',
+      description: 'New versions come as releases on GitHub.',
+      aside: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SettingsLabel('Versions'),
+          const UpdateVersions(),
+          const SizedBox(height: 6),
+          Text(_installNote(method), style: note),
+        ],
+      ),
+      children: [
+        const SettingsLabel('This version'),
+        SettingsAsideCard(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const HardlineMark(),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hardline $kAppVersion',
+                      style: text.title.copyWith(
+                        fontSize: text.sized(17),
+                        color: colors.textHeader,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: tint,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            line,
+                            key: const Key('updates_status'),
+                            style: text.timestamp.copyWith(
+                              fontSize: text.sized(12.5),
+                              color: tint,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              TextButton(
+                key: const Key('updates_check_now'),
+                onPressed: status.busy
+                    ? null
+                    : () => ref.read(updateControllerProvider.notifier).check(),
+                child: Text(
+                  status.phase == UpdatePhase.checking
+                      ? 'Checking…'
+                      : 'Check now',
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (status.phase == UpdatePhase.downloading) ...[
+          const SizedBox(height: 10),
+          LinearProgressIndicator(value: status.progress),
+        ],
+        if (status.phase == UpdatePhase.handedOver) ...[
+          const SizedBox(height: 10),
+          Text(
+            'The disk image is open. Quit Hardline, drag it into Applications '
+            'and replace the old copy.',
+            style: text.subtitle,
+          ),
+        ],
+        if (status.phase == UpdatePhase.failed && status.error != null) ...[
+          const SizedBox(height: 10),
+          _ErrorLine(status.error!),
+        ],
+        const SizedBox(height: 22),
+        const SettingsLabel('Settings'),
+        SettingsToggleRow(
+          key: const Key('updates_auto'),
+          value: prefs.checkAutomatically,
+          title: 'Check for updates automatically',
+          hint:
+              'Asks api.github.com shortly after start and every six hours. '
+              'GitHub sees your IP address and the Hardline version, nothing '
+              'else.',
+          onChanged: prefsController.setCheckAutomatically,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            SizedBox(
+              width: 176,
+              child: Text(
+                'Update channel',
+                style: text.messageBody.copyWith(color: colors.textHeader),
+              ),
+            ),
+            Expanded(
+              child: SettingsChoice<UpdateChannel>(
+                key: const Key('updates_channel'),
+                values: UpdateChannel.values,
+                selected: prefs.channel,
+                labelOf: (channel) => switch (channel) {
+                  UpdateChannel.stable => 'Stable',
+                  UpdateChannel.preRelease => 'With pre-releases',
+                },
+                onChanged: (channel) async {
+                  await prefsController.setChannel(channel);
+                  await ref.read(updateControllerProvider.notifier).check();
+                },
+              ),
+            ),
+          ],
+        ),
+        if (prefs.channel == UpdateChannel.preRelease) ...[
+          const SizedBox(height: 6),
+          Text(
+            '• Pre-releases are tested less and may break things.',
+            style: note,
+          ),
+        ],
+      ],
+    );
+  }
+
+  static (String, Color) _floatingStatus(
+    BuildContext context,
+    UpdateStatus status,
+  ) {
+    final colors = context.colors;
+    final checked = status.lastChecked;
+    String ago() {
+      if (checked == null) return '';
+      final minutes = DateTime.now().difference(checked).inMinutes;
+      if (minutes < 1) return ' Checked just now.';
+      if (minutes < 60) return ' Checked $minutes min ago.';
+      final hours = minutes ~/ 60;
+      return hours < 24
+          ? ' Checked $hours h ago.'
+          : ' Checked ${hours ~/ 24} d ago.';
+    }
+
+    return switch (status.phase) {
+      UpdatePhase.idle => ('Not checked yet.', colors.textMuted),
+      UpdatePhase.checking => ('Asking GitHub…', colors.textMuted),
+      UpdatePhase.upToDate => ('Up to date.${ago()}', colors.success),
+      UpdatePhase.failed when status.release == null => (
+        'Something went wrong.',
+        colors.danger,
+      ),
+      _ => (
+        'Hardline ${status.release?.version ?? ''} is available.'.replaceAll(
+          '  ',
+          ' ',
+        ),
+        colors.warning,
+      ),
+    };
+  }
+
+  static String _installNote(InstallMethod method) => switch (method) {
+    InstallMethod.windowsSetup =>
+      '• Windows: the setup runs and restarts Hardline.',
+    InstallMethod.macosImage =>
+      '• macOS: the disk image opens, then drag Hardline into Applications.',
+    InstallMethod.nix =>
+      '• Nix: your system configuration updates Hardline '
+          '(nix flake update hardline).',
+    InstallMethod.manual =>
+      '• This copy cannot replace itself. New versions open their release '
+          'page.',
+  };
 
   static String _statusLine(UpdateStatus status) => switch (status.phase) {
     // A failed download still has its release; the error is shown with it.
