@@ -11,6 +11,8 @@ import '../../../theme/shapes.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../common/context_card.dart';
+import '../../notifications/notification_rules.dart';
+import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
@@ -52,14 +54,24 @@ class _RoomMenu extends ConsumerWidget {
         : room.id;
 
     return ContextMenuCard(
-      header: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-        child: Text(
-          displaySafeName(room.getLocalizedDisplayname()),
-          style: context.text.timestamp,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            child: Text(
+              displaySafeName(room.getLocalizedDisplayname()),
+              style: context.text.timestamp,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          // A space holds no messages of its own to be notified about.
+          if (!isSpace) ...[
+            _NotifyChoice(roomId: roomId, host: host),
+            const ContextDivider(),
+          ],
+        ],
       ),
       actions: [
         if (!isSpace && unread)
@@ -136,6 +148,52 @@ class _RoomMenu extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The room's notification level, changed in place: the card stays open, so
+/// the choice can be seen to have taken.
+class _NotifyChoice extends ConsumerWidget {
+  const _NotifyChoice({required this.roomId, required this.host});
+
+  final String roomId;
+  final BuildContext host;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(roomNotifyLevelProvider(roomId));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+            child: Text('Notify me about', style: context.text.fieldLabel),
+          ),
+          SettingsChoice<RoomNotifyLevel>(
+            key: const Key('room_menu_notify'),
+            values: RoomNotifyLevel.values,
+            selected: level,
+            labelOf: (value) => value.label,
+            onChanged: (value) async {
+              final messenger = ScaffoldMessenger.maybeOf(host);
+              try {
+                await ref
+                    .read(notificationRulesProvider)
+                    .setRoomLevel(roomId, value);
+              } catch (error) {
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text('Could not change notifications: $error'),
+                  ),
+                );
+              }
+            },
+          ),
+        ],
+      ),
     );
   }
 }

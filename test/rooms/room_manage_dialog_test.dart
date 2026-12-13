@@ -184,12 +184,29 @@ void main() {
       );
     });
 
+    // About this account, not the room: offered to somebody with no power.
+    testWidgets('a member chooses how the room notifies them', (tester) async {
+      client.addRoom(_room, name: 'Lobby', members: [_alice]);
+      await open(tester);
+
+      await tester.ensureVisible(find.text('Off'));
+      await tester.tap(find.text('Off'));
+      await settle(tester);
+
+      expect(client.calls, ['pushrule set override $_room']);
+      expect(
+        find.text('Nothing from here notifies you, not even a mention.'),
+        findsOneWidget,
+      );
+    });
+
     // A space holds no conversation, so there is no history to show anybody.
     testWidgets('a space is not asked about history', (tester) async {
       client.addRoom(_space, name: 'Games', space: true, levels: {_me: 100});
       await open(tester, roomId: _space);
 
       expect(find.text('WHAT NEW MEMBERS CAN READ'), findsNothing);
+      expect(find.text('NOTIFY ME ABOUT'), findsNothing);
       expect(find.text('WHO CAN JOIN'), findsOneWidget);
       expect(find.text('Leave space'), findsOneWidget);
     });

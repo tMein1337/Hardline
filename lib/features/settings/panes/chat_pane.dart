@@ -8,6 +8,7 @@ import '../../chat/chat_prefs.dart';
 import '../../chat/message_drafts.dart';
 import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
+import 'keyword_settings.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
 import 'search_settings.dart';
@@ -103,6 +104,7 @@ class ChatPane extends ConsumerWidget {
                           .setNotificationPreview(value)
                     : null,
               ),
+              const KeywordSettings(),
             ],
           ),
         ),

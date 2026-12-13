@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
+import '../../notifications/notification_rules.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
@@ -128,6 +129,9 @@ class RoomListTile extends StatelessWidget {
                     child: Icon(Icons.lock, size: 12, color: colors.textFaint),
                   ),
                 ],
+                // Legacy stays as it was; the floating layouts show a room
+                // that does not notify for everything.
+                if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
                 if (onTogglePin case final toggle? when hovered || pinned) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
@@ -163,6 +167,37 @@ class RoomListTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// A bell for a room set to mentions only or to nothing; nothing at all for
+/// a room that notifies for every message, which is most of them.
+class _NotifyLevelIcon extends ConsumerWidget {
+  const _NotifyLevelIcon({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(roomNotifyLevelProvider(roomId));
+    if (level == RoomNotifyLevel.all) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: AppTooltip(
+        message: level == RoomNotifyLevel.off
+            ? 'Notifications off'
+            : 'Mentions and keywords only',
+        child: Icon(
+          level == RoomNotifyLevel.off
+              ? Icons.notifications_off_outlined
+              : Icons.notifications_paused_outlined,
+          key: Key('room_notify_icon_$roomId'),
+          size: 13,
+          color: colors.textFaint,
+        ),
+      ),
     );
   }
 }
