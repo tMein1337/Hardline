@@ -229,6 +229,21 @@ void main() {
       expect(find.byKey(const Key('side_following')), findsOneWidget);
     });
 
+    testWidgets('the overview has its own side card button', (tester) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      container.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpen, isFalse);
+
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpen, isTrue);
+      expect(find.byKey(const Key('side_following')), findsOneWidget);
+    });
+
     testWidgets('Ctrl+K and the search button open the search card', (
       tester,
     ) async {
@@ -319,6 +334,31 @@ void main() {
       await mouse.moveTo(const Offset(kDockOpenStripWidth + 40, 300));
       await tester.pump(const Duration(milliseconds: 100));
       expect(dockOpacity(tester), 1);
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('picking a space keeps a hovered dock out', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      final space = tester.getCenter(find.byKey(const Key('dock_$_space')));
+      await mouse.moveTo(space);
+      await tester.pump();
+      await mouse.down(space);
+      await mouse.up();
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(find.text('Lobby'), findsOneWidget);
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(const Offset(900, 450));
       await tester.pump(kDockCloseDelay);
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 0);

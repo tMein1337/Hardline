@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../shell/floating/shell_prefs.dart';
+import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
@@ -103,19 +103,7 @@ class ChatHeader extends ConsumerWidget {
           // card has other tabs.
           if (floating) const TransfersButton(),
           if (floating)
-            IconButton(
-              key: const Key('chat_header_side_card'),
-              tooltip: 'Side card',
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              isSelected: ref.watch(
-                shellPrefsProvider.select((p) => p.sideCardOpen),
-              ),
-              icon: Icon(Icons.view_sidebar_outlined, color: colors.textMuted),
-              selectedIcon: Icon(Icons.view_sidebar, color: colors.textHeader),
-              onPressed: () =>
-                  ref.read(shellPrefsProvider.notifier).toggleSideCard(),
-            )
+            const SideCardButton(key: Key('chat_header_side_card'))
           else if (!header.isDirect)
             IconButton(
               key: const Key('chat_header_members'),

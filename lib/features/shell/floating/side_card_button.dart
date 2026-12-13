@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import 'shell_prefs.dart';
+
+/// Opens and closes the side card. In the chat header, and on its own over
+/// the overviews, which have no header.
+class SideCardButton extends ConsumerWidget {
+  const SideCardButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return IconButton(
+      tooltip: 'Side card',
+      iconSize: 18,
+      visualDensity: VisualDensity.compact,
+      isSelected: ref.watch(shellPrefsProvider.select((p) => p.sideCardOpen)),
+      icon: Icon(Icons.view_sidebar_outlined, color: colors.textMuted),
+      selectedIcon: Icon(Icons.view_sidebar, color: colors.textHeader),
+      onPressed: () => ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+    );
+  }
+}
