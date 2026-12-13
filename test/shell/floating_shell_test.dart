@@ -328,7 +328,7 @@ void main() {
       expect(dockOpacity(tester), 1);
     });
 
-    testWidgets('leaving through the left edge still brings the dock', (
+    testWidgets('leaving the window through the left edge does nothing', (
       tester,
     ) async {
       await pump(tester);
@@ -342,11 +342,20 @@ void main() {
       await mouse.removePointer();
       await tester.pump(kDockOpenDelay);
       await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('an open dock goes when the pointer leaves the window', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
       expect(dockOpacity(tester), 1);
 
-      // Back in over the chat: the dock goes again.
-      await mouse.addPointer(location: const Offset(900, 450));
-      addTearDown(mouse.removePointer);
+      await mouse.removePointer();
       await tester.pump(kDockCloseDelay);
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 0);

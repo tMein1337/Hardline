@@ -286,12 +286,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   child: MouseRegion(
                     opaque: false,
                     onEnter: (_) => _hoverIn(),
-                    // Out through the window's own left edge, onto the
-                    // desktop or a macOS Dock beside the window, still means
-                    // "I went to the edge": the dock comes out anyway.
-                    onExit: (event) {
-                      if (event.localPosition.dx > 0.5) _hoverOut();
-                    },
+                    // Any way out, the window's own edge included: outside
+                    // the window nothing is a trigger.
+                    onExit: (_) => _hoverOut(),
                   ),
                 ),
               // The call, small, while it is not on screen.
