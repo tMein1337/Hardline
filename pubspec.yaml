@@ -76,6 +76,9 @@ dependencies:
   # The QR code a phone scans to verify this session: only the encoder, the
   # module grid; it is drawn here. BSD-3-Clause, pure Dart.
   qr: ^4.0.0
+  # The Windows spell checker (ISpellChecker) for the composer. Already in the
+  # build through other packages; BSD-3-Clause, pure Dart over FFI.
+  win32: ^5.15.0
 
 dependency_overrides:
   # super_native_extensions (under super_clipboard/super_drag_and_drop) caps

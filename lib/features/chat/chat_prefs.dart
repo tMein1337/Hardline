@@ -28,6 +28,8 @@ class ChatPrefsState {
     this.publicReceipts = true,
     this.sharePresence = true,
     this.showFormattingBar = false,
+    this.spellCheck = true,
+    this.spellCheckLanguage = '',
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -55,6 +57,10 @@ class ChatPrefsState {
       publicReceipts: read('publicReceipts'),
       sharePresence: read('sharePresence'),
       showFormattingBar: read('showFormattingBar', fallback: false),
+      spellCheck: read('spellCheck'),
+      spellCheckLanguage: json['spellCheckLanguage'] is String
+          ? json['spellCheckLanguage']! as String
+          : '',
     );
   }
 
@@ -100,6 +106,14 @@ class ChatPrefsState {
   /// the composer itself.
   final bool showFormattingBar;
 
+  /// Whether the composer underlines misspelt words, where the system has a
+  /// spell checker Hardline can ask (Windows, macOS).
+  final bool spellCheck;
+
+  /// The language to check in, as a tag such as `de-DE`. Empty for the
+  /// system's own language.
+  final String spellCheckLanguage;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
@@ -113,6 +127,8 @@ class ChatPrefsState {
     bool? publicReceipts,
     bool? sharePresence,
     bool? showFormattingBar,
+    bool? spellCheck,
+    String? spellCheckLanguage,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
@@ -126,6 +142,8 @@ class ChatPrefsState {
     publicReceipts: publicReceipts ?? this.publicReceipts,
     sharePresence: sharePresence ?? this.sharePresence,
     showFormattingBar: showFormattingBar ?? this.showFormattingBar,
+    spellCheck: spellCheck ?? this.spellCheck,
+    spellCheckLanguage: spellCheckLanguage ?? this.spellCheckLanguage,
   );
 
   Map<String, Object?> toJson() => {
@@ -141,6 +159,8 @@ class ChatPrefsState {
     'publicReceipts': publicReceipts,
     'sharePresence': sharePresence,
     'showFormattingBar': showFormattingBar,
+    'spellCheck': spellCheck,
+    'spellCheckLanguage': spellCheckLanguage,
   };
 
   /// What the timeline needs from these, as one comparable value.

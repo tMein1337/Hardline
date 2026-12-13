@@ -26,6 +26,7 @@ import '../composer_insert.dart';
 import '../attachments/attachment_clipboard_source.dart';
 import '../polls/poll_block.dart';
 import '../polls/poll_draft.dart';
+import '../spellcheck/spell_check.dart';
 import '../../common/context_card.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
@@ -570,6 +571,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
   }
 
+  SpellCheckConfiguration _spellCheck(AppPalette colors) {
+    final (enabled, language) = ref.watch(
+      chatPrefsProvider.select((p) => (p.spellCheck, p.spellCheckLanguage)),
+    );
+    return composerSpellCheck(
+      enabled: enabled,
+      language: language,
+      underline: colors.danger,
+    );
+  }
+
   Widget _textField(BuildContext context, AppPalette colors, String hint) {
     // Actions sits outside the Focus so it is an ancestor of the TextField —
     // that is what EditableText's overridable paste action looks up — while
@@ -588,6 +600,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           maxLines: 8,
           minLines: 1,
           cursorColor: colors.textHeader,
+          spellCheckConfiguration: _spellCheck(colors),
+          contextMenuBuilder: (context, state) =>
+              AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: state.contextMenuAnchors,
+                buttonItems: [
+                  ...spellingMenuItems(state),
+                  ...state.contextMenuButtonItems,
+                ],
+              ),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: context.text.inputText.copyWith(color: colors.textFaint),

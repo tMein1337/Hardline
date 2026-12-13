@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 185
-- Declared directly by this project: 32
+- Declared directly by this project: 33
 
 ## Platform and native components
 
@@ -10026,7 +10026,7 @@ SOFTWARE.
 ### win32 5.15.0
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/win32
 
 ```text

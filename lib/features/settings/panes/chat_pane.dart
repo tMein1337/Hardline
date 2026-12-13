@@ -8,7 +8,9 @@ import '../../chat/chat_prefs.dart';
 import '../../chat/message_drafts.dart';
 import '../../chat/packs/pack_editor.dart';
 import '../../chat/packs/pack_store.dart';
+import '../../chat/spellcheck/spell_check.dart';
 import '../../../theme/app_layout.dart';
+import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
@@ -130,6 +132,33 @@ class ChatPane extends ConsumerWidget {
             ),
           ),
         ),
+        if (Speller.system != null) ...[
+          const SettingsLabel('Spelling'),
+          SettingsCard(
+            key: const Key('settings_spelling'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Column(
+              children: [
+                SettingsSwitchTile(
+                  key: const Key('settings_spell_check'),
+                  value: prefs.spellCheck,
+                  title: 'Underline misspelt words',
+                  subtitle:
+                      'Uses your system’s dictionaries. Right-click a word '
+                      'for suggestions.',
+                  onChanged: (value) =>
+                      update((p) => p.copyWith(spellCheck: value)),
+                ),
+                if (prefs.spellCheck)
+                  _SpellingLanguage(
+                    selected: prefs.spellCheckLanguage,
+                    onChanged: (tag) =>
+                        update((p) => p.copyWith(spellCheckLanguage: tag)),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SettingsLabel('Timeline'),
         SettingsCard(
           key: const Key('settings_timeline'),
@@ -219,6 +248,70 @@ class ChatPane extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Which language the composer is checked in: the system's, or one the
+/// system has a dictionary for.
+class _SpellingLanguage extends StatefulWidget {
+  const _SpellingLanguage({required this.selected, required this.onChanged});
+
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SpellingLanguage> createState() => _SpellingLanguageState();
+}
+
+class _SpellingLanguageState extends State<_SpellingLanguage> {
+  late final Future<List<String>> _languages =
+      Speller.system?.languages().catchError((Object _) => <String>[]) ??
+      Future.value(const <String>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return FutureBuilder<List<String>>(
+      future: _languages,
+      builder: (context, snapshot) {
+        final tags = [...?snapshot.data]..sort();
+        if (widget.selected.isNotEmpty && !tags.contains(widget.selected)) {
+          tags.insert(0, widget.selected);
+        }
+        Widget label(String text) => Text(
+          text,
+          style: context.text.messageBody,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+          child: SettingsRow(
+            title: 'Language',
+            trailing: SizedBox(
+              width: 200,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  key: const Key('settings_spell_language'),
+                  isExpanded: true,
+                  dropdownColor: colors.floatingSurface,
+                  value: widget.selected,
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: label('System (${systemLanguageTag()})'),
+                    ),
+                    for (final tag in tags)
+                      DropdownMenuItem(value: tag, child: label(tag)),
+                  ],
+                  onChanged: (tag) => widget.onChanged(tag ?? ''),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
