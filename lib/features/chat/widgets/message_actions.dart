@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -34,6 +37,7 @@ class MessageActionBar extends ConsumerWidget {
     final colors = context.colors;
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
+    final text = copyableText(shown);
 
     return Material(
       color: colors.floatingSurface,
@@ -68,6 +72,7 @@ class MessageActionBar extends ConsumerWidget {
                         .replyTo(original)
                   : null,
             ),
+            if (text != null) _CopyTextButton(text: text),
             if (isEditableByMe(original))
               MessageActionButton(
                 key: const Key('message_action_edit'),
@@ -80,6 +85,48 @@ class MessageActionBar extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Copies the whole message, and says so by turning into a tick for a
+/// moment: the clipboard itself gives no sign that anything happened.
+class _CopyTextButton extends StatefulWidget {
+  const _CopyTextButton({required this.text});
+
+  final String text;
+
+  @override
+  State<_CopyTextButton> createState() => _CopyTextButtonState();
+}
+
+class _CopyTextButtonState extends State<_CopyTextButton> {
+  Timer? _reset;
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MessageActionButton(
+      key: const Key('message_action_copy'),
+      icon: _copied ? Icons.check : Icons.copy_outlined,
+      tooltip: _copied ? 'Copied' : 'Copy text',
+      onPressed: _copy,
     );
   }
 }
