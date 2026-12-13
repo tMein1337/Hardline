@@ -10,6 +10,8 @@ import '../../../theme/theme_context.dart';
 import '../../voice/matrix_rtc_membership.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../../../core/util/display_name.dart';
+import '../../activity/activity_navigation.dart';
+import '../../rooms/room_upgrade.dart';
 
 const _localizations = MatrixDefaultLocalizations();
 
@@ -67,6 +69,21 @@ class SystemEventTile extends ConsumerWidget {
             plaintextBody: true,
           );
 
+    final line = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text, style: context.text.systemEvent),
+          const TextSpan(text: '  '),
+          TextSpan(
+            text: formatClockTime(event.originServerTs.toLocal()),
+            style: context.text.timestamp.copyWith(
+              fontSize: context.text.sized(11),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: metrics.contentPadding,
@@ -89,25 +106,33 @@ class SystemEventTile extends ConsumerWidget {
             ),
           ),
           SizedBox(width: metrics.avatarGutter),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: text, style: context.text.systemEvent),
-                  const TextSpan(text: '  '),
-                  TextSpan(
-                    text: formatClockTime(event.originServerTs.toLocal()),
-                    style: context.text.timestamp.copyWith(
-                      fontSize: context.text.sized(11),
-                    ),
-                  ),
-                ],
-              ),
+          Expanded(child: line),
+          // An upgraded room says where it went; the way there belongs on
+          // the row that says so.
+          if (event.type == EventTypes.RoomTombstone)
+            TextButton(
+              key: const Key('tombstone_follow'),
+              onPressed: () => followTombstone(context, ref, event.room),
+              child: const Text('Go to the new room'),
             ),
-          ),
+          // And the room it replaced, where the older messages are.
+          if (_predecessorOf(event) case final old?
+              when event.room.client.getRoomById(old)?.membership ==
+                  Membership.join)
+            TextButton(
+              key: const Key('predecessor_open'),
+              onPressed: () => openRoom(ref, old),
+              child: const Text('Older messages'),
+            ),
         ],
       ),
     );
+  }
+
+  static String? _predecessorOf(Event event) {
+    if (event.type != EventTypes.RoomCreate) return null;
+    final predecessor = event.content['predecessor'];
+    return predecessor is Map ? predecessor['room_id'] as String? : null;
   }
 
   static IconData _iconFor(String type) => switch (type) {

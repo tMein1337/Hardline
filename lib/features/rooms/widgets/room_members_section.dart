@@ -94,6 +94,11 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     );
   }
 
+  Future<void> _admit(RoomMember member) => widget.run(
+    () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
+    done: '${member.name} was let in.',
+  );
+
   Future<void> _unban(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).unban(widget.roomId, member.userId),
     done:
@@ -222,6 +227,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                                   : member.userId,
                             ),
                             onKick: () => _kick(member),
+                            onAdmit: () => _admit(member),
                             onBan: () => _ban(member),
                             onUnban: () => _unban(member),
                             onRole: (role) => _setRole(member, role, ownLevel),
@@ -251,6 +257,7 @@ class _MemberRow extends StatelessWidget {
     required this.busy,
     required this.onToggle,
     required this.onKick,
+    required this.onAdmit,
     required this.onBan,
     required this.onUnban,
     required this.onRole,
@@ -261,6 +268,7 @@ class _MemberRow extends StatelessWidget {
   final bool busy;
   final VoidCallback onToggle;
   final VoidCallback onKick;
+  final VoidCallback onAdmit;
   final VoidCallback onBan;
   final VoidCallback onUnban;
   final ValueChanged<RoomRole> onRole;
@@ -388,6 +396,13 @@ class _MemberRow extends StatelessWidget {
               icon: const Icon(Icons.person_outline, size: 16),
               label: const Text('Profile'),
             ),
+            if (member.canAdmit)
+              FilledButton.icon(
+                key: Key('room_member_admit_${member.userId}'),
+                onPressed: busy ? null : onAdmit,
+                icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+                label: const Text('Let in'),
+              ),
             if (member.canKick)
               OutlinedButton.icon(
                 key: Key('room_member_kick_${member.userId}'),
@@ -397,12 +412,11 @@ class _MemberRow extends StatelessWidget {
                   size: 16,
                   color: colors.danger,
                 ),
-                label: Text(
-                  member.standing == MemberStanding.invited
-                      ? 'Withdraw invitation'
-                      : 'Remove',
-                  style: TextStyle(color: colors.danger),
-                ),
+                label: Text(switch (member.standing) {
+                  MemberStanding.invited => 'Withdraw invitation',
+                  MemberStanding.knocking => 'Decline',
+                  _ => 'Remove',
+                }, style: TextStyle(color: colors.danger)),
               ),
             if (member.canBan)
               OutlinedButton.icon(

@@ -14,6 +14,8 @@ import '../../common/context_card.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
+import '../../../core/matrix/room_capabilities.dart';
+import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import 'room_manage_dialog.dart';
 
 /// Right-click on a room or space.
@@ -98,6 +100,13 @@ class _RoomMenu extends ConsumerWidget {
             );
           },
         ),
+        if (isSpace && canAddToSpace(room))
+          CardAction(
+            key: const Key('room_menu_add_rooms'),
+            label: 'Add existing rooms…',
+            icon: Icons.playlist_add,
+            onTap: () => showAddExistingRooms(host, roomId),
+          ),
         CardAction(
           key: const Key('room_menu_settings'),
           label: isSpace ? 'Space settings…' : 'Settings…',

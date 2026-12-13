@@ -159,11 +159,13 @@ void main() {
       tester,
     ) async {
       client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
-      client.state(_room, EventTypes.RoomJoinRules, {'join_rule': 'knock'});
+      client.state(_room, EventTypes.RoomJoinRules, {
+        'join_rule': 'knock_restricted',
+      });
       await open(tester);
 
       expect(
-        find.text('People ask to join, and somebody lets them in'),
+        find.text('Members of its space can join; anybody else asks to'),
         findsOneWidget,
       );
     });
@@ -207,7 +209,14 @@ void main() {
 
       expect(client.listed, contains(_room));
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester
+            .widget<SwitchListTile>(
+              find.descendant(
+                of: listed,
+                matching: find.byType(SwitchListTile),
+              ),
+            )
+            .value,
         isTrue,
       );
     });
