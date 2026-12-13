@@ -8,8 +8,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_info.dart';
 import '../../../core/build_info.dart';
 import '../../../theme/theme_context.dart';
+import '../../../theme/typography.dart';
+import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import 'document_viewer.dart';
+
+part 'about_floating.dart';
 
 /// **Settings → About**, and the app's Appropriate Legal Notices.
 ///
@@ -27,6 +31,7 @@ class AboutPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) return const _FloatingAbout();
     final colors = context.colors;
     final text = context.text;
 
