@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../theme/typography.dart';
 
 /// A full-screen reader for a text document bundled with the build.
 ///
@@ -54,6 +55,17 @@ class DocumentViewer extends StatelessWidget {
     String? externalUrl,
     String? stopAfter,
   }) {
+    if (context.shapes.floating) {
+      return showDialog<void>(
+        context: context,
+        builder: (_) => _FloatingDocument(
+          title: title,
+          assetPath: assetPath,
+          externalUrl: externalUrl,
+          stopAfter: stopAfter,
+        ),
+      );
+    }
     return Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => DocumentViewer(
@@ -164,4 +176,258 @@ class _Message extends StatelessWidget {
       child: SelectableText(text, style: context.text.subtitle),
     ),
   );
+}
+
+/// The floating layouts' reader: a large card over the settings, with line
+/// numbers and a find field, after the design board.
+///
+/// Still verbatim: every line of the file, `#`s included. Heading lines are
+/// only drawn bold.
+class _FloatingDocument extends StatefulWidget {
+  const _FloatingDocument({
+    required this.title,
+    required this.assetPath,
+    this.externalUrl,
+    this.stopAfter,
+  });
+
+  final String title;
+  final String assetPath;
+  final String? externalUrl;
+  final String? stopAfter;
+
+  @override
+  State<_FloatingDocument> createState() => _FloatingDocumentState();
+}
+
+class _FloatingDocumentState extends State<_FloatingDocument> {
+  late final Future<String> _text = DefaultAssetBundle.of(
+    context,
+  ).loadString(widget.assetPath);
+  String _query = '';
+
+  Future<void> _openExternal(String url) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
+    }
+    if (launched) return;
+    await Clipboard.setData(ClipboardData(text: url));
+    messenger?.showSnackBar(SnackBar(content: Text('Copied: $url')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final mono = text.timestamp.copyWith(
+      fontFamily: AppTypography.monoFamily,
+      fontFamilyFallback: AppTypography.monoFamilyFallback,
+      fontSize: text.sized(12.5),
+      height: 1.65,
+    );
+
+    return Dialog(
+      key: const Key('document_viewer'),
+      backgroundColor: colors.menuSurface,
+      insetPadding: const EdgeInsets.all(36),
+      shape: context.shapes.rounded(
+        20,
+        BorderSide(color: colors.textHeader.withValues(alpha: 0.1)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: FutureBuilder<String>(
+        future: _text,
+        builder: (context, snapshot) {
+          final lines = snapshot.hasData
+              ? DocumentViewer.trimmed(
+                  snapshot.data!,
+                  widget.stopAfter,
+                ).split(RegExp(r'\r?\n'))
+              : const <String>[];
+          final q = _query.trim().toLowerCase();
+          final hits = q.isEmpty
+              ? 0
+              : lines.where((l) => l.toLowerCase().contains(q)).length;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: colors.textHeader.withValues(alpha: 0.07),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.messageBody.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.textHeader,
+                            ),
+                          ),
+                          Text(
+                            '${widget.assetPath} · ${lines.length} lines · '
+                            'bundled with this build',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono.copyWith(
+                              fontSize: text.sized(12),
+                              height: 1.3,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 220,
+                      child: TextField(
+                        key: const Key('document_find'),
+                        onChanged: (value) => setState(() => _query = value),
+                        style: text.messageBody.copyWith(
+                          fontSize: text.sized(13),
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'Find in text',
+                          prefixIcon: Icon(
+                            Icons.search,
+                            size: 16,
+                            color: colors.textMuted,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 30,
+                          ),
+                          suffixText: q.isEmpty ? null : '$hits found',
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: snapshot.hasData
+                          ? () => Clipboard.setData(
+                              ClipboardData(text: lines.join('\n')),
+                            )
+                          : null,
+                      child: const Text('Copy all'),
+                    ),
+                    if (widget.externalUrl case final url?) ...[
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => _openExternal(url),
+                        child: Text(
+                          url.contains('github.com')
+                              ? 'Open on GitHub ↗'
+                              : 'Open in browser ↗',
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    IconButton(
+                      key: const Key('document_close'),
+                      tooltip: 'Close',
+                      iconSize: 14,
+                      style: IconButton.styleFrom(
+                        backgroundColor: colors.textHeader.withValues(
+                          alpha: 0.08,
+                        ),
+                      ),
+                      icon: Icon(Icons.close, color: colors.textHeader),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: snapshot.hasError
+                    ? _Message(
+                        text:
+                            'Could not read ${widget.assetPath} from this '
+                            'build.\n${widget.externalUrl ?? ''}',
+                      )
+                    : !snapshot.hasData
+                    ? const Center(child: CircularProgressIndicator())
+                    : SelectionArea(
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(0, 14, 0, 24),
+                          itemCount: lines.length,
+                          itemBuilder: (context, i) {
+                            final line = lines[i];
+                            final hit =
+                                q.isNotEmpty && line.toLowerCase().contains(q);
+                            final heading = line.trimLeft().startsWith('#');
+                            return Container(
+                              color: hit
+                                  ? colors.warning.withValues(alpha: 0.16)
+                                  : null,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 34,
+                                    child: SelectionContainer.disabled(
+                                      child: Text(
+                                        '${i + 1}',
+                                        textAlign: TextAlign.right,
+                                        style: mono.copyWith(
+                                          color: colors.textFaint,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Text(
+                                      line,
+                                      style: mono.copyWith(
+                                        color: heading
+                                            ? colors.textHeader
+                                            : colors.textPrimary,
+                                        fontWeight: heading
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
