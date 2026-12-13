@@ -16,11 +16,17 @@ class HighlightRequest {
     required this.roomId,
     required this.eventId,
     required this.seq,
+    this.deep = false,
   });
 
   final String roomId;
   final String eventId;
   final int seq;
+
+  /// Whether the list may page much further back to find it: for a jump to
+  /// a date or to the first unread message, which can lie weeks back, where
+  /// a reply quote is almost always near.
+  final bool deep;
 
   @override
   bool operator ==(Object other) =>
@@ -46,8 +52,17 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
   @override
   HighlightRequest? build() => null;
 
-  void request({required String roomId, required String eventId}) {
-    state = HighlightRequest(roomId: roomId, eventId: eventId, seq: ++_seq);
+  void request({
+    required String roomId,
+    required String eventId,
+    bool deep = false,
+  }) {
+    state = HighlightRequest(
+      roomId: roomId,
+      eventId: eventId,
+      seq: ++_seq,
+      deep: deep,
+    );
   }
 
   void clear() => state = null;

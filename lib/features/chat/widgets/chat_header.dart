@@ -10,6 +10,7 @@ import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
+import 'chat_more_menu.dart';
 import 'transfer_progress.dart';
 import '../../voice/floating/pip_card.dart';
 
@@ -102,6 +103,7 @@ class ChatHeader extends ConsumerWidget {
           // this button opens and closes it — for direct chats too, since the
           // card has other tabs.
           if (floating) const TransfersButton(),
+          ChatMoreButton(roomId: header.id),
           if (floating)
             const SideCardButton(key: Key('chat_header_side_card'))
           else if (!header.isDirect)
