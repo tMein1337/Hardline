@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/voice_joinability.dart';
+import 'room_tags.dart';
 import '../../core/util/display_name.dart';
 
 /// Everything the room list renders, and nothing else.
@@ -30,6 +31,8 @@ class RoomListItem {
     required this.notificationCount,
     required this.highlightCount,
     required this.voiceJoinability,
+    this.placement = RoomPlacement.normal,
+    this.markedUnread = false,
   });
 
   final String id;
@@ -60,7 +63,14 @@ class RoomListItem {
   /// no permissions notifies nobody.
   final VoiceJoinability voiceJoinability;
 
-  bool get hasUnread => notificationCount > 0;
+  /// Favourite, ordinary or low priority: which section of the list it is
+  /// drawn in.
+  final RoomPlacement placement;
+
+  /// Marked unread by hand (`m.marked_unread`), here or in another client.
+  final bool markedUnread;
+
+  bool get hasUnread => notificationCount > 0 || markedUnread;
   bool get hasMention => highlightCount > 0;
 
   /// Whether to offer a call button at all.
@@ -78,6 +88,8 @@ class RoomListItem {
     notificationCount: room.notificationCount,
     highlightCount: room.highlightCount,
     voiceJoinability: joinabilityOf(room),
+    placement: placementOf(room),
+    markedUnread: room.markedUnread,
   );
 
   @override
@@ -92,7 +104,9 @@ class RoomListItem {
           isEncrypted == other.isEncrypted &&
           notificationCount == other.notificationCount &&
           highlightCount == other.highlightCount &&
-          voiceJoinability == other.voiceJoinability;
+          voiceJoinability == other.voiceJoinability &&
+          placement == other.placement &&
+          markedUnread == other.markedUnread;
 
   @override
   int get hashCode => Object.hash(
@@ -105,5 +119,7 @@ class RoomListItem {
     notificationCount,
     highlightCount,
     voiceJoinability,
+    placement,
+    markedUnread,
   );
 }

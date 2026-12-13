@@ -75,15 +75,24 @@ class ReadReceiptSender {
 
     // Nothing to clear. Without this, every room switch posts a receipt for an
     // event the server already knows we have read.
-    if (room.notificationCount == 0 &&
-        room.highlightCount == 0 &&
-        !room.hasNewMessages) {
+    final receipt =
+        room.notificationCount > 0 ||
+        room.highlightCount > 0 ||
+        room.hasNewMessages;
+    if (!receipt && !room.markedUnread) {
       _marked = eventId;
       return;
     }
 
     _sending = true;
     try {
+      // Marked unread by hand, here or elsewhere: reading it is what that
+      // flag waits for, and a receipt does not clear it on its own.
+      if (room.markedUnread) await room.markUnread(false);
+      if (!receipt) {
+        if (!_disposed) _marked = eventId;
+        return;
+      }
       // Sends the fully-read marker and a receipt. `Room.setReadMarker` always
       // includes the private receipt and adds the public one when the client is
       // configured for it, which it is by default — a read receipt others can
