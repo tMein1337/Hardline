@@ -262,6 +262,38 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color avatarColorFor(String seed) =>
       avatarPalette[seed.hashCode.abs() % avatarPalette.length];
 
+  /// [avatarColorFor] for the floating layouts, which keep the accent for
+  /// what it marks (send, menu highlight) and never give it to a person.
+  ///
+  /// Leaves out every palette colour whose hue is within [accentHueGap]
+  /// degrees of the accent, so a theme's own palette still decides the rest.
+  /// A grey accent, or a palette that would be left empty, changes nothing.
+  Color avatarColorAwayFromAccent(String seed) {
+    final ramp = avatarPaletteAwayFromAccent;
+    return ramp[seed.hashCode.abs() % ramp.length];
+  }
+
+  /// The colours [avatarColorAwayFromAccent] picks from.
+  List<Color> get avatarPaletteAwayFromAccent {
+    final accentHsv = HSVColor.fromColor(accent);
+    if (accentHsv.saturation < 0.25) return avatarPalette;
+    final kept = [
+      for (final color in avatarPalette)
+        if (_hueGap(HSVColor.fromColor(color).hue, accentHsv.hue) >=
+            accentHueGap)
+          color,
+    ];
+    return kept.isEmpty ? avatarPalette : kept;
+  }
+
+  /// Orange and gold sit 16° apart; red is 23° from the default orange.
+  static const accentHueGap = 20.0;
+
+  static double _hueGap(double a, double b) {
+    final d = (a - b).abs() % 360;
+    return d > 180 ? 360 - d : d;
+  }
+
   // ── Typed accessors ────────────────────────────────────────────────────
   Color get spaceRail => slot(ColorSlot.spaceRail);
   Color get roomSidebar => slot(ColorSlot.roomSidebar);
