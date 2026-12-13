@@ -9,7 +9,9 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
+import '../../../core/util/display_name.dart';
 import '../../rooms/room_widgets/room_widgets_dialog.dart';
+import '../../voice/direct_calls/direct_calls.dart';
 import '../devtools/devtools_dialog.dart';
 import '../export/export_dialog.dart';
 import '../report_content.dart';
@@ -61,6 +63,21 @@ List<CardAction> chatMoreActions(
       icon: Icons.event_outlined,
       onTap: () => jumpToDate(host, ref, room),
     ),
+    if (room.directChatMatrixID case final partner?) ...[
+      CardAction(
+        key: const Key('chat_more_direct_voice'),
+        label: 'Ring ${_firstName(room, partner)} (1:1 voice)',
+        icon: Icons.call_outlined,
+        onTap: () => _ring(host, ref, room, partner, video: false),
+      ),
+      CardAction(
+        key: const Key('chat_more_direct_video'),
+        label: 'Ring ${_firstName(room, partner)} (1:1 video)',
+        icon: Icons.videocam_outlined,
+        onTap: () => _ring(host, ref, room, partner, video: true),
+      ),
+      kContextDivider,
+    ],
     CardAction(
       key: const Key('chat_more_widgets'),
       label: 'Widgets…',
@@ -94,6 +111,31 @@ List<CardAction> chatMoreActions(
         ),
       ),
   ];
+}
+
+String _firstName(Room room, String userId) {
+  final name = displaySafeName(
+    room.unsafeGetUserFromMemoryOrFallback(userId).calcDisplayname(),
+  );
+  return name.split(' ').first;
+}
+
+/// A one-to-one call the old way (`m.call.invite`), for people whose app
+/// rings rather than joins a room's call: Element in a direct chat,
+/// FluffyChat.
+Future<void> _ring(
+  BuildContext host,
+  WidgetRef ref,
+  Room room,
+  String userId, {
+  required bool video,
+}) async {
+  final messenger = ScaffoldMessenger.maybeOf(host);
+  try {
+    await ref.read(directCallsProvider).start(room, userId, video: video);
+  } catch (error) {
+    messenger?.showSnackBar(SnackBar(content: Text('Could not call: $error')));
+  }
 }
 
 /// Scrolls to where this account stopped reading: the fully-read marker,

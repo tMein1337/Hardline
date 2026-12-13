@@ -282,6 +282,19 @@ reach the same one. If that matters for a given room, do not join its calls.
 Your IP address is visible to your homeserver and to the call server, as it is
 with any network client.
 
+### One-to-one calls
+
+A one-to-one call (**Ring … (1:1 voice/video)** in a direct chat, or answering
+somebody who rings you that way) does not use a call server. The call is set up
+with `m.call.*` events in the direct chat, end-to-end encrypted like its other
+messages if the chat is, and the media then goes **directly between the two
+computers**, encrypted by WebRTC. So the other person's computer learns your IP
+addresses. When a direct connection is not possible, it is relayed through the
+TURN server your homeserver names, which sees both addresses but not the media.
+
+While a call rings, Hardline already opens your microphone (and camera, for a
+video call) so that answering is immediate; nothing is sent before you answer.
+
 ### Links you click
 
 Clicking a link hands the address to your operating system, which opens it in
