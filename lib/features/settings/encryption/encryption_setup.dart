@@ -61,7 +61,13 @@ class EncryptionSetup {
   /// The returned key is the only copy: it is derived from a private key that
   /// exists in memory here and nowhere else afterwards. Show it once, and say
   /// so.
-  Future<String> createRecovery() {
+  ///
+  /// With [reset], everything that exists is replaced instead of reused:
+  /// secret storage, the cross-signing keys and the key backup. Every
+  /// session and every person who verified this account has to verify it
+  /// again, and messages whose keys only the old backup held become
+  /// unreadable. For an account whose recovery key is lost.
+  Future<String> createRecovery({bool reset = false}) {
     final encryption = _encryption;
     final completer = Completer<String>();
     // A cancelled stage fails the upload, which `Bootstrap` catches and turns
@@ -93,10 +99,10 @@ class EncryptionSetup {
         // message-key backup belonging to sessions we know nothing about, and
         // wiping it is not recoverable.
         case BootstrapState.askWipeSsss:
-          bootstrap.wipeSsss(false);
+          bootstrap.wipeSsss(reset);
 
         case BootstrapState.askUseExistingSsss:
-          bootstrap.useExistingSsss(true);
+          bootstrap.useExistingSsss(!reset);
 
         case BootstrapState.openExistingSsss:
           run(() async {
@@ -120,6 +126,9 @@ class EncryptionSetup {
         // Secrets exist that no key on the account can decrypt. Continuing
         // means losing them, and that is not a decision to take on someone's
         // behalf inside a setup wizard.
+        case BootstrapState.askBadSsss when reset:
+          bootstrap.ignoreBadSecrets(true);
+
         case BootstrapState.askBadSsss:
           run(
             () async => throw const EncryptionSetupException(
@@ -135,7 +144,7 @@ class EncryptionSetup {
           run(() => bootstrap.newSsss());
 
         case BootstrapState.askWipeCrossSigning:
-          run(() => bootstrap.wipeCrossSigning(false));
+          run(() => bootstrap.wipeCrossSigning(reset));
 
         case BootstrapState.askSetupCrossSigning:
           run(
@@ -147,7 +156,7 @@ class EncryptionSetup {
           );
 
         case BootstrapState.askWipeOnlineKeyBackup:
-          bootstrap.wipeOnlineKeyBackup(false);
+          bootstrap.wipeOnlineKeyBackup(reset);
 
         // Worth doing in the same breath: without a backup, message history is
         // only as durable as the devices holding the keys.

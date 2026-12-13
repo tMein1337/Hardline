@@ -519,6 +519,21 @@ class _EncryptionCard extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (!needsSetup) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const Key('encryption_reset'),
+                    onPressed: () =>
+                        EncryptionSetupDialog.show(context, reset: true),
+                    child: Text(
+                      'Lost your recovery key? Reset encryption…',
+                      style: TextStyle(color: colors.danger),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         );

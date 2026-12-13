@@ -19,13 +19,18 @@ import 'encryption_status.dart';
 /// this flow uploads keys and re-authenticates, and the end of it is the only
 /// moment the recovery key exists anywhere it can be read.
 class EncryptionSetupDialog extends ConsumerStatefulWidget {
-  const EncryptionSetupDialog({super.key});
+  const EncryptionSetupDialog({super.key, this.reset = false});
 
-  static Future<void> show(BuildContext context) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const EncryptionSetupDialog(),
-  );
+  /// Replace the account's identity instead of creating a first one; see
+  /// [EncryptionSetup.createRecovery].
+  final bool reset;
+
+  static Future<void> show(BuildContext context, {bool reset = false}) =>
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => EncryptionSetupDialog(reset: reset),
+      );
 
   @override
   ConsumerState<EncryptionSetupDialog> createState() =>
@@ -68,7 +73,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
     );
 
     try {
-      final key = await setup.createRecovery();
+      final key = await setup.createRecovery(reset: widget.reset);
       if (!mounted) return;
       setState(() {
         _recoveryKey = key;
@@ -99,6 +104,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
   }
 
   String get _title => switch (_step) {
+    _Step.intro when widget.reset => 'Reset your encryption identity?',
     _Step.intro => 'Set up encryption',
     _Step.running => 'Setting up…',
     _Step.showKey => 'Save your recovery key',
@@ -109,6 +115,28 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
     final colors = context.colors;
 
     switch (_step) {
+      case _Step.intro when widget.reset:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Only for when your recovery key is lost and no other session '
+              'can verify this one.',
+              style: context.text.messageBody,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'This replaces your signing keys, your secret storage and your '
+              'message key backup. Your other sessions and everybody who '
+              'verified you will have to verify you again. Encrypted messages '
+              'whose keys only the old backup held can no longer be read. '
+              'This cannot be undone.',
+              style: context.text.subtitle.copyWith(color: colors.danger),
+            ),
+          ],
+        );
+
       case _Step.intro:
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -234,7 +262,15 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
         ),
-        FilledButton(onPressed: _start, child: const Text('Set up')),
+        if (widget.reset)
+          FilledButton(
+            key: const Key('encryption_reset_confirm'),
+            style: FilledButton.styleFrom(backgroundColor: colors.danger),
+            onPressed: _start,
+            child: const Text('Reset'),
+          )
+        else
+          FilledButton(onPressed: _start, child: const Text('Set up')),
       ],
       _Step.running => const [],
       _Step.showKey => [
