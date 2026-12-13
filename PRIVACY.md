@@ -133,6 +133,14 @@ the program your system uses for that type. That copy is outside the account
 database, so on-device encryption does not cover it, and Hardline does not
 delete it afterwards; your system's temporary-file cleanup, or you, does.
 
+**Voice messages** pass through a `hardline-voice` folder in your temporary
+directory. A recording is written there while you speak, read back when you send
+or discard it, and deleted right away. To play a voice message, Hardline writes
+a decrypted copy there, because the audio player reads from a file, and deletes
+it when another message starts playing or the message has played to the end. A
+copy or recording left behind because Hardline closed in the middle is deleted
+the next time a voice message is shown.
+
 ### Preferences
 
 Stored in the Windows preference store (`shared_preferences`), which on Windows
@@ -352,7 +360,7 @@ feature:
 
 | Capability | When | Notes |
 |---|---|---|
-| **Microphone** | When you join a call, or change input device in settings. Enumerating devices may require permission. | Captured audio goes only to the call server for that call. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
+| **Microphone** | When you join a call, change input device in settings, or record a voice message. Enumerating devices may require permission. | Captured audio goes only to the call server for that call, or, for a voice message, into the message you send. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
 | **Camera** | Only when you turn your camera on in a call. | Off by default; never enabled without an explicit action. |
 | **Screen sharing** | Only when you start a screen share and pick a source, or press the screen-share hotkey. | You choose the specific screen or window. The hotkey, by default, shares the window that is in front when you press it (or its screen, if you chose that); to find it, Hardline asks Windows which window is in front. |
 | **System audio** | Only as part of a screen share, when you enable it. | Uses Windows loopback capture; captures the shared application's audio. |
@@ -362,8 +370,8 @@ feature:
 | **Notifications** | When a message arrives that your push rules say should notify you, unless you turned notifications off under Settings → Chat. | The room name, the sender and — unless you turned previews off — the start of the message are handed to the operating system, which may keep them in its notification history (Windows Action Center, macOS Notification Center, your Linux desktop's notification daemon), outside Hardline's encryption. On Windows, the first notification registers Hardline's app id under `HKCU\Software\Classes\AppUserModelId`. macOS asks for permission the first time. |
 
 Hardline does not run in the background, does not register a startup entry, and
-does not capture audio, video or the screen when you have not started a call or
-a share.
+does not capture audio, video or the screen when you have not started a call, a
+share or a voice message.
 
 ## Removing your data
 
