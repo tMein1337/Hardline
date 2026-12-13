@@ -12,6 +12,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
+import 'attachment_card.dart';
 
 /// The running upload of a pending message, found by room, name and size.
 Transfer? uploadOf(Event event) {
@@ -109,46 +110,54 @@ class UploadBar extends StatelessWidget {
             ? _stage(event)
             : 'Uploading · ${formatBytes(transfer.done)} of '
                   '${formatBytes(transfer.total)}';
-        return SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: context.text.timestamp.copyWith(
-                          color: colors.textMuted,
+        return LayoutBuilder(
+          builder: (context, constraints) => SizedBox(
+            // As wide as the file card above it.
+            width: constraints.maxWidth.isFinite
+                ? constraints.maxWidth.clamp(
+                    kFileCardMinWidth,
+                    kFileCardMaxWidth,
+                  )
+                : kFileCardMaxWidth,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: context.text.timestamp.copyWith(
+                            color: colors.textMuted,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: fraction,
-                          minHeight: 3,
-                          backgroundColor: colors.attachmentPlaceholder,
-                          color: colors.accent,
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: fraction,
+                            minHeight: 3,
+                            backgroundColor: colors.attachmentPlaceholder,
+                            color: colors.accent,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  key: Key('upload_cancel_${event.eventId}'),
-                  tooltip: 'Cancel upload',
-                  iconSize: 16,
-                  visualDensity: VisualDensity.compact,
-                  color: colors.textMuted,
-                  onPressed: () => unawaited(_cancel(event, transfer)),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  IconButton(
+                    key: Key('upload_cancel_${event.eventId}'),
+                    tooltip: 'Cancel upload',
+                    iconSize: 16,
+                    visualDensity: VisualDensity.compact,
+                    color: colors.textMuted,
+                    onPressed: () => unawaited(_cancel(event, transfer)),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
             ),
           ),
         );

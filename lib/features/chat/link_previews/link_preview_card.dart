@@ -11,6 +11,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
 import '../message_links.dart';
+import '../widgets/attachment_card.dart';
 import '../widgets/message_link_opener.dart';
 import '../widgets/reply_preview.dart';
 import 'link_preview.dart';
@@ -159,7 +160,9 @@ class LinkPreviewCard extends ConsumerWidget {
     }
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
+      constraints: BoxConstraints(
+        maxWidth: context.shapes.floating ? kFileCardMaxWidth : 440,
+      ),
       child: Hoverable(
         key: Key('link_preview_${preview.url}'),
         onTap: () => unawaited(openMessageLink(context, ref, preview.url)),

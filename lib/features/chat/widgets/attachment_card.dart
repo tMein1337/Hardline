@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,10 @@ import '../viewer/attachment_viewer.dart';
 import 'attachment_icons.dart';
 
 /// A non-previewable attachment: an icon, the name, the size and a save button.
+/// The floating file card grows with the message column up to this width.
+const kFileCardMaxWidth = 720.0;
+const kFileCardMinWidth = 260.0;
+
 class AttachmentCard extends ConsumerStatefulWidget {
   const AttachmentCard({
     super.key,
@@ -75,7 +80,12 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) return _floating(context);
+    if (context.shapes.floating) {
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _floating(context, constraints.maxWidth),
+      );
+    }
     final colors = context.colors;
     final event = widget.event;
     final name = event.content.tryGet<String>('filename') ?? event.body;
@@ -158,9 +168,16 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
     );
   }
 
+  /// As wide as the message column allows, up to [kFileCardMaxWidth]: a
+  /// long file name or line should not be cut off while there is room.
+  double _floatingWidth(double available) {
+    if (!available.isFinite) return kFileCardMaxWidth;
+    return available.clamp(kFileCardMinWidth, kFileCardMaxWidth);
+  }
+
   /// The card in the floating layouts: the file's own icon, name and size,
   /// and for a text file its first lines. Clicking it opens the viewer.
-  Widget _floating(BuildContext context) {
+  Widget _floating(BuildContext context, double available) {
     final colors = context.colors;
     final shapes = context.shapes;
     final event = widget.event;
@@ -248,7 +265,7 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
             ? null
             : () => unawaited(AttachmentViewer.open(context, ref, event)),
         child: Ink(
-          width: 400,
+          width: _floatingWidth(available),
           padding: const EdgeInsets.all(10),
           decoration: ShapeDecoration(
             color: colors.attachmentCard,
@@ -287,6 +304,13 @@ class TextFilePeek extends StatefulWidget {
 
 class _TextFilePeekState extends State<TextFilePeek> {
   late final Future<TextFileLines> _lines = loadTextFile(widget.event);
+  final _sideways = ScrollController();
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -323,35 +347,65 @@ class _TextFilePeekState extends State<TextFilePeek> {
             }
             final lines = file.lines.take(TextFilePeek.maxLines).toList();
             final digits = '${lines.length}'.length;
-            return ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              itemCount: lines.length,
-              itemExtent: lineHeight,
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: digits * 8.0 + 4,
-                      child: Text(
-                        '${index + 1}',
-                        textAlign: TextAlign.right,
-                        style: mono.copyWith(color: colors.textFaint),
+            final gutter = digits * 8.0 + 4;
+            // Long lines scroll sideways instead of fading out: the text is
+            // laid out at the width of its longest line.
+            final longest = lines.fold(0, (most, l) => max(most, l.length));
+            final measure = TextPainter(
+              text: TextSpan(text: '0' * 10, style: mono),
+              textDirection: TextDirection.ltr,
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            final textWidth = measure.width / 10 * longest + 4;
+            measure.dispose();
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final width = max(
+                  constraints.maxWidth,
+                  8 + gutter + 10 + textWidth + 8,
+                );
+                return Scrollbar(
+                  controller: _sideways,
+                  child: SingleChildScrollView(
+                    key: Key('text_peek_sideways_${widget.event.eventId}'),
+                    controller: _sideways,
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: width,
+                      height: constraints.maxHeight,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        itemCount: lines.length,
+                        itemExtent: lineHeight,
+                        itemBuilder: (context, index) => Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: gutter,
+                                child: Text(
+                                  '${index + 1}',
+                                  textAlign: TextAlign.right,
+                                  style: mono.copyWith(color: colors.textFaint),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  lines[index],
+                                  style: mono,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        lines[index],
-                        style: mono,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             );
           },
         ),
