@@ -17,6 +17,7 @@ import '../../rooms/widgets/room_list_tile.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/create_room_dialog.dart';
 import '../../voice/join_voice_action.dart';
+import '../../rooms/directory/explore_rooms_card.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/voice_channel_participants.dart';
@@ -265,6 +266,12 @@ class _RoomCardHeader extends ConsumerWidget {
             tooltip:
                 'Search (${hotkeyLabel(ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!)})',
             onTap: () => showSearchCard(context, ref),
+          ),
+          CardIconButton(
+            key: const Key('room_card_explore'),
+            icon: Icons.travel_explore,
+            tooltip: 'Explore public rooms',
+            onTap: () => showExploreRoomsCard(context),
           ),
           if (_canCreateHere(ref))
             CardIconButton(

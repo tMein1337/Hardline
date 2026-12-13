@@ -55,6 +55,13 @@ class FakeMatrixClient extends Client {
   /// Rooms published in the directory.
   final Set<String> listed = {};
 
+  /// What `/publicRooms` lists, by server; the key `null` is this account's
+  /// own homeserver. Paged by [publicRoomsPageSize] at most, filtered by name.
+  final Map<String?, List<PublishedRoomsChunk>> publicRooms = {};
+
+  /// Overrides the limit a request asks for, to test paging with few rooms.
+  int? publicRoomsPageSize;
+
   int _events = 0;
   int _syncs = 0;
 
@@ -345,6 +352,66 @@ class FakeMatrixClient extends Client {
     } else {
       listed.remove(roomId);
     }
+  }
+
+  @override
+  Future<QueryPublicRoomsResponse> queryPublicRooms({
+    String? server,
+    PublicRoomQueryFilter? filter,
+    bool? includeAllNetworks,
+    int? limit,
+    String? since,
+    String? thirdPartyInstanceId,
+  }) async {
+    final term = filter?.genericSearchTerm ?? '';
+    _request(
+      'publicRooms server=${server ?? ''} since=${since ?? ''} term=$term',
+    );
+    final all = [
+      for (final room in publicRooms[server] ?? const <PublishedRoomsChunk>[])
+        if ((room.name ?? '').toLowerCase().contains(term.toLowerCase()) &&
+            (filter?.roomTypes?.contains(room.roomType) ?? true))
+          room,
+    ];
+    final start = int.tryParse(since ?? '') ?? 0;
+    final size = publicRoomsPageSize ?? limit ?? all.length;
+    final end = (start + size).clamp(0, all.length);
+    return QueryPublicRoomsResponse(
+      chunk: all.sublist(start.clamp(0, all.length), end),
+      nextBatch: end < all.length ? '$end' : null,
+      totalRoomCountEstimate: all.length,
+    );
+  }
+
+  /// One room as `/publicRooms` describes it.
+  static PublishedRoomsChunk published(
+    String roomId, {
+    String? name,
+    String? alias,
+    bool space = false,
+    int members = 1,
+    String joinRule = 'public',
+    String? topic,
+  }) => PublishedRoomsChunk(
+    roomId: roomId,
+    name: name,
+    canonicalAlias: alias,
+    numJoinedMembers: members,
+    guestCanJoin: false,
+    worldReadable: false,
+    joinRule: joinRule,
+    topic: topic,
+    roomType: space ? 'm.space' : null,
+  );
+
+  @override
+  Future<String> knockRoom(
+    Object? roomIdOrAlias, {
+    List<String>? via,
+    String? reason,
+  }) async {
+    _request('knock $roomIdOrAlias via=${via?.join(',') ?? ''}');
+    return roomIdOrAlias.toString();
   }
 
   @override
