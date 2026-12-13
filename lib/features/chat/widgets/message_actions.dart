@@ -11,6 +11,8 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../composer_target.dart';
 import '../message_content.dart';
+import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 
@@ -38,6 +40,14 @@ class MessageActionBar extends ConsumerWidget {
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
     final text = copyableText(shown);
+    // In a thread, Reply and Edit go to the thread's composer.
+    final thread = ComposerScope.threadOf(context);
+    final scope = thread == null
+        ? null
+        : composerScopeKey(original.roomId!, threadRootId: thread);
+    // A thread starts from a message in the room, never from one already in
+    // a thread: Matrix threads do not nest.
+    final canThread = thread == null && canRelate && !isThreadReply(original);
 
     return Material(
       color: colors.floatingSurface,
@@ -69,9 +79,24 @@ class MessageActionBar extends ConsumerWidget {
               onPressed: canRelate
                   ? () => ref
                         .read(composerTargetsProvider.notifier)
-                        .replyTo(original)
+                        .replyTo(original, scope: scope)
                   : null,
             ),
+            if (canThread)
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_thread'),
+                  icon: Icons.forum_outlined,
+                  tooltip: 'Reply in thread',
+                  onPressed: () => openThread(
+                    context,
+                    ref,
+                    roomId: original.roomId!,
+                    rootId: original.eventId,
+                    focusComposer: true,
+                  ),
+                ),
+              ),
             if (text != null) _CopyTextButton(text: text),
             if (isEditableByMe(original))
               MessageActionButton(
@@ -80,7 +105,7 @@ class MessageActionBar extends ConsumerWidget {
                 tooltip: 'Edit',
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
-                    .edit(original, text: editableText(shown)),
+                    .edit(original, text: editableText(shown), scope: scope),
               ),
           ],
         ),

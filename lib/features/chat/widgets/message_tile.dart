@@ -15,6 +15,8 @@ import '../reactions.dart';
 import 'message_body.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
+import '../threads/thread_summary.dart';
+import '../threads/thread_summary_row.dart';
 import '../../../core/util/display_name.dart';
 
 /// How long the jump-to wash takes to appear and to fade.
@@ -36,7 +38,11 @@ class MessageTile extends StatelessWidget {
     this.reactions = const [],
     this.highlighted = false,
     this.anchorKey,
+    this.thread,
   }) : original = original ?? event;
+
+  /// The thread under this message, drawn below it as a way in.
+  final ThreadSummary? thread;
 
   /// Whether [event] is an edit, which is said in the row.
   final bool edited;
@@ -71,7 +77,10 @@ class MessageTile extends StatelessWidget {
 
     final isPending = !event.status.isSent;
     final isMention = event.mentions.userIds.contains(event.room.client.userID);
-    final replyTo = original.inReplyToEventId();
+    // A message in a thread that answers nobody in particular still names
+    // the thread's newest message, for clients without threads. That is a
+    // fallback, not a reply, and gets no quote.
+    final replyTo = original.inReplyToEventId(includingFallback: false);
 
     return Hoverable(
       cursor: SystemMouseCursors.basic,
@@ -181,6 +190,8 @@ class MessageTile extends StatelessWidget {
                       edited: edited,
                     ),
                     ReactionRow(original: original, reactions: reactions),
+                    if (thread case final thread?)
+                      ThreadSummaryRow(root: original, summary: thread),
                   ],
                 ),
               ),

@@ -97,6 +97,11 @@ void main() {
       expect(prefs.fillHeight, isNull);
     });
 
+    test('knows the Threads tab', () {
+      final prefs = ShellPrefs.fromJson({'sideTab': 'threads'});
+      expect(prefs.sideTab, SideTab.threads);
+    });
+
     test('never shows one tab in both cards', () {
       final prefs = ShellPrefs.fromJson({
         'sideTab': 'activity',
