@@ -50,6 +50,9 @@ dependencies:
   super_clipboard: ^0.9.1
   super_drag_and_drop: ^0.9.1
   file_selector: ^1.1.0
+  # Already resolved transitively via matrix, but listed because the room key
+  # export (settings/encryption/room_key_file.dart) needs the AES block cipher.
+  pointycastle: ^4.0.0
   path_provider: ^2.1.6
   shared_preferences: ^2.5.5
   sqflite_common_ffi: ^2.4.2
