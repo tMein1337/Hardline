@@ -122,7 +122,9 @@ class _Fallback extends StatelessWidget {
       width: size,
       height: size,
       decoration: ShapeDecoration(
-        color: colors.avatarColorFor(seed),
+        color: context.shapes.floating
+            ? colors.avatarColorAwayFromAccent(seed)
+            : colors.avatarColorFor(seed),
         shape: shape,
       ),
       alignment: Alignment.center,
