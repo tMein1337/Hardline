@@ -30,6 +30,7 @@ class ChatPrefsState {
     this.showFormattingBar = false,
     this.spellCheck = true,
     this.spellCheckLanguage = '',
+    this.showReadReceipts = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -61,6 +62,7 @@ class ChatPrefsState {
       spellCheckLanguage: json['spellCheckLanguage'] is String
           ? json['spellCheckLanguage']! as String
           : '',
+      showReadReceipts: read('showReadReceipts'),
     );
   }
 
@@ -114,6 +116,13 @@ class ChatPrefsState {
   /// system's own language.
   final String spellCheckLanguage;
 
+  /// Whether the timeline shows who has read up to which message, as small
+  /// avatars at the end of the row.
+  ///
+  /// Only about what is *shown*. Whether Hardline sends receipts of its own is
+  /// a separate question, and this does not change it.
+  final bool showReadReceipts;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
@@ -129,6 +138,7 @@ class ChatPrefsState {
     bool? showFormattingBar,
     bool? spellCheck,
     String? spellCheckLanguage,
+    bool? showReadReceipts,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
@@ -144,6 +154,7 @@ class ChatPrefsState {
     showFormattingBar: showFormattingBar ?? this.showFormattingBar,
     spellCheck: spellCheck ?? this.spellCheck,
     spellCheckLanguage: spellCheckLanguage ?? this.spellCheckLanguage,
+    showReadReceipts: showReadReceipts ?? this.showReadReceipts,
   );
 
   Map<String, Object?> toJson() => {
@@ -161,6 +172,7 @@ class ChatPrefsState {
     'showFormattingBar': showFormattingBar,
     'spellCheck': spellCheck,
     'spellCheckLanguage': spellCheckLanguage,
+    'showReadReceipts': showReadReceipts,
   };
 
   /// What the timeline needs from these, as one comparable value.
@@ -220,6 +232,9 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
       _persist(change(state));
+
+  Future<void> setShowReadReceipts(bool show) =>
+      _persist(state.copyWith(showReadReceipts: show));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;

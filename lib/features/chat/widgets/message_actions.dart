@@ -14,7 +14,9 @@ import '../../common/context_card.dart';
 import '../devtools/source_view.dart';
 import '../report_content.dart';
 import '../composer_target.dart';
+import '../forwarding.dart';
 import '../message_content.dart';
+import 'forward_dialog.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 
@@ -77,6 +79,13 @@ class MessageActionBar extends ConsumerWidget {
                   : null,
             ),
             if (text != null) _CopyTextButton(text: text),
+            if (canForward(original, shown))
+              MessageActionButton(
+                key: const Key('message_action_forward'),
+                icon: Icons.shortcut,
+                tooltip: 'Forward',
+                onPressed: () => ForwardDialog.show(context, shown),
+              ),
             if (isEditableByMe(original))
               MessageActionButton(
                 key: const Key('message_action_edit'),

@@ -29,6 +29,13 @@ typedef AskSecret = Future<String?> Function();
 ///  * [signInWithRecoveryKey] — the account has cross-signing (set up here
 ///    before, or in Element). Unlock the existing secrets and sign this device
 ///    with them.
+///
+/// And two for later, once it exists:
+///
+///  * [changeRecoveryKey] — a new recovery key for the same identity and the
+///    same backup, so nothing becomes unreadable.
+///  * [resetEncryption] — a new identity, recovery key and backup, for when
+///    the old key is gone and nothing else holds the secrets.
 class EncryptionSetup {
   EncryptionSetup({
     required this.client,
@@ -43,7 +50,7 @@ class EncryptionSetup {
   final AskSecret askPassword;
 
   /// Only called on the awkward paths where secret storage already exists and
-  /// has to be opened before it can be reused.
+  /// has to be opened before it can be reused or moved to a new key.
   final AskSecret askRecoveryKey;
 
   Encryption get _encryption {
@@ -61,18 +68,42 @@ class EncryptionSetup {
   /// The returned key is the only copy: it is derived from a private key that
   /// exists in memory here and nowhere else afterwards. Show it once, and say
   /// so.
+  Future<String> createRecovery() => _bootstrap(_BootstrapMode.create);
+
+  /// Replaces the recovery key and keeps everything it protects: the same
+  /// cross-signing identity, so every verified session and every person who
+  /// verified you stays verified, and the same message-key backup, so old
+  /// messages stay readable. Returns the new key; the old one stops working.
   ///
-  /// With [reset], everything that exists is replaced instead of reused:
-  /// secret storage, the cross-signing keys and the key backup. Every
-  /// session and every person who verified this account has to verify it
-  /// again, and messages whose keys only the old backup held become
-  /// unreadable. For an account whose recovery key is lost.
-  Future<String> createRecovery({bool reset = false}) {
+  /// The current key is not needed when this session already holds every
+  /// secret it protects: a session verified from another device is sent the
+  /// signing and backup keys, and the master key is asked for from the
+  /// account's other verified sessions. Only when something is still missing
+  /// after that is [askRecoveryKey] called, to unlock the old storage instead.
+  Future<String> changeRecoveryKey() async {
+    final fromSession = await _changeFromSessionSecrets();
+    if (fromSession != null) return fromSession;
+    return _bootstrap(_BootstrapMode.change);
+  }
+
+  /// Throws the account's encryption identity away and starts again: a new
+  /// recovery key, new cross-signing keys and a new, empty message-key backup.
+  ///
+  /// For when the recovery key is lost and no session holds the secrets.
+  /// Every other session, and everyone who verified this account, has to
+  /// verify again. Message keys this session holds locally go into the new
+  /// backup; history that only the old backup had becomes unreadable.
+  Future<String> resetEncryption() => _bootstrap(_BootstrapMode.reset);
+
+  /// Drives the SDK's [Bootstrap] state machine, answering each question the
+  /// way [mode] calls for, and returns the recovery key it ends with.
+  Future<String> _bootstrap(_BootstrapMode mode) {
     final encryption = _encryption;
     final completer = Completer<String>();
     // A cancelled stage fails the upload, which `Bootstrap` catches and turns
     // into its error state — so this needs no hand in completing the future.
     final uia = _handleUia();
+    final reset = mode == _BootstrapMode.reset;
 
     // The SDK calls `onUpdate` again from inside the very calls this makes, so
     // each state is acted on once — the same re-entrancy the verification
@@ -95,14 +126,16 @@ class EncryptionSetup {
         case BootstrapState.loading:
           break;
 
-        // Never destroy secret storage that is already there. It may hold a
-        // message-key backup belonging to sessions we know nothing about, and
-        // wiping it is not recoverable.
+        // Never destroy secret storage that is already there unless asked to.
+        // It may hold a message-key backup belonging to sessions we know
+        // nothing about, and wiping it is not recoverable.
         case BootstrapState.askWipeSsss:
           bootstrap.wipeSsss(reset);
 
+        // Setting up reuses the existing storage key. Changing it must not:
+        // declining is what makes the SDK move every secret over to a new key.
         case BootstrapState.askUseExistingSsss:
-          bootstrap.useExistingSsss(!reset);
+          bootstrap.useExistingSsss(mode == _BootstrapMode.create);
 
         case BootstrapState.openExistingSsss:
           run(() async {
@@ -117,23 +150,27 @@ class EncryptionSetup {
             final key = await askRecoveryKey();
             if (key == null) throw const EncryptionSetupCancelled();
             final oldKeys = bootstrap.oldSsssKeys?.values ?? const <OpenSSSS>[];
-            for (final old in oldKeys) {
-              await old.unlock(keyOrPassphrase: key.trim());
+            try {
+              for (final old in oldKeys) {
+                await old.unlock(keyOrPassphrase: key.trim());
+              }
+            } on InvalidPassphraseException {
+              throw const EncryptionSetupException(
+                'That recovery key was not accepted. Check for a missing '
+                'character — the spaces do not matter.',
+              );
             }
             bootstrap.unlockedSsss();
           });
 
         // Secrets exist that no key on the account can decrypt. Continuing
         // means losing them, and that is not a decision to take on someone's
-        // behalf inside a setup wizard.
-        case BootstrapState.askBadSsss when reset:
-          bootstrap.ignoreBadSecrets(true);
-
+        // behalf inside a setup wizard — only a reset, which says so, may.
         case BootstrapState.askBadSsss:
           run(
             () async => throw const EncryptionSetupException(
               'Secret storage on this account is in a state this app will not '
-              'silently overwrite. Reset it from Element first.',
+              'silently overwrite. Use "Reset encryption" to start again.',
             ),
           );
 
@@ -164,15 +201,19 @@ class EncryptionSetup {
           run(() => bootstrap.askSetupOnlineKeyBackup(true));
 
         case BootstrapState.done:
-          final key = bootstrap.newSsssKey?.recoveryKey;
-          if (key == null) {
+          final newKey = bootstrap.newSsssKey;
+          final key = newKey?.recoveryKey;
+          if (newKey == null || key == null) {
             completer.completeError(
               const EncryptionSetupException(
                 'Setup finished without producing a recovery key.',
               ),
             );
           } else {
-            completer.complete(key);
+            run(() async {
+              await _cacheMasterKeyFrom(newKey);
+              completer.complete(key);
+            });
           }
 
         case BootstrapState.error:
@@ -189,6 +230,112 @@ class EncryptionSetup {
     return completer.future.whenComplete(uia.cancel);
   }
 
+  /// The secrets that must survive a key change. Losing any of them means the
+  /// change silently broke something: verification (the three signing keys)
+  /// or the history in the backup (the backup key).
+  static const _essentialSecrets = {
+    EventTypes.CrossSigningMasterKey,
+    EventTypes.CrossSigningSelfSigning,
+    EventTypes.CrossSigningUserSigning,
+    EventTypes.MegolmBackup,
+  };
+
+  /// Re-encrypts every secret this session holds under a new storage key,
+  /// without the old one. Null when an essential secret is not available
+  /// here, so the caller has to unlock the old storage instead.
+  Future<String?> _changeFromSessionSecrets() async {
+    final ssss = _encryption.ssss;
+    final stored = ssss.analyzeEncryptedSecrets().keys.toSet();
+    final needed = stored.intersection(_essentialSecrets);
+
+    Future<Map<String, String>> cached() async => {
+      for (final type in stored) type: ?await ssss.getCached(type),
+    };
+
+    var secrets = await cached();
+    var missing = needed.difference(secrets.keys.toSet());
+    if (missing.isNotEmpty) {
+      // A session verified by another device is only ever sent the secrets it
+      // asks for, and this SDK does not ask for the master key on its own.
+      // Element does keep it, so ask the other verified sessions directly.
+      for (final type in missing) {
+        await ssss.request(type);
+      }
+      final deadline = DateTime.now().add(secretRequestTimeout);
+      while (missing.isNotEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        secrets = await cached();
+        missing = needed.difference(secrets.keys.toSet());
+      }
+    }
+    if (missing.isNotEmpty) {
+      Logs().i(
+        '[Hardline] Changing the recovery key needs the old one: '
+        'this session lacks $missing',
+      );
+      return null;
+    }
+
+    // Secrets outside the essential set that this session never saw stay as
+    // they are, under the old key. Without that key they are unreadable today
+    // anyway, and dropping them would make that permanent for whoever still
+    // has it.
+    final newKey = await ssss.createKey();
+    // Added next to the old encryption first, so that a failure part-way
+    // leaves the old key working for everything and the account unchanged in
+    // effect: the new key is not the default until every secret has a copy.
+    for (final entry in secrets.entries) {
+      await newKey.store(entry.key, entry.value, add: true);
+    }
+    await ssss.setDefaultKeyId(newKey.keyId);
+    // From here on the new key works; what follows only retires the old one.
+    for (final entry in secrets.entries) {
+      try {
+        await newKey.validateAndStripOtherKeys(entry.key, entry.value);
+      } catch (error, stack) {
+        Logs().w(
+          '[Hardline] Could not remove the old key from ${entry.key}',
+          error,
+          stack,
+        );
+      }
+    }
+    await _cacheMasterKeyFrom(newKey);
+    final recoveryKey = newKey.recoveryKey;
+    if (recoveryKey == null) {
+      throw const EncryptionSetupException(
+        'The new key was stored but could not be shown.',
+      );
+    }
+    return recoveryKey;
+  }
+
+  /// How long [changeRecoveryKey] waits for another session to send the
+  /// master key before it asks for the current recovery key instead.
+  @visibleForTesting
+  static Duration secretRequestTimeout = const Duration(seconds: 15);
+
+  /// Keeps the master key in this session's secret cache.
+  ///
+  /// The SDK caches the two other signing keys and the backup key on its own,
+  /// but never the master key — without it, this session could not change the
+  /// recovery key later without asking for the old one.
+  Future<void> _cacheMasterKeyFrom(OpenSSSS key) async {
+    const type = EventTypes.CrossSigningMasterKey;
+    try {
+      final secret = await key.getStored(type);
+      final ciphertext = client.accountData[type]?.content
+          .tryGetMap<String, Object?>('encrypted')
+          ?.tryGetMap<String, Object?>(key.keyId)
+          ?.tryGet<String>('ciphertext');
+      if (ciphertext == null) return;
+      await client.database.storeSSSSCache(type, key.keyId, ciphertext, secret);
+    } catch (error, stack) {
+      // Only a convenience for later; nothing here depends on it.
+      Logs().w('[Hardline] Could not cache the master key', error, stack);
+    }
+  }
+
   /// Joins this session to cross-signing that already exists.
   ///
   /// `selfSign` unlocks secret storage, caches the cross-signing private keys,
@@ -200,8 +347,13 @@ class EncryptionSetup {
       throw const EncryptionSetupException('Enter your recovery key.');
     }
 
+    final encryption = _encryption;
     try {
-      await _encryption.crossSigning.selfSign(keyOrPassphrase: key);
+      final handle = encryption.ssss.open(EventTypes.CrossSigningMasterKey);
+      await handle.unlock(keyOrPassphrase: key, postUnlock: false);
+      await handle.maybeCacheAll();
+      await encryption.crossSigning.selfSign(openSsss: handle);
+      await _cacheMasterKeyFrom(handle);
     } on InvalidPassphraseException {
       throw const EncryptionSetupException(
         'That recovery key was not accepted. Check for a missing character — '
@@ -247,6 +399,8 @@ class EncryptionSetup {
     });
   }
 }
+
+enum _BootstrapMode { create, change, reset }
 
 /// A failure with a message worth putting in front of someone.
 @immutable

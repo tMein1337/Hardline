@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 185
-- Declared directly by this project: 33
+- Declared directly by this project: 34
 
 ## Platform and native components
 
@@ -8936,7 +8936,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### vodozemac 0.5.0
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct dev
 - https://pub.dev/packages/vodozemac
 
 ```text
