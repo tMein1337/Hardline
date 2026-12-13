@@ -297,8 +297,9 @@ void main() {
       await pump(tester);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      final strip = tester.getRect(find.byKey(const Key('dock_hover_strip')));
-      await mouse.addPointer(location: strip.center);
+      await mouse.addPointer(
+        location: const Offset(kDockHoverStripWidth / 2, 300),
+      );
       await tester.pump(const Duration(milliseconds: 150));
       expect(dockOpacity(tester), 0);
       await tester.pump(kDockOpenDelay);
@@ -364,15 +365,54 @@ void main() {
       expect(dockOpacity(tester), 0);
     });
 
+    testWidgets('going straight to the edge still brings the dock out', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      // From the room card, across the strip and the card margin, in less
+      // than the open delay, then resting a few pixels from the edge.
+      await mouse.addPointer(location: const Offset(120, 300));
+      await tester.pump();
+      for (final x in [60.0, 20.0, 10.0, 6.0]) {
+        await mouse.moveTo(Offset(x, 300));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Resting there, left of the dock card that slid in: it stays.
+      await tester.pump(kDockCloseDelay * 3);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('passing over the edge without resting does nothing', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(120, 300));
+      await tester.pump();
+      await mouse.moveTo(const Offset(6, 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      await mouse.moveTo(const Offset(200, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
     testWidgets('the dock goes again when the pointer never touches it', (
       tester,
     ) async {
       await pump(tester);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      final strip = tester.getRect(find.byKey(const Key('dock_hover_strip')));
       // At the very edge, left of the dock itself.
-      await mouse.addPointer(location: Offset(1, strip.center.dy));
+      await mouse.addPointer(location: const Offset(1, 300));
       await tester.pump(kDockOpenDelay);
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 1);
