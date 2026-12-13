@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
+import '../shell/floating/floating_card.dart';
 import '../shell/widgets/shell_divider.dart';
 import '../../theme/app_layout.dart';
 import 'panes/about_pane.dart';
@@ -76,26 +77,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          backgroundColor: colors.timelineBackground,
-          body: Row(
-            children: [
-              _Sidebar(
-                selected: _section,
-                onSelect: (section) => setState(() => _section = section),
-              ),
-              const ShellDivider(),
-              Expanded(
-                child: Stack(
+        child: context.shapes.floating
+            ? _floating(context)
+            : Scaffold(
+                backgroundColor: colors.timelineBackground,
+                body: Row(
                   children: [
-                    Positioned.fill(child: _paneFor(_section)),
-                    Positioned(top: 20, right: 20, child: const _CloseButton()),
+                    _Sidebar(
+                      selected: _section,
+                      onSelect: (section) => setState(() => _section = section),
+                    ),
+                    const ShellDivider(),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: _paneFor(_section)),
+                          Positioned(
+                            top: 20,
+                            right: 20,
+                            child: const _CloseButton(),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
+      ),
+    );
+  }
+
+  /// The design's settings: the page list on a card of its own, the page
+  /// on the base plate beside it, and an Esc pill in the corner.
+  Widget _floating(BuildContext context) {
+    final colors = context.colors;
+    return Scaffold(
+      backgroundColor: colors.timelineBackground,
+      body: Stack(
+        children: [
+          Positioned(
+            left: kCardMargin,
+            top: kCardMargin,
+            bottom: kCardMargin,
+            width: 220,
+            child: _FloatingNav(
+              selected: _section,
+              onSelect: (section) => setState(() => _section = section),
+            ),
           ),
-        ),
+          Positioned(
+            left: 220 + kCardMargin * 2 + 4,
+            top: 0,
+            right: 0,
+            bottom: 0,
+            child: FloatingSettingsTheme(child: _paneFor(_section)),
+          ),
+          const Positioned(top: 16, right: 20, child: _EscPill()),
+        ],
       ),
     );
   }
@@ -333,6 +371,259 @@ class _CloseButton extends StatelessWidget {
         ),
         Text('ESC', style: context.text.fieldLabel),
       ],
+    );
+  }
+}
+
+/// The page list in the floating layouts: a card with the title "Settings"
+/// and one plain row per page.
+class _FloatingNav extends StatelessWidget {
+  const _FloatingNav({required this.selected, required this.onSelect});
+
+  final SettingsSection selected;
+  final ValueChanged<SettingsSection> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return FloatingCard(
+      key: const Key('settings_nav'),
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+            child: Text(
+              'Settings',
+              style: context.text.title.copyWith(
+                fontSize: context.text.sized(16),
+                fontWeight: FontWeight.w700,
+                color: colors.textHeader,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (final section in SettingsSection.values)
+                  _FloatingNavItem(
+                    section: section,
+                    selected: section == selected,
+                    onTap: () => onSelect(section),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FloatingNavItem extends StatefulWidget {
+  const _FloatingNavItem({
+    required this.section,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SettingsSection section;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FloatingNavItem> createState() => _FloatingNavItemState();
+}
+
+class _FloatingNavItemState extends State<_FloatingNavItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final selected = widget.selected;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              // Neutral, like the selected space: the accent is not a
+              // selection colour in the floating layouts.
+              color: colors.textHeader.withValues(
+                alpha: selected ? 0.10 : (_hovered ? 0.07 : 0),
+              ),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              widget.section.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.messageBody.copyWith(
+                color: selected || _hovered
+                    ? colors.textHeader
+                    : colors.textPrimary,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Esc" and a round close button, top right.
+class _EscPill extends StatefulWidget {
+  const _EscPill();
+
+  @override
+  State<_EscPill> createState() => _EscPillState();
+}
+
+class _EscPillState extends State<_EscPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Tooltip(
+      message: 'Close settings',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          key: const Key('settings_close'),
+          onTap: () => Navigator.of(context).maybePop(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 32,
+            padding: const EdgeInsets.fromLTRB(11, 0, 5, 0),
+            decoration: BoxDecoration(
+              color: colors.textHeader.withValues(
+                alpha: _hovered ? 0.12 : 0.07,
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Esc',
+                  style: context.text.timestamp.copyWith(
+                    fontSize: context.text.sized(12),
+                    color: _hovered ? colors.textHeader : colors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: colors.textHeader.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.close, size: 13, color: colors.textHeader),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Buttons, sliders and switches in the floating settings, as the design
+/// draws them: small pill buttons on a faint fill, the accent only for the
+/// one main action.
+class FloatingSettingsTheme extends StatelessWidget {
+  const FloatingSettingsTheme({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final label = context.text.buttonLabel.copyWith(
+      fontSize: context.text.sized(12.5),
+      fontWeight: FontWeight.w600,
+    );
+    final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(9));
+    WidgetStateProperty<Color?> fill(double rest, double hover) =>
+        WidgetStateProperty.resolveWith(
+          (states) => colors.textHeader.withValues(
+            alpha: states.contains(WidgetState.disabled)
+                ? rest / 2
+                : states.contains(WidgetState.hovered)
+                ? hover
+                : rest,
+          ),
+        );
+    final neutral = ButtonStyle(
+      backgroundColor: fill(0.08, 0.14),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? colors.textFaint
+            : colors.textHeader,
+      ),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      textStyle: WidgetStatePropertyAll(label),
+      minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12),
+      ),
+      shape: WidgetStatePropertyAll(pill),
+      side: const WidgetStatePropertyAll(BorderSide.none),
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    return Theme(
+      data: theme.copyWith(
+        textButtonTheme: TextButtonThemeData(style: neutral),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: neutral),
+        filledButtonTheme: FilledButtonThemeData(
+          style: neutral.copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? colors.accent.withValues(alpha: 0.5)
+                  : states.contains(WidgetState.hovered)
+                  ? colors.accentHover
+                  : colors.accent,
+            ),
+            foregroundColor: WidgetStatePropertyAll(colors.textOnAccent),
+          ),
+        ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStatePropertyAll(colors.textHeader),
+          trackColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.accent
+                : colors.textHeader.withValues(alpha: 0.16),
+          ),
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
+        sliderTheme: theme.sliderTheme.copyWith(
+          activeTrackColor: colors.accent,
+          inactiveTrackColor: colors.textHeader.withValues(alpha: 0.14),
+          thumbColor: colors.accent,
+          overlayColor: colors.accent.withValues(alpha: 0.12),
+          trackHeight: 4,
+        ),
+      ),
+      child: child,
     );
   }
 }

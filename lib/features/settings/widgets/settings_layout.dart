@@ -15,19 +15,38 @@ class SettingsPane extends StatelessWidget {
     super.key,
     required this.title,
     this.description,
+    this.floatingDescription = true,
+    this.aside,
     required this.children,
   });
 
   final String title;
   final String? description;
+
+  /// Whether the floating layouts show [description] under the title. The
+  /// design leaves it out where the page speaks for itself (Account,
+  /// Sessions, Security, Appearance).
+  final bool floatingDescription;
+
+  /// The floating layouts' second column: a preview of what the page
+  /// changes, or what goes with it. Sits under the main column when the
+  /// window is too narrow for both.
+  final Widget? aside;
+
   final List<Widget> children;
 
   /// Wide enough for a device row, narrow enough that text does not run across
   /// a maximised window in one line.
   static const maxContentWidth = 660.0;
 
+  /// The floating layouts' main column, and the aside next to it.
+  static const floatingMainWidth = 632.0;
+  static const floatingAsideWidth = 500.0;
+  static const floatingColumnGap = 24.0;
+
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) return _floating(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(40, 60, 40, 80),
       child: Align(
@@ -55,6 +74,90 @@ class SettingsPane extends StatelessWidget {
       ),
     );
   }
+
+  Widget _floating(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final description = floatingDescription ? this.description : null;
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side =
+            aside != null &&
+            constraints.maxWidth >=
+                floatingMainWidth + floatingColumnGap + 360 + 24;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 24, 12, 48),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: floatingMainWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: text.title.copyWith(
+                        fontSize: text.sized(26),
+                        fontWeight: FontWeight.w700,
+                        color: colors.textHeader,
+                      ),
+                    ),
+                    if (description case final line?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        line,
+                        style: text.messageBody.copyWith(
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              if (side)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: floatingMainWidth, child: main),
+                    const SizedBox(width: floatingColumnGap),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: floatingAsideWidth,
+                        ),
+                        child: aside,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: floatingMainWidth,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      main,
+                      if (aside case final widget?) ...[
+                        const SizedBox(height: 22),
+                        widget,
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Small caps label above a run of related settings.
@@ -64,10 +167,26 @@ class SettingsLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(text.toUpperCase(), style: context.text.fieldLabel),
-  );
+  Widget build(BuildContext context) {
+    if (context.shapes.floating) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          text.toUpperCase(),
+          style: context.text.fieldLabel.copyWith(
+            fontSize: context.text.sized(12),
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.72,
+            color: context.colors.textMuted,
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(text.toUpperCase(), style: context.text.fieldLabel),
+    );
+  }
 }
 
 /// A raised block grouping controls that belong together.
@@ -87,6 +206,17 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // The floating design has no boxes around a section: the rows sit on the
+    // page under their label, and only a row being hovered gets a fill.
+    if (context.shapes.floating) {
+      return Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: child,
+        ),
+      );
+    }
     return Material(
       color: colors.elevatedSurface,
       // `shape` draws the fill and the outline together, so the border does not
@@ -138,10 +268,25 @@ class SettingsRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: context.text.username),
+              Text(
+                title,
+                style: context.shapes.floating
+                    ? context.text.messageBody.copyWith(
+                        color: context.colors.textHeader,
+                      )
+                    : context.text.username,
+              ),
               if (subtitle case final text?) ...[
                 const SizedBox(height: 2),
-                Text(text, style: context.text.subtitle),
+                Text(
+                  text,
+                  style: context.shapes.floating
+                      ? context.text.timestamp.copyWith(
+                          fontSize: context.text.sized(12),
+                          color: context.colors.textMuted,
+                        )
+                      : context.text.subtitle,
+                ),
               ],
             ],
           ),
@@ -190,6 +335,15 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) {
+      return SettingsToggleRow(
+        value: value,
+        title: title,
+        subtitle: subtitle,
+        hint: hint,
+        onChanged: onChanged,
+      );
+    }
     final tile = SwitchListTile(
       contentPadding: contentPadding,
       value: value,
@@ -216,6 +370,7 @@ class SettingsChoice<T> extends StatelessWidget {
     required this.selected,
     required this.labelOf,
     required this.onChanged,
+    this.accent = false,
   });
 
   final List<T> values;
@@ -223,9 +378,40 @@ class SettingsChoice<T> extends StatelessWidget {
   final String Function(T) labelOf;
   final ValueChanged<T> onChanged;
 
+  /// In the floating layouts, the chosen segment is filled with the accent
+  /// rather than a neutral highlight: for the few choices that shape the
+  /// whole app (layout, card background, link previews).
+  final bool accent;
+
+  Widget _segments(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.inputBackgroundAlt,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          for (final value in values)
+            Expanded(
+              child: _Segment(
+                key: ValueKey('segment_$value'),
+                label: labelOf(value),
+                selected: value == selected,
+                accent: accent,
+                onTap: () => onChanged(value),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (context.shapes.floating) return _segments(context);
     final radius = BorderRadius.circular(context.metrics.rowRadius);
 
     return Wrap(
@@ -302,8 +488,9 @@ class SettingsDivider extends StatelessWidget {
   const SettingsDivider({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Divider(height: 32, color: context.colors.divider);
+  Widget build(BuildContext context) => context.shapes.floating
+      ? const SizedBox(height: 8)
+      : Divider(height: 32, color: context.colors.divider);
 }
 
 /// A "More" row that folds away the settings few people change.
@@ -327,6 +514,45 @@ class _SettingsMoreState extends State<SettingsMore> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (context.shapes.floating) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _HoverText(
+              onTap: () => setState(() => _open = !_open),
+              builder: (hovered) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedRotation(
+                      turns: _open ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 160),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 14,
+                        color: hovered ? colors.textHeader : colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _open ? 'Show less' : widget.label,
+                      style: context.text.subtitle.copyWith(
+                        fontSize: context.text.sized(13),
+                        color: hovered ? colors.textHeader : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_open) ...[const SizedBox(height: 8), ...widget.children],
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -351,6 +577,296 @@ class _SettingsMoreState extends State<SettingsMore> {
         ),
         if (_open) ...widget.children,
       ],
+    );
+  }
+}
+
+/// The floating layouts' switch row: the label on the left, a short note
+/// beside the switch, a longer one under the label.
+///
+/// Short [hint]s (the design's grey text next to the switch) stay on the
+/// page; anything longer than fits beside the switch goes behind a hover, as
+/// [SettingsHint] says.
+class SettingsToggleRow extends StatelessWidget {
+  const SettingsToggleRow({
+    super.key,
+    required this.value,
+    required this.title,
+    required this.onChanged,
+    this.subtitle,
+    this.hint,
+    this.inline,
+  });
+
+  final bool value;
+  final String title;
+  final String? subtitle;
+  final String? hint;
+
+  /// A few words right after the title, in grey ("newest first").
+  final String? inline;
+  final ValueChanged<bool>? onChanged;
+
+  static const _inlineHintLimit = 48;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final enabled = onChanged != null;
+    final short = hint != null && hint!.length <= _inlineHintLimit;
+    final row = _HoverRow(
+      onTap: enabled ? () => onChanged!(!value) : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      text: title,
+                      children: [
+                        if (inline case final note?)
+                          TextSpan(
+                            text: '  $note',
+                            style: text.timestamp.copyWith(
+                              fontSize: text.sized(12.5),
+                              color: colors.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                    style: text.messageBody.copyWith(color: colors.textHeader),
+                  ),
+                  if (subtitle case final line?)
+                    Text(
+                      line,
+                      style: text.timestamp.copyWith(
+                        fontSize: text.sized(12),
+                        color: colors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (short) ...[
+              const SizedBox(width: 14),
+              Text(
+                hint!,
+                style: text.timestamp.copyWith(
+                  fontSize: text.sized(12),
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+            const SizedBox(width: 14),
+            CompactSwitch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      toggled: value,
+      label: title,
+      child: hint != null && !short
+          ? SettingsHint(message: hint!, child: row)
+          : row,
+    );
+  }
+}
+
+/// The design's switch: 38 by 22, accent when on.
+class CompactSwitch extends StatelessWidget {
+  const CompactSwitch({super.key, required this.value, this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        width: 38,
+        height: 22,
+        decoration: BoxDecoration(
+          color: value
+              ? colors.accent
+              : colors.textHeader.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 18,
+            height: 18,
+            margin: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: colors.textHeader,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row that lights up under the pointer, reaching 8 px past the text on
+/// either side so the fill does not hug the words.
+class _HoverRow extends StatefulWidget {
+  const _HoverRow({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<_HoverRow> createState() => _HoverRowState();
+}
+
+class _HoverRowState extends State<_HoverRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: -8,
+              right: -8,
+              top: 0,
+              bottom: 0,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                decoration: BoxDecoration(
+                  color: _hovered && widget.onTap != null
+                      ? context.colors.textHeader.withValues(alpha: 0.07)
+                      : context.colors.textHeader.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: widget.child,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverText extends StatefulWidget {
+  const _HoverText({required this.builder, required this.onTap});
+
+  final Widget Function(bool hovered) builder;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverText> createState() => _HoverTextState();
+}
+
+class _HoverTextState extends State<_HoverText> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      child: widget.builder(_hovered),
+    ),
+  );
+}
+
+/// One option of the floating [SettingsChoice].
+class _Segment extends StatefulWidget {
+  const _Segment({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool accent;
+  final VoidCallback onTap;
+
+  @override
+  State<_Segment> createState() => _SegmentState();
+}
+
+class _SegmentState extends State<_Segment> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final selected = widget.selected;
+    final fill = selected
+        ? (widget.accent
+              ? colors.accent
+              : colors.textHeader.withValues(alpha: 0.12))
+        : _hovered
+        ? colors.textHeader.withValues(alpha: 0.06)
+        : colors.textHeader.withValues(alpha: 0);
+    final foreground = selected && widget.accent
+        ? colors.textOnAccent
+        : selected || _hovered
+        ? colors.textHeader
+        : colors.textPrimary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 28,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.buttonLabel.copyWith(
+              fontSize: context.text.sized(12.5),
+              fontWeight: FontWeight.w600,
+              color: foreground,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
