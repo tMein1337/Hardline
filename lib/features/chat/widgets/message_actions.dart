@@ -11,6 +11,8 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../composer_target.dart';
 import '../message_content.dart';
+import '../message_deletion.dart';
+import 'delete_message.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 
@@ -81,6 +83,17 @@ class MessageActionBar extends ConsumerWidget {
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
                     .edit(original, text: editableText(shown)),
+              ),
+            if (canDeleteMessage(original))
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_delete'),
+                  icon: Icons.delete_outline,
+                  tooltip: deletesSomeoneElses(original)
+                      ? 'Remove (as moderator)'
+                      : 'Delete',
+                  onPressed: () => deleteMessageFromBar(context, original),
+                ),
               ),
           ],
         ),

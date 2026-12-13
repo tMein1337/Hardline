@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import 'message_deletion.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 
@@ -65,12 +66,19 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
 }
 
 /// Turns a timeline into display rows.
-List<TimelineItem> buildTimelineItems(Timeline timeline) {
+///
+/// [showDeleted] keeps a deleted message as a row that says so (see
+/// `MessageBody`); off, it leaves no trace, as it did before deleting was
+/// possible here.
+List<TimelineItem> buildTimelineItems(
+  Timeline timeline, {
+  bool showDeleted = true,
+}) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event)) event,
+      if (_isRenderable(event, showDeleted: showDeleted)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -95,7 +103,9 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
           ? MessageItem(
               event: event,
               original: original,
-              reactions: reactionsOf(original, timeline),
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line
               // it would look like it belonged to the message before.
@@ -112,14 +122,18 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
   return items;
 }
 
-bool _isRenderable(Event event) {
+bool _isRenderable(Event event, {required bool showDeleted}) {
   // Edits and reactions are folded into the event they target.
   final relation = event.relationshipType;
   if (relation == RelationshipTypes.edit ||
       relation == RelationshipTypes.reaction) {
     return false;
   }
-  if (event.redacted) return false;
+  if (event.redacted) {
+    return showDeleted &&
+        isMessageType(event.type) &&
+        !isDeletedEdit(event.redactedBecause?.content);
+  }
 
   return isRenderableType(event.type);
 }

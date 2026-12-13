@@ -148,7 +148,7 @@ is a JSON file inside the same application data directory:
 | `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
-| `home_for_you_v1` | The last 30 replies, mentions and reactions addressed to you, for Home's "For you": room, sender, time and **the text of the message** (for a reaction, your own message), and which you have read. Shared by all accounts on this computer |
+| `home_for_you_v1` | The last 30 replies, mentions and reactions addressed to you, for Home's "For you": room, sender, time and **the text of the message** (for a reaction, your own message), and which you have read. An entry goes when its message (or, for a reaction, your message) is deleted. Shared by all accounts on this computer |
 | `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
@@ -165,7 +165,7 @@ is a JSON file inside the same application data directory:
 | `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
 | `sas_display_v1` | Whether verification shows emoji or numbers |
 | `security_prefs_v1` | Whether a link is confirmed before it is opened, and the sites you chose to **Always open** |
-| `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text |
+| `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, whether they show message text, and whether deleted messages leave a placeholder |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 **The preference store is not encrypted**, even with on-device encryption

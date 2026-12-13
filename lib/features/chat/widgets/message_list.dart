@@ -11,6 +11,7 @@ import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
 import '../../../theme/theme_context.dart';
 import '../../home/for_you.dart';
+import '../chat_prefs.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
@@ -258,7 +259,10 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    final controller = ref.watch(timelineControllerProvider(widget.roomId))
+      ..showDeleted = ref.watch(
+        chatPrefsProvider.select((prefs) => prefs.showDeleted),
+      );
 
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.

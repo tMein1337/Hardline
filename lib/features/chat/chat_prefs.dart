@@ -19,6 +19,7 @@ class ChatPrefsState {
     this.keepDrafts = true,
     this.notify = true,
     this.notificationPreview = true,
+    this.showDeleted = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -37,6 +38,7 @@ class ChatPrefsState {
       keepDrafts: read('keepDrafts'),
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
+      showDeleted: read('showDeleted'),
     );
   }
 
@@ -50,20 +52,27 @@ class ChatPrefsState {
   /// there is one.
   final bool notificationPreview;
 
+  /// Whether a deleted message leaves a "Message deleted" line where it was,
+  /// or disappears from the timeline without a trace.
+  final bool showDeleted;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
+    bool? showDeleted,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
+    showDeleted: showDeleted ?? this.showDeleted,
   );
 
   Map<String, Object?> toJson() => {
     'keepDrafts': keepDrafts,
     'notify': notify,
     'notificationPreview': notificationPreview,
+    'showDeleted': showDeleted,
   };
 
   @override
@@ -72,10 +81,12 @@ class ChatPrefsState {
       other is ChatPrefsState &&
           keepDrafts == other.keepDrafts &&
           notify == other.notify &&
-          notificationPreview == other.notificationPreview;
+          notificationPreview == other.notificationPreview &&
+          showDeleted == other.showDeleted;
 
   @override
-  int get hashCode => Object.hash(keepDrafts, notify, notificationPreview);
+  int get hashCode =>
+      Object.hash(keepDrafts, notify, notificationPreview, showDeleted);
 }
 
 class ChatPrefsController extends Notifier<ChatPrefsState> {
@@ -99,6 +110,9 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setNotificationPreview(bool preview) =>
       _persist(state.copyWith(notificationPreview: preview));
+
+  Future<void> setShowDeleted(bool show) =>
+      _persist(state.copyWith(showDeleted: show));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;
