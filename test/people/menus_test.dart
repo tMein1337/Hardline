@@ -167,6 +167,41 @@ void main() {
     expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
   });
 
+  testWidgets('a room menu files the room and marks it unread', (tester) async {
+    Future<void> open() async {
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pumpAndSettle();
+    }
+
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await open();
+    expect(find.text('Add to favourites'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('room_menu_favourite')));
+    await tester.pumpAndSettle();
+    expect(client.getRoomById(_room)!.isFavourite, isTrue);
+
+    // Opened again, it offers the way back, and low priority replaces it.
+    await open();
+    expect(find.text('Remove from favourites'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('room_menu_low_priority')));
+    await tester.pumpAndSettle();
+    expect(client.getRoomById(_room)!.isFavourite, isFalse);
+    expect(client.getRoomById(_room)!.isLowPriority, isTrue);
+
+    await open();
+    await tester.tap(find.byKey(const Key('room_menu_unread')));
+    await tester.pumpAndSettle();
+    expect(client.getRoomById(_room)!.markedUnread, isTrue);
+
+    await open();
+    await tester.tap(find.byKey(const Key('room_menu_read')));
+    await tester.pumpAndSettle();
+    expect(client.getRoomById(_room)!.markedUnread, isFalse);
+  });
+
   group('own status', () {
     test('round-trips and maps to presence', () {
       const status = OwnStatus(

@@ -151,12 +151,27 @@ class RoomListTile extends StatelessWidget {
                 _JoinCallIcon(room: room, rowHovered: hovered),
                 // The floating layouts count every unread message, as a number
                 // like the dock does; the legacy column badges mentions only.
-                if (shapes.floating && room.hasUnread) ...[
+                if (shapes.floating && room.notificationCount > 0) ...[
                   const SizedBox(width: 6),
                   UnreadBadge(count: room.notificationCount),
                 ] else if (!shapes.floating && room.hasMention) ...[
                   const SizedBox(width: 6),
                   UnreadBadge(count: room.highlightCount),
+                ] else if (room.markedUnread) ...[
+                  // Marked unread by hand: nothing to count, so a dot.
+                  const SizedBox(width: 6),
+                  AppTooltip(
+                    message: 'Marked as unread',
+                    child: Container(
+                      key: Key('room_marked_unread_${room.id}'),
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.unreadBadge,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
                 ],
               ],
             ),
