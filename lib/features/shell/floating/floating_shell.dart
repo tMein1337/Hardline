@@ -38,10 +38,10 @@ const kDockCloseDelay = Duration(milliseconds: 450);
 /// margin and the room card's own padding, up to its room icons.
 const kDockHoverStripWidth = kCardMargin + 12;
 
-/// How far the region reaches once the dock is out: past the dock card's
-/// right edge. Showing and hiding use different edges, so the dock only goes
-/// once the pointer has left the dock itself, not the narrow strip that
-/// brought it out.
+/// How far from the window edge the pointer may be while the dock is out:
+/// past the dock card's right edge. Showing and hiding use different edges,
+/// so the dock only goes once the pointer has left the dock itself, not the
+/// narrow strip that brought it out.
 const kDockOpenStripWidth = kCardMargin + kDockWidth + kCardMargin;
 
 /// The floating layouts: the conversation as a base plate, with the spaces
@@ -108,24 +108,40 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
     return true;
   }
 
-  void _hoverIn() {
+  /// Follows the pointer and decides from where it is, not from which
+  /// widget it entered or left. Several regions each starting and stopping
+  /// the timers got in each other's way: crossing the card margin cancelled
+  /// an opening, and the dock sliding in under a resting pointer closed it.
+  ///
+  /// [x] is the pointer's distance from the left edge, or null once it is
+  /// outside the shell: outside the window nothing is a trigger. [openZone]
+  /// is how far the dock keeps while it is out.
+  void _pointerAt(double? x, {required double openZone}) {
+    if (_peek) {
+      _openTimer?.cancel();
+      _openTimer = null;
+      if (x != null && x < openZone) {
+        _closeTimer?.cancel();
+        _closeTimer = null;
+      } else if (!_clickOpen) {
+        _closeTimer ??= Timer(kDockCloseDelay, () {
+          _closeTimer = null;
+          if (mounted) setState(() => _peek = false);
+        });
+      }
+      return;
+    }
     _closeTimer?.cancel();
-    if (_peek) return;
-    _openTimer?.cancel();
-    _openTimer = Timer(kDockOpenDelay, () {
-      if (mounted) setState(() => _peek = true);
-    });
-  }
-
-  void _hoverKeep() => _closeTimer?.cancel();
-
-  void _hoverOut() {
-    _openTimer?.cancel();
-    if (!_peek || _clickOpen) return;
-    _closeTimer?.cancel();
-    _closeTimer = Timer(kDockCloseDelay, () {
-      if (mounted) setState(() => _peek = false);
-    });
+    _closeTimer = null;
+    if (x != null && x < kDockHoverStripWidth) {
+      _openTimer ??= Timer(kDockOpenDelay, () {
+        _openTimer = null;
+        if (mounted) setState(() => _peek = true);
+      });
+    } else {
+      _openTimer?.cancel();
+      _openTimer = null;
+    }
   }
 
   void _toggleClickOpen() => setState(() {
@@ -188,11 +204,23 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
 
         final groupWidth = kDockWidth + kCardMargin + kRoomCardWidth;
 
-        // Coming back into the window anywhere but the strip or the cards
-        // puts away a dock that came out as the pointer left.
+        // A pinned dock has nothing to bring out or put away.
+        //
+        // While the dock is out, the pointer may be anywhere on it: showing
+        // and hiding use different edges. In portrait the room card comes
+        // out with the dock, so there the zone covers both.
+        final openZone = portrait
+            ? kCardMargin + groupWidth + kCardMargin
+            : kDockOpenStripWidth;
+        void track(double? x) {
+          if (!dockPinned) _pointerAt(x, openZone: openZone);
+        }
+
         return MouseRegion(
           opaque: false,
-          onEnter: (_) => _hoverOut(),
+          onEnter: (event) => track(event.localPosition.dx),
+          onHover: (event) => track(event.localPosition.dx),
+          onExit: (_) => track(null),
           child: Stack(
             key: Key('floating_shell_${shape.name}'),
             children: [
@@ -213,23 +241,17 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 top: kCardMargin,
                 bottom: kCardMargin,
                 width: groupWidth,
-                child: MouseRegion(
-                  opaque: false,
-                  hitTestBehavior: HitTestBehavior.deferToChild,
-                  onEnter: (_) => _hoverKeep(),
-                  onExit: (_) => _hoverOut(),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: dockOut ? 1 : 0),
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, t, _) => _LeftGroup(
-                      dockT: t,
-                      roomOut: roomOut,
-                      rich: rich,
-                      wideFill: rich && dockPinned,
-                      dockHidden: !dockOut,
-                      onSpaceName: () => _onSpaceName(portrait: portrait),
-                    ),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: dockOut ? 1 : 0),
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, _) => _LeftGroup(
+                    dockT: t,
+                    roomOut: roomOut,
+                    rich: rich,
+                    wideFill: rich && dockPinned,
+                    dockHidden: !dockOut,
+                    onSpaceName: () => _onSpaceName(portrait: portrait),
                   ),
                 ),
               ),
@@ -275,28 +297,6 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   ),
                 ),
               ),
-              // The hover strip along the left edge that brings the dock out:
-              // from the window edge to just before the room icons. Above the
-              // cards, so the room card under it cannot swallow the hover, and
-              // translucent, so clicks still reach the card. It stays while the
-              // dock is out: a pointer that opened the dock and leaves without
-              // ever touching it must close it again, and only this region sees
-              // that pointer leave.
-              if (!dockPinned)
-                Positioned(
-                  key: const Key('dock_hover_strip'),
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: _peek ? kDockOpenStripWidth : kDockHoverStripWidth,
-                  child: MouseRegion(
-                    opaque: false,
-                    onEnter: (_) => _hoverIn(),
-                    // Any way out, the window's own edge included: outside
-                    // the window nothing is a trigger.
-                    onExit: (_) => _hoverOut(),
-                  ),
-                ),
               // The call, small, while it is not on screen.
               const PipCard(),
             ],
