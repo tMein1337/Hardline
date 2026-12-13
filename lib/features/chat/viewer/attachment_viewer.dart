@@ -11,9 +11,11 @@ import 'package:matrix/matrix.dart';
 import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../core/util/byte_format.dart';
 import '../../../core/util/display_name.dart';
+import '../../../core/util/time_format.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
+import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
 import '../attachments/attachment_download.dart';
 import '../attachments/attachment_kind.dart';
@@ -166,6 +168,14 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                 right: 16,
                 child: Row(
                   children: [
+                    MxAvatar(
+                      name: sender,
+                      seed: event.senderId,
+                      mxcUri: event.senderFromMemoryOrFallback.avatarUrl
+                          ?.toString(),
+                      size: 28,
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -179,7 +189,15 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                             ),
                           ),
                           Text(
-                            where,
+                            [
+                              ?_dimensions(event),
+                              ?_size(event),
+                              formatMessageTimestamp(event.originServerTs),
+                              if (count > 1) where,
+                            ].join(' · '),
+                            key: const Key('viewer_meta'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: context.text.timestamp.copyWith(
                               color: colors.textMuted,
                             ),
@@ -306,6 +324,19 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
       ),
     );
   }
+}
+
+/// "2560 × 1440", when the event says.
+String? _dimensions(Event event) {
+  final info = event.content.tryGetMap<String, Object?>('info');
+  final w = info?['w'];
+  final h = info?['h'];
+  return (w is int && h is int) ? '$w × $h' : null;
+}
+
+String? _size(Event event) {
+  final size = event.content.tryGetMap<String, Object?>('info')?['size'];
+  return size is int ? formatBytes(size) : null;
 }
 
 class _ImagePane extends ConsumerStatefulWidget {
