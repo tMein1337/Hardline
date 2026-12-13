@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/theme_context.dart';
 import '../common/measure_size.dart';
 import '../shell/floating/floating_card.dart';
+import '../shell/floating/side_card_button.dart';
 import '../activity/activity_page.dart';
 import '../home/home_view.dart';
 import '../../theme/app_layout.dart';
@@ -240,12 +241,25 @@ class _NoRoomView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final floating = ref.watch(layoutProvider.select((l) => l.isFloating));
-    return switch (spaceId) {
+    final view = switch (spaceId) {
       kHomeSpaceId when floating => const HomeView(),
       kHomeSpaceId => const ActivityPage(),
       // "Other rooms" is a list, not a space: there is no overview of it.
       kOtherRoomsId => const EmptyChatView(),
       _ => SpaceHome(spaceId: spaceId),
     };
+    if (!floating) return view;
+    // No header here, so the side card's button sits on its own where the
+    // header would have it.
+    return Stack(
+      children: [
+        Positioned.fill(child: view),
+        const Positioned(
+          top: kCardMargin + 6,
+          right: kCardMargin + 6,
+          child: SideCardButton(key: Key('overview_side_card')),
+        ),
+      ],
+    );
   }
 }
