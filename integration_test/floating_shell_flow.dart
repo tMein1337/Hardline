@@ -93,8 +93,10 @@ void main() {
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
-    final strip = tester.getRect(find.byKey(const Key('dock_hover_strip')));
-    await mouse.addPointer(location: strip.center);
+    final shell = tester.getRect(find.byType(FloatingShell));
+    await mouse.addPointer(
+      location: Offset(shell.left + kDockHoverStripWidth / 2, shell.center.dy),
+    );
     await tester.pump();
 
     // Not at once: passing the edge on the way somewhere else must not throw
