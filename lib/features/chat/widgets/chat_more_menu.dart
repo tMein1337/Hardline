@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
 import '../devtools/devtools_dialog.dart';
+import '../export/export_dialog.dart';
 import '../report_content.dart';
 
 /// The "…" at the end of the chat header: what is done to the conversation
@@ -58,6 +59,12 @@ List<CardAction> chatMoreActions(
       label: 'Jump to date…',
       icon: Icons.event_outlined,
       onTap: () => jumpToDate(host, ref, room),
+    ),
+    CardAction(
+      key: const Key('chat_more_export'),
+      label: 'Export chat…',
+      icon: Icons.download_outlined,
+      onTap: () => showExportChat(host, room),
     ),
     kContextDivider,
     CardAction(

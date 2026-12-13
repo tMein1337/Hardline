@@ -189,7 +189,6 @@ MemberChange memberChangeOf(
 /// changes on every join, leave and two-minute heartbeat, and rendering it
 /// would bury the conversation under call bookkeeping — the room list already
 /// shows who is in a call.
-@visibleForTesting
 bool isRenderableType(String type) =>
     isMessageType(type) ||
     _systemEventTypes.contains(type) ||
