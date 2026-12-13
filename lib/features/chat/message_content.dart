@@ -8,6 +8,7 @@
 
 import 'package:matrix/matrix.dart';
 
+import 'attachments/attachment_kind.dart';
 import 'markdown_format.dart';
 import 'mentions.dart';
 
@@ -106,3 +107,30 @@ bool isEditableByMe(Event original) =>
     !original.redacted &&
     original.status.isSent &&
     editableMessageTypes.contains(original.messageType);
+
+/// The text "Copy text" puts on the clipboard for [shown], or null when the
+/// message has none worth copying.
+///
+/// [shown] is what is on screen: the newest edit, if any. The reply fallback
+/// is left out, and formatted messages are turned into their plain text
+/// (the SDK's `plaintextBody`), so what lands on the clipboard is what the
+/// reader sees rather than the HTML or a quote of the message it answers.
+/// An emote is copied without the `* name` the timeline draws in front of it,
+/// the same way the sender typed it.
+///
+/// Attachments copy their caption; one without a caption has no text, only
+/// a file name, and is left to the attachment's own menu.
+String? copyableText(Event shown) {
+  if (shown.type != EventTypes.Message || shown.redacted) return null;
+  final String text;
+  if (editableMessageTypes.contains(shown.messageType)) {
+    text = shown.calcUnlocalizedBody(
+      hideReply: true,
+      hideEdit: true,
+      plaintextBody: true,
+    );
+  } else {
+    text = attachmentCaption(shown.content) ?? '';
+  }
+  return text.trim().isEmpty ? null : text;
+}
