@@ -20,6 +20,10 @@ import '../widgets/slot_color_editor.dart';
 import '../widgets/theme_library_card.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../chat/backgrounds/chat_background.dart';
+import '../../../theme/palettes.dart';
+import '../../../theme/typography.dart';
+
+part 'appearance_floating.dart';
 
 /// The theme library, and the colours of whichever theme is selected.
 ///
@@ -35,6 +39,9 @@ class AppearancePane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(layoutProvider).isFloating) {
+      return const _FloatingAppearance();
+    }
     final theme = ref.watch(themeControllerProvider);
     final library = ref.watch(themeLibraryProvider);
     // The library keeps itself non-empty, so the fallback is a formality —

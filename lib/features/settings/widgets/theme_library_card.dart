@@ -62,59 +62,66 @@ class ThemeLibraryCard extends ConsumerWidget {
     );
   }
 
-  /// Duplicates the active theme under a name the user gives.
-  ///
-  /// A copy rather than a blank palette: an "empty" theme would be sixty
-  /// magenta slots and hours of work before it was usable, whereas every real
-  /// theme starts life as a small change to one that already works.
-  static Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final library = ref.read(themeLibraryProvider);
-    final source =
-        library.byId(ref.read(themeControllerProvider).presetId) ??
-        library.entries.firstOrNull;
-    if (source == null) return;
+  static Future<void> _create(BuildContext context, WidgetRef ref) =>
+      createTheme(context, ref);
 
-    final name = await promptForText(
-      context,
-      title: 'New theme',
-      description:
-          'Starts as a copy of "${source.name}". Every colour can be changed '
-          'afterwards, and the original is left alone.',
-      hint: 'Theme name',
-      initial: '${source.name} (copy)',
-      confirmLabel: 'Create',
-    );
-    if (name == null || name.isEmpty || !context.mounted) return;
+  static Future<void> _import(BuildContext context, WidgetRef ref) =>
+      importThemeFile(context, ref);
+}
 
-    final controller = ref.read(themeLibraryProvider.notifier);
-    final id = controller.duplicate(source.id);
-    await controller.rename(id, name);
-    await ref.read(themeControllerProvider.notifier).setPreset(id);
-  }
+/// Duplicates the active theme under a name the user gives.
+///
+/// A copy rather than a blank palette: an "empty" theme would be sixty
+/// magenta slots and hours of work before it was usable, whereas every real
+/// theme starts life as a small change to one that already works.
+Future<void> createTheme(BuildContext context, WidgetRef ref) async {
+  final library = ref.read(themeLibraryProvider);
+  final source =
+      library.byId(ref.read(themeControllerProvider).presetId) ??
+      library.entries.firstOrNull;
+  if (source == null) return;
 
-  static Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final ThemeEntry? imported;
-    try {
-      imported = await importTheme();
-    } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(describeThemeFileError(error))),
-      );
-      return;
-    }
-    // A cancelled dialog is not an error and says nothing.
-    if (imported == null) return;
+  final name = await promptForText(
+    context,
+    title: 'New theme',
+    description:
+        'Starts as a copy of "${source.name}". Every colour can be changed '
+        'afterwards, and the original is left alone.',
+    hint: 'Theme name',
+    initial: '${source.name} (copy)',
+    confirmLabel: 'Create',
+  );
+  if (name == null || name.isEmpty || !context.mounted) return;
 
-    final id = ref.read(themeLibraryProvider.notifier).add(imported);
-    await ref.read(themeControllerProvider.notifier).setPreset(id);
-    // Read back rather than trusting `imported.name`: `add` renames on a
-    // collision, and the message must say what is actually in the list.
-    final stored = ref.read(themeLibraryProvider).byId(id);
+  final controller = ref.read(themeLibraryProvider.notifier);
+  final id = controller.duplicate(source.id);
+  await controller.rename(id, name);
+  await ref.read(themeControllerProvider.notifier).setPreset(id);
+}
+
+/// Reads a theme file and selects what it held.
+Future<void> importThemeFile(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final ThemeEntry? imported;
+  try {
+    imported = await importTheme();
+  } catch (error) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Imported "${stored?.name ?? imported.name}".')),
+      SnackBar(content: Text(describeThemeFileError(error))),
     );
+    return;
   }
+  // A cancelled dialog is not an error and says nothing.
+  if (imported == null) return;
+
+  final id = ref.read(themeLibraryProvider.notifier).add(imported);
+  await ref.read(themeControllerProvider.notifier).setPreset(id);
+  // Read back rather than trusting `imported.name`: `add` renames on a
+  // collision, and the message must say what is actually in the list.
+  final stored = ref.read(themeLibraryProvider).byId(id);
+  messenger.showSnackBar(
+    SnackBar(content: Text('Imported "${stored?.name ?? imported.name}".')),
+  );
 }
 
 class _ThemeRow extends ConsumerWidget {
@@ -235,81 +242,99 @@ class _ThemeRow extends ConsumerWidget {
     );
   }
 
-  Future<void> _rename(BuildContext context, WidgetRef ref) async {
-    final name = await promptForText(
-      context,
-      title: 'Rename theme',
-      initial: entry.name,
-      hint: 'Theme name',
-      confirmLabel: 'Rename',
+  Future<void> _rename(BuildContext context, WidgetRef ref) =>
+      renameTheme(context, ref, entry);
+
+  Future<void> _duplicate(WidgetRef ref) => duplicateTheme(ref, entry);
+
+  Future<void> _export(BuildContext context) => exportThemeFile(context, entry);
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) =>
+      deleteTheme(context, ref, entry);
+}
+
+Future<void> renameTheme(
+  BuildContext context,
+  WidgetRef ref,
+  ThemeEntry entry,
+) async {
+  final name = await promptForText(
+    context,
+    title: 'Rename theme',
+    initial: entry.name,
+    hint: 'Theme name',
+    confirmLabel: 'Rename',
+  );
+  if (name == null || name.isEmpty) return;
+  await ref.read(themeLibraryProvider.notifier).rename(entry.id, name);
+}
+
+/// Switches to the copy, so the next colour change lands in it.
+///
+/// Duplicating and then editing the original by mistake is the trap this
+/// avoids, and it is silent when it happens — the theme you meant to protect
+/// is the one that changes.
+Future<void> duplicateTheme(WidgetRef ref, ThemeEntry entry) async {
+  final id = ref.read(themeLibraryProvider.notifier).duplicate(entry.id);
+  await ref.read(themeControllerProvider.notifier).setPreset(id);
+}
+
+Future<void> exportThemeFile(BuildContext context, ThemeEntry entry) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final path = await exportTheme(entry);
+    if (path == null) return;
+    messenger.showSnackBar(SnackBar(content: Text('Saved to $path')));
+  } catch (error) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(describeThemeFileError(error))),
     );
-    if (name == null || name.isEmpty) return;
-    await ref.read(themeLibraryProvider.notifier).rename(entry.id, name);
   }
+}
 
-  /// Switches to the copy, so the next colour change lands in it.
-  ///
-  /// Duplicating and then editing the original by mistake is the trap this
-  /// avoids, and it is silent when it happens — the theme you meant to protect
-  /// is the one that changes.
-  Future<void> _duplicate(WidgetRef ref) async {
-    final id = ref.read(themeLibraryProvider.notifier).duplicate(entry.id);
-    await ref.read(themeControllerProvider.notifier).setPreset(id);
-  }
-
-  Future<void> _export(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final path = await exportTheme(entry);
-      if (path == null) return;
-      messenger.showSnackBar(SnackBar(content: Text('Saved to $path')));
-    } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(describeThemeFileError(error))),
-      );
-    }
-  }
-
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    final colors = context.colors;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: colors.floatingSurface,
-        title: Text('Delete "${entry.name}"?', style: context.text.title),
-        content: Text(
-          'Its colours are lost unless you have exported it to a file.',
-          style: context.text.subtitle,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Delete', style: TextStyle(color: colors.danger)),
-          ),
-        ],
+Future<void> deleteTheme(
+  BuildContext context,
+  WidgetRef ref,
+  ThemeEntry entry,
+) async {
+  final colors = context.colors;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: colors.floatingSurface,
+      title: Text('Delete "${entry.name}"?', style: context.text.title),
+      content: Text(
+        'Its colours are lost unless you have exported it to a file.',
+        style: context.text.subtitle,
       ),
-    );
-    if (confirmed != true) return;
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text('Delete', style: TextStyle(color: colors.danger)),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
 
-    // Work out where to land *before* removing, while the neighbour is still
-    // findable. Deleting the active theme would otherwise leave `presetId`
-    // naming nothing, which renders as the fallback palette with no row
-    // selected — the app looks like it lost the setting rather than the theme.
-    final library = ref.read(themeLibraryProvider);
-    final index = library.indexOf(entry.id);
-    final neighbour = index + 1 < library.entries.length
-        ? library.entries[index + 1]
-        : library.entries[index - 1];
-    final wasActive = ref.read(themeControllerProvider).presetId == entry.id;
+  // Work out where to land *before* removing, while the neighbour is still
+  // findable. Deleting the active theme would otherwise leave `presetId`
+  // naming nothing, which renders as the fallback palette with no row
+  // selected — the app looks like it lost the setting rather than the theme.
+  final library = ref.read(themeLibraryProvider);
+  final index = library.indexOf(entry.id);
+  final neighbour = index + 1 < library.entries.length
+      ? library.entries[index + 1]
+      : library.entries[index - 1];
+  final wasActive = ref.read(themeControllerProvider).presetId == entry.id;
 
-    await ref.read(themeLibraryProvider.notifier).remove(entry.id);
-    if (wasActive) {
-      await ref.read(themeControllerProvider.notifier).setPreset(neighbour.id);
-    }
+  await ref.read(themeLibraryProvider.notifier).remove(entry.id);
+  if (wasActive) {
+    await ref.read(themeControllerProvider.notifier).setPreset(neighbour.id);
   }
 }
 

@@ -371,6 +371,7 @@ class SettingsChoice<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChanged,
     this.accent = false,
+    this.compact = false,
   });
 
   final List<T> values;
@@ -383,8 +384,20 @@ class SettingsChoice<T> extends StatelessWidget {
   /// whole app (layout, card background, link previews).
   final bool accent;
 
+  /// In the floating layouts, each segment as wide as its label instead of
+  /// the whole row shared out: for a choice that sits beside a title.
+  final bool compact;
+
   Widget _segments(BuildContext context) {
     final colors = context.colors;
+    Widget segment(T value) => _Segment(
+      key: ValueKey('segment_$value'),
+      label: labelOf(value),
+      selected: value == selected,
+      accent: accent,
+      compact: compact,
+      onTap: () => onChanged(value),
+    );
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -392,17 +405,10 @@ class SettingsChoice<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
         children: [
           for (final value in values)
-            Expanded(
-              child: _Segment(
-                key: ValueKey('segment_$value'),
-                label: labelOf(value),
-                selected: value == selected,
-                accent: accent,
-                onTap: () => onChanged(value),
-              ),
-            ),
+            compact ? segment(value) : Expanded(child: segment(value)),
         ],
       ),
     );
@@ -809,11 +815,13 @@ class _Segment extends StatefulWidget {
     required this.selected,
     required this.accent,
     required this.onTap,
+    this.compact = false,
   });
 
   final String label;
   final bool selected;
   final bool accent;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -848,9 +856,9 @@ class _SegmentState extends State<_Segment> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: 28,
+          height: widget.compact ? 26 : 28,
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 10 : 8),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(8),
@@ -860,7 +868,7 @@ class _SegmentState extends State<_Segment> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: context.text.buttonLabel.copyWith(
-              fontSize: context.text.sized(12.5),
+              fontSize: context.text.sized(widget.compact ? 12 : 12.5),
               fontWeight: FontWeight.w600,
               color: foreground,
             ),
