@@ -66,6 +66,13 @@ dependencies:
   # Notifications framework on macOS, and org.freedesktop.Notifications over
   # D-Bus on Linux — pure Dart there, so the Nix package needs nothing for it.
   flutter_local_notifications: ^23.0.4
+  # LaTeX in messages (`data-mx-maths`), as Element draws it. Pure Dart: it
+  # lays the formula out with KaTeX's fonts, bundled in the package.
+  # Apache-2.0; brings flutter_svg, provider and tuple along.
+  flutter_math_fork: ^0.7.4
+  # Syntax highlighting for code blocks: highlight.js's grammars, in Dart.
+  # MIT, no native code.
+  re_highlight: ^0.0.3
 
 dependency_overrides:
   # super_native_extensions (under super_clipboard/super_drag_and_drop) caps
