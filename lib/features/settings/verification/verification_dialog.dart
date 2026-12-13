@@ -14,6 +14,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
+import '../encryption/recovery_key_field.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import 'sas_display.dart';
