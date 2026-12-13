@@ -300,6 +300,22 @@ class FakeMatrixClient extends Client {
     );
   }
 
+  /// Every message sent with `/send`, in order, as the server received it.
+  final List<({String roomId, String type, Map<String, Object?> content})>
+  sentMessages = [];
+
+  @override
+  Future<String> sendMessage(
+    String roomId,
+    String eventType,
+    String txnId,
+    Map<String, Object?> body,
+  ) async {
+    _request('send $roomId $eventType');
+    sentMessages.add((roomId: roomId, type: eventType, content: body));
+    return '\$event${++_events}';
+  }
+
   @override
   Future<Uri> uploadContent(
     Uint8List file, {
@@ -360,6 +376,15 @@ class _NoDatabase extends Fake implements DatabaseApi {
     String roomId,
     StrippedStateEvent event,
     EventUpdateType type,
+    Client client,
+  ) async {}
+
+  /// Sending a message writes its local echo through here.
+  @override
+  Future<void> storeRoomUpdate(
+    String roomId,
+    SyncRoomUpdate roomUpdate,
+    Event? lastEvent,
     Client client,
   ) async {}
 
