@@ -13,6 +13,7 @@ import '../accounts/account_actions.dart';
 import '../accounts/active_client.dart';
 import 'browser_login.dart';
 import 'login_controller.dart';
+import 'password_reset_screen.dart';
 import 'register_screen.dart';
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
@@ -291,7 +292,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 24),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('login_forgot_password'),
+                  onPressed: state.busy
+                      ? null
+                      : () => PasswordResetScreen.open(
+                          context,
+                          homeserver: _homeserver.text.trim(),
+                        ),
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              const SizedBox(height: 8),
 
               FilledButton(
                 key: const Key('login_submit'),

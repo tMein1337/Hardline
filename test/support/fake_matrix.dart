@@ -55,6 +55,13 @@ class FakeMatrixClient extends Client {
   /// Rooms published in the directory.
   final Set<String> listed = {};
 
+  /// What `/publicRooms` lists, by server; the key `null` is this account's
+  /// own homeserver. Paged by [publicRoomsPageSize] at most, filtered by name.
+  final Map<String?, List<PublishedRoomsChunk>> publicRooms = {};
+
+  /// Overrides the limit a request asks for, to test paging with few rooms.
+  int? publicRoomsPageSize;
+
   int _events = 0;
   int _syncs = 0;
 
@@ -214,6 +221,60 @@ class FakeMatrixClient extends Client {
     synced();
   }
 
+  /// A room tag, written to the room's account data as sync would bring it.
+  @override
+  Future<void> setRoomTag(
+    String userId,
+    String roomId,
+    String tag,
+    Tag body,
+  ) async {
+    _request('tag $roomId $tag');
+    _setTags(roomId, (tags) => tags[tag] = body.toJson());
+  }
+
+  @override
+  Future<void> deleteRoomTag(String userId, String roomId, String tag) async {
+    _request('untag $roomId $tag');
+    _setTags(roomId, (tags) => tags.remove(tag));
+  }
+
+  void _setTags(String roomId, void Function(Map<String, Object?>) change) {
+    final room = getRoomById(roomId)!;
+    final tags = Map<String, Object?>.from(
+      (room.roomAccountData['m.tag']?.content['tags'] as Map?) ?? const {},
+    );
+    change(tags);
+    room.roomAccountData['m.tag'] = BasicEvent(
+      type: 'm.tag',
+      content: {'tags': tags},
+    );
+  }
+
+  @override
+  Future<void> setAccountDataPerRoom(
+    String userId,
+    String roomId,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    _request('account-data $roomId $type ${content['unread']}');
+    getRoomById(roomId)!.roomAccountData[type] = BasicEvent(
+      type: type,
+      content: content,
+    );
+  }
+
+  @override
+  Future<void> setReadMarker(
+    String roomId, {
+    String? mFullyRead,
+    String? mRead,
+    String? mReadPrivate,
+  }) async {
+    _request('read $roomId $mFullyRead');
+  }
+
   @override
   Future<void> kick(String roomId, String userId, {String? reason}) async {
     _request('kick $roomId $userId');
@@ -300,6 +361,22 @@ class FakeMatrixClient extends Client {
     );
   }
 
+  /// Every message sent with `/send`, in order, as the server received it.
+  final List<({String roomId, String type, Map<String, Object?> content})>
+  sentMessages = [];
+
+  @override
+  Future<String> sendMessage(
+    String roomId,
+    String eventType,
+    String txnId,
+    Map<String, Object?> body,
+  ) async {
+    _request('send $roomId $eventType');
+    sentMessages.add((roomId: roomId, type: eventType, content: body));
+    return '\$event${++_events}';
+  }
+
   @override
   Future<Uri> uploadContent(
     Uint8List file, {
@@ -332,6 +409,66 @@ class FakeMatrixClient extends Client {
   }
 
   @override
+  Future<QueryPublicRoomsResponse> queryPublicRooms({
+    String? server,
+    PublicRoomQueryFilter? filter,
+    bool? includeAllNetworks,
+    int? limit,
+    String? since,
+    String? thirdPartyInstanceId,
+  }) async {
+    final term = filter?.genericSearchTerm ?? '';
+    _request(
+      'publicRooms server=${server ?? ''} since=${since ?? ''} term=$term',
+    );
+    final all = [
+      for (final room in publicRooms[server] ?? const <PublishedRoomsChunk>[])
+        if ((room.name ?? '').toLowerCase().contains(term.toLowerCase()) &&
+            (filter?.roomTypes?.contains(room.roomType) ?? true))
+          room,
+    ];
+    final start = int.tryParse(since ?? '') ?? 0;
+    final size = publicRoomsPageSize ?? limit ?? all.length;
+    final end = (start + size).clamp(0, all.length);
+    return QueryPublicRoomsResponse(
+      chunk: all.sublist(start.clamp(0, all.length), end),
+      nextBatch: end < all.length ? '$end' : null,
+      totalRoomCountEstimate: all.length,
+    );
+  }
+
+  /// One room as `/publicRooms` describes it.
+  static PublishedRoomsChunk published(
+    String roomId, {
+    String? name,
+    String? alias,
+    bool space = false,
+    int members = 1,
+    String joinRule = 'public',
+    String? topic,
+  }) => PublishedRoomsChunk(
+    roomId: roomId,
+    name: name,
+    canonicalAlias: alias,
+    numJoinedMembers: members,
+    guestCanJoin: false,
+    worldReadable: false,
+    joinRule: joinRule,
+    topic: topic,
+    roomType: space ? 'm.space' : null,
+  );
+
+  @override
+  Future<String> knockRoom(
+    Object? roomIdOrAlias, {
+    List<String>? via,
+    String? reason,
+  }) async {
+    _request('knock $roomIdOrAlias via=${via?.join(',') ?? ''}');
+    return roomIdOrAlias.toString();
+  }
+
+  @override
   Future<String> joinRoom(
     Object? roomIdOrAlias, {
     List<String>? via,
@@ -360,6 +497,26 @@ class _NoDatabase extends Fake implements DatabaseApi {
     String roomId,
     StrippedStateEvent event,
     EventUpdateType type,
+    Client client,
+  ) async {}
+
+  /// Sending a message writes its local echo through here.
+  @override
+  Future<void> storeRoomUpdate(
+    String roomId,
+    SyncRoomUpdate roomUpdate,
+    Event? lastEvent,
+    Client client,
+  ) async {}
+
+  @override
+  Future<void> storeRoomAccountData(String roomId, BasicEvent event) async {}
+
+  @override
+  Future<void> storeRoomUpdate(
+    String roomId,
+    SyncRoomUpdate roomUpdate,
+    Event? lastEvent,
     Client client,
   ) async {}
 

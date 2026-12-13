@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show HistoryVisibility;
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
@@ -18,6 +19,7 @@ import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
 import '../room_admin.dart';
+import '../room_tags.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
 
@@ -464,6 +466,12 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       children: [
         if (info.alias.isNotEmpty) _Address(alias: info.alias),
 
+        // Yours alone, so first: it is the one thing here anybody can change.
+        if (!info.isSpace) ...[
+          _PlacementSetting(roomId: widget.roomId, busy: _busy, run: _run),
+          const SizedBox(height: 12),
+        ],
+
         for (final parent in info.parents)
           _ParentRow(
             parent: parent,
@@ -869,6 +877,67 @@ class _ChoiceSetting<T> extends StatelessWidget {
           const SizedBox(height: 6),
           Text(text, style: context.text.timestamp),
         ],
+      ],
+    );
+  }
+}
+
+/// Favourite, ordinary or low priority, and read or unread: where the room
+/// sits in your own list. Account data, so it follows you to other clients
+/// and nobody else sees it.
+class _PlacementSetting extends ConsumerWidget {
+  const _PlacementSetting({
+    required this.roomId,
+    required this.busy,
+    required this.run,
+  });
+
+  final String roomId;
+  final bool busy;
+  final RunChange run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(matrixTickProvider);
+    final room = ref.watch(clientProvider).getRoomById(roomId);
+    if (room == null) return const SizedBox.shrink();
+    final unread =
+        room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ChoiceSetting<RoomPlacement>(
+          key: const Key('room_manage_placement'),
+          heading: 'In your list',
+          current: placementOf(room).label,
+          detail:
+              'Only you see this. Other apps signed in to your account '
+              'sort it the same way.',
+          options: RoomPlacement.values,
+          selected: placementOf(room),
+          labelOf: (placement) => placement.label,
+          onChanged: busy
+              ? null
+              : (placement) => run(() => setRoomPlacement(room, placement)),
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('room_manage_unread'),
+            onPressed: busy
+                ? null
+                : () => run(
+                    () => unread ? markRoomRead(room) : room.markUnread(true),
+                  ),
+            icon: Icon(
+              unread ? Icons.done_all : Icons.mark_chat_unread_outlined,
+              size: 18,
+            ),
+            label: Text(unread ? 'Mark as read' : 'Mark as unread'),
+          ),
+        ),
       ],
     );
   }

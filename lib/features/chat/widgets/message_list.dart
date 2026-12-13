@@ -11,6 +11,7 @@ import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
 import '../../../theme/theme_context.dart';
 import '../../home/for_you.dart';
+import '../chat_prefs.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
@@ -259,6 +260,9 @@ class _MessageListState extends ConsumerState<MessageList> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    final showReadMarks = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
+    );
 
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.
@@ -287,6 +291,7 @@ class _MessageListState extends ConsumerState<MessageList> {
         }
 
         final items = controller.items;
+        final readMarks = controller.readMarks;
 
         return Scrollbar(
           controller: _scroll,
@@ -318,6 +323,9 @@ class _MessageListState extends ConsumerState<MessageList> {
                   highlighted: highlighted,
                   // The scroll target, and only on the one row that is it.
                   anchorKey: highlighted ? _highlightKey : null,
+                  readMarks: showReadMarks
+                      ? readMarks[item.key] ?? const []
+                      : null,
                 ),
                 SystemItem() => SystemEventTile(
                   key: ValueKey(item.key),

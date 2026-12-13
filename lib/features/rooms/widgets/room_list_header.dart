@@ -9,6 +9,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/create_room_dialog.dart';
+import '../directory/explore_rooms_card.dart';
 import 'room_list_title.dart';
 
 /// Title bar of the channel column, showing the selected space's name.
@@ -46,6 +47,15 @@ class RoomListHeader extends ConsumerWidget {
         children: [
           Expanded(
             child: RoomListTitle(title: title, spaceId: spaceId),
+          ),
+          IconButton(
+            key: const Key('room_list_explore'),
+            tooltip: 'Explore public rooms',
+            iconSize: 18,
+            visualDensity: VisualDensity.compact,
+            color: colors.textMuted,
+            icon: const Icon(Icons.travel_explore),
+            onPressed: () => showExploreRoomsCard(context),
           ),
           if (_canCreateHere(ref))
             IconButton(
