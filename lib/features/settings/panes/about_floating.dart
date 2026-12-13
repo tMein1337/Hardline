@@ -4,14 +4,15 @@
 part of 'about_pane.dart';
 
 /// What the aside shows for each row of Legal.
-enum _AboutDoc { license, source, thirdParty, privacy, security }
+enum _AboutDoc { notice, license, source, thirdParty, privacy, security }
 
 /// The floating layouts' About page, after the design board: the rows under
 /// Legal select, and the aside shows a short card for the selected one with
 /// a way to read it in full.
 ///
-/// The copyright and no-warranty notice stay on the page, under the app
-/// card: the AGPL wants them shown, not behind a click.
+/// The copyright and no-warranty notice are the first Legal row. The AGPL's
+/// "Appropriate Legal Notices" are met by a prominent item in a list of
+/// options, which this is.
 class _FloatingAbout extends StatefulWidget {
   const _FloatingAbout();
 
@@ -84,10 +85,14 @@ class _FloatingAboutState extends State<_FloatingAbout> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        Text('$kCopyright. $kWarrantyNotice', style: note),
         const SizedBox(height: 22),
         const SettingsLabel('Legal'),
+        row(
+          _AboutDoc.notice,
+          '©',
+          'Copyright and warranty',
+          'No warranty, free to share under the AGPL',
+        ),
         row(
           _AboutDoc.license,
           'GPL',
@@ -307,6 +312,11 @@ class _DocAside extends StatelessWidget {
     final short = _FloatingAboutState._shortCommit;
 
     final (String title, String file, List<String> lines) = switch (doc) {
+      _AboutDoc.notice => (
+        'Copyright and warranty',
+        kLicenseSpdx,
+        const [kCopyright, kWarrantyNotice],
+      ),
       _AboutDoc.license => (
         'GNU AGPLv3 License',
         'LICENSE',
@@ -396,6 +406,18 @@ class _DocAside extends StatelessWidget {
             applicationLegalese: '$kCopyright\n\n$kThirdPartyNotice',
           ),
           child: const Text('Read in full'),
+        ),
+      ],
+      _AboutDoc.notice => [
+        FilledButton(
+          onPressed: () => DocumentViewer.open(
+            context,
+            title: 'GNU Affero General Public License v3',
+            assetPath: 'LICENSE',
+            externalUrl: kLicenseUrl,
+            stopAfter: 'END OF TERMS AND CONDITIONS',
+          ),
+          child: const Text('Read the licence'),
         ),
       ],
       _AboutDoc.license => [
@@ -494,6 +516,8 @@ class _DocAside extends StatelessWidget {
                 'build.',
           _AboutDoc.security =>
             '• Include the version from Build below and steps to reproduce.',
+          _AboutDoc.notice =>
+            '• The licence says what you may do with Hardline and its source.',
           _ => '• Read in full shows the text from this build, with search.',
         }, style: note),
       ],

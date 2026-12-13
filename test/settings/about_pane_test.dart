@@ -26,10 +26,14 @@ void main() {
     );
   }
 
-  testWidgets('floating keeps the copyright and no-warranty notice', (
+  testWidgets('copyright and no-warranty notice are a Legal row', (
     tester,
   ) async {
     await pump(tester);
+    expect(find.textContaining(kWarrantyNotice), findsNothing);
+
+    await tester.tap(find.byKey(const Key('about_notice')));
+    await tester.pump();
     expect(find.textContaining(kWarrantyNotice), findsOneWidget);
     expect(find.textContaining(kCopyright), findsOneWidget);
   });
