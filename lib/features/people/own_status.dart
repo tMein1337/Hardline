@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../../theme/color_slots.dart';
+import '../chat/chat_prefs.dart';
 
 /// What you tell others about yourself.
 enum StatusKind {
@@ -100,7 +101,20 @@ class OwnStatusController extends Notifier<OwnStatus> {
         // Unreadable: online, as for any new account.
       }
     }
-    client.syncPresence = status.kind.presence;
+    final share = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.sharePresence),
+    );
+    client.syncPresence = share ? status.kind.presence : PresenceType.offline;
+    // Switching sharing on or off has to reach the server now, not with the
+    // next status change. Only on a change: a rebuild for any other reason
+    // (a new account, a status set) already says what it has to.
+    ref.listen(chatPrefsProvider.select((prefs) => prefs.sharePresence), (
+      before,
+      now,
+    ) {
+      if (before == now) return;
+      unawaited(_tellServer(state, share: now));
+    });
     return status;
   }
 
@@ -111,15 +125,26 @@ class OwnStatusController extends Notifier<OwnStatus> {
     final userId = client.userID;
     if (userId == null || next == state) return;
     state = next;
-    client.syncPresence = next.kind.presence;
+    final share = ref.read(chatPrefsProvider).sharePresence;
+    client.syncPresence = share ? next.kind.presence : PresenceType.offline;
     await ref
         .read(prefsProvider)
         .setString(_prefsKeyFor(userId), jsonEncode(next.toJson()));
+    await _tellServer(next, share: share);
+  }
+
+  /// With sharing off the server is told "offline" and no status message,
+  /// whatever is chosen here: the choice is kept for when it is on again.
+  Future<void> _tellServer(OwnStatus status, {required bool share}) async {
+    final client = ref.read(clientProvider);
+    final userId = client.userID;
+    if (userId == null) return;
+    client.syncPresence = share ? status.kind.presence : PresenceType.offline;
     try {
       await client.setPresence(
         userId,
-        next.kind.presence,
-        statusMsg: next.message.isEmpty ? null : next.message,
+        share ? status.kind.presence : PresenceType.offline,
+        statusMsg: !share || status.message.isEmpty ? null : status.message,
       );
     } catch (error) {
       debugPrint('Could not set presence: $error');

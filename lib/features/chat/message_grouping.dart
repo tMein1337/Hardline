@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import 'chat_prefs.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 
@@ -65,12 +66,18 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
 }
 
 /// Turns a timeline into display rows.
-List<TimelineItem> buildTimelineItems(Timeline timeline) {
+///
+/// [display] decides which of the optional rows are drawn (Settings › Chat ›
+/// Timeline).
+List<TimelineItem> buildTimelineItems(
+  Timeline timeline, {
+  TimelineDisplay display = kDefaultTimelineDisplay,
+}) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event)) event,
+      if (_isRenderable(event, display)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -112,16 +119,58 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
   return items;
 }
 
-bool _isRenderable(Event event) {
+bool _isRenderable(Event event, TimelineDisplay display) {
   // Edits and reactions are folded into the event they target.
   final relation = event.relationshipType;
   if (relation == RelationshipTypes.edit ||
       relation == RelationshipTypes.reaction) {
     return false;
   }
-  if (event.redacted) return false;
+  if (event.redacted) return display.showHiddenEvents;
 
-  return isRenderableType(event.type);
+  if (event.type == EventTypes.RoomMember) {
+    switch (memberChangeOf(
+      event.content,
+      event.prevContent,
+      bySelf: event.senderId == event.stateKey,
+    )) {
+      case MemberChange.joinLeave when !display.showJoinLeave:
+      case MemberChange.profile when !display.showProfileChanges:
+        return false;
+      case _:
+        return true;
+    }
+  }
+
+  return isRenderableType(event.type) || display.showHiddenEvents;
+}
+
+/// What a member event changed, as far as the timeline filters care.
+enum MemberChange { joinLeave, profile, other }
+
+/// Sorts a member event into [MemberChange] from its content and the content
+/// it replaced. Plain maps so it can be tested without a `Room`.
+@visibleForTesting
+MemberChange memberChangeOf(
+  Map<String, Object?> content,
+  Map<String, Object?>? prev, {
+  bool bySelf = true,
+}) {
+  final now = content['membership'];
+  final before = prev?['membership'];
+  if (now == 'join' && before == 'join') {
+    return content['displayname'] != prev?['displayname'] ||
+            content['avatar_url'] != prev?['avatar_url']
+        ? MemberChange.profile
+        : MemberChange.other;
+  }
+  if (now == 'join') return MemberChange.joinLeave;
+  // Leaving on one's own. A leave sent by somebody else is a kick, and a
+  // leave after an invite is a rejection or a withdrawn invite: both stay.
+  if (now == 'leave' && before == 'join' && bySelf) {
+    return MemberChange.joinLeave;
+  }
+  return MemberChange.other;
 }
 
 /// Whether an event of this type gets a row at all.

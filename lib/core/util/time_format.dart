@@ -24,15 +24,28 @@ const _months = [
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
-/// `14:03`
-String formatClockTime(DateTime time) =>
-    '${_two(time.hour)}:${_two(time.minute)}';
+/// Whether [formatClockTime] writes `14:03` or `2:03 PM`.
+///
+/// A global rather than a parameter on every caller: it is one choice for the
+/// whole app (Settings › Chat), set by `chatPrefsEffectsProvider`, and the
+/// timeline rebuilds when it changes.
+bool use24HourClock = true;
+
+/// `14:03`, or `2:03 PM` when [use24HourClock] is off.
+String formatClockTime(DateTime time, {bool? twentyFour}) {
+  if (twentyFour ?? use24HourClock) {
+    return '${_two(time.hour)}:${_two(time.minute)}';
+  }
+  final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+  return '$hour:${_two(time.minute)} ${time.hour < 12 ? 'AM' : 'PM'}';
+}
 
 /// `04/08/2026`
 String formatShortDate(DateTime date) =>
     '${_two(date.day)}/${_two(date.month)}/${date.year}';
 
 /// `Today at 14:03`, `Yesterday at 14:03`, or `04/08/2026 14:03`.
+/// The clock follows [use24HourClock].
 String formatMessageTimestamp(DateTime time, {DateTime? now}) {
   final reference = now ?? DateTime.now();
   final clock = formatClockTime(time);

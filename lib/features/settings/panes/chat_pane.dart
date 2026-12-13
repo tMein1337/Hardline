@@ -21,6 +21,8 @@ class ChatPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(chatPrefsProvider);
+    Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
+        ref.read(chatPrefsProvider.notifier).update(change);
 
     final floating = ref.watch(layoutProvider).isFloating;
     return SettingsPane(
@@ -102,6 +104,94 @@ class ChatPane extends ConsumerWidget {
                           .read(chatPrefsProvider.notifier)
                           .setNotificationPreview(value)
                     : null,
+              ),
+            ],
+          ),
+        ),
+        const SettingsLabel('Timeline'),
+        SettingsCard(
+          key: const Key('settings_timeline'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                key: const Key('settings_show_join_leave'),
+                value: prefs.showJoinLeave,
+                title: 'Show people joining and leaving',
+                subtitle: 'Invites, kicks and bans are always shown.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showJoinLeave: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_show_profile_changes'),
+                value: prefs.showProfileChanges,
+                title: 'Show name and picture changes',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showProfileChanges: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_show_hidden_events'),
+                value: prefs.showHiddenEvents,
+                title: 'Show hidden events',
+                subtitle:
+                    'Everything the room holds, deleted messages and call '
+                    'bookkeeping included. For looking into a room.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showHiddenEvents: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_24_hour'),
+                value: prefs.use24HourClock,
+                title: 'Use the 24-hour clock',
+                subtitle: prefs.use24HourClock ? '14:03' : '2:03 PM',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(use24HourClock: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_ctrl_enter'),
+                value: prefs.ctrlEnterSends,
+                title: 'Send with Ctrl+Enter',
+                subtitle: prefs.ctrlEnterSends
+                    ? 'Enter starts a new line.'
+                    : 'Off: Enter sends, Shift+Enter starts a new line.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(ctrlEnterSends: value)),
+              ),
+            ],
+          ),
+        ),
+        const SettingsLabel('Privacy'),
+        SettingsCard(
+          key: const Key('settings_chat_privacy'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                key: const Key('settings_send_typing'),
+                value: prefs.sendTyping,
+                title: 'Let others see when I am typing',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(sendTyping: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_public_receipts'),
+                value: prefs.publicReceipts,
+                title: 'Send read receipts',
+                subtitle:
+                    'Off: only your own devices learn what you have read. '
+                    'Unread counts still clear.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(publicReceipts: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_share_presence'),
+                value: prefs.sharePresence,
+                title: 'Share when I am online',
+                subtitle:
+                    'Off: you always appear offline, and your status message '
+                    'is not sent.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(sharePresence: value)),
               ),
             ],
           ),

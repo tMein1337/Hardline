@@ -9,6 +9,7 @@ import '../core/providers/login_state_provider.dart';
 import '../features/accounts/account_actions.dart';
 import '../features/accounts/account_sync.dart';
 import '../features/auth/login_screen.dart';
+import '../features/chat/chat_prefs_effects.dart';
 import '../features/common/app_error_view.dart';
 import '../features/common/app_splash.dart';
 import '../features/shell/home_shell.dart';
@@ -25,6 +26,8 @@ class AppRouter extends ConsumerWidget {
     // Records the live session in the account list. Self-guarding: it does
     // nothing until somebody is signed in.
     ref.watch(accountSyncProvider);
+    // Clock format, receipt privacy and presence, wherever they are needed.
+    ref.watch(chatPrefsEffectsProvider);
 
     // An account switch replaces the client under everything below, so the
     // shell is taken down for the duration rather than left to rebuild against

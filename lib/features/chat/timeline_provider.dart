@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import 'chat_prefs.dart';
 import 'timeline_controller.dart';
 
 /// Per-room timeline, disposed when the room is closed.
@@ -21,6 +22,13 @@ final timelineControllerProvider = Provider.family<TimelineController, String>(
     final controller = TimelineController(
       client: ref.watch(clientProvider),
       roomId: roomId,
+      display: ref.read(chatPrefsProvider).display,
+    );
+    // Listened to, not watched: a new setting redraws this timeline rather
+    // than throwing it away with its scroll position and loaded history.
+    ref.listen(
+      chatPrefsProvider.select((prefs) => prefs.display),
+      (_, next) => controller.display = next,
     );
 
     ref.onDispose(controller.dispose);

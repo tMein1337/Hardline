@@ -83,7 +83,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     super.initState();
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
-    if (room != null) _typing = TypingNotifier(room);
+    if (room != null) {
+      _typing = TypingNotifier(
+        room,
+        enabled: () => ref.read(chatPrefsProvider).sendTyping,
+      );
+    }
 
     // The floating card's send button and note depend on whether there is
     // text; rebuild when that flips, not on every keystroke.
@@ -402,6 +407,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _onChanged(result.text);
   }
 
+  /// A line break at the cursor, replacing any selection.
+  void _insertNewline() {
+    final value = _controller.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final text = value.text.replaceRange(selection.start, selection.end, '\n');
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: selection.start + 1),
+    );
+    _onChanged(text);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
@@ -448,8 +467,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }
-    if (HardwareKeyboard.instance.isShiftPressed) {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed) {
       return KeyEventResult.ignored; // let the newline through
+    }
+    // Settings › Chat: Ctrl+Enter sends and a plain Enter is a new line.
+    if (ref.read(chatPrefsProvider).ctrlEnterSends &&
+        !(keys.isControlPressed || keys.isMetaPressed)) {
+      _insertNewline();
+      return KeyEventResult.handled;
     }
     _send();
     return KeyEventResult.handled;

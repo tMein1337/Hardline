@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/transfers.dart';
 
+import 'chat_prefs.dart';
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -30,7 +31,12 @@ const _minEventsForViewport = 20;
 /// hundreds of events on every keystroke-speed update. Riverpod still owns the
 /// lifetime — see `timeline_provider.dart`.
 class TimelineController extends ChangeNotifier {
-  TimelineController({required this.client, required this.roomId}) {
+  TimelineController({
+    required this.client,
+    required this.roomId,
+    TimelineDisplay display = kDefaultTimelineDisplay,
+  }) {
+    _display = display;
     assert(() {
       liveInstanceCount++;
       return true;
@@ -51,6 +57,18 @@ class TimelineController extends ChangeNotifier {
   Object? _error;
   TimelineStatus _status = TimelineStatus.loading;
   List<TimelineItem> _items = const [];
+  late TimelineDisplay _display;
+
+  /// Which optional rows are drawn. Setting it redraws the loaded timeline;
+  /// nothing is fetched again.
+  TimelineDisplay get display => _display;
+  set display(TimelineDisplay next) {
+    if (next == _display) return;
+    _display = next;
+    if (_disposed) return;
+    _rebuildItems();
+    notifyListeners();
+  }
 
   TimelineStatus get status => _status;
   Object? get error => _error;
@@ -116,7 +134,9 @@ class TimelineController extends ChangeNotifier {
 
   void _rebuildItems() {
     final timeline = _timeline;
-    _items = timeline == null ? const [] : buildTimelineItems(timeline);
+    _items = timeline == null
+        ? const []
+        : buildTimelineItems(timeline, display: _display);
   }
 
   /// The newest event a read receipt may point at, or null if there is none.
