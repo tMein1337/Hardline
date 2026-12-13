@@ -10,9 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
+import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
@@ -291,6 +293,32 @@ void main() {
       await mouse.moveTo(tester.getCenter(find.byKey(const Key('dock_pin'))));
       await tester.pump();
       await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the dock stays while the pointer is on it', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Past the strip that brought it out, still on the dock.
+      final dockX = kCardMargin + kDockWidth - 6;
+      expect(dockX, greaterThan(kDockHoverStripWidth));
+      await mouse.moveTo(Offset(dockX, 300));
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Off the dock: it goes after the usual delay.
+      await mouse.moveTo(const Offset(kDockOpenStripWidth + 40, 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(dockOpacity(tester), 1);
       await tester.pump(kDockCloseDelay);
       await tester.pumpAndSettle();
       expect(dockOpacity(tester), 0);
