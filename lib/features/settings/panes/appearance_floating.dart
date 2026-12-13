@@ -1128,6 +1128,14 @@ class _FloatingShape extends ConsumerWidget {
           inline: 'otherwise slides out on hover',
           onChanged: (v) => shell.update((p) => p.copyWith(dockAutoHide: !v)),
         ),
+        SettingsToggleRow(
+          key: const Key('layout_dock_pinned_wide'),
+          value: !prefs.dockAutoHideWide,
+          title: 'Pin it on ultrawide windows',
+          inline: 'its own setting there',
+          onChanged: (v) =>
+              shell.update((p) => p.copyWith(dockAutoHideWide: !v)),
+        ),
         if (rich)
           SettingsToggleRow(
             key: const Key('layout_drag_fill_edge'),

@@ -28,12 +28,14 @@ enum SideTab {
 class ShellPrefs {
   const ShellPrefs({
     this.dockAutoHide = true,
+    this.dockAutoHideWide = false,
     this.dragFillEdge = true,
     this.fillHeight,
     this.showLiveNow = true,
     this.showForYou = true,
     this.showSecondSideCard = true,
     this.sideCardOpen = false,
+    this.sideCardOpenWide = true,
     this.sideTab = SideTab.members,
     this.secondTab = SideTab.activity,
     this.portraitBelow = kDefaultPortraitBelow,
@@ -46,6 +48,10 @@ class ShellPrefs {
   /// The spaces dock slides away until the pointer reaches the left edge.
   /// Off pins it.
   final bool dockAutoHide;
+
+  /// The same in an ultrawide window, where the dock starts pinned: there
+  /// is room for it.
+  final bool dockAutoHideWide;
 
   /// The edge between the room card and the cards below it can be dragged.
   final bool dragFillEdge;
@@ -63,14 +69,20 @@ class ShellPrefs {
   /// Information-rich only: a second card under the side card.
   final bool showSecondSideCard;
 
+  /// Whether the side card is open in a window narrower than ultrawide.
   final bool sideCardOpen;
+
+  /// Whether it is open in an ultrawide window, where it starts open: there
+  /// is room for it beside a conversation that stops growing anyway.
+  final bool sideCardOpenWide;
   final SideTab sideTab;
   final SideTab secondTab;
 
   /// Narrower than this, cards only ever float over the conversation.
   final double portraitBelow;
 
-  /// Wider than this, the conversation stops growing and the side card stays.
+  /// Wider than this, the conversation stops growing, and the side card and
+  /// the dock have their own open and pinned choices.
   final double ultrawideAbove;
 
   /// How wide the conversation gets on an ultrawide window.
@@ -84,12 +96,14 @@ class ShellPrefs {
 
   ShellPrefs copyWith({
     bool? dockAutoHide,
+    bool? dockAutoHideWide,
     bool? dragFillEdge,
     double? Function()? fillHeight,
     bool? showLiveNow,
     bool? showForYou,
     bool? showSecondSideCard,
     bool? sideCardOpen,
+    bool? sideCardOpenWide,
     SideTab? sideTab,
     SideTab? secondTab,
     double? portraitBelow,
@@ -99,12 +113,14 @@ class ShellPrefs {
     double? sideCardWidth,
   }) => ShellPrefs(
     dockAutoHide: dockAutoHide ?? this.dockAutoHide,
+    dockAutoHideWide: dockAutoHideWide ?? this.dockAutoHideWide,
     dragFillEdge: dragFillEdge ?? this.dragFillEdge,
     fillHeight: fillHeight == null ? this.fillHeight : fillHeight(),
     showLiveNow: showLiveNow ?? this.showLiveNow,
     showForYou: showForYou ?? this.showForYou,
     showSecondSideCard: showSecondSideCard ?? this.showSecondSideCard,
     sideCardOpen: sideCardOpen ?? this.sideCardOpen,
+    sideCardOpenWide: sideCardOpenWide ?? this.sideCardOpenWide,
     sideTab: sideTab ?? this.sideTab,
     secondTab: secondTab ?? this.secondTab,
     portraitBelow: portraitBelow ?? this.portraitBelow,
@@ -116,12 +132,14 @@ class ShellPrefs {
 
   Map<String, Object?> toJson() => {
     'dockAutoHide': dockAutoHide,
+    'dockAutoHideWide': dockAutoHideWide,
     'dragFillEdge': dragFillEdge,
     'fillHeight': fillHeight,
     'showLiveNow': showLiveNow,
     'showForYou': showForYou,
     'showSecondSideCard': showSecondSideCard,
     'sideCardOpen': sideCardOpen,
+    'sideCardOpenWide': sideCardOpenWide,
     'sideTab': sideTab.name,
     'secondTab': secondTab.name,
     'portraitBelow': portraitBelow,
@@ -159,12 +177,14 @@ class ShellPrefs {
 
     return ShellPrefs(
       dockAutoHide: b('dockAutoHide', d.dockAutoHide),
+      dockAutoHideWide: b('dockAutoHideWide', d.dockAutoHideWide),
       dragFillEdge: b('dragFillEdge', d.dragFillEdge),
       fillHeight: n('fillHeight')?.clamp(0, 4000).toDouble(),
       showLiveNow: b('showLiveNow', d.showLiveNow),
       showForYou: b('showForYou', d.showForYou),
       showSecondSideCard: b('showSecondSideCard', d.showSecondSideCard),
       sideCardOpen: b('sideCardOpen', d.sideCardOpen),
+      sideCardOpenWide: b('sideCardOpenWide', d.sideCardOpenWide),
       sideTab: sideTab,
       secondTab: secondTab,
       portraitBelow: (n('portraitBelow') ?? d.portraitBelow)
@@ -239,8 +259,27 @@ class ShellPrefsController extends Notifier<ShellPrefs> {
     }
   }
 
-  Future<void> toggleSideCard() =>
-      update((p) => p.copyWith(sideCardOpen: !p.sideCardOpen));
+  /// Opens or closes the side card for the window as it is now: an
+  /// ultrawide window keeps its own choice.
+  Future<void> toggleSideCard() => setSideCard(
+    open: ref.read(ultrawideWindowProvider)
+        ? !state.sideCardOpenWide
+        : !state.sideCardOpen,
+  );
+
+  /// Pins or unpins the spaces dock for the window as it is now: an
+  /// ultrawide window keeps its own choice.
+  Future<void> toggleDockPinned() => update(
+    (p) => ref.read(ultrawideWindowProvider)
+        ? p.copyWith(dockAutoHideWide: !p.dockAutoHideWide)
+        : p.copyWith(dockAutoHide: !p.dockAutoHide),
+  );
+
+  Future<void> setSideCard({required bool open}) => update(
+    (p) => ref.read(ultrawideWindowProvider)
+        ? p.copyWith(sideCardOpenWide: open)
+        : p.copyWith(sideCardOpen: open),
+  );
 
   /// Shows [tab] in the side card. If the second card had it, the two swap.
   Future<void> showTab(SideTab tab, {bool second = false}) => update((p) {
@@ -274,3 +313,34 @@ enum WindowShape {
     return normal;
   }
 }
+
+/// Whether the floating shell is ultrawide right now. The shell sets it
+/// when its shape changes; everything else only reads it.
+class UltrawideWindow extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool wide) {
+    if (state != wide) state = wide;
+  }
+}
+
+final ultrawideWindowProvider = NotifierProvider<UltrawideWindow, bool>(
+  UltrawideWindow.new,
+);
+
+/// Whether the side card is open in the window as it is now.
+final sideCardShownProvider = Provider<bool>((ref) {
+  final prefs = ref.watch(shellPrefsProvider);
+  return ref.watch(ultrawideWindowProvider)
+      ? prefs.sideCardOpenWide
+      : prefs.sideCardOpen;
+});
+
+/// Whether the spaces dock hides in the window as it is now.
+final dockAutoHideShownProvider = Provider<bool>((ref) {
+  final prefs = ref.watch(shellPrefsProvider);
+  return ref.watch(ultrawideWindowProvider)
+      ? prefs.dockAutoHideWide
+      : prefs.dockAutoHide;
+});

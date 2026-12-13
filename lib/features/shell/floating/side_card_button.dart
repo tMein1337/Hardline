@@ -19,7 +19,7 @@ class SideCardButton extends ConsumerWidget {
       tooltip: 'Side card',
       iconSize: 18,
       visualDensity: VisualDensity.compact,
-      isSelected: ref.watch(shellPrefsProvider.select((p) => p.sideCardOpen)),
+      isSelected: ref.watch(sideCardShownProvider),
       icon: Icon(Icons.view_sidebar_outlined, color: colors.textMuted),
       selectedIcon: Icon(Icons.view_sidebar, color: colors.textHeader),
       onPressed: () => ref.read(shellPrefsProvider.notifier).toggleSideCard(),

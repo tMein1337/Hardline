@@ -572,6 +572,37 @@ void main() {
       expect(chat.right, side.left);
     });
 
+    testWidgets('an ultrawide window pins the dock and opens the side card, '
+        'and both can still be put away', (tester) async {
+      await pump(tester, size: const Size(3440, 1200));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      expect(dockOpacity(tester), 1);
+      expect(find.byKey(const Key('side_card')), findsOneWidget);
+      expect(container.read(sideCardShownProvider), isTrue);
+
+      // The button closes it there too, without touching the choice for
+      // narrower windows.
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      final prefs = container.read(shellPrefsProvider);
+      expect(prefs.sideCardOpenWide, isFalse);
+      expect(prefs.sideCardOpen, isFalse);
+      expect(container.read(sideCardShownProvider), isFalse);
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpenWide, isTrue);
+
+      // The dock's pin unpins it for ultrawide windows only.
+      await tester.tap(find.byKey(const Key('dock_pin')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).dockAutoHideWide, isTrue);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
+      expect(dockOpacity(tester), 0);
+    });
+
     testWidgets('a pinned dock stays out', (tester) async {
       await pump(
         tester,

@@ -151,10 +151,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   });
 
   /// A click on the space name pins the dock, and a second one unpins it:
-  /// the same setting as Appearance › Hide the spaces dock, so it stays
-  /// after a restart. Portrait windows pin nothing, so there the click only
-  /// opens the dock until the next click.
-  void _onSpaceName({required bool portrait}) {
+  /// the same setting as Appearance › Pin spaces dock (its own one in an
+  /// ultrawide window), so it stays after a restart. Portrait windows pin
+  /// nothing, so there the click only opens the dock until the next click.
+  void _onSpaceName({required bool portrait, required bool wide}) {
     if (portrait) return _toggleClickOpen();
     final notifier = ref.read(shellPrefsProvider.notifier);
     setState(() {
@@ -162,7 +162,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
       _clickOpen = false;
     });
     unawaited(
-      notifier.update((p) => p.copyWith(dockAutoHide: !p.dockAutoHide)),
+      notifier.update(
+        (p) => wide
+            ? p.copyWith(dockAutoHideWide: !p.dockAutoHideWide)
+            : p.copyWith(dockAutoHide: !p.dockAutoHide),
+      ),
     );
   }
 
@@ -176,11 +180,19 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final shape = WindowShape.of(constraints.maxWidth, prefs);
         final portrait = shape == WindowShape.portrait;
 
-        final dockPinned = !prefs.dockAutoHide && !portrait;
+        final wide = shape == WindowShape.ultrawide;
+        final dockPinned =
+            !portrait && !(wide ? prefs.dockAutoHideWide : prefs.dockAutoHide);
         final dockOut = dockPinned || _peek || _clickOpen;
         // In portrait the room card comes and goes with the dock.
         final roomOut = !portrait || _peek || _clickOpen;
-        final sideOpen = prefs.sideCardOpen || shape == WindowShape.ultrawide;
+        final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
+        if (wide != ref.read(ultrawideWindowProvider)) {
+          // Not during build: the button and the call read it.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => ref.read(ultrawideWindowProvider.notifier).set(wide),
+          );
+        }
 
         // A dock opened by a click stays, so the chat makes room for it; one
         // only peeking on hover floats over.
@@ -268,7 +280,8 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                     rich: rich,
                     wideFill: rich && dockPinned,
                     dockHidden: !dockOut,
-                    onSpaceName: () => _onSpaceName(portrait: portrait),
+                    onSpaceName: () =>
+                        _onSpaceName(portrait: portrait, wide: wide),
                   ),
                 ),
               ),
@@ -291,14 +304,13 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                           Expanded(
                             flex: 3,
                             child: SideCard(
-                              onClose: shape == WindowShape.ultrawide
-                                  ? null
-                                  : () => ref
-                                        .read(shellPrefsProvider.notifier)
-                                        .update(
-                                          (p) =>
-                                              p.copyWith(sideCardOpen: false),
-                                        ),
+                              onClose: () => ref
+                                  .read(shellPrefsProvider.notifier)
+                                  .update(
+                                    (p) => wide
+                                        ? p.copyWith(sideCardOpenWide: false)
+                                        : p.copyWith(sideCardOpen: false),
+                                  ),
                             ),
                           ),
                           if (rich && prefs.showSecondSideCard) ...[

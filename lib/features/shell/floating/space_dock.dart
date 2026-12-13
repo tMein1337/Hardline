@@ -36,9 +36,7 @@ class SpaceDock extends ConsumerWidget {
     final entries = ref.watch(dockEntriesProvider).items;
     final selectedId = ref.watch(selectedSpaceIdProvider);
     final invites = ref.watch(spaceInvitesProvider).items;
-    final autoHide = ref.watch(
-      shellPrefsProvider.select((p) => p.dockAutoHide),
-    );
+    final autoHide = ref.watch(dockAutoHideShownProvider);
 
     final pinned = entries.where((e) => e.isHome || e.isOther);
     final dms = ref.watch(pinnedDockDmsProvider).items;
@@ -91,9 +89,8 @@ class SpaceDock extends ConsumerWidget {
               icon: autoHide ? Icons.push_pin_outlined : Icons.push_pin,
               label: autoHide ? 'Keep the spaces open' : 'Hide the spaces',
               active: !autoHide,
-              onTap: () => ref
-                  .read(shellPrefsProvider.notifier)
-                  .update((p) => p.copyWith(dockAutoHide: !p.dockAutoHide)),
+              onTap: () =>
+                  ref.read(shellPrefsProvider.notifier).toggleDockPinned(),
             ),
             _DockTool(
               icon: Icons.add,

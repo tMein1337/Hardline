@@ -850,9 +850,7 @@ class _TopBar extends ConsumerWidget {
     final elapsed = DateTime.now().difference(since);
     final colors = context.colors;
     final text = context.text;
-    final sideOpen = ref.watch(
-      shellPrefsProvider.select((p) => p.sideCardOpen),
-    );
+    final sideOpen = ref.watch(sideCardShownProvider);
     return FloatingCard(
       key: const Key('call_top_bar'),
       inCall: true,
