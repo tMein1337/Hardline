@@ -27,9 +27,8 @@ class CallInSideCard extends Notifier<bool> {
   void move() {
     state = true;
     ref.read(timelinePreferredProvider.notifier).showTimeline();
-    final prefs = ref.read(shellPrefsProvider);
-    if (!prefs.sideCardOpen) {
-      ref.read(shellPrefsProvider.notifier).toggleSideCard();
+    if (!ref.read(sideCardShownProvider)) {
+      ref.read(shellPrefsProvider.notifier).setSideCard(open: true);
     }
   }
 
