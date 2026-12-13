@@ -47,9 +47,25 @@ class VerificationSession extends ChangeNotifier {
   /// True when this is one of our own sessions rather than another person's.
   bool get isSelfVerification => request.userId == request.client.userID;
 
+  /// Whose sessions are being verified: ours, or the other person's.
+  String get userId => request.userId;
+
   /// The other side's device, when known. Null for an in-room request that has
   /// not picked one yet.
   String? get deviceId => request.deviceId;
+
+  /// The other side's device by the name its owner gave it, when this client
+  /// has its keys. Null otherwise; show [deviceId] then.
+  String? get deviceName {
+    final id = deviceId;
+    if (id == null) return null;
+    final name = request
+        .client
+        .userDeviceKeys[request.userId]
+        ?.deviceKeys[id]
+        ?.deviceDisplayName;
+    return (name == null || name.trim().isEmpty) ? null : name;
+  }
 
   /// The decimal code, regrouped for reading. Empty outside [askSas].
   List<String> get digitGroups {

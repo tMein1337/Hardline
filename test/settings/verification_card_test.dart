@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/settings/verification/incoming_verification.dart';
+import 'package:hardline/features/settings/verification/verification_dialog.dart';
+import 'package:hardline/features/settings/verification/verification_session.dart';
+import 'package:matrix/encryption.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+
+/// Only what the floating card reads.
+class _FakeSession extends ChangeNotifier implements VerificationSession {
+  _FakeSession(this.state, {this.own = true});
+
+  @override
+  KeyVerificationState state;
+
+  final bool own;
+  int matched = 0;
+  String? unlockedWith;
+
+  @override
+  bool get isSelfVerification => own;
+  @override
+  String get userId => own ? '@me:x' : '@lena:x';
+  @override
+  String? get deviceId => 'QWERTYUIOP';
+  @override
+  String? get deviceName => 'Kai’s MacBook';
+  @override
+  bool get showsEmoji => true;
+  @override
+  bool get showsDigits => true;
+  @override
+  List<KeyVerificationEmoji> get emojis => [
+    for (final n in [0, 1, 2, 3, 4, 5, 6]) KeyVerificationEmoji(n),
+  ];
+  @override
+  List<String> get digitGroups => const ['182', '340', '965', '117'];
+  @override
+  Future<void> confirmMatch() async => matched++;
+  @override
+  Future<void> unlockSsss(String recoveryKey) async =>
+      unlockedWith = recoveryKey;
+  @override
+  Future<bool> signedWithAccountKeys() async => true;
+
+  void go(KeyVerificationState next) {
+    state = next;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<void> pump(WidgetTester tester, _FakeSession session) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            floating: true,
+          ),
+          home: Scaffold(body: VerificationDialog(session: session)),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('comparing shows seven emoji and switches to numbers', (
+    tester,
+  ) async {
+    final session = _FakeSession(KeyVerificationState.askSas);
+    await pump(tester, session);
+    expect(find.byKey(const Key('verification_card')), findsOneWidget);
+    expect(find.text('Do these match?'), findsOneWidget);
+    expect(find.text('This computer · Kai’s MacBook · QWERTYUIOP'), findsOne);
+    await tester.tap(find.byKey(const Key('verification_show_emoji')));
+    await tester.pump();
+    expect(find.text(KeyVerificationEmoji(0).name), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('verification_show_numbers')));
+    await tester.pump();
+    expect(find.text('182'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('verification_match')));
+    await tester.pump();
+    expect(session.matched, 1);
+  });
+
+  testWidgets('the recovery key is typed in the card', (tester) async {
+    final session = _FakeSession(KeyVerificationState.askSSSS);
+    await pump(tester, session);
+    await tester.tap(find.byKey(const Key('verification_unlock')));
+    await tester.pump();
+    expect(session.unlockedWith, isNull, reason: 'nothing typed yet');
+
+    await tester.enterText(
+      find.byKey(const Key('verification_recovery_key')),
+      'EsT1 2Abc 3def',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('verification_unlock')));
+    await tester.pump();
+    expect(session.unlockedWith, 'EsT1 2Abc 3def');
+  });
+
+  testWidgets('a finished verification shows the green shield', (tester) async {
+    final session = _FakeSession(KeyVerificationState.askSas);
+    await pump(tester, session);
+    session.go(KeyVerificationState.done);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Session verified'), findsOneWidget);
+    expect(find.byKey(const Key('verification_mark_ok')), findsOneWidget);
+    expect(find.byKey(const Key('verification_done')), findsOneWidget);
+  });
+
+  testWidgets('another person is named by their user id', (tester) async {
+    final session = _FakeSession(KeyVerificationState.askAccept, own: false);
+    await pump(tester, session);
+    expect(find.text('Verify @lena:x'), findsOneWidget);
+    expect(find.text('This computer · @lena:x'), findsOneWidget);
+    expect(find.byKey(const Key('verification_start')), findsOneWidget);
+  });
+
+  testWidgets('the request card names the device and offers Verify', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    var accepted = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            floating: true,
+          ),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: VerificationRequestCard(
+                session: _FakeSession(KeyVerificationState.askAccept),
+                onAccept: () => accepted++,
+                onDecline: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.text('Kai’s MacBook wants to verify this session'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('verification_request_accept')));
+    expect(accepted, 1);
+  });
+}
