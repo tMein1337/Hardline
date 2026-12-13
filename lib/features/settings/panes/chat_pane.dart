@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_prefs.dart';
 import '../../chat/message_drafts.dart';
+import '../../chat/packs/pack_editor.dart';
+import '../../chat/packs/pack_store.dart';
 import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
 import 'link_preview_settings.dart';
@@ -106,6 +108,26 @@ class ChatPane extends ConsumerWidget {
                     : null,
               ),
             ],
+          ),
+        ),
+        const SettingsLabel('Emoji and stickers'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsRow(
+            title: 'Your own pack',
+            subtitle:
+                'Custom emoji and stickers that go with your account, in '
+                'every room and every app that reads them. A room\'s pack '
+                'is in its settings.',
+            trailing: OutlinedButton(
+              key: const Key('settings_edit_user_pack'),
+              onPressed: () => showPackEditor(
+                context,
+                pack: const PackRef.user(),
+                title: 'Your emoji and stickers',
+              ),
+              child: const Text('Edit…'),
+            ),
           ),
         ),
         const SettingsLabel('Timeline'),

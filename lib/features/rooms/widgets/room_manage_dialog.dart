@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../chat/packs/pack_editor.dart';
+import '../../chat/packs/pack_store.dart';
 import '../room_upgrade.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../../common/app_tooltip.dart';
@@ -611,6 +613,22 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             ),
         ],
 
+        if (!info.isDirect) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('room_manage_pack'),
+              onPressed: () => showPackEditor(
+                context,
+                pack: PackRef.room(widget.roomId),
+                title: 'Emoji and stickers of ${info.name}',
+              ),
+              icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
+              label: const Text('Emoji and stickers'),
+            ),
+          ),
+        ],
         if (info.isSpace && info.canAddRooms) ...[
           const SizedBox(height: 12),
           Align(
