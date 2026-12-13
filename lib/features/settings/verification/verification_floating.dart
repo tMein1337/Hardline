@@ -707,12 +707,21 @@ class _VerifyCompare extends StatelessWidget {
   }
 }
 
-/// The recovery key, typed in place.
-class _VerifyRecoveryKey extends StatelessWidget {
+/// The recovery key, typed in place: one box per character, so the whole
+/// key shows. A passphrase, for accounts that set one, goes in a plain
+/// field instead.
+class _VerifyRecoveryKey extends StatefulWidget {
   const _VerifyRecoveryKey({required this.controller, required this.onSubmit});
 
   final TextEditingController controller;
   final VoidCallback onSubmit;
+
+  @override
+  State<_VerifyRecoveryKey> createState() => _VerifyRecoveryKeyState();
+}
+
+class _VerifyRecoveryKeyState extends State<_VerifyRecoveryKey> {
+  bool _passphrase = false;
 
   @override
   Widget build(BuildContext context) {
@@ -726,46 +735,70 @@ class _VerifyRecoveryKey extends StatelessWidget {
           'shows the session as verified.',
         ),
         const SizedBox(height: 14),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: ShapeDecoration(
-            color: colors.inputBackground,
-            shape: context.shapes.rounded(
-              11,
-              BorderSide(color: colors.inputBorder),
+        if (_passphrase)
+          Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: ShapeDecoration(
+              color: colors.inputBackground,
+              shape: context.shapes.rounded(
+                11,
+                BorderSide(color: colors.inputBorder),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.key_outlined, size: 16, color: colors.textMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const Key('verification_recovery_key'),
-                  controller: controller,
-                  autofocus: true,
-                  obscureText: false,
-                  onSubmitted: (_) => onSubmit(),
-                  style: TextStyle(
-                    fontFamily: 'Consolas',
-                    fontFamilyFallback: const ['Courier New', 'monospace'],
-                    fontSize: context.text.sized(13.5),
-                    color: colors.textHeader,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: false,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    hintText: 'EsT1 2Abc …',
-                    hintStyle: TextStyle(color: colors.textFaint),
+            child: Row(
+              children: [
+                Icon(Icons.password, size: 16, color: colors.textMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('verification_passphrase'),
+                    controller: widget.controller,
+                    autofocus: true,
+                    obscureText: true,
+                    onSubmitted: (_) => widget.onSubmit(),
+                    style: TextStyle(
+                      fontSize: context.text.sized(13.5),
+                      color: colors.textHeader,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText: 'Passphrase',
+                      hintStyle: TextStyle(color: colors.textFaint),
+                    ),
                   ),
                 ),
+              ],
+            ),
+          )
+        else
+          RecoveryKeyField(
+            key: const Key('verification_recovery_key'),
+            controller: widget.controller,
+            onSubmit: widget.onSubmit,
+          ),
+        const SizedBox(height: 10),
+        Center(
+          child: Hoverable(
+            key: const Key('verification_key_kind'),
+            onTap: () => setState(() {
+              widget.controller.clear();
+              _passphrase = !_passphrase;
+            }),
+            builder: (context, hovered) => Text(
+              _passphrase
+                  ? 'Use the recovery key instead'
+                  : 'Use a passphrase instead',
+              style: context.text.timestamp.copyWith(
+                color: hovered ? colors.textHeader : colors.textMuted,
+                decoration: hovered ? TextDecoration.underline : null,
               ),
-            ],
+            ),
           ),
         ),
       ],

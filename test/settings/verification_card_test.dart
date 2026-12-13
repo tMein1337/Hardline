@@ -113,14 +113,50 @@ void main() {
     await tester.pump();
     expect(session.unlockedWith, isNull, reason: 'nothing typed yet');
 
+    // Spaces and dashes typed or pasted along fall away; the boxes fill
+    // with the rest, and the key goes on in groups of four.
     await tester.enterText(
-      find.byKey(const Key('verification_recovery_key')),
-      'EsT1 2Abc 3def',
+      find.byKey(const Key('recovery_key_input')),
+      'EsT1 2Abc-3def g',
+    );
+    await tester.pump();
+    final group = find.byKey(const Key('recovery_key_group_1'));
+    expect(
+      find.descendant(of: group, matching: find.text('A')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('verification_unlock')));
+    await tester.pump();
+    expect(session.unlockedWith, 'EsT1 2Abc 3def g');
+  });
+
+  testWidgets('the whole recovery key shows, and no more fits', (tester) async {
+    final session = _FakeSession(KeyVerificationState.askSSSS);
+    await pump(tester, session);
+    await tester.enterText(
+      find.byKey(const Key('recovery_key_input')),
+      'A' * 60,
+    );
+    await tester.pump();
+    for (var g = 0; g < 12; g++) {
+      expect(find.byKey(Key('recovery_key_group_$g')), findsOneWidget);
+    }
+    expect(find.text('A'), findsNWidgets(48));
+  });
+
+  testWidgets('a passphrase goes in a plain field', (tester) async {
+    final session = _FakeSession(KeyVerificationState.askSSSS);
+    await pump(tester, session);
+    await tester.tap(find.byKey(const Key('verification_key_kind')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('verification_passphrase')),
+      'correct horse battery',
     );
     await tester.pump();
     await tester.tap(find.byKey(const Key('verification_unlock')));
     await tester.pump();
-    expect(session.unlockedWith, 'EsT1 2Abc 3def');
+    expect(session.unlockedWith, 'correct horse battery');
   });
 
   testWidgets('a finished verification shows the green shield', (tester) async {
