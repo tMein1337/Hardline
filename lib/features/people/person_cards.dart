@@ -18,6 +18,7 @@ import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
+import '../rooms/widgets/room_menu.dart';
 import '../settings/settings_screen.dart';
 import '../shell/selection_providers.dart';
 import 'person_actions.dart';
@@ -164,6 +165,10 @@ class _PersonMenu extends ConsumerWidget {
         ],
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,
+          // The row is a person and a chat; what you do with the chat in
+          // your own list is offered here too, as on a channel's menu.
+          if (client.getRoomById(roomId) case final room?)
+            ...roomListActions(host, room).where((a) => a != kContextDivider),
           CardAction(
             label: 'Chat settings…',
             icon: Icons.tune,

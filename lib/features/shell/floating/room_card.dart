@@ -12,6 +12,8 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../rooms/invites_provider.dart';
+import '../../rooms/room_list_item.dart';
+import '../../rooms/room_tags.dart';
 import '../../rooms/widgets/invite_card.dart';
 import '../../rooms/widgets/room_list_tile.dart';
 import '../../spaces/space_summary.dart';
@@ -60,6 +62,9 @@ class RoomCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final rooms = ref.watch(floatingRoomListProvider(spaceId)).items;
+    final roomsTitle = spaceId == kHomeSpaceId ? 'Direct messages' : 'Rooms';
+    // Favourites above, low priority below, each under its own heading.
+    final entries = RoomSections.of(rooms).entries(roomsTitle: roomsTitle);
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     final doubleClickToJoin = ref.watch(
       voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
@@ -90,54 +95,60 @@ class RoomCard extends ConsumerWidget {
                 for (final invite in ref.watch(roomInvitesProvider).items)
                   InviteCard(key: ValueKey(invite.roomId), invite: invite),
             ],
-            CardSectionTitle(isHome ? 'Direct messages' : 'Rooms'),
-            Expanded(
-              child: rooms.isEmpty
-                  ? _EmptyRooms(spaceId: spaceId)
-                  : ListView.builder(
-                      key: const Key('room_card_list'),
-                      padding: const EdgeInsets.only(bottom: 8),
-                      itemCount: rooms.length,
-                      itemBuilder: (context, index) {
-                        final room = rooms[index];
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            RoomListTile(
-                              room: room,
-                              selected: room.id == selectedRoomId,
-                              pinned: pinned.contains(room.id),
-                              onTogglePin: room.isDirect
-                                  ? () => ref
-                                        .read(pinnedDmsProvider.notifier)
-                                        .toggle(room.id)
-                                  : null,
-                              onTap: () => ref
-                                  .read(selectedRoomIdsProvider.notifier)
-                                  .select(spaceId: spaceId, roomId: room.id),
-                              // As in the legacy column: only bound when it
-                              // does something, or every tap waits for it.
-                              onDoubleTap:
-                                  doubleClickToJoin &&
-                                      ref
-                                          .watch(
-                                            voiceParticipantsProvider(room.id),
-                                          )
-                                          .isNotEmpty
-                                  ? () => joinVoiceCall(
-                                      context,
-                                      ref,
-                                      room.id,
-                                      room.voiceJoinability,
-                                    )
-                                  : null,
-                            ),
-                            VoiceChannelParticipants(roomId: room.id),
-                          ],
-                        );
-                      },
-                    ),
-            ),
+            if (entries.isEmpty) ...[
+              CardSectionTitle(roomsTitle),
+              Expanded(child: _EmptyRooms(spaceId: spaceId)),
+            ] else
+              Expanded(
+                child: ListView.builder(
+                  key: const Key('room_card_list'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    if (entry is String) {
+                      return CardSectionTitle(
+                        entry,
+                        key: Key('room_section_$entry'),
+                      );
+                    }
+                    final room = entry as RoomListItem;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RoomListTile(
+                          room: room,
+                          selected: room.id == selectedRoomId,
+                          pinned: pinned.contains(room.id),
+                          onTogglePin: room.isDirect
+                              ? () => ref
+                                    .read(pinnedDmsProvider.notifier)
+                                    .toggle(room.id)
+                              : null,
+                          onTap: () => ref
+                              .read(selectedRoomIdsProvider.notifier)
+                              .select(spaceId: spaceId, roomId: room.id),
+                          // As in the legacy column: only bound when it does
+                          // something, or every tap waits for it.
+                          onDoubleTap:
+                              doubleClickToJoin &&
+                                  ref
+                                      .watch(voiceParticipantsProvider(room.id))
+                                      .isNotEmpty
+                              ? () => joinVoiceCall(
+                                  context,
+                                  ref,
+                                  room.id,
+                                  room.voiceJoinability,
+                                )
+                              : null,
+                        ),
+                        VoiceChannelParticipants(roomId: room.id),
+                      ],
+                    );
+                  },
+                ),
+              ),
             const VoiceStatusFooter(),
             if (userInside) const UserCard(),
           ],
