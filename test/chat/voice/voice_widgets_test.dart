@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/voice_messages/voice_backends.dart';
+import 'package:hardline/features/chat/voice_messages/voice_playback.dart';
+import 'package:hardline/features/chat/widgets/message_body.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fake_matrix.dart';
+import 'ogg_fixture.dart';
+import 'voice_fakes.dart';
+
+const _room = '!r:x';
+
+void main() {
+  late Directory temp;
+  late FakeMatrixClient client;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('hardline-voice-ui');
+    client = FakeMatrixClient()..addRoom(_room, name: 'Lobby');
+  });
+
+  tearDown(() async {
+    if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  Future<ProviderContainer> pump(
+    WidgetTester tester,
+    Widget child, {
+    bool floating = true,
+    FakeRecorderFactory? recorders,
+  }) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+        voiceTempDirectoryProvider.overrideWithValue(() async => temp),
+        voicePlayerFactoryProvider.overrideWithValue(FakePlayerFactory().call),
+        if (recorders != null)
+          voiceRecorderFactoryProvider.overrideWithValue(recorders.call),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            floating: floating,
+          ),
+          home: Scaffold(
+            body: Align(alignment: Alignment.bottomCenter, child: child),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return container;
+  }
+
+  Event audio(Map<String, Object?> extra) => Event(
+    eventId: r'$voice',
+    senderId: '@lena:x',
+    type: EventTypes.Message,
+    content: {
+      'msgtype': 'm.audio',
+      'body': 'Voice message',
+      'filename': 'Voice message.ogg',
+      'url': 'mxc://x/voice',
+      'info': {'mimetype': 'audio/ogg', 'duration': 7000},
+      ...extra,
+    },
+    originServerTs: DateTime(2026, 12, 13),
+    room: client.getRoomById(_room)!,
+  );
+
+  for (final floating in [true, false]) {
+    final layout = floating ? 'floating' : 'legacy';
+
+    testWidgets('a voice message is a player, not a file ($layout)', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        MessageBody(
+          event: audio({
+            'org.matrix.msc3245.voice': <String, Object?>{},
+            'org.matrix.msc1767.audio': {
+              'duration': 7000,
+              'waveform': [0, 500, 1000],
+            },
+          }),
+          isPending: false,
+        ),
+        floating: floating,
+      );
+      expect(find.byKey(const Key(r'voice_message_$voice')), findsOneWidget);
+      expect(find.text('0:07'), findsOneWidget);
+      // Element's body is not repeated as a caption.
+      expect(find.text('Voice message'), findsNothing);
+    });
+
+    testWidgets('the microphone swaps the input for the recorder ($layout)', (
+      tester,
+    ) async {
+      final recorders = FakeRecorderFactory(
+        bytes: oggOpusFixture(granule: 48000 * 2),
+      );
+      await pump(
+        tester,
+        const MessageComposer(roomId: _room, roomName: 'Lobby'),
+        floating: floating,
+        recorders: recorders,
+      );
+
+      // Starting and discarding touch the disk, which only real time moves.
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 100 && !done(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await tester.tap(find.byKey(const Key('composer_voice')));
+      await until(
+        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isNotEmpty,
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('voice_recorder_bar')), findsOneWidget);
+      expect(find.byKey(const Key('composer_field')), findsNothing);
+      expect(recorders.last!.started, isTrue);
+
+      await tester.tap(find.byKey(const Key('voice_discard')));
+      await until(
+        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isEmpty,
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
+      expect(find.byKey(const Key('composer_field')), findsOneWidget);
+      expect(recorders.last!.stopped, isTrue);
+    });
+  }
+
+  testWidgets('other audio stays a file card', (tester) async {
+    await pump(
+      tester,
+      MessageBody(
+        event: audio({
+          'body': 'song.mp3',
+          'filename': 'song.mp3',
+          'info': {'mimetype': 'audio/mpeg'},
+        }),
+        isPending: false,
+      ),
+    );
+    expect(find.byKey(const Key(r'voice_message_$voice')), findsNothing);
+    expect(find.text('song.mp3'), findsOneWidget);
+  });
+
+  testWidgets('the microphone gives way once something is typed', (
+    tester,
+  ) async {
+    await pump(tester, const MessageComposer(roomId: _room, roomName: 'Lobby'));
+    expect(find.byKey(const Key('composer_voice')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('composer_field')), 'hi');
+    await tester.pump();
+    expect(find.byKey(const Key('composer_voice')), findsNothing);
+  });
+}

@@ -69,6 +69,12 @@ dependencies:
   # Notifications framework on macOS, and org.freedesktop.Notifications over
   # D-Bus on Linux — pure Dart there, so the Nix package needs nothing for it.
   flutter_local_notifications: ^23.0.4
+  # Voice messages (MSC3245): records and plays Ogg/Opus, the one format every
+  # Matrix client uses for them, so nothing is ever transcoded. libopus,
+  # libogg, opusfile and libopusenc come with it; on Windows and Linux it plays
+  # and records through SDL2 (bundled as SDL2.dll on Windows, the system's on
+  # Linux), on macOS through AVFoundation.
+  ogg_opus_player: ^0.8.2
 
 dependency_overrides:
   # super_native_extensions (under super_clipboard/super_drag_and_drop) caps
