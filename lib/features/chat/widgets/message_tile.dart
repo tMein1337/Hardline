@@ -217,7 +217,8 @@ class MessageTile extends StatelessWidget {
                 bottom: 3,
                 child: ReadMarks(room: event.room, marks: marks),
               ),
-            if (hovered)
+            // Nothing is left of a deleted message to answer, react to or copy.
+            if (hovered && !original.redacted)
               Positioned(
                 top: 2,
                 right: metrics.contentPadding,

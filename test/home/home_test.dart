@@ -145,6 +145,7 @@ void main() {
       expect(found?.kind, ForYouKind.reaction);
       expect(found?.text, 'my message');
       expect(found?.reaction, '👍');
+      expect(found?.target, r'$mine');
     });
 
     test('nothing for my own messages or other people\'s', () async {
@@ -195,6 +196,28 @@ void main() {
       addTearDown(again.dispose);
       expect(again.read(forYouProvider).entries, hasLength(2));
       expect(again.read(forYouProvider).unread, 0);
+    });
+
+    test('forgets what was deleted, and reactions on it', () async {
+      final c = await container();
+      c.read(forYouProvider.notifier)
+        ..record(entry('a', 1))
+        ..record(
+          ForYouEntry(
+            eventId: 'r',
+            roomId: _room,
+            senderId: _friend,
+            kind: ForYouKind.reaction,
+            text: 'my deleted message',
+            time: DateTime(2026, 12, 12, 14, 2),
+            reaction: '👍',
+            target: 'mine',
+          ),
+        )
+        ..record(entry('b', 3))
+        ..forget('a')
+        ..forget('mine');
+      expect(c.read(forYouProvider).entries.map((e) => e.eventId), ['b']);
     });
 
     test('looking at a room reads what came from it', () async {
