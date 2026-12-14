@@ -222,6 +222,11 @@ traffic. Also, when you use the matching feature:
   message, through `/_matrix/client/v1/media/preview_url` (or the older
   `/_matrix/media/v3/preview_url`). The homeserver then loads that page itself,
   from its own address, and may keep the result.
+- **Notification settings:** the notification level you choose for a room
+  and the keywords you add, stored as push rules in your account on the
+  homeserver (the standard Matrix place, which your other Matrix apps read
+  too). Keywords are plain text there, readable by the homeserver operator,
+  also when the messages they match are encrypted.
 - **Room directory:** in "Explore public rooms", the words you search for and,
   when you browse another server, that server's name. Your homeserver then asks
   that server for its directory itself, from its own address.
