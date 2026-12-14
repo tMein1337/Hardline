@@ -10,6 +10,7 @@ import 'package:hardline/features/activity/widgets/user_context_menu.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/own_status.dart';
 import 'package:hardline/features/people/person_cards.dart';
+import 'package:hardline/features/notifications/notification_rules.dart';
 import 'package:hardline/features/rooms/widgets/room_menu.dart';
 import 'package:hardline/features/shell/floating/user_card.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -200,6 +201,27 @@ void main() {
     await tester.tap(find.byKey(const Key('room_menu_read')));
     await tester.pumpAndSettle();
     expect(client.getRoomById(_room)!.markedUnread, isFalse);
+  });
+
+  testWidgets('a room menu sets the notification level in place', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mentions'));
+    await tester.pumpAndSettle();
+    expect(client.calls, ['pushrule set room $_room']);
+    // The card stays open, so the choice can be seen to have taken.
+    expect(find.byType(ContextMenuCard), findsOneWidget);
+    expect(
+      container.read(roomNotifyLevelProvider(_room)),
+      RoomNotifyLevel.mentions,
+    );
   });
 
   group('own status', () {

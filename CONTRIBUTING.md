@@ -93,6 +93,10 @@ Needs the Rust toolchain on PATH - `flutter_vodozemac` builds vodozemac through
 cargokit - and MSVC for the Windows build. The first Windows build downloads a
 large prebuilt `libwebrtc`.
 
+On Linux outside Nix, voice messages need the SDL2, libopus and libogg
+development packages (on Debian and Ubuntu: `libsdl2-dev libopus-dev
+libogg-dev`).
+
 There is a Nix flake for a reproducible Linux dev shell — see
 [`NIX-PACKAGING.md`](NIX-PACKAGING.md).
 
