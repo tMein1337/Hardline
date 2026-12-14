@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/accounts/active_client.dart';
+import 'package:hardline/features/auth/browser_login.dart';
 import 'package:hardline/features/auth/login_controller.dart';
 import 'package:hardline/features/auth/login_form_state.dart';
 import 'package:hardline/features/auth/login_screen.dart';
@@ -37,6 +38,20 @@ class _RecordingLoginController extends LoginController {
     calls.add((homeserver: homeserver, username: username, password: password));
     return false;
   }
+
+  /// Homeservers a browser sign-in was started for.
+  final List<String> browserCalls = [];
+
+  @override
+  Future<bool> signInWithBrowser({
+    required String homeserver,
+    String? identityProvider,
+    bool register = false,
+    Client? target,
+  }) async {
+    browserCalls.add(homeserver);
+    return false;
+  }
 }
 
 void main() {
@@ -62,6 +77,11 @@ void main() {
           loginControllerProvider.overrideWith(
             () => _RecordingLoginController(calls),
           ),
+          // A password server, without asking the network.
+          loginOptionsLoaderProvider.overrideWithValue(
+            (_) async =>
+                const LoginOptions(password: true, sso: false, oauth: false),
+          ),
         ],
         child: MaterialApp(theme: theme, home: const LoginScreen()),
       ),
@@ -82,5 +102,45 @@ void main() {
     expect(calls.single.homeserver, 'matrix.example');
     expect(calls.single.username, 'alice');
     expect(calls.single.password, 'correct horse');
+  });
+
+  testWidgets('a next-gen-auth server signs in through the browser button', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final controller = _RecordingLoginController([]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          encryptionAvailableProvider.overrideWithValue(true),
+          loginControllerProvider.overrideWith(() => controller),
+          // What matrix.org answers: no password, OAuth through MAS.
+          loginOptionsLoaderProvider.overrideWithValue(
+            (_) async => const LoginOptions(
+              password: false,
+              sso: true,
+              oauth: true,
+              oauthRegistration: true,
+            ),
+          ),
+        ],
+        child: MaterialApp(theme: theme, home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'matrix.example');
+    // Past the pause the form waits for before asking the server.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.byKey(const Key('login_browser')));
+    await tester.pumpAndSettle();
+
+    expect(controller.browserCalls, ['matrix.example']);
   });
 }

@@ -238,6 +238,16 @@ not have and would carry for one screen. `m.login.email.identity` additionally
 needs the client to poll while the user reads their mail and to hold a
 registration open across a restart.
 
+Signing *in* no longer has this problem: SSO and next-gen auth (OAuth 2.0,
+MSC3861) send the system browser to the homeserver's page and take the result
+back on a one-shot listener on `127.0.0.1` (`browser_login.dart`), with no
+webview. On a next-gen-auth server "Create an account" uses the same path with
+`prompt=create`, so the in-app form is only reached on servers that still
+register through `/register`. Teaching *that* form the browser stages the same
+way would mean holding a UIA session open across the browser round trip
+(`m.login.sso` there is a fallback page, `/auth/<stage>/fallback/web`, not a
+redirect), which is a separate piece of work.
+
 Revisit only if a webview arrives for some other reason. If it does, the shape
 is already there: add the stage to `kSupportedRegistrationStages`, add a case
 to `RegistrationController._handleStages`, and the flow selection and the
@@ -253,6 +263,14 @@ Also unverified, because it needs a homeserver that asks for each:
 3. **`registrationPageFor`** is a *guess* — Element hosted at the homeserver's
    own domain, because there is no discovery for this. Wrong on a homeserver
    that hosts no web client, where it costs a browser tab.
+
+Browser sign-in, checked by unit tests against a fake homeserver only:
+
+4. **SSO against a real Synapse**, with and without `identity_providers`.
+5. **Next-gen auth against a real MAS** (matrix.org): client registration,
+   the code exchange, and that the session survives its first token refresh
+   (every five minutes on MAS) without the screen flickering back to login.
+6. **Sign-out of such a session** revokes the token at MAS.
 
 ## 8. Verify the NixOS package end to end on a clean machine
 
