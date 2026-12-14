@@ -305,7 +305,7 @@ class TimelineController extends ChangeNotifier {
     final timeline = _timeline;
     final root = threadRoot(rootId);
     if (timeline == null || root == null) return const [];
-    return buildThreadItems(timeline, root);
+    return buildThreadItems(timeline, root, showDeleted: _showDeleted);
   }
 
   /// The thread [eventId] is in, when it is loaded and in one.
