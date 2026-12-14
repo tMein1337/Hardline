@@ -13,8 +13,9 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// One line of what a message says, for a quote or a banner.
 ///
@@ -23,7 +24,7 @@ const _localizations = MatrixDefaultLocalizations();
 /// message, and must stay one line high.
 String messageSnippet(Event event) {
   final question = pollQuestion(event);
-  if (question != null) return 'Poll: $question';
+  if (question != null) return l10n.pollQuestion(question);
   return _bodySnippet(event);
 }
 

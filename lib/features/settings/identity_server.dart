@@ -125,7 +125,7 @@ class IdentityServerSession {
     if (!hashed && !algorithms.contains('none')) return null;
     final address = hashed
         ? hashThreePid(email, 'email', pepper)
-        : '${email.toLowerCase()} email';
+        : l10n.emailEmail2(email.toLowerCase());
     final response = await _http.post(
       _url('lookup'),
       headers: _auth,

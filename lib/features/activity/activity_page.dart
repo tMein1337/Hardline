@@ -232,8 +232,7 @@ class _NobodyFollowed extends StatelessWidget {
 String _describe(Duration window) {
   if (window.inMinutes < 60) {
     final minutes = window.inMinutes;
-    return '$minutes minute${minutes == 1 ? '' : 's'}';
+    return l10n.durationMinutes(minutes);
   }
-  final hours = window.inHours;
-  return '$hours hour${hours == 1 ? '' : 's'}';
+  return l10n.durationHours(window.inHours);
 }

@@ -74,10 +74,10 @@ class AppearancePane extends ConsumerWidget {
         _TooltipDelayCard(delay: theme.tooltipDelay),
         const SizedBox(height: 24),
         if (active != null) ...[
-          SettingsLabel('Shape · ${active.name}'),
+          SettingsLabel(l10n.shapeName(active.name)),
           _ShapeCard(entry: active),
           const SizedBox(height: 24),
-          SettingsLabel('Colors · ${active.name}'),
+          SettingsLabel(l10n.colorsName(active.name)),
           if (active.isSeeded) ...[
             const _BuiltInNote(),
             const SizedBox(height: 12),
@@ -355,7 +355,7 @@ class _LegacyOverridesCard extends ConsumerWidget {
         .add(
           ThemeEntry.fromColors(
             id: generateThemeId(),
-            name: '${source?.name ?? 'Theme'} (customised)',
+            name: l10n.nameCustomised(source?.name ?? 'Theme'),
             colors: ref.read(paletteProvider),
           ),
         );

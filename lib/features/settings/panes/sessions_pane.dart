@@ -643,7 +643,7 @@ class _SessionCard extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(
                       verified
-                          ? 'Verified · ${session.deviceId}'
+                          ? l10n.verifiedDeviceId(session.deviceId)
                           : l10n.notVerifiedDeviceId(session.deviceId),
                       style: context.text.subtitle.copyWith(
                         color: verified ? colors.textMuted : colors.warning,

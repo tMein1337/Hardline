@@ -106,7 +106,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
       backgroundColor: colors.floatingSurface,
       title: Text(
         l10n.addRoomsSpace(
-          displaySafeName(space?.getLocalizedDisplayname() ?? 'the space'),
+          displaySafeName(space?.getLocalizedDisplayname() ?? l10n.space3),
         ),
         style: context.text.title,
       ),

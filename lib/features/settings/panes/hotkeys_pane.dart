@@ -40,7 +40,7 @@ class HotkeysPane extends ConsumerWidget {
           const SettingsCard(child: _AppChords()),
           const SizedBox(height: 24),
         ],
-        const SettingsLabel('Calls · system-wide'),
+        SettingsLabel(l10n.callsSystemWide),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +88,7 @@ class HotkeysPane extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('Overlay · system-wide'),
+        SettingsLabel(l10n.overlaySystemWide),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +132,7 @@ class HotkeysPane extends ConsumerWidget {
         SettingsLabel(l10n.app),
         const _AppChords(),
         const SizedBox(height: 18),
-        const SettingsLabel('Calls · system-wide'),
+        SettingsLabel(l10n.callsSystemWide),
         for (final action in HotkeyAction.alwaysOn) ...[
           _ChordRow(action: action),
           if (action == HotkeyAction.startScreenShare)
@@ -182,7 +182,7 @@ class HotkeysPane extends ConsumerWidget {
             ),
         ],
         const SizedBox(height: 18),
-        const SettingsLabel('Overlay · system-wide'),
+        SettingsLabel(l10n.overlaySystemWide),
         _ChordRow(
           action: HotkeyAction.overlayToggle,
           inline: l10n.onlyWhileOverlay,

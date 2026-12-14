@@ -44,7 +44,7 @@ class VoicePane extends ConsumerWidget {
         : children;
 
     return SettingsPane(
-      title: floating ? l10n.voiceVideo : 'Voice & Video',
+      title: floating ? l10n.voiceVideo : l10n.voiceVideo2,
       description: floating ? l10n.devicesHowCallsLook : null,
       children: [
         devices.when(

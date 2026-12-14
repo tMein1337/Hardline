@@ -515,7 +515,7 @@ class _SelectedLayout extends ConsumerWidget {
           onChanged: (value) => change(layout.copyWith(horizontal: value)),
         ),
         const SizedBox(height: 18),
-        SettingsLabel('Games · ${games.length}'),
+        SettingsLabel(l10n.gamesGamesCount(games.length)),
         if (games.isEmpty)
           Text(
             isDefault ? l10n.everyGameWithoutOwn : l10n.noGameUsesLayout,

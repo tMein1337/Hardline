@@ -441,7 +441,7 @@ class _OrDivider extends StatelessWidget {
         line,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('or', style: context.text.subtitle),
+          child: Text(l10n.or, style: context.text.subtitle),
         ),
         line,
       ],

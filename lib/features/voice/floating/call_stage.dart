@@ -450,7 +450,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                                 _TileButton(
                                   key: Key('tile_fullscreen_${entry.key}'),
                                   icon: Icons.fullscreen,
-                                  tooltip: 'Fullscreen (double-click)',
+                                  tooltip: l10n.fullscreenDoubleClick,
                                   onTap: _toggleFullscreen,
                                 ),
                                 const SizedBox(width: 4),

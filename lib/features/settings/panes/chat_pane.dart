@@ -326,7 +326,9 @@ class _SpellingLanguageState extends State<_SpellingLanguage> {
                   items: [
                     DropdownMenuItem(
                       value: '',
-                      child: label('System (${systemLanguageTag()})'),
+                      child: label(
+                        l10n.systemSystemLanguageTag(systemLanguageTag()),
+                      ),
                     ),
                     for (final tag in tags)
                       DropdownMenuItem(value: tag, child: label(tag)),

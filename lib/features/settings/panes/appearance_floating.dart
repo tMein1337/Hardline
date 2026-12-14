@@ -1435,7 +1435,7 @@ class _LivePreview extends ConsumerWidget {
         shown: liveOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: small2(l10n.liveNow, '1 call', [
-          ('# voice · 3 people', colors.success),
+          (l10n.voicePeople, colors.success),
         ]),
       ),
       card(
@@ -1481,7 +1481,7 @@ class _LivePreview extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text('Message #general', style: small),
+          child: Text(l10n.messageGeneral, style: small),
         ),
       ),
       Positioned(

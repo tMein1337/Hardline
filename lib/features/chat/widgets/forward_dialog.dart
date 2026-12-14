@@ -229,7 +229,7 @@ class _TargetRow extends StatelessWidget {
         _SendState.failed => TextButton(
           key: Key('forward_retry_${room.id}'),
           onPressed: onSend,
-          child: Text('Failed, retry', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.failedRetry, style: TextStyle(color: colors.danger)),
         ),
         null => TextButton(
           key: Key('forward_send_${room.id}'),

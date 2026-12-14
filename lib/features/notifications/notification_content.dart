@@ -9,8 +9,9 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// Longest body a notification carries. Every platform truncates on its own,
 /// but some only after laying out the whole text, and a pasted log file

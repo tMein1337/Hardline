@@ -109,6 +109,12 @@
   "addressNeedsServerAfter": "An address needs a server, after a colon.",
   "addressStartsExampleGaming": "An address starts with # — for example #gaming:example.org.",
   "admin": "Admin",
+  "adminLevel": "Admin ({level})",
+  "@adminLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
   "advanced": "Advanced",
   "afterLastPersonStops": "After the last person stops talking, the HUD holds for {linger} before fading to \"Visible when silent\".",
   "@afterLastPersonStops": {
@@ -352,14 +358,24 @@
   "callsConnectReleasedMacOS": "Calls connect in the released macOS app",
   "callsNotEnabledHere": "Calls are not enabled here and you cannot enable them",
   "callsNotificationsGoQuit": "Calls and notifications go on. Quit from the tray icon’s menu.",
+  "callsRunning": "{count, plural, =1{1 call} other{{count} calls}} running",
+  "@callsRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "callsRunningRooms": "Calls running in your rooms",
   "callsRunningRoomsHidden": "Calls running in your rooms. Hidden while there are none.",
   "callsRunningSpace": "Calls running in this space",
+  "callsSystemWide": "Calls · system-wide",
   "callsTonight": "Calls tonight at 8?",
   "camera": "Camera on",
   "canOnlyReachedAddress": "It can only be reached by address, or by invitation.",
   "canUseHardlineNormal": "You can use Hardline as normal.",
   "cancel": "Cancel",
+  "cancelEsc": "Cancel (Esc)",
   "cancelUpload": "Cancel upload",
   "cancelled": "Cancelled",
   "cancelled2": "Cancelled.",
@@ -487,6 +503,7 @@
   "clickHotkeyRecordNew": "Click a hotkey to record a new one. Esc clears it.",
   "clickPauseWithoutRemoving": "Click to pause without removing it.",
   "close": "Close",
+  "closeEsc": "Close (Esc)",
   "closeReactionPicker": "Close the reaction picker",
   "closeRoomDirectory": "Close the room directory",
   "closeSearch": "Close search",
@@ -503,6 +520,12 @@
   },
   "codesDidNotMatch": "The codes did not match. Nothing was verified — if you did not expect this, someone may be intercepting the session.",
   "colors": "Colors",
+  "colorsName": "Colors · {name}",
+  "@colorsName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "colorsNoticeMostWhere": "The colors you notice most, by where they are.",
   "colourCustomisationEarlierVersion": "1 colour customisation from an earlier version",
   "coloursLostUnlessHave": "Its colours are lost unless you have exported it to a file.",
@@ -544,6 +567,7 @@
   "conflict": "Conflict",
   "connecting": "Connecting…",
   "connectionFailed": "Connection failed",
+  "contentJSON": "Content (JSON)",
   "contentMustJSONObject": "The content must be a JSON object.",
   "continueBrowser": "Continue in browser",
   "continueLabel": "Continue",
@@ -558,6 +582,12 @@
   "conversationStaysThemThey": "The conversation stays with them, and they can message you again. In an encrypted chat you may not be able to read the history if you come back.",
   "conversationStaysThemTheyCan": "The conversation stays with them, and they can message you again.",
   "copied": "Copied",
+  "copiedUrl": "Copied: {url}",
+  "@copiedUrl": {
+    "placeholders": {
+      "url": {}
+    }
+  },
   "copy": "Copy",
   "copyAddress": "Copy address",
   "copyAll": "Copy all",
@@ -933,6 +963,12 @@
   },
   "custom": "Custom…",
   "customEmojiStickersGo": "Custom emoji and stickers that go with your account, in every room and every app that reads them. A room's pack is in its settings.",
+  "customLevel": "Custom ({level})",
+  "@customLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
   "customize": "Customize",
   "customizeColors": "Customize colors",
   "dataDevice": "Data on this device",
@@ -978,8 +1014,15 @@
       "name": {}
     }
   },
+  "deleteName2": "Delete \"{name}\"?",
+  "@deleteName2": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "deleteSearchIndex": "Delete the search index?",
   "deletedMessages": "Deleted messages",
+  "descriptionOptional": "Description (optional)",
   "desktopNotifications": "Desktop notifications",
   "detaching": "Detaching it",
   "details": "Details",
@@ -1077,6 +1120,22 @@
   },
   "dragPlaceOverlayPress": "Drag to place the overlay. Press the edit chord again when you are done.",
   "duplicate": "Duplicate",
+  "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
+  "@durationHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+  "@durationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "duringCallsWhileOverlay": "During calls and while the overlay is up",
   "eGWorkLaptop": "e.g. Work laptop",
   "eachKeepsOwnLicence": "Each keeps its own licence.",
@@ -1087,6 +1146,12 @@
   "email": "Email",
   "emailEmail": "{email} (by email)",
   "@emailEmail": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "emailEmail2": "{email} email",
+  "@emailEmail2": {
     "placeholders": {
       "email": {}
     }
@@ -1105,6 +1170,8 @@
   "emptyKey": "(empty key)",
   "emptyMostRoomSettings": "Empty for most room settings",
   "enableCallsChannelThen": "Enable calls in this channel, then join",
+  "enableJoin": "Enable & join",
+  "enableJoin2": "Enable & Join",
   "enableVoiceCalls": "Enable voice calls?",
   "encrypt": "Encrypt",
   "encryptDataStoredDevice": "Encrypt the data stored on this device",
@@ -1203,6 +1270,7 @@
   },
   "fading": "Fading",
   "fadingAllLayouts": "Fading · all layouts",
+  "failedRetry": "Failed, retry",
   "favourite": "Favourite",
   "favourites": "Favourites",
   "feb": "Feb",
@@ -1244,6 +1312,7 @@
   "filesSendEncryptedRooms": "Files you send to encrypted rooms are always encrypted before upload, thumbnails too. The server only stores ciphertext.",
   "filledLastProgramWere": "• Filled in: the last program you were in",
   "filter": "Filter",
+  "filter2": "+ FILTER",
   "filterKeys": "Filter keys",
   "filterTypes": "Filter types",
   "finalResultsVotes": "Final results · {votes}",
@@ -1278,6 +1347,12 @@
   "followSomeone": "Follow someone",
   "followSomeonePageShows": "Follow someone and this page shows when they join a call or say something — in any room, without opening it.\n\nYou can also right-click anyone in a chat or a voice channel.",
   "following": "Following",
+  "followingFollowingCount": "Following · {followingCount}",
+  "@followingFollowingCount": {
+    "placeholders": {
+      "followingCount": {}
+    }
+  },
   "followingNoteYourselfNobody": "• Following is a note to yourself. Nobody is told.",
   "followingPeopleFollow": "{following} from people you follow",
   "@followingPeopleFollow": {
@@ -1297,6 +1372,7 @@
   "food": "Food",
   "forYou": "For you",
   "forgotPassword": "Forgot password?",
+  "format": "FORMAT",
   "forward": "Forward",
   "forwardMessage": "Forward message",
   "foryou": "{forYou} for you",
@@ -1311,6 +1387,7 @@
   "fullLicenceTextBundled": "The full licence text, bundled with this build",
   "fullTextComesBuild": "The full text comes with this build.",
   "fullscreen": "Fullscreen",
+  "fullscreenDoubleClick": "Fullscreen (double-click)",
   "fullscreenLeaveHint": "{name}  ·  Esc or double-click to leave",
   "@fullscreenLeaveHint": {
     "placeholders": {
@@ -1322,6 +1399,12 @@
   "gainMovesMeasurementOnly": "Gain moves the measurement only — nobody hears you any louder, and it cannot make you louder to them. A quiet microphone can read far below where the breakpoint is allowed to go, which is what this is for: bring the reading up first, then set the breakpoint underneath your voice.",
   "gameBorderlessFullscreen": "Game, borderless fullscreen",
   "gamesExclusiveFullscreenBypass": "• Games in exclusive fullscreen bypass it. Use borderless or windowed fullscreen.\n• Windows only for now.",
+  "gamesGamesCount": "Games · {gamesCount}",
+  "@gamesGamesCount": {
+    "placeholders": {
+      "gamesCount": {}
+    }
+  },
   "gaming": "Gaming",
   "getsLayoutLayout": "• Gets the layout \"{layout}\"",
   "@getsLayoutLayout": {
@@ -1384,6 +1467,12 @@
   "hiddenOnlyNotDownloaded": "• Hidden only for you, and not downloaded at all",
   "hiddenPeopleWhoJoin": "Hidden from people who join later. Who already has them keeps them.",
   "hiddenStreamShows": "A hidden stream shows",
+  "hiddencountHidden": "{hiddenCount} hidden",
+  "@hiddencountHidden": {
+    "placeholders": {
+      "hiddenCount": {}
+    }
+  },
   "hideBarsWhenMouse": "Hide bars when the mouse rests",
   "hideCameraOnly": "Hide camera only for you",
   "hideCardSettingsAppearance": "Hide this card (Settings › Appearance › Layout brings it back)",
@@ -1401,6 +1490,7 @@
   "historyVisibility": "History visibility",
   "holdDragOverlayInto": "Hold to drag the overlay into place.",
   "home": "Home",
+  "homeActivity": "Home › Activity",
   "homeserver": "Homeserver",
   "homeserver2": "your homeserver",
   "homeserverAskedNextWhich": "This homeserver asked for \"{next}\", which this app cannot show.",
@@ -1517,6 +1607,18 @@
     "placeholders": {
       "imported": {},
       "total": {}
+    }
+  },
+  "importedName": "Imported “{name}”",
+  "@importedName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "importedName2": "Imported \"{name}\".",
+  "@importedName2": {
+    "placeholders": {
+      "name": {}
     }
   },
   "importedNameTop": "Imported “{name}” at the top",
@@ -1674,6 +1776,7 @@
   "jul": "Jul",
   "july": "July",
   "jump": "Jump",
+  "jump2": "Jump ↵",
   "jumpDate": "Jump to date…",
   "jumpDate2": "Jump to date",
   "jumpFirstUnread": "Jump to first unread",
@@ -1686,6 +1789,7 @@
   "keepSpacesOpen": "Keep the spaces open",
   "keepWhatIHave": "Keep what I have typed but not sent",
   "keptMemoryUntilHardline": "Kept in memory until Hardline closes.",
+  "keyCertificate": "Key / certificate",
   "keyFileCutOff": "This key file is cut off: its last line is missing.",
   "keyFileDamaged": "This key file is damaged.",
   "keyFileHasNo": "The key file has no keys in it.",
@@ -1755,6 +1859,7 @@
     }
   },
   "later": "Later",
+  "latest": "LATEST",
   "layPeopleOutAcross": "Lay people out across instead of down",
   "layout": "Layout",
   "layoutCopy": "{name} copy",
@@ -1825,6 +1930,12 @@
   "liftBan": "And lift a ban.",
   "liftBan2": "Lift ban",
   "lineSayingMessageDeleted": "A line saying \"Message deleted\", or who removed it and why, stays where the message was. Off, deleted messages disappear from the timeline without a trace.",
+  "linescountLines": "{linesCount} lines",
+  "@linescountLines": {
+    "placeholders": {
+      "linesCount": {}
+    }
+  },
   "link": "Link",
   "linkCopied": "Link copied.",
   "linkEmailHasNot": "The link in the email has not been opened yet. Open it, then press Continue again.",
@@ -1934,6 +2045,8 @@
   "mediaFiles": "Media and files",
   "member": "Member",
   "members": "Members",
+  "membersInvited": "Members (invited)",
+  "membersJoined": "Members (joined)",
   "membersSpaceCanJoin": "Members of its space can join; anybody else asks to",
   "membersSpaceFiledUnder": "Members of the space it is filed under can join without being asked.",
   "memberscountMembersCount2Shown": "{membersCount} of {membersCount2} shown.",
@@ -1952,9 +2065,11 @@
   "mentionsKeywordsOnly": "Mentions and keywords only",
   "mentionsReplies": "Mentions and replies",
   "message": "Message",
+  "message2": "Message ↵",
   "messageCannotForwarded": "This message cannot be forwarded",
   "messageContainingOneThese": "A message containing one of these notifies you like a mention, also in rooms set to mentions only. Saved on your homeserver, so your other apps use them too.",
   "messageDeleted": "Message deleted",
+  "messageGeneral": "Message #general",
   "messageKeysCanNow": "Message keys can now be shared, but nothing was signed with your account — so Element and every other client still show this session as unverified. Fixing that takes one step, below.",
   "messageNotAvailable": "Message not available",
   "messageRoomHint": "Message #{roomName}",
@@ -2006,6 +2121,409 @@
   "muteMe": "Mute for me",
   "muteUnmuteYourself": "Mute or unmute yourself",
   "mutedOnly": "Muted for you only",
+  "mxAcceptedKeyVerification": "{senderName} accepted key verification request",
+  "@mxAcceptedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAcceptedTheInvitation": "{targetName} accepted the invitation",
+  "@mxAcceptedTheInvitation": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxActivatedEndToEndEncryption": "{senderName} activated end to end encryption",
+  "@mxActivatedEndToEndEncryption": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAnsweredTheCall": "{senderName} answered the call",
+  "@mxAnsweredTheCall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAnyoneCanJoin": "Anyone can join",
+  "mxBannedUser": "{senderName} banned {targetName}",
+  "@mxBannedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxCanceledKeyVerification": "{senderName} canceled key verification",
+  "@mxCanceledKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxCancelledSend": "Cancelled sending message",
+  "mxChangedTheChatAvatar": "{senderName} changed the chat avatar",
+  "@mxChangedTheChatAvatar": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheChatDescriptionTo": "{senderName} changed the chat description to {content}",
+  "@mxChangedTheChatDescriptionTo": {
+    "placeholders": {
+      "senderName": {},
+      "content": {}
+    }
+  },
+  "mxChangedTheChatNameTo": "{senderName} changed the chat name to {content}",
+  "@mxChangedTheChatNameTo": {
+    "placeholders": {
+      "senderName": {},
+      "content": {}
+    }
+  },
+  "mxChangedTheChatPermissions": "{senderName} changed the chat permissions",
+  "@mxChangedTheChatPermissions": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheDisplaynameTo": "{targetName} changed the displayname to {newDisplayname}",
+  "@mxChangedTheDisplaynameTo": {
+    "placeholders": {
+      "targetName": {},
+      "newDisplayname": {}
+    }
+  },
+  "mxChangedTheGuestAccessRules": "{senderName} changed the guest access rules",
+  "@mxChangedTheGuestAccessRules": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheGuestAccessRulesTo": "{senderName} changed the guest access rules to {localizedString}",
+  "@mxChangedTheGuestAccessRulesTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheHistoryVisibility": "{senderName} changed the history visibility",
+  "@mxChangedTheHistoryVisibility": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheHistoryVisibilityTo": "{senderName} changed the history visibility to {localizedString}",
+  "@mxChangedTheHistoryVisibilityTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheJoinRules": "{senderName} changed the join rules",
+  "@mxChangedTheJoinRules": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheJoinRulesTo": "{senderName} changed the join rules to {localizedString}",
+  "@mxChangedTheJoinRulesTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheProfileAvatar": "{targetName} changed the profile avatar",
+  "@mxChangedTheProfileAvatar": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxChangedTheRoomAliases": "{senderName} changed the room aliases",
+  "@mxChangedTheRoomAliases": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheRoomInvitationLink": "{senderName} changed the room invitation link",
+  "@mxChangedTheRoomInvitationLink": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChannelCorruptedDecryptError": "The secure channel has been corrupted",
+  "mxCompletedKeyVerification": "{senderName} completed key verification",
+  "@mxCompletedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxCouldNotDecryptMessage": "Could not decrypt message: {errorText}",
+  "@mxCouldNotDecryptMessage": {
+    "placeholders": {
+      "errorText": {}
+    }
+  },
+  "mxCreatedTheChat": "{senderName} created the chat",
+  "@mxCreatedTheChat": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxEmptyChat": "Empty chat",
+  "mxEncryptionNotEnabled": "Encryption not enabled",
+  "mxEndedTheCall": "{senderName} ended the call",
+  "@mxEndedTheCall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxFromJoining": "From joining",
+  "mxFromTheInvitation": "From the invitation",
+  "mxGroupWith": "Group with {displayname}",
+  "@mxGroupWith": {
+    "placeholders": {
+      "displayname": {}
+    }
+  },
+  "mxGuestsAreForbidden": "Guests are forbidden",
+  "mxGuestsCanJoin": "Guests can join",
+  "mxHasKnocked": "{targetName} has knocked",
+  "@mxHasKnocked": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxHasWithdrawnTheInvitationFor": "{senderName} has withdrawn the invitation for {targetName}",
+  "@mxHasWithdrawnTheInvitationFor": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxInvitedBy": "Invited by {senderName}",
+  "@mxInvitedBy": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxInvitedUser": "{senderName} has invited {targetName}",
+  "@mxInvitedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxInvitedUsersOnly": "Invited users only",
+  "mxIsReadyForKeyVerification": "{senderName} is ready for key verification",
+  "@mxIsReadyForKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxJoinedTheChat": "{targetName} joined the chat",
+  "@mxJoinedTheChat": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxKicked": "{senderName} kicked {targetName}",
+  "@mxKicked": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxKickedAndBanned": "{senderName} banned {targetName}",
+  "@mxKickedAndBanned": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxNeedPantalaimonWarning": "Need pantalaimon",
+  "mxNoPermission": "No permission",
+  "mxPollHasBeenEnded": "Poll has been ended",
+  "mxRedactedAnEvent": "{name} redacted an event",
+  "@mxRedactedAnEvent": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "mxRefreshingLastEvent": "Refreshing last event…",
+  "mxRejectedTheInvitation": "{targetName} rejected the invitation",
+  "@mxRejectedTheInvitation": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxRemovedBy": "Removed by {name}",
+  "@mxRemovedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "mxRequestedKeyVerification": "{senderName} requested key verification",
+  "@mxRequestedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxRoomHasBeenUpgraded": "Room has been upgraded",
+  "mxSentAFile": "{senderName} sent a file",
+  "@mxSentAFile": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAPicture": "{senderName} sent a picture",
+  "@mxSentAPicture": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentASticker": "{senderName} sent a sticker",
+  "@mxSentASticker": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAVideo": "{senderName} sent a video",
+  "@mxSentAVideo": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAnAudio": "{senderName} sent an audio",
+  "@mxSentAnAudio": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentCallInformations": "{senderName} sent call information",
+  "@mxSentCallInformations": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentReaction": "{senderName} reacted with {reactionKey}",
+  "@mxSentReaction": {
+    "placeholders": {
+      "senderName": {},
+      "reactionKey": {}
+    }
+  },
+  "mxSharedTheLocation": "{senderName} shared the location",
+  "@mxSharedTheLocation": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedACall": "{senderName} started a call",
+  "@mxStartedACall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedAPoll": "{senderName} started a poll",
+  "@mxStartedAPoll": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedKeyVerification": "{senderName} started key verification",
+  "@mxStartedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxUnbannedUser": "{senderName} unbanned {targetName}",
+  "@mxUnbannedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxUnknownEncryptionAlgorithm": "Unknown encryption algorithm",
+  "mxUnknownEvent": "Unknown event {typeKey}",
+  "@mxUnknownEvent": {
+    "placeholders": {
+      "typeKey": {}
+    }
+  },
+  "mxUnknownUser": "Unknown user",
+  "mxUserLeftTheChat": "{targetName} left the chat",
+  "@mxUserLeftTheChat": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxVisibleForAllParticipants": "Visible for all participants",
+  "mxVisibleForEveryone": "Visible for everyone",
+  "mxVoiceMessage": "{senderName}: Voice message",
+  "@mxVoiceMessage": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxVoiceMessageWithDuration": "{senderName}: {duration} Voice message",
+  "@mxVoiceMessageWithDuration": {
+    "placeholders": {
+      "senderName": {},
+      "duration": {}
+    }
+  },
+  "mxWasDirectChatDisplayName": "Empty chat (was {oldDisplayName})",
+  "@mxWasDirectChatDisplayName": {
+    "placeholders": {
+      "oldDisplayName": {}
+    }
+  },
+  "mxYou": "You",
+  "mxYouAcceptedTheInvitation": "You accepted the invitation",
+  "mxYouBannedUser": "You have banned {targetName}",
+  "@mxYouBannedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouHaveWithdrawnTheInvitationFor": "You have withdrawn the invitation for {targetName}",
+  "@mxYouHaveWithdrawnTheInvitationFor": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouInvitedBy": "You have been invited by {senderName}",
+  "@mxYouInvitedBy": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxYouInvitedUser": "You invited {targetName}",
+  "@mxYouInvitedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouJoinedTheChat": "You joined the chat",
+  "mxYouKicked": "You kicked {targetName}",
+  "@mxYouKicked": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouKickedAndBanned": "You kicked and banned {targetName}",
+  "@mxYouKickedAndBanned": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouRejectedTheInvitation": "You have rejected the invitation",
+  "mxYouUnbannedUser": "You unbanned {targetName}",
+  "@mxYouUnbannedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
   "myServer": "My server",
   "mySites": "My sites",
   "name": "Name",
@@ -2023,6 +2541,12 @@
   },
   "nameCalling": "{name} is calling",
   "@nameCalling": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameCustomised": "{name} (customised)",
+  "@nameCustomised": {
     "placeholders": {
       "name": {}
     }
@@ -2124,6 +2648,7 @@
   "newerVersionAvailable": "A newer version is available.",
   "newestFirst": "newest first",
   "news": "News",
+  "next": "Next (→)",
   "nixPackageBuildsAgainst": "The Nix package builds against your own nixpkgs",
   "nixSystemConfigurationUpdates": "• Nix: your system configuration updates Hardline (nix flake update hardline).",
   "noAccountHomeserverUses": "No account on this homeserver uses that email address.",
@@ -2334,6 +2859,7 @@
   "offPublicRoomJoining": "Off for a public room: joining later would show an unreadable history, and this cannot be turned off again once the room exists.",
   "offline": "Offline",
   "offlineHidden": "Offline or hidden",
+  "ok": "OK",
   "olderMessages": "Older messages",
   "olderVersions": "Older versions",
   "oneAccountsDeviceDifferent": "One of the accounts on this device is on a different passphrase, so nothing was changed.",
@@ -2368,6 +2894,7 @@
   "onlyWhileOverlay": "Only while the overlay is on",
   "opaqueCardsCheapestDraw": "Opaque cards. The cheapest to draw.",
   "open": "Open",
+  "open2": "Open ↵",
   "openBrowser": "Open in browser ↗",
   "openCanonicalCopyBrowser": "Open the canonical copy in a browser",
   "openDefaultApp": "Open with default app",
@@ -2406,6 +2933,7 @@
       "indexNumber": {}
     }
   },
+  "or": "or",
   "originalMessageNotAvailable": "Original message not available",
   "otherClientsMayShow": "Other clients may show these twelve digits as three groups of four. The digits are the same, read left to right.",
   "otherClientsShowMessages": "Other clients show your messages as coming from an unverified device until this session is signed.",
@@ -2432,6 +2960,7 @@
   "overlayCanOnlyDrawn": "An overlay can only be drawn over an application the desktop compositor is still drawing. A game set to true Fullscreen bypasses it, and nothing will appear — set the game to Borderless or Windowed Fullscreen instead.",
   "overlayExistsSoCan": "The overlay exists so you can see who is talking. Leaving it in a shared screen shows everyone else a copy of themselves.",
   "overlayFadesWholeRather": "The overlay fades as a whole rather than per person — a layered window has no per-pixel transparency to give the individual entries. Holding it up for a moment is what stops an ordinary back-and-forth conversation reading as flicker.",
+  "overlaySystemWide": "Overlay · system-wide",
   "overview": "Overview",
   "ownPack": "Your own pack",
   "ownSettingThere": "its own setting there",
@@ -2541,6 +3070,12 @@
   "poll": "Poll",
   "pollCouldNotRead": "This poll could not be read.",
   "pollNeedsQuestionTwo": "A poll needs a question and two options",
+  "pollQuestion": "Poll: {question}",
+  "@pollQuestion": {
+    "placeholders": {
+      "question": {}
+    }
+  },
   "positionSetDraggingOverlay": "Position is set by dragging the overlay itself — {chord}.",
   "@positionSetDraggingOverlay": {
     "placeholders": {
@@ -2567,6 +3102,7 @@
   },
   "previewTemplate": "Preview template",
   "previewTemplates": "Preview templates",
+  "previous": "Previous (←)",
   "primaryMonitor": "Primary monitor",
   "printsWhatCallServer": "Prints what the call server offers and whether the media connection is ever made. Off by default: it is several lines a second during a call. Turn it on when a call will not connect — the error alone cannot say whether the problem is the server, the network between you, or a firewall.",
   "privacy": "Privacy",
@@ -2708,6 +3244,12 @@
   "removePoll": "Remove poll",
   "removeRoom": "Remove from the room",
   "removeTile": "Remove tile",
+  "removeWord": "Remove \"{word}\"",
+  "@removeWord": {
+    "placeholders": {
+      "word": {}
+    }
+  },
   "removedButPartsFailed": "{kind, select, space{Space} other{Room}} removed, but {count, plural, =1{1 part} other{{count} parts}} could not be completed. {problem}",
   "@removedButPartsFailed": {
     "placeholders": {
@@ -2789,6 +3331,12 @@
   "resetPassword": "Reset your password",
   "resetting": "Resetting…",
   "restoringSession": "Restoring session…",
+  "restrictedLevel": "Restricted ({level})",
+  "@restrictedLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
   "resultsAfterPollEnds": "Results after the poll ends",
   "resultsQuery": "Results for “{query}”",
   "@resultsQuery": {
@@ -2813,6 +3361,7 @@
     }
   },
   "ringing": "Ringing…",
+  "role": "ROLE",
   "roleHere": "{role} here",
   "@roleHere": {
     "placeholders": {
@@ -2835,6 +3384,7 @@
   "room": "Room",
   "room2": "This room",
   "room3": "In the room",
+  "roomEncrypted": "Room · encrypted",
   "roomHasNoWidgets": "This room has no widgets.",
   "roomID": "Room ID",
   "roomInviteOnlySomebody": "This room is invite-only. Somebody already in it has to invite you.",
@@ -2959,6 +3509,12 @@
   "searchRoom": "Search this room",
   "searchRoomsPeople": "Search rooms and people",
   "searchRoomsPeopleMessages": "Search rooms, people and messages",
+  "searchSearchEverywhere": "Search ({searchEverywhere})",
+  "@searchSearchEverywhere": {
+    "placeholders": {
+      "searchEverywhere": {}
+    }
+  },
   "searchStickers": "Search stickers",
   "secondSideCard": "Second side card",
   "secretStorageAccountState": "Secret storage on this account is in a state this app will not silently overwrite. Use \"Reset encryption\" to start again.",
@@ -3018,6 +3574,12 @@
   },
   "sent": "Sent",
   "sentAgain": "Sent again",
+  "sentSent": "Sent: {sent}",
+  "@sentSent": {
+    "placeholders": {
+      "sent": {}
+    }
+  },
   "sep": "Sep",
   "september": "September",
   "server": "Server",
@@ -3063,6 +3625,12 @@
   "severalPeopleTyping": "Several people are typing…",
   "severalScreenSharesOnce": "Several screen shares at once",
   "shapeLayout": "Shape and layout",
+  "shapeName": "Shape · {name}",
+  "@shapeName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "share": "Share",
   "shareAnother": "Share another…",
   "shareLocation": "Share a location",
@@ -3091,6 +3659,7 @@
       "time": {}
     }
   },
+  "sharingScreen": "Sharing 1 screen",
   "sharingTheirScreen": "Sharing their screen",
   "sheet": "Sheet",
   "shell": "Shell",
@@ -3204,6 +3773,12 @@
       "name": {}
     }
   },
+  "sizeSites": "{size} sites",
+  "@sizeSites": {
+    "placeholders": {
+      "size": {}
+    }
+  },
   "skinTone": "Skin tone",
   "slides": "Slides",
   "smallAvatarsEndLast": "Small avatars at the end of the last message each person has read.",
@@ -3225,6 +3800,7 @@
   "sourceCodeVersion": "Source code for this version",
   "space": "Space",
   "space2": "this space",
+  "space3": "the space",
   "spaceEmptyContentsNot": "This space is empty, or its contents are not visible to you. Somebody who can add rooms to it has to do so before there is anything here.",
   "spaceFolderRoomsHolds": "A space is a folder for rooms. It holds no conversation of its own.",
   "spaceHasMoreThan": "This space has more in it than is listed here. Reading it stops after {maxHierarchyRooms} entries; the rest can be joined by address.",
@@ -3238,9 +3814,18 @@
   "spaceInviteOnlySomebody": "That space is invite-only. Somebody already in it has to invite you.",
   "spaceNoLongerHere": "That space is no longer here.",
   "spaceSettings": "Space settings…",
+  "spaceTag": "space",
   "spaces": "Spaces",
   "spacesDockRoomCard": "Spaces dock and room card run the full height, your account sits in the room card, one side card.",
   "spacesHaveAddressesLike": "Spaces have addresses like #gaming:example.org. A private space cannot be joined this way — you have to be invited.",
+  "spacesInside": "{count, plural, =1{1 space} other{{count} spaces}} inside",
+  "@spacesInside": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "spacesNestInsideSpaces": "Spaces nest inside spaces",
   "spacesOpenOverviewTheir": "Spaces open to an overview of their rooms",
   "speaking": "Speaking",
@@ -3305,6 +3890,12 @@
     }
   },
   "systemLanguage": "Same as the system",
+  "systemSystemLanguageTag": "System ({systemLanguageTag})",
+  "@systemSystemLanguageTag": {
+    "placeholders": {
+      "systemLanguageTag": {}
+    }
+  },
   "tableData": "Table data",
   "tag": "Tag",
   "tagBuildTag": "Tag {buildTag}",
@@ -3443,7 +4034,16 @@
   },
   "tooltipsAppearImmediately": "Tooltips appear immediately.",
   "topic": "Topic",
+  "topicOptional": "Topic (optional)",
   "transfers": "Transfers",
+  "transfersRunning": "{count, plural, =1{1 transfer} other{{count} transfers}} running",
+  "@transfersRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "translationsWelcome": "Missing your language, or found a wrong word? Translations are plain text files in the repository, and pull requests are welcome.",
   "translucency": "Translucency",
   "translucent": "Translucent",
@@ -3464,6 +4064,8 @@
   "twoPasswordsDoNot": "The two passwords do not match.",
   "typeNameConfirm": "Type the name to confirm.",
   "typeSearchHasBefore": "Type to search. from: in: has: before: narrow it down.",
+  "typing": "typing…",
+  "typingDesign": "typing… in #design-1-0",
   "unbind": "Unbind",
   "undeafen": "Undeafen",
   "underlineMisspeltWords": "Underline misspelt words",
@@ -3483,6 +4085,7 @@
     }
   },
   "unknownError": "Unknown error",
+  "unknownError2": "unknown error",
   "unknownSourceSourceUse": "Unknown source “{source}”: use $.path, og:tag or url:name.",
   "@unknownSourceSourceUse": {
     "placeholders": {
@@ -3626,6 +4229,12 @@
   "verified": "Verified",
   "verified2": "Verified.",
   "verifiedComputerOnly": "Verified on this computer only",
+  "verifiedDeviceId": "Verified · {deviceId}",
+  "@verifiedDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
   "verifiedDeviceOnly": "Verified on this device only",
   "verify": "Verify",
   "verifyAgain": "Verify again",
@@ -3699,8 +4308,16 @@
   "voiceCall": "Voice call",
   "voiceCallsNotEnabled": "Voice calls are not enabled in this room yet.\n\nJoining will change the room permissions so that everyone can join voice calls. This is visible to all members, and this app cannot undo it.",
   "voiceConnected": "Voice Connected",
+  "voiceDeviceId": "Voice · {deviceId}",
+  "@voiceDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
+  "voicePeople": "# voice · 3 people",
   "voiceRoom": "voice room",
   "voiceVideo": "Voice and video",
+  "voiceVideo2": "Voice & Video",
   "votesResultsAfterPoll": "{votes} · Results after the poll ends",
   "@votesResultsAfterPoll": {
     "placeholders": {
@@ -3769,6 +4386,7 @@
   "whenTheyJoined": "From when they joined",
   "whenTheyWereInvited": "From when they were invited",
   "where": "Where",
+  "where2": "WHERE",
   "whereStopBeingBackground": "Where you stop being background noise and start being speech. Talk normally and put it between the two.",
   "whichLayoutEachGame": "Which layout each game gets",
   "whichRoomsSpaceLists": "Which rooms this space lists. It does not change the rooms themselves.",

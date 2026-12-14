@@ -226,7 +226,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
               enabled: !_busy,
               style: context.text.inputText,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Topic (optional)'),
+              decoration: InputDecoration(labelText: l10n.topicOptional),
             ),
             const SizedBox(height: 8),
             SettingsSwitchTile(

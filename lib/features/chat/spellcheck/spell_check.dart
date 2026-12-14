@@ -128,7 +128,7 @@ List<ContextMenuButtonItem> spellingMenuItems(EditableTextState state) {
   return [
     for (final suggestion in span.suggestions.take(5))
       ContextMenuButtonItem(
-        label: suggestion.isEmpty ? 'Remove "$word"' : suggestion,
+        label: suggestion.isEmpty ? l10n.removeWord(word) : suggestion,
         onPressed: () => replace(suggestion),
       ),
     if (span.suggestions.isEmpty)

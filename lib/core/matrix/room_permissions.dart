@@ -54,9 +54,9 @@ String roleLabel(int level) {
   if (level >= kCreatorLevel) return l10n.creator;
   final role = RoomRole.at(level);
   if (role != null) return role.label;
-  if (level > RoomRole.admin.level) return 'Admin ($level)';
-  if (level < RoomRole.member.level) return 'Restricted ($level)';
-  return 'Custom ($level)';
+  if (level > RoomRole.admin.level) return l10n.adminLevel(level);
+  if (level < RoomRole.member.level) return l10n.restrictedLevel(level);
+  return l10n.customLevel(level);
 }
 
 /// One thing a level can be required for.

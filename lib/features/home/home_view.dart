@@ -432,9 +432,7 @@ class _Chips extends ConsumerWidget {
 
     (String, Color?) chip(HomeCard card) => switch (card) {
       HomeCard.live => (
-        calls == 0
-            ? l10n.noCalls
-            : '$calls ${calls == 1 ? 'call' : 'calls'} running',
+        calls == 0 ? l10n.noCalls : l10n.callsRunning(calls),
         calls == 0 ? null : colors.voiceConnected,
       ),
       HomeCard.forYou => (
@@ -1135,7 +1133,10 @@ class _AddCardButton extends ConsumerWidget {
               ),
               if (hidden.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Text('${hidden.length} hidden', style: context.text.timestamp),
+                Text(
+                  l10n.hiddencountHidden(hidden.length),
+                  style: context.text.timestamp,
+                ),
               ],
             ],
           ),

@@ -90,7 +90,7 @@ Future<bool> _confirmEnable(BuildContext context) async {
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(
-            'Enable & Join',
+            l10n.enableJoin2,
             style: TextStyle(color: colors.voiceConnected),
           ),
         ),

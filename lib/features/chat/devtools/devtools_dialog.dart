@@ -121,8 +121,8 @@ class _RoomInfo extends StatelessWidget {
         l10n.encryption,
         encryption?.content.tryGet<String>('algorithm') ?? l10n.notEncrypted,
       ),
-      ('Members (joined)', '${room.summary.mJoinedMemberCount ?? 0}'),
-      ('Members (invited)', '${room.summary.mInvitedMemberCount ?? 0}'),
+      (l10n.membersJoined, '${room.summary.mJoinedMemberCount ?? 0}'),
+      (l10n.membersInvited, '${room.summary.mInvitedMemberCount ?? 0}'),
       if (me != null) (l10n.powerLevel, '${room.getPowerLevelByUserId(me)}'),
       (l10n.fullyReadUp, room.fullyRead.isEmpty ? '—' : room.fullyRead),
       if (room.getState(EventTypes.RoomTombstone) case final tomb?)
@@ -441,7 +441,7 @@ class _SendEventState extends State<_SendEvent> {
           style: _mono(context),
           minLines: 8,
           maxLines: 16,
-          decoration: const InputDecoration(labelText: 'Content (JSON)'),
+          decoration: InputDecoration(labelText: l10n.contentJSON),
         ),
         const SizedBox(height: 12),
         Row(
@@ -457,7 +457,7 @@ class _SendEventState extends State<_SendEvent> {
                   ? Text(_error!, style: TextStyle(color: colors.danger))
                   : _sent != null
                   ? SelectableText(
-                      'Sent: $_sent',
+                      l10n.sentSent(_sent!),
                       style: TextStyle(color: colors.success),
                     )
                   : const SizedBox.shrink(),

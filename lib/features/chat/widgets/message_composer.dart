@@ -1034,7 +1034,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                         : attachments.isEmpty
                         ? (widget.threadRootId != null
                               ? l10n.replyThread
-                              : 'Message #${widget.roomName}')
+                              : l10n.messageRoomHint(widget.roomName))
                         : l10n.addCaption2,
                   ),
                 ),
@@ -1137,7 +1137,7 @@ class _TargetBanner extends StatelessWidget {
           IconButton(
             key: const Key('composer_target_cancel'),
             onPressed: onCancel,
-            tooltip: 'Cancel (Esc)',
+            tooltip: l10n.cancelEsc,
             icon: const Icon(Icons.close),
             iconSize: 16,
             color: colors.textMuted,

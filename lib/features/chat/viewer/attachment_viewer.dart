@@ -218,7 +218,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                     child: _RoundButton(
                       key: const Key('viewer_previous'),
                       icon: Icons.chevron_left,
-                      tooltip: 'Previous (←)',
+                      tooltip: l10n.previous,
                       onTap: () => _go(-1),
                     ),
                   ),
@@ -232,7 +232,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                     child: _RoundButton(
                       key: const Key('viewer_next'),
                       icon: Icons.chevron_right,
-                      tooltip: 'Next (→)',
+                      tooltip: l10n.next,
                       onTap: () => _go(1),
                     ),
                   ),
@@ -314,7 +314,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                         _BarButton(
                           key: const Key('viewer_close'),
                           icon: Icons.close,
-                          tooltip: 'Close (Esc)',
+                          tooltip: l10n.closeEsc,
                           onTap: () => Navigator.of(context).maybePop(),
                         ),
                       ],
@@ -538,7 +538,7 @@ class _TextPaneState extends State<_TextPane> {
                   child: Row(
                     children: [
                       Text(
-                        '${file.lines.length} lines',
+                        l10n.linescountLines(file.lines.length),
                         style: context.text.timestamp,
                       ),
                       const Spacer(),

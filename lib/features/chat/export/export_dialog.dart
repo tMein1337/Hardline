@@ -90,7 +90,7 @@ class _ExportDialogState extends State<_ExportDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('FORMAT', style: context.text.fieldLabel),
+            Text(l10n.format, style: context.text.fieldLabel),
             const SizedBox(height: 6),
             SettingsChoice<ExportFormat>(
               values: ExportFormat.values,

@@ -143,7 +143,7 @@ class _Controls extends ConsumerWidget {
                 : Icons.screen_share,
             tooltip: switch (controller.shares.length) {
               0 => l10n.shareScreen2,
-              1 => 'Sharing 1 screen',
+              1 => l10n.sharingScreen,
               final count => l10n.sharingCountScreens(count),
             },
             color: controller.screenSharing

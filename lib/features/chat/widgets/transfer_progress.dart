@@ -193,8 +193,7 @@ class TransfersButton extends StatelessWidget {
         return AppTooltip(
           message: running.isEmpty
               ? l10n.transfers
-              : '${running.length} transfer${running.length == 1 ? '' : 's'} '
-                    'running',
+              : l10n.transfersRunning(running.length),
           child: Hoverable(
             key: const Key('transfers_button'),
             onTap: () => showContextCard<void>(

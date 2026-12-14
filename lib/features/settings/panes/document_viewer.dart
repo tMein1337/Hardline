@@ -123,7 +123,7 @@ class DocumentViewer extends StatelessWidget {
                 if (launched) return;
                 await Clipboard.setData(ClipboardData(text: url));
                 messenger?.showSnackBar(
-                  SnackBar(content: Text('Copied: $url')),
+                  SnackBar(content: Text(l10n.copiedUrl(url))),
                 );
               },
             ),
@@ -218,7 +218,7 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
     }
     if (launched) return;
     await Clipboard.setData(ClipboardData(text: url));
-    messenger?.showSnackBar(SnackBar(content: Text('Copied: $url')));
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.copiedUrl(url))));
   }
 
   @override

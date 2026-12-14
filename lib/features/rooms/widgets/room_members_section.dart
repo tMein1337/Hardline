@@ -336,7 +336,7 @@ class _MemberRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (member.grantable.isNotEmpty) ...[
-          Text('ROLE', style: context.text.fieldLabel),
+          Text(l10n.role, style: context.text.fieldLabel),
           const SizedBox(height: 6),
           IgnorePointer(
             ignoring: busy,

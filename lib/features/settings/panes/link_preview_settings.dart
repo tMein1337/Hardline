@@ -323,7 +323,10 @@ class _GroupRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('${group.size} sites', style: context.text.timestamp),
+                  Text(
+                    l10n.sizeSites(group.size),
+                    style: context.text.timestamp,
+                  ),
                 ],
               ),
             ),

@@ -107,7 +107,9 @@ class TileMenu extends ConsumerWidget {
             for (final deviceId in devices) ...[
               _Volume(
                 key: Key('tile_volume_$deviceId'),
-                label: devices.length > 1 ? 'Voice · $deviceId' : l10n.voice2,
+                label: devices.length > 1
+                    ? l10n.voiceDeviceId(deviceId)
+                    : l10n.voice2,
                 value: audio.forDevice(deviceId).micVolume,
                 enabled: !audio.locallyMuted,
                 onChanged: (v) => notifier.setUserMicVolume(

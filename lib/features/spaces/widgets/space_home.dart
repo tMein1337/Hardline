@@ -431,7 +431,7 @@ class _RowState extends ConsumerState<_Row> {
                           ],
                           if (room.isSpace) ...[
                             const SizedBox(width: 6),
-                            Text('space', style: context.text.timestamp),
+                            Text(l10n.spaceTag, style: context.text.timestamp),
                           ],
                         ],
                       ),

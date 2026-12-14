@@ -11,6 +11,7 @@ import '../activity_entries.dart';
 import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
+import '../../../l10n/l10n.dart';
 
 /// A followed person who is typing, or who typed recently.
 class UserActivityRow extends ConsumerWidget {
@@ -86,7 +87,7 @@ class _TypingBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(context.metrics.rowRadius),
     ),
     child: Text(
-      'typing…',
+      l10n.typing,
       style: context.text.timestamp.copyWith(color: color),
     ),
   );

@@ -95,7 +95,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
           .read(previewTemplatesProvider.notifier)
           .import(await file.readAsString());
       messenger?.showSnackBar(
-        SnackBar(content: Text('Imported “${template.name}”')),
+        SnackBar(content: Text(l10n.importedName(template.name))),
       );
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));

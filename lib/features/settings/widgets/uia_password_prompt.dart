@@ -83,7 +83,7 @@ Future<void> _explain(BuildContext context, String message) => showDialog<void>(
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: Text('OK', style: TextStyle(color: context.colors.textMuted)),
+        child: Text(l10n.ok, style: TextStyle(color: context.colors.textMuted)),
       ),
     ],
   ),

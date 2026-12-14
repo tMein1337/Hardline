@@ -196,7 +196,7 @@ List<FileType> get _types => <FileType>[
     icon: Icons.merge_type,
   ),
   FileType(
-    'Key / certificate',
+    l10n.keyCertificate,
     ['pem', 'key', 'asc', 'crt', 'pub'],
     FileTypeColors.key,
     icon: Icons.key_outlined,

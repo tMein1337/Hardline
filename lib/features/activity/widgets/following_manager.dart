@@ -48,7 +48,7 @@ class FollowingManager extends ConsumerWidget {
     }
 
     return ActivitySection(
-      title: 'Following · ${following.length}',
+      title: l10n.followingFollowingCount(following.length),
       icon: Icons.person_add_alt,
       emptyLabel: l10n.nobodyYet,
       trailing: const AddPeopleButton(),

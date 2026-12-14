@@ -83,7 +83,7 @@ class VoiceActivityRow extends ConsumerWidget {
               // the room's power levels changed first. Saying which is the only
               // way to know before pressing it.
               activity.joinability == VoiceJoinability.needsEnabling
-                  ? 'Enable & join'
+                  ? l10n.enableJoin
                   : l10n.join,
               style: context.text.buttonLabel.copyWith(
                 color: colors.voiceConnected,

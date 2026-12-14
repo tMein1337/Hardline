@@ -24,8 +24,9 @@ import '../voice_messages/voice_message_content.dart';
 import '../voice_messages/voice_message_view.dart';
 import 'transfer_progress.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// The content of one message row, below the sender line.
 ///

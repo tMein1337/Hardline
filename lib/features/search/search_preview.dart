@@ -149,7 +149,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
               ),
               _SmallButton(
                 key: const Key('search_preview_jump'),
-                label: 'Jump ↵',
+                label: l10n.jump2,
                 onTap: () => widget.onAction(
                   JumpAction(_message.roomId, _message.eventId),
                 ),
@@ -407,7 +407,7 @@ class _PersonPreview extends ConsumerWidget {
           children: [
             _SmallButton(
               key: const Key('search_preview_message'),
-              label: 'Message ↵',
+              label: l10n.message2,
               strong: true,
               onTap: () => onAction(MessagePersonAction(person.userId)),
             ),
@@ -537,7 +537,7 @@ class _RoomPreview extends ConsumerWidget {
               ),
             ),
             _SmallButton(
-              label: 'Open ↵',
+              label: l10n.open2,
               strong: true,
               onTap: () => onAction(OpenRoomAction(result.room.id)),
             ),
@@ -548,7 +548,7 @@ class _RoomPreview extends ConsumerWidget {
           Text(topic, style: text.messageBody, maxLines: 4),
         ],
         const SizedBox(height: 16),
-        Text('LATEST', style: _headStyle(context)),
+        Text(l10n.latest, style: _headStyle(context)),
         const SizedBox(height: 4),
         _RecentMessages(
           roomId: result.room.id,

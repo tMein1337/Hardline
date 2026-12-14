@@ -119,7 +119,7 @@ Future<void> importThemeFile(BuildContext context, WidgetRef ref) async {
   // collision, and the message must say what is actually in the list.
   final stored = ref.read(themeLibraryProvider).byId(id);
   messenger.showSnackBar(
-    SnackBar(content: Text('Imported "${stored?.name ?? imported.name}".')),
+    SnackBar(content: Text(l10n.importedName2(stored?.name ?? imported.name))),
   );
 }
 
@@ -301,7 +301,7 @@ Future<void> deleteTheme(
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Delete "${entry.name}"?', style: context.text.title),
+      title: Text(l10n.deleteName2(entry.name), style: context.text.title),
       content: Text(l10n.coloursLostUnlessHave, style: context.text.subtitle),
       actions: [
         TextButton(

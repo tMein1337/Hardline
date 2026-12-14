@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/util/display_name.dart';
 import '../message_grouping.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
 /// What a chat export is written as.
 enum ExportFormat {
@@ -120,7 +121,7 @@ Future<List<ExportedEvent>> collectForExport(
           time: event.originServerTs,
           type: event.type,
           body: shown.calcLocalizedBodyFallback(
-            const MatrixDefaultLocalizations(),
+            const HardlineMatrixLocalizations(),
             hideReply: true,
             hideEdit: true,
             plaintextBody: true,

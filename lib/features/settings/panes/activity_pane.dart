@@ -78,7 +78,7 @@ class ActivityPane extends ConsumerWidget {
         SettingsLabel(l10n.history),
         const _HistoryCard(),
         const SizedBox(height: 24),
-        SettingsLabel('Following · ${prefs.following.length}'),
+        SettingsLabel(l10n.followingFollowingCount(prefs.following.length)),
         const SettingsCard(child: FollowingManager(showHeader: false)),
       ],
     );
@@ -149,7 +149,7 @@ class ActivityPane extends ConsumerWidget {
           child: Text(l10n.onlyChangesWhatShown, style: note),
         ),
         const SizedBox(height: 22),
-        SettingsLabel('Following · ${prefs.following.length}'),
+        SettingsLabel(l10n.followingFollowingCount(prefs.following.length)),
         const FollowingManager(showHeader: false),
         const SizedBox(height: 4),
         Text(l10n.followingNoteYourselfNobody, style: note),
@@ -310,7 +310,7 @@ class _StatusLine extends StatelessWidget {
         colors.success,
       ),
       BackfillPhase.failed => (
-        l10n.couldNotFinishError(backfill.error ?? 'unknown error'),
+        l10n.couldNotFinishError(backfill.error ?? l10n.unknownError2),
         colors.voiceError,
       ),
     };
@@ -404,7 +404,7 @@ class _ActivityPreview extends StatelessWidget {
       key: const Key('activity_preview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsLabel('Home › Activity'),
+        SettingsLabel(l10n.homeActivity),
         SettingsAsideCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -450,7 +450,7 @@ class _ActivityPreview extends StatelessWidget {
                 row(
                   avatar('Mara'),
                   'Mara',
-                  'typing… in #design-1-0',
+                  l10n.typingDesign,
                   'now',
                   whenColor: colors.success,
                 ),

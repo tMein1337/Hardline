@@ -77,9 +77,7 @@ class SpaceRailButton extends StatelessWidget {
                       // Said, because nothing else on a folded entry does:
                       // the spaces inside only appear once it is selected.
                       if (space.foldedCount > 0)
-                        '${space.foldedCount} '
-                            '${space.foldedCount == 1 ? "space" : "spaces"} '
-                            'inside',
+                        l10n.spacesInside(space.foldedCount),
                       if (onSecondaryTap != null) l10n.rightClickManage,
                     ].join('\n'),
                     // Beside the rail rather than under the tile: below, it

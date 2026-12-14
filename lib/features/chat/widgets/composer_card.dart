@@ -124,7 +124,7 @@ class ComposerTargetBlock extends StatelessWidget {
             key: const Key('composer_target_cancel'),
             icon: Icons.close,
             size: 14,
-            tooltip: 'Cancel (Esc)',
+            tooltip: l10n.cancelEsc,
             onPressed: onCancel,
           ),
         ],

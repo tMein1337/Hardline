@@ -686,7 +686,7 @@ class _ScopeRow extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            Text('WHERE', style: label),
+            Text(l10n.where2, style: label),
             const SizedBox(width: 10),
             for (final s in SearchScope.values)
               if (s != SearchScope.room || hasRoom)
@@ -705,7 +705,7 @@ class _ScopeRow extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 10),
               color: colors.textHeader.withValues(alpha: 0.12),
             ),
-            Text('+ FILTER', style: label),
+            Text(l10n.filter2, style: label),
             const SizedBox(width: 8),
             _FilterPill(
               key: const Key('search_filter_from'),
@@ -994,7 +994,7 @@ class _ResultRow extends StatelessWidget {
                 size: 30,
               ),
         room.name,
-        room.isEncrypted ? 'Room · encrypted' : l10n.room,
+        room.isEncrypted ? l10n.roomEncrypted : l10n.room,
         null,
       ),
       CallResult(:final room, :final people) => (

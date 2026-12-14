@@ -14,8 +14,9 @@ import '../../../core/util/display_name.dart';
 import '../../activity/activity_navigation.dart';
 import '../../rooms/room_upgrade.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// Muted one-liner for joins, leaves, topic changes and similar.
 class SystemEventTile extends ConsumerWidget {

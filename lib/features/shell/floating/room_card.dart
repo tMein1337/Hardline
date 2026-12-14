@@ -276,8 +276,11 @@ class _RoomCardHeader extends ConsumerWidget {
           CardIconButton(
             key: const Key('room_card_search'),
             icon: Icons.search,
-            tooltip:
-                'Search (${hotkeyLabel(ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!)})',
+            tooltip: l10n.searchSearchEverywhere(
+              hotkeyLabel(
+                ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!,
+              ),
+            ),
             onTap: () => showSearchCard(context, ref),
           ),
           CardIconButton(

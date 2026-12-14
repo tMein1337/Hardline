@@ -154,9 +154,7 @@ class _LocationDialogState extends State<_LocationDialog> {
             TextField(
               key: const Key('location_description'),
               controller: _description,
-              decoration: const InputDecoration(
-                labelText: 'Description (optional)',
-              ),
+              decoration: InputDecoration(labelText: l10n.descriptionOptional),
             ),
           ],
         ),
