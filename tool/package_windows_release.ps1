@@ -23,7 +23,7 @@
     from. The script fails if any placeholder survives.
 
 .PARAMETER Version
-    Marketing version, e.g. 0.1.0. Must match pubspec.yaml.
+    Marketing version, e.g. 0.1.0 or 1.0.0-beta.1. Must match pubspec.yaml.
 
 .PARAMETER Tag
     Git tag for this release, e.g. v0.1.0.
@@ -66,14 +66,16 @@ if ($pubspecMarketing -ne $Version) {
     Fail "pubspec.yaml says $pubspecMarketing but -Version is $Version. They must match."
 }
 
-# The installer stamps this into setup.exe's version resource via
-# VersionInfoVersion, which accepts only dotted numbers. Caught here rather
-# than by Inno, which fails after the whole build and stage have already run.
-if ($Version -notmatch '^\d+(\.\d+){1,3}$') {
-    Fail ("Version '$Version' is not purely numeric. VersionInfoVersion in the " +
-          'installer rejects a suffix such as -beta; give the build a numeric ' +
-          'version and mark the pre-release in the tag or the release notes.')
+# SemVer, optionally with a pre-release suffix such as 1.0.0-beta.1. The
+# installer's own version resource (VersionInfoVersion) accepts only dotted
+# numbers, so it gets the numeric part; file names and the displayed version
+# keep the suffix, which is what the in-app updater looks for. Caught here
+# rather than by Inno, which fails after the whole build and stage have run.
+if ($Version -notmatch '^\d+(\.\d+){1,3}(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$') {
+    Fail ("Version '$Version' is not a version Hardline can release: dotted " +
+          'numbers, optionally followed by a pre-release suffix such as -beta.1.')
 }
+$numericVersion = $Version.Split('-')[0]
 
 # ── Sanity: the tree the binary came from ────────────────────────────────
 if (-not $SkipBuildCheck) {
@@ -305,7 +307,7 @@ if (-not $SkipInstaller) {
     }
 
     Write-Host 'Building the installer...'
-    & $iscc /Q "/DMyAppVersion=$Version" "/DRepoRoot=$root" "/DStageDir=$stage" `
+    & $iscc /Q "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$numericVersion" "/DRepoRoot=$root" "/DStageDir=$stage" `
         "/DOutputDir=$dist" (Join-Path $root 'tool\hardline.iss')
     if ($LASTEXITCODE -ne 0) { Fail 'Inno Setup failed to build the installer.' }
 

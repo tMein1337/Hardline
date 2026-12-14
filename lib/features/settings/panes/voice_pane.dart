@@ -4,18 +4,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey_provider.dart';
-import '../../hotkeys/hotkeys_controller.dart';
-import '../../hotkeys/hotkey.dart';
-import '../../hotkeys/hotkey_action.dart';
 import '../../voice/audio_devices_provider.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/widgets/mic_level_meter.dart';
-import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
+import 'call_view_settings.dart';
 
 /// Voice & video settings: which microphone to capture and where to play.
 ///
@@ -32,9 +29,24 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
+    final floating = ref.watch(layoutProvider).isFloating;
+
+    List<Widget> moreOrInline(bool fold, List<Widget> children) => fold
+        ? [
+            const SizedBox(height: 16),
+            SettingsMore(
+              key: const Key('voice_more'),
+              label: 'Bars, hidden video, video quality, double-click',
+              children: [const InCallMoreSettings(), ...children],
+            ),
+          ]
+        : children;
 
     return SettingsPane(
-      title: 'Voice & Video',
+      title: floating ? 'Voice and video' : 'Voice & Video',
+      description: floating
+          ? 'Your devices, and how calls look and behave.'
+          : null,
       children: [
         devices.when(
           loading: () => const Padding(
@@ -79,14 +91,16 @@ class VoicePane extends ConsumerWidget {
                     await ref.read(callControllerProvider).applyAudioDevices();
                   },
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Changing the microphone during a call reopens it, so others '
-                  'may miss a moment. Changing the output is silent. On the '
-                  'system default, Windows may move you to a different device '
-                  'mid-call without saying so — naming one here avoids that.',
-                  style: context.text.timestamp,
-                ),
+                if (!floating) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Changing the microphone during a call reopens it, so others '
+                    'may miss a moment. Changing the output is silent. On the '
+                    'system default, Windows may move you to a different device '
+                    'mid-call without saying so — naming one here avoids that.',
+                    style: context.text.timestamp,
+                  ),
+                ],
               ],
             ),
           ),
@@ -136,15 +150,17 @@ class VoicePane extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Gain moves the measurement only — nobody hears you any '
-                'louder, and it cannot make you louder to them. A quiet '
-                'microphone can read far below where the breakpoint is '
-                'allowed to go, which is what this is for: bring the reading '
-                'up first, then set the breakpoint underneath your voice.',
-                style: context.text.timestamp,
-              ),
+              if (!floating) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Gain moves the measurement only — nobody hears you any '
+                  'louder, and it cannot make you louder to them. A quiet '
+                  'microphone can read far below where the breakpoint is '
+                  'allowed to go, which is what this is for: bring the reading '
+                  'up first, then set the breakpoint underneath your voice.',
+                  style: context.text.timestamp,
+                ),
+              ],
               const SizedBox(height: 12),
               SettingsHint(
                 message:
@@ -207,63 +223,133 @@ class VoicePane extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('Screen sharing'),
+        const SettingsLabel('Microphone quality'),
         SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.shareSystemAudio,
-            title: 'Share system audio when sharing a screen',
-            subtitle:
-                'Sends the audio of what you share. On speakers this can echo '
-                'the others back to them — headphones avoid that.',
-            onChanged: (value) => ref
-                .read(voicePrefsProvider.notifier)
-                .setShareSystemAudio(value),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsChoice<int>(
+                key: const Key('voice_mic_bitrate'),
+                values: kMicBitrateChoicesKbps,
+                selected: prefs.micBitrateKbps,
+                labelOf: (kbps) => '$kbps kbit/s',
+                onChanged: (kbps) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setMicBitrateKbps(kbps),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'How much of your voice is sent. Higher sounds fuller, lower '
+                'holds up better on a weak connection. Applies from the next '
+                'call you join.',
+                style: context.text.timestamp,
+              ),
+            ],
           ),
         ),
-
+        if (floating) ...[
+          const SizedBox(height: 24),
+          const SettingsLabel('In a call'),
+          const InCallSettings(),
+        ],
+        // Outside "more" in both layouts: whether a call makes a sound is
+        // something people look for, not a detail.
         const SizedBox(height: 24),
-        const SettingsLabel('Joining'),
+        const SettingsLabel('Sounds'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.doubleClickToJoin,
-            title: 'Double-click a channel to join its call',
-            subtitle:
-                'Only when a call is already running there. Off by default '
-                'because binding a double-click makes every single click on a '
-                'channel wait to see whether a second one is coming, which '
-                'makes switching rooms feel slow.',
-            onChanged: (value) => ref
-                .read(voicePrefsProvider.notifier)
-                .setDoubleClickToJoin(value),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                value: prefs.callSounds,
+                title: 'Play a sound when you join or leave a call',
+                subtitle:
+                    'Also when a call drops you. Plays on your system\'s '
+                    'default output.',
+                onChanged: (value) =>
+                    ref.read(voicePrefsProvider.notifier).setCallSounds(value),
+              ),
+              const SettingsDivider(),
+              SettingsSwitchTile(
+                value: prefs.participantSounds,
+                title: 'Play a sound when others join or leave your call',
+                subtitle: 'A quieter one, and never while you are deafened.',
+                onChanged: (value) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setParticipantSounds(value),
+              ),
+              const SettingsDivider(),
+              SettingsSwitchTile(
+                value: prefs.controlSounds,
+                title:
+                    'Play a sound when you mute, deafen or share your screen',
+                subtitle:
+                    'And when you switch them back. Handy with the hotkeys, '
+                    'when the app is not on screen.',
+                onChanged: (value) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setControlSounds(value),
+              ),
+            ],
           ),
         ),
-
-        const SizedBox(height: 24),
-        const SettingsLabel('Shortcuts'),
-        const _CallHotkeys(),
-
-        const SizedBox(height: 24),
-        const SettingsLabel('Diagnostics'),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: SettingsSwitchTile(
-            value: prefs.verboseCallLog,
-            onChanged: (value) =>
-                ref.read(voicePrefsProvider.notifier).setVerboseCallLog(value),
-            title: 'Log call connection details',
-            // On the page rather than behind a hover, because somebody reads
-            // this while a call is already refusing to connect — which is
-            // exactly when a control whose meaning is hidden is no use.
-            subtitle:
-                'Prints what the call server offers and whether the media '
-                'connection is ever made. Off by default: it is several lines '
-                'a second during a call. Turn it on when a call will not '
-                'connect — the error alone cannot say whether the problem is '
-                'the server, the network between you, or a firewall.',
+        ...moreOrInline(floating, [
+          const SizedBox(height: 24),
+          const SettingsLabel('Screen sharing'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.shareSystemAudio,
+              title: 'Share system audio when sharing a screen',
+              subtitle:
+                  'Sends the audio of what you share. On speakers this can echo '
+                  'the others back to them — headphones avoid that.',
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setShareSystemAudio(value),
+            ),
           ),
-        ),
+
+          const SizedBox(height: 24),
+          const SettingsLabel('Joining'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.doubleClickToJoin,
+              title: 'Double-click a channel to join its call',
+              subtitle:
+                  'Only when a call is already running there. Off by default '
+                  'because binding a double-click makes every single click on a '
+                  'channel wait to see whether a second one is coming, which '
+                  'makes switching rooms feel slow.',
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setDoubleClickToJoin(value),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+          const SettingsLabel('Diagnostics'),
+          SettingsCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: SettingsSwitchTile(
+              value: prefs.verboseCallLog,
+              onChanged: (value) => ref
+                  .read(voicePrefsProvider.notifier)
+                  .setVerboseCallLog(value),
+              title: 'Log call connection details',
+              // On the page rather than behind a hover, because somebody reads
+              // this while a call is already refusing to connect — which is
+              // exactly when a control whose meaning is hidden is no use.
+              subtitle:
+                  'Prints what the call server offers and whether the media '
+                  'connection is ever made. Off by default: it is several lines '
+                  'a second during a call. Turn it on when a call will not '
+                  'connect — the error alone cannot say whether the problem is '
+                  'the server, the network between you, or a firewall.',
+            ),
+          ),
+        ]),
       ],
     );
   }
@@ -362,58 +448,6 @@ class _DeviceSection extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The global chords that work from inside a game.
-///
-/// Unbound out of the box: see [kDefaultHotkeys] for why guessing at
-/// Alt+M on somebody's behalf would be taking a chord away from whatever
-/// already used it.
-class _CallHotkeys extends ConsumerWidget {
-  const _CallHotkeys();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bindings = ref.watch(hotkeysProvider);
-    final notifier = ref.read(hotkeysProvider.notifier);
-    final binder = ref.watch(hotkeyBinderProvider);
-
-    return SettingsCard(
-      // Listened to, not read once: Windows answers after the rebuild that
-      // binding the chord causes, so the refusal would otherwise only show up
-      // whenever something else next rebuilt this card.
-      child: ValueListenableBuilder(
-        valueListenable: binder.rejected,
-        builder: (context, rejected, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'These work while another program has the foreground, which is '
-              'the point of them — the app does not need to be in front, or '
-              'even visible. They do nothing unless you are in a call.',
-              style: context.text.timestamp,
-            ),
-            const SizedBox(height: 8),
-            for (final (index, action) in HotkeyAction.alwaysOn.indexed) ...[
-              if (index > 0) const SettingsDivider(),
-              HotkeyRow(
-                key: Key('hotkey_${action.name}'),
-                label: action.label,
-                hotkey: bindings[action] ?? const Hotkey.none(),
-                // Named by the conflict rather than a generic refusal: two
-                // actions on one chord means only one of them ever fires,
-                // which reads exactly like the second binding having silently
-                // failed.
-                problem: hotkeyProblem(bindings, rejected, action),
-                onChanged: (hotkey) =>
-                    notifier.setBinding(action, hotkey.isBound ? hotkey : null),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

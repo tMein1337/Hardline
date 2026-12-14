@@ -93,7 +93,7 @@ class ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final radius = BorderRadius.circular(context.metrics.rowRadius);
+    final radius = BorderRadius.circular(context.shapes.rowRadius);
 
     // `Hoverable` is not reusable here: it owns the gesture detector too, and
     // it exposes no secondary tap, which every row here needs for "follow".

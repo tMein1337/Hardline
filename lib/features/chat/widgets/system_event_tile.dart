@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../message_grouping.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -10,6 +11,8 @@ import '../../../theme/theme_context.dart';
 import '../../voice/matrix_rtc_membership.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../../../core/util/display_name.dart';
+import '../../activity/activity_navigation.dart';
+import '../../rooms/room_upgrade.dart';
 
 const _localizations = MatrixDefaultLocalizations();
 
@@ -20,6 +23,28 @@ class SystemEventTile extends ConsumerWidget {
   final Event event;
 
   bool get _isRing => kRtcRingEventTypes.contains(event.type);
+
+  bool get _isBeacon =>
+      event.type == kBeaconInfoType || event.type == kBeaconInfoStableType;
+
+  /// Live location from a phone: who, and whether it is still going. The
+  /// positions themselves arrive as separate events and are not drawn.
+  static String _beaconText(Event event) {
+    final who = displaySafeName(
+      event.senderFromMemoryOrFallback.calcDisplayname(),
+    );
+    final live = event.content['live'] == true;
+    final timeout = event.content['timeout'];
+    final until = timeout is int
+        ? event.originServerTs.add(Duration(milliseconds: timeout))
+        : null;
+    if (!live || (until != null && until.isBefore(DateTime.now()))) {
+      return '$who shared their live location';
+    }
+    return '$who is sharing their live location'
+        '${until == null ? '' : ' until ${formatClockTime(until.toLocal())}'}'
+        ' (open it on a phone to follow it)';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +67,9 @@ class SystemEventTile extends ConsumerWidget {
         !isRingExpired(event.content, originServerTs: event.originServerTs) &&
         ref.watch(voiceParticipantsProvider(event.roomId ?? '')).isNotEmpty;
 
-    final text = _isRing
+    final text = _isBeacon
+        ? _beaconText(event)
+        : _isRing
         // The SDK has no phrasing for this — it would render "Unknown event
         // org.matrix.msc4075.rtc.notification" — and unlike a member event the
         // body carries no actor, so the name is prefixed here.
@@ -67,6 +94,21 @@ class SystemEventTile extends ConsumerWidget {
             plaintextBody: true,
           );
 
+    final line = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text, style: context.text.systemEvent),
+          const TextSpan(text: '  '),
+          TextSpan(
+            text: formatClockTime(event.originServerTs.toLocal()),
+            style: context.text.timestamp.copyWith(
+              fontSize: context.text.sized(11),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: metrics.contentPadding,
@@ -89,25 +131,33 @@ class SystemEventTile extends ConsumerWidget {
             ),
           ),
           SizedBox(width: metrics.avatarGutter),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: text, style: context.text.systemEvent),
-                  const TextSpan(text: '  '),
-                  TextSpan(
-                    text: formatClockTime(event.originServerTs.toLocal()),
-                    style: context.text.timestamp.copyWith(
-                      fontSize: context.text.sized(11),
-                    ),
-                  ),
-                ],
-              ),
+          Expanded(child: line),
+          // An upgraded room says where it went; the way there belongs on
+          // the row that says so.
+          if (event.type == EventTypes.RoomTombstone)
+            TextButton(
+              key: const Key('tombstone_follow'),
+              onPressed: () => followTombstone(context, ref, event.room),
+              child: const Text('Go to the new room'),
             ),
-          ),
+          // And the room it replaced, where the older messages are.
+          if (_predecessorOf(event) case final old?
+              when event.room.client.getRoomById(old)?.membership ==
+                  Membership.join)
+            TextButton(
+              key: const Key('predecessor_open'),
+              onPressed: () => openRoom(ref, old),
+              child: const Text('Older messages'),
+            ),
         ],
       ),
     );
+  }
+
+  static String? _predecessorOf(Event event) {
+    if (event.type != EventTypes.RoomCreate) return null;
+    final predecessor = event.content['predecessor'];
+    return predecessor is Map ? predecessor['room_id'] as String? : null;
   }
 
   static IconData _iconFor(String type) => switch (type) {
@@ -116,6 +166,7 @@ class SystemEventTile extends ConsumerWidget {
     EventTypes.RoomTopic => Icons.subject,
     EventTypes.Encryption => Icons.lock_outline,
     EventTypes.RoomCreate => Icons.auto_awesome,
+    kBeaconInfoType || kBeaconInfoStableType => Icons.my_location,
     _ => Icons.info_outline,
   };
 }

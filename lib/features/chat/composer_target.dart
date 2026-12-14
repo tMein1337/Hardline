@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -40,11 +40,14 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
   @override
   Map<String, ComposerTarget> build() => const {};
 
-  void replyTo(Event event) => _set(event.roomId!, ReplyTarget(event));
+  /// Answers [event] from the composer [scope] — the room's own by default,
+  /// see [composerScopeKey].
+  void replyTo(Event event, {String? scope}) =>
+      _set(scope ?? event.roomId!, ReplyTarget(event));
 
   /// Starts editing [original], whose current text is [text].
-  void edit(Event original, {required String text}) =>
-      _set(original.roomId!, EditTarget(original, text: text));
+  void edit(Event original, {required String text, String? scope}) =>
+      _set(scope ?? original.roomId!, EditTarget(original, text: text));
 
   void clear(String roomId) {
     if (!state.containsKey(roomId)) return;
@@ -64,3 +67,31 @@ final composerTargetsProvider =
 final composerTargetProvider = Provider.family<ComposerTarget?, String>(
   (ref, roomId) => ref.watch(composerTargetsProvider)[roomId],
 );
+
+/// The key a composer keeps its draft, target, files and poll under.
+///
+/// The room's own composer uses the room id, as it always has. A thread has a
+/// composer of its own, so that answering in a thread never picks up what was
+/// half-written for the room, and the other way round.
+String composerScopeKey(String roomId, {String? threadRootId}) =>
+    threadRootId == null ? roomId : '$roomId\u0000thread\u0000$threadRootId';
+
+/// Marks the messages below it as shown in a thread, so that Reply and Edit
+/// on them go to the thread's composer rather than the room's.
+class ComposerScope extends InheritedWidget {
+  const ComposerScope({
+    super.key,
+    required this.threadRootId,
+    required super.child,
+  });
+
+  final String threadRootId;
+
+  /// The thread the messages at [context] are shown in, if any.
+  static String? threadOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ComposerScope>()?.threadRootId;
+
+  @override
+  bool updateShouldNotify(ComposerScope oldWidget) =>
+      threadRootId != oldWidget.threadRootId;
+}

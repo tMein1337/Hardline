@@ -1,0 +1,680 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
+import 'package:hardline/features/shell/floating/floating_card.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/floating/pinned_dms.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/space_dock.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _space = '!space:example.org';
+const _inSpace = '!inspace:example.org';
+const _loose = '!loose:example.org';
+const _dm = '!dm:example.org';
+const _friend = '@friend:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_space, name: 'Games', space: true);
+    client.addRoom(_inSpace, name: 'Lobby');
+    client.child(_space, _inSpace);
+    client.addRoom(_loose, name: 'Loose ends');
+    client.addRoom(_dm, members: [_friend]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _friend: [_dm],
+      },
+    );
+  });
+
+  Future<ProviderContainer> container([
+    Map<String, Object> values = const {},
+  ]) async {
+    SharedPreferences.setMockInitialValues(values);
+    final prefs = await SharedPreferences.getInstance();
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  group('ShellPrefs', () {
+    test('round-trips through JSON', () {
+      const prefs = ShellPrefs(
+        dockAutoHide: false,
+        fillHeight: 140,
+        showForYou: false,
+        sideCardOpen: true,
+        sideTab: SideTab.activity,
+        secondTab: SideTab.members,
+        portraitBelow: 1000,
+      );
+      expect(
+        ShellPrefs.fromJson(
+          jsonDecode(jsonEncode(prefs.toJson())) as Map<String, Object?>,
+        ),
+        prefs,
+      );
+    });
+
+    test('falls back to defaults for junk', () {
+      final prefs = ShellPrefs.fromJson({
+        'dockAutoHide': 'yes',
+        'portraitBelow': 1e9,
+        'sideTab': 'nonsense',
+        'fillHeight': 'tall',
+      });
+      expect(prefs.dockAutoHide, isTrue);
+      expect(prefs.portraitBelow, kPortraitRange.$2);
+      expect(prefs.sideTab, SideTab.members);
+      expect(prefs.fillHeight, isNull);
+    });
+
+    test('knows the Threads tab', () {
+      final prefs = ShellPrefs.fromJson({'sideTab': 'threads'});
+      expect(prefs.sideTab, SideTab.threads);
+    });
+
+    test('never shows one tab in both cards', () {
+      final prefs = ShellPrefs.fromJson({
+        'sideTab': 'activity',
+        'secondTab': 'activity',
+      });
+      expect(prefs.secondTab, isNot(prefs.sideTab));
+    });
+
+    test('picking the other card\'s tab swaps them', () async {
+      final c = await container();
+      await c.read(shellPrefsProvider.notifier).showTab(SideTab.activity);
+      final prefs = c.read(shellPrefsProvider);
+      expect(prefs.sideTab, SideTab.activity);
+      expect(prefs.secondTab, SideTab.members);
+    });
+
+    test('window shapes follow the limits', () {
+      const prefs = ShellPrefs();
+      expect(WindowShape.of(800, prefs), WindowShape.portrait);
+      expect(WindowShape.of(1440, prefs), WindowShape.normal);
+      expect(WindowShape.of(3440, prefs), WindowShape.ultrawide);
+    });
+  });
+
+  group('dock entries', () {
+    test('Home, Other rooms, then the spaces', () async {
+      final c = await container();
+      final ids = c.read(dockEntriesProvider).items.map((e) => e.id);
+      expect(ids, [kHomeSpaceId, kOtherRoomsId, _space]);
+    });
+
+    test('Home lists direct chats, Other rooms the rest', () async {
+      final c = await container();
+      List<String> rooms(String id) =>
+          c.read(floatingRoomListProvider(id)).items.map((r) => r.id).toList();
+      expect(rooms(kHomeSpaceId), [_dm]);
+      expect(rooms(kOtherRoomsId), [_loose]);
+      expect(rooms(_space), [_inSpace]);
+    });
+
+    test('a pinned direct chat gets a dock entry', () async {
+      final c = await container();
+      expect(c.read(pinnedDockDmsProvider).items, isEmpty);
+      await c.read(pinnedDmsProvider.notifier).toggle(_dm);
+      expect(c.read(pinnedDockDmsProvider).items.map((r) => r.id), [_dm]);
+      await c.read(pinnedDmsProvider.notifier).toggle(_dm);
+      expect(c.read(pinnedDockDmsProvider).items, isEmpty);
+    });
+
+    test('rooms are found where each layout files them', () async {
+      expect(placeOfRoom(client, _dm, AppLayout.simple), kHomeSpaceId);
+      expect(placeOfRoom(client, _loose, AppLayout.simple), kOtherRoomsId);
+      expect(placeOfRoom(client, _inSpace, AppLayout.simple), _space);
+      expect(placeOfRoom(client, _loose, AppLayout.legacy), kHomeSpaceId);
+    });
+  });
+
+  group('floating shell', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      Size size = const Size(1440, 900),
+      AppLayout layout = AppLayout.simple,
+      Map<String, Object> values = const {},
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues(values);
+      final prefs = await SharedPreferences.getInstance();
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        floating: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(body: FloatingShell(layout: layout)),
+          ),
+        ),
+      );
+      // Other rooms has no overview page, which keeps the base plate simple.
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+    }
+
+    double dockOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('dock_pin')),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    testWidgets('the dock hides by default and the room card stays', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(dockOpacity(tester), 0);
+      expect(find.text('Loose ends'), findsOneWidget);
+      expect(find.byKey(const Key('user_card')), findsOneWidget);
+    });
+
+    testWidgets('Home shows its cards, and the side card who you follow', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_view')), findsOneWidget);
+      expect(find.byKey(const Key('room_card_overview')), findsOneWidget);
+      expect(find.byKey(const Key('side_following')), findsOneWidget);
+    });
+
+    testWidgets('the overview has its own side card button', (tester) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      container.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpen, isFalse);
+
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpen, isTrue);
+      expect(find.byKey(const Key('side_following')), findsOneWidget);
+    });
+
+    testWidgets('a space has an Overview row that leads back to its rooms', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      container.read(selectedSpaceIdProvider.notifier).select(_space);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lobby'));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), isNotNull);
+
+      await tester.tap(find.byKey(const Key('room_card_overview')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), isNull);
+    });
+
+    testWidgets('Ctrl+K and the search button open the search card', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.byKey(const Key('search_card')), findsNothing);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+      // A second Ctrl+K over the open card opens nothing more.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('room_card_search')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+    });
+
+    testWidgets('clicking the space name pins the dock, again unpins it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('room_card_space_name'))),
+      );
+      await tester.tap(find.byKey(const Key('room_card_space_name')));
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isFalse);
+
+      await tester.tap(find.byKey(const Key('dock_$_space')));
+      await tester.pumpAndSettle();
+      expect(find.text('Lobby'), findsOneWidget);
+      expect(dockOpacity(tester), 1);
+
+      await tester.tap(find.byKey(const Key('room_card_space_name')));
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
+    });
+
+    testWidgets('resting on the left edge brings the dock out', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(
+        location: const Offset(kDockHoverStripWidth / 2, 300),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(dockOpacity(tester), 0);
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(tester.getCenter(find.byKey(const Key('dock_pin'))));
+      await tester.pump();
+      await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the dock stays while the pointer is on it', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Past the strip that brought it out, still on the dock.
+      final dockX = kCardMargin + kDockWidth - 6;
+      expect(dockX, greaterThan(kDockHoverStripWidth));
+      await mouse.moveTo(Offset(dockX, 300));
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Off the dock: it goes after the usual delay.
+      await mouse.moveTo(const Offset(kDockOpenStripWidth + 40, 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(dockOpacity(tester), 1);
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('picking a space keeps a hovered dock out', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      final space = tester.getCenter(find.byKey(const Key('dock_$_space')));
+      await mouse.moveTo(space);
+      await tester.pump();
+      await mouse.down(space);
+      await mouse.up();
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(find.text('Lobby'), findsOneWidget);
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('going straight to the edge still brings the dock out', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      // From the room card, across the strip and the card margin, in less
+      // than the open delay, then resting a few pixels from the edge.
+      await mouse.addPointer(location: const Offset(120, 300));
+      await tester.pump();
+      for (final x in [60.0, 20.0, 10.0, 6.0]) {
+        await mouse.moveTo(Offset(x, 300));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      // Resting there, left of the dock card that slid in: it stays.
+      await tester.pump(kDockCloseDelay * 3);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('passing over the edge without resting does nothing', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(120, 300));
+      await tester.pump();
+      await mouse.moveTo(const Offset(6, 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      await mouse.moveTo(const Offset(200, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the dock goes again when the pointer never touches it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      // At the very edge, left of the dock itself.
+      await mouse.addPointer(location: const Offset(1, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await mouse.moveTo(const Offset(900, 450));
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the room card does not hide the hover strip', (tester) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      // Over the room card's own left padding, not the bare window edge.
+      await mouse.addPointer(
+        location: const Offset(kDockHoverStripWidth - 2, 300),
+      );
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('leaving the window through the left edge does nothing', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(30, 300));
+      await tester.pump();
+      await mouse.moveTo(const Offset(6, 300));
+      await tester.pump(const Duration(milliseconds: 60));
+      // Straight on past the window edge, as onto a macOS Dock beside it.
+      await mouse.moveTo(const Offset(0, 300));
+      await mouse.removePointer();
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('an open dock goes when the pointer leaves the window', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await mouse.removePointer();
+      await tester.pump(kDockCloseDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the room card edge drags, and a double click resets it', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final edge = tester.getCenter(find.byKey(const Key('room_card_edge')));
+      // Grabbed a few pixels off the exact edge.
+      final drag = await tester.startGesture(edge + const Offset(4, 0));
+      await drag.moveBy(const Offset(30, 0));
+      await drag.moveBy(const Offset(50, 0));
+      await tester.pump();
+      expect(container.read(shellPrefsProvider).roomCardWidth, 352);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+        container.read(prefsProvider).getString('shell_prefs_v1'),
+        contains('"roomCardWidth":352.0'),
+      );
+
+      final moved = tester.getCenter(find.byKey(const Key('room_card_edge')));
+      await tester.tapAt(moved);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(moved);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(shellPrefsProvider).roomCardWidth,
+        kDefaultRoomCardWidth,
+      );
+    });
+
+    testWidgets('the side card edge drags the other way, within limits', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final edge = tester.getCenter(find.byKey(const Key('side_card_edge')));
+      final drag = await tester.startGesture(edge);
+      await drag.moveBy(const Offset(-40, 0));
+      await drag.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(container.read(shellPrefsProvider).sideCardWidth, 400);
+
+      await drag.moveBy(const Offset(2000, 0));
+      await tester.pump();
+      expect(
+        container.read(shellPrefsProvider).sideCardWidth,
+        kSideCardRange.$1,
+      );
+      await drag.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the conversation keeps the same gap to the cards either '
+        'side', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      final room = tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(const Key('room_card_space_name')),
+              matching: find.byType(FloatingCard),
+            )
+            .first,
+      );
+      final side = tester.getRect(find.byKey(const Key('side_card')));
+      final chat = tester.getRect(find.byKey(const Key('floating_chat_area')));
+      // The chat's own cards keep kCardMargin inside this area on both
+      // sides, so the area meets the cards on both sides.
+      expect(chat.left, room.right);
+      expect(chat.right, side.left);
+    });
+
+    testWidgets('an ultrawide window pins the dock and opens the side card, '
+        'and both can still be put away', (tester) async {
+      await pump(tester, size: const Size(3440, 1200));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      expect(dockOpacity(tester), 1);
+      expect(find.byKey(const Key('side_card')), findsOneWidget);
+      expect(container.read(sideCardShownProvider), isTrue);
+
+      // The button closes it there too, without touching the choice for
+      // narrower windows.
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      final prefs = container.read(shellPrefsProvider);
+      expect(prefs.sideCardOpenWide, isFalse);
+      expect(prefs.sideCardOpen, isFalse);
+      expect(container.read(sideCardShownProvider), isFalse);
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).sideCardOpenWide, isTrue);
+
+      // The dock's pin unpins it for ultrawide windows only.
+      await tester.tap(find.byKey(const Key('dock_pin')));
+      await tester.pumpAndSettle();
+      expect(container.read(shellPrefsProvider).dockAutoHideWide, isTrue);
+      expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('a pinned dock stays out', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+        },
+      );
+      expect(dockOpacity(tester), 1);
+    });
+
+    testWidgets('pinned direct chats sit in the dock', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'pinned_dms_v1:@me:example.org': [_dm],
+        },
+      );
+      expect(find.byKey(const Key('dock_dm_$_dm')), findsOneWidget);
+    });
+
+    testWidgets('narrow windows pin nothing', (tester) async {
+      await pump(tester, size: const Size(800, 900));
+      expect(find.byKey(const Key('floating_shell_portrait')), findsOneWidget);
+    });
+
+    testWidgets('Information-rich gives the account its own card', (
+      tester,
+    ) async {
+      await pump(tester, layout: AppLayout.informationRich);
+      expect(find.byKey(const Key('user_card')), findsOneWidget);
+      // Nobody followed, no calls: no empty fill cards.
+      expect(find.byKey(const Key('fill_live_now')), findsNothing);
+      expect(find.byKey(const Key('fill_for_you')), findsNothing);
+    });
+  });
+
+  group('card widths', () {
+    test('the conversation keeps its minimum, the side card gives first', () {
+      final (room, side) = cardWidths(
+        window: 1200,
+        room: 480,
+        side: 600,
+        dockReserve: 0,
+        sideBeside: true,
+        portrait: false,
+      );
+      // Only as much as the conversation needs, from the side card.
+      expect(room, 480);
+      expect(side, 336);
+      expect(
+        1200 - kCardMargin - room - side - kCardMargin,
+        greaterThanOrEqualTo(kMinChatWidthWhenDragging - 0.001),
+      );
+    });
+
+    test('a wide window keeps what was dragged', () {
+      expect(
+        cardWidths(
+          window: 2000,
+          room: 400,
+          side: 500,
+          dockReserve: 76,
+          sideBeside: true,
+          portrait: false,
+        ),
+        (400.0, 500.0),
+      );
+    });
+  });
+}

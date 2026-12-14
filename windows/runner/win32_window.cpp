@@ -150,6 +150,11 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  if (start_minimized_) {
+    // Only the first time: a later Show() is somebody asking for the window.
+    start_minimized_ = false;
+    return ShowWindow(window_handle_, SW_SHOWMINNOACTIVE);
+  }
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
@@ -272,6 +277,10 @@ HWND Win32Window::GetHandle() {
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
+}
+
+void Win32Window::SetStartMinimized(bool start_minimized) {
+  start_minimized_ = start_minimized;
 }
 
 bool Win32Window::OnCreate() {

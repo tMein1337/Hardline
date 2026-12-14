@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'app_theme_state.dart';
 import 'color_slots.dart';
 import 'metrics.dart';
+import 'shapes.dart';
+import 'theme_shape.dart';
 import 'typography.dart';
 
 /// Builds the [ThemeData] the app renders with.
@@ -22,6 +24,8 @@ ThemeData buildThemeData(
   AppMetrics baseMetrics, {
   Duration tooltipDelay = kDefaultTooltipDelay,
   double textScale = kDefaultTextScale,
+  ThemeShape shape = ThemeShape.standard,
+  bool floating = false,
 }) {
   // Both, together. Scaling the type alone would grow the text inside rows
   // whose height is a fixed number of pixels — the channel row is 34, the
@@ -30,6 +34,7 @@ ThemeData buildThemeData(
   // this was the intent.
   final metrics = baseMetrics.scaled(textScale);
   final typography = AppTypography.from(colors, textScale);
+  final shapes = AppShapes.from(shape, floating: floating, metrics: metrics);
   final brightness = colors.isDark ? Brightness.dark : Brightness.light;
 
   final scheme =
@@ -64,7 +69,7 @@ ThemeData buildThemeData(
     hoverColor: Colors.transparent,
     splashColor: Colors.transparent,
 
-    extensions: <ThemeExtension<dynamic>>[colors, metrics, typography],
+    extensions: <ThemeExtension<dynamic>>[colors, metrics, typography, shapes],
 
     iconTheme: IconThemeData(color: colors.textMuted, size: 20),
     dividerTheme: DividerThemeData(

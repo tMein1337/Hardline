@@ -727,11 +727,28 @@ two-file swap. The cost of that route is no iOS support and no virtual files
 
 ## Custom themes
 
-Settings → Appearance holds a **library** of themes. Each one is a name and a
-value for every colour slot, and each can be applied, renamed, edited,
-duplicated, exported to a file, or deleted. The three palettes the app ships
-with are *seeded* into the library on first launch and are ordinary entries from
-then on — there is no second, privileged kind of theme.
+Settings → Appearance holds a **library** of themes. Each one is a name, a
+value for every colour slot, and a **shape** (corners, card background,
+avatars). A theme of your own can be applied, renamed, edited, duplicated,
+exported to a file, or deleted.
+
+The three built-in themes are **fixed**: they can be applied, duplicated and
+exported, never renamed, edited or deleted — colours and shape alike. To change
+one, duplicate it. A library saved by an earlier build, when built-ins were
+editable, is fixed up on load: an edited built-in becomes a theme of the user's
+own right below the original ("Flight Deck (edited)", or its new name if it
+was renamed), the original comes back as shipped, and if the edited one was
+selected the selection moves with it. A deleted built-in comes back.
+
+### Inherited slots
+
+The four card and menu slots (`cardSurface`, `cardBorder`, `menuSurface`,
+`menuHighlight`) are *inherited*: they have no value of their own until
+somebody sets one, and follow other slots until then (`ColorSlot.inherited`
+says which). A theme made before cards existed therefore gets cards that match
+it, and a theme whose accent changes gets a menu highlight that follows.
+Built-in palettes leave them out on purpose. The colour editor offers "Follow …
+again" on an inherited slot that has a colour of its own.
 
 ### The file format
 
@@ -750,7 +767,15 @@ for free.
     "timelineBackground": "#FF151517",
     "accent": "#FFFF7A18"
   },
-  "avatarPalette": ["#FFFF7A18", "#FF4FC3F7"]
+  "avatarPalette": ["#FFFF7A18", "#FF4FC3F7"],
+  "shape": {
+    "corners": "squircle",
+    "cardRadius": 18,
+    "avatars": "round",
+    "cardBackground": "blur",
+    "callBackground": "noChange",
+    "translucency": 0.28
+  }
 }
 ```
 
@@ -759,8 +784,9 @@ for free.
 | `format` | Always `hardline.theme`. Files written by earlier builds say `matrix_client.theme` and are still accepted; anything else is refused. |
 | `version` | Format version, currently `1`. A higher number is refused. |
 | `name` | The theme's name. Trimmed, and capped at 60 characters. |
-| `colors` | Slot name → `#AARRGGBB`. The slot names are the constants in `ColorSlot`; an export writes all of them, in that order. The three slots renamed in the redesign (`serverRail`, `channelSidebar`, `chatBackground`) are still read under their old names. |
+| `colors` | Slot name → `#AARRGGBB`. The slot names are the constants in `ColorSlot`; an export writes all of them, in that order, except an inherited slot nobody set, which is left out so it keeps following. The three slots renamed in the redesign (`serverRail`, `channelSidebar`, `chatBackground`) are still read under their old names. |
 | `avatarPalette` | The ramp used for users with no profile picture. Optional. |
+| `shape` | Optional. `corners` (`squircle` or `circular`), `cardRadius` (0–28), `avatars` (`round`, `squircle`, `roundedSquare`), `cardBackground` (`blur`, `translucent`, `solid`), `callBackground` (`noChange`, `translucent`, `solid`), `translucency` (0–0.6). Missing or unreadable fields take the default; a file without the block gets the standard shape. Older builds ignore the block. |
 
 Colours are written `#AARRGGBB` and read as either `#AARRGGBB` or `#RRGGBB`,
 where the short form is taken as fully opaque. Alpha is always *written*,
@@ -773,7 +799,8 @@ A file that declares itself a theme is read as far as it can be:
 
 - **An unknown slot is ignored.** A theme written by a later version of the app
   can name slots this build has never heard of.
-- **A missing slot is filled from the built-in dark palette.** A hand-written
+- **A missing slot is filled from the built-in dark palette**, except an
+  inherited one, which follows its parents instead. A hand-written
   file listing four colours is a valid theme; the alternative is refusing
   somebody's work over a slot that was added after they saved it.
 - **A single unparseable colour costs only that colour**, and is filled the same

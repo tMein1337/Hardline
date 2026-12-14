@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/theme_context.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../rooms/directory/explore_rooms_card.dart';
+import '../rooms/directory/room_directory.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/widgets/invite_card.dart';
 import '../shell/selection_providers.dart';
@@ -71,7 +73,7 @@ class SpaceRail extends ConsumerWidget {
 
             final inviteIndex = index - spaces.length;
             if (inviteIndex < invites.length) {
-              return _SpaceInviteButton(invite: invites[inviteIndex]);
+              return SpaceInviteButton(invite: invites[inviteIndex]);
             }
 
             return const _CreateSpaceButton();
@@ -131,7 +133,7 @@ class _CreateSpaceButton extends StatelessWidget {
       side: TooltipSide.right,
       message: 'Add a space',
       child: Hoverable(
-        onTap: () => _AddSpaceDialog.show(context),
+        onTap: () => AddSpaceDialog.show(context),
         builder: (context, hovered) => SizedBox(
           height: metrics.railIconSize + 8,
           child: Center(
@@ -161,8 +163,8 @@ class _CreateSpaceButton extends StatelessWidget {
 /// so it reads as "not yours yet" rather than as one more space you are in.
 /// Tapping opens the invitation, because 64 pixels of rail has nowhere to put
 /// two buttons and the name of whoever sent it.
-class _SpaceInviteButton extends StatelessWidget {
-  const _SpaceInviteButton({required this.invite});
+class SpaceInviteButton extends StatelessWidget {
+  const SpaceInviteButton({super.key, required this.invite});
 
   final RoomInvite invite;
 
@@ -238,11 +240,11 @@ class _SpaceInviteButton extends StatelessWidget {
 /// Two buttons and a sentence each, rather than a menu: the app has no popup
 /// menus anywhere (see `ThemeLibraryCard`), and the difference between making
 /// a space and joining somebody else's is worth a sentence.
-class _AddSpaceDialog extends StatelessWidget {
-  const _AddSpaceDialog();
+class AddSpaceDialog extends StatelessWidget {
+  const AddSpaceDialog({super.key});
 
   static Future<void> show(BuildContext context) =>
-      showDialog(context: context, builder: (_) => const _AddSpaceDialog());
+      showDialog(context: context, builder: (_) => const AddSpaceDialog());
 
   @override
   Widget build(BuildContext context) {
@@ -274,6 +276,16 @@ class _AddSpaceDialog extends StatelessWidget {
               onTap: () {
                 Navigator.of(context).pop();
                 JoinSpaceDialog.show(context);
+              },
+            ),
+            const SizedBox(height: 8),
+            _Choice(
+              icon: Icons.public,
+              title: 'Explore public spaces',
+              blurb: 'Browse the spaces your server, or another one, lists.',
+              onTap: () {
+                Navigator.of(context).pop();
+                showExploreRoomsCard(context, kind: DirectoryKind.spaces);
               },
             ),
             const SizedBox(height: 12),

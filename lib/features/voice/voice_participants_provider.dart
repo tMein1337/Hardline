@@ -57,6 +57,17 @@ final voiceParticipantsProvider =
             // Any device of theirs. Somebody listening on one machine is
             // listening, whatever the other one says.
             deafened: byUser[userId]!.any((m) => m.deafened),
+            streams: _streamsOf(byUser[userId]!),
           ),
       ]);
     });
+
+/// Everything any of their devices says it sends, or null when none of them
+/// says (another client).
+Set<String>? _streamsOf(List<MatrixRtcMembership> memberships) {
+  Set<String>? all;
+  for (final m in memberships) {
+    if (m.streams case final streams?) (all ??= {}).addAll(streams);
+  }
+  return all;
+}

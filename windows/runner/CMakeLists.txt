@@ -39,6 +39,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # The overlay: layered/topmost window styles and the foreground-window watch
 # (user32), and the process image name behind it (psapi).
 target_link_libraries(${BINARY_NAME} PRIVATE "user32.lib" "psapi.lib")
+# The tray icon (Shell_NotifyIcon).
+target_link_libraries(${BINARY_NAME} PRIVATE "shell32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

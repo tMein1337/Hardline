@@ -195,6 +195,34 @@ void main() {
     });
   });
 
+  group('micBitrateKbps', () {
+    test('defaults to 128 kbit/s, also for settings saved before it', () {
+      expect(const VoicePrefsState().micBitrateKbps, 128);
+      expect(VoicePrefsState.fromJson({'version': 2}).micBitrateKbps, 128);
+    });
+
+    test('round-trips every offered value', () {
+      for (final kbps in kMicBitrateChoicesKbps) {
+        final state = VoicePrefsState(micBitrateKbps: kbps);
+        final back = VoicePrefsState.fromJson(
+          jsonDecode(jsonEncode(state.toJson())) as Map<String, Object?>,
+        );
+        expect(back.micBitrateKbps, kbps);
+        expect(back, state);
+      }
+    });
+
+    // A value the settings do not offer could not be shown as selected.
+    test('drops values that are not offered', () {
+      for (final raw in <Object?>[5, 500, 64.5, '96', null]) {
+        expect(
+          VoicePrefsState.fromJson({'micBitrateKbps': raw}).micBitrateKbps,
+          kDefaultMicBitrateKbps,
+        );
+      }
+    });
+  });
+
   group('resolveDevice', () {
     const tonor = AudioDeviceRef(deviceId: 'id-a', label: 'TONOR TD510');
     const cable = AudioDeviceRef(deviceId: 'id-b', label: 'CABLE Output');

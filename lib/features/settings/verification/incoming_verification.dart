@@ -6,6 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../theme/app_layout.dart';
+import '../../../theme/theme_context.dart';
+import '../../common/mx_avatar.dart';
+import '../../shell/floating/floating_card.dart';
 import '../encryption/encryption_status.dart';
 import '../sessions_provider.dart';
 import 'verification_dialog.dart';
@@ -19,6 +23,112 @@ import 'verification_session.dart';
 final incomingVerificationProvider = StreamProvider<KeyVerification>((ref) {
   return ref.watch(clientProvider).onKeyVerificationRequest.stream;
 });
+
+/// "Someone wants to verify": the request as a card in the corner, so it
+/// does not interrupt whatever the user is doing until they answer.
+class VerificationRequestCard extends StatelessWidget {
+  const VerificationRequestCard({
+    super.key,
+    required this.session,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  final VerificationSession session;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final own = session.isSelfVerification;
+    final device = session.deviceName ?? session.deviceId;
+    final who = own ? (device ?? 'Another of your sessions') : session.userId;
+    // The listener lays this card over the shell's Scaffold, not inside it,
+    // so there is no Material above it. Without one, Text falls back to
+    // Flutter's debug style: yellow double underline.
+    return Material(
+      type: MaterialType.transparency,
+      child: FloatingCard(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        child: Column(
+          key: const Key('verification_request_card'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (own)
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: ShapeDecoration(
+                      color: colors.textHeader.withValues(alpha: 0.08),
+                      shape: shapes.rounded(11),
+                    ),
+                    child: Icon(
+                      Icons.laptop_outlined,
+                      size: 19,
+                      color: colors.textHeader,
+                    ),
+                  )
+                else
+                  MxAvatar(name: who, seed: who, size: 38),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        own
+                            ? '$who wants to verify this session'
+                            : '$who wants to verify with you',
+                        style: context.text.username.copyWith(
+                          color: colors.textHeader,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        own
+                            ? 'Started on that device. Only accept if it was you.'
+                            : 'Only accept if you expect it.',
+                        style: context.text.subtitle,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(left: 50),
+              child: Row(
+                children: [
+                  VerificationButton(
+                    key: const Key('verification_request_decline'),
+                    label: 'Decline',
+                    danger: true,
+                    compact: true,
+                    onPressed: onDecline,
+                  ),
+                  const SizedBox(width: 8),
+                  VerificationButton(
+                    key: const Key('verification_request_accept'),
+                    label: 'Verify',
+                    compact: true,
+                    onPressed: onAccept,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Raises the verification dialog wherever the user happens to be.
 ///
@@ -42,21 +152,85 @@ class _IncomingVerificationListenerState
   /// has to be certain of.
   bool _showing = false;
 
+  /// A request waiting for an answer on the notification card. Floating
+  /// layouts only: there the request does not take the window over.
+  VerificationSession? _pending;
+
+  @override
+  void dispose() {
+    _pending?.removeListener(_onPendingChanged);
+    _pending?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(incomingVerificationProvider, (_, next) {
       final request = next.value;
-      if (request == null || _showing) return;
-      _show(request);
+      if (request == null || _showing || _pending != null) return;
+      if (ref.read(layoutProvider).isFloating) {
+        setState(() {
+          _pending = VerificationSession(request)
+            ..addListener(_onPendingChanged);
+        });
+      } else {
+        _show(request);
+      }
     });
 
-    return widget.child;
+    final pending = _pending;
+    if (pending == null) return widget.child;
+    return Stack(
+      children: [
+        widget.child,
+        Positioned(
+          top: 16,
+          right: 16,
+          width: 340,
+          child: VerificationRequestCard(
+            session: pending,
+            onAccept: () => _answer(accept: true),
+            onDecline: () => _answer(accept: false),
+          ),
+        ),
+      ],
+    );
   }
 
-  Future<void> _show(KeyVerification request) async {
+  /// The other side gave up, or another session answered.
+  void _onPendingChanged() {
+    final pending = _pending;
+    if (pending == null || !mounted) return;
+    if (pending.state != KeyVerificationState.askAccept) _dropPending();
+  }
+
+  VerificationSession? _dropPending() {
+    final pending = _pending;
+    pending?.removeListener(_onPendingChanged);
+    if (mounted) setState(() => _pending = null);
+    return pending;
+  }
+
+  Future<void> _answer({required bool accept}) async {
+    final session = _dropPending();
+    if (session == null) return;
+    if (!accept) {
+      await session.reject();
+      session.dispose();
+      return;
+    }
+    // Answered first, so the card in the middle opens past its Accept step.
+    await session.accept();
+    await _present(session);
+  }
+
+  Future<void> _show(KeyVerification request) =>
+      _present(VerificationSession(request));
+
+  Future<void> _present(VerificationSession session) async {
     _showing = true;
     try {
-      await VerificationDialog.show(context, VerificationSession(request));
+      await VerificationDialog.show(context, session);
     } finally {
       _showing = false;
     }

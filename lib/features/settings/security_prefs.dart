@@ -20,15 +20,24 @@ const _prefsKey = 'security_prefs_v1';
 /// The settings that exist to stop something happening by accident.
 @immutable
 class SecurityPrefsState {
-  const SecurityPrefsState({this.confirmLinks = true});
+  const SecurityPrefsState({
+    this.confirmLinks = true,
+    this.trustedSites = const {},
+  });
 
   factory SecurityPrefsState.fromJson(Map<String, Object?> json) {
     final confirm = json['confirmLinks'];
+    final trusted = json['trustedSites'];
     return SecurityPrefsState(
       // A missing or unreadable value resolves to the careful answer, never to
       // the permissive one. Turning a safeguard off has to be something
       // somebody chose, not something a corrupt blob did for them.
       confirmLinks: confirm is bool ? confirm : true,
+      trustedSites: {
+        if (trusted is Map)
+          for (final MapEntry(:key, :value) in trusted.entries)
+            if (key is String && value is int) key: value,
+      },
     );
   }
 
@@ -40,18 +49,45 @@ class SecurityPrefsState {
   /// Anyone who finds the step tiresome can say so once and never see it again.
   final bool confirmLinks;
 
-  SecurityPrefsState copyWith({bool? confirmLinks}) =>
-      SecurityPrefsState(confirmLinks: confirmLinks ?? this.confirmLinks);
+  /// Sites whose links open without asking (with their subdomains), each
+  /// with when it was added, in milliseconds since the epoch.
+  final Map<String, int> trustedSites;
 
-  Map<String, Object?> toJson() => {'confirmLinks': confirmLinks};
+  /// Whether links to [host] open without asking.
+  bool trusts(String host) {
+    final h = host.toLowerCase();
+    return trustedSites.keys.any((d) => h == d || h.endsWith('.$d'));
+  }
+
+  SecurityPrefsState copyWith({
+    bool? confirmLinks,
+    Map<String, int>? trustedSites,
+  }) => SecurityPrefsState(
+    confirmLinks: confirmLinks ?? this.confirmLinks,
+    trustedSites: trustedSites ?? this.trustedSites,
+  );
+
+  Map<String, Object?> toJson() => {
+    'confirmLinks': confirmLinks,
+    if (trustedSites.isNotEmpty) 'trustedSites': trustedSites,
+  };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is SecurityPrefsState && confirmLinks == other.confirmLinks;
+      other is SecurityPrefsState &&
+          confirmLinks == other.confirmLinks &&
+          mapEquals(trustedSites, other.trustedSites);
 
   @override
-  int get hashCode => confirmLinks.hashCode;
+  int get hashCode =>
+      Object.hash(confirmLinks, Object.hashAllUnordered(trustedSites.keys));
+}
+
+/// The site a link's host stands for: the host without a leading `www.`.
+String siteOf(String host) {
+  final h = host.toLowerCase();
+  return h.startsWith('www.') ? h.substring(4) : h;
 }
 
 /// Owns [SecurityPrefsState] and persists it.
@@ -78,6 +114,19 @@ class SecurityPrefsController extends Notifier<SecurityPrefsState> {
 
   Future<void> setConfirmLinks(bool confirm) =>
       _persist(state.copyWith(confirmLinks: confirm));
+
+  Future<void> trustSite(String host) => _persist(
+    state.copyWith(
+      trustedSites: {
+        ...state.trustedSites,
+        siteOf(host): DateTime.now().millisecondsSinceEpoch,
+      },
+    ),
+  );
+
+  Future<void> forgetSite(String site) => _persist(
+    state.copyWith(trustedSites: {...state.trustedSites}..remove(site)),
+  );
 
   Future<void> _persist(SecurityPrefsState next) async {
     state = next;

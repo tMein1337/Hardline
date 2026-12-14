@@ -4,16 +4,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../../theme/app_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../common/hoverable.dart';
+import '../../common/mx_avatar.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
+import '../encryption/recovery_key_field.dart';
+import '../encryption/recovery_key_prompt.dart';
 import '../widgets/settings_layout.dart';
-import '../widgets/text_prompt.dart';
+import 'qr_view.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
+
+part 'verification_floating.dart';
 
 /// Drives one verification from either end.
 ///
@@ -57,6 +65,9 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   /// way to find out you changed it.
   SasDisplay? _override;
 
+  /// The recovery key, typed straight into the floating card.
+  final _recoveryKey = TextEditingController();
+
   SasDisplay get _display => resolveSasDisplay(
     _override ?? ref.watch(sasDisplayProvider),
     showsEmoji: _session.showsEmoji,
@@ -72,6 +83,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   @override
   void dispose() {
     _session.removeListener(_onChanged);
+    _recoveryKey.dispose();
     super.dispose();
   }
 
@@ -96,14 +108,12 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   }
 
   Future<void> _enterRecoveryKey() async {
-    final key = await promptForText(
+    final key = await promptForRecoveryKey(
       context,
       title: 'Recovery key',
       description:
           'Unlocks your account\'s signing keys so this verification is '
           'published, not just remembered here.',
-      hint: 'EsT_ …',
-      confirmLabel: 'Unlock',
     );
     if (key == null || key.isEmpty) return;
     await _session.unlockSsss(key);
@@ -112,6 +122,10 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+
+    if (ref.watch(layoutProvider.select((l) => l.isFloating))) {
+      return _floating(context);
+    }
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
@@ -123,6 +137,226 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     );
   }
 
+  /// The other side as the card names it: the device for one of our own
+  /// sessions, the person otherwise.
+  String get _peerName {
+    if (_session.isSelfVerification) {
+      return _session.deviceName ?? _session.deviceId ?? 'your other session';
+    }
+    return _session.userId;
+  }
+
+  /// The floating card, as the design board draws it: this computer and the
+  /// other side either side of a shield, the three steps, then the step.
+  Widget _floating(BuildContext context) {
+    final own = _session.isSelfVerification;
+    final state = _session.state;
+    final peer = _peerName;
+    final ownSession = own ? 'your other session' : peer;
+    final device = _session.deviceId;
+    final peerLine = own ? [?_session.deviceName, ?device].join(' · ') : peer;
+
+    final result = switch (state) {
+      KeyVerificationState.done =>
+        _signed == false ? _VerifyMark.warn : _VerifyMark.ok,
+      KeyVerificationState.error => _VerifyMark.err,
+      _ => _VerifyMark.wait,
+    };
+
+    final title = switch (state) {
+      KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
+      KeyVerificationState.confirmQRScan => 'Did it work there?',
+      KeyVerificationState.askAccept =>
+        own ? 'Verify your other session' : 'Verify $peer',
+      KeyVerificationState.askSas => 'Do these match?',
+      KeyVerificationState.askSSSS => 'Unlock your account keys',
+      KeyVerificationState.done =>
+        _signed == false
+            ? 'Verified on this computer only'
+            : own
+            ? 'Session verified'
+            : '$peer is verified',
+      KeyVerificationState.error => 'Verification stopped',
+      _ => 'Waiting for $ownSession',
+    };
+
+    void close() => Navigator.of(context).pop();
+
+    final Widget body;
+    _VerifyAction? left;
+    _VerifyAction? right;
+    switch (state) {
+      case KeyVerificationState.askAccept:
+        body = _VerifyRequestFacts(
+          text: own
+              ? 'Check that this is your device and that you just started '
+                    'the verification on it.'
+              : '$peer asked to verify you. Afterwards each of you knows '
+                    'the other\'s messages really come from them.',
+          facts: [
+            if (own) ...[
+              if (_session.deviceName case final name?) ('Device', name, false),
+              if (device != null) ('Session ID', device, true),
+            ] else
+              ('User', peer, true),
+          ],
+        );
+        left = _VerifyAction.danger('Decline', () async {
+          await _session.reject();
+          if (context.mounted) close();
+        }, key: const Key('verification_decline'));
+        right = _VerifyAction.primary(
+          'Start',
+          _session.accept,
+          key: const Key('verification_start'),
+        );
+      case KeyVerificationState.askSas:
+        body = _VerifyCompare(
+          text: own
+              ? '$peer shows the same code right now. Confirm only if it is '
+                    'identical.'
+              : 'Compare with $peer, in person or on a call. Confirm only if '
+                    'it is identical.',
+          emoji: _display == SasDisplay.emoji,
+          emojis: _session.emojis,
+          digits: _session.digitGroups,
+          onShow: _session.showsEmoji && _session.showsDigits
+              ? (emoji) => setState(
+                  () =>
+                      _override = emoji ? SasDisplay.emoji : SasDisplay.numbers,
+                )
+              : null,
+        );
+        left = _VerifyAction.danger("They don't match", () async {
+          await _session.denyMatch();
+          if (context.mounted) close();
+        }, key: const Key('verification_no_match'));
+        right = _VerifyAction.success(
+          'They match',
+          _session.confirmMatch,
+          key: const Key('verification_match'),
+        );
+      case KeyVerificationState.askSSSS:
+        body = _VerifyRecoveryKey(
+          controller: _recoveryKey,
+          onSubmit: _unlockTyped,
+        );
+        left = _VerifyAction.neutral(
+          'Continue without it',
+          _session.skipSsss,
+          key: const Key('verification_skip_key'),
+        );
+        right = _VerifyAction.primary(
+          'Unlock',
+          _unlockTyped,
+          key: const Key('verification_unlock'),
+          enabledBy: _recoveryKey,
+        );
+      case KeyVerificationState.done:
+        body = _VerifyText(switch (_signed) {
+          false =>
+            'Messages can be decrypted, but other apps still show this '
+                'session as unverified until it is signed with your recovery '
+                'key.',
+          _ when own =>
+            'Both sessions trust each other. Every app sees $peer as '
+                'verified.',
+          _ =>
+            'Messages from $peer\'s sessions are now trusted. You will be '
+                'warned if their keys change.',
+        });
+        if (_signed == false) {
+          // Null while loading: offering "set up" to an account that only
+          // needs unlocking is the smaller mistake.
+          final needsSetup =
+              ref.watch(encryptionStatusProvider).value?.needsSetup ?? true;
+          left = _VerifyAction.neutral(
+            'Later',
+            close,
+            key: const Key('verification_later'),
+          );
+          right = _VerifyAction.primary(
+            needsSetup ? 'Set up encryption' : 'Use recovery key',
+            () async {
+              if (needsSetup) {
+                await EncryptionSetupDialog.show(context);
+              } else {
+                await unlockWithRecoveryKey(context, ref);
+              }
+              await _resolveSigned();
+            },
+            key: const Key('verification_fix'),
+          );
+        } else {
+          right = _VerifyAction.primary(
+            'Done',
+            close,
+            key: const Key('verification_done'),
+          );
+        }
+      case KeyVerificationState.askChoice when _session.showsQr:
+        body = _QrChoice(session: _session, peer: ownSession);
+        left = _session.canChooseSas
+            ? _VerifyAction.neutral(
+                'Compare emoji instead',
+                _session.chooseSas,
+                key: const Key('verification_choose_sas'),
+              )
+            : _VerifyAction.neutral(
+                'Cancel',
+                close,
+                key: const Key('verification_cancel'),
+              );
+      case KeyVerificationState.confirmQRScan:
+        body = _VerifyText(_qrScannedQuestion(ownSession));
+        left = _VerifyAction.danger("It doesn't", () async {
+          await _session.denyQrScanned();
+          if (context.mounted) close();
+        }, key: const Key('verification_qr_denied'));
+        right = _VerifyAction.success(
+          'Yes, it does',
+          _session.confirmQrScanned,
+          key: const Key('verification_qr_confirmed'),
+        );
+      case KeyVerificationState.error:
+        body = _VerifyText(describeVerificationEnd(_session));
+        left = _VerifyAction.neutral(
+          'Close',
+          close,
+          key: const Key('verification_close'),
+        );
+      case _:
+        body = _VerifyWaiting(
+          state == KeyVerificationState.waitingSas
+              ? 'Waiting for $peer to confirm…'
+              : 'Waiting for $peer to accept…',
+        );
+        left = _VerifyAction.neutral(
+          'Cancel',
+          close,
+          key: const Key('verification_cancel'),
+        );
+    }
+
+    return _VerificationCard(
+      own: own,
+      peer: peer,
+      peerLine: peerLine,
+      mark: result,
+      step: verificationStep(state),
+      title: title,
+      body: body,
+      left: left,
+      right: right,
+    );
+  }
+
+  Future<void> _unlockTyped() async {
+    final key = _recoveryKey.text.trim();
+    if (key.replaceAll(RegExp(r'\s'), '').length < 8) return;
+    await _session.unlockSsss(key);
+  }
+
   String get _title => switch (_session.state) {
     // Not "Session verified" unconditionally: when nothing was signed, that
     // claim is contradicted by every other client the user owns.
@@ -131,6 +365,8 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     KeyVerificationState.error => 'Verification stopped',
     KeyVerificationState.askSas => 'Do these match?',
     KeyVerificationState.askSSSS => 'Unlock your account keys',
+    KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
+    KeyVerificationState.confirmQRScan => 'Did it work there?',
     _ =>
       _session.isSelfVerification
           ? 'Verify your other session'
@@ -213,6 +449,15 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
               ),
             ),
           ],
+        );
+
+      case KeyVerificationState.askChoice when _session.showsQr:
+        return _QrChoice(session: _session, peer: 'your other device');
+
+      case KeyVerificationState.confirmQRScan:
+        return Text(
+          _qrScannedQuestion('your other device'),
+          style: context.text.messageBody,
         );
 
       case _:
@@ -321,11 +566,77 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
         if (_signed == false) _fixItButton(context),
         close('Close'),
       ],
+      KeyVerificationState.askChoice when _session.canChooseSas => [
+        close('Cancel'),
+        FilledButton(
+          onPressed: _session.chooseSas,
+          child: const Text('Compare emoji instead'),
+        ),
+      ],
+      KeyVerificationState.confirmQRScan => [
+        TextButton(
+          onPressed: () async {
+            await _session.denyQrScanned();
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: Text("It doesn't", style: TextStyle(color: colors.danger)),
+        ),
+        FilledButton(
+          onPressed: _session.confirmQrScanned,
+          child: const Text('Yes, it does'),
+        ),
+      ],
       KeyVerificationState.error => [close('Close')],
       _ => [close('Cancel')],
     };
   }
 }
+
+String _qrScannedQuestion(String other) =>
+    'The code was scanned. Does $other now say the verification worked? '
+    'Confirm only if it does.';
+
+/// The QR code for the other device to scan, and what to do with it.
+class _QrChoice extends StatelessWidget {
+  const _QrChoice({required this.session, required this.peer});
+
+  final VerificationSession session;
+  final String peer;
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = session.qrBytes;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          session.canChooseSas
+              ? 'Scan it with the camera of $peer. No camera there? Compare '
+                    'emoji instead.'
+              : 'Scan it with the camera of $peer, or choose to compare '
+                    'emoji there.',
+          style: context.text.messageBody,
+        ),
+        const SizedBox(height: 14),
+        if (bytes != null) QrView(data: bytes),
+      ],
+    );
+  }
+}
+
+/// Where a verification is: 0 accept, 1 compare, 2 done.
+int verificationStep(KeyVerificationState state) => switch (state) {
+  KeyVerificationState.askChoice ||
+  KeyVerificationState.askAccept ||
+  KeyVerificationState.waitingAccept => 0,
+  KeyVerificationState.askSas ||
+  KeyVerificationState.waitingSas ||
+  KeyVerificationState.showQRSuccess ||
+  KeyVerificationState.confirmQRScan => 1,
+  KeyVerificationState.askSSSS ||
+  KeyVerificationState.done ||
+  KeyVerificationState.error => 2,
+};
 
 /// Everything the two sides agreed to show, because they may not draw the same
 /// one.

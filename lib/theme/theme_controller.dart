@@ -7,11 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
+import 'app_layout.dart';
 import 'app_theme_state.dart';
 import 'color_slots.dart';
 import 'metrics.dart';
 import 'theme_builder.dart';
 import 'theme_library.dart';
+import 'theme_shape.dart';
 
 const _themePrefsKey = 'app_theme_v1';
 
@@ -25,13 +27,29 @@ class ThemeController extends Notifier<AppThemeState> {
   AppThemeState build() {
     final raw = ref.watch(prefsProvider).getString(_themePrefsKey);
     if (raw == null) return const AppThemeState();
+    final AppThemeState stored;
     try {
-      return AppThemeState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      stored = AppThemeState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (error, stack) {
       // A corrupt or hand-edited preference must never prevent startup.
       debugPrint('Ignoring unreadable saved theme: $error\n$stack');
       return const AppThemeState();
     }
+
+    // An edited built-in that the library moved to a copy on load: keep
+    // showing the edit rather than silently switching to the original.
+    ref.watch(themeLibraryProvider);
+    final moved = ref
+        .read(themeLibraryProvider.notifier)
+        .movedOnLoad[stored.presetId];
+    if (moved == null) return stored;
+    final next = stored.copyWith(presetId: moved);
+    Future.microtask(
+      () => ref
+          .read(prefsProvider)
+          .setString(_themePrefsKey, jsonEncode(next.toJson())),
+    );
+    return next;
   }
 
   /// Selects a theme from the library by id.
@@ -96,6 +114,13 @@ final paletteProvider = Provider<AppPalette>((ref) {
   return state.resolve(base: library.byId(state.presetId)?.toColors());
 });
 
+/// Corners, card background and avatars of the active theme.
+final themeShapeProvider = Provider<ThemeShape>((ref) {
+  final id = ref.watch(themeControllerProvider.select((s) => s.presetId));
+  final library = ref.watch(themeLibraryProvider);
+  return library.byId(id)?.shape ?? ThemeShape.standard;
+});
+
 /// What `MaterialApp.theme` consumes.
 final themeDataProvider = Provider<ThemeData>(
   (ref) => buildThemeData(
@@ -107,5 +132,7 @@ final themeDataProvider = Provider<ThemeData>(
     textScale: ref.watch(
       themeControllerProvider.select((state) => state.textScale),
     ),
+    shape: ref.watch(themeShapeProvider),
+    floating: ref.watch(layoutProvider).isFloating,
   ),
 );

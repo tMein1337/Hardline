@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../chat/packs/pack_editor.dart';
+import '../../chat/packs/pack_store.dart';
+import '../room_upgrade.dart';
+import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show HistoryVisibility;
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
@@ -17,7 +22,9 @@ import '../../shell/selection_providers.dart';
 import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
+import '../../notifications/notification_rules.dart';
 import '../room_admin.dart';
+import '../room_tags.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
 
@@ -464,6 +471,12 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       children: [
         if (info.alias.isNotEmpty) _Address(alias: info.alias),
 
+        // Yours alone, so first: it is the one thing here anybody can change.
+        if (!info.isSpace) ...[
+          _PlacementSetting(roomId: widget.roomId, busy: _busy, run: _run),
+          const SizedBox(height: 12),
+        ],
+
         for (final parent in info.parents)
           _ParentRow(
             parent: parent,
@@ -590,6 +603,61 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             const SizedBox(height: 8),
             _DirectorySetting(roomId: widget.roomId, busy: _busy, run: _run),
           ],
+          if (info.canChangeGuestAccess || info.guestsAllowed)
+            SettingsSwitchTile(
+              key: const Key('room_manage_guests'),
+              contentPadding: EdgeInsets.zero,
+              value: info.guestsAllowed,
+              title: 'Guests can join',
+              subtitle:
+                  'Guest accounts, which some homeservers hand out without a '
+                  'password. They still need the room to let them in.',
+              onChanged: _busy || !info.canChangeGuestAccess
+                  ? null
+                  : (next) => _run(
+                      () => ref
+                          .read(roomAdminProvider)
+                          .setGuestAccess(widget.roomId, next),
+                    ),
+            ),
+        ],
+
+        if (!info.isDirect) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('room_manage_pack'),
+              onPressed: () => showPackEditor(
+                context,
+                pack: PackRef.room(widget.roomId),
+                title: 'Emoji and stickers of ${info.name}',
+              ),
+              icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
+              label: const Text('Emoji and stickers'),
+            ),
+          ),
+        ],
+        if (info.isSpace && info.canAddRooms) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('room_manage_add_rooms'),
+              onPressed: _busy
+                  ? null
+                  : () => showAddExistingRooms(context, widget.roomId),
+              icon: const Icon(Icons.playlist_add, size: 18),
+              label: const Text('Add existing rooms'),
+            ),
+          ),
+        ],
+
+        // Anybody can choose this, whatever their power: it is about their
+        // own account, not the room. A space has no messages to notify about.
+        if (!info.isSpace) ...[
+          const SizedBox(height: 16),
+          _NotifySetting(roomId: widget.roomId, busy: _busy, run: _run),
         ],
 
         if (info.canInvite) ...[
@@ -608,6 +676,57 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               icon: const Icon(Icons.person_add_alt, size: 18),
               label: const Text('Invite people'),
             ),
+          ),
+        ],
+
+        if (!info.isDirect) ...[
+          const SizedBox(height: 16),
+          Text('ROOM VERSION', style: context.text.fieldLabel),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  info.replacementRoomId != null
+                      ? 'Version ${info.roomVersion}. This $noun has been '
+                            'replaced by an upgraded one.'
+                      : 'Version ${info.roomVersion}.',
+                  style: context.text.subtitle,
+                ),
+              ),
+              if (info.replacementRoomId != null)
+                TextButton(
+                  key: const Key('room_manage_follow_upgrade'),
+                  onPressed: () async {
+                    final room = ref
+                        .read(clientProvider)
+                        .getRoomById(widget.roomId);
+                    if (room == null) return;
+                    // Left open until it is done: the flow reports into
+                    // this dialog's context.
+                    await followTombstone(context, ref, room);
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                  child: const Text('Go to the new one'),
+                )
+              else if (info.canUpgrade)
+                TextButton(
+                  key: const Key('room_manage_upgrade'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final upgraded = await upgradeRoomFlow(
+                            context,
+                            ref,
+                            widget.roomId,
+                          );
+                          if (upgraded && context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                  child: const Text('Upgrade…'),
+                ),
+            ],
           ),
         ],
 
@@ -874,6 +993,67 @@ class _ChoiceSetting<T> extends StatelessWidget {
   }
 }
 
+/// Favourite, ordinary or low priority, and read or unread: where the room
+/// sits in your own list. Account data, so it follows you to other clients
+/// and nobody else sees it.
+class _PlacementSetting extends ConsumerWidget {
+  const _PlacementSetting({
+    required this.roomId,
+    required this.busy,
+    required this.run,
+  });
+
+  final String roomId;
+  final bool busy;
+  final RunChange run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(matrixTickProvider);
+    final room = ref.watch(clientProvider).getRoomById(roomId);
+    if (room == null) return const SizedBox.shrink();
+    final unread =
+        room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ChoiceSetting<RoomPlacement>(
+          key: const Key('room_manage_placement'),
+          heading: 'In your list',
+          current: placementOf(room).label,
+          detail:
+              'Only you see this. Other apps signed in to your account '
+              'sort it the same way.',
+          options: RoomPlacement.values,
+          selected: placementOf(room),
+          labelOf: (placement) => placement.label,
+          onChanged: busy
+              ? null
+              : (placement) => run(() => setRoomPlacement(room, placement)),
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('room_manage_unread'),
+            onPressed: busy
+                ? null
+                : () => run(
+                    () => unread ? markRoomRead(room) : room.markUnread(true),
+                  ),
+            icon: Icon(
+              unread ? Icons.done_all : Icons.mark_chat_unread_outlined,
+              size: 18,
+            ),
+            label: Text(unread ? 'Mark as read' : 'Mark as unread'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _AccessSetting extends ConsumerWidget {
   const _AccessSetting({
     required this.roomId,
@@ -899,6 +1079,8 @@ class _AccessSetting extends ConsumerWidget {
       options: info.canChangeAccess
           ? [
               RoomAccess.inviteOnly,
+              if (info.canAskToJoin || current == RoomAccess.askToJoin)
+                RoomAccess.askToJoin,
               // Offered when there is a space to refer to — and kept on show
               // when it is what the room is already set to, or the selection
               // would vanish from under somebody who had it.
@@ -964,6 +1146,40 @@ class _HistorySetting extends ConsumerWidget {
           ? null
           : (visibility) => run(
               () => ref.read(roomAdminProvider).setHistory(roomId, visibility),
+            ),
+    );
+  }
+}
+
+/// How much of the room notifies this account.
+class _NotifySetting extends ConsumerWidget {
+  const _NotifySetting({
+    required this.roomId,
+    required this.busy,
+    required this.run,
+  });
+
+  final String roomId;
+  final bool busy;
+  final RunChange run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(roomNotifyLevelProvider(roomId));
+    return _ChoiceSetting<RoomNotifyLevel>(
+      key: const Key('room_manage_notify'),
+      heading: 'Notify me about',
+      current: level.longLabel,
+      detail: level.detail,
+      options: RoomNotifyLevel.values,
+      selected: level,
+      labelOf: (value) => value.longLabel,
+      onChanged: busy
+          ? null
+          : (value) => run(
+              () => ref
+                  .read(notificationRulesProvider)
+                  .setRoomLevel(roomId, value),
             ),
     );
   }

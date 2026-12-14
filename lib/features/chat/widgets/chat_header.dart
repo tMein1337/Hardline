@@ -3,31 +3,48 @@
 
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
+import 'chat_more_menu.dart';
+import 'transfer_progress.dart';
+import 'pinned_banner.dart';
+import '../chat_prefs.dart';
+import '../pinned_messages.dart';
+import '../../voice/floating/pip_card.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
 /// to the member list, and — in a room whose call we have joined — the switch
 /// between the call and the conversation.
-class ChatHeader extends StatelessWidget {
+class ChatHeader extends ConsumerWidget {
   const ChatHeader({super.key, required this.header});
 
   final RoomHeader header;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final floating = context.shapes.floating;
+    // With the strip under the header switched off, the pins are a button
+    // away instead — never nowhere.
+    final pinsButton =
+        !ref.watch(pinnedMessagesProvider(header.id)).isEmpty &&
+        !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner));
 
     return Container(
-      height: context.metrics.headerHeight,
+      height: context.metrics.headerHeight + (floating ? 8 : 0),
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: colors.timelineBackground,
-        border: Border(bottom: BorderSide(color: colors.dividerStrong)),
-      ),
+      // On a floating card the card is the surface.
+      decoration: floating
+          ? null
+          : BoxDecoration(
+              color: colors.timelineBackground,
+              border: Border(bottom: BorderSide(color: colors.dividerStrong)),
+            ),
       child: Row(
         children: [
           // Everything that describes the room, in a row of its own, so the
@@ -63,7 +80,12 @@ class ChatHeader extends StatelessWidget {
                 // Before the topic, and outside the `Expanded` that holds it:
                 // a control that slides sideways as the topic is edited is a
                 // control people stop trusting themselves to hit.
-                CallViewToggle(roomId: header.id),
+                // The floating layouts switch to the chat from the call's
+                // control bar, so only the way back is offered here.
+                if (context.shapes.floating)
+                  BackToCallPill(roomId: header.id)
+                else
+                  CallViewToggle(roomId: header.id),
                 if (header.topic.isNotEmpty) ...[
                   const SizedBox(width: 12),
                   Container(width: 1, height: 20, color: colors.divider),
@@ -84,7 +106,26 @@ class ChatHeader extends StatelessWidget {
           // Who is in here. At the far end, where it stays put whatever the
           // name and the topic do. Not for a direct chat: that has one other
           // person in it and they are already in the title.
-          if (!header.isDirect)
+          //
+          // The floating layouts show members in the side card instead, and
+          // this button opens and closes it — for direct chats too, since the
+          // card has other tabs.
+          if (pinsButton)
+            Builder(
+              builder: (context) => IconButton(
+                key: const Key('chat_header_pins'),
+                tooltip: 'Pinned messages',
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.push_pin_outlined, color: colors.textMuted),
+                onPressed: () => showPinnedMessages(context, header.id),
+              ),
+            ),
+          if (floating) const TransfersButton(),
+          ChatMoreButton(roomId: header.id),
+          if (floating)
+            const SideCardButton(key: Key('chat_header_side_card'))
+          else if (!header.isDirect)
             IconButton(
               key: const Key('chat_header_members'),
               tooltip: 'Members',

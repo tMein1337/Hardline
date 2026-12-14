@@ -1,0 +1,1201 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Room;
+
+import '../../core/providers/injected_providers.dart';
+import '../accounts/account_entry.dart' show localpartOf;
+import '../../core/providers/own_profile_provider.dart';
+import '../../core/util/display_name.dart';
+import '../../core/util/time_format.dart';
+import '../../theme/theme_context.dart';
+import '../activity/activity_navigation.dart';
+import '../activity/activity_entries.dart' show MessageActivity;
+import '../activity/activity_providers.dart';
+import '../activity/widgets/message_activity_row.dart';
+import '../common/context_card.dart';
+import '../common/hoverable.dart';
+import '../common/mx_avatar.dart';
+import '../common/unread_badge.dart';
+import '../rooms/invites_provider.dart';
+import '../../core/matrix/room_capabilities.dart' show canInvite;
+import '../rooms/room_list_item.dart';
+import '../rooms/widgets/invite_card.dart';
+import '../search/search_card.dart' show JoinPill;
+import '../shell/floating/dock_entries_provider.dart';
+import '../shell/floating/fill_cards.dart' show liveCallRoomsProvider;
+import '../shell/floating/floating_card.dart';
+import '../shell/selection_providers.dart';
+import '../spaces/space_hierarchy_provider.dart';
+import '../spaces/space_summary.dart';
+import '../spaces/widgets/invite_people_dialog.dart';
+import '../spaces/widgets/space_home.dart'
+    show SpaceRoomsList, spaceContentsSummary;
+import '../voice/call_controller_provider.dart';
+import '../voice/voice_participants_provider.dart';
+import '../voice/widgets/stream_badges.dart';
+import 'for_you.dart';
+import 'home_prefs.dart';
+
+/// Widest the cards get, however wide the window.
+const kHomeMaxWidth = 720.0;
+
+/// Most entries a list card shows.
+const kHomeListMax = 5;
+
+/// One group of the "Unread" card: a dock entry with unread rooms.
+class UnreadGroup {
+  const UnreadGroup({required this.entry, required this.rooms});
+
+  final SpaceSummary entry;
+  final List<RoomListItem> rooms;
+
+  int get count => rooms.fold(0, (n, r) => n + r.notificationCount);
+}
+
+/// Unread rooms, grouped the way the dock groups them.
+final homeUnreadProvider = Provider<List<UnreadGroup>>((ref) {
+  return [
+    for (final entry in ref.watch(dockEntriesProvider).items)
+      if ([
+            for (final room
+                in ref.watch(floatingRoomListProvider(entry.id)).items)
+              if (room.notificationCount > 0 || room.highlightCount > 0) room,
+          ]
+          case final rooms when rooms.isNotEmpty)
+        UnreadGroup(entry: entry, rooms: rooms),
+  ];
+});
+
+/// The rooms a space's overview is about: those its room card lists.
+/// Null on Home, which is about everything.
+Set<String>? _scope(WidgetRef ref, String? spaceId) => spaceId == null
+    ? null
+    : {
+        for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
+          room.id,
+      };
+
+bool _within(Set<String>? scope, String roomId) =>
+    scope == null || scope.contains(roomId);
+
+/// The layout a Home or a space overview keeps its cards in.
+NotifierProvider<HomeLayoutPrefs, HomeLayout> _layoutOf(String? spaceId) =>
+    spaceId == null ? homeLayoutProvider : spaceLayoutProvider;
+
+/// Home in the floating layouts: a greeting and a column of cards.
+///
+/// With [spaceId], the overview of that space: the same cards, about only
+/// what is in it, and its rooms with Join.
+///
+/// Which cards show and in which order is the user's: Customize lets them
+/// drag a card by its top, hide it, or add it back.
+class HomeView extends ConsumerStatefulWidget {
+  const HomeView({super.key, this.spaceId});
+
+  /// The space this is the overview of; null for Home.
+  final String? spaceId;
+
+  @override
+  ConsumerState<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends ConsumerState<HomeView> {
+  bool _editing = false;
+  HomeCard? _flash;
+  final _keys = {for (final card in HomeCard.values) card: GlobalKey()};
+
+  void _goTo(HomeCard card) {
+    final target = _keys[card]?.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+    setState(() => _flash = card);
+    Future<void>.delayed(const Duration(milliseconds: 900), () {
+      if (mounted && _flash == card) setState(() => _flash = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spaceId = widget.spaceId;
+    final provider = _layoutOf(spaceId);
+    final layout = ref.watch(provider);
+    final visible = layout.visible;
+
+    Widget card(HomeCard which, int index) => Padding(
+      key: ValueKey(which),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: _HomeCardFrame(
+        key: _keys[which],
+        card: which,
+        spaceId: spaceId,
+        index: index,
+        editing: _editing,
+        flash: _flash == which,
+      ),
+    );
+
+    final list = _editing
+        ? ReorderableListView(
+            key: const Key('home_cards_reorder'),
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            onReorderItem: (from, to) =>
+                ref.read(provider.notifier).move(from, to),
+            footer: _AddCardButton(spaceId: spaceId, hidden: layout.hidden),
+            children: [
+              for (final (i, which) in visible.indexed) card(which, i),
+            ],
+          )
+        : SingleChildScrollView(
+            key: const Key('home_cards'),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, which) in visible.indexed) card(which, i),
+                if (visible.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No cards. Customize adds them back.',
+                      textAlign: TextAlign.center,
+                      style: context.text.subtitle,
+                    ),
+                  ),
+              ],
+            ),
+          );
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kHomeMaxWidth + 48),
+        child: Column(
+          key: Key(spaceId == null ? 'home_view' : 'space_overview'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Greeting(
+              spaceId: spaceId,
+              editing: _editing,
+              canReset: !ref.read(provider.notifier).isStandard,
+              onEdit: () => setState(() => _editing = !_editing),
+              onReset: () => ref.read(provider.notifier).reset(),
+            ),
+            if (_editing)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  'Drag a card by its top to move it. Add cards with + below.',
+                  style: context.text.subtitle,
+                ),
+              )
+            else
+              _Chips(spaceId: spaceId, cards: visible, onTap: _goTo),
+            Expanded(child: list),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Greeting extends ConsumerWidget {
+  const _Greeting({
+    required this.spaceId,
+    required this.editing,
+    required this.canReset,
+    required this.onEdit,
+    required this.onReset,
+  });
+
+  final String? spaceId;
+  final bool editing;
+  final bool canReset;
+  final VoidCallback onEdit;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pills = [
+      if (editing && canReset) ...[
+        _PillButton(
+          key: const Key('home_reset'),
+          label: 'Reset',
+          onTap: onReset,
+        ),
+        const SizedBox(width: 8),
+      ],
+      _PillButton(
+        key: const Key('home_customize'),
+        label: editing ? 'Done' : 'Customize',
+        strong: editing,
+        onTap: onEdit,
+      ),
+    ];
+    if (spaceId case final spaceId?) {
+      return _SpaceHead(spaceId: spaceId, editing: editing, pills: pills);
+    }
+
+    final userId = ref.watch(ownUserIdProvider);
+    final name =
+        ref.watch(ownProfileProvider).value?.displayName ?? localpartOf(userId);
+    final first = name.trim().split(RegExp(r'\s+')).first;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 72, 24, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${greetingFor(DateTime.now())}, $first',
+              style: context.text.title.copyWith(
+                fontSize: context.text.sized(24),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          ...pills,
+        ],
+      ),
+    );
+  }
+}
+
+/// A space's overview opens with the space: its picture, name, what is in
+/// it, and Invite where the server would take one.
+class _SpaceHead extends ConsumerWidget {
+  const _SpaceHead({
+    required this.spaceId,
+    required this.editing,
+    required this.pills,
+  });
+
+  final String spaceId;
+  final bool editing;
+  final List<Widget> pills;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entry = ref
+        .watch(dockEntriesProvider)
+        .items
+        .where((e) => e.id == spaceId)
+        .firstOrNull;
+    final name = entry?.name ?? 'Space';
+    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    final contents = ref.watch(spaceHierarchyProvider(spaceId)).value;
+    // From the room summary; before sync has sent one, whoever is loaded.
+    final members =
+        space?.summary.mJoinedMemberCount ?? space?.getParticipants().length;
+    final facts = [
+      if (contents != null && contents.children.isNotEmpty)
+        spaceContentsSummary(contents.children, truncated: contents.truncated),
+      if (members != null && members > 0)
+        '$members ${members == 1 ? 'member' : 'members'}',
+    ];
+    final topic = space?.topic ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 72, 24, 12),
+      child: Row(
+        children: [
+          MxAvatar(
+            name: name,
+            seed: spaceId,
+            mxcUri: entry?.avatarMxc,
+            size: 44,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  key: const Key('space_overview_name'),
+                  style: context.text.title.copyWith(
+                    fontSize: context.text.sized(24),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (facts.isNotEmpty || topic.isNotEmpty)
+                  Text(
+                    [...facts, if (topic.isNotEmpty) topic].join(' · '),
+                    style: context.text.timestamp,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (!editing && space != null && canInvite(space)) ...[
+            _PillButton(
+              key: const Key('space_invite'),
+              label: 'Invite',
+              onTap: () => InvitePeopleDialog.show(
+                context,
+                roomId: spaceId,
+                roomName: name,
+                isSpace: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          ...pills,
+        ],
+      ),
+    );
+  }
+}
+
+/// "Good morning" until noon, "Good afternoon" until six, then evening.
+String greetingFor(DateTime now) => switch (now.hour) {
+  >= 5 && < 12 => 'Good morning',
+  >= 12 && < 18 => 'Good afternoon',
+  _ => 'Good evening',
+};
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.strong = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: ShapeDecoration(
+          color: strong
+              ? colors.textLink.withValues(alpha: hovered ? 0.3 : 0.2)
+              : (hovered ? colors.listItemHover : colors.cardSurface),
+          shape: StadiumBorder(side: BorderSide(color: colors.cardBorder)),
+        ),
+        child: Text(
+          label,
+          style: context.text.username.copyWith(
+            fontSize: context.text.sized(13),
+            color: strong ? colors.textLink : colors.textPrimary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A count per shown card; a click scrolls to it.
+///
+/// Fixed above the cards, so it stays while they scroll.
+class _Chips extends ConsumerWidget {
+  const _Chips({
+    required this.spaceId,
+    required this.cards,
+    required this.onTap,
+  });
+
+  final String? spaceId;
+  final List<HomeCard> cards;
+  final void Function(HomeCard) onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final scope = _scope(ref, spaceId);
+    final calls = _liveIn(ref, scope).length;
+    final forYou = _forYouIn(ref, scope).where((e) => !e.$2).length;
+    final invites = ref.watch(roomInvitesProvider).items.length;
+    final following = _followingIn(ref, scope).length;
+    final unread = _unreadIn(ref, spaceId);
+    final rooms = spaceId == null
+        ? 0
+        : ref.watch(spaceHierarchyProvider(spaceId!)).value?.children.length ??
+              0;
+
+    (String, Color?) chip(HomeCard card) => switch (card) {
+      HomeCard.live => (
+        calls == 0
+            ? 'No calls'
+            : '$calls ${calls == 1 ? 'call' : 'calls'} running',
+        calls == 0 ? null : colors.voiceConnected,
+      ),
+      HomeCard.forYou => (
+        forYou == 0 ? 'All caught up' : '$forYou for you',
+        forYou == 0 ? null : colors.unreadBadge,
+      ),
+      HomeCard.invites => (
+        invites == 0
+            ? 'No invites'
+            : '$invites ${invites == 1 ? 'invite' : 'invites'}',
+        invites == 0 ? null : colors.textLink,
+      ),
+      HomeCard.following => (
+        '$following from people you follow',
+        following == 0 ? null : colors.textHeader,
+      ),
+      HomeCard.unread => (
+        unread == 0 ? 'Nothing unread' : '$unread unread',
+        unread == 0 ? null : colors.unreadBadge,
+      ),
+      HomeCard.rooms => ('$rooms ${rooms == 1 ? 'room' : 'rooms'}', null),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final card in cards)
+            if (chip(card) case (final label, final dot))
+              Hoverable(
+                key: Key('home_chip_${card.name}'),
+                onTap: () => onTap(card),
+                builder: (context, hovered) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: hovered ? colors.listItemHover : colors.cardSurface,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: colors.cardBorder),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: dot ?? colors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: context.text.timestamp.copyWith(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A card with its head: title, count, action, and in Customize the
+/// drag handle and the eye.
+class _HomeCardFrame extends ConsumerWidget {
+  const _HomeCardFrame({
+    super.key,
+    required this.card,
+    required this.spaceId,
+    required this.index,
+    required this.editing,
+    required this.flash,
+  });
+
+  final HomeCard card;
+  final String? spaceId;
+  final int index;
+  final bool editing;
+  final bool flash;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final scope = _scope(ref, spaceId);
+    final forYou = _forYouIn(ref, scope).where((e) => !e.$2).length;
+
+    final (int count, Widget? action) = switch (card) {
+      HomeCard.live => (_liveIn(ref, scope).length, null),
+      HomeCard.forYou => (
+        forYou,
+        forYou == 0
+            ? null
+            : _TextAction(
+                key: const Key('home_mark_all_read'),
+                label: 'Mark all read',
+                onTap: () {
+                  final log = ref.read(forYouProvider.notifier);
+                  scope == null ? log.markAllRead() : log.markAllReadIn(scope);
+                },
+              ),
+      ),
+      HomeCard.invites => (ref.watch(roomInvitesProvider).items.length, null),
+      HomeCard.following => (0, null),
+      HomeCard.unread => (0, null),
+      HomeCard.rooms => (0, null),
+    };
+
+    Widget head = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+      child: Row(
+        children: [
+          if (editing) ...[
+            Icon(Icons.drag_indicator, size: 18, color: colors.textMuted),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            card.title.toUpperCase(),
+            style: context.text.timestamp.copyWith(
+              fontSize: context.text.sized(11.5),
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.7,
+              color: colors.textMuted,
+            ),
+          ),
+          if (count > 0) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: colors.textHeader.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                '$count',
+                style: context.text.timestamp.copyWith(
+                  fontSize: context.text.sized(11),
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+          const Spacer(),
+          ?action,
+          if (editing)
+            Hoverable(
+              key: Key('home_hide_${card.name}'),
+              onTap: () => ref.read(_layoutOf(spaceId).notifier).hide(card),
+              builder: (context, hovered) => Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.visibility_off_outlined,
+                  size: 17,
+                  color: hovered ? colors.textHeader : colors.textMuted,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (editing) {
+      head = MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: ReorderableDragStartListener(index: index, child: head),
+      );
+    }
+
+    return AnimatedContainer(
+      key: Key('home_card_${card.name}'),
+      duration: const Duration(milliseconds: 200),
+      decoration: ShapeDecoration(
+        shape: context.shapes.rounded(
+          context.shapes.cardRadius,
+          BorderSide(
+            color: flash || editing
+                ? colors.textLink.withValues(alpha: flash ? 0.8 : 0.35)
+                : Colors.transparent,
+          ),
+        ),
+      ),
+      child: FloatingCard(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            head,
+            switch (card) {
+              HomeCard.live => _LiveBody(spaceId: spaceId),
+              HomeCard.forYou => _ForYouBody(spaceId: spaceId),
+              HomeCard.invites => const _InvitesBody(),
+              HomeCard.following => _FollowingBody(spaceId: spaceId),
+              HomeCard.unread =>
+                spaceId == null
+                    ? const _UnreadBody()
+                    : _SpaceUnreadBody(spaceId: spaceId!),
+              HomeCard.rooms => SpaceRoomsList(spaceId: spaceId!),
+            },
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TextAction extends StatelessWidget {
+  const _TextAction({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          label,
+          style: context.text.timestamp.copyWith(
+            color: hovered ? colors.textHeader : colors.textMuted,
+            decoration: hovered ? TextDecoration.underline : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+    child: Text(text, style: context.text.subtitle),
+  );
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final Widget leading;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: ShapeDecoration(
+          color: hovered && onTap != null ? colors.listItemHover : null,
+          shape: context.shapes.row(),
+        ),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle.merge(
+                    style: context.text.username.copyWith(
+                      fontSize: context.text.sized(13),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: title,
+                  ),
+                  if (subtitle case final sub?)
+                    DefaultTextStyle.merge(
+                      style: context.text.timestamp,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      child: sub,
+                    ),
+                ],
+              ),
+            ),
+            if (trailing case final t?) ...[const SizedBox(width: 10), t],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Calls running in [scope], or everywhere.
+List<RoomListItem> _liveIn(WidgetRef ref, Set<String>? scope) => [
+  for (final room in ref.watch(liveCallRoomsProvider).items)
+    if (_within(scope, room.id)) room,
+];
+
+/// What is for you from [scope], each with whether it was read.
+List<(ForYouEntry, bool)> _forYouIn(WidgetRef ref, Set<String>? scope) {
+  final state = ref.watch(forYouProvider);
+  return [
+    for (final entry in state.entries)
+      if (_within(scope, entry.roomId)) (entry, state.isRead(entry)),
+  ];
+}
+
+/// Messages from people you follow, from [scope].
+List<MessageActivity> _followingIn(WidgetRef ref, Set<String>? scope) => [
+  for (final message in ref.watch(followedMessagesProvider).items)
+    if (_within(scope, message.roomId)) message,
+];
+
+/// Unread messages in [spaceId]'s rooms, or everywhere.
+int _unreadIn(WidgetRef ref, String? spaceId) => spaceId == null
+    ? ref.watch(homeUnreadProvider).fold(0, (n, g) => n + g.count)
+    : ref
+          .watch(floatingRoomListProvider(spaceId))
+          .items
+          .fold(0, (n, r) => n + r.notificationCount);
+
+class _LiveBody extends ConsumerWidget {
+  const _LiveBody({required this.spaceId});
+
+  final String? spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rooms = _liveIn(ref, _scope(ref, spaceId));
+    if (rooms.isEmpty) return const _Empty('No calls right now.');
+    return Column(
+      children: [
+        for (final room in rooms.take(kHomeListMax)) _LiveRow(room: room),
+      ],
+    );
+  }
+}
+
+class _LiveRow extends ConsumerWidget {
+  const _LiveRow({required this.room});
+
+  final RoomListItem room;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final people = ref.watch(voiceParticipantsProvider(room.id)).items;
+    final names = people.take(3).map((p) => displaySafeName(p.displayName));
+    final more = people.length - names.length;
+    final controller = ref.watch(callControllerProvider);
+
+    return _Row(
+      key: Key('home_live_${room.id}'),
+      onTap: () => openRoom(ref, room.id),
+      leading: Icon(Icons.graphic_eq, size: 20, color: colors.voiceConnected),
+      title: Text(room.name),
+      subtitle: Row(
+        children: [
+          Flexible(
+            child: Text(
+              [names.join(', '), if (more > 0) '+$more'].join(' '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (people.where((p) => p.isLive || p.hasCamera).firstOrNull
+              case final streaming?) ...[
+            const SizedBox(width: 6),
+            StreamBadges(participant: streaming),
+          ],
+        ],
+      ),
+      trailing: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => controller.isInCallFor(room.id)
+            ? JoinPill(label: 'Leave', onTap: controller.leave)
+            : JoinPill(
+                label: 'Join',
+                onTap: () => joinFromActivity(
+                  context,
+                  ref,
+                  room.id,
+                  room.voiceJoinability,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _ForYouBody extends ConsumerWidget {
+  const _ForYouBody({required this.spaceId});
+
+  final String? spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // What was read has been dealt with: it leaves the list rather than
+    // staying behind greyed out.
+    final entries = [
+      for (final e in _forYouIn(ref, _scope(ref, spaceId)))
+        if (!e.$2) e,
+    ];
+    if (entries.isEmpty) {
+      return const _Empty('All caught up.');
+    }
+    return Column(
+      children: [
+        for (final (entry, read) in entries.take(kHomeListMax))
+          _ForYouRow(entry: entry, read: read),
+      ],
+    );
+  }
+}
+
+class _ForYouRow extends ConsumerWidget {
+  const _ForYouRow({required this.entry, required this.read});
+
+  final ForYouEntry entry;
+  final bool read;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final client = ref.watch(clientProvider);
+    final room = client.getRoomById(entry.roomId);
+    final user = room?.unsafeGetUserFromMemoryOrFallback(entry.senderId);
+    final name = displaySafeName(
+      user?.calcDisplayname() ?? localpartOf(entry.senderId),
+    );
+
+    return _Row(
+      key: Key('home_for_you_${entry.eventId}'),
+      onTap: () {
+        ref.read(forYouProvider.notifier).markRead(entry);
+        if (entry.kind == ForYouKind.reaction) {
+          openRoom(ref, entry.roomId);
+        } else {
+          jumpToMessage(ref, entry.roomId, entry.eventId);
+        }
+      },
+      leading: MxAvatar(
+        name: name,
+        seed: entry.senderId,
+        mxcUri: user?.avatarUrl?.toString(),
+        size: 32,
+      ),
+      title: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: name),
+            TextSpan(
+              text:
+                  ' ${entry.what}${room == null ? '' : ' in ${_roomName(room)}'}',
+              style: context.text.timestamp,
+            ),
+          ],
+        ),
+      ),
+      subtitle: Text(
+        entry.text,
+        style: TextStyle(color: read ? colors.textMuted : colors.textPrimary),
+      ),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(formatRelativeTime(entry.time), style: context.text.timestamp),
+          const SizedBox(height: 4),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: read ? Colors.transparent : colors.unreadBadge,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _roomName(Room room) => room.getLocalizedDisplayname();
+
+class _InvitesBody extends ConsumerWidget {
+  const _InvitesBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final invites = ref.watch(roomInvitesProvider).items;
+    if (invites.isEmpty) return const _Empty('No open invites.');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        children: [
+          for (final invite in invites)
+            InviteCard(key: ValueKey(invite.roomId), invite: invite),
+        ],
+      ),
+    );
+  }
+}
+
+class _FollowingBody extends ConsumerWidget {
+  const _FollowingBody({required this.spaceId});
+
+  final String? spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = _followingIn(ref, _scope(ref, spaceId));
+    if (messages.isEmpty) {
+      return const _Empty('Nothing new from people you follow.');
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        children: [
+          for (final message in messages.take(kHomeListMax))
+            MessageActivityRow(activity: message),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnreadBody extends ConsumerWidget {
+  const _UnreadBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final groups = ref.watch(homeUnreadProvider);
+    if (groups.isEmpty) return const _Empty('Nothing unread.');
+    return Column(
+      children: [
+        for (final group in groups)
+          _Row(
+            key: Key('home_unread_${group.entry.id}'),
+            onTap: () {
+              ref.read(selectedSpaceIdProvider.notifier).select(group.entry.id);
+              ref
+                  .read(selectedRoomIdsProvider.notifier)
+                  .select(
+                    spaceId: group.entry.id,
+                    roomId: group.rooms.first.id,
+                  );
+            },
+            leading: group.entry.isHome || group.entry.isOther
+                ? SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Icon(
+                      group.entry.isHome
+                          ? Icons.chat_bubble_outline
+                          : Icons.tag,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                  )
+                : MxAvatar(
+                    name: group.entry.name,
+                    seed: group.entry.id,
+                    mxcUri: group.entry.avatarMxc,
+                    size: 32,
+                  ),
+            title: Text(
+              group.entry.isHome ? 'Direct messages' : group.entry.name,
+            ),
+            subtitle: Text(
+              group.rooms.map((r) => r.name).join(', '),
+              maxLines: 1,
+            ),
+            trailing: UnreadBadge(count: group.count),
+          ),
+      ],
+    );
+  }
+}
+
+/// A space's unread rooms, each on its own row.
+class _SpaceUnreadBody extends ConsumerWidget {
+  const _SpaceUnreadBody({required this.spaceId});
+
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rooms = [
+      for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
+        if (room.notificationCount > 0 || room.highlightCount > 0) room,
+    ];
+    if (rooms.isEmpty) return const _Empty('Nothing unread.');
+    return Column(
+      children: [
+        for (final room in rooms)
+          _Row(
+            key: Key('home_unread_${room.id}'),
+            onTap: () => ref
+                .read(selectedRoomIdsProvider.notifier)
+                .select(spaceId: spaceId, roomId: room.id),
+            leading: MxAvatar(
+              name: room.name,
+              seed: room.id,
+              mxcUri: room.avatarMxc,
+              size: 32,
+            ),
+            title: Text(room.name),
+            trailing: UnreadBadge(count: room.notificationCount),
+          ),
+      ],
+    );
+  }
+}
+
+/// "+ Add card" under the cards in Customize: every card, the hidden ones
+/// with Add.
+class _AddCardButton extends ConsumerWidget {
+  const _AddCardButton({required this.spaceId, required this.hidden});
+
+  final String? spaceId;
+  final Set<HomeCard> hidden;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return Builder(
+      builder: (anchor) => Hoverable(
+        key: const Key('home_add_card'),
+        onTap: () => showContextCard<void>(
+          anchor,
+          width: 300,
+          builder: (menu) => ContextCardSurface(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const CardSectionTitle('Cards'),
+                for (final card in ref.read(_layoutOf(spaceId).notifier).all)
+                  _GalleryRow(
+                    card: card,
+                    space: spaceId != null,
+                    added: !hidden.contains(card),
+                    onAdd: () {
+                      ref.read(_layoutOf(spaceId).notifier).add(card);
+                      Navigator.of(menu).pop();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: ShapeDecoration(
+            color: hovered ? colors.listItemHover : null,
+            shape: context.shapes.rounded(
+              context.shapes.cardRadius,
+              BorderSide(color: colors.cardBorder),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add, size: 18, color: colors.textPrimary),
+              const SizedBox(width: 6),
+              Text(
+                'Add card',
+                style: context.text.username.copyWith(
+                  fontSize: context.text.sized(13),
+                ),
+              ),
+              if (hidden.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text('${hidden.length} hidden', style: context.text.timestamp),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryRow extends StatelessWidget {
+  const _GalleryRow({
+    required this.card,
+    required this.space,
+    required this.added,
+    required this.onAdd,
+  });
+
+  final HomeCard card;
+  final bool space;
+  final bool added;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: [
+          Icon(card.icon, size: 18, color: colors.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  card.title,
+                  style: context.text.username.copyWith(
+                    fontSize: context.text.sized(13),
+                  ),
+                ),
+                Text(
+                  card.describe(space: space),
+                  style: context.text.timestamp,
+                ),
+              ],
+            ),
+          ),
+          if (added)
+            Text('Added', style: context.text.timestamp)
+          else
+            JoinPill(
+              key: Key('home_gallery_add_${card.name}'),
+              label: 'Add',
+              onTap: onAdd,
+            ),
+        ],
+      ),
+    );
+  }
+}

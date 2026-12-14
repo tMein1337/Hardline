@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/emoji_data.dart';
+import 'package:hardline/features/chat/message_grouping.dart';
+import 'package:hardline/features/chat/polls/poll_draft.dart';
+import 'package:hardline/features/chat/polls/poll_view.dart';
+import 'package:hardline/features/chat/widgets/composer_card.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _room = '!room:example.org';
+
+void main() {
+  group('composerSendNote', () {
+    test('says nothing for a plain message or a plain reply', () {
+      expect(composerSendNote(poll: false, files: 0, hasText: true), isNull);
+      expect(
+        composerSendNote(poll: false, files: 0, hasText: true, replyTo: 'Mara'),
+        isNull,
+      );
+      expect(composerSendNote(poll: false, files: 1, hasText: true), isNull);
+    });
+
+    test('names a single file sent as a reply', () {
+      expect(
+        composerSendNote(poll: false, files: 1, hasText: true, replyTo: 'Mara'),
+        'Sends the file with your text as caption, as a reply to Mara.',
+      );
+    });
+
+    test('counts every message, in the order of the blocks', () {
+      expect(
+        composerSendNote(poll: true, files: 2, hasText: true, replyTo: 'Mara'),
+        'Sends 4 messages: the poll, then your text, then 2 files, '
+        'each as a reply to Mara.',
+      );
+      expect(
+        composerSendNote(poll: true, files: 0, hasText: true),
+        'Sends 2 messages: the poll, then your message.',
+      );
+    });
+  });
+
+  group('PollDraft', () {
+    test('needs a question and two answers', () {
+      expect(const PollDraft().isComplete, isFalse);
+      expect(
+        const PollDraft(question: 'When?', options: ['Fri', ' ']).isComplete,
+        isFalse,
+      );
+      expect(
+        const PollDraft(question: 'When?', options: ['Fri', 'Sat']).isComplete,
+        isTrue,
+      );
+    });
+  });
+
+  group('PollTally', () {
+    PollTally tally({
+      required Map<String, Set<String>> responses,
+      bool ended = false,
+      bool disclosed = false,
+    }) => PollTally.from(
+      responses: responses,
+      answerIds: const ['a', 'b'],
+      maxSelections: 1,
+      me: '@me:x',
+      ended: ended,
+      disclosed: disclosed,
+    );
+
+    test('counts valid votes and finds our own', () {
+      final t = tally(
+        responses: {
+          '@me:x': {'a'},
+          '@b:x': {'b'},
+          '@c:x': {'a'},
+          '@junk:x': {'zzz'},
+          '@greedy:x': {'a', 'b'},
+        },
+      );
+      expect(t.counts, {'a': 2, 'b': 1});
+      expect(t.voters, 3);
+      expect(t.mine, {'a'});
+    });
+
+    test('hides results of an undisclosed poll until it ends', () {
+      expect(tally(responses: const {}).showResults, isFalse);
+      expect(tally(responses: const {}, ended: true).showResults, isTrue);
+      expect(tally(responses: const {}, disclosed: true).showResults, isTrue);
+    });
+  });
+
+  test('polls and stickers are drawn as messages', () {
+    expect(isMessageType(PollEventContent.startType), isTrue);
+    expect(isMessageType(EventTypes.Sticker), isTrue);
+    expect(isRenderableType(PollEventContent.startType), isTrue);
+    expect(isRenderableType(PollEventContent.responseType), isFalse);
+  });
+
+  group('withSkinTone', () {
+    test('tones hands and people, and nothing else', () {
+      expect(withSkinTone('👍', 0), '👍');
+      expect(withSkinTone('👍', 3), '👍\u{1F3FD}');
+      expect(withSkinTone('✌️', 1), '✌\u{1F3FB}');
+      expect(withSkinTone('🎉', 2), '🎉');
+    });
+  });
+
+  group('the composer card', () {
+    late FakeMatrixClient client;
+    late ProviderContainer container;
+
+    setUp(() {
+      client = FakeMatrixClient();
+      client.addRoom(_room, name: 'Lobby');
+    });
+
+    Future<void> pump(WidgetTester tester, {bool floating = true}) async {
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(
+              AppPalettes.dark,
+              AppMetrics.standard,
+              floating: floating,
+            ),
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: MessageComposer(roomId: _room, roomName: 'Lobby'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('is not used by the legacy layout', (tester) async {
+      await pump(tester, floating: false);
+      expect(find.byKey(const Key('composer_card')), findsNothing);
+      expect(find.byKey(const Key('composer_add')), findsNothing);
+    });
+
+    testWidgets('adds a poll from the add menu and waits for it', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('composer_add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_add_poll')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('composer_poll')), findsOneWidget);
+      final send = find.descendant(
+        of: find.byKey(const Key('composer_send')),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.widget<InkWell>(send).onTap, isNull);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('composer_poll_question')),
+          matching: find.byType(TextField),
+        ),
+        'Game night?',
+      );
+      for (final (index, option) in ['Friday', 'Saturday'].indexed) {
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(Key('composer_poll_option_$index')),
+            matching: find.byType(TextField),
+          ),
+          option,
+        );
+      }
+      await tester.pump();
+      expect(container.read(roomPollDraftProvider(_room))!.isComplete, isTrue);
+      expect(tester.widget<InkWell>(send).onTap, isNotNull);
+
+      await tester.enterText(
+        find.byKey(const Key('composer_field')),
+        'Vote please',
+      );
+      await tester.pump();
+      expect(
+        find.text('Sends 2 messages: the poll, then your message.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('composer_poll_remove')));
+      await tester.pump();
+      expect(find.byKey(const Key('composer_poll')), findsNothing);
+    });
+
+    testWidgets('the emoji picker types into the box and stays open', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('composer_emoji')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('emoji_picker')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('emoji_😀')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('emoji_😃')));
+      await tester.pump();
+      expect(find.byKey(const Key('emoji_picker')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('composer_field')))
+            .controller!
+            .text,
+        '😀😃',
+      );
+
+      await tester.tap(find.byKey(const Key('emoji_picker_stickers')));
+      await tester.pump();
+      expect(find.textContaining('No sticker packs here'), findsOneWidget);
+    });
+  });
+}

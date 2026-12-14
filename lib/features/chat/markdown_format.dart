@@ -7,7 +7,8 @@
 // inline code and fenced blocks with a language, quotes, ordered, unordered
 // and task lists, tables, links, autolinks, images, rules, footnotes and
 // GitHub's alert blocks — plus inline HTML, `:shortcode:` emoji and
-// `||spoilers||`, which Element and most other clients send too.
+// `||spoilers||`, which Element and most other clients send too, and
+// `$$LaTeX$$`.
 //
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
@@ -37,6 +38,26 @@ class _SpoilerSyntax extends md.DelimiterSyntax {
     required String tag,
     required List<md.Node> Function() getChildren,
   }) => [md.Element('span', getChildren())..attributes['data-mx-spoiler'] = ''];
+}
+
+/// `$$x^2$$` → `<span data-mx-maths="x^2"><code>x^2</code></span>`, the
+/// Matrix way of sending LaTeX: clients that draw maths use the attribute,
+/// the others show the code.
+///
+/// Double dollars only. A single `$` is too common in ordinary text
+/// ("$5 or $10") to be read as maths without being asked.
+class _MathsSyntax extends md.InlineSyntax {
+  _MathsSyntax() : super(r'\$\$([^$\n]+?)\$\$', startCharacter: 0x24);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final tex = match[1]!.trim();
+    parser.addNode(
+      md.Element('span', [md.Element.text('code', tex)])
+        ..attributes['data-mx-maths'] = tex,
+    );
+    return true;
+  }
 }
 
 final _extensions = md.ExtensionSet(
@@ -96,7 +117,7 @@ String? markdownToMatrixHtml(
   final rendered = md.markdownToHtml(
     source,
     extensionSet: _extensions,
-    inlineSyntaxes: [_SpoilerSyntax()],
+    inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
   );
 
   final fragment = html_parser.parseFragment(rendered);

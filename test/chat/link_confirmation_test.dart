@@ -143,4 +143,23 @@ void main() {
 
     expect(find.text('Open this link?'), findsOneWidget);
   });
+
+  testWidgets('Always open trusts the site and its subdomains', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final answers = await host(tester, prefs);
+
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('link_always_open')));
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+
+    // The second click opens without a dialog.
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open this link?'), findsNothing);
+    expect(answers, [true, true]);
+    expect(prefs.getString('security_prefs_v1'), contains('example.org'));
+  });
 }

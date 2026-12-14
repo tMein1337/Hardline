@@ -1,0 +1,187 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/color_slots.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/shapes.dart';
+import 'package:hardline/theme/theme_entry.dart';
+import 'package:hardline/theme/theme_file.dart';
+import 'package:hardline/theme/theme_shape.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  const custom = ThemeShape(
+    cornerStyle: CornerStyle.circular,
+    cardRadius: 6,
+    avatarShape: AvatarShape.squircle,
+    cardBackground: CardBackground.translucent,
+    callBackground: CallCardBackground.solid,
+    translucency: 0.4,
+  );
+
+  group('ThemeShape', () {
+    test('round-trips through JSON', () {
+      expect(ThemeShape.fromJson(custom.toJson()), custom);
+    });
+
+    // A library or file from before shapes existed has no block at all.
+    test('a missing block is the standard shape', () {
+      expect(ThemeShape.fromJson(null), ThemeShape.standard);
+      expect(ThemeShape.fromJson('nonsense'), ThemeShape.standard);
+    });
+
+    test('unknown names and wrong types fall back per field', () {
+      final shape = ThemeShape.fromJson({
+        'corners': 'hexagon',
+        'cardRadius': 'big',
+        'avatars': 'roundedSquare',
+        'cardBackground': 42,
+        'futureKey': true,
+      });
+
+      expect(shape.cornerStyle, ThemeShape.standard.cornerStyle);
+      expect(shape.cardRadius, ThemeShape.standard.cardRadius);
+      expect(shape.avatarShape, AvatarShape.roundedSquare);
+      expect(shape.cardBackground, ThemeShape.standard.cardBackground);
+    });
+
+    test('numbers are clamped to the offered range', () {
+      final shape = ThemeShape.fromJson({
+        'cardRadius': 500,
+        'translucency': -3,
+      });
+
+      expect(shape.cardRadius, kMaxCardRadius);
+      expect(shape.translucency, 0);
+    });
+
+    test('the call setting never makes cards more expensive', () {
+      const solid = ThemeShape(
+        cardBackground: CardBackground.solid,
+        callBackground: CallCardBackground.translucent,
+      );
+      expect(solid.effectiveBackground(inCall: true), CardBackground.solid);
+
+      const blur = ThemeShape(callBackground: CallCardBackground.translucent);
+      expect(blur.effectiveBackground(inCall: false), CardBackground.blur);
+      expect(
+        blur.effectiveBackground(inCall: true),
+        CardBackground.translucent,
+      );
+    });
+  });
+
+  group('theme files', () {
+    ThemeEntry entryWith(ThemeShape shape) => ThemeEntry.fromColors(
+      id: 'x',
+      name: 'Probe',
+      colors: AppPalettes.dark,
+    ).copyWith(shape: shape);
+
+    test('carry the shape through export and import', () {
+      final decoded = decodeThemeFile(encodeThemeFile(entryWith(custom)));
+      expect(decoded.shape, custom);
+    });
+
+    test('a file without a shape block imports with the standard one', () {
+      final json =
+          jsonDecode(encodeThemeFile(entryWith(custom))) as Map<String, Object?>
+            ..remove('shape');
+      expect(decodeThemeFile(jsonEncode(json)).shape, ThemeShape.standard);
+    });
+
+    // Writing the derived value would freeze an inherited slot: imported
+    // somewhere else, it would stop following the accent.
+    test('an inherited slot nobody set is not written', () {
+      final json =
+          jsonDecode(encodeThemeFile(entryWith(ThemeShape.standard)))
+              as Map<String, Object?>;
+      final colors = json['colors']! as Map<String, Object?>;
+
+      expect(colors.containsKey(ColorSlot.menuHighlight), isFalse);
+      expect(colors.containsKey(ColorSlot.accent), isTrue);
+    });
+
+    test('an inherited slot somebody set is written and read back', () {
+      final entry = entryWith(
+        ThemeShape.standard,
+      ).copyWith(colors: {ColorSlot.menuHighlight: 0xFF0000FF});
+      final decoded = decodeThemeFile(encodeThemeFile(entry));
+
+      expect(decoded.colors[ColorSlot.menuHighlight], 0xFF0000FF);
+    });
+  });
+
+  group('AppShapes', () {
+    test('the legacy layout keeps its own corners whatever the theme', () {
+      final shapes = AppShapes.from(
+        custom,
+        floating: false,
+        metrics: AppMetrics.standard,
+      );
+
+      expect(shapes.cardRadius, AppMetrics.standard.rowRadius);
+      expect(shapes.cardBackground, CardBackground.solid);
+      expect(
+        shapes.avatar(34),
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppMetrics.standard.avatarRadius),
+        ),
+      );
+    });
+
+    test('a floating layout follows the theme', () {
+      final shapes = AppShapes.from(
+        ThemeShape.standard,
+        floating: true,
+        metrics: AppMetrics.standard,
+      );
+
+      expect(shapes.rounded(), isA<RoundedSuperellipseBorder>());
+      expect(shapes.avatar(34), const CircleBorder());
+      expect(shapes.cardRadius, kDefaultCardRadius);
+    });
+  });
+
+  group('layout', () {
+    Future<ProviderContainer> open([
+      Map<String, Object> stored = const {},
+    ]) async {
+      SharedPreferences.setMockInitialValues(stored);
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('defaults to Simple', () async {
+      final container = await open();
+      expect(container.read(layoutProvider), AppLayout.simple);
+    });
+
+    test('is remembered', () async {
+      final container = await open();
+      await container.read(layoutProvider.notifier).set(AppLayout.legacy);
+
+      expect(
+        container.read(prefsProvider).getString('app_layout_v1'),
+        'legacy',
+      );
+    });
+
+    test('an unknown stored value falls back to the default', () async {
+      final container = await open({'app_layout_v1': 'cinema'});
+      expect(container.read(layoutProvider), AppLayout.simple);
+    });
+  });
+}

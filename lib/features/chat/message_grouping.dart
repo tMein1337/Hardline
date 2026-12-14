@@ -5,8 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import 'message_deletion.dart';
+import 'chat_prefs.dart';
 import 'message_item.dart';
 import 'reactions.dart';
+import 'threads/thread_summary.dart';
 
 /// How far apart two messages from the same sender may be and still be drawn as
 /// one block.
@@ -21,7 +24,13 @@ const _systemEventTypes = {
   EventTypes.Encryption,
   EventTypes.RoomAvatar,
   EventTypes.RoomTombstone,
+  // Live location (MSC3672): a row when somebody starts or stops sharing.
+  kBeaconInfoType,
+  kBeaconInfoStableType,
 };
+
+const kBeaconInfoType = 'org.matrix.msc3672.beacon_info';
+const kBeaconInfoStableType = 'm.beacon_info';
 
 /// The only facts the grouping rule needs about an event.
 typedef GroupingEvent = ({String senderId, String type, DateTime timestamp});
@@ -57,20 +66,29 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
   final startsGroup =
       crossesDay ||
       older.senderId != event.senderId ||
-      older.type != EventTypes.Message ||
-      event.type != EventTypes.Message ||
+      !isMessageType(older.type) ||
+      !isMessageType(event.type) ||
       event.timestamp.difference(older.timestamp).abs() > kGroupWindow;
 
   return (startsGroup: startsGroup, crossesDay: crossesDay);
 }
 
 /// Turns a timeline into display rows.
-List<TimelineItem> buildTimelineItems(Timeline timeline) {
+///
+/// [display] decides which of the optional rows are drawn (Settings › Chat ›
+/// Timeline). [showDeleted] keeps a deleted message as a row that says so
+/// (see `MessageBody`); off, it leaves no trace, as it did before deleting
+/// was possible here.
+List<TimelineItem> buildTimelineItems(
+  Timeline timeline, {
+  TimelineDisplay display = kDefaultTimelineDisplay,
+  bool showDeleted = true,
+}) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event)) event,
+      if (_isRenderable(event, display, showDeleted: showDeleted)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -91,16 +109,20 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
     final original = originals[i];
 
     items.add(
-      event.type == EventTypes.Message
+      isMessageType(event.type)
           ? MessageItem(
               event: event,
               original: original,
-              reactions: reactionsOf(original, timeline),
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
+              thread: threadSummaryOf(original, timeline),
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line
               // it would look like it belonged to the message before.
               showHeader:
-                  flags[i].startsGroup || original.inReplyToEventId() != null,
+                  flags[i].startsGroup ||
+                  original.inReplyToEventId(includingFallback: false) != null,
             )
           : SystemItem(event: event),
     );
@@ -112,16 +134,134 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
   return items;
 }
 
-bool _isRenderable(Event event) {
+/// Turns the thread under [root] into display rows, newest first like
+/// [buildTimelineItems], with the root itself as the oldest row.
+///
+/// The thread's messages come from the timeline's aggregation, which holds
+/// what arrived live and what `TimelineController.loadThread` fetched.
+List<TimelineItem> buildThreadItems(
+  Timeline timeline,
+  Event root, {
+  TimelineDisplay display = kDefaultTimelineDisplay,
+  bool showDeleted = true,
+}) {
+  final originals = <Event>[
+    root,
+    for (final event in threadRepliesIn(timeline, root.eventId))
+      if (_isRenderable(
+        event,
+        display,
+        showDeleted: showDeleted,
+        inThread: true,
+      ))
+        event,
+  ].reversed.toList();
+  final visible = <Event>[
+    for (final event in originals) event.getDisplayEvent(timeline),
+  ];
+
+  final flags = computeGroupingFlags([
+    for (final event in visible)
+      (
+        senderId: event.senderId,
+        type: event.type,
+        timestamp: event.originServerTs,
+      ),
+  ]);
+
+  final items = <TimelineItem>[];
+  for (var i = 0; i < visible.length; i++) {
+    final event = visible[i];
+    final original = originals[i];
+    final isRoot = identical(original, root);
+    items.add(
+      isMessageType(event.type)
+          ? MessageItem(
+              event: event,
+              original: original,
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
+              // The root always gets its header: it is what the thread is
+              // about, and the first reply must not read as part of it.
+              showHeader:
+                  isRoot ||
+                  (i + 1 < originals.length &&
+                      identical(originals[i + 1], root)) ||
+                  flags[i].startsGroup ||
+                  original.inReplyToEventId(includingFallback: false) != null,
+            )
+          : SystemItem(event: event),
+    );
+    if (flags[i].crossesDay) items.add(DateSeparatorItem(event.originServerTs));
+  }
+  return items;
+}
+
+bool _isRenderable(
+  Event event,
+  TimelineDisplay display, {
+  required bool showDeleted,
+  bool inThread = false,
+}) {
+  // Messages in a thread are drawn in the thread, not in the room's list.
+  if (!inThread && isThreadReply(event)) return false;
   // Edits and reactions are folded into the event they target.
   final relation = event.relationshipType;
   if (relation == RelationshipTypes.edit ||
       relation == RelationshipTypes.reaction) {
     return false;
   }
-  if (event.redacted) return false;
+  if (event.redacted) {
+    return (showDeleted &&
+            isMessageType(event.type) &&
+            !isDeletedEdit(event.redactedBecause?.content)) ||
+        display.showHiddenEvents;
+  }
 
-  return isRenderableType(event.type);
+  if (event.type == EventTypes.RoomMember) {
+    switch (memberChangeOf(
+      event.content,
+      event.prevContent,
+      bySelf: event.senderId == event.stateKey,
+    )) {
+      case MemberChange.joinLeave when !display.showJoinLeave:
+      case MemberChange.profile when !display.showProfileChanges:
+        return false;
+      case _:
+        return true;
+    }
+  }
+
+  return isRenderableType(event.type) || display.showHiddenEvents;
+}
+
+/// What a member event changed, as far as the timeline filters care.
+enum MemberChange { joinLeave, profile, other }
+
+/// Sorts a member event into [MemberChange] from its content and the content
+/// it replaced. Plain maps so it can be tested without a `Room`.
+@visibleForTesting
+MemberChange memberChangeOf(
+  Map<String, Object?> content,
+  Map<String, Object?>? prev, {
+  bool bySelf = true,
+}) {
+  final now = content['membership'];
+  final before = prev?['membership'];
+  if (now == 'join' && before == 'join') {
+    return content['displayname'] != prev?['displayname'] ||
+            content['avatar_url'] != prev?['avatar_url']
+        ? MemberChange.profile
+        : MemberChange.other;
+  }
+  if (now == 'join') return MemberChange.joinLeave;
+  // Leaving on one's own. A leave sent by somebody else is a kick, and a
+  // leave after an invite is a rejection or a withdrawn invite: both stay.
+  if (now == 'leave' && before == 'join' && bySelf) {
+    return MemberChange.joinLeave;
+  }
+  return MemberChange.other;
 }
 
 /// Whether an event of this type gets a row at all.
@@ -140,11 +280,18 @@ bool _isRenderable(Event event) {
 /// changes on every join, leave and two-minute heartbeat, and rendering it
 /// would bury the conversation under call bookkeeping — the room list already
 /// shows who is in a call.
-@visibleForTesting
 bool isRenderableType(String type) =>
-    type == EventTypes.Message ||
+    isMessageType(type) ||
     _systemEventTypes.contains(type) ||
     kRtcRingEventTypes.contains(type);
+
+/// Events drawn as messages: with a sender line, grouping with the sender's
+/// other messages, open to replies and reactions. Text and files, stickers,
+/// and polls.
+bool isMessageType(String type) =>
+    type == EventTypes.Message ||
+    type == EventTypes.Sticker ||
+    type == PollEventContent.startType;
 
 bool _isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;

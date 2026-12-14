@@ -16,9 +16,16 @@ void main() {
       test('"${entry.key}" defines every slot exactly once', () {
         expect(
           entry.value.slots.keys.toSet(),
-          ColorSlot.all.toSet(),
-          reason: 'palette slots must match ColorSlot.all',
+          {
+            for (final slot in ColorSlot.all)
+              if (!ColorSlot.isInherited(slot)) slot,
+          },
+          reason: 'palette slots must match ColorSlot.all, less the inherited',
         );
+        // And every slot, inherited or not, resolves to a real colour.
+        for (final slot in ColorSlot.all) {
+          expect(entry.value.slot(slot), isNot(const Color(0xFFFF00FF)));
+        }
         expect(entry.value.avatarPalette, isNotEmpty);
       });
     }
@@ -191,6 +198,29 @@ void main() {
       final switched = state.copyWith(presetId: 'hardline_day');
 
       expect(switched.resolve().accent, const Color(0xFF00FF00));
+    });
+  });
+
+  group('avatar colours in the floating layouts', () {
+    test('never orange or gold next to the orange accent', () {
+      for (final palette in [
+        AppPalettes.dark,
+        AppPalettes.night,
+        AppPalettes.day,
+      ]) {
+        final colors = palette;
+        final ramp = colors.avatarPaletteAwayFromAccent;
+        expect(ramp, isNotEmpty);
+        expect(ramp, isNot(contains(colors.accent)));
+        final accentHue = HSVColor.fromColor(colors.accent).hue;
+        for (final color in ramp) {
+          final gap = (HSVColor.fromColor(color).hue - accentHue).abs();
+          expect(gap, greaterThanOrEqualTo(AppPalette.accentHueGap));
+        }
+        for (var i = 0; i < 200; i++) {
+          expect(ramp, contains(colors.avatarColorAwayFromAccent('@u$i:x')));
+        }
+      }
     });
   });
 }

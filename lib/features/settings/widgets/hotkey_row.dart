@@ -57,8 +57,12 @@ class HotkeyRow extends StatefulWidget {
     required this.hotkey,
     required this.onChanged,
     this.hint,
+    this.inline,
     this.problem,
   });
+
+  /// A few grey words left of the chord. Floating layouts only.
+  final String? inline;
 
   final String label;
 
@@ -100,6 +104,11 @@ class HotkeyRowState extends State<HotkeyRow> {
         _refused = null;
       });
       _focus.unfocus();
+      // The floating page has no unbind button: there, as its description
+      // says, Esc clears the chord.
+      if (context.shapes.floating && widget.hotkey.isBound) {
+        widget.onChanged(const Hotkey.none());
+      }
       return KeyEventResult.handled;
     }
 
@@ -133,8 +142,114 @@ class HotkeyRowState extends State<HotkeyRow> {
     return KeyEventResult.handled;
   }
 
+  void _startCapture() {
+    setState(() {
+      _capturing = true;
+      _refused = null;
+    });
+    _focus.requestFocus();
+  }
+
+  Widget _floating(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final bound = widget.hotkey.isBound;
+    final warning = _refused ?? widget.problem;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: text.messageBody.copyWith(color: colors.textHeader),
+                ),
+              ),
+              if (widget.inline case final words?) ...[
+                Text(
+                  words,
+                  style: text.timestamp.copyWith(
+                    fontSize: text.sized(12),
+                    color: colors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Focus(
+                focusNode: _focus,
+                onKeyEvent: _onKey,
+                onFocusChange: (focused) {
+                  if (!focused && _capturing) {
+                    setState(() => _capturing = false);
+                  }
+                },
+                child: SizedBox(
+                  width: 120,
+                  height: 30,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      minimumSize: const Size(120, 30),
+                      side: BorderSide(
+                        color: _capturing
+                            ? colors.accent
+                            : warning != null
+                            ? colors.warning
+                            : colors.textHeader.withValues(alpha: 0.14),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                    ),
+                    onPressed: _startCapture,
+                    child: Text(
+                      _capturing
+                          ? 'Press a chord…'
+                          : hotkeyLabel(widget.hotkey).replaceAll(' + ', '+'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.timestamp.copyWith(
+                        fontSize: text.sized(12.5),
+                        fontWeight: bound ? FontWeight.w600 : FontWeight.w400,
+                        color: _capturing
+                            ? colors.accent
+                            : bound
+                            ? colors.textHeader
+                            : colors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (warning != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                warning,
+                style: text.timestamp.copyWith(color: colors.warning),
+              ),
+            )
+          else if (widget.hint != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                widget.hint!,
+                style: text.timestamp.copyWith(color: colors.textMuted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) return _floating(context);
     final colors = context.colors;
 
     return Padding(

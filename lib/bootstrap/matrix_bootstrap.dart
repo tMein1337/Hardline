@@ -10,10 +10,12 @@ import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 // does not re-export.
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/transfers.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -106,6 +108,16 @@ Future<Client> buildMatrixClient({
   return Client(
     clientName,
     database: database,
+    // Password, plus what a browser sign-in ends in. Without the last two,
+    // `checkHomeserver` refuses a server that offers no password login at all
+    // — matrix.org, and every other server that moved to next-gen auth.
+    supportedLoginTypes: {
+      AuthenticationTypes.password,
+      AuthenticationTypes.sso,
+      AuthenticationTypes.token,
+    },
+    // Counts the bytes of media uploads, for the progress on messages.
+    httpClient: ProgressHttpClient(http.Client()),
     logLevel: kDebugMode ? Level.warning : Level.error,
     // Rooms start out `partial` and stay that way until their timeline is
     // opened. While partial, the SDK drops every state event that is not on
@@ -119,6 +131,8 @@ Future<Client> buildMatrixClient({
     //    participant list.
     //  * `m.room.power_levels`, or the "can I join this call?" check would read
     //    a missing state event and answer wrongly.
+    //  * `m.room.pinned_events`, or the pinned-message banner would only turn
+    //    up once the rest of a room's state had been loaded after opening it.
     //
     // Note this is deliberately NOT `EventTypes.GroupCallMember`: that constant
     // is `com.famedly.call.member`, a Famedly-only parallel implementation that
@@ -126,7 +140,11 @@ Future<Client> buildMatrixClient({
     //
     // The SDK adds its own defaults to whatever set we pass, so this extends
     // rather than replaces them.
-    importantStateEvents: {kCallMemberEventType, EventTypes.RoomPowerLevels},
+    importantStateEvents: {
+      kCallMemberEventType,
+      EventTypes.RoomPowerLevels,
+      EventTypes.RoomPinnedEvents,
+    },
     // Not optional, and silent when missing: `KeyVerificationManager` returns
     // early on every `m.key.verification.*` to-device event while this set is
     // empty (`key_verification_manager.dart`), so an unset value means incoming
@@ -139,9 +157,15 @@ Future<Client> buildMatrixClient({
     // Element draws emoji. Advertising both and rendering only one is what
     // makes a verification impossible to complete — the two people are looking
     // at different things derived from the same secret.
+    //
+    // QR: shown here, for a phone to scan (`qrShow`, answered with
+    // `reciprocate`). Not scanned: a desktop has no camera to count on. Two
+    // desktops therefore never agree on QR and go straight to emoji as
+    // before; a phone that can scan gets the choice.
     verificationMethods: {
       KeyVerificationMethod.emoji,
       KeyVerificationMethod.numbers,
+      KeyVerificationMethod.qrShow,
     },
     // Moves Olm/Megolm work off the UI thread. The isolate has its own copy of
     // the Rust library state, hence the per-call init hook.
