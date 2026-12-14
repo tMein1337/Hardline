@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_prefs_controller.dart';
@@ -11,6 +12,7 @@ import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/own_status.dart';
 import 'package:hardline/features/people/person_cards.dart';
 import 'package:hardline/features/notifications/notification_rules.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/widgets/room_menu.dart';
 import 'package:hardline/features/shell/floating/user_card.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -37,6 +39,7 @@ void main() {
     WidgetTester tester,
     Widget Function(BuildContext) child, {
     bool floating = true,
+    List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
@@ -47,6 +50,7 @@ void main() {
       overrides: [
         prefsProvider.overrideWithValue(prefs),
         clientProvider.overrideWithValue(client),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -168,6 +172,28 @@ void main() {
     expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
   });
 
+  // The card closes before the confirmation opens, so the leave has to run
+  // on without the card's ref (it used to fail with "Using ref when a widget
+  // is about to or has been unmounted is unsafe").
+  testWidgets('a room menu leaves the room after asking', (tester) async {
+    final admin = _RecordingAdmin(client);
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+      overrides: [roomAdminProvider.overrideWithValue(admin)],
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('room_menu_leave')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContextMenuCard), findsNothing);
+
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    expect(admin.left, [_room]);
+    expect(find.textContaining('Could not leave'), findsNothing);
+  });
+
   testWidgets('a room menu files the room and marks it unread', (tester) async {
     Future<void> open() async {
       await tester.tap(find.byKey(const Key('open')));
@@ -249,5 +275,32 @@ void main() {
       expect(client.syncPresence, PresenceType.unavailable);
       expect(find.text('Away'), findsOneWidget);
     });
+
+    testWidgets('a status message saves after the card has closed', (
+      tester,
+    ) async {
+      await pump(tester, (_) => const Center(child: UserCard()));
+      await tester.tap(find.byKey(const Key('own_status')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('status_message')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('status_message_field')),
+        'Lunch',
+      );
+      await tester.tap(find.byKey(const Key('status_message_save')));
+      await tester.pumpAndSettle();
+
+      expect(container.read(ownStatusProvider).message, 'Lunch');
+    });
   });
+}
+
+class _RecordingAdmin extends RoomAdmin {
+  _RecordingAdmin(super.client);
+
+  final left = <String>[];
+
+  @override
+  Future<void> leave(String roomId) async => left.add(roomId);
 }

@@ -16,10 +16,13 @@ import 'voice_joinability.dart';
 /// caller can forget to include.
 Future<void> joinVoiceCall(
   BuildContext context,
-  WidgetRef ref,
   String roomId,
   VoiceJoinability joinability,
 ) async {
+  // Not a WidgetRef: the dialogs below can outlive the widget that asked,
+  // for example a profile card that closes as its Call button is pressed.
+  final providers = ProviderScope.containerOf(context, listen: false);
+
   // Reachable now that the icon is also shown for a call somebody else
   // started. Joining means writing our own call-membership state event, so
   // without the power to send it there is nothing to attempt — and letting the
@@ -37,7 +40,7 @@ Future<void> joinVoiceCall(
     // Explicitly, and before joining: nothing lowers this power level as a side
     // effect, and it is a permanent, room-wide, publicly visible change that
     // this app cannot undo.
-    final room = ref.read(clientProvider).getRoomById(roomId);
+    final room = providers.read(clientProvider).getRoomById(roomId);
     if (room == null) return;
     try {
       await enableCallsForEveryone(room);
@@ -47,7 +50,7 @@ Future<void> joinVoiceCall(
     }
   }
 
-  await ref.read(callControllerProvider).join(roomId);
+  await providers.read(callControllerProvider).join(roomId);
 }
 
 Future<void> _explainForbidden(BuildContext context) async {
