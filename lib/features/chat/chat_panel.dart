@@ -25,6 +25,7 @@ import 'widgets/empty_chat_view.dart';
 import 'widgets/message_composer.dart';
 import 'widgets/typing_indicator.dart';
 import 'widgets/message_list.dart';
+import 'widgets/pinned_banner.dart';
 
 /// The right-hand column: header, messages, composer.
 class ChatPanel extends ConsumerWidget {
@@ -95,6 +96,7 @@ class ChatPanel extends ConsumerWidget {
       child: Column(
         children: [
           ChatHeader(header: header),
+          PinnedBanner(roomId: roomId),
           Expanded(
             // `isInCallFor` lives on a `ChangeNotifier`, not in provider state,
             // so watching the provider would settle the answer once at build
@@ -215,7 +217,16 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                 onChange: _setHeader,
                 child: FloatingCard(
                   key: const Key('chat_header_card'),
-                  child: ChatHeader(header: header),
+                  // The pins ride in the header's card, so the list below
+                  // makes room for them through the same measurement.
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ChatHeader(header: header),
+                      PinnedBanner(roomId: roomId),
+                    ],
+                  ),
                 ),
               ),
             ),
