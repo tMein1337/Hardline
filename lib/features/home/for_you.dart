@@ -26,6 +26,7 @@ class ForYouEntry {
     required this.text,
     required this.time,
     this.reaction,
+    this.target,
   });
 
   factory ForYouEntry.fromJson(Map<String, Object?> json) => ForYouEntry(
@@ -36,6 +37,7 @@ class ForYouEntry {
     text: json['text'] as String? ?? '',
     time: DateTime.fromMillisecondsSinceEpoch(json['ts'] as int),
     reaction: json['key'] as String?,
+    target: json['target'] as String?,
   );
 
   /// The reply, the mention or the reaction itself.
@@ -50,6 +52,10 @@ class ForYouEntry {
 
   /// The emoji of a reaction.
   final String? reaction;
+
+  /// For a reaction, the message of yours it is on, whose text [text] holds:
+  /// deleting that message has to take the text out of here as well.
+  final String? target;
 
   /// Where to jump: a reaction has no place of its own in the timeline.
   String get what => switch (kind) {
@@ -67,6 +73,7 @@ class ForYouEntry {
     'text': text,
     'ts': time.millisecondsSinceEpoch,
     'key': ?reaction,
+    'target': ?target,
   };
 
   @override
@@ -103,16 +110,21 @@ Future<ForYouEntry?> classifyForYou(
   if (event.relationshipType == RelationshipTypes.edit) return null;
   if (event.redacted) return null;
 
-  ForYouEntry entry(ForYouKind kind, String text, {String? reaction}) =>
-      ForYouEntry(
-        eventId: event.eventId,
-        roomId: event.roomId ?? '',
-        senderId: event.senderId,
-        kind: kind,
-        text: text,
-        time: event.originServerTs,
-        reaction: reaction,
-      );
+  ForYouEntry entry(
+    ForYouKind kind,
+    String text, {
+    String? reaction,
+    String? target,
+  }) => ForYouEntry(
+    eventId: event.eventId,
+    roomId: event.roomId ?? '',
+    senderId: event.senderId,
+    kind: kind,
+    text: text,
+    time: event.originServerTs,
+    reaction: reaction,
+    target: target,
+  );
 
   if (event.type == EventTypes.Reaction) {
     final target = event.relationshipEventId;
@@ -122,7 +134,12 @@ Future<ForYouEntry?> classifyForYou(
     final key = event.content
         .tryGetMap<String, Object?>('m.relates_to')
         ?.tryGet<String>('key');
-    return entry(ForYouKind.reaction, _plain(original.body), reaction: key);
+    return entry(
+      ForYouKind.reaction,
+      _plain(original.body),
+      reaction: key,
+      target: target,
+    );
   }
 
   if (event.type != EventTypes.Message) return null;
@@ -246,6 +263,10 @@ class ForYouLog extends Notifier<ForYouState> {
     final me = client.userID;
     final room = event.room;
     if (me == null) return;
+    if (event.type == EventTypes.Redaction) {
+      if (event.redacts case final gone?) forget(gone);
+      return;
+    }
     try {
       final found = await classifyForYou(event, me, room.getEventById);
       if (found != null) record(found);
@@ -261,6 +282,22 @@ class ForYouLog extends Notifier<ForYouState> {
     final entries = [entry, ...state.entries]
       ..sort((a, b) => b.time.compareTo(a.time));
     final kept = entries.take(kForYouKept).toList();
+    final ids = {for (final e in kept) e.eventId};
+    _save(
+      ForYouState(entries: kept, read: state.read.where(ids.contains).toSet()),
+    );
+  }
+
+  /// Drops what was deleted: the reply or mention itself, a reaction that
+  /// was taken back, or a reaction on a message of yours you deleted (whose
+  /// text the entry holds).
+  @visibleForTesting
+  void forget(String eventId) {
+    final kept = [
+      for (final e in state.entries)
+        if (e.eventId != eventId && e.target != eventId) e,
+    ];
+    if (kept.length == state.entries.length) return;
     final ids = {for (final e in kept) e.eventId};
     _save(
       ForYouState(entries: kept, read: state.read.where(ids.contains).toSet()),

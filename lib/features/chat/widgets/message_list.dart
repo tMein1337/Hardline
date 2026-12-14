@@ -15,6 +15,7 @@ import '../chat_prefs.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
+import '../threads/open_thread.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import 'date_separator.dart';
@@ -184,6 +185,14 @@ class _MessageListState extends ConsumerState<MessageList> {
     await _awaitTimeline(controller);
     if (!mounted || controller.status != TimelineStatus.ready) return;
 
+    // A message in a thread has no row here: it is shown in its thread.
+    final rootId = controller.threadRootOfLoaded(eventId);
+    if (rootId != null) {
+      ref.read(highlightedEventProvider.notifier).clear();
+      await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
+      return;
+    }
+
     // The message may be older than the first page. Pull history until it turns
     // up, or until there is no more to pull.
     var index = controller.indexOfEvent(eventId);
@@ -265,7 +274,10 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    final controller = ref.watch(timelineControllerProvider(widget.roomId))
+      ..showDeleted = ref.watch(
+        chatPrefsProvider.select((prefs) => prefs.showDeleted),
+      );
     final showReadMarks = ref.watch(
       chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
     );
@@ -325,6 +337,7 @@ class _MessageListState extends ConsumerState<MessageList> {
                   original: item.original,
                   edited: item.edited,
                   reactions: item.reactions,
+                  thread: item.thread,
                   showHeader: item.showHeader,
                   highlighted: highlighted,
                   // The scroll target, and only on the one row that is it.

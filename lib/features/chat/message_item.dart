@@ -4,6 +4,7 @@
 import 'package:matrix/matrix.dart';
 
 import 'reactions.dart';
+import 'threads/thread_summary.dart';
 
 /// One row in the message list.
 ///
@@ -25,7 +26,12 @@ class MessageItem extends TimelineItem {
     required this.showHeader,
     Event? original,
     this.reactions = const [],
+    this.thread,
   }) : original = original ?? event;
+
+  /// The thread started from this message, drawn under it as a link into
+  /// the thread. Null when nobody has answered in a thread.
+  final ThreadSummary? thread;
 
   /// The reactions on this message, one entry per key.
   final List<ReactionSummary> reactions;
