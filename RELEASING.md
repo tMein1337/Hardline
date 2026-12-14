@@ -68,6 +68,13 @@ time into the About screen by `tool/write_build_info.dart`.
 version: 0.1.0+1
 ```
 
+A pre-release carries its suffix in the version itself, e.g.
+`version: 1.0.0-beta.1+9`, tagged `v1.0.0-beta.1`. The suffix then appears in
+the file names (`hardline-1.0.0-beta.1-windows-setup.exe`), which is what the
+in-app updater looks for, and the finished `1.0.0` later counts as newer. Only
+the installer's own version resource drops it, because Inno Setup's
+`VersionInfoVersion` takes dotted numbers only.
+
 ## 3. Tag
 
 ```sh
