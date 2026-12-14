@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/message_deletion.dart';
 import 'package:hardline/features/chat/widgets/message_actions.dart';
 import 'package:hardline/features/chat/widgets/message_body.dart';
@@ -209,6 +210,8 @@ void main() {
   group('the hover bar', () {
     Future<void> pumpBar(WidgetTester tester, Event event) => tester.pumpWidget(
       ProviderScope(
+        // The bar asks the room whether the message is pinned.
+        overrides: [clientProvider.overrideWithValue(event.room.client)],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(
