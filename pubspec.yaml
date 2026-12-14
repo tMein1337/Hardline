@@ -1,7 +1,7 @@
 name: hardline
 description: "Hardline — an independent desktop client for the Matrix protocol."
 publish_to: 'none'
-version: 0.5.0+8
+version: 1.0.0-beta.1+9
 
 environment:
   sdk: ^3.12.2
@@ -13,6 +13,7 @@ dependencies:
   flutter_vodozemac: ^0.6.0
   # Direct HTTP to the LiveKit JWT service, which is not part of the homeserver
   # and so is not reachable through the Matrix client's own request plumbing.
+  ffi: ^2.1.0
   http: ^1.2.0
   # Concrete WebRTC implementation for voice/video calls. 1.5.0 is the floor:
   # that release added Windows loopback capture, which is what lets a screen
@@ -49,6 +50,9 @@ dependencies:
   super_clipboard: ^0.9.1
   super_drag_and_drop: ^0.9.1
   file_selector: ^1.1.0
+  # Already resolved transitively via matrix, but listed because the room key
+  # export (settings/encryption/room_key_file.dart) needs the AES block cipher.
+  pointycastle: ^4.0.0
   path_provider: ^2.1.6
   shared_preferences: ^2.5.5
   sqflite_common_ffi: ^2.4.2
@@ -65,6 +69,25 @@ dependencies:
   # Notifications framework on macOS, and org.freedesktop.Notifications over
   # D-Bus on Linux — pure Dart there, so the Nix package needs nothing for it.
   flutter_local_notifications: ^23.0.4
+  # LaTeX in messages (`data-mx-maths`), as Element draws it. Pure Dart: it
+  # lays the formula out with KaTeX's fonts, bundled in the package.
+  # Apache-2.0; brings flutter_svg, provider and tuple along.
+  flutter_math_fork: ^0.7.4
+  # Syntax highlighting for code blocks: highlight.js's grammars, in Dart.
+  # MIT, no native code.
+  re_highlight: ^0.0.3
+  # The QR code a phone scans to verify this session: only the encoder, the
+  # module grid; it is drawn here. BSD-3-Clause, pure Dart.
+  qr: ^4.0.0
+  # The Windows spell checker (ISpellChecker) for the composer. Already in the
+  # build through other packages; BSD-3-Clause, pure Dart over FFI.
+  win32: ^5.15.0
+  # Voice messages (MSC3245): records and plays Ogg/Opus, the one format every
+  # Matrix client uses for them, so nothing is ever transcoded. libopus,
+  # libogg, opusfile and libopusenc come with it; on Windows and Linux it plays
+  # and records through SDL2 (bundled as SDL2.dll on Windows, the system's on
+  # Linux), on macOS through AVFoundation.
+  ogg_opus_player: ^0.8.2
 
 dependency_overrides:
   # super_native_extensions (under super_clipboard/super_drag_and_drop) caps
@@ -106,6 +129,11 @@ dev_dependencies:
   # Comes with the above: substituting a platform instance needs the mixin
   # that tells the interface's token check this is a deliberate fake.
   plugin_platform_interface: ^2.1.8
+  # Test-only, and already resolved through flutter_vodozemac. The encryption
+  # setup test runs real cryptography against a vodozemac library built from
+  # flutter_vodozemac's Rust sources, and only this package's `init` lets it
+  # say where that library is.
+  vodozemac: ^0.5.0
 
 flutter:
   uses-material-design: true

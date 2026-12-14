@@ -13,6 +13,7 @@ import '../voice_participant.dart';
 import '../voice_prefs_controller.dart';
 import 'speaking_ring.dart';
 import 'user_audio_menu.dart';
+import 'stream_badges.dart';
 
 /// One person inside a channel's voice call, drawn under the channel row.
 ///
@@ -163,6 +164,11 @@ class VoiceParticipantRow extends ConsumerWidget {
                     ),
                   ],
                   _ScreenShareBadge(roomId: roomId, userId: participant.userId),
+                  // What they send, from their membership: seen without
+                  // joining. Inside the call the grid says it already.
+                  if (context.shapes.floating &&
+                      !ref.watch(callControllerProvider).isInCallFor(roomId))
+                    StreamBadges(participant: participant),
                 ],
               ),
             ),

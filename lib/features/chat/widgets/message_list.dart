@@ -9,9 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
+import '../../../theme/theme_context.dart';
+import '../../home/for_you.dart';
+import '../chat_prefs.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
+import '../threads/open_thread.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import 'date_separator.dart';
@@ -34,14 +38,28 @@ const _highlightDuration = Duration(milliseconds: 2500);
 /// history.
 const _maxRevealPages = 4;
 
+/// The same for a jump to a date or to the first unread message: 2,000
+/// events, a few seconds on a busy room, where giving up early would leave
+/// the jump doing nothing at all.
+const _maxDeepRevealPages = 40;
+
 /// Frames to wait for the target row to be laid out before giving up.
 const _maxRevealFrames = 3;
 
 class MessageList extends ConsumerStatefulWidget {
-  const MessageList({super.key, required this.roomId, required this.roomName});
+  const MessageList({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    this.padding = const EdgeInsets.only(bottom: 16),
+  });
 
   final String roomId;
   final String roomName;
+
+  /// Room left around the messages. The floating layouts scroll the list
+  /// under the header and composer cards, so they leave room for both.
+  final EdgeInsets padding;
 
   @override
   ConsumerState<MessageList> createState() => _MessageListState();
@@ -71,6 +89,10 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// something else happened to move.
   AppLifecycleListener? _lifecycle;
 
+  /// Kept from [initState]: [dispose] must sign this list out of it, and
+  /// may not use `ref` any more by then.
+  late final RoomsInView _inView;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +101,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // Stable for the life of this widget: both are keyed by room id, so a room
     // switch replaces the whole state object rather than repointing it.
     _controller = ref.read(timelineControllerProvider(widget.roomId));
+    _inView = ref.read(roomsInViewProvider);
     _receipts = ReadReceiptSender(
       client: ref.read(clientProvider),
       roomId: widget.roomId,
@@ -87,10 +110,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     // "the newest event" can have moved.
     _controller.addListener(_onTimelineChanged);
     _markReadIfLooking();
-
+    // Every change counts, not only coming back: losing focus or hiding
+    // means this room is no longer being looked at.
     _lifecycle = AppLifecycleListener(
-      onShow: _markReadIfLooking,
-      onRestart: _markReadIfLooking,
+      onStateChange: (_) => _markReadIfLooking(),
     );
 
     // A request filed *before* this list existed — which is what clicking an
@@ -98,7 +121,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // chat panel — is already sitting in the provider when we mount.
     final pending = ref.read(highlightedEventProvider);
     if (pending != null && pending.roomId == widget.roomId) {
-      unawaited(_reveal(pending.eventId));
+      unawaited(_reveal(pending.eventId, deep: pending.deep));
     }
   }
 
@@ -106,6 +129,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   void dispose() {
     _highlightTimer?.cancel();
     _lifecycle?.dispose();
+    _inView.set(widget.roomId, this, looking: false);
     _controller.removeListener(_onTimelineChanged);
     _receipts.dispose();
     _scroll.removeListener(_onScroll);
@@ -127,12 +151,17 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Tells the receipt sender what is newest, and whether it is being looked at.
   void _markReadIfLooking() {
     if (_controller.status != TimelineStatus.ready) return;
-    _receipts.onNewest(
-      _controller.newestSyncedEventId,
-      // Before the first layout there is no scroll position, and the list
-      // starts pinned to the newest end — so "no clients yet" is at the bottom.
-      atBottom: !_scroll.hasClients || isAtNewestEnd(_scroll.position),
-    );
+    // Before the first layout there is no scroll position, and the list
+    // starts pinned to the newest end — so "no clients yet" is at the bottom.
+    final atBottom = !_scroll.hasClients || isAtNewestEnd(_scroll.position);
+    _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
+    // A reaction moves no read receipt, so Home's "For you" is told directly
+    // that this room has been looked at, and is still being looked at.
+    final looking =
+        atBottom &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _inView.set(widget.roomId, this, looking: looking);
+    if (looking) ref.read(forYouProvider.notifier).markRoomRead(widget.roomId);
   }
 
   void _maybePaginate() {
@@ -153,7 +182,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// a positioned-list package for one screen: aim with the delegate's own
   /// extent estimate, then let `ensureVisible` correct it once the real row has
   /// been laid out.
-  Future<void> _reveal(String eventId) async {
+  Future<void> _reveal(String eventId, {bool deep = false}) async {
     final controller = _controller;
 
     // Jumping from another room mounts this list and the timeline at the same
@@ -163,10 +192,19 @@ class _MessageListState extends ConsumerState<MessageList> {
     await _awaitTimeline(controller);
     if (!mounted || controller.status != TimelineStatus.ready) return;
 
+    // A message in a thread has no row here: it is shown in its thread.
+    final rootId = controller.threadRootOfLoaded(eventId);
+    if (rootId != null) {
+      ref.read(highlightedEventProvider.notifier).clear();
+      await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
+      return;
+    }
+
     // The message may be older than the first page. Pull history until it turns
     // up, or until there is no more to pull.
     var index = controller.indexOfEvent(eventId);
-    for (var page = 0; index < 0 && page < _maxRevealPages; page++) {
+    final pages = deep ? _maxDeepRevealPages : _maxRevealPages;
+    for (var page = 0; index < 0 && page < pages; page++) {
       if (!controller.canLoadMore) break;
       await controller.loadMore();
       if (!mounted) return;
@@ -243,13 +281,19 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    final controller = ref.watch(timelineControllerProvider(widget.roomId))
+      ..showDeleted = ref.watch(
+        chatPrefsProvider.select((prefs) => prefs.showDeleted),
+      );
+    final showReadMarks = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
+    );
 
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.
     ref.listen(highlightedEventProvider, (_, request) {
       if (request == null || request.roomId != widget.roomId) return;
-      unawaited(_reveal(request.eventId));
+      unawaited(_reveal(request.eventId, deep: request.deep));
     });
 
     // ListenableBuilder rather than provider state: the timeline changes far
@@ -260,9 +304,10 @@ class _MessageListState extends ConsumerState<MessageList> {
       builder: (context, _) {
         switch (controller.status) {
           case TimelineStatus.loading:
-            return const AppSplash();
+            return AppSplash(transparent: context.shapes.floating);
           case TimelineStatus.error:
             return AppErrorView(
+              transparent: context.shapes.floating,
               title: 'Could not open this room',
               error: controller.error ?? 'Unknown error',
             );
@@ -271,13 +316,14 @@ class _MessageListState extends ConsumerState<MessageList> {
         }
 
         final items = controller.items;
+        final readMarks = controller.readMarks;
 
         return Scrollbar(
           controller: _scroll,
           child: ListView.builder(
             controller: _scroll,
             reverse: true,
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: widget.padding,
             // One extra row at the end (visually the top) for the loader or
             // the start-of-history block.
             itemCount: items.length + 1,
@@ -298,10 +344,14 @@ class _MessageListState extends ConsumerState<MessageList> {
                   original: item.original,
                   edited: item.edited,
                   reactions: item.reactions,
+                  thread: item.thread,
                   showHeader: item.showHeader,
                   highlighted: highlighted,
                   // The scroll target, and only on the one row that is it.
                   anchorKey: highlighted ? _highlightKey : null,
+                  readMarks: showReadMarks
+                      ? readMarks[item.key] ?? const []
+                      : null,
                 ),
                 SystemItem() => SystemEventTile(
                   key: ValueKey(item.key),

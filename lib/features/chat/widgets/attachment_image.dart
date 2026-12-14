@@ -14,6 +14,7 @@ import '../../../theme/color_slots.dart';
 import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
 import 'image_viewer.dart';
+import '../viewer/attachment_viewer.dart';
 
 /// The inline preview ceiling. Past this an image is scaled down rather than
 /// allowed to push the rest of the timeline off screen.
@@ -77,61 +78,32 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
     }
   }
 
-  Future<ImageProvider?> _resolve() async {
-    final event = widget.event;
-    if (!event.hasAttachment) return null;
-
-    try {
-      final uri = await event.getAttachmentUri(getThumbnail: true);
-
-      // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
-      if (uri != null) {
-        if (!mounted) return null;
-        return NetworkImage(
-          uri.toString(),
-          headers: ref.read(mediaRequestHeaders),
-        );
-      }
-
-      // Encrypted: getAttachmentUri returns null because the bytes on the
-      // server are ciphertext and Image.network cannot do anything with them.
-      // The SDK downloads, decrypts and caches instead.
-      if (!_canDecryptInline(event)) return null;
-
-      final file = await event.downloadAndDecryptAttachment(
-        // Passing true without a thumbnail present throws rather than falling
-        // back, so the presence check has to happen here.
-        getThumbnail: event.hasThumbnail,
-      );
-      return MemoryImage(file.bytes);
-    } catch (error) {
-      debugPrint('Could not load the attachment ${event.eventId}: $error');
-      return null;
-    }
-  }
-
-  bool _canDecryptInline(Event event) {
-    if (event.hasThumbnail) return true;
-    final size = event.infoMap.tryGet<int>('size');
-    return size == null || size <= _maxInlineDecryptBytes;
-  }
+  Future<ImageProvider?> _resolve() => resolveAttachmentImage(
+    widget.event,
+    headers: ref.read(mediaRequestHeaders),
+  );
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final size = _boxFor(widget.event);
+    final floating = context.shapes.floating;
+    final size = _boxFor(widget.event, max: floating ? _floatingMax : null);
 
     // Not clickable while it is still uploading: there is nothing on the
     // server to fetch at full size yet, and the viewer would open onto its own
-    // error message.
+    // error message. The floating layouts' viewer takes videos too.
     final openable =
         !widget.isPending &&
         widget.event.hasAttachment &&
-        widget.kind == AttachmentKind.image;
+        (widget.kind == AttachmentKind.image || floating);
 
     return GestureDetector(
       onTap: openable
-          ? () => unawaited(ImageViewer.open(context, widget.event))
+          ? () => unawaited(
+              floating
+                  ? AttachmentViewer.open(context, ref, widget.event)
+                  : ImageViewer.open(context, widget.event),
+            )
           : null,
       child: MouseRegion(
         cursor: openable ? SystemMouseCursors.click : MouseCursor.defer,
@@ -141,8 +113,16 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   }
 
   Widget _body(BuildContext context, AppPalette colors, Size size) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+    final length =
+        widget.kind == AttachmentKind.video && context.shapes.floating
+        ? _durationOf(widget.event)
+        : null;
+    return ClipPath(
+      clipper: ShapeBorderClipper(
+        shape: context.shapes.floating
+            ? context.shapes.rounded(context.shapes.rowRadius + 4)
+            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
       child: SizedBox(
         width: size.width,
         height: size.height,
@@ -184,6 +164,27 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
                   color: colors.textOnAccent,
                 ),
               ),
+            if (length != null)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: colors.cardSurface.withValues(alpha: 0.85),
+                    shape: context.shapes.rounded(6),
+                  ),
+                  child: Text(
+                    length,
+                    style: context.text.timestamp.copyWith(
+                      color: colors.textHeader,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -191,17 +192,82 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   }
 }
 
+/// The floating layouts keep every thumbnail within 360 px either way, in
+/// its own proportions.
+const _floatingMax = 360.0;
+
 /// Reserves the final box from the event's own dimensions.
-Size _boxFor(Event event) {
+Size _boxFor(Event event, {double? max}) {
   final info = event.infoMap;
   final width = info.tryGet<int>('w');
   final height = info.tryGet<int>('h');
 
   if (width == null || height == null || width <= 0 || height <= 0) {
-    return const Size(_fallbackWidth, _fallbackHeight);
+    return max == null
+        ? const Size(_fallbackWidth, _fallbackHeight)
+        : Size(max, max * 9 / 16);
   }
 
+  if (max != null) {
+    final scale = math.min(1.0, math.min(max / width, max / height));
+    return Size(width * scale, height * scale);
+  }
   final scaled = math.min(width.toDouble(), _maxWidth);
   final ratio = height / width;
   return Size(scaled, math.min(scaled * ratio, _maxHeight));
+}
+
+/// "1:23" from a video's `info.duration`, in milliseconds.
+String? _durationOf(Event event) {
+  final ms = event.infoMap.tryGet<int>('duration');
+  if (ms == null || ms <= 0) return null;
+  final total = (ms / 1000).round();
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  return hours > 0
+      ? '$hours:${minutes.toString().padLeft(2, '0')}:$seconds'
+      : '$minutes:$seconds';
+}
+
+/// The picture for an image or video event, as small as the server offers.
+///
+/// Unencrypted media is fetched by URL; encrypted media is downloaded,
+/// decrypted and cached by the SDK, and only when there is a thumbnail or the
+/// file is small enough to decrypt in memory.
+Future<ImageProvider?> resolveAttachmentImage(
+  Event event, {
+  required Map<String, String> headers,
+}) async {
+  if (!event.hasAttachment) return null;
+
+  try {
+    final uri = await event.getAttachmentUri(getThumbnail: true);
+
+    // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
+    if (uri != null) {
+      return NetworkImage(uri.toString(), headers: headers);
+    }
+
+    // Encrypted: getAttachmentUri returns null because the bytes on the
+    // server are ciphertext and Image.network cannot do anything with them.
+    // The SDK downloads, decrypts and caches instead.
+    if (!_canDecryptInline(event)) return null;
+
+    final file = await event.downloadAndDecryptAttachment(
+      // Passing true without a thumbnail present throws rather than falling
+      // back, so the presence check has to happen here.
+      getThumbnail: event.hasThumbnail,
+    );
+    return MemoryImage(file.bytes);
+  } catch (error) {
+    debugPrint('Could not load the attachment ${event.eventId}: $error');
+    return null;
+  }
+}
+
+bool _canDecryptInline(Event event) {
+  if (event.hasThumbnail) return true;
+  final size = event.infoMap.tryGet<int>('size');
+  return size == null || size <= _maxInlineDecryptBytes;
 }

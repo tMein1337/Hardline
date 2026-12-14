@@ -3,7 +3,10 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
+
+import '../../../core/matrix/transfers.dart';
 
 import 'attachment_picker_source.dart';
 import 'safe_filename.dart';
@@ -17,7 +20,10 @@ import 'safe_filename.dart';
 /// The dialog comes **before** the download on purpose: cancelling is common,
 /// and it must not have cost a 50 MB transfer first. The trade-off is that the
 /// wait happens after the click rather than before it.
-Future<bool> saveAttachment(Event event) async {
+Future<bool> saveAttachment(
+  Event event, {
+  ValueChanged<Transfer>? onStarted,
+}) async {
   // Both of these are written by the sender, so neither is a filename until
   // `safeFilename` has had a look at it. See that library for what an
   // unsanitised one can do to a save dialog.
@@ -32,7 +38,22 @@ Future<bool> saveAttachment(Event event) async {
 
   // Handles the encrypted and unencrypted cases identically, and reuses the
   // SDK's file cache so saving something already shown inline is free.
-  final file = await event.downloadAndDecryptAttachment();
-  await File(path).writeAsBytes(file.bytes, flush: true);
+  final transfers = Transfers.instance;
+  final transfer = transfers.downloadStarted(
+    name: suggested,
+    total: event.infoMap.tryGet<int>('size') ?? 0,
+    roomId: event.roomId,
+  );
+  onStarted?.call(transfer);
+  try {
+    final file = await event.downloadAndDecryptAttachment(
+      onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
+    );
+    await File(path).writeAsBytes(file.bytes, flush: true);
+    transfers.finish(transfer, TransferState.done);
+  } catch (_) {
+    transfers.finish(transfer, TransferState.failed);
+    rethrow;
+  }
   return true;
 }

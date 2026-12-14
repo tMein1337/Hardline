@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/space_children.dart';
+import '../../theme/app_layout.dart';
 import '../spaces/space_summary.dart';
 
 /// Which space the rail has selected.
@@ -38,3 +41,17 @@ final selectedRoomIdProvider = Provider<String?>((ref) {
   final spaceId = ref.watch(selectedSpaceIdProvider);
   return ref.watch(selectedRoomIdsProvider)[spaceId];
 });
+
+/// Which entry of the rail or dock holds [roomId] in [layout].
+///
+/// The legacy rail files everything without a space under Home. The floating
+/// layouts keep direct chats under Home wherever they are filed, and give the
+/// remaining space-less rooms an entry of their own.
+String placeOfRoom(Client client, String roomId, AppLayout layout) {
+  if (layout.isFloating) {
+    final room = client.getRoomById(roomId);
+    if (room != null && room.isDirectChat) return kHomeSpaceId;
+    return spaceIdOfRoom(client, roomId) ?? kOtherRoomsId;
+  }
+  return spaceIdOfRoom(client, roomId) ?? kHomeSpaceId;
+}

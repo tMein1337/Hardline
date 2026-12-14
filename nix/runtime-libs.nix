@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Native libraries the *built app* links against and needs at runtime.
-# Every one of these is dragged in by flutter_webrtc's prebuilt
-# libwebrtc.so (confirmed with `ldd` — it is the only library in the
-# bundle with unresolved NEEDED entries). A plain Flutter app on NixOS
+# Almost every one of these is dragged in by flutter_webrtc's prebuilt
+# libwebrtc.so (confirmed with `ldd`); the voice-message libraries at the
+# end are the other exception. A plain Flutter app on NixOS
 # needs none of them; that is why this is the app's concern, not the
 # Flutter toolchain's. Shared by the devShell and the package.
 pkgs:
@@ -16,7 +16,9 @@ with pkgs;
   gtk3 # gtk/gdk — Flutter's Linux shell
   stdenv.cc.cc.lib # libstdc++.so.6
   pulseaudio # libpulse — enables system-audio loopback capture and
-  #             silences flutter_webrtc's CMake libpulse warning
+  #             silences flutter_webrtc's CMake libpulse warning;
+  #             libpulse-simple — plays the call join/leave cues
+  #             (lib/features/voice/call_sounds.dart)
   sqlite # libsqlite3.so — the store itself no longer loads this: the
   #        package links SQLite3 Multiple Ciphers by absolute path (see
   #        sqlite3mc.nix and postPatch in package.nix). Kept because a
@@ -37,4 +39,10 @@ with pkgs;
   # /run/opengl-driver at runtime.
   pipewire
   libglvnd
+  # Voice messages (ogg_opus_player): its plugin library links SDL2 for
+  # recording and playback and libopus/libogg for the codec; opusfile and
+  # libopusenc come with the package as static archives.
+  SDL2
+  libopus
+  libogg
 ]

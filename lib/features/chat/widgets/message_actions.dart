@@ -1,13 +1,28 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/context_card.dart';
+import '../devtools/source_view.dart';
+import '../report_content.dart';
 import '../composer_target.dart';
+import '../forwarding.dart';
 import '../message_content.dart';
+import '../message_deletion.dart';
+import 'delete_message.dart';
+import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
+import 'forward_dialog.dart';
+import '../pinned_messages.dart';
+import 'pinned_banner.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 
@@ -34,6 +49,17 @@ class MessageActionBar extends ConsumerWidget {
     final colors = context.colors;
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
+    final text = copyableText(shown);
+    // In a thread, Reply and Edit go to the thread's composer.
+    final thread = ComposerScope.threadOf(context);
+    final scope = thread == null
+        ? null
+        : composerScopeKey(original.roomId!, threadRootId: thread);
+    // A thread starts from a message in the room, never from one already in
+    // a thread: Matrix threads do not nest.
+    final canThread = thread == null && canRelate && !isThreadReply(original);
+    final pins = ref.watch(pinnedMessagesProvider(original.roomId!));
+    final pinned = pins.contains(original.eventId);
 
     return Material(
       color: colors.floatingSurface,
@@ -65,9 +91,46 @@ class MessageActionBar extends ConsumerWidget {
               onPressed: canRelate
                   ? () => ref
                         .read(composerTargetsProvider.notifier)
-                        .replyTo(original)
+                        .replyTo(original, scope: scope)
                   : null,
             ),
+            if (canThread)
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_thread'),
+                  icon: Icons.forum_outlined,
+                  tooltip: 'Reply in thread',
+                  onPressed: () => openThread(
+                    context,
+                    ref,
+                    roomId: original.roomId!,
+                    rootId: original.eventId,
+                    focusComposer: true,
+                  ),
+                ),
+              ),
+            if (text != null) _CopyTextButton(text: text),
+            if (canForward(original, shown))
+              MessageActionButton(
+                key: const Key('message_action_forward'),
+                icon: Icons.shortcut,
+                tooltip: 'Forward',
+                onPressed: () => ForwardDialog.show(context, shown),
+              ),
+            // Only for whoever may change the pins: a button that is refused
+            // after the click teaches people not to trust the bar.
+            if (pins.canEdit && canRelate && !original.redacted)
+              MessageActionButton(
+                key: const Key('message_action_pin'),
+                icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                tooltip: pinned ? 'Unpin' : 'Pin',
+                onPressed: () => pinOrReport(
+                  context,
+                  original.room,
+                  original.eventId,
+                  pinned: !pinned,
+                ),
+              ),
             if (isEditableByMe(original))
               MessageActionButton(
                 key: const Key('message_action_edit'),
@@ -75,11 +138,108 @@ class MessageActionBar extends ConsumerWidget {
                 tooltip: 'Edit',
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
-                    .edit(original, text: editableText(shown)),
+                    .edit(original, text: editableText(shown), scope: scope),
               ),
+            if (canDeleteMessage(original))
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_delete'),
+                  icon: Icons.delete_outline,
+                  tooltip: deletesSomeoneElses(original)
+                      ? 'Remove (as moderator)'
+                      : 'Delete',
+                  onPressed: () => deleteMessageFromBar(context, original),
+                ),
+              ),
+            Builder(
+              builder: (context) => MessageActionButton(
+                key: const Key('message_action_more'),
+                icon: Icons.more_horiz,
+                tooltip: 'More',
+                onPressed: () => showContextCard<void>(
+                  context,
+                  width: 200,
+                  builder: (_) =>
+                      ContextMenuCard(actions: _moreActions(context, ref)),
+                ),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+extension on MessageActionBar {
+  /// The rarer actions, behind "…". [host] is the bar; the card is closed by
+  /// the time an action runs.
+  List<CardAction> _moreActions(BuildContext host, WidgetRef ref) {
+    final client = ref.read(clientProvider);
+    final mine = original.senderId == client.userID;
+    return [
+      CardAction(
+        key: const Key('message_action_source'),
+        label: 'View source',
+        icon: Icons.code,
+        onTap: () => showEventSource(host, original),
+      ),
+      if (!mine && original.status.isSent)
+        CardAction(
+          key: const Key('message_action_report'),
+          label: 'Report…',
+          icon: Icons.flag_outlined,
+          danger: true,
+          onTap: () => reportContent(
+            host,
+            client: client,
+            target: ReportTarget.message,
+            roomId: original.roomId!,
+            eventId: original.eventId,
+          ),
+        ),
+    ];
+  }
+}
+
+/// Copies the whole message, and says so by turning into a tick for a
+/// moment: the clipboard itself gives no sign that anything happened.
+class _CopyTextButton extends StatefulWidget {
+  const _CopyTextButton({required this.text});
+
+  final String text;
+
+  @override
+  State<_CopyTextButton> createState() => _CopyTextButtonState();
+}
+
+class _CopyTextButtonState extends State<_CopyTextButton> {
+  Timer? _reset;
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MessageActionButton(
+      key: const Key('message_action_copy'),
+      icon: _copied ? Icons.check : Icons.copy_outlined,
+      tooltip: _copied ? 'Copied' : 'Copy text',
+      onPressed: _copy,
     );
   }
 }

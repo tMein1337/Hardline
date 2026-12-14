@@ -4,15 +4,18 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
-import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
+import '../code_highlight.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
+import 'link_menu.dart';
 import 'message_link_opener.dart';
 
 /// A message's `formatted_body`, drawn.
@@ -98,15 +101,24 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
       colors: context.colors,
       base: widget.style,
       mentions: widget.mentions,
-      recognizer: (index, onTap) {
+      recognizer: (index, onTap, [link]) {
         while (_recognizers.length <= index) {
           _recognizers.add(TapGestureRecognizer());
         }
-        return _recognizers[index]..onTap = onTap;
+        return _recognizers[index]
+          ..onTap = onTap
+          ..onSecondaryTapUp = link == null
+              ? null
+              // A right-click card only in the floating layouts; legacy
+              // keeps the message's own menu.
+              : !context.shapes.floating
+              ? null
+              : (details) =>
+                    showLinkMenu(context, ref, link, details.globalPosition);
       },
       openLink: (uri) => openMessageLink(context, ref, uri),
       openProfile: (userId, name) =>
-          UserContextMenu.show(context, userId: userId, displayName: name),
+          openPerson(context, PersonRef(userId: userId, displayName: name)),
       isRevealed: _revealed.contains,
       reveal: (index) => setState(() => _revealed.add(index)),
     );
@@ -165,7 +177,12 @@ class _Renderer {
   final AppPalette colors;
   final TextStyle base;
   final Map<String, String> mentions;
-  final TapGestureRecognizer Function(int index, VoidCallback onTap) recognizer;
+  final TapGestureRecognizer Function(
+    int index,
+    VoidCallback onTap, [
+    Uri? link,
+  ])
+  recognizer;
   final void Function(Uri) openLink;
   final void Function(String userId, String name) openProfile;
   final bool Function(int) isRevealed;
@@ -213,6 +230,12 @@ class _Renderer {
   Widget? _block(dom.Element element, TextStyle style, int listDepth) {
     final tag = element.localName!;
     switch (tag) {
+      case 'div' when element.attributes['data-mx-maths'] != null:
+        return _mathsBlock(
+          element.attributes['data-mx-maths']!,
+          element,
+          style,
+        );
       case 'p' || 'div' || 'li' || 'caption':
         return _column(blocks(element.nodes, style, listDepth));
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
@@ -286,6 +309,15 @@ class _Renderer {
 
   Widget _codeBlock(dom.Element pre) {
     final code = pre.text.replaceFirst(RegExp(r'\n$'), '');
+    final codeElement = pre.children
+        .where((child) => child.localName == 'code')
+        .firstOrNull;
+    final highlighted = highlightCode(
+      code,
+      languageOfClass(codeElement?.attributes['class']),
+      base: _mono.copyWith(color: colors.textPrimary),
+      dark: colors.inputBackground.computeLuminance() < 0.4,
+    );
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -296,10 +328,24 @@ class _Renderer {
       padding: const EdgeInsets.all(8),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Text(code, style: _mono),
+        child: highlighted != null
+            ? Text.rich(highlighted)
+            : Text(code, style: _mono),
       ),
     );
   }
+
+  /// `<div data-mx-maths>`: a formula on a line of its own.
+  Widget _mathsBlock(String tex, dom.Element element, TextStyle style) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Math.tex(
+          tex,
+          mathStyle: MathStyle.display,
+          textStyle: style,
+          onErrorFallback: (_) => Text(element.text, style: _mono),
+        ),
+      );
 
   Widget _list(dom.Element list, TextStyle style, int depth) {
     final ordered = list.localName == 'ol';
@@ -445,6 +491,18 @@ class _Renderer {
         if (node.attributes.containsKey('data-mx-spoiler')) {
           return _spoiler(node, style);
         }
+        if (node.attributes['data-mx-maths'] case final tex?) {
+          return [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Math.tex(
+                tex,
+                textStyle: style,
+                onErrorFallback: (_) => Text(node.text, style: _mono),
+              ),
+            ),
+          ];
+        }
         final color = _parseColor(
           node.attributes['data-mx-color'] ?? node.attributes['color'],
         );
@@ -493,7 +551,11 @@ class _Renderer {
           TextSpan(
             text: span.text,
             style: _linkStyle(style),
-            recognizer: recognizer(_nextRecognizer++, () => openLink(target)),
+            recognizer: recognizer(
+              _nextRecognizer++,
+              () => openLink(target),
+              target,
+            ),
             mouseCursor: SystemMouseCursors.click,
           )
         else
@@ -535,7 +597,7 @@ class _Renderer {
       ];
     }
 
-    final tap = recognizer(_nextRecognizer++, () => openLink(uri));
+    final tap = recognizer(_nextRecognizer++, () => openLink(uri), uri);
     return [
       for (final child in anchor.nodes)
         ...inline(child, _linkStyle(style), tap: tap),

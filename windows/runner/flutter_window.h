@@ -2,7 +2,10 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <shellapi.h>
 
 #include <memory>
 
@@ -27,6 +30,17 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // The tray icon, on `hardline/tray`. While it is on, closing the window
+  // hides it instead, and the icon brings it back or quits.
+  void SetTrayEnabled(bool enabled);
+  void ShowFromTray();
+  void ShowTrayMenu();
+
+  bool tray_enabled_ = false;
+  NOTIFYICONDATAW tray_icon_ = {};
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      tray_channel_;
+
   // The project to run.
   flutter::DartProject project_;
 

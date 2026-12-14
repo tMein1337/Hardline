@@ -9,11 +9,12 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
+import '../../notifications/notification_rules.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
 import '../../activity/widgets/user_context_menu.dart';
-import 'room_manage_dialog.dart';
+import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
 
@@ -28,6 +29,8 @@ class RoomListTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onDoubleTap,
+    this.pinned = false,
+    this.onTogglePin,
   });
 
   final RoomListItem room;
@@ -42,10 +45,17 @@ class RoomListTile extends StatelessWidget {
   /// switching rooms feel slow for everybody who never asked for this.
   final VoidCallback? onDoubleTap;
 
+  /// Whether this direct chat is pinned to the spaces dock.
+  final bool pinned;
+
+  /// Pins or unpins it. Null where pinning is not offered: the legacy column,
+  /// and anything that is not a direct chat.
+  final VoidCallback? onTogglePin;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final metrics = context.metrics;
+    final shapes = context.shapes;
 
     return Hoverable(
       key: Key('room_tile_${room.id}'),
@@ -59,7 +69,7 @@ class RoomListTile extends StatelessWidget {
       // a way through to it, so leaving one is not stranded behind knowing to
       // right-click somewhere else.
       onSecondaryTap: room.directUserId == null
-          ? () => RoomManageDialog.show(context, room.id)
+          ? () => openRoomMenu(context, room.id)
           : () => UserContextMenu.show(
               context,
               userId: room.directUserId!,
@@ -69,7 +79,9 @@ class RoomListTile extends StatelessWidget {
             ),
       builder: (context, hovered) {
         final background = selected
-            ? colors.listItemSelected
+            ? (context.shapes.floating
+                  ? colors.cardSelected
+                  : colors.listItemSelected)
             : hovered
             ? colors.listItemHover
             : Colors.transparent;
@@ -84,10 +96,7 @@ class RoomListTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: Container(
             height: 34,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(metrics.rowRadius),
-            ),
+            decoration: ShapeDecoration(color: background, shape: shapes.row()),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
@@ -120,17 +129,90 @@ class RoomListTile extends StatelessWidget {
                     child: Icon(Icons.lock, size: 12, color: colors.textFaint),
                   ),
                 ],
+                // Legacy stays as it was; the floating layouts show a room
+                // that does not notify for everything.
+                if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
+                if (onTogglePin case final toggle? when hovered || pinned) ...[
+                  const SizedBox(width: 4),
+                  AppTooltip(
+                    message: pinned
+                        ? 'Unpin from the spaces dock'
+                        : 'Pin to the spaces dock',
+                    child: Hoverable(
+                      key: Key('room_pin_${room.id}'),
+                      onTap: toggle,
+                      builder: (context, iconHovered) => Icon(
+                        pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                        size: 14,
+                        color: iconHovered
+                            ? colors.textHeader
+                            : colors.textFaint,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 4),
                 _JoinCallIcon(room: room, rowHovered: hovered),
-                if (room.hasMention) ...[
+                // The floating layouts count every unread message, as a number
+                // like the dock does; the legacy column badges mentions only.
+                if (shapes.floating && room.notificationCount > 0) ...[
+                  const SizedBox(width: 6),
+                  UnreadBadge(count: room.notificationCount),
+                ] else if (!shapes.floating && room.hasMention) ...[
                   const SizedBox(width: 6),
                   UnreadBadge(count: room.highlightCount),
+                ] else if (room.markedUnread) ...[
+                  // Marked unread by hand: nothing to count, so a dot.
+                  const SizedBox(width: 6),
+                  AppTooltip(
+                    message: 'Marked as unread',
+                    child: Container(
+                      key: Key('room_marked_unread_${room.id}'),
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.unreadBadge,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// A bell for a room set to mentions only or to nothing; nothing at all for
+/// a room that notifies for every message, which is most of them.
+class _NotifyLevelIcon extends ConsumerWidget {
+  const _NotifyLevelIcon({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(roomNotifyLevelProvider(roomId));
+    if (level == RoomNotifyLevel.all) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: AppTooltip(
+        message: level == RoomNotifyLevel.off
+            ? 'Notifications off'
+            : 'Mentions and keywords only',
+        child: Icon(
+          level == RoomNotifyLevel.off
+              ? Icons.notifications_off_outlined
+              : Icons.notifications_paused_outlined,
+          key: Key('room_notify_icon_$roomId'),
+          size: 13,
+          color: colors.textFaint,
+        ),
+      ),
     );
   }
 }

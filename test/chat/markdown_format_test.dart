@@ -23,6 +23,14 @@ void main() {
       expect(md('one\ntwo'), isNull);
     });
 
+    test('double dollars are maths, single dollars are money', () {
+      expect(
+        md(r'area is $$\pi r^2$$'),
+        r'area is <span data-mx-maths="\pi r^2"><code>\pi r^2</code></span>',
+      );
+      expect(md(r'costs $5 or $10'), isNull);
+    });
+
     test('emphasis, strikethrough and inline code', () {
       expect(
         md('**bold** _it_ ~~gone~~ `code`'),

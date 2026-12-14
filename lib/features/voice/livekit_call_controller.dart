@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/util/display_name.dart';
 import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
+import 'call_sounds.dart';
 import 'call_logging.dart';
 import 'live_participant.dart';
 import 'delayed_leave.dart';
@@ -21,6 +22,7 @@ import 'focus_policy.dart';
 import 'join_failure.dart';
 import 'audio_device_wake.dart';
 import 'audio_level_sampler.dart';
+import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
 import 'speaking_participants.dart';
@@ -163,6 +165,7 @@ class LiveKitCallController extends ChangeNotifier {
     required this.client,
     required this.tokenService,
     required this.readPrefs,
+    this.playSound = playCallSound,
   }) {
     assert(() {
       liveInstanceCount++;
@@ -179,6 +182,12 @@ class LiveKitCallController extends ChangeNotifier {
   /// latest preferences without having to be rebuilt — and so it stays free of
   /// Riverpod, which keeps it testable.
   final VoicePrefsState Function() readPrefs;
+
+  /// Plays a join or leave cue. Replaceable so a test can listen instead.
+  ///
+  /// Whether a cue is wanted at all is decided here, in [_cue], against the
+  /// settings — this only makes the noise.
+  final void Function(CallSound sound) playSound;
 
   /// Persist hooks, wired by the provider.
   ///
@@ -386,6 +395,25 @@ class LiveKitCallController extends ChangeNotifier {
           // stamps.
           adaptiveStream: true,
           dynacast: true,
+          // LiveKit's default for a screen share is two layers, full and
+          // half size. "Receive video up to 720p" then had nothing between
+          // 1080p and 540p to switch to, and looked as if it did nothing.
+          // 360p and 720p layers give every step of that setting its own.
+          defaultVideoPublishOptions: const lk.VideoPublishOptions(
+            screenShareSimulcastLayers: [
+              kScreenShareLayer360,
+              kScreenShareLayer720,
+            ],
+          ),
+          // Without this livekit_client sends the microphone at 48 kbit/s
+          // (`AudioEncoding.presetMusic`). Also reaches a screen share's
+          // audio, which is published without options of its own and is
+          // music or a game more often than not, so it is no worse off.
+          defaultAudioPublishOptions: lk.AudioPublishOptions(
+            encoding: lk.AudioEncoding(
+              maxBitrate: readPrefs().micBitrateKbps * 1000,
+            ),
+          ),
         ),
       );
       _listener = lkRoom.createListener();
@@ -532,6 +560,7 @@ class LiveKitCallController extends ChangeNotifier {
       timer.step('restoring mute and volume');
 
       notifyListeners();
+      _cue(CallSound.selfJoin);
       debugPrint('[voice] join: connected after ${timer.elapsedMs} ms');
 
       // Deliberately after the call is reported connected, and deliberately
@@ -572,8 +601,13 @@ class LiveKitCallController extends ChangeNotifier {
     if (_room == null && _status == CallStatus.idle) return;
 
     final matrixRoomId = _roomId;
+    // Only a call that was actually up gets a leave cue. A join that failed
+    // half way tears down through here too, and a "you left" sound after a
+    // "could not join" error would say you had been in.
+    final wasConnected = _status == CallStatus.connected;
     _status = CallStatus.leaving;
     notifyListeners();
+    if (wasConnected) _cue(CallSound.selfLeave);
 
     final timer = CallStepTimer('leave');
     await _teardown(matrixRoomId, timer);
@@ -674,8 +708,15 @@ class LiveKitCallController extends ChangeNotifier {
       // it pinned the device and did nothing. `applyAudioDevices` is what
       // keeps those options current, including while muted.
       await participant.setMicrophoneEnabled(!muted);
+      final changed = _micMuted != muted;
       _micMuted = muted;
-      if (persist) onSelfMuteChanged?.call(muted);
+      // Only for a toggle the user made. `persist: false` is the app moving
+      // the microphone on their behalf — restoring it on join, or as part of
+      // deafening, which has its own cue.
+      if (persist) {
+        onSelfMuteChanged?.call(muted);
+        if (changed) _cue(muted ? CallSound.mute : CallSound.unmute);
+      }
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] mute toggle failed: $error\n$stack');
@@ -689,6 +730,11 @@ class LiveKitCallController extends ChangeNotifier {
   /// clients commonly do, on the reasoning that someone who cannot hear the room
   /// should not be talking into it.
   Future<void> setDeafened(bool deafened) async {
+    if (deafened != _deafened && _room != null) {
+      // Before the work rather than after it: undeafening re-applies every
+      // volume first, and the cue is the confirmation the hotkey was heard.
+      _cue(deafened ? CallSound.deafen : CallSound.undeafen);
+    }
     if (deafened) {
       _micMutedBeforeDeafen = _micMuted;
       _deafened = true;
@@ -756,6 +802,7 @@ class LiveKitCallController extends ChangeNotifier {
       await participant.setCameraEnabled(enabled);
       _cameraOn = enabled;
       notifyListeners();
+      unawaited(_republishMembership());
     } catch (error, stack) {
       debugPrint('[voice] camera toggle failed: $error\n$stack');
       _error = 'Could not switch the camera on.';
@@ -808,7 +855,10 @@ class LiveKitCallController extends ChangeNotifier {
 
       for (final track in tracks) {
         if (track is lk.LocalVideoTrack) {
-          video = await participant.publishVideoTrack(track);
+          video = await participant.publishVideoTrack(
+            track,
+            publishOptions: _screenPublishOptions,
+          );
         } else if (track is lk.LocalAudioTrack) {
           audio = await participant.publishAudioTrack(track);
         }
@@ -840,6 +890,7 @@ class LiveKitCallController extends ChangeNotifier {
           audioSid: audio?.sid,
         ),
       );
+      _cue(CallSound.streamStart);
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] screen share failed: $error\n$stack');
@@ -887,7 +938,10 @@ class LiveKitCallController extends ChangeNotifier {
         share.stream.getVideoTracks().first,
         lk.ScreenShareCaptureOptions(sourceId: share.sessionId),
       );
-      final video = await participant.publishVideoTrack(track);
+      final video = await participant.publishVideoTrack(
+        track,
+        publishOptions: _screenPublishOptions,
+      );
 
       // The portal does not say what was picked, so there is no window title
       // to show, only a number.
@@ -899,6 +953,7 @@ class LiveKitCallController extends ChangeNotifier {
           audioSid: null,
         ),
       );
+      _cue(CallSound.streamStart);
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] Wayland screen share failed: $error\n$stack');
@@ -934,6 +989,7 @@ class LiveKitCallController extends ChangeNotifier {
     final index = _shares.indexWhere((share) => share.videoSid == videoSid);
     if (index < 0) return;
     final share = _shares.removeAt(index);
+    _cue(CallSound.streamStop);
     notifyListeners();
 
     try {
@@ -968,6 +1024,154 @@ class LiveKitCallController extends ChangeNotifier {
   /// Identity order rather than the map's own is what stops tiles reshuffling
   /// when somebody unrelated reconnects; putting ourselves last stops our own
   /// tile jumping around as other people come and go.
+  // ---------------------------------------------------------------------------
+  // What this computer receives
+  // ---------------------------------------------------------------------------
+
+  /// Streams somebody chose to see or not to see, by [streamKey]. What is not
+  /// in here follows [setVideoPolicy].
+  final Map<String, bool> _streamShown = {};
+  final Map<String, ReceiveLimit> _personLimit = {};
+  ReceiveLimit _defaultLimit = ReceiveLimit.none;
+  bool _showCameras = true;
+  bool _showScreens = true;
+
+  /// My screen shares also go out at lower qualities. Read when a share
+  /// starts; a running share keeps what it started with.
+  bool sendScreenLayers = true;
+
+  /// Null keeps the room's defaults, which carry the 360p and 720p layers.
+  lk.VideoPublishOptions? get _screenPublishOptions =>
+      sendScreenLayers ? null : const lk.VideoPublishOptions(simulcast: false);
+
+  /// Whether [userId] shares a screen in one quality only, so a receive
+  /// limit cannot pick a smaller one. LiveKit reports this for every client,
+  /// not only Hardline.
+  bool sendsOneScreenQuality(String userId) {
+    final room = _room;
+    if (room == null) return false;
+    for (final participant in room.remoteParticipants.values) {
+      if (matrixUserIdOf(participant.identity) != userId) continue;
+      for (final publication in participant.trackPublications.values) {
+        if (publication.source == lk.TrackSource.screenShareVideo &&
+            !publication.simulcasted) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static String streamKey(String userId, {required bool screen}) =>
+      '$userId|${screen ? 'screen' : 'camera'}';
+
+  /// Whether [userId]'s camera or screen is hidden for this computer only.
+  ///
+  /// Hidden means not subscribed: the SFU stops sending it, so it costs
+  /// nothing.
+  bool isStreamHidden(String userId, {required bool screen}) =>
+      !(_streamShown[streamKey(userId, screen: screen)] ??
+          (screen ? _showScreens : _showCameras));
+
+  void setStreamHidden(
+    String userId, {
+    required bool screen,
+    required bool hidden,
+  }) {
+    _streamShown[streamKey(userId, screen: screen)] = !hidden;
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// The most this computer asks for from [userId]'s video.
+  ReceiveLimit receiveLimitFor(String userId) =>
+      _personLimit[userId] ?? _defaultLimit;
+
+  /// A limit set for [userId] alone, if any.
+  ReceiveLimit? personalReceiveLimit(String userId) => _personLimit[userId];
+
+  void setReceiveLimit(String userId, ReceiveLimit? limit) {
+    if (limit == null) {
+      _personLimit.remove(userId);
+    } else {
+      _personLimit[userId] = limit;
+    }
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// The defaults from the settings.
+  void setVideoPolicy({
+    required ReceiveLimit limit,
+    required bool showCameras,
+    required bool showScreens,
+  }) {
+    if (limit == _defaultLimit &&
+        showCameras == _showCameras &&
+        showScreens == _showScreens) {
+      return;
+    }
+    _defaultLimit = limit;
+    _showCameras = showCameras;
+    _showScreens = showScreens;
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// Remote video that is there but hidden for this computer, for the
+  /// placeholder tiles.
+  List<HiddenStream> get hiddenStreams {
+    final room = _room;
+    if (room == null) return const [];
+    final hidden = <HiddenStream>[];
+    for (final participant in room.remoteParticipants.values) {
+      final userId = matrixUserIdOf(participant.identity);
+      for (final publication in participant.trackPublications.values) {
+        if (publication.kind != lk.TrackType.VIDEO || publication.muted) {
+          continue;
+        }
+        final screen = publication.source == lk.TrackSource.screenShareVideo;
+        if (!isStreamHidden(userId, screen: screen)) continue;
+        hidden.add(
+          HiddenStream(
+            userId: userId,
+            identity: participant.identity,
+            screen: screen,
+          ),
+        );
+      }
+    }
+    return hidden;
+  }
+
+  void _applyVideoPolicy() {
+    final room = _room;
+    if (room == null || _disposed) return;
+    for (final participant in room.remoteParticipants.values) {
+      final userId = matrixUserIdOf(participant.identity);
+      for (final publication in participant.trackPublications.values) {
+        if (publication.kind != lk.TrackType.VIDEO) continue;
+        final screen = publication.source == lk.TrackSource.screenShareVideo;
+        if (isStreamHidden(userId, screen: screen)) {
+          if (publication.subscribed) unawaited(publication.unsubscribe());
+          continue;
+        }
+        if (!publication.subscribed) unawaited(publication.subscribe());
+        final dimensions = switch (receiveLimitFor(userId)) {
+          ReceiveLimit.none => null,
+          ReceiveLimit.p1080 => const lk.VideoDimensions(1920, 1080),
+          ReceiveLimit.p720 => const lk.VideoDimensions(1280, 720),
+          ReceiveLimit.p360 => const lk.VideoDimensions(640, 360),
+        };
+        unawaited(
+          dimensions == null
+              ? publication.setVideoQuality(lk.VideoQuality.HIGH)
+              : publication.setVideoDimensions(dimensions),
+        );
+      }
+    }
+  }
+
   List<LiveParticipant> get participants {
     final room = _room;
     if (room == null) return const [];
@@ -1284,6 +1488,10 @@ class LiveKitCallController extends ChangeNotifier {
         // Not in the MSC; see `kDeafenedKey`. Always written, so clearing it
         // is a republish rather than a delete.
         kDeafenedKey: _deafened,
+        kStreamsKey: [
+          if (_cameraOn) 'camera',
+          if (_shares.isNotEmpty) 'screen',
+        ],
         'foci_preferred': [focus.toJson()],
         'focus_active': {
           'type': 'livekit',
@@ -1374,6 +1582,26 @@ class LiveKitCallController extends ChangeNotifier {
     });
   }
 
+  /// Plays [sound] if the settings want it.
+  ///
+  /// Other people's cues only while we are connected: the participants LiveKit
+  /// clears out as our own connection goes down are not people leaving, and
+  /// our own leave cue already covers that moment. Never while deafened —
+  /// deafening is asking for quiet.
+  void _cue(CallSound sound) {
+    if (_disposed) return;
+    final prefs = readPrefs();
+    final wanted = switch (sound.kind) {
+      CallSoundKind.presence => prefs.callSounds,
+      CallSoundKind.others =>
+        prefs.participantSounds &&
+            !_deafened &&
+            _status == CallStatus.connected,
+      CallSoundKind.controls => prefs.controlSounds,
+    };
+    if (wanted) playSound(sound);
+  }
+
   // ---------------------------------------------------------------------------
   // LiveKit side
   // ---------------------------------------------------------------------------
@@ -1402,11 +1630,13 @@ class LiveKitCallController extends ChangeNotifier {
         // across, so without this every reconnect quietly resets that person's
         // volume, which is exactly what "persistent across reconnects" means.
         unawaited(_reapplyAudioState());
+        if (event.publication.kind == lk.TrackType.VIDEO) _applyVideoPolicy();
         _safeNotify();
       })
       ..on<lk.TrackUnsubscribedEvent>((_) => _safeNotify())
       ..on<lk.ParticipantConnectedEvent>((event) {
         debugPrint('[voice] participant joined ${event.participant.identity}');
+        _cue(CallSound.otherJoin);
         _safeNotify();
       })
       ..on<lk.ParticipantDisconnectedEvent>((event) {
@@ -1414,6 +1644,7 @@ class LiveKitCallController extends ChangeNotifier {
         // until the next sampling tick noticed their track was gone.
         _audible = _audible.difference({event.participant.identity});
         _publishSpeaking();
+        _cue(CallSound.otherLeave);
         _safeNotify();
       })
       ..on<lk.TrackMutedEvent>((_) => _safeNotify())
@@ -1424,13 +1655,30 @@ class LiveKitCallController extends ChangeNotifier {
       // app entirely — Windows' own "stop sharing" banner unpublishes the
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
-      ..on<lk.LocalTrackPublishedEvent>((_) => _safeNotify())
+      ..on<lk.LocalTrackPublishedEvent>((event) {
+        if (event.publication.source == lk.TrackSource.screenShareVideo) {
+          unawaited(_republishMembership());
+        }
+        _safeNotify();
+      })
+      ..on<lk.TrackPublishedEvent>((_) {
+        _applyVideoPolicy();
+        _safeNotify();
+      })
       ..on<lk.LocalTrackUnpublishedEvent>((event) {
         final sid = event.publication.sid;
         for (final share in _shares.where((share) => share.videoSid == sid)) {
           unawaited(WaylandScreencast.stop(share.sourceId));
         }
+        // Ended from outside the app — Windows' own "stop sharing" banner.
+        // A share stopped from inside is already off the list by now, and has
+        // had its cue.
+        final hadShare = _shares.any((share) => share.videoSid == sid);
         _shares.removeWhere((share) => share.videoSid == sid);
+        if (hadShare) {
+          unawaited(_republishMembership());
+          _cue(CallSound.streamStop);
+        }
         _safeNotify();
       });
 
@@ -1732,3 +1980,31 @@ class _VoiceUserError implements Exception {
   @override
   String toString() => message;
 }
+
+/// A remote camera or screen hidden for this computer.
+@immutable
+class HiddenStream {
+  const HiddenStream({
+    required this.userId,
+    required this.identity,
+    required this.screen,
+  });
+
+  final String userId;
+  final String identity;
+  final bool screen;
+
+  /// Matches the tile key scheme closely enough to be unique.
+  String get key => '$identity|hidden|${screen ? 'screen' : 'camera'}';
+}
+
+/// The lower layers a screen share is sent in, besides its own size.
+const kScreenShareLayer360 = lk.VideoParameters(
+  dimensions: lk.VideoDimensions(640, 360),
+  encoding: lk.VideoEncoding(maxBitrate: 400 * 1000, maxFramerate: 15),
+);
+
+const kScreenShareLayer720 = lk.VideoParameters(
+  dimensions: lk.VideoDimensions(1280, 720),
+  encoding: lk.VideoEncoding(maxBitrate: 1500 * 1000, maxFramerate: 15),
+);

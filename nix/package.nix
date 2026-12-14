@@ -42,9 +42,10 @@ let
   appIcon = src + "/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png";
   sqlite3mc = pkgs.callPackage ./sqlite3mc.nix { };
   # The app's own version, read from pubspec.yaml so the two cannot
-  # drift ("0.3.0+5" -> "0.3.0"; the build number is Flutter's).
+  # drift ("0.3.0+5" -> "0.3.0", "1.0.0-beta.1+9" -> "1.0.0-beta.1"; the
+  # build number is Flutter's).
   version = builtins.head
-    (builtins.match ".*\nversion: ([0-9]+[.][0-9]+[.][0-9]+).*" (builtins.readFile (src + "/pubspec.yaml")));
+    (builtins.match ".*\nversion: ([0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.]+)?).*" (builtins.readFile (src + "/pubspec.yaml")));
   # Release tag for the About screen, or null (see nix/release.nix). A
   # tag that does not start with this version is a stale stamp from an
   # earlier release, so refuse it rather than mislabel the build.

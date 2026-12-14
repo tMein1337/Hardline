@@ -7,13 +7,18 @@ import 'package:matrix/matrix.dart';
 import '../../../core/util/time_format.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import '../../people/person_cards.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import 'message_actions.dart';
 import '../reactions.dart';
 import 'message_body.dart';
 import 'reaction_row.dart';
+import 'read_marks.dart';
+import '../read_receipts.dart';
 import 'reply_preview.dart';
+import '../threads/thread_summary.dart';
+import '../threads/thread_summary_row.dart';
 import '../../../core/util/display_name.dart';
 
 /// How long the jump-to wash takes to appear and to fade.
@@ -35,7 +40,12 @@ class MessageTile extends StatelessWidget {
     this.reactions = const [],
     this.highlighted = false,
     this.anchorKey,
+    this.thread,
+    this.readMarks,
   }) : original = original ?? event;
+
+  /// The thread under this message, drawn below it as a way in.
+  final ThreadSummary? thread;
 
   /// Whether [event] is an edit, which is said in the row.
   final bool edited;
@@ -61,6 +71,10 @@ class MessageTile extends StatelessWidget {
   /// what keeps element identity stable as the list is rebuilt.
   final GlobalKey? anchorKey;
 
+  /// Who else has read up to this message. Null while read receipts are not
+  /// shown at all, which also gives back the gutter they are drawn in.
+  final List<ReadMark>? readMarks;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -70,7 +84,11 @@ class MessageTile extends StatelessWidget {
 
     final isPending = !event.status.isSent;
     final isMention = event.mentions.userIds.contains(event.room.client.userID);
-    final replyTo = original.inReplyToEventId();
+    // A message in a thread that answers nobody in particular still names
+    // the thread's newest message, for clients without threads. That is a
+    // fallback, not a reply, and gets no quote.
+    final replyTo = original.inReplyToEventId(includingFallback: false);
+    final marks = readMarks;
 
     return Hoverable(
       cursor: SystemMouseCursors.basic,
@@ -180,9 +198,12 @@ class MessageTile extends StatelessWidget {
                       edited: edited,
                     ),
                     ReactionRow(original: original, reactions: reactions),
+                    if (thread case final thread?)
+                      ThreadSummaryRow(root: original, summary: thread),
                   ],
                 ),
               ),
+              if (marks != null) const SizedBox(width: kReadMarksGutter),
             ],
           ),
         );
@@ -190,7 +211,14 @@ class MessageTile extends StatelessWidget {
         return Stack(
           children: [
             row,
-            if (hovered)
+            if (marks != null && marks.isNotEmpty)
+              Positioned(
+                right: metrics.contentPadding,
+                bottom: 3,
+                child: ReadMarks(room: event.room, marks: marks),
+              ),
+            // Nothing is left of a deleted message to answer, react to or copy.
+            if (hovered && !original.redacted)
               Positioned(
                 top: 2,
                 right: metrics.contentPadding,
@@ -205,8 +233,9 @@ class MessageTile extends StatelessWidget {
 
 /// Right-click on a sender's avatar or name opens what can be done about them.
 ///
-/// Secondary tap only: left-clicking a name is how you select text, and taking
-/// that over to open a dialog would break copying a message.
+/// In the legacy layout that is all: left-clicking a name is how you select
+/// text there. The floating layouts open the profile card on a left click,
+/// which only a tap triggers, so dragging across the name still selects.
 class _SenderTarget extends StatelessWidget {
   const _SenderTarget({
     required this.event,
@@ -222,8 +251,16 @@ class _SenderTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final person = PersonRef(
+      userId: event.senderId,
+      displayName: senderName,
+      avatarMxc: sender.avatarUrl?.toString(),
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: context.shapes.floating
+          ? () => showProfileCard(context, person)
+          : null,
       onSecondaryTap: () => UserContextMenu.show(
         context,
         userId: event.senderId,

@@ -24,6 +24,11 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
+; VersionInfoVersion takes dotted numbers only, so a pre-release such as
+; 1.0.0-beta.1 passes its numeric part here.
+#ifndef MyAppNumericVersion
+  #define MyAppNumericVersion MyAppVersion
+#endif
 #ifndef RepoRoot
   #define RepoRoot ".."
 #endif
@@ -101,7 +106,7 @@ DirExistsWarning=no
 
 ; Version resource on setup.exe itself, so the installer is identifiable in
 ; Explorer and by any signature check applied to it later.
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppNumericVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription={#MyAppName} {#MyAppVersion} setup

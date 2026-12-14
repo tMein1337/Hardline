@@ -114,4 +114,94 @@ void main() {
       expect(isEditableByMe(message(msgtype: MessageTypes.Image)), isFalse);
     });
   });
+
+  group('copyableText', () {
+    late FakeMatrixClient client;
+    late Room room;
+
+    setUp(() {
+      client = FakeMatrixClient();
+      room = client.addRoom('!a:example.org');
+    });
+
+    Event message(Map<String, Object?> content) => Event(
+      content: content,
+      type: EventTypes.Message,
+      eventId: r'$1',
+      senderId: '@alice:example.org',
+      originServerTs: DateTime(2026),
+      room: room,
+    );
+
+    test('a plain message is copied whole, line breaks included', () {
+      expect(
+        copyableText(
+          message({'msgtype': MessageTypes.Text, 'body': 'one\ntwo\nthree'}),
+        ),
+        'one\ntwo\nthree',
+      );
+    });
+
+    test('a reply is copied without the quote of what it answers', () {
+      final text = copyableText(
+        message({
+          'msgtype': MessageTypes.Text,
+          'body': '> <@bob:example.org> earlier\n\nmy answer',
+          'format': 'org.matrix.custom.html',
+          'formatted_body':
+              '<mx-reply><blockquote>earlier</blockquote></mx-reply>'
+              'my <b>answer</b>',
+        }),
+      );
+      expect(text, isNot(contains('earlier')));
+      expect(text, contains('answer'));
+    });
+
+    test('an edit is copied as it reads now, without the asterisk', () {
+      final text = copyableText(
+        message({
+          'msgtype': MessageTypes.Text,
+          'body': '* fixed',
+          'm.new_content': {'msgtype': MessageTypes.Text, 'body': 'fixed'},
+          'm.relates_to': {
+            'rel_type': RelationshipTypes.edit,
+            'event_id': r'$0',
+          },
+        }),
+      );
+      expect(text, 'fixed');
+    });
+
+    test('an attachment copies its caption, and nothing without one', () {
+      expect(
+        copyableText(
+          message({
+            'msgtype': MessageTypes.Image,
+            'body': 'look at this',
+            'filename': 'cat.png',
+            'url': 'mxc://x/cat',
+          }),
+        ),
+        'look at this',
+      );
+      expect(
+        copyableText(
+          message({
+            'msgtype': MessageTypes.Image,
+            'body': 'cat.png',
+            'filename': 'cat.png',
+            'url': 'mxc://x/cat',
+          }),
+        ),
+        isNull,
+      );
+    });
+
+    test('an empty message has nothing to copy', () {
+      expect(
+        copyableText(message({'msgtype': MessageTypes.Text, 'body': '  '})),
+        isNull,
+      );
+    });
+  });
 }

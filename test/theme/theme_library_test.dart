@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/theme/theme_entry.dart';
 import 'package:hardline/theme/theme_library.dart';
+import 'package:hardline/theme/theme_shape.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -54,7 +56,7 @@ void main() {
       await open();
       final entry = read().byId('hardline_day')!;
 
-      expect(entry.colors.keys.toSet(), ColorSlot.all.toSet());
+      expect(entry.colors.keys.toSet(), _ownSlots);
       expect(entry.toColors(), AppPalettes.day);
     });
 
@@ -173,23 +175,23 @@ void main() {
   });
 
   group('editing', () {
+    /// A theme of the user's own to edit; built-ins are fixed.
+    String own() => notifier().duplicate('hardline_dark');
+
     test('setSlot changes only the named slot of the named theme', () async {
       await open();
-      await notifier().setSlot(
-        'hardline_dark',
-        ColorSlot.accent,
-        const Color(0xFF00FF00),
-      );
+      final id = own();
+      await notifier().setSlot(id, ColorSlot.accent, const Color(0xFF00FF00));
 
-      final entry = read().byId('hardline_dark')!;
+      final entry = read().byId(id)!;
       expect(entry.toColors().accent, const Color(0xFF00FF00));
       expect(
         entry.toColors().timelineBackground,
         AppPalettes.dark.timelineBackground,
       );
       expect(
-        read().byId('hardline_day')!.toColors().accent,
-        AppPalettes.day.accent,
+        read().byId('hardline_dark')!.toColors().accent,
+        AppPalettes.dark.accent,
       );
     });
 
@@ -197,67 +199,41 @@ void main() {
     // make the list unusable while editing.
     test('editing does not reorder the list', () async {
       await open();
-      await notifier().setSlot(
-        'hardline_dark',
-        ColorSlot.accent,
-        const Color(0xFF00FF00),
-      );
+      final id = own();
+      final index = read().indexOf(id);
+      await notifier().setSlot(id, ColorSlot.accent, const Color(0xFF00FF00));
 
-      expect(read().indexOf('hardline_dark'), 0);
+      expect(read().indexOf(id), index);
     });
 
     test('a dragged slider does not write until it is released', () async {
       await open();
+      final id = own();
+      final before = container
+          .read(prefsProvider)
+          .getString('theme_library_v1');
       await notifier().setSlot(
-        'hardline_dark',
+        id,
         ColorSlot.accent,
         const Color(0xFF00FF00),
         commit: false,
       );
 
       // State moves so the app repaints under the pointer...
-      expect(
-        read().byId('hardline_dark')!.toColors().accent,
-        const Color(0xFF00FF00),
-      );
-      // ...but nothing has been persisted yet.
+      expect(read().byId(id)!.toColors().accent, const Color(0xFF00FF00));
+      // ...but nothing new has been persisted yet.
       expect(
         container.read(prefsProvider).getString('theme_library_v1'),
-        isNull,
+        before,
       );
-    });
-
-    test('revertSlot puts a built-in slot back', () async {
-      await open();
-      await notifier().setSlot(
-        'hardline_dark',
-        ColorSlot.accent,
-        const Color(0xFF00FF00),
-      );
-      await notifier().revertSlot('hardline_dark', ColorSlot.accent);
-
-      expect(
-        read().byId('hardline_dark')!.toColors().accent,
-        AppPalettes.dark.accent,
-      );
-    });
-
-    test('revertSlot is a no-op on a theme of the user’s own', () async {
-      await open();
-      final id = notifier().duplicate('hardline_dark');
-      await notifier().setSlot(id, ColorSlot.accent, const Color(0xFF00FF00));
-      await notifier().revertSlot(id, ColorSlot.accent);
-
-      // Nothing to go back to, so the colour stays as the user set it rather
-      // than snapping to a palette they never chose.
-      expect(read().byId(id)!.toColors().accent, const Color(0xFF00FF00));
     });
 
     test('renaming disambiguates against the existing names', () async {
       await open();
-      await notifier().rename('hardline_day', 'Flight Deck');
+      final id = own();
+      await notifier().rename(id, 'Day Panel');
 
-      expect(read().byId('hardline_day')!.name, 'Flight Deck (2)');
+      expect(read().byId(id)!.name, 'Day Panel (2)');
     });
 
     // A theme does not clash with itself. Without this, confirming the rename
@@ -267,74 +243,169 @@ void main() {
       'renaming a theme to the name it already has changes nothing',
       () async {
         await open();
-        await notifier().rename('hardline_dark', 'Flight Deck');
+        final id = own();
+        await notifier().rename(id, 'Cockpit');
+        await notifier().rename(id, 'Cockpit');
 
-        expect(read().byId('hardline_dark')!.name, 'Flight Deck');
+        expect(read().byId(id)!.name, 'Cockpit');
       },
     );
 
     test('creating a theme under the name duplicate already gave it', () async {
       await open();
-      final id = notifier().duplicate('hardline_dark');
+      final id = own();
       await notifier().rename(id, 'Flight Deck (copy)');
 
       expect(read().byId(id)!.name, 'Flight Deck (copy)');
     });
+
+    test('setShape changes the shape of the named theme', () async {
+      await open();
+      final id = own();
+      const square = ThemeShape(
+        cornerStyle: CornerStyle.circular,
+        cardRadius: 4,
+        avatarShape: AvatarShape.roundedSquare,
+        cardBackground: CardBackground.solid,
+      );
+      await notifier().setShape(id, square);
+
+      expect(read().byId(id)!.shape, square);
+      expect(read().byId('hardline_dark')!.shape, ThemeShape.standard);
+    });
   });
 
-  group('remove and restore', () {
-    test('removes the named theme and leaves the rest', () async {
+  group('built-in themes are fixed', () {
+    test('colours cannot be changed', () async {
       await open();
-      await notifier().remove('hardline_day');
-
-      expect(read().byId('hardline_day'), isNull);
-      expect(read().entries.length, 2);
-    });
-
-    // The backstop for the pane disabling the action: with nothing in the
-    // library there is no theme to select and no way back.
-    test('the last theme cannot be removed', () async {
-      await open();
-      await notifier().remove('hardline_day');
-      await notifier().remove('hardline_night');
-      await notifier().remove('hardline_dark');
-
-      expect(read().entries.length, 1);
-    });
-
-    test('restoreBuiltIns puts back only what is missing', () async {
-      await open();
-      await notifier().remove('hardline_day');
       await notifier().setSlot(
         'hardline_dark',
         ColorSlot.accent,
         const Color(0xFF00FF00),
       );
-      await notifier().restoreBuiltIns();
+
+      expect(read().byId('hardline_dark')!.toColors(), AppPalettes.dark);
+    });
+
+    test('the shape cannot be changed', () async {
+      await open();
+      await notifier().setShape(
+        'hardline_dark',
+        const ThemeShape(cardRadius: 4),
+      );
+
+      expect(read().byId('hardline_dark')!.shape, ThemeShape.standard);
+    });
+
+    test('they cannot be renamed or removed', () async {
+      await open();
+      await notifier().rename('hardline_day', 'Mine');
+      await notifier().remove('hardline_day');
+
+      expect(read().byId('hardline_day')!.name, 'Day Panel');
+    });
+
+    test('a theme of the user’s own can be removed', () async {
+      await open();
+      final id = notifier().duplicate('hardline_day');
+      await notifier().remove(id);
+
+      expect(read().byId(id), isNull);
+      expect(read().entries.length, 3);
+    });
+
+    // A library saved when built-ins were editable: the edit must survive as a
+    // theme of the user's own, and the original come back as shipped.
+    test('an edited built-in moves to a copy on load', () async {
+      final edited = ThemeLibraryState.seeded().copyWith(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            entry.id == 'hardline_dark'
+                ? entry.copyWith(colors: {ColorSlot.accent: 0xFF00FF00})
+                : entry,
+        ],
+      );
+      await open({'theme_library_v1': jsonEncode(edited.toJson())});
+
+      expect(read().byId('hardline_dark')!.toColors(), AppPalettes.dark);
+      final moved = notifier().movedOnLoad['hardline_dark']!;
+      final copy = read().byId(moved)!;
+      expect(copy.name, 'Flight Deck (edited)');
+      expect(copy.toColors().accent, const Color(0xFF00FF00));
+      expect(read().indexOf(moved), read().indexOf('hardline_dark') + 1);
+    });
+
+    // Somebody who had their edited built-in selected keeps seeing their edit.
+    test('the selection follows an edited built-in to its copy', () async {
+      final edited = ThemeLibraryState.seeded().copyWith(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            entry.id == 'hardline_dark'
+                ? entry.copyWith(colors: {ColorSlot.accent: 0xFF00FF00})
+                : entry,
+        ],
+      );
+      await open({
+        'theme_library_v1': jsonEncode(edited.toJson()),
+        'app_theme_v1': jsonEncode({'presetId': 'hardline_dark'}),
+      });
+
+      final selected = container.read(themeControllerProvider).presetId;
+      expect(selected, notifier().movedOnLoad['hardline_dark']);
+      expect(container.read(paletteProvider).accent, const Color(0xFF00FF00));
+    });
+
+    test('a deleted built-in comes back on load', () async {
+      final missing = ThemeLibraryState(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            if (entry.id != 'hardline_day') entry,
+        ],
+      );
+      await open({'theme_library_v1': jsonEncode(missing.toJson())});
 
       expect(read().byId('hardline_day')!.toColors(), AppPalettes.day);
-      // It restores what is gone rather than resetting everything — edits to a
-      // built-in that is still present survive.
+      expect(notifier().movedOnLoad, isEmpty);
+    });
+  });
+
+  group('inherited slots', () {
+    test('follow their parents until set, and again after', () async {
+      await open();
+      final id = notifier().duplicate('hardline_dark');
+      await notifier().setSlot(id, ColorSlot.accent, const Color(0xFF00FF00));
+
+      // The menu highlight follows the accent...
       expect(
-        read().byId('hardline_dark')!.toColors().accent,
+        read().byId(id)!.toColors().menuHighlight,
+        const Color(0xFF00FF00),
+      );
+
+      // ...until it is given a colour of its own...
+      await notifier().setSlot(
+        id,
+        ColorSlot.menuHighlight,
+        const Color(0xFF0000FF),
+      );
+      expect(
+        read().byId(id)!.toColors().menuHighlight,
+        const Color(0xFF0000FF),
+      );
+
+      // ...and follows again once that is taken away.
+      await notifier().inheritSlot(id, ColorSlot.menuHighlight);
+      expect(
+        read().byId(id)!.toColors().menuHighlight,
         const Color(0xFF00FF00),
       );
     });
 
-    test('restoreBuiltIns is a no-op when all three are present', () async {
+    test('inheritSlot leaves an ordinary slot alone', () async {
       await open();
-      final before = read();
-      await notifier().restoreBuiltIns();
+      final id = notifier().duplicate('hardline_dark');
+      await notifier().inheritSlot(id, ColorSlot.accent);
 
-      expect(read(), before);
-    });
-
-    test('missingSeededIds reports in the built-in order', () async {
-      await open();
-      await notifier().remove('hardline_day');
-      await notifier().remove('hardline_dark');
-
-      expect(read().missingSeededIds, ['hardline_dark', 'hardline_day']);
+      expect(read().byId(id)!.colors[ColorSlot.accent], isNotNull);
     });
   });
 
@@ -391,7 +462,7 @@ void main() {
         'avatarPalette': <int>[],
       })!;
 
-      expect(entry.colors.keys.toSet(), ColorSlot.all.toSet());
+      expect(entry.colors.keys.toSet(), _ownSlots);
       expect(entry.toColors().accent, const Color(0xFF00FF00));
       expect(
         entry.toColors().timelineBackground,
@@ -439,3 +510,10 @@ void main() {
     });
   });
 }
+
+/// Every slot that always has a value: all of them but the inherited ones,
+/// which a theme carries only once somebody sets them.
+final _ownSlots = {
+  for (final slot in ColorSlot.all)
+    if (!ColorSlot.isInherited(slot)) slot,
+};

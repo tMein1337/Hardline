@@ -7,6 +7,9 @@ import '../../../theme/theme_context.dart';
 
 /// A one-field dialog. Returns the trimmed text, or null if cancelled.
 ///
+/// [trim] false returns exactly what was typed — for a passphrase, where a
+/// space at either end is part of it.
+///
 /// The controller lives inside a [StatefulWidget] rather than beside the
 /// `showDialog` call, because the returned future completes when the route is
 /// popped while the field is still mounted for the exit animation — disposing
@@ -19,6 +22,7 @@ Future<String?> promptForText(
   String initial = '',
   String confirmLabel = 'Save',
   bool obscure = false,
+  bool trim = true,
 }) => showDialog<String>(
   context: context,
   builder: (_) => _TextPrompt(
@@ -28,6 +32,7 @@ Future<String?> promptForText(
     initial: initial,
     confirmLabel: confirmLabel,
     obscure: obscure,
+    trim: trim,
   ),
 );
 
@@ -39,6 +44,7 @@ class _TextPrompt extends StatefulWidget {
     required this.initial,
     required this.confirmLabel,
     required this.obscure,
+    required this.trim,
   });
 
   final String title;
@@ -47,6 +53,7 @@ class _TextPrompt extends StatefulWidget {
   final String initial;
   final String confirmLabel;
   final bool obscure;
+  final bool trim;
 
   @override
   State<_TextPrompt> createState() => _TextPromptState();
@@ -61,7 +68,9 @@ class _TextPromptState extends State<_TextPrompt> {
     super.dispose();
   }
 
-  void _submit() => Navigator.of(context).pop(_controller.text.trim());
+  void _submit() => Navigator.of(
+    context,
+  ).pop(widget.trim ? _controller.text.trim() : _controller.text);
 
   @override
   Widget build(BuildContext context) {

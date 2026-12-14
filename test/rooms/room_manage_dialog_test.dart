@@ -149,6 +149,7 @@ void main() {
       // No space to refer to, so that answer is not on offer.
       expect(find.text('Anyone in its space'), findsNothing);
 
+      await tester.ensureVisible(find.text('Anyone'));
       await tester.tap(find.text('Anyone'));
       await settle(tester);
 
@@ -159,11 +160,13 @@ void main() {
       tester,
     ) async {
       client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
-      client.state(_room, EventTypes.RoomJoinRules, {'join_rule': 'knock'});
+      client.state(_room, EventTypes.RoomJoinRules, {
+        'join_rule': 'knock_restricted',
+      });
       await open(tester);
 
       expect(
-        find.text('People ask to join, and somebody lets them in'),
+        find.text('Members of its space can join; anybody else asks to'),
         findsOneWidget,
       );
     });
@@ -184,12 +187,62 @@ void main() {
       );
     });
 
+    // About this account, not the room: offered to somebody with no power.
+    testWidgets('a member chooses how the room notifies them', (tester) async {
+      client.addRoom(_room, name: 'Lobby', members: [_alice]);
+      await open(tester);
+
+      await tester.ensureVisible(find.text('Off'));
+      await tester.tap(find.text('Off'));
+      await settle(tester);
+
+      expect(client.calls, ['pushrule set override $_room']);
+      expect(
+        find.text('Nothing from here notifies you, not even a mention.'),
+        findsOneWidget,
+      );
+    });
+
+    // Yours alone: offered to somebody with no power in the room at all.
+    testWidgets('a member files the room as a favourite', (tester) async {
+      client.addRoom(_room, name: 'Lobby', members: [_alice]);
+      await open(tester);
+
+      expect(find.text('IN YOUR LIST'), findsOneWidget);
+      await tester.tap(find.text('Favourite'));
+      await settle(tester);
+      expect(client.calls, ['tag $_room m.favourite']);
+      expect(client.getRoomById(_room)!.isFavourite, isTrue);
+
+      await tester.tap(find.text('Low priority'));
+      await settle(tester);
+      expect(client.getRoomById(_room)!.isFavourite, isFalse);
+      expect(client.getRoomById(_room)!.isLowPriority, isTrue);
+    });
+
+    testWidgets('a room is marked unread and read again', (tester) async {
+      client.addRoom(_room, name: 'Lobby', members: [_alice]);
+      await open(tester);
+
+      await tester.tap(find.text('Mark as unread'));
+      await settle(tester);
+      expect(client.getRoomById(_room)!.markedUnread, isTrue);
+
+      client.synced();
+      await settle(tester);
+      await tester.tap(find.text('Mark as read'));
+      await settle(tester);
+      expect(client.getRoomById(_room)!.markedUnread, isFalse);
+    });
+
     // A space holds no conversation, so there is no history to show anybody.
     testWidgets('a space is not asked about history', (tester) async {
       client.addRoom(_space, name: 'Games', space: true, levels: {_me: 100});
       await open(tester, roomId: _space);
 
       expect(find.text('WHAT NEW MEMBERS CAN READ'), findsNothing);
+      expect(find.text('NOTIFY ME ABOUT'), findsNothing);
+      expect(find.text('IN YOUR LIST'), findsNothing);
       expect(find.text('WHO CAN JOIN'), findsOneWidget);
       expect(find.text('Leave space'), findsOneWidget);
     });
@@ -207,7 +260,14 @@ void main() {
 
       expect(client.listed, contains(_room));
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        tester
+            .widget<SwitchListTile>(
+              find.descendant(
+                of: listed,
+                matching: find.byType(SwitchListTile),
+              ),
+            )
+            .value,
         isTrue,
       );
     });
@@ -246,6 +306,7 @@ void main() {
       client.refuse['state'] = FakeMatrixClient.forbidden();
       await open(tester);
 
+      await tester.ensureVisible(find.text('Anyone'));
       await tester.tap(find.text('Anyone'));
       await settle(tester);
 

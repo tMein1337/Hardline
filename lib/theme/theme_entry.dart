@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'color_slots.dart';
 import 'palettes.dart';
+import 'theme_shape.dart';
 
 /// The longest a theme name may be.
 ///
@@ -23,7 +24,9 @@ const kMaxThemeNameLength = 60;
 /// than `Color`s because that is what both storage formats want, and converting
 /// once at the edge ([toColors]) is cheaper than converting on every read.
 ///
-/// [colors] is complete: every slot in [ColorSlot.all] has a value. Nothing
+/// [colors] is complete: every slot in [ColorSlot.all] has a value, except the
+/// inherited ones (see [ColorSlot.inherited]), which are present only once
+/// somebody has given them a colour of their own. Nothing
 /// constructs a partial entry — [ThemeEntry.fromColors] takes a whole palette,
 /// and the file decoder fills any gap from [AppPalettes.dark] — so no
 /// consumer has to handle a missing slot and render magenta.
@@ -34,6 +37,7 @@ class ThemeEntry {
     required this.name,
     required this.colors,
     required this.avatarPalette,
+    this.shape = ThemeShape.standard,
   });
 
   /// Local to this installation, and never written to an exported file.
@@ -52,11 +56,14 @@ class ThemeEntry {
   /// export and import, but there is no editor for it — see the README.
   final List<int> avatarPalette;
 
-  /// Whether this entry still occupies one of the three built-in ids, and can
-  /// therefore be compared against — or restored from — a `const` palette.
+  /// Corners, card background and avatars. Travels with the colours through
+  /// copies, the library and theme files.
+  final ThemeShape shape;
+
+  /// Whether this is one of the three built-in themes, which are fixed.
   ///
-  /// False for a duplicate of a built-in: the copy gets a generated id, so the
-  /// original stays revertible while the copy is freely editable.
+  /// False for a duplicate of a built-in: the copy gets a generated id and is
+  /// freely editable, while the original stays as shipped.
   bool get isSeeded => AppPalettes.byIdMap.containsKey(id);
 
   AppPalette toColors() => AppPalette(
@@ -86,22 +93,42 @@ class ThemeEntry {
     name: name,
     colors: {...colors},
     avatarPalette: [...avatarPalette],
+    shape: shape,
   );
 
-  ThemeEntry copyWith({String? name, Map<String, int>? colors}) => ThemeEntry(
+  ThemeEntry copyWith({
+    String? name,
+    Map<String, int>? colors,
+    ThemeShape? shape,
+  }) => ThemeEntry(
     id: id,
     name: name ?? this.name,
     // Merged, not replaced, matching `AppPalette.copyWith`: callers pass
     // only the slot they are changing.
     colors: colors == null ? this.colors : {...this.colors, ...colors},
     avatarPalette: avatarPalette,
+    shape: shape ?? this.shape,
   );
+
+  /// This entry with [slot] taken out, so that an inherited slot follows its
+  /// parents again. A no-op for any other slot: those always have a value.
+  ThemeEntry withoutColor(String slot) {
+    if (!ColorSlot.isInherited(slot) || !colors.containsKey(slot)) return this;
+    return ThemeEntry(
+      id: id,
+      name: name,
+      colors: {...colors}..remove(slot),
+      avatarPalette: avatarPalette,
+      shape: shape,
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
     'colors': colors,
     'avatarPalette': avatarPalette,
+    'shape': shape.toJson(),
   };
 
   /// Null for anything unusable, so one corrupt entry drops out of the library
@@ -139,6 +166,7 @@ class ThemeEntry {
       name: clampThemeName(name),
       colors: completeColors(colors),
       avatarPalette: ramp.isEmpty ? defaultAvatarPalette : ramp,
+      shape: ThemeShape.fromJson(json['shape']),
     );
   }
 
@@ -148,6 +176,7 @@ class ThemeEntry {
       other is ThemeEntry &&
           id == other.id &&
           name == other.name &&
+          shape == other.shape &&
           mapEquals(colors, other.colors) &&
           listEquals(avatarPalette, other.avatarPalette);
 
@@ -155,6 +184,7 @@ class ThemeEntry {
   int get hashCode => Object.hash(
     id,
     name,
+    shape,
     Object.hashAllUnordered(
       colors.entries.map((e) => Object.hash(e.key, e.value)),
     ),
@@ -182,7 +212,8 @@ class ThemeLibraryState {
   bool get isEmpty => entries.isEmpty;
 
   /// Which of the three built-in themes are no longer in the library, in their
-  /// original order. Drives the *Restore built-in themes* action.
+  /// original order. Built-ins can no longer be deleted, so after
+  /// `lockBuiltIns` this is empty; kept for reading old libraries.
   List<String> get missingSeededIds => [
     for (final id in AppPalettes.byIdMap.keys)
       if (byId(id) == null) id,
@@ -229,9 +260,9 @@ class ThemeLibraryState {
 
   /// The three built-in palettes as ordinary entries.
   ///
-  /// What a fresh installation starts with, and what *Restore built-in themes*
-  /// draws from. They are seeds, not a separate kind of theme: once here they
-  /// can be renamed, edited and deleted like anything else.
+  /// What a fresh installation starts with, and what `lockBuiltIns` compares
+  /// against. They are fixed: `ThemeLibrary` refuses to rename, edit or
+  /// delete them, so the way to change one is to duplicate it.
   static ThemeLibraryState seeded() => ThemeLibraryState(
     entries: [
       for (final entry in AppPalettes.byIdMap.entries)
@@ -266,7 +297,14 @@ Map<String, int> completeColors(Map<String, int> colors) {
       // Unknown keys in `colors` are dropped by iterating the slot list rather
       // than the input: a file from a future version can name slots this build
       // has never heard of, and they are not ours to keep.
-      slot: migrated[slot] ?? AppPalettes.dark.slot(slot).toARGB32(),
+      //
+      // An inherited slot with no value stays absent: filling it from the
+      // default palette would freeze it, and it would stop following the
+      // theme's own colours.
+      if (migrated[slot] case final value?)
+        slot: value
+      else if (!ColorSlot.isInherited(slot))
+        slot: AppPalettes.dark.slot(slot).toARGB32(),
   };
 }
 

@@ -1,19 +1,28 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../location/location_widgets.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../attachments/attachment_errors.dart';
 import '../attachments/attachment_kind.dart';
+import '../attachments/media_prefs.dart';
 import 'attachment_card.dart';
 import 'attachment_image.dart';
 import 'formatted_body.dart';
 import 'linkified_text.dart';
+import '../link_previews/link_preview_card.dart';
+import '../message_deletion.dart';
+import '../polls/poll_view.dart';
+import '../voice_messages/voice_message_content.dart';
+import '../voice_messages/voice_message_view.dart';
+import 'transfer_progress.dart';
 
 const _localizations = MatrixDefaultLocalizations();
 
@@ -44,12 +53,35 @@ class MessageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (event.redacted) return _Deleted(event: event);
+    if (isPollStart(event)) return PollView(event: event);
+    if (event.messageType == MessageTypes.Location) {
+      return LocationCard(event: event);
+    }
     final kind = attachmentKindOf(event);
     if (kind == null) {
-      return _Text(event: event, isPending: isPending, edited: edited);
+      final text = _Text(event: event, isPending: isPending, edited: edited);
+      // Link previews are part of the floating layouts only.
+      if (!context.shapes.floating || isPending) return text;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          text,
+          LinkPreviews(event: event),
+        ],
+      );
     }
 
-    final caption = attachmentCaption(event.content);
+    final floating = context.shapes.floating;
+    // Ogg/Opus audio plays in place; other audio stays a file card.
+    final voice =
+        kind == AttachmentKind.audio && isPlayableVoiceContent(event.content);
+    // Element names its voice messages "Voice message" in the body and
+    // "Voice message.ogg" in the file name, which reads as a caption.
+    final caption = isVoiceMessageContent(event.content)
+        ? null
+        : attachmentCaption(event.content);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,6 +91,35 @@ class MessageBody extends StatelessWidget {
           _FailedUpload(event: event)
         else
           switch (kind) {
+            AttachmentKind.audio when voice => VoiceMessageView(
+              event: event,
+              isPending: isPending,
+            ),
+            AttachmentKind.image ||
+            AttachmentKind.video when floating && isPending => Stack(
+              alignment: Alignment.center,
+              children: [
+                AttachmentImage(event: event, kind: kind, isPending: isPending),
+                UploadRing(event: event),
+              ],
+            ),
+            AttachmentKind.image ||
+            AttachmentKind.video when floating => Consumer(
+              builder: (context, ref, _) =>
+                  ref.watch(mediaPrefsProvider).loadsOnItsOwn(event)
+                  ? AttachmentImage(
+                      event: event,
+                      kind: kind,
+                      isPending: isPending,
+                    )
+                  // Too large to load on its own, or previews are off: a
+                  // card with the size and a download button instead.
+                  : AttachmentCard(
+                      event: event,
+                      kind: kind,
+                      isPending: isPending,
+                    ),
+            ),
             AttachmentKind.image || AttachmentKind.video => AttachmentImage(
               event: event,
               kind: kind,
@@ -70,7 +131,13 @@ class MessageBody extends StatelessWidget {
               isPending: isPending,
             ),
           },
-        if (isPending && !event.status.isError) _UploadProgress(event: event),
+        // The floating layouts show the upload on the element itself: a ring
+        // over a picture, a bar under a file.
+        if (isPending && !event.status.isError)
+          if (!floating)
+            _UploadProgress(event: event)
+          else if (kind == AttachmentKind.audio || kind == AttachmentKind.file)
+            UploadBar(event: event),
         if (caption != null) ...[
           const SizedBox(height: 4),
           LinkifiedText(text: caption, style: context.text.messageBody),
@@ -324,6 +391,35 @@ class _FailedUploadState extends State<_FailedUpload> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// What is left of a deleted message: who removed it, and why if they said.
+class _Deleted extends StatelessWidget {
+  const _Deleted({required this.event});
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.text.messageBody.copyWith(
+      color: colors.textMuted,
+      fontStyle: FontStyle.italic,
+    );
+    return Row(
+      key: const Key('message_deleted'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.delete_outline,
+          size: context.text.sized(15),
+          color: colors.textMuted,
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text(deletedMessageLabel(event), style: style)),
+      ],
     );
   }
 }

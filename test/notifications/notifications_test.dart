@@ -158,6 +158,19 @@ void main() {
       );
     });
 
+    test('never while do not disturb is on', () {
+      expect(
+        shouldNotify(
+          roomId: _room,
+          prefs: on,
+          appFocused: false,
+          openRoomId: null,
+          doNotDisturb: true,
+        ),
+        isFalse,
+      );
+    });
+
     test('for another room even while the app is in front', () {
       expect(
         shouldNotify(

@@ -8,18 +8,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey.dart';
 import '../../hotkeys/hotkey_action.dart';
 import '../../hotkeys/hotkey_keys.dart';
-import '../../hotkeys/hotkey_provider.dart';
 import '../../hotkeys/hotkeys_controller.dart';
-import '../widgets/hotkey_row.dart';
 import '../../overlay/overlay_channel.dart';
 import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
 import '../../overlay/overlay_prefs_state.dart';
 import '../../overlay/overlay_provider.dart';
+import '../../../core/util/initials.dart';
+import '../../../theme/app_layout.dart';
+import '../../overlay/overlay_wire.dart';
+import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
+
+part 'overlay_floating.dart';
 
 /// The always-on-top call overlay: whether it runs, where, and what it looks
 /// like over each game.
@@ -31,9 +34,17 @@ import '../widgets/settings_layout.dart';
 class OverlayPane extends ConsumerWidget {
   const OverlayPane({super.key});
 
+  /// Lets a widget test show the page off Windows. The channel itself still
+  /// does nothing there.
+  @visibleForTesting
+  static bool debugAssumeSupported = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!OverlayChannel.isSupported) return const _Unsupported();
+    if (!OverlayChannel.isSupported && !debugAssumeSupported) {
+      return const _Unsupported();
+    }
+    if (ref.watch(layoutProvider).isFloating) return const _FloatingOverlay();
 
     final prefs = ref.watch(overlayPrefsProvider);
     final notifier = ref.read(overlayPrefsProvider.notifier);
@@ -116,45 +127,6 @@ class OverlayPane extends ConsumerWidget {
         SettingsCard(child: _MonitorPicker(prefs: prefs)),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Shortcuts'),
-        // Said out loud because the alternative is somebody wondering why
-        // their chord does nothing: a global shortcut is taken from every
-        // other program on the machine while it is held, so these are only
-        // bound while the overlay is switched on.
-        SettingsCard(
-          child: Text(
-            prefs.enabled
-                ? 'These are held system-wide while the overlay is switched '
-                      'on, and released when it is off.'
-                : 'These are not bound while the overlay is switched off, so '
-                      'they stay available to everything else on the machine.',
-            style: context.text.subtitle,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _OverlayHotkeyRow(
-                action: HotkeyAction.overlayToggle,
-                description:
-                    'Pushes the HUD out of the way without switching the '
-                    'feature off, so the same chord brings it back.',
-              ),
-              const SettingsDivider(),
-              _OverlayHotkeyRow(
-                action: HotkeyAction.overlayEdit,
-                description:
-                    'Lets you drag the overlay into place. The game loses '
-                    'the foreground while you do, which is unavoidable — a '
-                    'window that cannot be clicked cannot be arranged.',
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 24),
         const SettingsLabel('Layouts'),
         _LayoutList(prefs: prefs),
 
@@ -171,6 +143,21 @@ class _Unsupported extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.shapes.floating) {
+      return SettingsPane(
+        title: 'Overlay',
+        description: 'Shows who is talking on top of a full-screen game.',
+        children: [
+          Text(
+            '• Windows only for now.',
+            style: context.text.timestamp.copyWith(
+              color: context.colors.textMuted,
+              height: 1.6,
+            ),
+          ),
+        ],
+      );
+    }
     return SettingsPane(
       title: 'Call overlay',
       children: [
@@ -482,7 +469,7 @@ class _LayoutEditor extends ConsumerWidget {
                   '${hotkeyLabel(chord)}.',
             _ =>
               'Position is set by dragging the overlay itself. Bind '
-                  '"${HotkeyAction.overlayEdit.label}" under Shortcuts to be '
+                  '"${HotkeyAction.overlayEdit.label}" in Settings › Hotkeys to be '
                   'able to.',
           },
           style: context.text.timestamp,
@@ -529,8 +516,13 @@ class _Slider extends StatelessWidget {
             value: value.clamp(min, max),
             min: min,
             max: max,
-            activeColor: colors.volumeSliderActive,
-            inactiveColor: colors.volumeSliderTrack,
+            // The floating settings theme brings its own, neutral slider.
+            activeColor: context.shapes.floating
+                ? null
+                : colors.volumeSliderActive,
+            inactiveColor: context.shapes.floating
+                ? null
+                : colors.volumeSliderTrack,
             // Live while dragging, written on release: a continuous gesture
             // emits far faster than a write is worth, and only the last value
             // is a decision. The same split the volume sliders use.
@@ -775,40 +767,6 @@ class _LingerCard extends ConsumerWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// One of the overlay's two chords, bound through the shared registry.
-///
-/// A widget rather than two inline `HotkeyRow`s because each needs to watch
-/// the bindings and the binder to report a refused or doubly-bound chord, and
-/// `OverlayPane.build` already watches enough.
-class _OverlayHotkeyRow extends ConsumerWidget {
-  const _OverlayHotkeyRow({required this.action, required this.description});
-
-  final HotkeyAction action;
-
-  /// What the chord does, shown when there is nothing wrong with it.
-  final String description;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bindings = ref.watch(hotkeysProvider);
-    final binder = ref.watch(hotkeyBinderProvider);
-
-    return ValueListenableBuilder(
-      valueListenable: binder.rejected,
-      builder: (context, rejected, _) => HotkeyRow(
-        key: Key('hotkey_${action.name}'),
-        label: action.label,
-        hint: description,
-        problem: hotkeyProblem(bindings, rejected, action),
-        hotkey: bindings[action] ?? const Hotkey.none(),
-        onChanged: (hotkey) => ref
-            .read(hotkeysProvider.notifier)
-            .setBinding(action, hotkey.isBound ? hotkey : null),
-      ),
     );
   }
 }

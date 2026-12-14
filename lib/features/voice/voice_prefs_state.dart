@@ -223,6 +223,23 @@ const kMeterScale = 2;
 /// useful range.
 const kMaxMicGainDb = 60.0;
 
+/// The microphone bitrates offered, in kbit/s.
+///
+/// A fixed list rather than a slider: Opus does not get audibly better in
+/// small steps, and five stops cover everything from "a weak connection" to
+/// "as good as voice gets". 32 is where Opus speech in mono stops sounding
+/// thin; past 128 a single voice gains nothing a listener could pick out.
+const kMicBitrateChoicesKbps = [32, 48, 64, 96, 128];
+
+/// The microphone bitrate a fresh install sends, in kbit/s.
+///
+/// The highest offered. livekit_client's own default is 48
+/// (`AudioEncoding.presetMusic`), but a voice call is a handful of tracks:
+/// even ten people at 128 kbit/s each is about 1.3 Mbit/s down and 128 kbit/s
+/// up, which no connection that can carry a call at all will notice. Lower
+/// stops are there for one that cannot.
+const kDefaultMicBitrateKbps = 128;
+
 /// Everything the voice feature remembers between runs.
 ///
 /// Mirrors `AppThemeState` in shape deliberately: immutable, JSON round-trip,
@@ -238,7 +255,11 @@ class VoicePrefsState {
     this.micThresholdDb = kDefaultThresholdDb,
     this.micGainDb = 0,
     this.noiseGate = false,
+    this.micBitrateKbps = kDefaultMicBitrateKbps,
     this.doubleClickToJoin = false,
+    this.callSounds = true,
+    this.participantSounds = true,
+    this.controlSounds = true,
     this.inputDevice,
     this.outputDevice,
     this.users = const {},
@@ -294,6 +315,14 @@ class VoicePrefsState {
   /// while watching the meter, which is where the setting lives.
   final bool noiseGate;
 
+  /// The most the microphone may send, in kbit/s. One of
+  /// [kMicBitrateChoicesKbps].
+  ///
+  /// The ceiling WebRTC hands the Opus encoder, and without send-side
+  /// bandwidth estimation for audio it is also what Opus aims for. Read when a
+  /// call is joined, so a change applies from the next call.
+  final int micBitrateKbps;
+
   /// Whether double-clicking a channel joins the call running in it.
   ///
   /// **Off by default, and not only out of caution.** A `GestureDetector`
@@ -303,6 +332,27 @@ class VoicePrefsState {
   /// room list only wires the second gesture when this is on, so the cost is
   /// paid by the people who asked for it and by nobody else.
   final bool doubleClickToJoin;
+
+  /// Whether a short cue plays when you join or leave a call.
+  ///
+  /// On by default: without one, the only sign that a join went through is a
+  /// change in a sidebar you may not be looking at — and a call that dropped
+  /// you is silent in exactly the way a quiet call is.
+  final bool callSounds;
+
+  /// Whether a softer cue plays when somebody else joins or leaves your call.
+  ///
+  /// Separate from [callSounds] because it is the one that can get busy: a
+  /// large channel with people coming and going would chime all evening. Never
+  /// played while deafened, whatever this says.
+  final bool participantSounds;
+
+  /// Whether a cue plays when you mute or unmute, deafen or undeafen, or
+  /// start or stop sharing a screen.
+  ///
+  /// Mostly for the hotkeys: pressed from inside a game, they change state in
+  /// a window you cannot see, and the cue is the only confirmation you get.
+  final bool controlSounds;
 
   /// Null means "whatever the platform picks".
   ///
@@ -334,7 +384,11 @@ class VoicePrefsState {
     double? micThresholdDb,
     double? micGainDb,
     bool? noiseGate,
+    int? micBitrateKbps,
     bool? doubleClickToJoin,
+    bool? callSounds,
+    bool? participantSounds,
+    bool? controlSounds,
     AudioDeviceRef? inputDevice,
     AudioDeviceRef? outputDevice,
     Map<String, VoiceUserPrefs>? users,
@@ -346,7 +400,11 @@ class VoicePrefsState {
     micThresholdDb: micThresholdDb ?? this.micThresholdDb,
     micGainDb: micGainDb ?? this.micGainDb,
     noiseGate: noiseGate ?? this.noiseGate,
+    micBitrateKbps: micBitrateKbps ?? this.micBitrateKbps,
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
+    callSounds: callSounds ?? this.callSounds,
+    participantSounds: participantSounds ?? this.participantSounds,
+    controlSounds: controlSounds ?? this.controlSounds,
     inputDevice: inputDevice ?? this.inputDevice,
     outputDevice: outputDevice ?? this.outputDevice,
     users: users ?? this.users,
@@ -362,7 +420,11 @@ class VoicePrefsState {
     'micThresholdDb': micThresholdDb,
     'micGainDb': micGainDb,
     'noiseGate': noiseGate,
+    'micBitrateKbps': micBitrateKbps,
     'doubleClickToJoin': doubleClickToJoin,
+    'callSounds': callSounds,
+    'participantSounds': participantSounds,
+    'controlSounds': controlSounds,
     if (inputDevice != null) 'inputDevice': inputDevice!.toJson(),
     if (outputDevice != null) 'outputDevice': outputDevice!.toJson(),
     'users': {
@@ -398,7 +460,19 @@ class VoicePrefsState {
         _ => 0.0,
       },
       noiseGate: json['noiseGate'] == true,
+      // Only a value the settings offer: anything else could not be shown as
+      // selected, and a hand-edited 5 or 500 would not be a choice anybody
+      // made.
+      micBitrateKbps: switch (json['micBitrateKbps']) {
+        final int value when kMicBitrateChoicesKbps.contains(value) => value,
+        _ => kDefaultMicBitrateKbps,
+      },
       doubleClickToJoin: json['doubleClickToJoin'] == true,
+      // `!= false`, not `== true`: on by default, including for settings saved
+      // before these existed.
+      callSounds: json['callSounds'] != false,
+      participantSounds: json['participantSounds'] != false,
+      controlSounds: json['controlSounds'] != false,
       inputDevice: AudioDeviceRef.fromJson(json['inputDevice']),
       outputDevice: AudioDeviceRef.fromJson(json['outputDevice']),
       users: rawUsers is Map
@@ -422,7 +496,11 @@ class VoicePrefsState {
           micThresholdDb == other.micThresholdDb &&
           micGainDb == other.micGainDb &&
           noiseGate == other.noiseGate &&
+          micBitrateKbps == other.micBitrateKbps &&
           doubleClickToJoin == other.doubleClickToJoin &&
+          callSounds == other.callSounds &&
+          participantSounds == other.participantSounds &&
+          controlSounds == other.controlSounds &&
           inputDevice == other.inputDevice &&
           outputDevice == other.outputDevice &&
           mapEquals(users, other.users);
@@ -436,7 +514,11 @@ class VoicePrefsState {
     micThresholdDb,
     micGainDb,
     noiseGate,
+    micBitrateKbps,
     doubleClickToJoin,
+    callSounds,
+    participantSounds,
+    controlSounds,
     inputDevice,
     outputDevice,
     Object.hashAllUnordered(
