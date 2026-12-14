@@ -8,6 +8,7 @@ import '../../chat/chat_prefs.dart';
 import '../../chat/message_drafts.dart';
 import '../../../theme/app_layout.dart';
 import '../widgets/settings_layout.dart';
+import 'keyword_settings.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
 import 'search_settings.dart';
@@ -86,6 +87,22 @@ class ChatPane extends ConsumerWidget {
                 ref.read(chatPrefsProvider.notifier).setShowDeleted(value),
           ),
         ),
+        const SettingsLabel('Pinned messages'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsSwitchTile(
+            key: const Key('settings_pinned_banner'),
+            value: prefs.pinnedBanner,
+            title: 'Show pinned messages under the room header',
+            subtitle: floating
+                ? 'Off: a pin button in the header lists them.'
+                : 'One pinned message at a time; clicking it jumps there and '
+                      'moves on to the next. Off, a pin button in the header '
+                      'lists them instead.',
+            onChanged: (value) =>
+                ref.read(chatPrefsProvider.notifier).setPinnedBanner(value),
+          ),
+        ),
         const SettingsLabel('Notifications'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -119,6 +136,7 @@ class ChatPane extends ConsumerWidget {
                           .setNotificationPreview(value)
                     : null,
               ),
+              const KeywordSettings(),
             ],
           ),
         ),

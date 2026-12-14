@@ -21,6 +21,7 @@ class ChatPrefsState {
     this.notificationPreview = true,
     this.showDeleted = true,
     this.showReadReceipts = true,
+    this.pinnedBanner = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -41,6 +42,7 @@ class ChatPrefsState {
       notificationPreview: read('notificationPreview'),
       showDeleted: read('showDeleted'),
       showReadReceipts: read('showReadReceipts'),
+      pinnedBanner: read('pinnedBanner'),
     );
   }
 
@@ -65,18 +67,24 @@ class ChatPrefsState {
   /// a separate question, and this does not change it.
   final bool showReadReceipts;
 
+  /// Whether a room's pinned messages are named in a strip under its header.
+  /// Off, they are still pinned, and still listed from a button in the header.
+  final bool pinnedBanner;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
     bool? showDeleted,
     bool? showReadReceipts,
+    bool? pinnedBanner,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
     showDeleted: showDeleted ?? this.showDeleted,
     showReadReceipts: showReadReceipts ?? this.showReadReceipts,
+    pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
 
   Map<String, Object?> toJson() => {
@@ -85,6 +93,7 @@ class ChatPrefsState {
     'notificationPreview': notificationPreview,
     'showDeleted': showDeleted,
     'showReadReceipts': showReadReceipts,
+    'pinnedBanner': pinnedBanner,
   };
 
   @override
@@ -95,7 +104,8 @@ class ChatPrefsState {
           notify == other.notify &&
           notificationPreview == other.notificationPreview &&
           showDeleted == other.showDeleted &&
-          showReadReceipts == other.showReadReceipts;
+          showReadReceipts == other.showReadReceipts &&
+          pinnedBanner == other.pinnedBanner;
 
   @override
   int get hashCode => Object.hash(
@@ -104,6 +114,7 @@ class ChatPrefsState {
     notificationPreview,
     showDeleted,
     showReadReceipts,
+    pinnedBanner,
   );
 }
 
@@ -133,6 +144,8 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
       _persist(state.copyWith(showDeleted: show));
   Future<void> setShowReadReceipts(bool show) =>
       _persist(state.copyWith(showReadReceipts: show));
+  Future<void> setPinnedBanner(bool shown) =>
+      _persist(state.copyWith(pinnedBanner: shown));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;

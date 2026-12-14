@@ -37,6 +37,10 @@ import '../timeline_provider.dart';
 import 'attachment_tray.dart';
 import 'paste_attachment_action.dart';
 import 'reply_preview.dart';
+import '../voice_messages/voice_backends.dart';
+import '../voice_messages/voice_playback.dart';
+import '../voice_messages/voice_recorder_bar.dart';
+import '../voice_messages/voice_recording.dart';
 
 /// The message input.
 ///
@@ -65,6 +69,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   TypingNotifier? _typing;
 
+  /// The voice message being recorded here, if any.
+  late final VoiceRecording _voice = VoiceRecording(
+    createRecorder: ref.read(voiceRecorderFactoryProvider),
+    directory: ref.read(voiceTempDirectoryProvider),
+  )..onLimitReached = _sendVoiceDraft;
+
+  /// Whether the input row gives way to the recorder.
+  bool get _recordingVoice =>
+      _voice.isActive || _voice.phase == VoiceRecordingPhase.failed;
+
   /// The `@…` being completed, and where it starts in the text.
   ///
   /// Null whenever the popup is closed, which is most of the time.
@@ -84,6 +98,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) _typing = TypingNotifier(room);
+
+    // The input row and the recorder swap places as recording starts and
+    // ends; the recorder bar redraws its own clock.
+    var wasRecording = false;
+    _voice.addListener(() {
+      if (_recordingVoice != wasRecording && mounted) {
+        wasRecording = _recordingVoice;
+        setState(() {});
+      }
+    });
 
     // The floating card's send button and note depend on whether there is
     // text; rebuild when that flips, not on every keystroke.
@@ -154,6 +178,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   @override
   void dispose() {
+    _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();
     _focus.dispose();
@@ -303,6 +328,33 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         .read(composerTargetsProvider.notifier)
         .edit(newest.original, text: editableText(newest.shown));
     return true;
+  }
+
+  Future<void> _startVoice() async {
+    // Two sounds at once helps nobody: whatever plays stops.
+    ref.read(voicePlaybackProvider).pauseAll();
+    await _voice.start();
+  }
+
+  Future<void> _stopAndSendVoice() async {
+    final draft = await _voice.stop();
+    if (draft != null) _sendVoiceDraft(draft);
+  }
+
+  void _sendVoiceDraft(VoiceDraft draft) {
+    if (!mounted) return;
+    final target = ref.read(composerTargetProvider(widget.roomId));
+    final inReplyTo = target is ReplyTarget ? target.event : null;
+    if (inReplyTo != null) {
+      ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+    }
+    // Not awaited, like files: the local echo carries the upload.
+    unawaited(
+      ref
+          .read(timelineControllerProvider(widget.roomId))
+          .sendVoiceMessage(draft, inReplyTo: inReplyTo),
+    );
+    _focus.requestFocus();
   }
 
   Future<void> _sendAttachments(
@@ -626,43 +678,67 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Builder(
-                        builder: (buttonContext) => ComposerIconButton(
-                          key: const Key('composer_add'),
-                          icon: Icons.add,
-                          tooltip: 'Add',
-                          selected: _addMenuOpen,
-                          turns: _addMenuOpen ? 0.125 : 0,
-                          onPressed: _sending || target is EditTarget
-                              ? null
-                              : () => _openAddMenu(buttonContext),
+                  child: _recordingVoice
+                      ? VoiceRecorderBar(
+                          recording: _voice,
+                          onSend: () => unawaited(_stopAndSendVoice()),
+                          sendButton: (onPressed) => ComposerSendButton(
+                            tooltip: 'Send voice message',
+                            onPressed: onPressed,
+                          ),
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          spacing: 6,
+                          children: [
+                            Builder(
+                              builder: (buttonContext) => ComposerIconButton(
+                                key: const Key('composer_add'),
+                                icon: Icons.add,
+                                tooltip: 'Add',
+                                selected: _addMenuOpen,
+                                turns: _addMenuOpen ? 0.125 : 0,
+                                onPressed: _sending || target is EditTarget
+                                    ? null
+                                    : () => _openAddMenu(buttonContext),
+                              ),
+                            ),
+                            Expanded(child: _textField(context, colors, hint)),
+                            Builder(
+                              builder: (buttonContext) => ComposerIconButton(
+                                key: const Key('composer_emoji'),
+                                icon: Icons.sentiment_satisfied_alt_outlined,
+                                tooltip: 'Emoji and stickers',
+                                selected: _emojiOpen,
+                                onPressed: () => _openEmoji(buttonContext),
+                              ),
+                            ),
+                            // Instead of a send button with nothing to send, as in
+                            // most chat clients: the microphone is offered only
+                            // while the box is empty.
+                            if (!hasText &&
+                                attachments.isEmpty &&
+                                poll == null &&
+                                target is! EditTarget)
+                              ComposerIconButton(
+                                key: const Key('composer_voice'),
+                                icon: Icons.mic_none_rounded,
+                                tooltip: 'Record a voice message',
+                                onPressed: _sending
+                                    ? null
+                                    : () => unawaited(_startVoice()),
+                              ),
+                            ComposerSendButton(
+                              sending: _sending,
+                              tooltip: blocked
+                                  ? 'Remove the files this server will not accept'
+                                  : pollUnfinished
+                                  ? 'A poll needs a question and two options'
+                                  : 'Send',
+                              onPressed: canSend ? _send : null,
+                            ),
+                          ],
                         ),
-                      ),
-                      Expanded(child: _textField(context, colors, hint)),
-                      Builder(
-                        builder: (buttonContext) => ComposerIconButton(
-                          key: const Key('composer_emoji'),
-                          icon: Icons.sentiment_satisfied_alt_outlined,
-                          tooltip: 'Emoji and stickers',
-                          selected: _emojiOpen,
-                          onPressed: () => _openEmoji(buttonContext),
-                        ),
-                      ),
-                      ComposerSendButton(
-                        sending: _sending,
-                        tooltip: blocked
-                            ? 'Remove the files this server will not accept'
-                            : pollUnfinished
-                            ? 'A poll needs a question and two options'
-                            : 'Send',
-                        onPressed: canSend ? _send : null,
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -790,47 +866,66 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AttachmentTray(roomId: widget.roomId),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: _textField(
-                  context,
-                  colors,
-                  _editing
-                      ? 'Edit message'
-                      : attachments.isEmpty
-                      ? 'Message #${widget.roomName}'
-                      : 'Add a caption',
+          if (_recordingVoice)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: VoiceRecorderBar(
+                recording: _voice,
+                onSend: () => unawaited(_stopAndSendVoice()),
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: _textField(
+                    context,
+                    colors,
+                    _editing
+                        ? 'Edit message'
+                        : attachments.isEmpty
+                        ? 'Message #${widget.roomName}'
+                        : 'Add a caption',
+                  ),
                 ),
-              ),
-              IconButton(
-                onPressed: _sending ? null : _pickFiles,
-                iconSize: 20,
-                color: colors.textMuted,
-                tooltip: 'Attach a file',
-                icon: const Icon(Icons.attach_file),
-              ),
-              IconButton(
-                onPressed: _sending || blocked ? null : _send,
-                iconSize: 20,
-                color: colors.textMuted,
-                tooltip: blocked
-                    ? 'Remove the files this server will not accept'
-                    : 'Send',
-                icon: _sending
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.textMuted,
-                        ),
-                      )
-                    : const Icon(Icons.send),
-              ),
-            ],
-          ),
+                IconButton(
+                  key: const Key('composer_voice'),
+                  onPressed: _sending || _editing
+                      ? null
+                      : () => unawaited(_startVoice()),
+                  iconSize: 20,
+                  color: colors.textMuted,
+                  tooltip: 'Record a voice message',
+                  icon: const Icon(Icons.mic_none),
+                ),
+                IconButton(
+                  onPressed: _sending ? null : _pickFiles,
+                  iconSize: 20,
+                  color: colors.textMuted,
+                  tooltip: 'Attach a file',
+                  icon: const Icon(Icons.attach_file),
+                ),
+                IconButton(
+                  onPressed: _sending || blocked ? null : _send,
+                  iconSize: 20,
+                  color: colors.textMuted,
+                  tooltip: blocked
+                      ? 'Remove the files this server will not accept'
+                      : 'Send',
+                  icon: _sending
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colors.textMuted,
+                          ),
+                        )
+                      : const Icon(Icons.send),
+                ),
+              ],
+            ),
         ],
       ),
     );

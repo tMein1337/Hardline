@@ -106,6 +106,12 @@ jobs:
           git status --porcelain
           dart run tool/write_build_info.dart --allow-dirty
 
+      # ogg_opus_player ships its macOS codec libraries as bitcode from a newer
+      # Apple clang than this Xcode's linker reads; build them from Xiph's
+      # source instead. See the script for details.
+      - name: Opus libraries for voice messages
+        run: tool/build_macos_opus.sh
+
       - name: Build
         run: flutter build macos --release
 
