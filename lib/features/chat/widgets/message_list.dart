@@ -268,7 +268,10 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    final controller = ref.watch(timelineControllerProvider(widget.roomId))
+      ..showDeleted = ref.watch(
+        chatPrefsProvider.select((prefs) => prefs.showDeleted),
+      );
     final showReadMarks = ref.watch(
       chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
     );

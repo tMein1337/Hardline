@@ -71,6 +71,22 @@ class ChatPane extends ConsumerWidget {
             },
           ),
         ),
+        const SettingsLabel('Deleted messages'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsSwitchTile(
+            key: const Key('settings_show_deleted'),
+            value: prefs.showDeleted,
+            title: 'Show where a message was deleted',
+            subtitle: floating
+                ? 'Off: deleted messages disappear without a trace.'
+                : 'A line saying "Message deleted", or who removed it and '
+                      'why, stays where the message was. Off, deleted '
+                      'messages disappear from the timeline without a trace.',
+            onChanged: (value) =>
+                ref.read(chatPrefsProvider.notifier).setShowDeleted(value),
+          ),
+        ),
         const SettingsLabel('Pinned messages'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -130,9 +130,22 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _showDeleted = true;
+
+  /// Whether deleted messages keep a row (Settings › Chat). Set by the list
+  /// while it builds, so it recomputes the rows without notifying: the
+  /// caller reads [items] right after.
+  set showDeleted(bool show) {
+    if (show == _showDeleted) return;
+    _showDeleted = show;
+    _rebuildItems();
+  }
+
   void _rebuildItems() {
     final timeline = _timeline;
-    _items = timeline == null ? const [] : buildTimelineItems(timeline);
+    _items = timeline == null
+        ? const []
+        : buildTimelineItems(timeline, showDeleted: _showDeleted);
     _rebuildReadMarks();
   }
 

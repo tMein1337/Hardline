@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import 'message_deletion.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 import 'threads/thread_summary.dart';
@@ -66,12 +67,19 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
 }
 
 /// Turns a timeline into display rows.
-List<TimelineItem> buildTimelineItems(Timeline timeline) {
+///
+/// [showDeleted] keeps a deleted message as a row that says so (see
+/// `MessageBody`); off, it leaves no trace, as it did before deleting was
+/// possible here.
+List<TimelineItem> buildTimelineItems(
+  Timeline timeline, {
+  bool showDeleted = true,
+}) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event)) event,
+      if (_isRenderable(event, showDeleted: showDeleted)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -96,7 +104,9 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
           ? MessageItem(
               event: event,
               original: original,
-              reactions: reactionsOf(original, timeline),
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
               thread: threadSummaryOf(original, timeline),
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line
@@ -120,11 +130,15 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
 ///
 /// The thread's messages come from the timeline's aggregation, which holds
 /// what arrived live and what `TimelineController.loadThread` fetched.
-List<TimelineItem> buildThreadItems(Timeline timeline, Event root) {
+List<TimelineItem> buildThreadItems(
+  Timeline timeline,
+  Event root, {
+  bool showDeleted = true,
+}) {
   final originals = <Event>[
     root,
     for (final event in threadRepliesIn(timeline, root.eventId))
-      if (_isRenderable(event, inThread: true)) event,
+      if (_isRenderable(event, showDeleted: showDeleted, inThread: true)) event,
   ].reversed.toList();
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -149,7 +163,9 @@ List<TimelineItem> buildThreadItems(Timeline timeline, Event root) {
           ? MessageItem(
               event: event,
               original: original,
-              reactions: reactionsOf(original, timeline),
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
               // The root always gets its header: it is what the thread is
               // about, and the first reply must not read as part of it.
               showHeader:
@@ -166,7 +182,11 @@ List<TimelineItem> buildThreadItems(Timeline timeline, Event root) {
   return items;
 }
 
-bool _isRenderable(Event event, {bool inThread = false}) {
+bool _isRenderable(
+  Event event, {
+  required bool showDeleted,
+  bool inThread = false,
+}) {
   // Messages in a thread are drawn in the thread, not in the room's list.
   if (!inThread && isThreadReply(event)) return false;
   // Edits and reactions are folded into the event they target.
@@ -175,7 +195,11 @@ bool _isRenderable(Event event, {bool inThread = false}) {
       relation == RelationshipTypes.reaction) {
     return false;
   }
-  if (event.redacted) return false;
+  if (event.redacted) {
+    return showDeleted &&
+        isMessageType(event.type) &&
+        !isDeletedEdit(event.redactedBecause?.content);
+  }
 
   return isRenderableType(event.type);
 }
