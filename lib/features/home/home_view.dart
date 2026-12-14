@@ -859,7 +859,12 @@ class _ForYouBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = _forYouIn(ref, _scope(ref, spaceId));
+    // What was read has been dealt with: it leaves the list rather than
+    // staying behind greyed out.
+    final entries = [
+      for (final e in _forYouIn(ref, _scope(ref, spaceId)))
+        if (!e.$2) e,
+    ];
     if (entries.isEmpty) {
       return const _Empty('All caught up.');
     }

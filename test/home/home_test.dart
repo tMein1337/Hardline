@@ -243,6 +243,20 @@ void main() {
         isTrue,
       );
     });
+
+    test('what arrives while its room is on screen is read at once', () async {
+      final c = await container();
+      final inView = c.read(roomsInViewProvider);
+      final viewer = Object();
+      inView.set(_room, viewer, looking: true);
+      final log = c.read(forYouProvider.notifier)..record(entry('a', 1));
+      expect(c.read(forYouProvider).unread, 0);
+
+      inView.set(_room, viewer, looking: false);
+      log.record(entry('b', 2));
+      expect(c.read(forYouProvider).unread, 1);
+      expect(c.read(forYouProvider).isRead(entry('a', 1)), isTrue);
+    });
   });
 
   group('HomeView', () {
@@ -307,6 +321,9 @@ void main() {
       await tester.tap(find.byKey(const Key('home_mark_all_read')));
       await tester.pumpAndSettle();
       expect(find.text('All caught up'), findsOneWidget);
+      // Read entries leave the list instead of staying greyed out.
+      expect(find.text('sounds good'), findsNothing);
+      expect(find.text('All caught up.'), findsOneWidget);
     });
 
     testWidgets('Customize hides a card and adds it back', (tester) async {
