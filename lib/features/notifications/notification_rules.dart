@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
+import '../../l10n/l10n.dart';
 
 /// How much of a room reaches this account as a notification.
 ///
@@ -17,17 +18,27 @@ import '../../core/providers/matrix_tick_provider.dart';
 /// with no actions for [mentions], an override rule with no actions for
 /// [off], neither for [all].
 enum RoomNotifyLevel {
-  all('All', 'All messages', PushRuleState.notify),
-  mentions('Mentions', 'Mentions and keywords', PushRuleState.mentionsOnly),
-  off('Off', 'Off', PushRuleState.dontNotify);
+  all(PushRuleState.notify),
+  mentions(PushRuleState.mentionsOnly),
+  off(PushRuleState.dontNotify);
 
-  const RoomNotifyLevel(this.label, this.longLabel, this.state);
+  const RoomNotifyLevel(this.state);
+
+  String get label => switch (this) {
+    RoomNotifyLevel.all => l10n.all,
+    RoomNotifyLevel.mentions => l10n.mentions,
+    RoomNotifyLevel.off => l10n.off,
+  };
+
+  String get longLabel => switch (this) {
+    RoomNotifyLevel.all => l10n.allMessages,
+    RoomNotifyLevel.mentions => l10n.mentionsKeywords,
+    RoomNotifyLevel.off => l10n.off,
+  };
 
   /// For a segmented control, where there is room for one word.
-  final String label;
 
   /// For a list, where there is room to say what it means.
-  final String longLabel;
 
   final PushRuleState state;
 
@@ -36,10 +47,9 @@ enum RoomNotifyLevel {
 
   /// One sentence on what the level means, for under a setting.
   String get detail => switch (this) {
-    all => 'Every message notifies you.',
-    mentions =>
-      'Only messages that mention you or contain one of your keywords.',
-    off => 'Nothing from here notifies you, not even a mention.',
+    all => l10n.everyMessageNotifies,
+    mentions => l10n.onlyMessagesMentionContain,
+    off => l10n.nothingHereNotifiesNot,
   };
 }
 
@@ -151,7 +161,7 @@ class NotificationRules {
   /// Sets [roomId] to [level]. Throws what the homeserver said if it refused.
   Future<void> setRoomLevel(String roomId, RoomNotifyLevel level) async {
     final room = _client.getRoomById(roomId);
-    if (room == null) throw StateError('That room is no longer here.');
+    if (room == null) throw StateError(l10n.roomNoLongerHere);
     if (RoomNotifyLevel.of(room.pushRuleState) == level) return;
     final pending = _ref.read(_pendingLevelsProvider.notifier);
     pending.set(roomId, level);

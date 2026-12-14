@@ -15,6 +15,7 @@ import '../../overlay/overlay_prefs_controller.dart';
 import '../../search/search_prefs.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// Every system-wide chord on one page: the call actions and the overlay's.
 ///
@@ -31,11 +32,11 @@ class HotkeysPane extends ConsumerWidget {
     if (context.shapes.floating) return _floating(context, ref, target);
 
     return SettingsPane(
-      title: 'Hotkeys',
-      description: 'Click a hotkey to record a new one. Esc clears it.',
+      title: l10n.hotkeys,
+      description: l10n.clickHotkeyRecordNew,
       children: [
         if (ref.watch(layoutProvider).isFloating) ...[
-          const SettingsLabel('In the app'),
+          SettingsLabel(l10n.app),
           const SettingsCard(child: _AppChords()),
           const SizedBox(height: 24),
         ],
@@ -44,11 +45,7 @@ class HotkeysPane extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '• Work while another program is in front\n'
-                '• Do nothing outside a call',
-                style: context.text.timestamp,
-              ),
+              Text(l10n.workWhileAnotherProgram, style: context.text.timestamp),
               const SizedBox(height: 8),
               for (final (index, action) in HotkeyAction.alwaysOn.indexed) ...[
                 if (index > 0) const SettingsDivider(),
@@ -61,7 +58,7 @@ class HotkeysPane extends ConsumerWidget {
                         SizedBox(
                           width: 160,
                           child: Text(
-                            'The hotkey shares',
+                            l10n.hotkeyShares,
                             style: context.text.messageBody,
                           ),
                         ),
@@ -82,8 +79,9 @@ class HotkeysPane extends ConsumerWidget {
               ],
               if (target != ShareHotkeyTarget.ask)
                 Text(
-                  '• Opens the picker when it cannot tell'
-                  '${target == ShareHotkeyTarget.focusedScreen ? ' (more than one screen)' : ''}',
+                  target == ShareHotkeyTarget.focusedScreen
+                      ? l10n.opensPickerMoreScreens
+                      : l10n.opensPickerCannotTell,
                   style: context.text.timestamp,
                 ),
             ],
@@ -97,20 +95,19 @@ class HotkeysPane extends ConsumerWidget {
             children: [
               Text(
                 overlayOn
-                    ? '• Held while the overlay is switched on'
-                    : '• Not held while the overlay is off, so other programs '
-                          'can use them',
+                    ? l10n.heldWhileOverlaySwitched
+                    : l10n.notHeldWhileOverlay,
                 style: context.text.timestamp,
               ),
               const SizedBox(height: 8),
-              const _ChordRow(
+              _ChordRow(
                 action: HotkeyAction.overlayToggle,
-                hint: 'Hides the overlay without switching it off.',
+                hint: l10n.hidesOverlayWithoutSwitching,
               ),
               const SettingsDivider(),
-              const _ChordRow(
+              _ChordRow(
                 action: HotkeyAction.overlayEdit,
-                hint: 'Hold to drag the overlay into place.',
+                hint: l10n.holdDragOverlayInto,
               ),
             ],
           ),
@@ -129,10 +126,10 @@ class HotkeysPane extends ConsumerWidget {
     final colors = context.colors;
     final note = context.text.timestamp.copyWith(color: colors.textMuted);
     return SettingsPane(
-      title: 'Hotkeys',
-      description: 'Click a hotkey to record a new one. Esc clears it.',
+      title: l10n.hotkeys,
+      description: l10n.clickHotkeyRecordNew,
       children: [
-        const SettingsLabel('In the app'),
+        SettingsLabel(l10n.app),
         const _AppChords(),
         const SizedBox(height: 18),
         const SettingsLabel('Calls · system-wide'),
@@ -149,7 +146,7 @@ class HotkeysPane extends ConsumerWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'The hotkey shares',
+                        l10n.hotkeyShares,
                         style: context.text.messageBody.copyWith(
                           color: colors.textHeader,
                         ),
@@ -171,12 +168,11 @@ class HotkeysPane extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(switch (target) {
-                          ShareHotkeyTarget.ask =>
-                            'Ask each time opens the picker.',
+                          ShareHotkeyTarget.ask => l10n.askEachTimeOpens,
                           ShareHotkeyTarget.focusedScreen =>
-                            'With more than one screen it asks.',
+                            l10n.moreThanOneScreen,
                           ShareHotkeyTarget.focusedWindow =>
-                            'If it cannot tell the window, it asks.',
+                            l10n.ifCannotTellWindow,
                         }, style: note),
                       ],
                     ),
@@ -187,13 +183,13 @@ class HotkeysPane extends ConsumerWidget {
         ],
         const SizedBox(height: 18),
         const SettingsLabel('Overlay · system-wide'),
-        const _ChordRow(
+        _ChordRow(
           action: HotkeyAction.overlayToggle,
-          inline: 'Only while the overlay is on',
+          inline: l10n.onlyWhileOverlay,
         ),
-        const _ChordRow(
+        _ChordRow(
           action: HotkeyAction.overlayEdit,
-          inline: 'Only while the overlay is on',
+          inline: l10n.onlyWhileOverlay,
         ),
       ],
     );
@@ -254,7 +250,7 @@ class _AppChords extends ConsumerWidget {
                 if (other != action &&
                     bindings[other]!.isBound &&
                     bindings[other] == bindings[action])
-                  'Same as "${other.label}"',
+                  l10n.sameLabel(other.label),
             ].firstOrNull,
             hotkey: bindings[action]!,
             onChanged: (hotkey) =>

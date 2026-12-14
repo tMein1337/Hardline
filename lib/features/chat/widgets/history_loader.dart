@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// Spinner shown at the top of the list while older messages are fetched.
 class HistoryLoader extends StatelessWidget {
@@ -56,16 +57,13 @@ class ChannelWelcome extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Welcome to #$roomName',
+            l10n.welcomeRoomName(roomName),
             style: context.text.title.copyWith(
               fontSize: context.text.sized(28),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            'This is the beginning of this conversation.',
-            style: context.text.subtitle,
-          ),
+          Text(l10n.beginningConversation, style: context.text.subtitle),
         ],
       ),
     );

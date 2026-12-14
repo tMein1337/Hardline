@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// A one-field dialog. Returns the trimmed text, or null if cancelled.
 ///
@@ -20,7 +21,7 @@ Future<String?> promptForText(
   String? description,
   String? hint,
   String initial = '',
-  String confirmLabel = 'Save',
+  String? confirmLabel,
   bool obscure = false,
   bool trim = true,
 }) => showDialog<String>(
@@ -30,7 +31,7 @@ Future<String?> promptForText(
     description: description,
     hint: hint,
     initial: initial,
-    confirmLabel: confirmLabel,
+    confirmLabel: confirmLabel ?? l10n.save,
     obscure: obscure,
     trim: trim,
   ),
@@ -114,7 +115,7 @@ class _TextPromptState extends State<_TextPrompt> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
       ],

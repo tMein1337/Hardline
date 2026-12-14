@@ -24,6 +24,7 @@ import '../settings/settings_screen.dart';
 import '../shell/selection_providers.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
+import '../../l10n/l10n.dart';
 
 /// Who a card is about.
 @immutable
@@ -112,27 +113,27 @@ class _PersonMenu extends ConsumerWidget {
         kContextDivider,
         CardAction(
           key: const Key('person_menu_profile'),
-          label: 'View profile',
+          label: l10n.viewProfile,
           icon: Icons.account_circle_outlined,
           onTap: () => showProfileCard(host, person),
         ),
         if (!isSelf)
           CardAction(
             key: const Key('person_menu_message'),
-            label: 'Send message',
+            label: l10n.sendMessage,
             icon: Icons.chat_bubble_outline,
             onTap: () => messagePerson(host, person.userId),
           ),
         if (canMentionIn(client, openRoom) && openRoom != person.directRoomId)
           CardAction(
-            label: 'Mention',
+            label: l10n.mention,
             icon: Icons.alternate_email,
             onTap: () => mentionPerson(ref, openRoom!, person.displayName),
           ),
         if (!isSelf)
           CardAction(
             key: const Key('person_menu_follow'),
-            label: following ? 'Unfollow' : 'Follow in Activity',
+            label: following ? l10n.unfollow : l10n.followActivity,
             icon: following
                 ? Icons.notifications_off_outlined
                 : Icons.notifications_active_outlined,
@@ -141,7 +142,7 @@ class _PersonMenu extends ConsumerWidget {
                 .toggleFollow(person.userId),
           ),
         CardAction(
-          label: 'Copy user ID',
+          label: l10n.copyUserID,
           icon: Icons.copy_all_outlined,
           onTap: () => copyUserId(host, person.userId),
         ),
@@ -150,14 +151,14 @@ class _PersonMenu extends ConsumerWidget {
           if (client.ignoredUsers.contains(person.userId))
             CardAction(
               key: const Key('person_menu_unignore'),
-              label: 'Stop ignoring',
+              label: l10n.stopIgnoring,
               icon: Icons.visibility_outlined,
               onTap: () => unignorePerson(host, ref, person.userId),
             )
           else
             CardAction(
               key: const Key('person_menu_ignore'),
-              label: 'Ignore…',
+              label: l10n.ignore2,
               icon: Icons.block,
               danger: true,
               onTap: () =>
@@ -165,7 +166,7 @@ class _PersonMenu extends ConsumerWidget {
             ),
           CardAction(
             key: const Key('person_menu_report'),
-            label: 'Report…',
+            label: l10n.report2,
             icon: Icons.flag_outlined,
             danger: true,
             onTap: () => reportContent(
@@ -184,7 +185,7 @@ class _PersonMenu extends ConsumerWidget {
           if (client.getRoomById(roomId) case final room?)
             ...roomListActions(host, room).where((a) => a != kContextDivider),
           CardAction(
-            label: 'Chat settings…',
+            label: l10n.chatSettings2,
             icon: Icons.tune,
             onTap: () => RoomManageDialog.show(host, roomId),
           ),
@@ -225,28 +226,32 @@ class _ProfileCard extends ConsumerWidget {
     final level = room?.getPowerLevelByUserId(person.userId).level ?? 0;
 
     final chips = [
-      if (room != null && level > 0) '${roleLabel(level)} here',
-      if (common > 0) '$common ${common == 1 ? 'room' : 'rooms'} in common',
+      if (room != null && level > 0) l10n.roleHere(roleLabel(level)),
+      if (common > 0) l10n.roomsInCommon(common),
     ];
 
     final actions = <(IconData, String, VoidCallback)>[
       if (!isSelf) ...[
         (
           Icons.chat_bubble_outline,
-          'Message',
+          l10n.message,
           () => messagePerson(host, person.userId),
         ),
-        (Icons.call_outlined, 'Call', () => callPerson(host, person.userId)),
+        (Icons.call_outlined, l10n.call, () => callPerson(host, person.userId)),
       ],
       if (canMentionIn(client, openRoomId) && openRoomId != person.directRoomId)
         (
           Icons.alternate_email,
-          'Mention',
+          l10n.mention,
           () => mentionPerson(ref, openRoomId!, person.displayName),
         ),
       if (isSelf)
-        (Icons.settings_outlined, 'Settings', () => SettingsScreen.open(host)),
-      (Icons.more_horiz, 'More', () => showPersonMenu(host, person)),
+        (
+          Icons.settings_outlined,
+          l10n.settings,
+          () => SettingsScreen.open(host),
+        ),
+      (Icons.more_horiz, l10n.more, () => showPersonMenu(host, person)),
     ];
 
     return ContextCardSurface(

@@ -14,6 +14,7 @@ import '../../common/mx_avatar.dart';
 import '../../people/own_status.dart';
 import '../../settings/settings_screen.dart';
 import '../../voice/widgets/speaking_ring.dart';
+import '../../../l10n/l10n.dart';
 
 /// The signed-in account: avatar, name, and the way into settings.
 ///
@@ -75,7 +76,7 @@ class UserCard extends ConsumerWidget {
           CardIconButton(
             key: const Key('user_card_settings'),
             icon: Icons.settings_outlined,
-            tooltip: 'Settings',
+            tooltip: l10n.settings,
             onTap: () => SettingsScreen.open(context),
           ),
         ],
@@ -222,8 +223,8 @@ class _StatusMenu extends ConsumerWidget {
             action: CardAction(
               key: const Key('status_message'),
               label: status.message.isEmpty
-                  ? 'Set a status message…'
-                  : 'Change status message…',
+                  ? l10n.setStatusMessage
+                  : l10n.changeStatusMessage,
               icon: Icons.edit_outlined,
               onTap: () => _editMessage(host, ref),
             ),
@@ -231,7 +232,7 @@ class _StatusMenu extends ConsumerWidget {
           if (status.message.isNotEmpty)
             ContextMenuRow(
               action: CardAction(
-                label: 'Clear status message',
+                label: l10n.clearStatusMessage,
                 icon: Icons.backspace_outlined,
                 onTap: () => controller.set(status.copyWith(message: '')),
               ),
@@ -239,7 +240,7 @@ class _StatusMenu extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
             child: Text(
-              'Some servers turn presence off; then others see no status.',
+              l10n.someServersTurnPresence,
               style: context.text.timestamp.copyWith(color: colors.textMuted),
             ),
           ),
@@ -286,7 +287,7 @@ class _StatusMessageDialogState extends State<_StatusMessageDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Status message', style: context.text.title),
+      title: Text(l10n.statusMessage, style: context.text.title),
       content: SizedBox(
         width: 360,
         child: TextField(
@@ -294,19 +295,19 @@ class _StatusMessageDialogState extends State<_StatusMessageDialog> {
           controller: _field,
           autofocus: true,
           maxLength: 100,
-          decoration: const InputDecoration(hintText: 'What are you up to?'),
+          decoration: InputDecoration(hintText: l10n.whatUp),
           onSubmitted: (text) => Navigator.of(context).pop(text),
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           key: const Key('status_message_save'),
           onPressed: () => Navigator.of(context).pop(_field.text),
-          child: const Text('Save'),
+          child: Text(l10n.save),
         ),
       ],
     );

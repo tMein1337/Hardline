@@ -38,6 +38,7 @@ import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
 import 'for_you.dart';
 import 'home_prefs.dart';
+import '../../l10n/l10n.dart';
 
 /// Widest the cards get, however wide the window.
 const kHomeMaxWidth = 720.0;
@@ -164,7 +165,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
                   Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'No cards. Customize adds them back.',
+                      l10n.noCardsCustomizeAdds,
                       textAlign: TextAlign.center,
                       style: context.text.subtitle,
                     ),
@@ -191,10 +192,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
             if (_editing)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(
-                  'Drag a card by its top to move it. Add cards with + below.',
-                  style: context.text.subtitle,
-                ),
+                child: Text(l10n.dragCardTopMove, style: context.text.subtitle),
               )
             else
               _Chips(spaceId: spaceId, cards: visible, onTap: _goTo),
@@ -227,14 +225,14 @@ class _Greeting extends ConsumerWidget {
       if (editing && canReset) ...[
         _PillButton(
           key: const Key('home_reset'),
-          label: 'Reset',
+          label: l10n.reset,
           onTap: onReset,
         ),
         const SizedBox(width: 8),
       ],
       _PillButton(
         key: const Key('home_customize'),
-        label: editing ? 'Done' : 'Customize',
+        label: editing ? l10n.done : l10n.customize,
         strong: editing,
         onTap: onEdit,
       ),
@@ -289,7 +287,7 @@ class _SpaceHead extends ConsumerWidget {
         .items
         .where((e) => e.id == spaceId)
         .firstOrNull;
-    final name = entry?.name ?? 'Space';
+    final name = entry?.name ?? l10n.space;
     final space = ref.watch(clientProvider).getRoomById(spaceId);
     final contents = ref.watch(spaceHierarchyProvider(spaceId)).value;
     // From the room summary; before sync has sent one, whoever is loaded.
@@ -342,7 +340,7 @@ class _SpaceHead extends ConsumerWidget {
           if (!editing && space != null && canInvite(space)) ...[
             _PillButton(
               key: const Key('space_invite'),
-              label: 'Invite',
+              label: l10n.invite,
               onTap: () => InvitePeopleDialog.show(
                 context,
                 roomId: spaceId,
@@ -361,9 +359,9 @@ class _SpaceHead extends ConsumerWidget {
 
 /// "Good morning" until noon, "Good afternoon" until six, then evening.
 String greetingFor(DateTime now) => switch (now.hour) {
-  >= 5 && < 12 => 'Good morning',
-  >= 12 && < 18 => 'Good afternoon',
-  _ => 'Good evening',
+  >= 5 && < 12 => l10n.goodMorning,
+  >= 12 && < 18 => l10n.goodAfternoon,
+  _ => l10n.goodEvening,
 };
 
 class _PillButton extends StatelessWidget {
@@ -435,26 +433,26 @@ class _Chips extends ConsumerWidget {
     (String, Color?) chip(HomeCard card) => switch (card) {
       HomeCard.live => (
         calls == 0
-            ? 'No calls'
+            ? l10n.noCalls
             : '$calls ${calls == 1 ? 'call' : 'calls'} running',
         calls == 0 ? null : colors.voiceConnected,
       ),
       HomeCard.forYou => (
-        forYou == 0 ? 'All caught up' : '$forYou for you',
+        forYou == 0 ? l10n.allCaughtUp : l10n.foryou(forYou),
         forYou == 0 ? null : colors.unreadBadge,
       ),
       HomeCard.invites => (
         invites == 0
-            ? 'No invites'
+            ? l10n.noInvites
             : '$invites ${invites == 1 ? 'invite' : 'invites'}',
         invites == 0 ? null : colors.textLink,
       ),
       HomeCard.following => (
-        '$following from people you follow',
+        l10n.followingPeopleFollow(following),
         following == 0 ? null : colors.textHeader,
       ),
       HomeCard.unread => (
-        unread == 0 ? 'Nothing unread' : '$unread unread',
+        unread == 0 ? l10n.nothingUnread : '$unread unread',
         unread == 0 ? null : colors.unreadBadge,
       ),
       HomeCard.rooms => ('$rooms ${rooms == 1 ? 'room' : 'rooms'}', null),
@@ -543,7 +541,7 @@ class _HomeCardFrame extends ConsumerWidget {
             ? null
             : _TextAction(
                 key: const Key('home_mark_all_read'),
-                label: 'Mark all read',
+                label: l10n.markAllRead,
                 onTap: () {
                   final log = ref.read(forYouProvider.notifier);
                   scope == null ? log.markAllRead() : log.markAllReadIn(scope);
@@ -791,7 +789,7 @@ class _LiveBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rooms = _liveIn(ref, _scope(ref, spaceId));
-    if (rooms.isEmpty) return const _Empty('No calls right now.');
+    if (rooms.isEmpty) return _Empty(l10n.noCallsRightNow);
     return Column(
       children: [
         for (final room in rooms.take(kHomeListMax)) _LiveRow(room: room),
@@ -837,9 +835,9 @@ class _LiveRow extends ConsumerWidget {
       trailing: ListenableBuilder(
         listenable: controller,
         builder: (context, _) => controller.isInCallFor(room.id)
-            ? JoinPill(label: 'Leave', onTap: controller.leave)
+            ? JoinPill(label: l10n.leave, onTap: controller.leave)
             : JoinPill(
-                label: 'Join',
+                label: l10n.join,
                 onTap: () => joinFromActivity(
                   context,
                   ref,
@@ -866,7 +864,7 @@ class _ForYouBody extends ConsumerWidget {
         if (!e.$2) e,
     ];
     if (entries.isEmpty) {
-      return const _Empty('All caught up.');
+      return _Empty(l10n.allCaughtUp2);
     }
     return Column(
       children: [
@@ -952,7 +950,7 @@ class _InvitesBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final invites = ref.watch(roomInvitesProvider).items;
-    if (invites.isEmpty) return const _Empty('No open invites.');
+    if (invites.isEmpty) return _Empty(l10n.noOpenInvites);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
@@ -974,7 +972,7 @@ class _FollowingBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = _followingIn(ref, _scope(ref, spaceId));
     if (messages.isEmpty) {
-      return const _Empty('Nothing new from people you follow.');
+      return _Empty(l10n.nothingNewPeopleFollow);
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -995,7 +993,7 @@ class _UnreadBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final groups = ref.watch(homeUnreadProvider);
-    if (groups.isEmpty) return const _Empty('Nothing unread.');
+    if (groups.isEmpty) return _Empty(l10n.nothingUnread2);
     return Column(
       children: [
         for (final group in groups)
@@ -1029,7 +1027,7 @@ class _UnreadBody extends ConsumerWidget {
                     size: 32,
                   ),
             title: Text(
-              group.entry.isHome ? 'Direct messages' : group.entry.name,
+              group.entry.isHome ? l10n.directMessages : group.entry.name,
             ),
             subtitle: Text(
               group.rooms.map((r) => r.name).join(', '),
@@ -1054,7 +1052,7 @@ class _SpaceUnreadBody extends ConsumerWidget {
       for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
         if (room.notificationCount > 0 || room.highlightCount > 0) room,
     ];
-    if (rooms.isEmpty) return const _Empty('Nothing unread.');
+    if (rooms.isEmpty) return _Empty(l10n.nothingUnread2);
     return Column(
       children: [
         for (final room in rooms)
@@ -1099,7 +1097,7 @@ class _AddCardButton extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const CardSectionTitle('Cards'),
+                CardSectionTitle(l10n.cards),
                 for (final card in ref.read(_layoutOf(spaceId).notifier).all)
                   _GalleryRow(
                     card: card,
@@ -1130,7 +1128,7 @@ class _AddCardButton extends ConsumerWidget {
               Icon(Icons.add, size: 18, color: colors.textPrimary),
               const SizedBox(width: 6),
               Text(
-                'Add card',
+                l10n.addCard,
                 style: context.text.username.copyWith(
                   fontSize: context.text.sized(13),
                 ),
@@ -1187,11 +1185,11 @@ class _GalleryRow extends StatelessWidget {
             ),
           ),
           if (added)
-            Text('Added', style: context.text.timestamp)
+            Text(l10n.added, style: context.text.timestamp)
           else
             JoinPill(
               key: Key('home_gallery_add_${card.name}'),
-              label: 'Add',
+              label: l10n.add,
               onTap: onAdd,
             ),
         ],

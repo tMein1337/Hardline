@@ -7,6 +7,7 @@ library;
 
 import 'release_feed.dart';
 import 'release_version.dart';
+import '../../l10n/l10n.dart';
 
 /// The bullets under a “Quick patch notes” heading in [body], up to the next
 /// heading. Empty when there is no such heading.
@@ -44,40 +45,40 @@ String _plain(String text) => text
 
 /// For releases from before “Quick patch notes”, keyed by version: every
 /// release published without such a list has one here.
-const kBundledPatchNotes = <String, List<String>>{
+Map<String, List<String>> get kBundledPatchNotes => <String, List<String>>{
   '0.5.0': [
-    'Updates from inside the app, installed with one click on Windows',
-    'Calls connect in the released macOS app',
-    'Joining an encrypted call is quicker',
-    'The Nix package builds against your own nixpkgs',
+    l10n.updatesInsideAppInstalled,
+    l10n.callsConnectReleasedMacOS,
+    l10n.joiningEncryptedCallQuicker,
+    l10n.nixPackageBuildsAgainst,
   ],
   '0.4.0': [
-    'Replies, editing your own messages and reactions',
-    'Messages are written in Markdown',
-    'Desktop notifications',
-    'Screen sharing under Wayland on Linux',
-    'First release for NixOS',
+    l10n.repliesEditingOwnMessages,
+    l10n.messagesWrittenMarkdown,
+    l10n.desktopNotifications,
+    l10n.screenSharingUnderWayland,
+    l10n.firstReleaseNixOS,
   ],
   '0.3.0': [
-    'Rooms and spaces can be run from the app: settings, members, roles',
-    'Spaces nest inside spaces',
-    'The noise gate actually gates',
-    'All global hotkeys go through one registry',
+    l10n.roomsSpacesCanRun,
+    l10n.spacesNestInsideSpaces,
+    l10n.noiseGateActuallyGates,
+    l10n.allGlobalHotkeysGo,
   ],
   '0.2.1': [
-    'Spaces open to an overview of their rooms',
-    'Create rooms and spaces, register an account',
-    'Mentions with @ completion',
-    'An image viewer and a text size setting',
+    l10n.spacesOpenOverviewTheir,
+    l10n.createRoomsSpacesRegister,
+    l10n.mentionsCompletion,
+    l10n.imageViewerTextSize,
   ],
   '0.3.0-macos': [
     'The first build for macOS, one app for Apple silicon and Intel',
     'Same app code as 0.3.0',
   ],
   '0.2.0': [
-    'A call interface',
-    'Several screen shares at once',
-    'An always-on-top call overlay',
+    l10n.callInterface,
+    l10n.severalScreenSharesOnce,
+    l10n.alwaysTopCallOverlay,
   ],
   '0.1.1': [
     'Starts on a clean Windows, without installing the Visual C++ runtime',

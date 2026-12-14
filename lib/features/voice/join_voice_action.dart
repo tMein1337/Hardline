@@ -8,6 +8,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import 'call_controller_provider.dart';
 import 'voice_joinability.dart';
+import '../../l10n/l10n.dart';
 
 /// Joins the call in [roomId], asking first when that would change the room.
 ///
@@ -60,20 +61,12 @@ Future<void> _explainForbidden(BuildContext context) async {
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('You cannot join this call', style: context.text.title),
-      content: Text(
-        'A call is running here, but this room only lets moderators join '
-        'one.\n\n'
-        'Somebody who can change the room permissions has to enable calls for '
-        'everyone. In this app that happens the first time such a person '
-        'joins a call here; in Element it is under the room settings, in '
-        'Roles & Permissions.',
-        style: context.text.messageBody,
-      ),
+      title: Text(l10n.cannotJoinCall, style: context.text.title),
+      content: Text(l10n.callRunningHereBut, style: context.text.messageBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Close', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.close, style: TextStyle(color: colors.accent)),
         ),
       ],
     ),
@@ -87,18 +80,12 @@ Future<bool> _confirmEnable(BuildContext context) async {
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Enable voice calls?', style: context.text.title),
-      content: Text(
-        'Voice calls are not enabled in this room yet.\n\n'
-        'Joining will change the room permissions so that everyone can '
-        'join voice calls. This is visible to all members, and this app '
-        'cannot undo it.',
-        style: context.text.messageBody,
-      ),
+      title: Text(l10n.enableVoiceCalls, style: context.text.title),
+      content: Text(l10n.voiceCallsNotEnabled, style: context.text.messageBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),

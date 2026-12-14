@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'release_feed.dart';
 import 'update_controller.dart';
 import 'update_installer.dart';
+import '../../l10n/l10n.dart';
 
 /// What the update button says and does for this installation, shared by the
 /// banner and the settings pane so the two never disagree.
@@ -26,15 +27,19 @@ UpdateAction updateActionFor(WidgetRef ref, ReleaseInfo release) {
   if (installer.canInstall(release)) {
     return switch (installer.method) {
       InstallMethod.windowsSetup => UpdateAction(
-        'Update and restart',
+        l10n.updateRestart,
         Icons.system_update_alt,
         () => controller.install(),
       ),
-      _ => UpdateAction('Download', Icons.download, () => controller.install()),
+      _ => UpdateAction(
+        l10n.download,
+        Icons.download,
+        () => controller.install(),
+      ),
     };
   }
   return UpdateAction(
-    'Open release page',
+    l10n.openReleasePage,
     Icons.open_in_new,
     () => openReleasePage(release),
   );
@@ -53,7 +58,7 @@ UpdateAction downgradeActionFor(
   final controller = ref.read(updateControllerProvider.notifier);
   if (!installer.canInstall(release)) {
     return UpdateAction(
-      'Open release page',
+      l10n.openReleasePage,
       Icons.open_in_new,
       () => openReleasePage(release),
     );
@@ -62,20 +67,17 @@ UpdateAction downgradeActionFor(
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text('Go back to ${release.version}?'),
-        content: const Text(
-          'Settings and data only newer versions know about may be ignored '
-          'or lost. Your account and messages stay on the homeserver.',
-        ),
+        title: Text(l10n.goBackVersion(release.version)),
+        content: Text(l10n.settingsDataOnlyNewer),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             key: const Key('downgrade_confirm'),
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Install older version'),
+            child: Text(l10n.installOlderVersion),
           ),
         ],
       ),
@@ -85,11 +87,11 @@ UpdateAction downgradeActionFor(
 
   return switch (installer.method) {
     InstallMethod.windowsSetup => UpdateAction(
-      'Install this version',
+      l10n.installVersion,
       Icons.history,
       run,
     ),
-    _ => UpdateAction('Download', Icons.download, run),
+    _ => UpdateAction(l10n.download, Icons.download, run),
   };
 }
 
@@ -98,23 +100,8 @@ Future<void> openReleasePage(ReleaseInfo release) =>
 
 /// What happens after the button, in one sentence, for the settings pane.
 String installMethodDescription(InstallMethod method) => switch (method) {
-  InstallMethod.windowsSetup =>
-    'Updates are downloaded, checked against the published SHA-256 checksums '
-        'and installed by the Hardline installer. Hardline closes for a moment '
-        'and starts again by itself.',
-  InstallMethod.macosImage =>
-    'You choose where to save the disk image. It is checked against the '
-        'published SHA-256 checksums and then opens. Quit Hardline, drag it '
-        'into Applications and replace the old copy. If macOS refuses to open '
-        'it, allow it under System Settings → Privacy & Security → Open '
-        'Anyway.',
-  InstallMethod.nix =>
-    'This copy comes from the Nix store, so your system configuration '
-        'updates it, not Hardline. With the flake input `hardline`, run '
-        '`nix flake update hardline` and rebuild (for NixOS: '
-        '`sudo nixos-rebuild switch`).',
-  InstallMethod.manual =>
-    'This copy was not installed by the Hardline installer (for example the '
-        'portable zip), so it cannot replace itself. New versions are offered '
-        'as a link to their release page.',
+  InstallMethod.windowsSetup => l10n.updatesDownloadedCheckedAgainst,
+  InstallMethod.macosImage => l10n.chooseWhereSaveDisk,
+  InstallMethod.nix => l10n.copyComesNixStore,
+  InstallMethod.manual => l10n.copyNotInstalledHardline,
 };

@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
 import 'source_view.dart';
+import '../../../l10n/l10n.dart';
 
 /// Developer tools for one room, as Element has them behind `/devtools`:
 /// the room's state and account data as raw JSON, sending any event, and
@@ -44,10 +45,13 @@ class _DevtoolsDialog extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('Developer tools', style: context.text.title),
+                      child: Text(
+                        l10n.developerTools,
+                        style: context.text.title,
+                      ),
                     ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: l10n.close,
                       icon: Icon(Icons.close, color: colors.textMuted),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
@@ -60,11 +64,14 @@ class _DevtoolsDialog extends StatelessWidget {
                 labelColor: colors.textHeader,
                 unselectedLabelColor: colors.textMuted,
                 indicatorColor: colors.accent,
-                tabs: const [
-                  Tab(key: Key('devtools_info'), text: 'Room'),
-                  Tab(key: Key('devtools_state'), text: 'State'),
-                  Tab(key: Key('devtools_account_data'), text: 'Account data'),
-                  Tab(key: Key('devtools_send'), text: 'Send event'),
+                tabs: [
+                  Tab(key: Key('devtools_info'), text: l10n.room),
+                  Tab(key: Key('devtools_state'), text: l10n.state),
+                  Tab(
+                    key: Key('devtools_account_data'),
+                    text: l10n.accountData,
+                  ),
+                  Tab(key: Key('devtools_send'), text: l10n.sendEvent),
                 ],
               ),
               Divider(height: 1, color: colors.divider),
@@ -103,24 +110,24 @@ class _RoomInfo extends StatelessWidget {
     final encryption = room.getState(EventTypes.Encryption);
     final me = room.client.userID;
     final rows = <(String, String)>[
-      ('Room ID', room.id),
-      ('Room version', create?.content.tryGet<String>('room_version') ?? '1'),
-      ('Created by', create?.senderId ?? 'unknown'),
-      if (room.canonicalAlias.isNotEmpty) ('Address', room.canonicalAlias),
-      ('Join rule', room.joinRules?.text ?? 'unknown'),
-      ('History visibility', room.historyVisibility?.text ?? 'unknown'),
-      ('Guest access', room.guestAccess.text),
+      (l10n.roomID, room.id),
+      (l10n.roomVersion, create?.content.tryGet<String>('room_version') ?? '1'),
+      (l10n.created, create?.senderId ?? 'unknown'),
+      if (room.canonicalAlias.isNotEmpty) (l10n.address, room.canonicalAlias),
+      (l10n.joinRule, room.joinRules?.text ?? 'unknown'),
+      (l10n.historyVisibility, room.historyVisibility?.text ?? 'unknown'),
+      (l10n.guestAccess, room.guestAccess.text),
       (
-        'Encryption',
-        encryption?.content.tryGet<String>('algorithm') ?? 'not encrypted',
+        l10n.encryption,
+        encryption?.content.tryGet<String>('algorithm') ?? l10n.notEncrypted,
       ),
       ('Members (joined)', '${room.summary.mJoinedMemberCount ?? 0}'),
       ('Members (invited)', '${room.summary.mInvitedMemberCount ?? 0}'),
-      if (me != null) ('Your power level', '${room.getPowerLevelByUserId(me)}'),
-      ('Fully read up to', room.fullyRead.isEmpty ? '—' : room.fullyRead),
+      if (me != null) (l10n.powerLevel, '${room.getPowerLevelByUserId(me)}'),
+      (l10n.fullyReadUp, room.fullyRead.isEmpty ? '—' : room.fullyRead),
       if (room.getState(EventTypes.RoomTombstone) case final tomb?)
         (
-          'Replaced by',
+          l10n.replaced,
           tomb.content.tryGet<String>('replacement_room') ?? 'unknown',
         ),
     ];
@@ -188,7 +195,7 @@ class _ExplorerState extends State<_Explorer> {
               _key = null;
               if (keys.length == 1) _type = null;
             }),
-            keys.length == 1 ? 'All types' : type,
+            keys.length == 1 ? l10n.allTypes : type,
           ),
           JsonBlock(
             label: key.isEmpty ? type : '$type · $key',
@@ -217,7 +224,7 @@ class _ExplorerState extends State<_Explorer> {
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 18),
-              hintText: type == null ? 'Filter types' : 'Filter keys',
+              hintText: type == null ? l10n.filterTypes : l10n.filterKeys,
             ),
             onChanged: (value) => setState(() => _filter = value),
           ),
@@ -230,7 +237,7 @@ class _ExplorerState extends State<_Explorer> {
                 _type = null;
                 _filter = '';
               }),
-              'All types',
+              l10n.allTypes,
             ),
           ),
         Expanded(
@@ -253,7 +260,7 @@ class _ExplorerState extends State<_Explorer> {
                     return ListTile(
                       dense: true,
                       title: Text(
-                        type != null && name.isEmpty ? '(empty key)' : name,
+                        type != null && name.isEmpty ? l10n.emptyKey : name,
                         style: _mono(context),
                       ),
                       trailing: count != null && count > 1
@@ -285,7 +292,7 @@ class _StateExplorer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Explorer(
-    empty: 'Nothing found.',
+    empty: l10n.nothingFound,
     entries: {
       for (final MapEntry(key: type, value: byKey) in room.states.entries)
         type: {
@@ -303,13 +310,13 @@ class _AccountDataExplorer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Explorer(
-    empty: 'Nothing found.',
+    empty: l10n.nothingFound,
     entries: {
-      'This room': {
+      l10n.room2: {
         for (final MapEntry(:key, :value) in room.roomAccountData.entries)
           key: value.toJson(),
       },
-      'Account': {
+      l10n.account: {
         for (final MapEntry(:key, :value) in room.client.accountData.entries)
           key: value.toJson(),
       },
@@ -349,7 +356,7 @@ class _SendEventState extends State<_SendEvent> {
     try {
       final decoded = jsonDecode(_content.text);
       if (decoded is! Map<String, Object?>) {
-        throw const FormatException('The content must be a JSON object.');
+        throw FormatException(l10n.contentMustJSONObject);
       }
       content = decoded;
     } on FormatException catch (error) {
@@ -357,7 +364,7 @@ class _SendEventState extends State<_SendEvent> {
       return;
     }
     if (type.isEmpty) {
-      setState(() => _error = 'An event needs a type.');
+      setState(() => _error = l10n.eventNeedsType);
       return;
     }
     setState(() {
@@ -390,8 +397,7 @@ class _SendEventState extends State<_SendEvent> {
       padding: const EdgeInsets.all(20),
       children: [
         Text(
-          'Sends exactly what is written here, to everybody in the room. '
-          'Use with care: a wrong state event can lock people out.',
+          l10n.sendsExactlyWhatWritten,
           style: context.text.subtitle.copyWith(color: colors.textMuted),
         ),
         const SizedBox(height: 12),
@@ -402,8 +408,8 @@ class _SendEventState extends State<_SendEvent> {
                 key: const Key('devtools_send_type'),
                 controller: _type,
                 style: _mono(context),
-                decoration: const InputDecoration(
-                  labelText: 'Event type',
+                decoration: InputDecoration(
+                  labelText: l10n.eventType,
                   hintText: 'm.room.message',
                 ),
               ),
@@ -411,7 +417,7 @@ class _SendEventState extends State<_SendEvent> {
             const SizedBox(width: 12),
             FilterChip(
               key: const Key('devtools_send_is_state'),
-              label: const Text('State event'),
+              label: Text(l10n.stateEvent),
               selected: _isState,
               onSelected: (value) => setState(() => _isState = value),
             ),
@@ -422,9 +428,9 @@ class _SendEventState extends State<_SendEvent> {
           TextField(
             controller: _stateKey,
             style: _mono(context),
-            decoration: const InputDecoration(
-              labelText: 'State key',
-              hintText: 'Empty for most room settings',
+            decoration: InputDecoration(
+              labelText: l10n.stateKey,
+              hintText: l10n.emptyMostRoomSettings,
             ),
           ),
         ],
@@ -443,7 +449,7 @@ class _SendEventState extends State<_SendEvent> {
             FilledButton(
               key: const Key('devtools_send_button'),
               onPressed: _sending ? null : _send,
-              child: Text(_sending ? 'Sending…' : 'Send'),
+              child: Text(_sending ? l10n.sending : l10n.send),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -10,6 +10,8 @@
 /// so the rules can be read and tested without a room to ask them of.
 library;
 
+import '../../l10n/l10n.dart';
+
 /// The three levels every Matrix client agrees to give names to.
 ///
 /// The numbers are conventions, not protocol: a level is any integer, and a
@@ -17,14 +19,19 @@ library;
 /// freshly made room starts with, and the only ones this app will *set* — a
 /// level it merely finds is shown as what it is, see [roleLabel].
 enum RoomRole {
-  member(0, 'Member'),
-  moderator(50, 'Moderator'),
-  admin(100, 'Admin');
+  member(0),
+  moderator(50),
+  admin(100);
 
-  const RoomRole(this.level, this.label);
+  const RoomRole(this.level);
+
+  String get label => switch (this) {
+    RoomRole.member => l10n.member,
+    RoomRole.moderator => l10n.moderator,
+    RoomRole.admin => l10n.admin,
+  };
 
   final int level;
-  final String label;
 
   /// The role sitting exactly at [level], or null for anything in between.
   static RoomRole? at(int level) =>
@@ -44,7 +51,7 @@ const kCreatorLevel = 9007199254740991;
 /// for somebody at 60 would hide the one fact that explains why a moderator at
 /// 50 cannot remove them.
 String roleLabel(int level) {
-  if (level >= kCreatorLevel) return 'Creator';
+  if (level >= kCreatorLevel) return l10n.creator;
   final role = RoomRole.at(level);
   if (role != null) return role.label;
   if (level > RoomRole.admin.level) return 'Admin ($level)';
@@ -59,61 +66,53 @@ String roleLabel(int level) {
 /// screen nobody can use. These are the ones a person running a room actually
 /// reaches for, in the words they would use for them.
 enum RoomPermission {
-  sendMessages(
-    'Send messages',
-    'Everything that is not a change to the room itself.',
-    [_Key.field('events_default')],
-  ),
-  invite('Invite people', null, [_Key.field('invite')]),
-  kick('Remove people', 'They can come back if the room lets them.', [
-    _Key.field('kick'),
-  ]),
-  ban('Ban people', 'And lift a ban.', [_Key.field('ban')]),
-  redact(
-    'Remove other people\'s messages',
-    'Everybody can always remove their own.',
-    [_Key.field('redact')],
-  ),
-  describe('Change the name, topic and picture', null, [
+  sendMessages([_Key.field('events_default')]),
+  invite([_Key.field('invite')]),
+  kick([_Key.field('kick')]),
+  ban([_Key.field('ban')]),
+  redact([_Key.field('redact')]),
+  describe([
     _Key.event('m.room.name'),
     _Key.event('m.room.topic'),
     _Key.event('m.room.avatar'),
   ]),
-  manageRooms(
-    'Add and remove rooms',
-    'Which rooms this space lists. It does not change the rooms themselves.',
-    [_Key.event('m.space.child')],
-    spacesOnly: true,
-  ),
-  calls(
-    'Join and start calls',
-    'Being in a call is a change to the room, so it needs permission of its '
-        'own or it inherits the one for settings.',
-    [_Key.event('org.matrix.msc3401.call.member')],
-    roomsOnly: true,
-  ),
-  settings(
-    'Change other settings',
-    'Who can join, who can read the history, and anything else not listed '
-        'here.',
-    [_Key.field('state_default')],
-  ),
-  permissions(
-    'Change these permissions',
-    'And change what role somebody has.',
-    [_Key.event('m.room.power_levels')],
-  );
+  manageRooms([_Key.event('m.space.child')], spacesOnly: true),
+  calls([_Key.event('org.matrix.msc3401.call.member')], roomsOnly: true),
+  settings([_Key.field('state_default')]),
+  permissions([_Key.event('m.room.power_levels')]);
 
   const RoomPermission(
-    this.label,
-    this.detail,
     this._keys, {
     this.spacesOnly = false,
     this.roomsOnly = false,
   });
 
-  final String label;
-  final String? detail;
+  String get label => switch (this) {
+    RoomPermission.sendMessages => l10n.sendMessages,
+    RoomPermission.invite => l10n.invitePeople,
+    RoomPermission.kick => l10n.removePeople,
+    RoomPermission.ban => l10n.banPeople,
+    RoomPermission.redact => l10n.removeOtherPeopleS,
+    RoomPermission.describe => l10n.changeNameTopicPicture,
+    RoomPermission.manageRooms => l10n.addRemoveRooms,
+    RoomPermission.calls => l10n.joinStartCalls,
+    RoomPermission.settings => l10n.changeOtherSettings,
+    RoomPermission.permissions => l10n.changeThesePermissions,
+  };
+
+  String? get detail => switch (this) {
+    RoomPermission.sendMessages => l10n.everythingNotChangeRoom,
+    RoomPermission.invite => null,
+    RoomPermission.kick => l10n.theyCanComeBack,
+    RoomPermission.ban => l10n.liftBan,
+    RoomPermission.redact => l10n.everybodyCanAlwaysRemove,
+    RoomPermission.describe => null,
+    RoomPermission.manageRooms => l10n.whichRoomsSpaceLists,
+    RoomPermission.calls => l10n.beingCallChangeRoom,
+    RoomPermission.settings => l10n.whoCanJoinWho,
+    RoomPermission.permissions => l10n.changeWhatRoleSomebody,
+  };
+
   final List<_Key> _keys;
 
   /// Only meaningful in a space, which is the only thing with children.

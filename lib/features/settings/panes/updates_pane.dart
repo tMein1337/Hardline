@@ -15,6 +15,7 @@ import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import '../../../theme/app_layout.dart';
 import 'update_versions.dart';
+import '../../../l10n/l10n.dart';
 
 /// **Settings → Updates**: which releases to follow, and the one on offer.
 class UpdatesPane extends ConsumerWidget {
@@ -31,12 +32,10 @@ class UpdatesPane extends ConsumerWidget {
     }
 
     return SettingsPane(
-      title: 'Updates',
-      description:
-          'New versions are published as releases on GitHub. Hardline can '
-          'look for them and install them for you.',
+      title: l10n.updates,
+      description: l10n.newVersionsPublishedReleases,
       children: [
-        const SettingsLabel('This version'),
+        SettingsLabel(l10n.version2),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -52,8 +51,8 @@ class UpdatesPane extends ConsumerWidget {
                             ref.read(updateControllerProvider.notifier).check(),
                   child: Text(
                     status.phase == UpdatePhase.checking
-                        ? 'Checking…'
-                        : 'Check now',
+                        ? l10n.checking
+                        : l10n.checkNow,
                   ),
                 ),
               ),
@@ -75,11 +74,11 @@ class UpdatesPane extends ConsumerWidget {
         ),
         if (ref.watch(layoutProvider).isFloating) ...[
           const SizedBox(height: 32),
-          const SettingsLabel('Versions'),
+          SettingsLabel(l10n.versions),
           const UpdateVersions(),
         ],
         const SizedBox(height: 32),
-        const SettingsLabel('Settings'),
+        SettingsLabel(l10n.settings),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,20 +86,16 @@ class UpdatesPane extends ConsumerWidget {
               SettingsSwitchTile(
                 contentPadding: EdgeInsets.zero,
                 value: prefs.checkAutomatically,
-                title: 'Check for updates automatically',
-                subtitle:
-                    'Asks api.github.com shortly after start and every six '
-                    'hours. GitHub sees your IP address and the Hardline '
-                    'version, nothing else.',
+                title: l10n.checkUpdatesAutomatically,
+                subtitle: l10n.asksApiGithubCom,
                 onChanged: prefsController.setCheckAutomatically,
               ),
               const SettingsDivider(),
               SettingsRow(
-                title: 'Update channel',
+                title: l10n.updateChannel,
                 subtitle: prefs.channel == UpdateChannel.stable
-                    ? 'Only finished releases.'
-                    : 'Also pre-releases. They are tested less and may break '
-                          'things.',
+                    ? l10n.onlyFinishedReleases
+                    : l10n.alsoPreReleasesThey,
               ),
               const SizedBox(height: 8),
               SettingsChoice<UpdateChannel>(
@@ -135,19 +130,19 @@ class UpdatesPane extends ConsumerWidget {
     final note = text.timestamp.copyWith(color: colors.textMuted, height: 1.6);
 
     return SettingsPane(
-      title: 'Updates',
-      description: 'New versions come as releases on GitHub.',
+      title: l10n.updates,
+      description: l10n.newVersionsComeReleases,
       aside: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SettingsLabel('Versions'),
+          SettingsLabel(l10n.versions),
           const UpdateVersions(),
           const SizedBox(height: 6),
           Text(_installNote(method), style: note),
         ],
       ),
       children: [
-        const SettingsLabel('This version'),
+        SettingsLabel(l10n.version2),
         SettingsAsideCard(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -200,8 +195,8 @@ class UpdatesPane extends ConsumerWidget {
                     : () => ref.read(updateControllerProvider.notifier).check(),
                 child: Text(
                   status.phase == UpdatePhase.checking
-                      ? 'Checking…'
-                      : 'Check now',
+                      ? l10n.checking
+                      : l10n.checkNow,
                 ),
               ),
             ],
@@ -213,26 +208,19 @@ class UpdatesPane extends ConsumerWidget {
         ],
         if (status.phase == UpdatePhase.handedOver) ...[
           const SizedBox(height: 10),
-          Text(
-            'The disk image is open. Quit Hardline, drag it into Applications '
-            'and replace the old copy.',
-            style: text.subtitle,
-          ),
+          Text(l10n.diskImageOpenQuit, style: text.subtitle),
         ],
         if (status.phase == UpdatePhase.failed && status.error != null) ...[
           const SizedBox(height: 10),
           _ErrorLine(status.error!),
         ],
         const SizedBox(height: 22),
-        const SettingsLabel('Settings'),
+        SettingsLabel(l10n.settings),
         SettingsToggleRow(
           key: const Key('updates_auto'),
           value: prefs.checkAutomatically,
-          title: 'Check for updates automatically',
-          hint:
-              'Asks api.github.com shortly after start and every six hours. '
-              'GitHub sees your IP address and the Hardline version, nothing '
-              'else.',
+          title: l10n.checkUpdatesAutomatically,
+          hint: l10n.asksApiGithubCom,
           onChanged: prefsController.setCheckAutomatically,
         ),
         const SizedBox(height: 4),
@@ -241,7 +229,7 @@ class UpdatesPane extends ConsumerWidget {
             SizedBox(
               width: 176,
               child: Text(
-                'Update channel',
+                l10n.updateChannel,
                 style: text.messageBody.copyWith(color: colors.textHeader),
               ),
             ),
@@ -251,8 +239,8 @@ class UpdatesPane extends ConsumerWidget {
                 values: UpdateChannel.values,
                 selected: prefs.channel,
                 labelOf: (channel) => switch (channel) {
-                  UpdateChannel.stable => 'Stable',
-                  UpdateChannel.preRelease => 'With pre-releases',
+                  UpdateChannel.stable => l10n.stable,
+                  UpdateChannel.preRelease => l10n.preReleases,
                 },
                 onChanged: (channel) async {
                   await prefsController.setChannel(channel);
@@ -264,10 +252,7 @@ class UpdatesPane extends ConsumerWidget {
         ),
         if (prefs.channel == UpdateChannel.preRelease) ...[
           const SizedBox(height: 6),
-          Text(
-            '• Pre-releases are tested less and may break things.',
-            style: note,
-          ),
+          Text(l10n.preReleasesTestedLess, style: note),
         ],
       ],
     );
@@ -282,56 +267,49 @@ class UpdatesPane extends ConsumerWidget {
     String ago() {
       if (checked == null) return '';
       final minutes = DateTime.now().difference(checked).inMinutes;
-      if (minutes < 1) return ' Checked just now.';
-      if (minutes < 60) return ' Checked $minutes min ago.';
+      if (minutes < 1) return l10n.checkedJustNow;
+      if (minutes < 60) return l10n.checkedMinutesMinAgo(minutes);
       final hours = minutes ~/ 60;
       return hours < 24
-          ? ' Checked $hours h ago.'
-          : ' Checked ${hours ~/ 24} d ago.';
+          ? l10n.checkedHoursHAgo(hours)
+          : l10n.checkedHoursDAgo(hours ~/ 24);
     }
 
     return switch (status.phase) {
-      UpdatePhase.idle => ('Not checked yet.', colors.textMuted),
-      UpdatePhase.checking => ('Asking GitHub…', colors.textMuted),
-      UpdatePhase.upToDate => ('Up to date.${ago()}', colors.success),
+      UpdatePhase.idle => (l10n.notCheckedYet, colors.textMuted),
+      UpdatePhase.checking => (l10n.askingGitHub, colors.textMuted),
+      UpdatePhase.upToDate => (l10n.upDateAgo(ago()), colors.success),
       UpdatePhase.failed when status.release == null => (
-        'Something went wrong.',
+        l10n.somethingWentWrong2,
         colors.danger,
       ),
       _ => (
-        'Hardline ${status.release?.version ?? ''} is available.'.replaceAll(
-          '  ',
-          ' ',
-        ),
+        status.release == null
+            ? l10n.newerVersionAvailable
+            : l10n.hardlineVersionAvailable(status.release!.version),
         colors.warning,
       ),
     };
   }
 
   static String _installNote(InstallMethod method) => switch (method) {
-    InstallMethod.windowsSetup =>
-      '• Windows: the setup runs and restarts Hardline.',
-    InstallMethod.macosImage =>
-      '• macOS: the disk image opens, then drag Hardline into Applications.',
-    InstallMethod.nix =>
-      '• Nix: your system configuration updates Hardline '
-          '(nix flake update hardline).',
-    InstallMethod.manual =>
-      '• This copy cannot replace itself. New versions open their release '
-          'page.',
+    InstallMethod.windowsSetup => l10n.windowsSetupRunsRestarts,
+    InstallMethod.macosImage => l10n.macosDiskImageOpens,
+    InstallMethod.nix => l10n.nixSystemConfigurationUpdates,
+    InstallMethod.manual => l10n.copyCannotReplaceItself,
   };
 
   static String _statusLine(UpdateStatus status) => switch (status.phase) {
     // A failed download still has its release; the error is shown with it.
     UpdatePhase.failed when status.release != null =>
-      'A newer version is available.',
-    UpdatePhase.idle => 'Not checked yet.',
-    UpdatePhase.checking => 'Asking GitHub…',
-    UpdatePhase.upToDate => 'Up to date.',
+      l10n.newerVersionAvailable,
+    UpdatePhase.idle => l10n.notCheckedYet,
+    UpdatePhase.checking => l10n.askingGitHub,
+    UpdatePhase.upToDate => l10n.upDate,
     UpdatePhase.available ||
     UpdatePhase.downloading ||
-    UpdatePhase.handedOver => 'A newer version is available.',
-    UpdatePhase.failed => 'Something went wrong.',
+    UpdatePhase.handedOver => l10n.newerVersionAvailable,
+    UpdatePhase.failed => l10n.somethingWentWrong2,
   };
 }
 
@@ -365,9 +343,11 @@ class _ReleaseCard extends ConsumerWidget {
                     [
                       if (release.preRelease) 'Pre-release',
                       if (published != null)
-                        'published ${published.year}-'
-                            '${published.month.toString().padLeft(2, '0')}-'
-                            '${published.day.toString().padLeft(2, '0')}',
+                        l10n.publishedYearPadLeftPadLeft2(
+                          published.year,
+                          published.month.toString().padLeft(2, '0'),
+                          published.day.toString().padLeft(2, '0'),
+                        ),
                     ].join(', '),
                     style: text.subtitle,
                   ),
@@ -376,7 +356,7 @@ class _ReleaseCard extends ConsumerWidget {
             ),
             TextButton(
               onPressed: () => openReleasePage(release),
-              child: const Text("What's new"),
+              child: Text(l10n.whatSNew),
             ),
             const SizedBox(width: 8),
             FilledButton.icon(
@@ -393,11 +373,7 @@ class _ReleaseCard extends ConsumerWidget {
         ],
         if (status.phase == UpdatePhase.handedOver) ...[
           const SizedBox(height: 10),
-          Text(
-            'The disk image is open. Quit Hardline, drag it into Applications '
-            'and replace the old copy.',
-            style: text.subtitle,
-          ),
+          Text(l10n.diskImageOpenQuit, style: text.subtitle),
         ],
         if (status.phase == UpdatePhase.failed && status.error != null) ...[
           const SizedBox(height: 10),

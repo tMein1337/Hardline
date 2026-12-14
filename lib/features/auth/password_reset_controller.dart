@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 
 import '../settings/panes/account_extras.dart' show newClientSecret;
 import 'login_controller.dart';
+import '../../l10n/l10n.dart';
 
 /// Where the "Forgot password?" flow stands.
 enum PasswordResetStep {
@@ -95,7 +96,7 @@ class PasswordResetController extends Notifier<PasswordResetState> {
     if (state.busy) return false;
     final address = email.trim();
     if (!_looksLikeEmail(address)) {
-      state = state.copyWith(error: 'Enter the email address on the account.');
+      state = state.copyWith(error: l10n.enterEmailAddressAccount);
       return false;
     }
     state = state.copyWith(busy: true, clearError: true);
@@ -221,19 +222,18 @@ String describeResetError(Object error) {
       // Synapse's answer while the link is still unopened.
       case 'M_UNAUTHORIZED':
       case 'M_THREEPID_AUTH_FAILED':
-        return 'The link in the email has not been opened yet. Open it, then '
-            'press Continue again.';
+        return l10n.linkEmailHasNot;
       case 'M_THREEPID_NOT_FOUND':
-        return 'No account on this homeserver uses that email address.';
+        return l10n.noAccountHomeserverUses;
       case 'M_THREEPID_DENIED':
       case 'M_THREEPID_MEDIUM_NOT_SUPPORTED':
-        return 'This homeserver does not reset passwords by email.';
+        return l10n.homeserverDoesNotReset;
       case 'M_WEAK_PASSWORD':
         return error.errorMessage.isNotEmpty
             ? error.errorMessage
-            : 'The homeserver rejected that password as too weak.';
+            : l10n.homeserverRejectedPasswordToo;
       case 'M_UNRECOGNIZED':
-        return 'This homeserver does not support password resets.';
+        return l10n.homeserverDoesNotSupport;
     }
   }
   return describeAuthError(error);

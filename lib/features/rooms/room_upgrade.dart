@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../../l10n/l10n.dart';
 
 /// Joins the room that replaced [room] (its tombstone names it) when this
 /// account is not in it yet, then opens it.
@@ -33,7 +34,7 @@ Future<void> followTombstone(
     openRoom(ref, target);
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not join the new room: $error')),
+      SnackBar(content: Text(l10n.couldNotJoinNew(error))),
     );
   }
 }
@@ -69,7 +70,7 @@ Future<bool> upgradeRoomFlow(
     versions = await serverRoomVersions(client);
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not ask the server: $error')),
+      SnackBar(content: Text(l10n.couldNotAskServer(error))),
     );
     return false;
   }
@@ -102,12 +103,12 @@ Future<bool> upgradeRoomFlow(
     }
     openRoom(ref, newId);
     messenger?.showSnackBar(
-      SnackBar(content: Text('Upgraded to room version ${choice.version}.')),
+      SnackBar(content: Text(l10n.upgradedRoomVersionVersion(choice.version))),
     );
     return true;
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not upgrade: $error')),
+      SnackBar(content: Text(l10n.couldNotUpgradeError(error))),
     );
     return false;
   }
@@ -142,25 +143,19 @@ class _UpgradeDialogState extends State<_UpgradeDialog> {
     final versions = {...widget.stable, widget.preferred}.toList();
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Upgrade this room?', style: context.text.title),
+      title: Text(l10n.upgradeRoom, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'An upgrade makes a new room with the same name, settings and '
-              'roles, and closes this one with a link to it. Messages stay '
-              'behind in the old room. Everybody has to move over, which '
-              'their apps offer them. This cannot be undone.',
-              style: context.text.messageBody,
-            ),
+            Text(l10n.upgradeMakesNewRoom, style: context.text.messageBody),
             const SizedBox(height: 14),
             Row(
               children: [
                 Text(
-                  'Version ${widget.current} → ',
+                  l10n.versionCurrent(widget.current),
                   style: context.text.subtitle,
                 ),
                 DropdownButton<String>(
@@ -185,10 +180,8 @@ class _UpgradeDialogState extends State<_UpgradeDialog> {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _invite,
-              title: const Text('Invite everybody in it to the new room'),
-              subtitle: const Text(
-                'Useful when the new room is invitation only.',
-              ),
+              title: Text(l10n.inviteEverybodyNewRoom),
+              subtitle: Text(l10n.usefulWhenNewRoom),
               onChanged: (value) => setState(() => _invite = value ?? false),
             ),
           ],
@@ -197,13 +190,13 @@ class _UpgradeDialogState extends State<_UpgradeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           key: const Key('room_upgrade_confirm'),
           onPressed: () =>
               Navigator.of(context).pop((version: _version, invite: _invite)),
-          child: Text('Upgrade', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.upgrade, style: TextStyle(color: colors.danger)),
         ),
       ],
     );

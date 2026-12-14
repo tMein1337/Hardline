@@ -9,6 +9,7 @@ import 'password_reset_controller.dart';
 import 'registration_flow.dart' show validatePassword;
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
+import '../../l10n/l10n.dart';
 
 /// "Forgot password?": a new password through the email on the account.
 ///
@@ -95,8 +96,8 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
           children: [
             Text(
               state.step == PasswordResetStep.done
-                  ? 'Password changed'
-                  : 'Reset your password',
+                  ? l10n.passwordChanged
+                  : l10n.resetPassword,
               textAlign: TextAlign.center,
               style: context.text.title.copyWith(
                 fontSize: context.text.sized(24),
@@ -131,18 +132,16 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
   }
 
   String _intro(PasswordResetState state) => switch (state.step) {
-    PasswordResetStep.email =>
-      'Your homeserver sends a link to the email address on your account. '
-          'This only works if the account has one.',
-    PasswordResetStep.newPassword =>
-      'We asked your homeserver to send a link to ${state.email}. Open it, '
-          'then choose a new password here.',
-    PasswordResetStep.done => 'Sign in with your new password.',
+    PasswordResetStep.email => l10n.homeserverSendsLinkEmail,
+    PasswordResetStep.newPassword => l10n.weAskedHomeserverSend(
+      state.email ?? '',
+    ),
+    PasswordResetStep.done => l10n.signNewPassword,
   };
 
   List<Widget> _emailStep(PasswordResetState state) => [
     LoginTextField(
-      label: 'Homeserver',
+      label: l10n.homeserver,
       controller: _homeserver,
       hintText: 'matrix.org',
       enabled: !state.busy,
@@ -150,7 +149,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     const SizedBox(height: 20),
     LoginTextField(
       key: const Key('reset_email'),
-      label: 'Email',
+      label: l10n.email,
       controller: _email,
       hintText: 'alice@example.org',
       autofocus: true,
@@ -161,7 +160,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     const SizedBox(height: 24),
     _PrimaryButton(
       key: const Key('reset_send'),
-      label: 'Send email',
+      label: l10n.sendEmail,
       busy: state.busy,
       onPressed: _sendEmail,
     ),
@@ -174,7 +173,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     return [
       LoginTextField(
         key: const Key('reset_password'),
-        label: 'New password',
+        label: l10n.newPassword,
         controller: _password,
         obscureText: true,
         autofocus: true,
@@ -183,7 +182,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
       const SizedBox(height: 20),
       LoginTextField(
         key: const Key('reset_confirm'),
-        label: 'New password again',
+        label: l10n.newPasswordAgain,
         controller: _confirm,
         obscureText: true,
         enabled: !state.busy,
@@ -211,15 +210,10 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Sign out of all devices',
-                    style: context.text.messageBody,
-                  ),
+                  Text(l10n.signOutAllDevices, style: context.text.messageBody),
                   const SizedBox(height: 4),
                   Text(
-                    'Recommended if someone else may know the old password. '
-                    'Encrypted messages on those devices are only readable '
-                    'again with your recovery key or key backup.',
+                    l10n.recommendedIfSomeoneElse,
                     style: context.text.subtitle.copyWith(
                       color: colors.textMuted,
                     ),
@@ -233,7 +227,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
       const SizedBox(height: 16),
       _PrimaryButton(
         key: const Key('reset_continue'),
-        label: 'Continue',
+        label: l10n.continueLabel,
         busy: state.busy,
         onPressed: _setPassword,
       ),
@@ -248,7 +242,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
                 : () => ref
                       .read(passwordResetControllerProvider.notifier)
                       .resend(),
-            child: Text(state.resent ? 'Sent again' : 'Send again'),
+            child: Text(state.resent ? l10n.sentAgain : l10n.sendAgain),
           ),
           TextButton(
             onPressed: state.busy
@@ -259,7 +253,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
                         .read(passwordResetControllerProvider.notifier)
                         .startOver();
                   },
-            child: const Text('Use a different email'),
+            child: Text(l10n.useDifferentEmail),
           ),
         ],
       ),
@@ -270,14 +264,14 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     FilledButton(
       key: const Key('reset_done'),
       onPressed: () => Navigator.of(context).pop(),
-      child: const Text('Back to sign in'),
+      child: Text(l10n.backSign),
     ),
   ];
 
   Widget _backButton(bool busy) => TextButton(
     onPressed: busy ? null : () => Navigator.of(context).pop(),
     child: Text(
-      'Back to sign in',
+      l10n.backSign,
       style: TextStyle(color: context.colors.textMuted),
     ),
   );

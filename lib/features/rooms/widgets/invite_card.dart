@@ -9,6 +9,7 @@ import '../../common/mx_avatar.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../invites_provider.dart';
+import '../../../l10n/l10n.dart';
 
 /// One pending invitation, with the two things that can be done about it.
 ///
@@ -70,8 +71,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
-      return 'That invitation is no longer valid — it may have been '
-          'withdrawn.';
+      return l10n.invitationNoLongerValid;
     }
     return text;
   }
@@ -149,7 +149,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
                   child: TextButton(
                     onPressed: () => _answer(accept: false),
                     child: Text(
-                      'Decline',
+                      l10n.decline,
                       style: TextStyle(color: colors.textMuted),
                     ),
                   ),
@@ -158,7 +158,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
                 Expanded(
                   child: FilledButton(
                     onPressed: () => _answer(accept: true),
-                    child: const Text('Accept'),
+                    child: Text(l10n.accept),
                   ),
                 ),
               ],
@@ -170,9 +170,11 @@ class _InviteCardState extends ConsumerState<InviteCard> {
 
   /// Who sent it, which is the part of the decision worth showing.
   static String _subtitle(RoomInvite invite) {
-    final kind = invite.isSpace ? 'Space invitation' : 'Invitation';
     final who = invite.inviterName;
-    return who == null ? kind : '$kind from $who';
+    if (who == null) {
+      return invite.isSpace ? l10n.spaceInvitation : l10n.invitation;
+    }
+    return l10n.invitationFrom(invite.isSpace ? 'space' : 'room', who);
   }
 }
 
@@ -195,7 +197,7 @@ class InviteDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: context.colors.floatingSurface,
-      title: Text('Invitation', style: context.text.title),
+      title: Text(l10n.invitation, style: context.text.title),
       // The card closes itself by disappearing when the membership changes,
       // and the dialog has to follow it out.
       content: SizedBox(width: 360, child: _DismissOnAnswer(invite: invite)),

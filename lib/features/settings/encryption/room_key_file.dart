@@ -31,6 +31,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:pointycastle/export.dart' show AESEngine, KeyParameter;
+import '../../../l10n/l10n.dart';
 
 /// What Element writes, and what this app writes too. The file says how many
 /// rounds it was made with, so importing honours whatever the other client
@@ -97,13 +98,11 @@ String encryptRoomKeyFile(
 String decryptRoomKeyFile(String file, String passphrase) {
   final data = _unarmour(file);
   if (data.isEmpty || data[0] != 1) {
-    throw const RoomKeyFileException(
-      'This key file uses a version Hardline does not understand.',
-    );
+    throw RoomKeyFileException(l10n.keyFileUsesVersion);
   }
   // version + salt + iv + rounds + hmac, with an empty ciphertext.
   if (data.length < 1 + 16 + 16 + 4 + 32) {
-    throw const RoomKeyFileException('This key file is too short to be real.');
+    throw RoomKeyFileException(l10n.keyFileTooShort);
   }
 
   final salt = data.sublist(1, 17);
@@ -112,7 +111,7 @@ String decryptRoomKeyFile(String file, String passphrase) {
   final ciphertext = data.sublist(37, data.length - 32);
   final mac = data.sublist(data.length - 32);
   if (rounds == 0) {
-    throw const RoomKeyFileException('This key file is damaged.');
+    throw RoomKeyFileException(l10n.keyFileDamaged);
   }
 
   final keys = _deriveKeys(passphrase, salt, rounds);
@@ -121,15 +120,13 @@ String decryptRoomKeyFile(String file, String passphrase) {
     keys.hmac,
   ).convert(data.sublist(0, data.length - 32)).bytes;
   if (!_constantTimeEquals(mac, expected)) {
-    throw const RoomKeyFileException(
-      'The passphrase is wrong, or the file has been changed.',
-    );
+    throw RoomKeyFileException(l10n.passphraseWrongFileHas);
   }
 
   try {
     return utf8.decode(_aesCtr(keys.aes, iv, ciphertext));
   } on FormatException {
-    throw const RoomKeyFileException('This key file is damaged.');
+    throw RoomKeyFileException(l10n.keyFileDamaged);
   }
 }
 
@@ -345,20 +342,15 @@ Uint8List _unarmour(String file) {
     body.write(line);
   }
   if (!inside) {
-    throw const RoomKeyFileException(
-      'This is not a room key file. It should start with '
-      '"$_header".',
-    );
+    throw RoomKeyFileException(l10n.notRoomKeyFile(_header));
   }
   if (!closed) {
-    throw const RoomKeyFileException(
-      'This key file is cut off: its last line is missing.',
-    );
+    throw RoomKeyFileException(l10n.keyFileCutOff);
   }
   try {
     return base64.decode(body.toString().replaceAll(RegExp(r'\s'), ''));
   } on FormatException {
-    throw const RoomKeyFileException('This key file is damaged.');
+    throw RoomKeyFileException(l10n.keyFileDamaged);
   }
 }
 

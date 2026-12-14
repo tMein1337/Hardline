@@ -18,6 +18,7 @@ import '../widgets/date_separator.dart';
 import '../widgets/message_composer.dart';
 import '../widgets/message_tile.dart';
 import '../widgets/system_event_tile.dart';
+import '../../../l10n/l10n.dart';
 
 /// One thread: its root, every message in it, and a composer that writes
 /// into it.
@@ -111,14 +112,14 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                   CardIconButton(
                     key: const Key('thread_back'),
                     icon: Icons.arrow_back,
-                    tooltip: 'All threads',
+                    tooltip: l10n.allThreads,
                     size: 26,
                     onTap: back,
                   ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Thread',
+                    l10n.thread,
                     style: context.text.channelNameActive.copyWith(
                       color: colors.textHeader,
                       fontWeight: FontWeight.w600,
@@ -131,7 +132,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                   CardIconButton(
                     key: const Key('thread_close'),
                     icon: Icons.close,
-                    tooltip: 'Close the thread',
+                    tooltip: l10n.closeThread,
                     size: 26,
                     onTap: close,
                   ),
@@ -150,7 +151,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                   return Padding(
                     padding: const EdgeInsets.all(20),
                     child: Text(
-                      'This thread could not be loaded.',
+                      l10n.threadCouldNotLoaded,
                       textAlign: TextAlign.center,
                       style: context.text.subtitle,
                     ),

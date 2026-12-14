@@ -13,6 +13,7 @@ import '../../accounts/account_actions.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
+import '../../../l10n/l10n.dart';
 
 /// The email addresses and phone numbers on the account.
 final accountContactsProvider = FutureProvider<List<ThirdPartyIdentifier>>((
@@ -47,17 +48,17 @@ class AccountContacts extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsRow(
-          title: 'Email and phone',
+          title: l10n.emailPhone,
           subtitle: switch (contacts) {
-            AsyncData(:final value) when value.isEmpty => 'None.',
-            AsyncError() => 'Could not load them.',
-            AsyncLoading() => 'Loading…',
-            _ => 'Used to reset your password.',
+            AsyncData(:final value) when value.isEmpty => l10n.none2,
+            AsyncError() => l10n.couldNotLoadThem,
+            AsyncLoading() => l10n.loading,
+            _ => l10n.usedResetPassword,
           },
           trailing: OutlinedButton(
             key: const Key('account_add_email'),
             onPressed: () => _addEmail(context, ref),
-            child: const Text('Add email…'),
+            child: Text(l10n.addEmail),
           ),
         ),
         for (final contact in contacts.value ?? const <ThirdPartyIdentifier>[])
@@ -79,7 +80,10 @@ class AccountContacts extends ConsumerWidget {
                 TextButton(
                   key: Key('account_remove_${contact.address}'),
                   onPressed: () => _remove(context, ref, contact),
-                  child: Text('Remove', style: TextStyle(color: colors.danger)),
+                  child: Text(
+                    l10n.remove,
+                    style: TextStyle(color: colors.danger),
+                  ),
                 ),
               ],
             ),
@@ -97,18 +101,16 @@ class AccountContacts extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Remove this address?'),
-        content: Text(
-          '${contact.address} can no longer be used to reset your password.',
-        ),
+        title: Text(l10n.removeAddress),
+        content: Text(l10n.addressCanNoLonger(contact.address)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Remove'),
+            child: Text(l10n.remove),
           ),
         ],
       ),
@@ -121,7 +123,7 @@ class AccountContacts extends ConsumerWidget {
       ref.invalidate(accountContactsProvider);
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not remove it: $error')),
+        SnackBar(content: Text(l10n.couldNotRemoveError(error))),
       );
     }
   }
@@ -131,9 +133,9 @@ class AccountContacts extends ConsumerWidget {
     final client = ref.read(clientProvider);
     final email = await promptForText(
       context,
-      title: 'Add email',
+      title: l10n.addEmail2,
       hint: 'you@example.org',
-      confirmLabel: 'Send link',
+      confirmLabel: l10n.sendLink,
     );
     if (email == null || email.trim().isEmpty || !context.mounted) return;
 
@@ -147,7 +149,7 @@ class AccountContacts extends ConsumerWidget {
       )).sid;
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not send the link: $error')),
+        SnackBar(content: Text(l10n.couldNotSendLink(error))),
       );
       return;
     }
@@ -157,19 +159,17 @@ class AccountContacts extends ConsumerWidget {
       context: context,
       barrierDismissible: false,
       builder: (dialog) => AlertDialog(
-        title: const Text('Check your inbox'),
-        content: Text(
-          'Open the link sent to ${email.trim()}, then press Continue.',
-        ),
+        title: Text(l10n.checkInbox),
+        content: Text(l10n.openLinkSentEmail(email.trim())),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             key: const Key('account_email_continue'),
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Continue'),
+            child: Text(l10n.continueLabel),
           ),
         ],
       ),
@@ -180,20 +180,18 @@ class AccountContacts extends ConsumerWidget {
       final done = await runWithPasswordAuth(
         context,
         client: client,
-        purpose: 'Adding an email address needs your password.',
+        purpose: l10n.addingEmailAddressNeeds,
         request: (auth) => client.add3PID(secret, sid, auth: auth),
       );
       if (done) {
         ref.invalidate(accountContactsProvider);
         messenger?.showSnackBar(
-          SnackBar(content: Text('Added ${email.trim()}.')),
+          SnackBar(content: Text(l10n.addedEmail(email.trim()))),
         );
       }
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(
-          content: Text('Could not add it. Was the link opened? ($error)'),
-        ),
+        SnackBar(content: Text(l10n.couldNotAddLink(error))),
       );
     }
   }
@@ -207,13 +205,13 @@ class DeactivateAccountRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     return SettingsRow(
-      title: 'Deactivate account',
-      subtitle: 'Permanent. Nobody can sign in to it again.',
+      title: l10n.deactivateAccount,
+      subtitle: l10n.permanentNobodyCanSign,
       trailing: OutlinedButton(
         key: const Key('account_deactivate'),
         style: OutlinedButton.styleFrom(foregroundColor: colors.danger),
         onPressed: () => _deactivate(context, ref),
-        child: const Text('Deactivate…'),
+        child: Text(l10n.deactivate),
       ),
     );
   }
@@ -230,7 +228,7 @@ class DeactivateAccountRow extends ConsumerWidget {
       final done = await runWithPasswordAuth(
         context,
         client: client,
-        purpose: 'Deactivating your account needs your password.',
+        purpose: l10n.deactivatingAccountNeedsPassword,
         request: (auth) => client.deactivateAccount(auth: auth, erase: erase),
       );
       if (!done || !context.mounted) return;
@@ -238,7 +236,7 @@ class DeactivateAccountRow extends ConsumerWidget {
       await ref.read(accountActionsProvider.notifier).signOutActive();
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not deactivate it: $error')),
+        SnackBar(content: Text(l10n.couldNotDeactivateError(error))),
       );
     }
   }
@@ -272,34 +270,31 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
     );
 
     return AlertDialog(
-      title: const Text('Deactivate your account?'),
+      title: Text(l10n.deactivateAccount2),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            point('You leave every room and can never sign in again.'),
-            point('Your user ID cannot be registered again.'),
-            point('This cannot be undone.'),
+            point(l10n.leaveEveryRoomCan),
+            point(l10n.userIDCannotRegistered),
+            point(l10n.cannotUndone),
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('deactivate_erase'),
               contentPadding: EdgeInsets.zero,
               value: _erase,
               onChanged: (v) => setState(() => _erase = v ?? false),
-              title: const Text('Also erase my messages'),
-              subtitle: const Text(
-                'Hidden from people who join later. Who already has them '
-                'keeps them.',
-              ),
+              title: Text(l10n.alsoEraseMyMessages),
+              subtitle: Text(l10n.hiddenPeopleWhoJoin),
             ),
             CheckboxListTile(
               key: const Key('deactivate_understood'),
               contentPadding: EdgeInsets.zero,
               value: _understood,
               onChanged: (v) => setState(() => _understood = v ?? false),
-              title: const Text('I understand this is permanent'),
+              title: Text(l10n.iUnderstandPermanent),
             ),
           ],
         ),
@@ -307,7 +302,7 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           key: const Key('deactivate_confirm'),
@@ -315,7 +310,7 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
           onPressed: _understood
               ? () => Navigator.of(context).pop(_erase)
               : null,
-          child: const Text('Deactivate'),
+          child: Text(l10n.deactivate2),
         ),
       ],
     );

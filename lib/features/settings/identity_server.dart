@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
+import '../../l10n/l10n.dart';
 
 /// Where the account keeps its choice of identity server, as Element does.
 const kIdentityServerAccountData = 'm.identity_server';
@@ -76,14 +77,11 @@ class IdentityServerSession {
       body: jsonEncode(openId.toJson()),
     );
     if (response.statusCode != 200) {
-      throw Exception(
-        'The identity server refused to register this account '
-        '(${response.statusCode}).',
-      );
+      throw Exception(l10n.identityServerRefusedRegister(response.statusCode));
     }
     final body = jsonDecode(response.body) as Map<String, Object?>;
     final token = body['token'] ?? body['access_token'];
-    if (token is! String) throw Exception('No token from the identity server.');
+    if (token is! String) throw Exception(l10n.noTokenIdentityServer);
     return IdentityServerSession._(client, server, token);
   }
 
@@ -109,7 +107,7 @@ class IdentityServerSession {
       }),
     );
     if (response.statusCode != 200) {
-      throw Exception('The terms were not accepted (${response.statusCode}).');
+      throw Exception(l10n.termsWereNotAccepted(response.statusCode));
     }
   }
 

@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../timeline_provider.dart';
+import '../../../l10n/l10n.dart';
 
 /// Whether [event] is an MSC3381 poll that this client draws as one.
 bool isPollStart(Event event) => event.type == PollEventContent.startType;
@@ -96,7 +97,7 @@ class PollView extends ConsumerWidget {
       poll = event.parsedPollEventContent.pollStartContent;
     } catch (_) {
       return Text(
-        'This poll could not be read.',
+        l10n.pollCouldNotRead,
         style: context.text.messageBody.copyWith(
           color: context.colors.textMuted,
         ),
@@ -147,10 +148,10 @@ class _PollCard extends StatelessWidget {
     final small = context.text.timestamp;
     final votes = tally.voters == 1 ? '1 vote' : '${tally.voters} votes';
     final status = tally.ended
-        ? 'Final results · $votes'
+        ? l10n.finalResultsVotes(votes)
         : tally.showResults
         ? votes
-        : '$votes · Results after the poll ends';
+        : l10n.votesResultsAfterPoll(votes);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
@@ -217,7 +218,7 @@ class _PollCard extends StatelessWidget {
                         shape: shapes.rounded(6),
                       ),
                       child: Text(
-                        'End poll',
+                        l10n.endPoll,
                         style: small.copyWith(
                           color: hovered ? colors.textHeader : colors.textMuted,
                         ),

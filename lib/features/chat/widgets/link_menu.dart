@@ -9,6 +9,7 @@ import '../../common/context_card.dart';
 import '../link_previews/link_preview_prefs.dart';
 import '../link_previews/site_groups.dart';
 import 'message_link_opener.dart';
+import '../../../l10n/l10n.dart';
 
 /// The right-click card on a link in a message: open, copy, and whether
 /// this computer may load previews of its site.
@@ -41,13 +42,13 @@ Future<void> showLinkMenu(
         actions: [
           CardAction(
             key: const Key('link_menu_open'),
-            label: 'Open link',
+            label: l10n.openLink2,
             icon: Icons.open_in_new,
             onTap: () => run(() => openMessageLink(context, ref, target)),
           ),
           CardAction(
             key: const Key('link_menu_copy'),
-            label: 'Copy link',
+            label: l10n.copyLink,
             icon: Icons.link,
             onTap: () => run(
               () => Clipboard.setData(ClipboardData(text: target.toString())),
@@ -58,7 +59,7 @@ Future<void> showLinkMenu(
             if (!verdict.allowed)
               CardAction(
                 key: const Key('link_menu_allow_site'),
-                label: 'Load previews from $site',
+                label: l10n.loadPreviewsSite(site),
                 icon: Icons.check_circle_outline,
                 onTap: () => run(
                   () => ref
@@ -69,7 +70,7 @@ Future<void> showLinkMenu(
             else
               CardAction(
                 key: const Key('link_menu_block_site'),
-                label: 'Never load previews from $site',
+                label: l10n.neverLoadPreviewsSite(site),
                 icon: Icons.block,
                 danger: true,
                 onTap: () => run(

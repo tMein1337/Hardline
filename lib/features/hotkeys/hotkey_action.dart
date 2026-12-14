@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'hotkey.dart';
+import '../../l10n/l10n.dart';
 
 /// What has to be true before a chord is worth holding.
 ///
@@ -40,21 +41,29 @@ enum HotkeyGate {
 /// `integration_test/hotkeys_flow.dart` — and all it says is no; with two
 /// stores, neither half could tell that the program in the way was this one.
 enum HotkeyAction {
-  overlayToggle(1, 'Hide and show the overlay', HotkeyGate.overlayEnabled),
-  overlayEdit(2, 'Move the overlay', HotkeyGate.overlayEnabled),
-  toggleMute(3, 'Mute or unmute yourself', HotkeyGate.always),
-  toggleDeafen(4, 'Deafen or undeafen', HotkeyGate.always),
+  overlayToggle(1, HotkeyGate.overlayEnabled),
+  overlayEdit(2, HotkeyGate.overlayEnabled),
+  toggleMute(3, HotkeyGate.always),
+  toggleDeafen(4, HotkeyGate.always),
   // Listed before 5 on purpose: the settings show start above stop.
-  startScreenShare(6, 'Start sharing your screen', HotkeyGate.always),
-  stopScreenShares(5, 'Stop sharing your screen', HotkeyGate.always);
+  startScreenShare(6, HotkeyGate.always),
+  stopScreenShares(5, HotkeyGate.always);
 
-  const HotkeyAction(this.id, this.label, this.gate);
+  const HotkeyAction(this.id, this.gate);
+
+  String get label => switch (this) {
+    HotkeyAction.overlayToggle => l10n.hideShowOverlay,
+    HotkeyAction.overlayEdit => l10n.moveOverlay,
+    HotkeyAction.toggleMute => l10n.muteUnmuteYourself,
+    HotkeyAction.toggleDeafen => l10n.deafenUndeafen,
+    HotkeyAction.startScreenShare => l10n.startSharingScreen,
+    HotkeyAction.stopScreenShares => l10n.stopSharingScreen,
+  };
 
   /// Stable, persisted, and passed straight to `RegisterHotKey`.
   final int id;
 
   /// How the settings row names it.
-  final String label;
 
   /// See [HotkeyGate].
   final HotkeyGate gate;

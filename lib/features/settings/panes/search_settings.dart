@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../search/search_indexer.dart';
 import '../../search/search_prefs.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// The search index on this computer: the switch, what it holds, and a way to
 /// throw it away.
@@ -28,10 +29,8 @@ class SearchSettings extends ConsumerWidget {
           SettingsSwitchTile(
             key: const Key('search_index_switch'),
             value: enabled,
-            title: 'Index messages on this computer',
-            subtitle:
-                '• Needed to search encrypted rooms\n'
-                '• Kept in the account database, encrypted with it',
+            title: l10n.indexMessagesComputer,
+            subtitle: l10n.neededSearchEncryptedRooms,
             onChanged: ref.read(searchIndexEnabledProvider.notifier).set,
           ),
           if (indexer.available)
@@ -42,10 +41,8 @@ class SearchSettings extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       indexer.messages == 0
-                          ? 'The index is empty'
-                          : '${indexer.messages} messages in '
-                                '${indexer.rooms} '
-                                '${indexer.rooms == 1 ? 'room' : 'rooms'}',
+                          ? l10n.indexEmpty
+                          : l10n.indexStats(indexer.messages, indexer.rooms),
                       key: const Key('search_index_stats'),
                       style: text.timestamp,
                     ),
@@ -55,7 +52,7 @@ class SearchSettings extends ConsumerWidget {
                     onPressed: indexer.messages == 0
                         ? null
                         : () => _confirmDelete(context, ref),
-                    child: const Text('Delete index…'),
+                    child: Text(l10n.deleteIndex),
                   ),
                 ],
               ),
@@ -70,22 +67,21 @@ class SearchSettings extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete the search index?'),
+        title: Text(l10n.deleteSearchIndex),
         content: Text(
           enabled
-              ? '• Encrypted rooms are not searchable for now\n'
-                    '• Messages are indexed again while the switch is on'
-              : '• Encrypted rooms are no longer searchable',
+              ? l10n.encryptedRoomsNotSearchable
+              : l10n.encryptedRoomsNoLonger,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             key: const Key('search_index_delete_confirm'),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),

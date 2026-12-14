@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../voice/call_view_prefs.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// The design's "In a call": the three switches people look for. The rest
 /// of the call settings are in [InCallMoreSettings].
@@ -23,22 +24,22 @@ class InCallSettings extends ConsumerWidget {
         SettingsToggleRow(
           key: const Key('call_hide_bars'),
           value: prefs.hideBars,
-          title: 'Hide bars when the mouse rests',
-          inline: 'only if the call can use the space',
+          title: l10n.hideBarsWhenMouse,
+          inline: l10n.onlyIfCallCan,
           onChanged: (v) => notifier.update((p) => p.copyWith(hideBars: v)),
         ),
         SettingsToggleRow(
           key: const Key('call_show_cameras'),
           value: prefs.showCameras,
-          title: "Show others' cameras",
-          inline: 'per person: right-click in the call',
+          title: l10n.showOthersCameras,
+          inline: l10n.perPersonRightClick,
           onChanged: (v) => notifier.update((p) => p.copyWith(showCameras: v)),
         ),
         SettingsToggleRow(
           key: const Key('call_show_screens'),
           value: prefs.showScreens,
-          title: "Show others' screen shares",
-          inline: 'per person: right-click in the call',
+          title: l10n.showOthersScreenShares,
+          inline: l10n.perPersonRightClick,
           onChanged: (v) => notifier.update((p) => p.copyWith(showScreens: v)),
         ),
       ],
@@ -78,7 +79,7 @@ class InCallMoreSettings extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row(
-          'Layout',
+          l10n.layout,
           SettingsChoice<CallLayout>(
             key: const Key('call_layout_choice'),
             values: CallLayout.values,
@@ -90,32 +91,32 @@ class InCallMoreSettings extends ConsumerWidget {
         if (prefs.hideBars) ...[
           SettingsToggleRow(
             value: prefs.alwaysShowTop,
-            title: 'Always show the top bar',
+            title: l10n.alwaysShowTopBar,
             onChanged: (v) =>
                 notifier.update((p) => p.copyWith(alwaysShowTop: v)),
           ),
           SettingsToggleRow(
             value: prefs.alwaysShowControls,
-            title: 'Always show the control bar',
+            title: l10n.alwaysShowControlBar,
             onChanged: (v) =>
                 notifier.update((p) => p.copyWith(alwaysShowControls: v)),
           ),
           SettingsToggleRow(
             value: prefs.pinButtons,
-            title: 'Pin buttons in the bars',
+            title: l10n.pinButtonsBars,
             onChanged: (v) => notifier.update((p) => p.copyWith(pinButtons: v)),
           ),
         ],
         SettingsToggleRow(
           key: const Key('call_pip_default'),
           value: prefs.pip,
-          title: 'Floating video while the call is not on screen',
-          inline: 'also in the control bar',
+          title: l10n.floatingVideoWhileCall,
+          inline: l10n.alsoControlBar,
           onChanged: (v) => notifier.update((p) => p.copyWith(pip: v)),
         ),
         const SizedBox(height: 6),
         row(
-          'A hidden stream shows',
+          l10n.hiddenStreamShows,
           SettingsChoice<HiddenStreamDisplay>(
             values: HiddenStreamDisplay.values,
             selected: prefs.hiddenDisplay,
@@ -124,10 +125,10 @@ class InCallMoreSettings extends ConsumerWidget {
                 notifier.update((p) => p.copyWith(hiddenDisplay: d)),
           ),
         ),
-        Text('• Hidden only for you, and not downloaded at all', style: note),
+        Text(l10n.hiddenOnlyNotDownloaded, style: note),
         const SizedBox(height: 6),
         row(
-          'Receive video up to',
+          l10n.receiveVideoUp,
           SettingsChoice<ReceiveLimit>(
             key: const Key('call_receive_limit'),
             values: ReceiveLimit.values,
@@ -138,25 +139,19 @@ class InCallMoreSettings extends ConsumerWidget {
                 notifier.update((p) => p.copyWith(receiveLimit: l)),
           ),
         ),
-        Text(
-          '• Small tiles always get less\n'
-          '• Per person in the tile\'s right-click menu',
-          style: note,
-        ),
+        Text(l10n.smallTilesAlwaysGet, style: note),
         const SizedBox(height: 6),
         SettingsToggleRow(
           key: const Key('call_send_screen_layers'),
           value: prefs.sendScreenLayers,
-          title: 'Send my screen in lower qualities too',
-          subtitle:
-              'Lets others pick 720p or 360p. More upload, only while '
-              'someone watches that quality. Applies to the next share.',
+          title: l10n.sendMyScreenLower,
+          subtitle: l10n.letsOthersPick720p,
           onChanged: (v) =>
               notifier.update((p) => p.copyWith(sendScreenLayers: v)),
         ),
         const SizedBox(height: 6),
         row(
-          'Double-click time',
+          l10n.doubleClickTime,
           Row(
             children: [
               Expanded(
@@ -185,11 +180,7 @@ class InCallMoreSettings extends ConsumerWidget {
             ],
           ),
         ),
-        Text(
-          '• A double click on a tile opens it full screen\n'
-          '• A single click never waits for it',
-          style: note,
-        ),
+        Text(l10n.doubleClickTileOpens, style: note),
       ],
     );
   }

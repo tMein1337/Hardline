@@ -20,6 +20,7 @@ import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/matrix.dart';
 
 import 'room_key_file.dart';
+import '../../../l10n/l10n.dart';
 
 /// One room key as it appears in an export: the fields Element writes and
 /// reads, nothing of this app's own.
@@ -112,10 +113,10 @@ RoomKeyList decodeRoomKeyList(String json) {
   try {
     decoded = jsonDecode(json);
   } on FormatException {
-    throw const RoomKeyFileException('The key file has no keys in it.');
+    throw RoomKeyFileException(l10n.keyFileHasNo);
   }
   if (decoded is! List) {
-    throw const RoomKeyFileException('The key file has no keys in it.');
+    throw RoomKeyFileException(l10n.keyFileHasNo);
   }
   return (
     keys: [for (final entry in decoded) ?ExportedRoomKey.tryParse(entry)],
@@ -138,9 +139,7 @@ Future<({String file, int count})> exportRoomKeys(
 ) async {
   final userId = client.userID;
   if (userId == null || client.encryption == null) {
-    throw const RoomKeyFileException(
-      'Encryption is unavailable in this build.',
-    );
+    throw RoomKeyFileException(l10n.encryptionUnavailableBuild);
   }
 
   final stored = await client.database.getAllInboundGroupSessions();
@@ -183,9 +182,7 @@ Future<RoomKeyImportResult> importRoomKeys(
 }) async {
   final encryption = client.encryption;
   if (client.userID == null || encryption == null) {
-    throw const RoomKeyFileException(
-      'Encryption is unavailable in this build.',
-    );
+    throw RoomKeyFileException(l10n.encryptionUnavailableBuild);
   }
 
   final json = await _decryptOffThread(file, passphrase);

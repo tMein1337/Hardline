@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:matrix/matrix.dart';
+import '../../l10n/l10n.dart';
 
 /// The user-interactive-auth stages this client can drive itself.
 ///
@@ -62,7 +63,7 @@ String? nextRegistrationStage(AuthenticationFlow flow, List<String> completed) {
 /// "registration failed" does not.
 String? registrationBlockedReason(List<AuthenticationFlow> flows) {
   if (flows.isEmpty) {
-    return 'This homeserver did not offer a way to register.';
+    return l10n.homeserverDidNotOffer;
   }
   if (chooseRegistrationFlow(flows) != null) return null;
 
@@ -70,23 +71,15 @@ String? registrationBlockedReason(List<AuthenticationFlow> flows) {
     ..removeAll(kSupportedRegistrationStages);
 
   if (stages.contains(AuthenticationTypes.recaptcha)) {
-    return 'This homeserver requires a captcha, which has to be solved in a '
-        'browser. Open its registration page, make the account there, then '
-        'come back and sign in.';
+    return l10n.homeserverRequiresCaptchaWhich;
   }
   if (stages.contains(AuthenticationTypes.emailIdentity)) {
-    return 'This homeserver requires email verification during registration, '
-        'which this app cannot wait for. Open its registration page, make the '
-        'account there, then come back and sign in.';
+    return l10n.homeserverRequiresEmailVerification;
   }
   if (stages.contains(AuthenticationTypes.msisdn)) {
-    return 'This homeserver requires a phone number during registration. Open '
-        'its registration page, make the account there, then come back and '
-        'sign in.';
+    return l10n.homeserverRequiresPhoneNumber;
   }
-  return 'This homeserver asks for a kind of confirmation this app cannot '
-      'show. Open its registration page, make the account there, then come '
-      'back and sign in.';
+  return l10n.homeserverAsksKindConfirmation;
 }
 
 /// Whether [username] is a plausible localpart.
@@ -97,32 +90,32 @@ String? registrationBlockedReason(List<AuthenticationFlow> flows) {
 /// rest.
 String? validateLocalpart(String username) {
   final trimmed = username.trim();
-  if (trimmed.isEmpty) return 'Pick a username.';
+  if (trimmed.isEmpty) return l10n.pickUsername;
   if (trimmed.startsWith('@')) {
-    return 'Just the name, without the @ and without the server.';
+    return l10n.justNameWithoutWithout;
   }
   if (trimmed.contains(':')) {
-    return 'Just the name — the server comes from the homeserver field.';
+    return l10n.justNameServerComes;
   }
   if (trimmed.contains(RegExp(r'\s'))) {
-    return 'A username cannot contain spaces.';
+    return l10n.usernameCannotContainSpaces;
   }
   if (!RegExp(r'^[a-z0-9._=/+-]+$').hasMatch(trimmed)) {
-    return 'Use lowercase letters, digits, and . _ = - / + only.';
+    return l10n.useLowercaseLettersDigits;
   }
   return null;
 }
 
 /// Whether the two password fields agree and are worth sending.
 String? validatePassword(String password, String confirmation) {
-  if (password.isEmpty) return 'Pick a password.';
+  if (password.isEmpty) return l10n.pickPassword;
   // Deliberately low. The homeserver enforces its own policy and will say so;
   // inventing a stricter one here would reject a password the server would
   // have accepted, with no way for the user to know who objected.
   if (password.length < 8) {
-    return 'Use at least 8 characters.';
+    return l10n.useLeastCharacters;
   }
-  if (password != confirmation) return 'The two passwords do not match.';
+  if (password != confirmation) return l10n.twoPasswordsDoNot;
   return null;
 }
 

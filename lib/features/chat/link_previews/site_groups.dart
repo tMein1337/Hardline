@@ -4,16 +4,21 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import '../../../l10n/l10n.dart';
 
 /// Whether a group lets its sites be loaded, keeps them out, or both.
 enum SiteGroupKind {
-  allow('Allow'),
-  block('Block'),
-  mixed('Mixed');
+  allow,
+  block,
+  mixed;
 
-  const SiteGroupKind(this.label);
+  const SiteGroupKind();
 
-  final String label;
+  String get label => switch (this) {
+    SiteGroupKind.allow => l10n.allow,
+    SiteGroupKind.block => l10n.block,
+    SiteGroupKind.mixed => l10n.mixed,
+  };
 }
 
 /// A named list of sites for previews this computer loads itself.
@@ -37,6 +42,23 @@ class SiteGroup {
   final List<String> block;
   final bool enabled;
   final bool builtIn;
+
+  /// [name] as shown: a built-in group is named in the app's language, an
+  /// imported one as its file says.
+  String get label => !builtIn
+      ? name
+      : switch (id) {
+          'trackers' => l10n.ipLoggersTrackers,
+          'shorteners' => l10n.linkShorteners,
+          'code' => l10n.codeHosting,
+          'docs' => l10n.developerDocs,
+          'media' => l10n.videoMusic,
+          'reference' => l10n.reference,
+          'news' => l10n.news,
+          'gaming' => l10n.gaming,
+          'social' => l10n.social,
+          _ => name,
+        };
 
   SiteGroupKind get kind => allow.isEmpty
       ? SiteGroupKind.block
@@ -125,28 +147,26 @@ SiteGroup parseSiteGroupFile(String source, {required String id}) {
   try {
     json = jsonDecode(source);
   } on FormatException {
-    throw const SiteGroupFileException('That file is not a site group.');
+    throw SiteGroupFileException(l10n.fileNotSiteGroup);
   }
   if (json is! Map || json['format'] != 'hardline-site-group') {
-    throw const SiteGroupFileException('That file is not a site group.');
+    throw SiteGroupFileException(l10n.fileNotSiteGroup);
   }
   final version = json['version'];
   if (version is! int || version > 1) {
-    throw const SiteGroupFileException(
-      'That group was made by a newer Hardline.',
-    );
+    throw SiteGroupFileException(l10n.groupMadeNewerHardline);
   }
   final name = json['name'];
   final group = SiteGroup.fromJson({
     'id': id,
     'name': name is String && name.trim().isNotEmpty
         ? name.trim()
-        : 'Imported sites',
+        : l10n.importedSites,
     'allow': json['allow'],
     'block': json['block'],
   });
   if (group == null || group.size == 0) {
-    throw const SiteGroupFileException('That group names no sites.');
+    throw SiteGroupFileException(l10n.groupNamesNoSites);
   }
   return group;
 }

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
+import '../../../l10n/l10n.dart';
 
 /// A full-screen reader for a text document bundled with the build.
 ///
@@ -106,7 +107,7 @@ class DocumentViewer extends StatelessWidget {
         actions: [
           if (externalUrl case final url?)
             IconButton(
-              tooltip: 'Open the canonical copy in a browser',
+              tooltip: l10n.openCanonicalCopyBrowser,
               icon: const Icon(Icons.open_in_new, size: 18),
               onPressed: () async {
                 final messenger = ScaffoldMessenger.maybeOf(context);
@@ -136,9 +137,7 @@ class DocumentViewer extends StatelessWidget {
             // notice failing open with a blank screen would be the worst
             // possible way to find that out.
             return _Message(
-              text:
-                  'Could not read $assetPath from this build.\n'
-                  '${externalUrl ?? ''}',
+              text: l10n.couldNotReadAssetPath(assetPath, externalUrl ?? ''),
             );
           }
           if (!snapshot.hasData) {
@@ -287,8 +286,10 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
                             ),
                           ),
                           Text(
-                            '${widget.assetPath} · ${lines.length} lines · '
-                            'bundled with this build',
+                            l10n.assetpathLinesCountLinesBundled(
+                              widget.assetPath,
+                              lines.length,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: mono.copyWith(
@@ -311,7 +312,7 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
                         ),
                         decoration: InputDecoration(
                           isDense: true,
-                          hintText: 'Find in text',
+                          hintText: l10n.findText,
                           prefixIcon: Icon(
                             Icons.search,
                             size: 16,
@@ -334,7 +335,7 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
                               ClipboardData(text: lines.join('\n')),
                             )
                           : null,
-                      child: const Text('Copy all'),
+                      child: Text(l10n.copyAll),
                     ),
                     if (widget.externalUrl case final url?) ...[
                       const SizedBox(width: 8),
@@ -342,15 +343,15 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
                         onPressed: () => _openExternal(url),
                         child: Text(
                           url.contains('github.com')
-                              ? 'Open on GitHub ↗'
-                              : 'Open in browser ↗',
+                              ? l10n.openGitHub
+                              : l10n.openBrowser,
                         ),
                       ),
                     ],
                     const SizedBox(width: 8),
                     IconButton(
                       key: const Key('document_close'),
-                      tooltip: 'Close',
+                      tooltip: l10n.close,
                       iconSize: 14,
                       style: IconButton.styleFrom(
                         backgroundColor: colors.textHeader.withValues(
@@ -366,9 +367,10 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
               Expanded(
                 child: snapshot.hasError
                     ? _Message(
-                        text:
-                            'Could not read ${widget.assetPath} from this '
-                            'build.\n${widget.externalUrl ?? ''}',
+                        text: l10n.couldNotReadAssetPath(
+                          widget.assetPath,
+                          widget.externalUrl ?? '',
+                        ),
                       )
                     : !snapshot.hasData
                     ? const Center(child: CircularProgressIndicator())

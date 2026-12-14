@@ -117,8 +117,8 @@ class _VerificationCard extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 peerLine.isEmpty
-                    ? 'This computer'
-                    : 'This computer · $peerLine',
+                    ? l10n.computer
+                    : l10n.computerPeerLine(peerLine),
                 textAlign: TextAlign.center,
                 style: text.timestamp.copyWith(
                   fontSize: text.sized(12.5),
@@ -211,7 +211,7 @@ class _Sides extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        device(Icons.desktop_windows_outlined, 'This session'),
+        device(Icons.desktop_windows_outlined, l10n.session2),
         const SizedBox(width: 10),
         join(),
         const SizedBox(width: 10),
@@ -294,7 +294,7 @@ class _StepPills extends StatelessWidget {
   final int step;
   final bool failed;
 
-  static const _names = ['Accept', 'Compare', 'Done'];
+  static List<String> get _names => [l10n.accept, l10n.compare, l10n.done];
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +621,10 @@ class _VerifyCompare extends StatelessWidget {
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [segment(true, 'Emoji'), segment(false, 'Numbers')],
+                children: [
+                  segment(true, l10n.emoji),
+                  segment(false, l10n.numbers),
+                ],
               ),
             ),
           ),
@@ -696,8 +699,7 @@ class _VerifyCompare extends StatelessWidget {
           Text(
             // A client that groups the same digits differently must not read
             // as a mismatch.
-            'Some apps show these as three groups of four. Same digits, '
-            'left to right.',
+            l10n.someAppsShowThese,
             textAlign: TextAlign.center,
             style: style.timestamp.copyWith(color: colors.textMuted),
           ),
@@ -730,10 +732,7 @@ class _VerifyRecoveryKeyState extends State<_VerifyRecoveryKey> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const _VerifyText(
-          'Your recovery key lets this computer sign the result, so every app '
-          'shows the session as verified.',
-        ),
+        _VerifyText(l10n.recoveryKeyLetsComputer),
         const SizedBox(height: 14),
         if (_passphrase)
           Container(
@@ -768,7 +767,7 @@ class _VerifyRecoveryKeyState extends State<_VerifyRecoveryKey> {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      hintText: 'Passphrase',
+                      hintText: l10n.passphrase,
                       hintStyle: TextStyle(color: colors.textFaint),
                     ),
                   ),
@@ -792,8 +791,8 @@ class _VerifyRecoveryKeyState extends State<_VerifyRecoveryKey> {
             }),
             builder: (context, hovered) => Text(
               _passphrase
-                  ? 'Use the recovery key instead'
-                  : 'Use a passphrase instead',
+                  ? l10n.useRecoveryKeyInstead
+                  : l10n.usePassphraseInstead,
               style: context.text.timestamp.copyWith(
                 color: hovered ? colors.textHeader : colors.textMuted,
                 decoration: hovered ? TextDecoration.underline : null,

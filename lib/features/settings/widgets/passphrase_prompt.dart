@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/theme_context.dart';
 import '../../auth/widgets/login_text_field.dart';
 import '../device_encryption.dart';
+import '../../../l10n/l10n.dart';
 
 /// Asks for a new passphrase, twice.
 ///
@@ -60,8 +61,8 @@ class _NewPassphraseDialogState extends State<_NewPassphraseDialog> {
     final passphrase = _first.text;
     final problem = switch (passphrase) {
       _ when passphrase.length < kMinPassphraseLength =>
-        'Use at least $kMinPassphraseLength characters.',
-      _ when passphrase != _second.text => 'The two entries do not match.',
+        l10n.useLeastMinPassphraseLengthCharacters(kMinPassphraseLength),
+      _ when passphrase != _second.text => l10n.twoEntriesDoNot,
       _ => null,
     };
 
@@ -88,14 +89,14 @@ class _NewPassphraseDialogState extends State<_NewPassphraseDialog> {
             Text(widget.explanation, style: context.text.subtitle),
             const SizedBox(height: 20),
             LoginTextField(
-              label: 'Passphrase',
+              label: l10n.passphrase,
               controller: _first,
               obscureText: true,
               autofocus: true,
             ),
             const SizedBox(height: 16),
             LoginTextField(
-              label: 'Passphrase again',
+              label: l10n.passphraseAgain,
               controller: _second,
               obscureText: true,
               textInputAction: TextInputAction.done,
@@ -114,7 +115,7 @@ class _NewPassphraseDialogState extends State<_NewPassphraseDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(onPressed: _submit, child: Text(widget.action)),
       ],

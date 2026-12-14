@@ -17,6 +17,7 @@ import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
 import 'message_link_opener.dart';
+import '../../../l10n/l10n.dart';
 
 /// A message's `formatted_body`, drawn.
 ///
@@ -743,7 +744,7 @@ class _DetailsState extends State<_Details> {
                 children: [
                   TextSpan(text: _open ? '▾ ' : '▸ '),
                   if (widget.summary.isEmpty)
-                    const TextSpan(text: 'Details')
+                    TextSpan(text: l10n.details)
                   else
                     ...widget.summary,
                 ],

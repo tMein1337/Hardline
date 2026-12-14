@@ -10,6 +10,7 @@ import '../device_encryption.dart';
 import '../security_prefs.dart';
 import '../widgets/passphrase_prompt.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// The safeguards that stand between a stray click and something leaving the
 /// app, and the lock on what it has already written down.
@@ -26,27 +27,21 @@ class SecurityPane extends ConsumerWidget {
     if (context.shapes.floating) return _floating(context, ref, prefs);
 
     return SettingsPane(
-      title: 'Security',
-      description:
-          'How careful the app is with things that leave it, and with what it '
-          'keeps. These apply to this installation, not to one account.',
+      title: l10n.security,
+      description: l10n.howCarefulAppThings,
       children: [
-        const SettingsLabel('Links'),
+        SettingsLabel(l10n.links),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SettingsHint(
-                message:
-                    'A link in a message was written by somebody else, and '
-                    'following it leaves Hardline and tells that address you '
-                    'were here. With this on, clicking one shows where it '
-                    'goes and waits for an answer.',
+                message: l10n.linkMessageWrittenSomebody,
                 child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: prefs.confirmLinks,
                   title: Text(
-                    'Ask before opening a link',
+                    l10n.askBeforeOpeningLink,
                     style: context.text.messageBody,
                   ),
                   onChanged: (value) => ref
@@ -56,18 +51,12 @@ class SecurityPane extends ConsumerWidget {
               ),
               if (prefs.confirmLinks) const _TrustedSites(),
               const SettingsDivider(),
-              Text(
-                'A link to a room or a message you are already in opens here '
-                'and never asks — it does not leave the app. Only http and '
-                'https links in a message are clickable at all; anything else '
-                'stays as plain text.',
-                style: context.text.timestamp,
-              ),
+              Text(l10n.linkRoomMessageAlready, style: context.text.timestamp),
             ],
           ),
         ),
         const SizedBox(height: 32),
-        const SettingsLabel('Data on this device'),
+        SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
       ],
     );
@@ -81,34 +70,31 @@ class SecurityPane extends ConsumerWidget {
     SecurityPrefsState prefs,
   ) {
     return SettingsPane(
-      title: 'Security',
+      title: l10n.security,
       floatingDescription: false,
       aside: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SettingsLabel('What you will see'),
+          SettingsLabel(l10n.whatWillSee),
           LinkPromptCard(
             url: Uri.parse('https://example.net/invite?ref=hardline-dev'),
           ),
         ],
       ),
       children: [
-        const SettingsLabel('Links'),
+        SettingsLabel(l10n.links),
         SettingsToggleRow(
           key: const Key('security_confirm_links'),
           value: prefs.confirmLinks,
-          title: 'Ask before opening a link',
-          subtitle: 'Shows where a link goes and waits for your answer.',
-          hint:
-              'A link to a room or a message you are already in opens here and '
-              'never asks. Only http and https links in a message are '
-              'clickable at all.',
+          title: l10n.askBeforeOpeningLink,
+          subtitle: l10n.showsWhereLinkGoes,
+          hint: l10n.linkRoomMessageAlreadyOpens,
           onChanged: (value) =>
               ref.read(securityPrefsProvider.notifier).setConfirmLinks(value),
         ),
         if (prefs.confirmLinks) const _TrustedSites(),
         const SizedBox(height: 22),
-        const SettingsLabel('Data on this device'),
+        SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
       ],
     );
@@ -139,7 +125,7 @@ class _TrustedSitesState extends ConsumerState<_TrustedSites> {
           SettingsMoreHeader(
             tapKey: const Key('security_trusted_sites'),
             open: _open,
-            label: 'Sites that open without asking · ${sites.length}',
+            label: l10n.sitesOpenWithoutAsking(sites.length),
             onTap: () => setState(() => _open = !_open),
           )
         else
@@ -153,17 +139,14 @@ class _TrustedSitesState extends ConsumerState<_TrustedSites> {
               color: colors.textMuted,
             ),
             label: Text(
-              'Sites that open without asking · ${sites.length}',
+              l10n.sitesOpenWithoutAsking(sites.length),
               style: context.text.subtitle.copyWith(color: colors.textMuted),
             ),
           ),
         if (_open && sites.isEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 12, bottom: 8),
-            child: Text(
-              'None yet. Use Always open in the link dialog.',
-              style: context.text.timestamp,
-            ),
+            child: Text(l10n.noneYetUseAlways, style: context.text.timestamp),
           ),
         if (_open)
           for (final MapEntry(key: site, value: added) in sites)
@@ -176,7 +159,7 @@ class _TrustedSitesState extends ConsumerState<_TrustedSites> {
                   key: Key('security_forget_$site'),
                   onPressed: () =>
                       ref.read(securityPrefsProvider.notifier).forgetSite(site),
-                  child: const Text('Remove'),
+                  child: Text(l10n.remove),
                 ),
               ),
             ),
@@ -186,11 +169,11 @@ class _TrustedSitesState extends ConsumerState<_TrustedSites> {
 
   static String _added(int millis) {
     final d = DateTime.fromMillisecondsSinceEpoch(millis);
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    final months = [
+      l10n.jan, l10n.feb, l10n.mar, l10n.apr, l10n.may, l10n.jun, //
+      l10n.jul, l10n.aug, l10n.sep, l10n.oct, l10n.nov, l10n.dec,
     ];
-    return 'Added ${d.day} ${months[d.month - 1]} ${d.year}';
+    return l10n.addedDayMonthYear(d.day, months[d.month - 1], d.year);
   }
 }
 
@@ -218,12 +201,10 @@ class _DeviceEncryptionCard extends ConsumerWidget {
             SettingsToggleRow(
               key: const Key('security_device_encryption'),
               value: enabled,
-              title: 'Encrypt the data stored on this device',
+              title: l10n.encryptDataStoredDevice,
               subtitle: enabled
-                  ? 'Applies to every account on this computer. Hardline asks '
-                        'for the passphrase each time it starts.'
-                  : 'Applies to every account on this computer. Right now '
-                        'everything is stored readable on this disk.',
+                  ? l10n.appliesEveryAccountComputer
+                  : l10n.appliesEveryAccountComputerRight,
               onChanged: onToggle,
             )
           else
@@ -231,18 +212,15 @@ class _DeviceEncryptionCard extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               value: enabled,
               title: Text(
-                'Encrypt the data stored on this device',
+                l10n.encryptDataStoredDevice,
                 style: context.text.messageBody,
               ),
               // Stays on the page: it reports the current state rather than
               // explaining the control, which is the row's whole point.
               subtitle: Text(
                 enabled
-                    ? 'Hardline asks for the passphrase each time it starts. '
-                          'Without it, the files on this disk are not readable.'
-                    : 'Messages, encryption keys, your access token and cached '
-                          'attachments are written to this disk in the clear. '
-                          'Turning this on locks them behind a passphrase.',
+                    ? l10n.hardlineAsksPassphraseEach
+                    : l10n.messagesEncryptionKeysAccess,
                 style: context.text.timestamp,
               ),
               onChanged: status.busy
@@ -255,16 +233,13 @@ class _DeviceEncryptionCard extends ConsumerWidget {
           if (enabled) ...[
             const SettingsDivider(),
             SettingsRow(
-              title: 'Passphrase',
-              subtitle:
-                  'Changing it re-encrypts every account stored here. There is '
-                  'no way to recover the old one, and no way to recover this '
-                  'one either.',
+              title: l10n.passphrase,
+              subtitle: l10n.changingReEncryptsEvery,
               trailing: TextButton(
                 onPressed: status.busy
                     ? null
                     : () => _change(context, controller),
-                child: const Text('Change'),
+                child: Text(l10n.change2),
               ),
             ),
           ],
@@ -281,7 +256,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    status.message ?? 'Working…',
+                    status.message ?? l10n.working,
                     style: context.text.subtitle,
                   ),
                 ),
@@ -310,7 +285,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: controller.dismissError,
-                  child: const Text('Dismiss'),
+                  child: Text(l10n.dismiss),
                 ),
               ],
             ),
@@ -319,7 +294,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
           if (floating)
             SettingsMore(
               key: const Key('security_what_this_protects'),
-              label: 'What this protects',
+              label: l10n.whatProtects,
               children: [_limits(context)],
             )
           else ...[
@@ -328,17 +303,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
             // trust it. A padlock that is not explained is read as protecting
             // more than it does, and this one protects a specific and narrow
             // thing: files at rest, read by somebody who is not this user.
-            Text(
-              'What this covers: another account on this computer, a backup, or '
-              'a disk lifted out of the machine. What it does not cover: '
-              'anything running as you while Hardline is unlocked — it has the '
-              'passphrase in memory, and so would malware wearing your login. '
-              'Turning it on also cannot erase what was already written in the '
-              'clear; fragments of the old files may stay recoverable until the '
-              'disk reuses that space. Full-disk encryption is what covers that, '
-              'and is worth having either way.',
-              style: context.text.timestamp,
-            ),
+            Text(l10n.whatCoversAnotherAccount, style: context.text.timestamp),
           ],
         ],
       ),
@@ -346,12 +311,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
   }
 
   static Widget _limits(BuildContext context) => Text(
-    '• Covers another account on this computer, a backup, or a disk lifted '
-    'out of the machine.\n'
-    '• Does not cover anything running as you while Hardline is unlocked: it '
-    'has the passphrase in memory, and so would malware wearing your login.\n'
-    '• Cannot erase what was already written in the clear; full-disk '
-    'encryption covers that, and is worth having either way.',
+    l10n.coversAnotherAccountComputer,
     style: context.text.timestamp.copyWith(
       color: context.colors.textMuted,
       height: 1.6,
@@ -364,14 +324,9 @@ class _DeviceEncryptionCard extends ConsumerWidget {
   ) async {
     final passphrase = await promptForNewPassphrase(
       context,
-      title: 'Choose a passphrase',
-      action: 'Encrypt',
-      explanation:
-          'Hardline will ask for this every time it starts, and it is not '
-          'stored anywhere — not on this disk, not on the homeserver. If it is '
-          'forgotten, the only way back into the app is to erase what is '
-          'stored here and sign in again, which loses the encryption keys for '
-          'any history no other device of yours holds.',
+      title: l10n.choosePassphrase,
+      action: l10n.encrypt,
+      explanation: l10n.hardlineWillAskEvery,
     );
     if (passphrase != null) await controller.enable(passphrase);
   }
@@ -382,11 +337,9 @@ class _DeviceEncryptionCard extends ConsumerWidget {
   ) async {
     final passphrase = await promptForNewPassphrase(
       context,
-      title: 'Change the passphrase',
-      action: 'Change',
-      explanation:
-          'Every account stored on this device is re-encrypted with the new '
-          'passphrase. The old one stops working as soon as this finishes.',
+      title: l10n.changePassphrase,
+      action: l10n.change2,
+      explanation: l10n.everyAccountStoredDevice,
     );
     if (passphrase != null) await controller.changePassphrase(passphrase);
   }
@@ -402,27 +355,28 @@ class _DeviceEncryptionCard extends ConsumerWidget {
         return AlertDialog(
           backgroundColor: colors.floatingSurface,
           title: Text(
-            'Stop encrypting this device?',
+            l10n.stopEncryptingDevice,
             style: dialogContext.text.title,
           ),
           content: SizedBox(
             width: 420,
             child: Text(
-              'Your messages, your encryption keys and your access token go '
-              'back to being ordinary readable files on this disk. Hardline '
-              'will stop asking for a passphrase at startup.',
+              l10n.messagesEncryptionKeysAccessToken,
               style: dialogContext.text.subtitle,
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+              child: Text(
+                l10n.cancel,
+                style: TextStyle(color: colors.textMuted),
+              ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: colors.danger),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Stop encrypting'),
+              child: Text(l10n.stopEncrypting),
             ),
           ],
         );

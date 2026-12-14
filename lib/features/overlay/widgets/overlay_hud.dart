@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/util/initials.dart';
 import '../overlay_layout.dart';
 import '../overlay_wire.dart';
+import '../../../l10n/l10n.dart';
 
 /// How long a person takes to fade in and out.
 ///
@@ -141,8 +142,7 @@ class _EditBackdrop extends StatelessWidget {
                   vertical: 8,
                 ),
                 child: Text(
-                  'Drag to place the overlay. Press the edit chord again when '
-                  'you are done.',
+                  l10n.dragPlaceOverlayPress,
                   style: TextStyle(
                     color: Color(palette.text),
                     fontSize: 13,
@@ -381,8 +381,8 @@ class _Initials extends StatelessWidget {
 }
 
 /// Stand-ins for laying the HUD out over a call that is empty or quiet.
-const _placeholders = [
-  OverlayPerson(userId: '#1', name: 'Speaking', avatar: null),
-  OverlayPerson(userId: '#2', name: 'Listening', avatar: null),
-  OverlayPerson(userId: '#3', name: 'Listening', avatar: null),
+List<OverlayPerson> get _placeholders => [
+  OverlayPerson(userId: '#1', name: l10n.speaking, avatar: null),
+  OverlayPerson(userId: '#2', name: l10n.listening, avatar: null),
+  OverlayPerson(userId: '#3', name: l10n.listening, avatar: null),
 ];

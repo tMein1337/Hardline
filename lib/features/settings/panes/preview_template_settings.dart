@@ -14,6 +14,7 @@ import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/preview_template_prefs.dart';
 import '../../chat/link_previews/preview_templates.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Chat › Preview templates: import, export, order and switch
 /// `.hlpreview.json` files. There is no editor in the app; a template is
@@ -31,11 +32,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '• One file per kind of page, written in any editor\n'
-            '• More exact matches win; imported beats built-in',
-            style: context.text.subtitle,
-          ),
+          Text(l10n.oneFilePerKind, style: context.text.subtitle),
           const SizedBox(height: 6),
           for (final (index, template) in templates.all.indexed)
             _TemplateRow(
@@ -59,7 +56,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
                 key: const Key('preview_templates_import'),
                 onPressed: () => _import(context, ref),
                 icon: const Icon(Icons.file_open_outlined, size: 16),
-                label: const Text('Import…'),
+                label: Text(l10n.importLabel),
               ),
               Tooltip(
                 message:
@@ -86,15 +83,13 @@ class PreviewTemplateSettings extends ConsumerWidget {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'Preview template', extensions: ['json']),
+        acceptedTypeGroups: [
+          XTypeGroup(label: l10n.previewTemplate, extensions: ['json']),
         ],
       );
       if (file == null) return;
       if (await file.length() > kMaxTemplateBytes) {
-        throw const PreviewTemplateException(
-          'That file is larger than 64 KB, too large for a template.',
-        );
+        throw PreviewTemplateException(l10n.fileLargerThanKB);
       }
       final template = ref
           .read(previewTemplatesProvider.notifier)
@@ -120,7 +115,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
       );
       if (path == null) return;
       await File(path).writeAsString(template.source, flush: true);
-      messenger?.showSnackBar(SnackBar(content: Text('Saved to $path')));
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
     }
@@ -128,9 +123,8 @@ class PreviewTemplateSettings extends ConsumerWidget {
 
   static String _describe(Object error) => switch (error) {
     PreviewTemplateException(:final message) => message,
-    PathAccessException() =>
-      'No permission to write there. Pick another folder.',
-    FileSystemException() => 'Could not read or write that file.',
+    PathAccessException() => l10n.noPermissionWriteThere,
+    FileSystemException() => l10n.couldNotReadWriteFile,
     _ => '$error',
   };
 }
@@ -200,9 +194,7 @@ class _TemplateRow extends StatelessWidget {
                       if (conflict) ...[
                         const SizedBox(width: 8),
                         Tooltip(
-                          message:
-                              'Another imported template matches the same '
-                              'links. The higher one is used.',
+                          message: l10n.anotherImportedTemplateMatches,
                           child: Container(
                             key: Key(
                               'preview_template_conflict_${template.id}',
@@ -216,7 +208,7 @@ class _TemplateRow extends StatelessWidget {
                               shape: context.shapes.rounded(6),
                             ),
                             child: Text(
-                              'Conflict',
+                              l10n.conflict,
                               style: context.text.timestamp.copyWith(
                                 color: colors.warning,
                                 fontWeight: FontWeight.w700,
@@ -237,25 +229,25 @@ class _TemplateRow extends StatelessWidget {
               ),
             ),
             action(
-              'Move up',
+              l10n.moveUp,
               Icons.arrow_upward,
               first ? null : () => onMove(-1),
             ),
             action(
-              'Move down',
+              l10n.moveDown,
               Icons.arrow_downward,
               last ? null : () => onMove(1),
             ),
             action(
-              'Duplicate',
+              l10n.duplicate,
               Icons.copy_all_outlined,
               onDuplicate,
               Key('preview_template_duplicate_${template.id}'),
             ),
-            action('Export…', Icons.save_alt, onExport),
+            action(l10n.exportLabel, Icons.save_alt, onExport),
             if (onDelete != null)
               action(
-                'Delete',
+                l10n.delete,
                 Icons.delete_outline,
                 onDelete,
                 Key('preview_template_delete_${template.id}'),

@@ -8,16 +8,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
 import '../../core/providers/injected_providers.dart';
+import '../../l10n/l10n.dart';
 
 /// What the “Start sharing your screen” hotkey shares.
 enum ShareHotkeyTarget {
-  focusedWindow('Focused window'),
-  focusedScreen('Focused screen'),
-  ask('Ask each time');
+  focusedWindow,
+  focusedScreen,
+  ask;
 
-  const ShareHotkeyTarget(this.label);
+  const ShareHotkeyTarget();
 
-  final String label;
+  String get label => switch (this) {
+    ShareHotkeyTarget.focusedWindow => l10n.focusedWindow,
+    ShareHotkeyTarget.focusedScreen => l10n.focusedScreen,
+    ShareHotkeyTarget.ask => l10n.askEachTime,
+  };
 }
 
 class ShareHotkeyTargetController extends Notifier<ShareHotkeyTarget> {

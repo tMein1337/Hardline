@@ -24,6 +24,7 @@ import 'search_index.dart';
 import 'search_indexer.dart';
 import 'search_query.dart';
 import 'search_text.dart';
+import '../../l10n/l10n.dart';
 
 /// The right half of the search card: what the chosen result is, before it is
 /// opened.
@@ -52,7 +53,7 @@ class SearchPreview extends StatelessWidget {
     return switch (result) {
       null => Center(
         child: Text(
-          'Nothing chosen',
+          l10n.nothingChosen,
           style: context.text.timestamp.copyWith(
             color: context.colors.textFaint,
           ),
@@ -191,8 +192,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
           child: Text(
-            'Enter sends here and the search stays open. '
-            'Esc goes back to the results.',
+            l10n.enterSendsHereSearch,
             style: text.timestamp.copyWith(color: colors.textFaint),
           ),
         ),
@@ -341,7 +341,7 @@ class _PersonPreview extends ConsumerWidget {
                       Flexible(
                         child: Text(
                           [
-                            person.call != null ? 'In a call' : presenceText,
+                            person.call != null ? l10n.call2 : presenceText,
                             if (status != null && status.isNotEmpty) status,
                           ].join(' · '),
                           style: text.timestamp,
@@ -385,19 +385,21 @@ class _PersonPreview extends ConsumerWidget {
           ),
         ],
         const SizedBox(height: 16),
-        Text('RECENT ACTIVITY', style: _headStyle(context)),
+        Text(l10n.recentACTIVITY, style: _headStyle(context)),
         const SizedBox(height: 4),
         _RecentMessages(
           senderId: person.userId,
           onAction: onAction,
-          emptyText: 'Nothing indexed from them yet',
+          emptyText: l10n.nothingIndexedThemYet,
         ),
         const SizedBox(height: 12),
         if (common.isNotEmpty)
           Text(
-            'In common: ${common.take(4).join(', ')}'
-            '${common.length > 4 ? ' +${common.length - 4}' : ''}. '
-            'Only shows what you can already see in rooms you share.',
+            l10n.inCommonRooms(
+              common.length > 4
+                  ? '${common.take(4).join(l10n.listSeparator)} +${common.length - 4}'
+                  : common.join(l10n.listSeparator),
+            ),
             style: text.timestamp,
           ),
         const SizedBox(height: 14),
@@ -411,7 +413,7 @@ class _PersonPreview extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
             _SmallButton(
-              label: 'Profile',
+              label: l10n.profile,
               onTap: () => onAction(ProfileAction(person)),
             ),
           ],
@@ -441,7 +443,7 @@ class _CallPreview extends ConsumerWidget {
           call.room.name,
           style: text.title.copyWith(fontSize: text.sized(17)),
         ),
-        Text([?space, 'voice room'].join(' · '), style: text.timestamp),
+        Text([?space, l10n.voiceRoom].join(' · '), style: text.timestamp),
         const SizedBox(height: 12),
         for (final p in people)
           Padding(
@@ -470,11 +472,7 @@ class _CallPreview extends ConsumerWidget {
           ),
         if (people.any((p) => p.streams == null)) ...[
           const SizedBox(height: 8),
-          Text(
-            'LIVE and CAM are shown for people using Hardline. “?” means '
-            'another app: its call entry does not say what it sends.',
-            style: text.timestamp,
-          ),
+          Text(l10n.liveCAMShownPeople, style: text.timestamp),
         ],
         const SizedBox(height: 14),
         Align(
@@ -555,7 +553,7 @@ class _RoomPreview extends ConsumerWidget {
         _RecentMessages(
           roomId: result.room.id,
           onAction: onAction,
-          emptyText: 'Nothing indexed here yet',
+          emptyText: l10n.nothingIndexedHereYet,
         ),
       ],
     );
@@ -628,7 +626,7 @@ class _RecentMessages extends ConsumerWidget {
                           if (senderId == null) hit.senderName,
                           if (roomId == null)
                             hit.isDirect
-                                ? 'DM with ${hit.roomName}'
+                                ? l10n.dmRoomName(hit.roomName)
                                 : '#${hit.roomName}',
                           searchDate(hit.message.timestamp),
                         ].join(' · '),

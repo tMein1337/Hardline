@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../../theme/theme_context.dart';
 import 'text_prompt.dart';
+import '../../../l10n/l10n.dart';
 
 /// Runs a request that the homeserver may want re-authentication for.
 ///
@@ -36,11 +37,7 @@ Future<bool> runWithPasswordAuth(
     );
     if (!passwordOnly) {
       if (context.mounted) {
-        await _explain(
-          context,
-          'This homeserver wants a kind of confirmation this app cannot show '
-          'yet. Use Element for this one.',
-        );
+        await _explain(context, l10n.homeserverWantsKindConfirmationApp);
       }
       return false;
     }
@@ -69,10 +66,10 @@ Future<String?> _askPassword(
 }) async {
   final result = await promptForText(
     context,
-    title: 'Confirm it is you',
+    title: l10n.confirm,
     description: purpose,
-    hint: 'Password',
-    confirmLabel: 'Confirm',
+    hint: l10n.password,
+    confirmLabel: l10n.confirm2,
     obscure: true,
   );
   return result == null || result.isEmpty ? null : result;

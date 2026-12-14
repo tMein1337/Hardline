@@ -14,6 +14,7 @@ import '../call_view_prefs.dart';
 import '../live_participant.dart';
 import '../voice_prefs_controller.dart';
 import '../voice_prefs_state.dart';
+import '../../../l10n/l10n.dart';
 
 /// The right-click card on a call tile, at the mouse: volume right there
 /// instead of in a dialog, what to receive, and the view actions.
@@ -106,7 +107,7 @@ class TileMenu extends ConsumerWidget {
             for (final deviceId in devices) ...[
               _Volume(
                 key: Key('tile_volume_$deviceId'),
-                label: devices.length > 1 ? 'Voice · $deviceId' : 'Voice',
+                label: devices.length > 1 ? 'Voice · $deviceId' : l10n.voice2,
                 value: audio.forDevice(deviceId).micVolume,
                 enabled: !audio.locallyMuted,
                 onChanged: (v) => notifier.setUserMicVolume(
@@ -120,7 +121,7 @@ class TileMenu extends ConsumerWidget {
               ),
               if (screenAudio)
                 _Volume(
-                  label: 'Screen share audio',
+                  label: l10n.screenShareAudio,
                   value: audio.forDevice(deviceId).screenVolume,
                   enabled: !audio.locallyMuted,
                   onChanged: (v) => notifier.setUserScreenVolume(
@@ -138,8 +139,7 @@ class TileMenu extends ConsumerWidget {
                 key: const Key('tile_limit_off'),
                 padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
                 child: Text(
-                  '${person.displayName} turned off lower qualities for '
-                  'their screen share',
+                  l10n.displaynameTurnedOffLower(person.displayName),
                   style: text.timestamp,
                 ),
               )
@@ -147,8 +147,9 @@ class TileMenu extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
                 child: Text(
-                  'Receive video up to'
-                  '${personal == null ? ' · default' : ''}',
+                  personal == null
+                      ? l10n.receiveVideoUpToDefault
+                      : l10n.receiveVideoUp,
                   style: text.timestamp,
                 ),
               ),
@@ -177,7 +178,7 @@ class TileMenu extends ConsumerWidget {
           ContextMenuRow(
             action: CardAction(
               key: const Key('tile_focus'),
-              label: focused ? 'Leave focus' : 'Focus',
+              label: focused ? l10n.leaveFocus : l10n.focus,
               icon: Icons.center_focus_strong_outlined,
               onTap: () => ref
                   .read(focusedTileProvider.notifier)
@@ -188,7 +189,7 @@ class TileMenu extends ConsumerWidget {
             ContextMenuRow(
               action: CardAction(
                 key: const Key('tile_fullscreen'),
-                label: 'Fullscreen',
+                label: l10n.fullscreen,
                 icon: Icons.fullscreen,
                 shortcut: 'Double-click',
                 onTap: () =>
@@ -199,7 +200,7 @@ class TileMenu extends ConsumerWidget {
             ContextMenuRow(
               action: CardAction(
                 key: const Key('tile_mute_for_me'),
-                label: audio.locallyMuted ? 'Unmute for me' : 'Mute for me',
+                label: audio.locallyMuted ? l10n.unmuteMe : l10n.muteMe,
                 icon: audio.locallyMuted ? Icons.volume_up : Icons.volume_off,
                 onTap: () => notifier.setUserLocallyMuted(
                   person.userId,
@@ -211,9 +212,7 @@ class TileMenu extends ConsumerWidget {
               ContextMenuRow(
                 action: CardAction(
                   key: const Key('tile_hide_stream'),
-                  label: screen
-                      ? 'Hide screen only for you'
-                      : 'Hide camera only for you',
+                  label: screen ? l10n.hideScreenOnly : l10n.hideCameraOnly,
                   icon: screen
                       ? Icons.stop_screen_share_outlined
                       : Icons.videocam_off_outlined,
@@ -228,8 +227,8 @@ class TileMenu extends ConsumerWidget {
               action: CardAction(
                 label:
                     ref.watch(activityPrefsProvider).isFollowing(person.userId)
-                    ? 'Unfollow'
-                    : 'Follow in Activity',
+                    ? l10n.unfollow
+                    : l10n.followActivity,
                 icon: Icons.notifications_none,
                 onTap: () => ref
                     .read(activityPrefsProvider.notifier)
@@ -238,7 +237,7 @@ class TileMenu extends ConsumerWidget {
             ),
             ContextMenuRow(
               action: CardAction(
-                label: 'Profile',
+                label: l10n.profile,
                 icon: Icons.person_outline,
                 onTap: () => showProfileCard(
                   host,
@@ -255,7 +254,7 @@ class TileMenu extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
               child: Text(
-                'This is you.',
+                l10n.thisIsYou,
                 style: text.timestamp.copyWith(color: colors.textFaint),
               ),
             ),

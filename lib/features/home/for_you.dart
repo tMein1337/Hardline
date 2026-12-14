@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../l10n/l10n.dart';
 
 /// Most entries kept.
 const kForYouKept = 30;
@@ -59,10 +60,10 @@ class ForYouEntry {
 
   /// Where to jump: a reaction has no place of its own in the timeline.
   String get what => switch (kind) {
-    ForYouKind.reply => 'replied to you',
-    ForYouKind.mention => 'mentioned you',
+    ForYouKind.reply => l10n.replied,
+    ForYouKind.mention => l10n.mentioned,
     ForYouKind.reaction =>
-      'reacted ${reaction ?? ''} to your message'.replaceAll('  ', ' '),
+      l10n.reactedReactionMessage(reaction ?? '').replaceAll('  ', ' '),
   };
 
   Map<String, Object?> toJson() => {

@@ -17,6 +17,7 @@ import '../call_view_provider.dart';
 import '../live_participant.dart';
 import 'call_stage.dart' show NameChip;
 import 'side_call.dart' show callInSideCardProvider;
+import '../../../l10n/l10n.dart';
 
 /// Size of the floating video.
 const kPipSize = Size(256, 144);
@@ -219,7 +220,7 @@ class BackToCallPill extends ConsumerWidget {
               Icon(Icons.graphic_eq, size: 15, color: colors.voiceConnected),
               const SizedBox(width: 6),
               Text(
-                'Back to the call',
+                l10n.backCall,
                 style: context.text.timestamp.copyWith(
                   color: colors.textPrimary,
                   fontWeight: FontWeight.w600,

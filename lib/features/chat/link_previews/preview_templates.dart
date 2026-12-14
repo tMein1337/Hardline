@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'site_groups.dart';
+import '../../../l10n/l10n.dart';
 
 const kPreviewTemplateExtension = '.hlpreview.json';
 
@@ -85,7 +86,7 @@ class PathPattern {
     final path = at < 0 ? rest : rest.substring(0, at);
     final query = at < 0 ? '' : rest.substring(at + 1);
     if (!path.startsWith('/')) {
-      throw PreviewTemplateException('A path must start with “/”: $source');
+      throw PreviewTemplateException(l10n.pathMustStartSource(source));
     }
     final names = <String>[];
     final parts = path.split('/').where((s) => s.isNotEmpty).toList();
@@ -185,9 +186,7 @@ class FieldSource {
         for (final entry in many)
           if (entry is String) entry,
       ],
-      _ => throw const PreviewTemplateException(
-        'A field is a source or a list of sources.',
-      ),
+      _ => throw PreviewTemplateException(l10n.fieldSourceListSources),
     };
     final steps = <SourceStep>[];
     for (final text in texts) {
@@ -202,16 +201,14 @@ class FieldSource {
           if (!source.startsWith(r'$') &&
               !source.startsWith('og:') &&
               !source.startsWith('url:')) {
-            throw PreviewTemplateException(
-              'Unknown source “$source”: use \$.path, og:tag or url:name.',
-            );
+            throw PreviewTemplateException(l10n.unknownSourceSourceUse(source));
           }
           steps.add(SourceStep(source, []));
         }
       }
     }
     if (steps.isEmpty) {
-      throw const PreviewTemplateException('A field has no source.');
+      throw PreviewTemplateException(l10n.fieldHasNoSource);
     }
     return FieldSource(steps);
   }
@@ -353,35 +350,31 @@ class PreviewTemplate {
     bool builtIn = false,
   }) {
     if (utf8.encode(text).length > kMaxTemplateBytes) {
-      throw const PreviewTemplateException(
-        'That file is larger than 64 KB, too large for a template.',
-      );
+      throw PreviewTemplateException(l10n.fileLargerThanKB);
     }
     final Object? json;
     try {
       json = jsonDecode(text);
     } on FormatException {
-      throw const PreviewTemplateException('That file is not valid JSON.');
+      throw PreviewTemplateException(l10n.fileNotValidJSON);
     }
     if (json is! Map || json['hardline_preview'] != 1) {
-      throw const PreviewTemplateException(
-        'Not a preview template: “hardline_preview”: 1 is missing.',
-      );
+      throw PreviewTemplateException(l10n.notPreviewTemplateHardline);
     }
     final name = json['name'];
     if (name is! String || name.trim().isEmpty) {
-      throw const PreviewTemplateException('A template needs a “name”.');
+      throw PreviewTemplateException(l10n.templateNeedsName);
     }
     final match = json['match'];
     if (match is! Map) {
-      throw const PreviewTemplateException('A template needs a “match”.');
+      throw PreviewTemplateException(l10n.templateNeedsMatch);
     }
     final domains = [
       for (final d in _strings(match['domains']))
         if (d.trim().isNotEmpty) d.trim().toLowerCase(),
     ];
     if (domains.isEmpty) {
-      throw const PreviewTemplateException('“match” lists no domains.');
+      throw PreviewTemplateException(l10n.matchListsNoDomains);
     }
     final rawPaths = _strings(match['path']);
     final paths = [
@@ -389,11 +382,11 @@ class PreviewTemplate {
     ];
     final fetch = json['fetch'];
     if (fetch != null && (fetch is! String || !fetch.startsWith('https://'))) {
-      throw const PreviewTemplateException('“fetch” must be an https:// URL.');
+      throw PreviewTemplateException(l10n.fetchMustHttpsURL);
     }
     final rawFields = json['fields'] ?? const {};
     if (rawFields is! Map) {
-      throw const PreviewTemplateException('“fields” must be an object.');
+      throw PreviewTemplateException(l10n.fieldsMustObject);
     }
     final fields = {
       for (final MapEntry(:key, :value) in rawFields.entries)
@@ -401,13 +394,13 @@ class PreviewTemplate {
     };
     final rawCard = json['card'];
     if (rawCard is! List || rawCard.isEmpty) {
-      throw const PreviewTemplateException('“card” lists no blocks.');
+      throw PreviewTemplateException(l10n.cardListsNoBlocks);
     }
     final card = <Map<String, Object?>>[];
     for (final block in rawCard) {
       if (block is! Map || _blockKind(block) == null) {
         throw PreviewTemplateException(
-          'Unknown card block: ${jsonEncode(block)}',
+          l10n.unknownCardBlockBlock(jsonEncode(block)),
         );
       }
       card.add(block.cast<String, Object?>());

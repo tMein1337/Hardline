@@ -12,6 +12,7 @@ import '../../../core/util/byte_format.dart';
 import 'attachment_kind.dart';
 import 'attachment_limits.dart';
 import 'pending_attachment.dart';
+import '../../../l10n/l10n.dart';
 
 const _fallbackMimeType = 'application/octet-stream';
 
@@ -104,7 +105,7 @@ class AttachmentIntake {
       kind: attachmentKindForMimeType(mimeType),
       source: source,
       rejection: limit != null && size > limit
-          ? 'Too large — ${formatBytes(size)}, limit ${formatBytes(limit)}'
+          ? l10n.tooLargeSizeLimit(formatBytes(size), formatBytes(limit))
           : null,
     );
   }

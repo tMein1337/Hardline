@@ -15,21 +15,26 @@ import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_summary.dart';
+import '../../../l10n/l10n.dart';
 
 /// What is being made: a room, or a space to put rooms in.
 enum CreateKind {
-  room('room', 'Create a room', 'Rooms are where conversations happen.'),
-  space(
-    'space',
-    'Create a space',
-    'A space is a folder for rooms. It holds no conversation of its own.',
-  );
+  room('room'),
+  space('space');
 
-  const CreateKind(this.noun, this.title, this.blurb);
+  const CreateKind(this.noun);
+
+  String get title => switch (this) {
+    CreateKind.room => l10n.createRoom,
+    CreateKind.space => l10n.createSpace,
+  };
+
+  String get blurb => switch (this) {
+    CreateKind.room => l10n.roomsWhereConversationsHappen,
+    CreateKind.space => l10n.spaceFolderRoomsHolds,
+  };
 
   final String noun;
-  final String title;
-  final String blurb;
 }
 
 /// Makes a room or a space.
@@ -184,11 +189,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
-      return 'This homeserver does not let this account create '
-          '${widget.kind.noun}s.';
+      return l10n.cannotCreateKind(widget.kind.noun);
     }
     if (text.contains('M_ROOM_IN_USE')) {
-      return 'Something with that address already exists here.';
+      return l10n.somethingAddressAlreadyExists;
     }
     return text;
   }
@@ -213,7 +217,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
               autofocus: true,
               enabled: !_busy,
               style: context.text.inputText,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: l10n.name),
               onSubmitted: (_) => _create(),
             ),
             const SizedBox(height: 12),
@@ -227,12 +231,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             const SizedBox(height: 8),
             SettingsSwitchTile(
               value: _public,
-              title: 'Anyone can find and join',
+              title: l10n.anyoneCanFindJoin,
               subtitle: _public
-                  ? 'It will be listed in this homeserver\'s public directory '
-                        'and joinable by anybody who finds it.'
-                  : 'Only people invited can join. This is the safer default '
-                        'and can be changed later.',
+                  ? l10n.willListedHomeserverS
+                  : l10n.onlyPeopleInvitedCan,
               contentPadding: EdgeInsets.zero,
               onChanged: _busy
                   ? null
@@ -248,12 +250,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             if (!_isSpace)
               SettingsSwitchTile(
                 value: _encrypted,
-                title: 'End-to-end encrypted',
+                title: l10n.endEndEncrypted,
                 subtitle: _public
-                    ? 'Off for a public room: joining later would show an '
-                          'unreadable history, and this cannot be turned off '
-                          'again once the room exists.'
-                    : 'Cannot be turned off once the room exists.',
+                    ? l10n.offPublicRoomJoining
+                    : l10n.cannotTurnedOffOnce,
                 contentPadding: EdgeInsets.zero,
                 onChanged: _busy || _public
                     ? null
@@ -272,7 +272,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           onPressed: _busy ? null : _create,
@@ -282,7 +282,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Create'),
+              : Text(l10n.create),
         ),
       ],
     );

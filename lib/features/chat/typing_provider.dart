@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 
 /// Who is typing in one room, by display name.
 ///
@@ -40,8 +41,8 @@ final typingUsersProvider = Provider.family<List<String>, String>((
 /// otherwise grow a line long enough to shift the composer.
 String? typingSentence(List<String> names) => switch (names.length) {
   0 => null,
-  1 => '${names[0]} is typing…',
-  2 => '${names[0]} and ${names[1]} are typing…',
-  3 => '${names[0]}, ${names[1]} and ${names[2]} are typing…',
-  _ => 'Several people are typing…',
+  1 => l10n.namesTyping(names[0]),
+  2 => l10n.namesNames2Typing(names[0], names[1]),
+  3 => l10n.namesNames2Names3Typing(names[0], names[1], names[2]),
+  _ => l10n.severalPeopleTyping,
 };

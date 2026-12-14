@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../hotkeys/hotkey.dart';
 import '../hotkeys/hotkey_keys.dart';
+import '../../l10n/l10n.dart';
 
 /// Whether new messages are added to the search index on this computer.
 ///
@@ -38,12 +39,15 @@ final searchIndexEnabledProvider = NotifierProvider<SearchIndexEnabled, bool>(
 /// the app's own key events, so they never take a chord away from another
 /// program.
 enum AppHotkey {
-  searchEverywhere('Search everywhere'),
-  searchRoom('Search this room');
+  searchEverywhere,
+  searchRoom;
 
-  const AppHotkey(this.label);
+  const AppHotkey();
 
-  final String label;
+  String get label => switch (this) {
+    AppHotkey.searchEverywhere => l10n.searchEverywhere,
+    AppHotkey.searchRoom => l10n.searchRoom,
+  };
 
   /// Ctrl+K and Ctrl+F.
   Hotkey get defaultChord => switch (this) {

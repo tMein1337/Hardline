@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'color_slots.dart';
 import 'palettes.dart';
 import 'theme_shape.dart';
+import '../l10n/l10n.dart';
 
 /// The longest a theme name may be.
 ///
@@ -357,7 +358,7 @@ final List<int> defaultAvatarPalette = [
 /// Trimmed and capped, or a placeholder if there is nothing left.
 String clampThemeName(String raw) {
   final trimmed = raw.trim();
-  if (trimmed.isEmpty) return 'Untitled theme';
+  if (trimmed.isEmpty) return l10n.untitledTheme;
   return trimmed.length <= kMaxThemeNameLength
       ? trimmed
       : trimmed.substring(0, kMaxThemeNameLength).trimRight();

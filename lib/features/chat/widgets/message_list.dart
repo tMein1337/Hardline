@@ -22,6 +22,7 @@ import 'date_separator.dart';
 import 'history_loader.dart';
 import 'message_tile.dart';
 import 'system_event_tile.dart';
+import '../../../l10n/l10n.dart';
 
 /// How close to the top edge triggers loading the next page.
 const _paginationThreshold = 400.0;
@@ -308,8 +309,8 @@ class _MessageListState extends ConsumerState<MessageList> {
           case TimelineStatus.error:
             return AppErrorView(
               transparent: context.shapes.floating,
-              title: 'Could not open this room',
-              error: controller.error ?? 'Unknown error',
+              title: l10n.couldNotOpenRoom,
+              error: controller.error ?? l10n.unknownError,
             );
           case TimelineStatus.ready:
             break;

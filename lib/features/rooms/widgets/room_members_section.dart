@@ -13,6 +13,7 @@ import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
 import '../room_members.dart';
 import 'room_manage_dialog.dart';
+import '../../../l10n/l10n.dart';
 
 /// Who is in a room, and what can be done about each of them.
 ///
@@ -61,49 +62,41 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   Future<void> _kick(RoomMember member) async {
     final confirmed = await confirmRoomChange(
       context,
-      title: 'Remove ${member.name}?',
+      title: l10n.removeName(member.name),
       body: member.standing == MemberStanding.invited
-          ? 'Their invitation is withdrawn. They can be invited again.'
-          : 'They are taken out of this $_noun. They can come back if it '
-                'lets them — by invitation, or straight away if anyone can '
-                'join.',
-      action: 'Remove',
+          ? l10n.theirInvitationWithdrawnThey
+          : l10n.kickBody(_noun),
+      action: l10n.remove,
     );
     if (!confirmed || !mounted) return;
     await widget.run(
       () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
-      done: '${member.name} was removed.',
+      done: l10n.nameRemoved(member.name),
     );
   }
 
   Future<void> _ban(RoomMember member) async {
     final confirmed = await confirmRoomChange(
       context,
-      title: 'Ban ${member.name}?',
-      body:
-          'They are taken out of this $_noun and cannot come back, by '
-          'invitation or otherwise, until somebody lifts the ban.'
-          '${widget.isSpace ? ' Rooms inside it are not affected — a ban '
-                    'in a space is not a ban in its rooms.' : ''}',
-      action: 'Ban',
+      title: l10n.banName(member.name),
+      body: l10n.banBody(_noun),
+      action: l10n.ban,
     );
     if (!confirmed || !mounted) return;
     await widget.run(
       () => ref.read(roomAdminProvider).ban(widget.roomId, member.userId),
-      done: '${member.name} was banned.',
+      done: l10n.nameBanned(member.name),
     );
   }
 
   Future<void> _admit(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
-    done: '${member.name} was let in.',
+    done: l10n.nameLet(member.name),
   );
 
   Future<void> _unban(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).unban(widget.roomId, member.userId),
-    done:
-        'The ban on ${member.name} was lifted. They are not back in the '
-        '$_noun until they rejoin or are invited.',
+    done: l10n.banLifted(member.name, _noun),
   );
 
   Future<void> _setRole(RoomMember member, RoomRole role, int ownLevel) async {
@@ -112,23 +105,17 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     if (member.isSelf) {
       final confirmed = await confirmRoomChange(
         context,
-        title: 'Step down to ${role.label}?',
-        body:
-            'You are lowering your own role. You will not be able to raise '
-            'it again yourself — somebody who still outranks you would have '
-            'to.',
-        action: 'Step down',
+        title: l10n.stepDownLabel(role.label),
+        body: l10n.loweringOwnRoleWill,
+        action: l10n.stepDown,
       );
       if (!confirmed || !mounted) return;
     } else if (role.level >= ownLevel) {
       final confirmed = await confirmRoomChange(
         context,
-        title: 'Make ${member.name} ${_article(role.label)}?',
-        body:
-            'That is the same role as yours. Nobody can change the role of '
-            'somebody at their own level, so you will not be able to undo '
-            'this.',
-        action: 'Make ${role.label}',
+        title: l10n.makeRoleQuestion(member.name, role.name),
+        body: l10n.sameRoleYoursNobody,
+        action: l10n.makeLabel(role.label),
       );
       if (!confirmed || !mounted) return;
     }
@@ -137,13 +124,9 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
       () => ref
           .read(roomAdminProvider)
           .setLevel(widget.roomId, member.userId, role.level),
-      done: '${member.name} is now ${_article(role.label)}.',
+      done: l10n.nowRole(member.name, role.name),
     );
   }
-
-  static String _article(String role) =>
-      '${'aeiou'.contains(role[0].toLowerCase()) ? 'an' : 'a'} '
-      '${role.toLowerCase()}';
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +146,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
           style: context.text.inputText,
           decoration: InputDecoration(
             isDense: true,
-            hintText: 'Find somebody by name or user ID',
+            hintText: l10n.findSomebodyNameUser,
             prefixIcon: Icon(Icons.search, size: 16, color: colors.textFaint),
           ),
           onChanged: (_) => setState(() {}),
@@ -175,12 +158,11 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
         // the people a member list is for: the ones who never speak.
         switch (load) {
           AsyncLoading() => Text(
-            'Showing who has been active — fetching the full list…',
+            l10n.showingWhoHasBeen,
             style: context.text.timestamp,
           ),
           AsyncError(:final error) => Text(
-            'Only people who have been active are shown. The full list '
-            'could not be fetched: $error',
+            l10n.onlyPeopleWhoHave(error),
             style: context.text.timestamp.copyWith(color: colors.warning),
           ),
           _ => Text(_count(everybody, shown), style: context.text.timestamp),
@@ -192,8 +174,8 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
               ? Center(
                   child: Text(
                     _search.text.trim().isEmpty
-                        ? 'Nobody to show.'
-                        : 'Nobody here matches that.',
+                        ? l10n.nobodyShow
+                        : l10n.nobodyHereMatches,
                     style: context.text.subtitle,
                   ),
                 )
@@ -244,8 +226,11 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     final total = everybody.standing(MemberStanding.joined).length;
     final people = '$total ${total == 1 ? "person" : "people"}';
     return shown.members.length == everybody.members.length
-        ? '$people in here.'
-        : '${shown.members.length} of ${everybody.members.length} shown.';
+        ? l10n.peopleHere(people)
+        : l10n.memberscountMembersCount2Shown(
+            shown.members.length,
+            everybody.members.length,
+          );
   }
 }
 
@@ -376,7 +361,7 @@ class _MemberRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Currently ${member.role}, a level another client set.',
+                l10n.currentlyRoleLevelAnother(member.role),
                 style: context.text.timestamp,
               ),
             ),
@@ -394,14 +379,14 @@ class _MemberRow extends StatelessWidget {
                 avatarMxc: member.avatarMxc,
               ),
               icon: const Icon(Icons.person_outline, size: 16),
-              label: const Text('Profile'),
+              label: Text(l10n.profile),
             ),
             if (member.canAdmit)
               FilledButton.icon(
                 key: Key('room_member_admit_${member.userId}'),
                 onPressed: busy ? null : onAdmit,
                 icon: const Icon(Icons.how_to_reg_outlined, size: 16),
-                label: const Text('Let in'),
+                label: Text(l10n.let),
               ),
             if (member.canKick)
               OutlinedButton.icon(
@@ -413,9 +398,9 @@ class _MemberRow extends StatelessWidget {
                   color: colors.danger,
                 ),
                 label: Text(switch (member.standing) {
-                  MemberStanding.invited => 'Withdraw invitation',
-                  MemberStanding.knocking => 'Decline',
-                  _ => 'Remove',
+                  MemberStanding.invited => l10n.withdrawInvitation,
+                  MemberStanding.knocking => l10n.decline,
+                  _ => l10n.remove,
                 }, style: TextStyle(color: colors.danger)),
               ),
             if (member.canBan)
@@ -423,14 +408,14 @@ class _MemberRow extends StatelessWidget {
                 key: Key('room_member_ban_${member.userId}'),
                 onPressed: busy ? null : onBan,
                 icon: Icon(Icons.block, size: 16, color: colors.danger),
-                label: Text('Ban', style: TextStyle(color: colors.danger)),
+                label: Text(l10n.ban, style: TextStyle(color: colors.danger)),
               ),
             if (member.canUnban)
               OutlinedButton.icon(
                 key: Key('room_member_unban_${member.userId}'),
                 onPressed: busy ? null : onUnban,
                 icon: const Icon(Icons.lock_open, size: 16),
-                label: const Text('Lift ban'),
+                label: Text(l10n.liftBan2),
               ),
           ],
         ),
@@ -441,9 +426,8 @@ class _MemberRow extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               member.standing == MemberStanding.joined
-                  ? 'You cannot remove them or change their role: that '
-                        'needs a role above theirs.'
-                  : 'There is nothing you can change here.',
+                  ? l10n.cannotRemoveThemChange
+                  : l10n.thereNothingCanChange,
               style: context.text.timestamp,
             ),
           ),

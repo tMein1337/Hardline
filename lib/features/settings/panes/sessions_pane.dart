@@ -20,6 +20,7 @@ import '../verification/verification_session.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
+import '../../../l10n/l10n.dart';
 
 /// Every session signed in to this account, and what can be done about them.
 class SessionsPane extends ConsumerStatefulWidget {
@@ -53,10 +54,8 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
     final encryptionAvailable = ref.watch(encryptionAvailableProvider);
 
     return SettingsPane(
-      title: 'Sessions',
-      description:
-          'Every device signed in to this account. Verify the ones you '
-          'recognise and sign out the ones you do not.',
+      title: l10n.sessions,
+      description: l10n.everyDeviceSignedAccount,
       children: [
         if (!encryptionAvailable)
           Padding(
@@ -64,9 +63,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
             child: _Banner(
               icon: Icons.lock_open,
               color: context.colors.warning,
-              message:
-                  'Encryption is unavailable in this build, so sessions cannot '
-                  'be verified here.',
+              message: l10n.encryptionUnavailableBuildSo,
             ),
           )
         else ...[
@@ -76,7 +73,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           const SizedBox(height: 32),
           const RoomKeysCard(),
           const SizedBox(height: 32),
-          const SettingsLabel('Sessions'),
+          SettingsLabel(l10n.sessions),
         ],
         sessions.when(
           // Keep the list on screen while `/devices` is re-fetched; only a
@@ -89,7 +86,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           error: (error, _) => _Banner(
             icon: Icons.error_outline,
             color: context.colors.danger,
-            message: 'Could not read the session list.\n$error',
+            message: l10n.couldNotReadSession(error),
           ),
           data: (items) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,7 +104,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           child: TextButton.icon(
             onPressed: () => ref.invalidate(deviceListProvider),
             icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('Refresh'),
+            label: Text(l10n.refresh),
           ),
         ),
       ],
@@ -142,15 +139,15 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (current.isNotEmpty) ...[
-            const SettingsLabel('This session'),
+            SettingsLabel(l10n.session2),
             for (final session in current) _SessionRow(session: session),
             const SizedBox(height: 18),
           ],
-          SettingsLabel('Other sessions · ${others.length}'),
+          SettingsLabel(l10n.otherSessionsOthersCount(others.length)),
           if (others.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text('No other sessions.', style: note),
+              child: Text(l10n.noOtherSessions, style: note),
             ),
           for (final session in others) _SessionRow(session: session),
           const SizedBox(height: 10),
@@ -163,13 +160,13 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${unverified.length} not verified',
+                            l10n.unverifiedcountNotVerified(unverified.length),
                             style: context.text.messageBody.copyWith(
                               color: colors.warning,
                             ),
                           ),
                           Text(
-                            'Other clients warn about messages from these.',
+                            l10n.otherClientsWarnAbout,
                             style: context.text.timestamp.copyWith(
                               color: colors.textMuted,
                             ),
@@ -180,7 +177,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
               TextButton(
                 key: const Key('sessions_refresh'),
                 onPressed: () => ref.invalidate(deviceListProvider),
-                child: const Text('Refresh'),
+                child: Text(l10n.refresh),
               ),
               if (unverified.isNotEmpty) ...[
                 const SizedBox(width: 8),
@@ -191,7 +188,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
                     foregroundColor: colors.danger,
                   ),
                   onPressed: () => _signOutAll(context, unverified),
-                  child: const Text('Sign out unverified…'),
+                  child: Text(l10n.signOutUnverified),
                 ),
               ],
             ],
@@ -201,13 +198,13 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
     }
 
     return SettingsPane(
-      title: 'Sessions',
+      title: l10n.sessions,
       floatingDescription: false,
       aside: encryptionAvailable
-          ? const Column(
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SettingsLabel('Encryption'),
+                SettingsLabel(l10n.encryption),
                 _EncryptionCard(),
                 SizedBox(height: 14),
                 _SasDisplayCard(),
@@ -223,9 +220,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
             child: _Banner(
               icon: Icons.lock_open,
               color: colors.warning,
-              message:
-                  'Encryption is unavailable in this build, so sessions cannot '
-                  'be verified here.',
+              message: l10n.encryptionUnavailableBuildSo,
             ),
           ),
         sessions.when(
@@ -240,13 +235,13 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
               _Banner(
                 icon: Icons.error_outline,
                 color: colors.danger,
-                message: 'Could not read the session list.\n$error',
+                message: l10n.couldNotReadSession(error),
               ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   onPressed: () => ref.invalidate(deviceListProvider),
-                  child: const Text('Refresh'),
+                  child: Text(l10n.refresh),
                 ),
               ),
             ],
@@ -254,13 +249,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           data: list,
         ),
         const SizedBox(height: 20),
-        Text(
-          '• Signing out another session needs your password.\n'
-          '• Rename changes the name others see next to that session.\n'
-          '• IP addresses come from your homeserver and are only shown to '
-          'you.',
-          style: note,
-        ),
+        Text(l10n.signingOutAnotherSession, style: note),
       ],
     );
   }
@@ -277,9 +266,8 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
         context,
         client: client,
         purpose: sessions.length == 1
-            ? 'Signing "${sessions.single.label}" out needs your password.'
-            : 'Signing ${sessions.length} unverified sessions out needs your '
-                  'password.',
+            ? l10n.signingLabelOutNeeds(sessions.single.label)
+            : l10n.signingSessionsCountUnverifiedSessions(sessions.length),
         request: (auth) => client.deleteDevices([
           for (final s in sessions) s.deviceId,
         ], auth: auth),
@@ -287,7 +275,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
       if (done) ref.invalidate(deviceListProvider);
     } catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not sign those sessions out: $error')),
+        SnackBar(content: Text(l10n.couldNotSignThose(error))),
       );
     }
   }
@@ -347,9 +335,9 @@ class _SessionRow extends ConsumerWidget {
                       ),
                     ),
                     if (session.isCurrent)
-                      _Tag(label: 'This session', color: colors.textLink),
+                      _Tag(label: l10n.session2, color: colors.textLink),
                     _Tag(
-                      label: verified ? 'Verified' : 'Not verified',
+                      label: verified ? l10n.verified : l10n.notVerified,
                       color: tint,
                     ),
                   ],
@@ -369,20 +357,20 @@ class _SessionRow extends ConsumerWidget {
           if (session.canVerify && !verified) ...[
             FilledButton(
               onPressed: () => card._verify(context, ref),
-              child: const Text('Verify'),
+              child: Text(l10n.verify),
             ),
             const SizedBox(width: 8),
           ],
           TextButton(
             onPressed: () => card._rename(context, ref),
-            child: const Text('Rename'),
+            child: Text(l10n.rename2),
           ),
           if (!session.isCurrent) ...[
             const SizedBox(width: 8),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: colors.danger),
               onPressed: () => card._signOut(context, ref),
-              child: const Text('Sign out'),
+              child: Text(l10n.signOut),
             ),
           ],
         ],
@@ -452,7 +440,7 @@ class _EncryptionCard extends ConsumerWidget {
       error: (error, _) => _Banner(
         icon: Icons.error_outline,
         color: colors.danger,
-        message: 'Could not read the encryption state.\n$error',
+        message: l10n.couldNotReadEncryption(error),
       ),
       data: (data) {
         if (data.isComplete) {
@@ -462,10 +450,10 @@ class _EncryptionCard extends ConsumerWidget {
               children: [
                 SettingsRow(
                   leading: Icon(Icons.verified_user, color: colors.success),
-                  title: 'This session is verified',
+                  title: l10n.sessionVerified,
                   subtitle: data.keyBackupEnabled
-                      ? 'Signed by your account and backing up message keys.'
-                      : 'Signed by your account. Message key backup is off.',
+                      ? l10n.signedAccountBackingUp
+                      : l10n.signedAccountMessageKey,
                 ),
                 const SizedBox(height: 12),
                 const _RecoveryKeyActions(canChange: true),
@@ -490,21 +478,14 @@ class _EncryptionCard extends ConsumerWidget {
                   color: signedButKeyless ? colors.textMuted : colors.warning,
                 ),
                 title: switch ((needsSetup, signedButKeyless)) {
-                  (true, _) => 'Encryption is not set up on this account',
-                  (_, true) => 'This session cannot verify others',
-                  _ => 'This session is not verified by your account',
+                  (true, _) => l10n.encryptionNotSetUp,
+                  (_, true) => l10n.sessionCannotVerifyOthers,
+                  _ => l10n.sessionNotVerifiedAccount,
                 },
                 subtitle: switch ((needsSetup, signedButKeyless)) {
-                  (true, _) =>
-                    'Nothing has signed your sessions, so other clients show '
-                        'your messages as coming from an unverified device.',
-                  (_, true) =>
-                    'Other clients trust this session, but it does not hold '
-                        'your account keys, so it cannot verify your other '
-                        'sessions.',
-                  _ =>
-                    'Other clients show your messages as coming from an '
-                        'unverified device until this session is signed.',
+                  (true, _) => l10n.nothingHasSignedSessions,
+                  (_, true) => l10n.otherClientsTrustSession,
+                  _ => l10n.otherClientsShowMessages,
                 },
               ),
               const SizedBox(height: 12),
@@ -513,19 +494,19 @@ class _EncryptionCard extends ConsumerWidget {
                   if (needsSetup)
                     FilledButton(
                       onPressed: () => EncryptionSetupDialog.show(context),
-                      child: const Text('Set up encryption'),
+                      child: Text(l10n.setUpEncryption),
                     )
                   else
                     FilledButton(
                       onPressed: () => unlockWithRecoveryKey(context, ref),
-                      child: const Text('Use recovery key'),
+                      child: Text(l10n.useRecoveryKey),
                     ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       needsSetup
-                          ? 'Creates a signing identity and a recovery key.'
-                          : 'Or verify from another signed-in session below.',
+                          ? l10n.createsSigningIdentityRecovery
+                          : l10n.verifyAnotherSignedSession,
                       style: context.text.timestamp,
                     ),
                   ),
@@ -562,18 +543,18 @@ class _RecoveryKeyActions extends StatelessWidget {
       children: [
         if (canChange)
           AppTooltip(
-            message: 'New recovery key, same identity and backup',
+            message: l10n.newRecoveryKeySame,
             child: TextButton(
               key: const Key('encryption_change_key'),
               onPressed: () => EncryptionSetupDialog.show(
                 context,
                 action: RecoveryAction.change,
               ),
-              child: const Text('Change recovery key'),
+              child: Text(l10n.changeRecoveryKey),
             ),
           ),
         AppTooltip(
-          message: 'For a lost recovery key: new identity, key and backup',
+          message: l10n.lostRecoveryKeyNew,
           child: TextButton(
             key: const Key('encryption_reset'),
             style: TextButton.styleFrom(foregroundColor: colors.danger),
@@ -581,7 +562,7 @@ class _RecoveryKeyActions extends StatelessWidget {
               context,
               action: RecoveryAction.reset,
             ),
-            child: const Text('Reset encryption…'),
+            child: Text(l10n.resetEncryption2),
           ),
         ),
       ],
@@ -599,7 +580,7 @@ class _SasDisplayCard extends ConsumerWidget {
 
     return SettingsAsideCard(
       child: SettingsRow(
-        title: 'Verification code',
+        title: l10n.verificationCode,
         subtitle: selected.description,
         trailing: SettingsChoice<SasDisplay>(
           values: SasDisplay.values,
@@ -631,8 +612,8 @@ class _SessionCard extends ConsumerWidget {
             children: [
               AppTooltip(
                 message: verified
-                    ? 'This session has been verified'
-                    : 'Nobody has confirmed this session belongs to you',
+                    ? l10n.sessionHasBeenVerified
+                    : l10n.nobodyHasConfirmedSession,
                 child: Icon(
                   verified ? Icons.verified_user : Icons.gpp_maybe,
                   color: verified ? colors.success : colors.warning,
@@ -655,7 +636,7 @@ class _SessionCard extends ConsumerWidget {
                         ),
                         if (session.isCurrent) ...[
                           const SizedBox(width: 8),
-                          _Chip(label: 'This session'),
+                          _Chip(label: l10n.session2),
                         ],
                       ],
                     ),
@@ -663,7 +644,7 @@ class _SessionCard extends ConsumerWidget {
                     Text(
                       verified
                           ? 'Verified · ${session.deviceId}'
-                          : 'Not verified · ${session.deviceId}',
+                          : l10n.notVerifiedDeviceId(session.deviceId),
                       style: context.text.subtitle.copyWith(
                         color: verified ? colors.textMuted : colors.warning,
                       ),
@@ -681,19 +662,19 @@ class _SessionCard extends ConsumerWidget {
               if (session.canVerify)
                 FilledButton(
                   onPressed: () => _verify(context, ref),
-                  child: Text(verified ? 'Verify again' : 'Verify'),
+                  child: Text(verified ? l10n.verifyAgain : l10n.verify),
                 ),
               if (session.canVerify) const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: () => _rename(context, ref),
-                child: const Text('Rename'),
+                child: Text(l10n.rename2),
               ),
               const Spacer(),
               if (!session.isCurrent)
                 TextButton(
                   onPressed: () => _signOut(context, ref),
                   child: Text(
-                    'Sign out',
+                    l10n.signOut,
                     style: TextStyle(color: colors.danger),
                   ),
                 ),
@@ -708,9 +689,9 @@ class _SessionCard extends ConsumerWidget {
     final at = session.lastSeenAt;
     final ip = session.lastSeenIp;
     if (at == null && ip == null) return null;
-    if (at == null) return 'Last seen from $ip';
+    if (at == null) return l10n.lastSeenIp(ip!);
     final when = formatMessageTimestamp(at);
-    return ip == null ? 'Last seen $when' : 'Last seen $when from $ip';
+    return ip == null ? l10n.lastSeenWhen(when) : l10n.lastSeenWhenIp(when, ip);
   }
 
   Future<void> _verify(BuildContext context, WidgetRef ref) async {
@@ -733,10 +714,9 @@ class _SessionCard extends ConsumerWidget {
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
     final name = await promptForText(
       context,
-      title: 'Rename session',
-      description:
-          'The name other people see next to this session in their client.',
-      hint: 'e.g. Work laptop',
+      title: l10n.renameSession,
+      description: l10n.nameOtherPeopleSee,
+      hint: l10n.eGWorkLaptop,
       initial: session.displayName ?? '',
     );
     if (name == null) return;
@@ -755,13 +735,13 @@ class _SessionCard extends ConsumerWidget {
       final done = await runWithPasswordAuth(
         context,
         client: client,
-        purpose: 'Signing "${session.label}" out needs your password.',
+        purpose: l10n.signingLabelOutNeeds(session.label),
         request: (auth) => client.deleteDevice(session.deviceId, auth: auth),
       );
       if (done) ref.invalidate(deviceListProvider);
     } catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not sign that session out: $error')),
+        SnackBar(content: Text(l10n.couldNotSignSession(error))),
       );
     }
   }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../voice_participant.dart';
+import '../../../l10n/l10n.dart';
 
 /// LIVE and CAM next to somebody in a call, from what their Hardline writes
 /// into its call membership.
@@ -28,12 +29,7 @@ class StreamBadges extends StatelessWidget {
     final streams = participant.streams;
     if (streams == null) {
       if (!unknown) return const SizedBox.shrink();
-      return const _Badge(
-        label: '?',
-        tooltip:
-            'Uses another app, so Hardline cannot see whether they send video',
-        strong: false,
-      );
+      return _Badge(label: '?', tooltip: l10n.usesAnotherAppSo, strong: false);
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -42,15 +38,15 @@ class StreamBadges extends StatelessWidget {
           _Badge(
             key: const Key('badge_live'),
             label: 'LIVE',
-            tooltip: 'Sharing their screen',
+            tooltip: l10n.sharingTheirScreen,
             strong: true,
             color: colors.danger,
           ),
         if (participant.hasCamera)
-          const _Badge(
+          _Badge(
             key: Key('badge_cam'),
             label: 'CAM',
-            tooltip: 'Camera on',
+            tooltip: l10n.camera,
             strong: false,
           ),
       ],

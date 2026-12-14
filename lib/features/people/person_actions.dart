@@ -11,6 +11,7 @@ import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
 import '../voice/join_voice_action.dart';
+import '../../l10n/l10n.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
@@ -31,7 +32,7 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
     return roomId;
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not start a chat: $error')),
+      SnackBar(content: Text(l10n.couldNotStartChat(error))),
     );
     return null;
   }
@@ -62,7 +63,7 @@ void mentionPerson(WidgetRef ref, String roomId, String displayName) =>
 Future<void> copyUserId(BuildContext context, String userId) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   await Clipboard.setData(ClipboardData(text: userId));
-  messenger?.showSnackBar(const SnackBar(content: Text('User ID copied.')));
+  messenger?.showSnackBar(SnackBar(content: Text(l10n.userIDCopied)));
 }
 
 /// Whether a room can take a mention from here: joined, and not a space.
@@ -87,21 +88,17 @@ Future<void> ignorePerson(
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Ignore $name?'),
-      content: const Text(
-        '• Their messages and invites are hidden\n'
-        '• They are not told\n'
-        '• Undo in Settings › Account › Ignored people',
-      ),
+      title: Text(l10n.ignoreName(name)),
+      content: Text(l10n.theirMessagesInvitesHidden),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         TextButton(
           key: const Key('ignore_confirm'),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Ignore'),
+          child: Text(l10n.ignore),
         ),
       ],
     ),
@@ -112,7 +109,7 @@ Future<void> ignorePerson(
     await client.ignoreUser(userId, leaveRooms: false);
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not ignore $name: $error')),
+      SnackBar(content: Text(l10n.couldNotIgnoreName(name, error))),
     );
   }
 }
@@ -128,7 +125,7 @@ Future<void> unignorePerson(
     await ref.read(clientProvider).unignoreUser(userId);
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not stop ignoring $userId: $error')),
+      SnackBar(content: Text(l10n.couldNotStopIgnoring(userId, error))),
     );
   }
 }

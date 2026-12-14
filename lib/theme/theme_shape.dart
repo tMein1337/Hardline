@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/foundation.dart';
+import '../l10n/l10n.dart';
 
 /// How the corners of cards, menus and buttons are drawn.
 enum CornerStyle {
@@ -198,11 +199,11 @@ const kMinCardRadius = 0.0;
 const kMaxCardRadius = 28.0;
 
 /// The presets offered next to the radius slider.
-const kCardRadiusPresets = <String, double>{
-  'Square': 4,
-  'Soft': 12,
-  'Round': 18,
-  'Very round': 26,
+Map<String, double> get kCardRadiusPresets => <String, double>{
+  l10n.square: 4,
+  l10n.soft: 12,
+  l10n.round: 18,
+  l10n.veryRound: 26,
 };
 
 const kDefaultTranslucency = 0.28;

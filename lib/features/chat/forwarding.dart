@@ -7,6 +7,7 @@
 // without a homeserver — the same split as `message_content.dart`.
 
 import 'package:matrix/matrix.dart';
+import '../../l10n/l10n.dart';
 
 /// Event types a message can be forwarded as.
 ///
@@ -126,10 +127,10 @@ List<Room> forwardTargets(Client client, Event shown) => [
 Future<void> forwardMessage(Room target, Event shown) async {
   final content = forwardContent(shown);
   if (content == null) {
-    throw ArgumentError('This message cannot be forwarded');
+    throw ArgumentError(l10n.messageCannotForwarded);
   }
   final eventId = await target.sendEvent(content, type: shown.type);
   if (eventId == null) {
-    throw StateError('The server did not accept the message');
+    throw StateError(l10n.serverDidNotAccept);
   }
 }

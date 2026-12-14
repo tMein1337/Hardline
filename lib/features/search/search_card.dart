@@ -21,6 +21,7 @@ import 'search_indexer.dart';
 import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
+import '../../l10n/l10n.dart';
 
 /// Opens the search card over the window.
 ///
@@ -39,7 +40,7 @@ Future<void> showSearchCard(
   return showGeneralDialog<void>(
     context: hostContext,
     barrierDismissible: true,
-    barrierLabel: 'Close search',
+    barrierLabel: l10n.closeSearch,
     barrierColor: hostContext.colors.scrim.withValues(alpha: 0.25),
     transitionDuration: const Duration(milliseconds: 200),
     pageBuilder: (context, _, _) => SearchCard(
@@ -161,7 +162,7 @@ class SearchCard extends ConsumerStatefulWidget {
 
 class _SearchCardState extends ConsumerState<SearchCard> {
   final _input = TextEditingController();
-  final _inputFocus = FocusNode(debugLabel: 'search input');
+  final _inputFocus = FocusNode(debugLabel: l10n.searchInput);
   final _list = ScrollController();
 
   late SearchScope _scope = widget.initialScope;
@@ -552,8 +553,8 @@ class _SearchField extends StatelessWidget {
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 hintText: filters.isEmpty
-                    ? 'Search rooms, people and messages'
-                    : 'Search',
+                    ? l10n.searchRoomsPeopleMessages
+                    : l10n.search,
                 hintStyle: context.text.messageBody.copyWith(
                   fontSize: context.text.sized(16),
                   color: colors.textFaint,
@@ -708,17 +709,17 @@ class _ScopeRow extends StatelessWidget {
             const SizedBox(width: 8),
             _FilterPill(
               key: const Key('search_filter_from'),
-              label: 'From…',
+              label: l10n.from,
               icon: Icons.person_outline,
               selected: false,
               onTap: () => onTypeFilter('from:'),
             ),
-            has(SearchHas.image, 'Images', Icons.image_outlined),
-            has(SearchHas.file, 'Files', Icons.description_outlined),
-            has(SearchHas.link, 'Links', Icons.link),
+            has(SearchHas.image, l10n.images, Icons.image_outlined),
+            has(SearchHas.file, l10n.files, Icons.description_outlined),
+            has(SearchHas.link, l10n.links, Icons.link),
             _FilterPill(
               key: const Key('search_filter_before'),
-              label: 'Date…',
+              label: l10n.date,
               icon: Icons.event_outlined,
               selected: false,
               onTap: () => onTypeFilter('before:'),
@@ -856,10 +857,7 @@ class _ResultList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (query.isEmpty) {
       return Center(
-        child: Text(
-          'Type to search. from: in: has: before: narrow it down.',
-          style: context.text.timestamp,
-        ),
+        child: Text(l10n.typeSearchHasBefore, style: context.text.timestamp),
       );
     }
     final all = results.all;
@@ -869,9 +867,8 @@ class _ResultList extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: Text(
             serverBusy
-                ? 'Asking the server…'
-                : 'Nothing found for “${query.text}”. Try “Everywhere” or '
-                      'remove a filter.',
+                ? l10n.askingServer
+                : l10n.nothingFoundTextTry(query.text),
             key: const Key('search_empty'),
             style: context.text.timestamp,
             textAlign: TextAlign.center,
@@ -900,14 +897,14 @@ class _ResultList extends StatelessWidget {
       }
     }
 
-    group('Rooms', results.rooms, count: '${results.rooms.length}');
-    group('Calls', results.calls);
-    group('People', results.people);
+    group(l10n.rooms, results.rooms, count: '${results.rooms.length}');
+    group(l10n.calls, results.calls);
+    group(l10n.people, results.people);
     group(
-      'Messages',
+      l10n.messages,
       results.messages,
       count: serverBusy
-          ? '${results.messages.length} · asking the server…'
+          ? l10n.messagescountAskingServer(results.messages.length)
           : '${results.messages.length}',
     );
 
@@ -997,13 +994,13 @@ class _ResultRow extends StatelessWidget {
                 size: 30,
               ),
         room.name,
-        room.isEncrypted ? 'Room · encrypted' : 'Room',
+        room.isEncrypted ? 'Room · encrypted' : l10n.room,
         null,
       ),
       CallResult(:final room, :final people) => (
         _CallGlyph(size: 30),
         room.name,
-        '${people.length} in call',
+        l10n.peoplecountCall(people.length),
         people.length > 3
             ? '${people.take(3).join(', ')} +${people.length - 3}'
             : people.join(', '),
@@ -1024,7 +1021,7 @@ class _ResultRow extends StatelessWidget {
           ),
           displayName,
           userId,
-          call == null ? null : 'In call · ${call.name}',
+          call == null ? null : l10n.callName(call.name),
         ),
       MessageResult(
         :final message,
@@ -1046,10 +1043,10 @@ class _ResultRow extends StatelessWidget {
         ),
     };
     final action = switch (result) {
-      RoomResult() => 'Open',
-      CallResult() => 'Join',
-      PersonResult() => 'Message',
-      MessageResult() => 'Jump',
+      RoomResult() => l10n.open,
+      CallResult() => l10n.join,
+      PersonResult() => l10n.message,
+      MessageResult() => l10n.jump,
     };
 
     return MouseRegion(
@@ -1175,10 +1172,10 @@ class _CallGlyph extends StatelessWidget {
 
 /// "Join call", in the call colour.
 class JoinPill extends StatelessWidget {
-  const JoinPill({super.key, required this.onTap, this.label = 'Join call'});
+  const JoinPill({super.key, required this.onTap, this.label});
 
   final VoidCallback onTap;
-  final String label;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -1195,7 +1192,7 @@ class JoinPill extends StatelessWidget {
           shape: context.shapes.row(),
         ),
         child: Text(
-          label,
+          label ?? l10n.joinCall,
           style: context.text.timestamp.copyWith(
             color: colors.textPrimary,
             fontWeight: FontWeight.w600,
@@ -1216,12 +1213,10 @@ class _Footer extends ConsumerWidget {
       color: context.colors.textFaint,
     );
     final note = !indexer.available
-        ? 'Unencrypted rooms are searched on the server'
+        ? l10n.unencryptedRoomsSearchedServer
         : indexer.enabled
-        ? 'Encrypted rooms searched on this computer · '
-              '${indexer.rooms} ${indexer.rooms == 1 ? 'room' : 'rooms'} indexed'
-        : 'Search index is off · encrypted rooms only show what is '
-              'already indexed';
+        ? l10n.encryptedRoomsSearchedLocally(indexer.rooms)
+        : l10n.searchIndexOffEncrypted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
@@ -1229,10 +1224,7 @@ class _Footer extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Text(
-            '↑↓ choose   ↵ open   Tab scope   from: in: has: filter',
-            style: style,
-          ),
+          Text(l10n.chooseOpenTabScope, style: style),
           const Spacer(),
           Flexible(
             child: Text(

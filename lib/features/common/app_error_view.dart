@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
+import '../../l10n/l10n.dart';
 
 /// Full-screen failure state with a retry affordance.
 ///
@@ -13,7 +14,7 @@ class AppErrorView extends StatelessWidget {
   const AppErrorView({
     super.key,
     required this.error,
-    this.title = 'Something went wrong',
+    this.title,
     this.onRetry,
     this.transparent = false,
   });
@@ -22,7 +23,7 @@ class AppErrorView extends StatelessWidget {
   final bool transparent;
 
   final Object error;
-  final String title;
+  final String? title;
   final VoidCallback? onRetry;
 
   @override
@@ -44,7 +45,10 @@ class AppErrorView extends StatelessWidget {
               children: [
                 Icon(Icons.error_outline, color: colors.danger, size: 40),
                 const SizedBox(height: 16),
-                Text(title, style: context.text.title),
+                Text(
+                  title ?? l10n.somethingWentWrong,
+                  style: context.text.title,
+                ),
                 const SizedBox(height: 8),
                 SelectableText(
                   error.toString(),
@@ -53,10 +57,7 @@ class AppErrorView extends StatelessWidget {
                 ),
                 if (onRetry != null) ...[
                   const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: onRetry,
-                    child: const Text('Try again'),
-                  ),
+                  FilledButton(onPressed: onRetry, child: Text(l10n.tryAgain)),
                 ],
               ],
             ),

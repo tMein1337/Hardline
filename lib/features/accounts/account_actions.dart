@@ -13,6 +13,7 @@ import '../voice/call_controller_provider.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
 import 'active_client.dart';
+import '../../l10n/l10n.dart';
 
 /// How long a call teardown may hold up an account switch.
 ///
@@ -77,7 +78,10 @@ class AccountActions extends Notifier<AccountActionState> {
     if (target == null) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) return;
 
-    state = AccountActionState(busy: true, message: 'Opening ${target.label}…');
+    state = AccountActionState(
+      busy: true,
+      message: l10n.openingLabel(target.label),
+    );
     try {
       await _leaveCall();
       await ref.read(activeClientProvider.notifier).swapTo(storageKey);
@@ -126,7 +130,7 @@ class AccountActions extends Notifier<AccountActionState> {
       return;
     }
 
-    state = const AccountActionState(busy: true, message: 'Signing in…');
+    state = AccountActionState(busy: true, message: l10n.signing);
     try {
       await _leaveCall();
       await ref
@@ -207,7 +211,7 @@ class AccountActions extends Notifier<AccountActionState> {
         if (entry.storageKey != active.storageKey) entry,
     ];
 
-    state = const AccountActionState(busy: true, message: 'Signing out…');
+    state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
       await _leaveCall();
       try {
@@ -261,7 +265,7 @@ class AccountActions extends Notifier<AccountActionState> {
 
     state = AccountActionState(
       busy: true,
-      message: 'Signing out of ${entry.label}…',
+      message: l10n.signingOutLabel(entry.label),
     );
     try {
       final client = await buildMatrixClient(

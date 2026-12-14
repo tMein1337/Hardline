@@ -28,10 +28,10 @@ class _FloatingAboutState extends State<_FloatingAbout> {
 
   static String get _sourceLine => kHasExactSource
       ? [
-          if (kBuildTag != 'unknown') 'Tag $kBuildTag',
-          'commit $_shortCommit on GitHub',
+          if (kBuildTag != 'unknown') l10n.tagBuildTag(kBuildTag),
+          l10n.commitShortCommitGitHub(_shortCommit),
         ].join(' · ')
-      : 'Development build: opens the repository';
+      : l10n.developmentBuildOpensRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +50,8 @@ class _FloatingAboutState extends State<_FloatingAbout> {
         );
 
     return SettingsPane(
-      title: 'About',
-      description: 'Version, licences and where to find the source.',
+      title: l10n.about,
+      description: l10n.versionLicencesWhereFind,
       aside: _DocAside(doc: _doc),
       children: [
         SettingsAsideCard(
@@ -73,7 +73,10 @@ class _FloatingAboutState extends State<_FloatingAbout> {
                     ),
                     const SizedBox(height: 2),
                     SelectableText(
-                      'Version $kVersionLine · $kLicenseSpdx',
+                      l10n.versionVersionLineLicenseSpdx(
+                        kVersionLine,
+                        kLicenseSpdx,
+                      ),
                       style: text.timestamp.copyWith(
                         fontSize: text.sized(12.5),
                         color: colors.textMuted,
@@ -86,65 +89,60 @@ class _FloatingAboutState extends State<_FloatingAbout> {
           ),
         ),
         const SizedBox(height: 22),
-        const SettingsLabel('Legal'),
+        SettingsLabel(l10n.legal),
         row(
           _AboutDoc.notice,
           '©',
-          'Copyright and warranty',
-          'No warranty, free to share under the AGPL',
+          l10n.copyrightWarranty,
+          l10n.noWarrantyFreeShare,
         ),
         row(
           _AboutDoc.license,
           'GPL',
-          'View GNU AGPLv3 License',
-          'The full licence text, bundled with this build',
+          l10n.viewGNUAGPLv3License,
+          l10n.fullLicenceTextBundled,
         ),
-        row(
-          _AboutDoc.source,
-          '</>',
-          'Source code for this version',
-          _sourceLine,
-        ),
+        row(_AboutDoc.source, '</>', l10n.sourceCodeVersion, _sourceLine),
         row(
           _AboutDoc.thirdParty,
           'OSS',
-          'Open-source / third-party licenses',
-          'Every component in this build, with its own licence',
+          l10n.openSourceThirdParty,
+          l10n.everyComponentBuildOwn,
         ),
         row(
           _AboutDoc.privacy,
           'P',
-          'Privacy information',
-          'What is stored locally, and what is sent where',
+          l10n.privacyInformation,
+          l10n.whatStoredLocallyWhat,
         ),
         row(
           _AboutDoc.security,
           '!',
-          'Report a security issue',
-          'Private disclosure, not a public issue',
+          l10n.reportSecurityIssue,
+          l10n.privateDisclosureNotPublic,
         ),
         const SizedBox(height: 22),
-        const SettingsLabel('Help'),
+        SettingsLabel(l10n.help),
         _LegalRow(
           key: const Key('about_report_problem'),
           badge: '?',
-          title: 'Report a problem',
-          subtitle: 'Opens a GitHub issue, with the app log if you want',
+          title: l10n.reportProblem,
+          subtitle: l10n.opensGitHubIssueApp,
           selected: false,
           onTap: () => showBugReport(context),
         ),
         const SizedBox(height: 22),
-        const SettingsLabel('Build'),
+        SettingsLabel(l10n.build),
         SettingsAsideCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (label, value) in [
-                ('Version', kAppVersion),
-                ('Commit', kHasExactSource ? _shortCommit : kBuildCommit),
-                ('Tag', kBuildTag),
-                ('Built', buildTimestamp),
+                (l10n.version, kAppVersion),
+                (l10n.commit, kHasExactSource ? _shortCommit : kBuildCommit),
+                (l10n.tag, kBuildTag),
+                (l10n.built, buildTimestamp),
               ])
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
@@ -181,15 +179,11 @@ class _FloatingAboutState extends State<_FloatingAbout> {
           child: TextButton(
             key: const Key('about_copy_build'),
             onPressed: () => _copyBuildInfo(context),
-            child: const Text('Copy build info'),
+            child: Text(l10n.copyBuildInfo),
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          'Independent project. Not affiliated with the Matrix.org Foundation '
-          'or any other organisation.',
-          style: note,
-        ),
+        Text(l10n.independentProjectNotAffiliated, style: note),
       ],
     );
   }
@@ -205,9 +199,7 @@ class _FloatingAboutState extends State<_FloatingAbout> {
             'Built: $buildTimestamp',
       ),
     );
-    messenger?.showSnackBar(
-      const SnackBar(content: Text('Build info copied.')),
-    );
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.buildInfoCopied)));
   }
 }
 
@@ -323,61 +315,51 @@ class _DocAside extends StatelessWidget {
 
     final (String title, String file, List<String> lines) = switch (doc) {
       _AboutDoc.notice => (
-        'Copyright and warranty',
+        l10n.copyrightWarranty,
         kLicenseSpdx,
-        const [kCopyright, kWarrantyNotice],
+        [kCopyright, kWarrantyNotice],
       ),
       _AboutDoc.license => (
-        'GNU AGPLv3 License',
+        l10n.gnuAGPLv3License,
         'LICENSE',
-        const [
-          'GNU Affero General Public License, version 3 or later.',
-          'The full text comes with this build.',
-        ],
+        [l10n.gnuAfferoGeneralPublicLicense, l10n.fullTextComesBuild],
       ),
       _AboutDoc.source => (
-        'Source code for this version',
+        l10n.sourceCodeVersion,
         kHasExactSource
             ? [if (kBuildTag != 'unknown') kBuildTag, short].join(' · ')
-            : 'Development build',
+            : l10n.developmentBuild,
         [
           if (kHasExactSource)
             kBuildTag != 'unknown'
-                ? 'This build was made from tag $kBuildTag, commit $short.'
-                : 'This build was made from commit $short.'
+                ? l10n.buildMadeTagBuildTag(kBuildTag, short)
+                : l10n.buildMadeCommitShort(short)
           else
-            'This build does not say which commit it was made from.',
+            l10n.buildDoesNotSay,
           'git clone $kRepositoryUrl',
           if (kHasExactSource) 'git checkout $kBuildCommit',
-          'Build steps: README.md in the repository.',
+          l10n.buildStepsREADMEMd,
         ],
       ),
       _AboutDoc.thirdParty => (
-        'Open-source / third-party licenses',
-        'Every component',
-        const [
-          'Hardline is built from many open-source components.',
-          'Each keeps its own licence.',
-        ],
+        l10n.openSourceThirdParty,
+        l10n.everyComponent,
+        [l10n.hardlineBuiltManyOpen, l10n.eachKeepsOwnLicence],
       ),
       _AboutDoc.privacy => (
-        'Privacy information',
+        l10n.privacyInformation,
         'PRIVACY.md',
-        const [
-          'What is stored on this computer',
-          'Everything Hardline keeps stays in your own user profile.',
-          'What is sent where',
-          'Your homeserver and its call server, and GitHub for update '
-              'checks. The developer receives nothing.',
+        [
+          l10n.whatStoredComputer,
+          l10n.everythingHardlineKeepsStays,
+          l10n.whatSentWhere,
+          l10n.homeserverCallServerGitHub,
         ],
       ),
       _AboutDoc.security => (
-        'Report a security issue',
+        l10n.reportSecurityIssue,
         'SECURITY.md',
-        const [
-          'Please report privately, not as a public issue.',
-          'Use GitHub’s private vulnerability reporting on the repository.',
-        ],
+        [l10n.pleaseReportPrivatelyNot, l10n.useGitHubSPrivate],
       ),
     };
 
@@ -386,24 +368,24 @@ class _DocAside extends StatelessWidget {
         if (kHasExactSource)
           TextButton(
             key: const Key('about_copy_commit'),
-            onPressed: () => _copy(context, kBuildCommit, 'Commit copied.'),
-            child: const Text('Copy commit'),
+            onPressed: () => _copy(context, kBuildCommit, l10n.commitCopied),
+            child: Text(l10n.copyCommit),
           ),
         FilledButton(
           key: const Key('about_open_source'),
           onPressed: () => AboutPane._open(context, kSourceUrlForThisBuild),
-          child: const Text('Open on GitHub ↗'),
+          child: Text(l10n.openGitHub),
         ),
       ],
       _AboutDoc.security => [
         TextButton(
           onPressed: () => AboutPane._copy(context, kSecurityUrl),
-          child: const Text('Copy link'),
+          child: Text(l10n.copyLink),
         ),
         FilledButton(
           key: const Key('about_open_security'),
           onPressed: () => AboutPane._open(context, kSecurityUrl),
-          child: const Text('Open on GitHub ↗'),
+          child: Text(l10n.openGitHub),
         ),
       ],
       _AboutDoc.thirdParty => [
@@ -415,7 +397,7 @@ class _DocAside extends StatelessWidget {
             applicationVersion: kVersionLine,
             applicationLegalese: '$kCopyright\n\n$kThirdPartyNotice',
           ),
-          child: const Text('Read in full'),
+          child: Text(l10n.readFull),
         ),
       ],
       _AboutDoc.notice => [
@@ -427,13 +409,13 @@ class _DocAside extends StatelessWidget {
             externalUrl: kLicenseUrl,
             stopAfter: 'END OF TERMS AND CONDITIONS',
           ),
-          child: const Text('Read the licence'),
+          child: Text(l10n.readLicence),
         ),
       ],
       _AboutDoc.license => [
         TextButton(
           onPressed: () => AboutPane._open(context, kLicenseUrl),
-          child: const Text('Open on gnu.org ↗'),
+          child: Text(l10n.openGnuOrg),
         ),
         FilledButton(
           key: const Key('about_read_full'),
@@ -444,23 +426,23 @@ class _DocAside extends StatelessWidget {
             externalUrl: kLicenseUrl,
             stopAfter: 'END OF TERMS AND CONDITIONS',
           ),
-          child: const Text('Read in full'),
+          child: Text(l10n.readFull),
         ),
       ],
       _AboutDoc.privacy => [
         TextButton(
           onPressed: () => AboutPane._open(context, kPrivacyUrl),
-          child: const Text('Open on GitHub ↗'),
+          child: Text(l10n.openGitHub),
         ),
         FilledButton(
           key: const Key('about_read_full'),
           onPressed: () => DocumentViewer.open(
             context,
-            title: 'Privacy information',
+            title: l10n.privacyInformation,
             assetPath: 'PRIVACY.md',
             externalUrl: kPrivacyUrl,
           ),
-          child: const Text('Read in full'),
+          child: Text(l10n.readFull),
         ),
       ],
     };
@@ -521,14 +503,10 @@ class _DocAside extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(switch (doc) {
-          _AboutDoc.source =>
-            '• Opens this exact commit on GitHub, so the code matches this '
-                'build.',
-          _AboutDoc.security =>
-            '• Include the version from Build below and steps to reproduce.',
-          _AboutDoc.notice =>
-            '• The licence says what you may do with Hardline and its source.',
-          _ => '• Read in full shows the text from this build, with search.',
+          _AboutDoc.source => l10n.opensExactCommitGitHub,
+          _AboutDoc.security => l10n.includeVersionBuildBelow,
+          _AboutDoc.notice => l10n.licenceSaysWhatMay,
+          _ => l10n.readFullShowsText,
         }, style: note),
       ],
     );

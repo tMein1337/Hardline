@@ -19,6 +19,7 @@ import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../../../theme/app_layout.dart';
 import 'account_page.dart';
+import '../../../l10n/l10n.dart';
 
 /// Who you are signed in as, what that looks like to other people, and which
 /// other accounts this computer remembers.
@@ -42,7 +43,7 @@ class AccountPane extends ConsumerWidget {
     ];
 
     return SettingsPane(
-      title: 'Account',
+      title: l10n.account,
       children: [
         SettingsCard(
           child: Column(
@@ -82,7 +83,7 @@ class AccountPane extends ConsumerWidget {
                   OutlinedButton.icon(
                     onPressed: busy ? null : () => _pickAvatar(context, ref),
                     icon: const Icon(Icons.image_outlined, size: 18),
-                    label: const Text('Change avatar'),
+                    label: Text(l10n.changeAvatar),
                   ),
                   const SizedBox(width: 8),
                   if (profile?.avatarUrl != null)
@@ -93,7 +94,7 @@ class AccountPane extends ConsumerWidget {
                                 .read(profileControllerProvider.notifier)
                                 .removeAvatar,
                       child: Text(
-                        'Remove',
+                        l10n.remove,
                         style: TextStyle(color: context.colors.textMuted),
                       ),
                     ),
@@ -108,8 +109,8 @@ class AccountPane extends ConsumerWidget {
               ),
               const SettingsDivider(),
               SettingsRow(
-                title: 'Display name',
-                subtitle: profile?.displayName ?? 'Not set',
+                title: l10n.displayName,
+                subtitle: profile?.displayName ?? l10n.notSet,
                 trailing: OutlinedButton(
                   onPressed: busy
                       ? null
@@ -118,7 +119,7 @@ class AccountPane extends ConsumerWidget {
                           ref,
                           profile?.displayName ?? '',
                         ),
-                  child: const Text('Edit'),
+                  child: Text(l10n.edit),
                 ),
               ),
             ],
@@ -129,7 +130,7 @@ class AccountPane extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Could not save that: $error',
+              l10n.couldNotSaveError2(error),
               style: context.text.subtitle.copyWith(
                 color: context.colors.danger,
               ),
@@ -137,7 +138,7 @@ class AccountPane extends ConsumerWidget {
           ),
 
         const SizedBox(height: 32),
-        const SettingsLabel('Accounts on this computer'),
+        SettingsLabel(l10n.accountsComputer),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,9 +151,7 @@ class AccountPane extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
-                    'Only this account is signed in. Adding another keeps both '
-                    'signed in — switching between them does not ask for a '
-                    'password again.',
+                    l10n.onlyAccountSignedAdding,
                     style: context.text.subtitle,
                   ),
                 ),
@@ -161,7 +160,7 @@ class AccountPane extends ConsumerWidget {
                 child: OutlinedButton.icon(
                   onPressed: () => LoginScreen.addAccount(context, ref),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add an account'),
+                  label: Text(l10n.addAccount),
                 ),
               ),
             ],
@@ -169,13 +168,11 @@ class AccountPane extends ConsumerWidget {
         ),
 
         const SizedBox(height: 32),
-        const SettingsLabel('Session'),
+        SettingsLabel(l10n.session),
         SettingsCard(
           child: SettingsRow(
-            title: 'Log out',
-            subtitle:
-                'Signs this account out and removes its history from this '
-                'computer.',
+            title: l10n.logOut4,
+            subtitle: l10n.signsAccountOutRemoves,
             trailing: TextButton(
               onPressed: () async {
                 if (!await confirmSignOut(context)) return;
@@ -184,7 +181,7 @@ class AccountPane extends ConsumerWidget {
                 await ref.read(accountActionsProvider.notifier).signOutActive();
               },
               child: Text(
-                'Log out',
+                l10n.logOut4,
                 style: TextStyle(color: context.colors.danger),
               ),
             ),
@@ -207,8 +204,8 @@ class AccountPane extends ConsumerWidget {
   ) async {
     final name = await promptForText(
       context,
-      title: 'Display name',
-      hint: 'How other people see you',
+      title: l10n.displayName,
+      hint: l10n.howOtherPeopleSee,
       initial: current,
     );
     if (name == null) return;
@@ -246,10 +243,10 @@ class _AccountRow extends ConsumerWidget {
                   .read(accountActionsProvider.notifier)
                   .switchTo(entry.storageKey);
             },
-            child: const Text('Switch'),
+            child: Text(l10n.switchLabel),
           ),
           IconButton(
-            tooltip: 'Sign out of ${entry.label}',
+            tooltip: l10n.signOutLabel(entry.label),
             onPressed: () async {
               if (!await confirmSignOut(context, account: entry.label)) return;
               await ref

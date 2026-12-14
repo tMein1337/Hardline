@@ -172,7 +172,7 @@ class OverlaySnapshot {
       people: people,
       layout: rawLayout is Map
           ? OverlayLayout.fromJson(rawLayout.cast<String, Object?>())
-          : const OverlayLayout(id: 'default', name: 'Default'),
+          : OverlayLayout(id: 'default', name: 'Default'),
       palette: rawPalette is Map
           ? OverlayPalette.fromJson(rawPalette.cast<String, Object?>())
           : const OverlayPalette(

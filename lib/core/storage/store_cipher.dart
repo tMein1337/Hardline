@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../../l10n/l10n.dart';
 
 // Opening, keying and re-keying the sqlite file an account lives in.
 //
@@ -44,9 +45,7 @@ class StoreCipherUnavailable implements Exception {
   const StoreCipherUnavailable();
 
   @override
-  String toString() =>
-      'The bundled SQLite has no encryption support. Hardline will not open an '
-      'encrypted store with a library that would silently ignore the key.';
+  String toString() => l10n.bundledSQLiteHasNo;
 }
 
 /// The passphrase did not decrypt the store.
@@ -58,7 +57,7 @@ class WrongStorePassphrase implements Exception {
   const WrongStorePassphrase();
 
   @override
-  String toString() => 'That passphrase does not open this store.';
+  String toString() => l10n.passphraseDoesNotOpen;
 }
 
 /// Whether the file at [path] is an encrypted store.

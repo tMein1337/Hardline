@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/util/byte_format.dart';
+import '../../../l10n/l10n.dart';
 
 /// Converts upload and download failures into something worth showing a user.
 ///
@@ -19,32 +20,31 @@ import '../../../core/util/byte_format.dart';
 /// tooltip.
 String describeAttachmentError(Object error) {
   if (error is FileTooBigMatrixException) {
-    return 'That file is too large. This server accepts up to '
-        '${formatBytes(error.maxFileSize)}.';
+    return l10n.fileTooLargeServer(formatBytes(error.maxFileSize));
   }
   if (error is FileNoLongerInCacheException) {
-    return 'The file is no longer available. Add it again to retry.';
+    return l10n.fileNoLongerAvailable;
   }
   if (error is MatrixException) {
     switch (error.errcode) {
       case 'M_FORBIDDEN':
-        return 'You do not have permission to upload here.';
+        return l10n.doNotHavePermission;
       case 'M_TOO_LARGE':
-        return 'The server rejected this file as too large.';
+        return l10n.serverRejectedFileToo;
       case 'M_LIMIT_EXCEEDED':
-        return 'Too many uploads. Please wait a moment and try again.';
+        return l10n.tooManyUploadsPlease;
       default:
         return error.errorMessage;
     }
   }
   if (error is FileSystemException) {
-    return 'Could not read that file. It may have been moved or deleted.';
+    return l10n.couldNotReadFile;
   }
   if (error is SocketException || error is HandshakeException) {
-    return "Couldn't reach the server. Check your internet connection.";
+    return l10n.couldnTReachServer;
   }
   if (error is TimeoutException) {
-    return 'The server took too long to respond.';
+    return l10n.serverTookTooLong;
   }
   return error.toString();
 }

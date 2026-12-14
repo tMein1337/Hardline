@@ -15,6 +15,7 @@ import '../../voice/direct_calls/direct_calls.dart';
 import '../devtools/devtools_dialog.dart';
 import '../export/export_dialog.dart';
 import '../report_content.dart';
+import '../../../l10n/l10n.dart';
 
 /// The "…" at the end of the chat header: what is done to the conversation
 /// as a whole rather than to one message.
@@ -27,7 +28,7 @@ class ChatMoreButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return IconButton(
       key: const Key('chat_header_more'),
-      tooltip: 'More',
+      tooltip: l10n.more,
       iconSize: 18,
       visualDensity: VisualDensity.compact,
       icon: Icon(Icons.more_horiz, color: context.colors.textMuted),
@@ -53,26 +54,26 @@ List<CardAction> chatMoreActions(
   return [
     CardAction(
       key: const Key('chat_more_first_unread'),
-      label: 'Jump to first unread',
+      label: l10n.jumpFirstUnread,
       icon: Icons.vertical_align_top,
       onTap: () => jumpToFirstUnread(host, ref, room),
     ),
     CardAction(
       key: const Key('chat_more_jump_date'),
-      label: 'Jump to date…',
+      label: l10n.jumpDate,
       icon: Icons.event_outlined,
       onTap: () => jumpToDate(host, ref, room),
     ),
     if (room.directChatMatrixID case final partner?) ...[
       CardAction(
         key: const Key('chat_more_direct_voice'),
-        label: 'Ring ${_firstName(room, partner)} (1:1 voice)',
+        label: l10n.ringPartnerVoice(_firstName(room, partner)),
         icon: Icons.call_outlined,
         onTap: () => _ring(host, ref, room, partner, video: false),
       ),
       CardAction(
         key: const Key('chat_more_direct_video'),
-        label: 'Ring ${_firstName(room, partner)} (1:1 video)',
+        label: l10n.ringPartnerVideo(_firstName(room, partner)),
         icon: Icons.videocam_outlined,
         onTap: () => _ring(host, ref, room, partner, video: true),
       ),
@@ -80,27 +81,27 @@ List<CardAction> chatMoreActions(
     ],
     CardAction(
       key: const Key('chat_more_widgets'),
-      label: 'Widgets…',
+      label: l10n.widgets,
       icon: Icons.widgets_outlined,
       onTap: () => showRoomWidgets(host, room),
     ),
     CardAction(
       key: const Key('chat_more_export'),
-      label: 'Export chat…',
+      label: l10n.exportChat2,
       icon: Icons.download_outlined,
       onTap: () => showExportChat(host, room),
     ),
     kContextDivider,
     CardAction(
       key: const Key('chat_more_devtools'),
-      label: 'Developer tools…',
+      label: l10n.developerTools2,
       icon: Icons.code,
       onTap: () => showDevtools(host, room),
     ),
     if (!room.isDirectChat)
       CardAction(
         key: const Key('chat_more_report'),
-        label: 'Report room…',
+        label: l10n.reportRoom,
         icon: Icons.flag_outlined,
         danger: true,
         onTap: () => reportContent(
@@ -134,7 +135,9 @@ Future<void> _ring(
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {
-    messenger?.showSnackBar(SnackBar(content: Text('Could not call: $error')));
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l10n.couldNotCallError(error))),
+    );
   }
 }
 
@@ -149,7 +152,7 @@ void jumpToFirstUnread(BuildContext host, WidgetRef ref, Room room) {
   if (caughtUp) {
     ScaffoldMessenger.maybeOf(
       host,
-    )?.showSnackBar(const SnackBar(content: Text('Nothing unread here.')));
+    )?.showSnackBar(SnackBar(content: Text(l10n.nothingUnreadHere)));
     return;
   }
   jumpToMessage(ref, room.id, marker, deep: true);
@@ -170,7 +173,7 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
     initialDate: now,
     firstDate: first,
     lastDate: now,
-    helpText: 'Jump to date',
+    helpText: l10n.jumpDate2,
   );
   if (day == null || !host.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(host);
@@ -183,7 +186,7 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
     jumpToMessage(ref, room.id, found.eventId, deep: true);
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not find that day: $error')),
+      SnackBar(content: Text(l10n.couldNotFindDay(error))),
     );
   }
 }

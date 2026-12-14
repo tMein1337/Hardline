@@ -17,6 +17,7 @@ import '../widgets/reply_preview.dart';
 import 'link_preview.dart';
 import 'link_preview_prefs.dart';
 import 'template_card_view.dart';
+import '../../../l10n/l10n.dart';
 
 /// The web links of a message that could get a preview, in order, once each.
 List<Uri> previewableLinks(String body) {
@@ -77,7 +78,7 @@ class _LinkPreviewsState extends ConsumerState<LinkPreviews> {
             builder: (context, hovered) => Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Show ${links.length} link previews',
+                l10n.showLinksCountLinkPreviews(links.length),
                 style: context.text.timestamp.copyWith(
                   color: hovered
                       ? context.colors.textHeader
@@ -231,7 +232,7 @@ class LinkPreviewCard extends ConsumerWidget {
                 ),
               ],
               IconButton(
-                tooltip: 'Hide previews for this message',
+                tooltip: l10n.hidePreviewsMessage,
                 iconSize: 14,
                 visualDensity: VisualDensity.compact,
                 color: colors.textMuted,

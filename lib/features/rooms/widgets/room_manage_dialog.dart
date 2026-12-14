@@ -27,16 +27,21 @@ import '../room_admin.dart';
 import '../room_tags.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
+import '../../../l10n/l10n.dart';
 
 /// The three pages of the dialog.
 enum RoomManageSection {
-  settings('Settings'),
-  members('Members'),
-  permissions('Permissions');
+  settings,
+  members,
+  permissions;
 
-  const RoomManageSection(this.label);
+  const RoomManageSection();
 
-  final String label;
+  String get label => switch (this) {
+    RoomManageSection.settings => l10n.settings,
+    RoomManageSection.members => l10n.members,
+    RoomManageSection.permissions => l10n.permissions,
+  };
 }
 
 /// Runs one change against the homeserver and reports how it went.
@@ -138,9 +143,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   Future<void> _save(RoomAdminInfo info) async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(
-        () => _error = 'A ${info.isSpace ? "space" : "room"} needs a name.',
-      );
+      setState(() => _error = l10n.needsAName(info.isSpace ? 'space' : 'room'));
       return;
     }
 
@@ -153,7 +156,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       if (_topic.text.trim() != info.topic) {
         await admin.setTopic(widget.roomId, _topic.text.trim());
       }
-    }, done: 'Saved.');
+    }, done: l10n.saved);
   }
 
   Future<void> _changePicture() async {
@@ -161,19 +164,16 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     if (path == null || !mounted) return;
     await _run(
       () => ref.read(roomAdminProvider).setAvatarFromPath(widget.roomId, path),
-      done: 'Picture changed.',
+      done: l10n.pictureChanged,
     );
   }
 
   Future<void> _removeFromSpace(RoomAdminInfo info, RoomParent parent) async {
     final noun = info.isSpace ? 'space' : 'room';
     final confirmed = await _confirm(
-      title: 'Take it out of ${parent.name}?',
-      body:
-          'The $noun itself is not touched: everybody stays in it and nothing '
-          'in it is deleted. It just stops being listed in ${parent.name}, '
-          'for everyone who can see that space.',
-      action: 'Take out',
+      title: l10n.takeOutName(parent.name),
+      body: l10n.takeOutOfSpaceBody(noun, parent.name),
+      action: l10n.takeOut,
     );
     if (!confirmed || !mounted) return;
 
@@ -182,26 +182,24 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           .read(roomAdminProvider)
           .removeFromSpace(parent.id, widget.roomId);
       ref.invalidate(spaceHierarchyProvider(parent.id));
-    }, done: 'Taken out of ${parent.name}.');
+    }, done: l10n.takenOutName(parent.name));
   }
 
   Future<void> _joinClaimedParent(ClaimedParent parent) => _run(() async {
     await ref.read(clientProvider).joinRoom(parent.id, via: parent.via);
-  }, done: 'Joined. It will appear on the rail.');
+  }, done: l10n.joinedWillAppearRail);
 
   Future<void> _leave(RoomAdminInfo info) async {
     final confirmed = await _confirm(
       title: info.isDirect
-          ? 'Leave this chat?'
-          : 'Leave this ${info.isSpace ? "space" : "room"}?',
+          ? l10n.leaveChat
+          : l10n.leaveThisKind(info.isSpace ? 'space' : 'room'),
       body: info.isDirect
-          ? 'The conversation stays with them, and they can message you '
-                'again. In an encrypted chat you may not be able to read the '
-                'history if you come back.'
-          : 'It stays where it is for everybody else, and you can come back '
-                'if somebody invites you'
-                '${info.alias.isEmpty ? "" : " or through its address"}.',
-      action: 'Leave',
+          ? l10n.conversationStaysThemThey
+          : info.alias.isEmpty
+          ? l10n.leaveBodyInviteOnly
+          : l10n.leaveBodyWithAddress,
+      action: l10n.leave,
     );
     if (!confirmed || !mounted) return;
 
@@ -256,10 +254,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       messenger?.showSnackBar(
         SnackBar(
           content: Text(
-            '${info.isSpace ? "Space" : "Room"} removed, but '
-            '${problems.length} '
-            '${problems.length == 1 ? "part" : "parts"} could not be '
-            'completed. ${problems.first}',
+            l10n.removedButPartsFailed(
+              info.isSpace ? 'space' : 'room',
+              problems.length,
+              problems.first,
+            ),
           ),
         ),
       );
@@ -299,7 +298,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
-      return 'The homeserver refused that — you may not have permission.';
+      return l10n.homeserverRefusedMayNot;
     }
     return text;
   }
@@ -312,14 +311,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     if (info == null) {
       return AlertDialog(
         backgroundColor: colors.floatingSurface,
-        content: Text(
-          'That room is no longer here.',
-          style: context.text.messageBody,
-        ),
+        content: Text(l10n.roomNoLongerHere, style: context.text.messageBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: Text(l10n.close),
           ),
         ],
       );
@@ -455,7 +451,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text('Close', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.close, style: TextStyle(color: colors.accent)),
         ),
       ],
     );
@@ -506,7 +502,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                 );
               },
               icon: const Icon(Icons.person_outline, size: 18),
-              label: Text('About ${info.name}'),
+              label: Text(l10n.aboutName(info.name)),
             ),
           ),
         ] else ...[
@@ -519,7 +515,9 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                   onPressed: _busy ? null : _changePicture,
                   icon: const Icon(Icons.image_outlined, size: 18),
                   label: Text(
-                    info.avatarMxc == null ? 'Add a picture' : 'Change picture',
+                    info.avatarMxc == null
+                        ? l10n.addPicture
+                        : l10n.changePicture,
                   ),
                 ),
                 if (info.avatarMxc != null) ...[
@@ -531,10 +529,10 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                             () => ref
                                 .read(roomAdminProvider)
                                 .removeAvatar(widget.roomId),
-                            done: 'Picture removed.',
+                            done: l10n.pictureRemoved,
                           ),
                     child: Text(
-                      'Remove',
+                      l10n.remove,
                       style: TextStyle(color: colors.textMuted),
                     ),
                   ),
@@ -549,7 +547,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               controller: _name,
               enabled: !_busy,
               style: context.text.inputText,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: l10n.name),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -558,7 +556,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               enabled: !_busy,
               maxLines: 3,
               style: context.text.inputText,
-              decoration: const InputDecoration(labelText: 'Topic'),
+              decoration: InputDecoration(labelText: l10n.topic),
             ),
             const SizedBox(height: 8),
             Align(
@@ -566,14 +564,14 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               child: FilledButton(
                 key: const Key('room_manage_save'),
                 onPressed: _busy ? null : () => _save(info),
-                child: const Text('Save'),
+                child: Text(l10n.save),
               ),
             ),
           ] else ...[
             const SizedBox(height: 8),
             Text(
               info.topic.isEmpty
-                  ? 'You cannot change this $noun\'s name or topic.'
+                  ? l10n.cannotChangeNameTopic(noun)
                   : info.topic,
               style: context.text.subtitle,
             ),
@@ -608,10 +606,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               key: const Key('room_manage_guests'),
               contentPadding: EdgeInsets.zero,
               value: info.guestsAllowed,
-              title: 'Guests can join',
-              subtitle:
-                  'Guest accounts, which some homeservers hand out without a '
-                  'password. They still need the room to let them in.',
+              title: l10n.guestsCanJoin,
+              subtitle: l10n.guestAccountsWhichSome,
               onChanged: _busy || !info.canChangeGuestAccess
                   ? null
                   : (next) => _run(
@@ -631,10 +627,10 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               onPressed: () => showPackEditor(
                 context,
                 pack: PackRef.room(widget.roomId),
-                title: 'Emoji and stickers of ${info.name}',
+                title: l10n.emojiStickersName(info.name),
               ),
               icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
-              label: const Text('Emoji and stickers'),
+              label: Text(l10n.emojiStickers),
             ),
           ),
         ],
@@ -648,7 +644,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                   ? null
                   : () => showAddExistingRooms(context, widget.roomId),
               icon: const Icon(Icons.playlist_add, size: 18),
-              label: const Text('Add existing rooms'),
+              label: Text(l10n.addExistingRooms),
             ),
           ),
         ],
@@ -674,23 +670,22 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                       isSpace: info.isSpace,
                     ),
               icon: const Icon(Icons.person_add_alt, size: 18),
-              label: const Text('Invite people'),
+              label: Text(l10n.invitePeople),
             ),
           ),
         ],
 
         if (!info.isDirect) ...[
           const SizedBox(height: 16),
-          Text('ROOM VERSION', style: context.text.fieldLabel),
+          Text(l10n.roomVERSION, style: context.text.fieldLabel),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
                 child: Text(
                   info.replacementRoomId != null
-                      ? 'Version ${info.roomVersion}. This $noun has been '
-                            'replaced by an upgraded one.'
-                      : 'Version ${info.roomVersion}.',
+                      ? l10n.versionReplaced(info.roomVersion, noun)
+                      : l10n.versionRoomVersion(info.roomVersion),
                   style: context.text.subtitle,
                 ),
               ),
@@ -707,7 +702,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                     await followTombstone(context, ref, room);
                     if (context.mounted) Navigator.of(context).pop();
                   },
-                  child: const Text('Go to the new one'),
+                  child: Text(l10n.goNewOne),
                 )
               else if (info.canUpgrade)
                 TextButton(
@@ -724,7 +719,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                             Navigator.of(context).pop();
                           }
                         },
-                  child: const Text('Upgrade…'),
+                  child: Text(l10n.upgrade2),
                 ),
             ],
           ),
@@ -740,7 +735,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             onPressed: _busy ? null : () => _leave(info),
             icon: Icon(Icons.logout, size: 18, color: colors.textMuted),
             label: Text(
-              info.isDirect ? 'Leave chat' : 'Leave $noun',
+              info.isDirect ? l10n.leaveChat2 : l10n.leaveKind(noun),
               style: TextStyle(color: colors.textMuted),
             ),
           ),
@@ -752,7 +747,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               onPressed: _busy ? null : () => _delete(info),
               icon: Icon(Icons.delete_outline, size: 18, color: colors.danger),
               label: Text(
-                'Delete $noun',
+                l10n.deleteKind(noun),
                 style: TextStyle(color: colors.danger),
               ),
             ),
@@ -785,7 +780,7 @@ Future<bool> confirmRoomChange(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
@@ -817,7 +812,7 @@ class _Address extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Copy address',
+          tooltip: l10n.copyAddress,
           iconSize: 14,
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.copy_all_outlined, color: colors.textFaint),
@@ -826,7 +821,7 @@ class _Address extends StatelessWidget {
             if (!context.mounted) return;
             ScaffoldMessenger.maybeOf(
               context,
-            )?.showSnackBar(const SnackBar(content: Text('Address copied.')));
+            )?.showSnackBar(SnackBar(content: Text(l10n.addressCopied)));
           },
         ),
       ],
@@ -851,7 +846,7 @@ class _ParentRow extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'In ${parent.name}',
+            l10n.name2(parent.name),
             style: context.text.timestamp,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -866,7 +861,7 @@ class _ParentRow extends StatelessWidget {
             onPressed: onRemove,
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             child: Text(
-              'Take out',
+              l10n.takeOut,
               style: TextStyle(
                 color: colors.textMuted,
                 fontSize: context.text.sized(12),
@@ -897,11 +892,9 @@ class _ClaimedParentRow extends StatelessWidget {
           child: AppTooltip(
             // Worded as the room's claim, because that is all it is: nothing
             // here can check the space lists it back without being in it.
-            message:
-                'This room says it belongs to ${parent.id}. Whether that '
-                'space agrees can only be seen from inside it.',
+            message: l10n.roomSaysBelongsId(parent.id),
             child: Text(
-              'Says it is part of a space you are not in',
+              l10n.saysPartSpaceNot,
               style: context.text.timestamp,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -913,7 +906,7 @@ class _ClaimedParentRow extends StatelessWidget {
           onPressed: onJoin,
           style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
           child: Text(
-            'Join it',
+            l10n.join2,
             style: TextStyle(
               color: colors.accent,
               fontSize: context.text.sized(12),
@@ -1020,11 +1013,9 @@ class _PlacementSetting extends ConsumerWidget {
       children: [
         _ChoiceSetting<RoomPlacement>(
           key: const Key('room_manage_placement'),
-          heading: 'In your list',
+          heading: l10n.list,
           current: placementOf(room).label,
-          detail:
-              'Only you see this. Other apps signed in to your account '
-              'sort it the same way.',
+          detail: l10n.onlySeeOtherApps,
           options: RoomPlacement.values,
           selected: placementOf(room),
           labelOf: (placement) => placement.label,
@@ -1046,7 +1037,7 @@ class _PlacementSetting extends ConsumerWidget {
               unread ? Icons.done_all : Icons.mark_chat_unread_outlined,
               size: 18,
             ),
-            label: Text(unread ? 'Mark as read' : 'Mark as unread'),
+            label: Text(unread ? l10n.markRead : l10n.markUnread),
           ),
         ),
       ],
@@ -1073,7 +1064,7 @@ class _AccessSetting extends ConsumerWidget {
 
     return _ChoiceSetting<RoomAccess>(
       key: const Key('room_manage_access'),
-      heading: 'Who can join',
+      heading: l10n.whoCanJoin,
       current: describeJoinRule(info.joinRule),
       detail: current?.detail,
       options: info.canChangeAccess
@@ -1129,7 +1120,7 @@ class _HistorySetting extends ConsumerWidget {
 
     return _ChoiceSetting<HistoryVisibility>(
       key: const Key('room_manage_history'),
-      heading: 'What new members can read',
+      heading: l10n.whatNewMembersCan,
       current: current.label,
       detail: current.detail,
       options: info.canChangeHistory
@@ -1168,7 +1159,7 @@ class _NotifySetting extends ConsumerWidget {
     final level = ref.watch(roomNotifyLevelProvider(roomId));
     return _ChoiceSetting<RoomNotifyLevel>(
       key: const Key('room_manage_notify'),
-      heading: 'Notify me about',
+      heading: l10n.notifyMeAbout,
       current: level.longLabel,
       detail: level.detail,
       options: RoomNotifyLevel.values,
@@ -1208,11 +1199,10 @@ class _DirectorySetting extends ConsumerWidget {
         key: const Key('room_manage_listed'),
         contentPadding: EdgeInsets.zero,
         value: value,
-        title: 'Listed in this homeserver\'s directory',
+        title: l10n.listedHomeserverSDirectory,
         subtitle: value
-            ? 'Anybody browsing the directory can find it. Who can then join '
-                  'is the setting above.'
-            : 'It can only be reached by address, or by invitation.',
+            ? l10n.anybodyBrowsingDirectoryCan
+            : l10n.canOnlyReachedAddress,
         onChanged: busy
             ? null
             : (next) async {
@@ -1259,53 +1249,38 @@ class _DeleteConfirmationState extends State<_DeleteConfirmation> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Delete ${info.name}?', style: context.text.title),
+      title: Text(l10n.deleteName(info.name), style: context.text.title),
       content: SizedBox(
         width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('This will:', style: context.text.messageBody),
+            Text(l10n.will, style: context.text.messageBody),
             const SizedBox(height: 6),
             if (info.isSpace)
-              _Point(
-                text:
-                    'Release its ${info.childCount} '
-                    '${info.childCount == 1 ? "room" : "rooms"}. They are not '
-                    'deleted — anybody in one keeps it, in their Home list.',
-              )
+              _Point(text: l10n.releaseChildRooms(info.childCount))
             else if (info.parentNames.isNotEmpty)
               _Point(
-                text:
-                    'Remove it from ${info.parentNames.join(", ")}, if you '
-                    'have permission there. If not, it stays listed for '
-                    'whoever can see that space and this will say so.',
+                text: l10n.removeParentNamesIfHave(info.parentNames.join(", ")),
               ),
             if (info.alias.isNotEmpty)
-              _Point(
-                text:
-                    'Remove the address ${info.alias}, so nobody can find or '
-                    'join it.',
-              ),
+              _Point(text: l10n.removeAddressAliasSo(info.alias)),
             _Point(
-              text:
-                  'Remove the other '
-                  '${info.memberCount <= 1 ? "members" : "${info.memberCount - 1} members"}.',
+              text: l10n.removeOtherMembers(
+                info.memberCount <= 1 ? 0 : info.memberCount - 1,
+              ),
             ),
-            _Point(text: 'Remove it from your account.'),
+            _Point(text: l10n.removeAccount),
             const SizedBox(height: 12),
             // The part every "delete room" button in every Matrix client is
             // quietly wrong about.
             Text(
-              'It will not erase the ${info.isSpace ? "space" : "room"} from '
-              'the servers that have seen it, and it will not delete the '
-              'messages in it. Matrix has no way for any client to do either '
-              '— what this does is make it unreachable and empty.',
+              l10n.deleteDoesNotErase(info.isSpace ? 'space' : 'room'),
               style: context.text.timestamp.copyWith(color: colors.warning),
             ),
             const SizedBox(height: 16),
-            Text('Type the name to confirm.', style: context.text.subtitle),
+            Text(l10n.typeNameConfirm, style: context.text.subtitle),
             const SizedBox(height: 6),
             TextField(
               controller: _typed,
@@ -1323,12 +1298,12 @@ class _DeleteConfirmationState extends State<_DeleteConfirmation> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: colors.danger),
           onPressed: matches ? () => Navigator.of(context).pop(true) : null,
-          child: const Text('Delete'),
+          child: Text(l10n.delete),
         ),
       ],
     );

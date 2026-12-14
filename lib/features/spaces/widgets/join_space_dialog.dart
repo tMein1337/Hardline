@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../shell/selection_providers.dart';
+import '../../../l10n/l10n.dart';
 
 /// Joins a space by its address.
 ///
@@ -30,12 +31,12 @@ class JoinSpaceDialog extends ConsumerStatefulWidget {
   /// accepts and it can rule on everything else.
   static String? validateAddress(String value) {
     final trimmed = value.trim();
-    if (trimmed.isEmpty) return 'Enter the address of a space.';
+    if (trimmed.isEmpty) return l10n.enterAddressSpace;
     if (!trimmed.startsWith('#') && !trimmed.startsWith('!')) {
-      return 'An address starts with # — for example #gaming:example.org.';
+      return l10n.addressStartsExampleGaming;
     }
     if (!trimmed.contains(':')) {
-      return 'An address needs a server, after a colon.';
+      return l10n.addressNeedsServerAfter;
     }
     return null;
   }
@@ -105,12 +106,10 @@ class _JoinSpaceDialogState extends ConsumerState<JoinSpaceDialog> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_NOT_FOUND') || text.contains('M_UNKNOWN')) {
-      return 'Nothing found at that address. Check the spelling, and that the '
-          'server after the colon is right.';
+      return l10n.nothingFoundAddressCheck;
     }
     if (text.contains('M_FORBIDDEN')) {
-      return 'That space is invite-only. Somebody already in it has to invite '
-          'you.';
+      return l10n.spaceInviteOnlySomebody;
     }
     return text;
   }
@@ -121,26 +120,22 @@ class _JoinSpaceDialogState extends ConsumerState<JoinSpaceDialog> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Join a space', style: context.text.title),
+      title: Text(l10n.joinSpace2, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Spaces have addresses like #gaming:example.org. A private '
-              'space cannot be joined this way — you have to be invited.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.spacesHaveAddressesLike, style: context.text.subtitle),
             const SizedBox(height: 16),
             TextField(
               controller: _address,
               autofocus: true,
               enabled: !_busy,
               style: context.text.inputText,
-              decoration: const InputDecoration(
-                labelText: 'Address',
+              decoration: InputDecoration(
+                labelText: l10n.address,
                 hintText: '#gaming:example.org',
               ),
               onSubmitted: (_) => _join(),
@@ -158,7 +153,7 @@ class _JoinSpaceDialogState extends ConsumerState<JoinSpaceDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           onPressed: _busy ? null : _join,
@@ -168,7 +163,7 @@ class _JoinSpaceDialogState extends ConsumerState<JoinSpaceDialog> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Join'),
+              : Text(l10n.join),
         ),
       ],
     );

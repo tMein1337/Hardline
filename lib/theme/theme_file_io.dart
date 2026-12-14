@@ -17,6 +17,7 @@ import 'package:path/path.dart' as p;
 import '../features/chat/attachments/attachment_picker_source.dart';
 import 'theme_entry.dart';
 import 'theme_file.dart';
+import '../l10n/l10n.dart';
 
 /// Writes [entry] to a file the user chooses. Returns the path, or null when
 /// the dialog was cancelled — a cancel is not an error and should leave the
@@ -43,8 +44,8 @@ Future<String?> exportTheme(ThemeEntry entry) async {
 /// one snack bar.
 Future<ThemeEntry?> importTheme() async {
   final file = await openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'Theme', extensions: ['json']),
+    acceptedTypeGroups: [
+      XTypeGroup(label: l10n.theme, extensions: ['json']),
     ],
   );
   if (file == null) return null;
@@ -69,10 +70,10 @@ Future<ThemeEntry?> importTheme() async {
 String describeThemeFileError(Object error) {
   if (error is ThemeFileException) return error.message;
   if (error is PathAccessException) {
-    return 'No permission to write there. Pick another folder.';
+    return l10n.noPermissionWriteThere;
   }
   if (error is FileSystemException) {
-    return 'Could not read that file. It may have been moved or deleted.';
+    return l10n.couldNotReadFile;
   }
   return error.toString();
 }

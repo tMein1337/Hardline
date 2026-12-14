@@ -13,21 +13,30 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../../theme/color_slots.dart';
 import '../chat/chat_prefs.dart';
+import '../../l10n/l10n.dart';
 
 /// What you tell others about yourself.
 enum StatusKind {
-  online('Online', 'Others see you as active.'),
-  away('Away', 'You are here, but not at the screen.'),
-  doNotDisturb(
-    'Do not disturb',
-    'Shown as away. Hardline stops desktop notifications.',
-  ),
-  invisible('Appear offline', 'You can use Hardline as normal.');
+  online,
+  away,
+  doNotDisturb,
+  invisible;
 
-  const StatusKind(this.label, this.hint);
+  const StatusKind();
 
-  final String label;
-  final String hint;
+  String get label => switch (this) {
+    StatusKind.online => l10n.online,
+    StatusKind.away => l10n.away,
+    StatusKind.doNotDisturb => l10n.doNotDisturb,
+    StatusKind.invisible => l10n.appearOffline,
+  };
+
+  String get hint => switch (this) {
+    StatusKind.online => l10n.othersSeeActive,
+    StatusKind.away => l10n.hereButNotScreen,
+    StatusKind.doNotDisturb => l10n.shownAwayHardlineStops,
+    StatusKind.invisible => l10n.canUseHardlineNormal,
+  };
 
   /// What the homeserver is told. Matrix has no "do not disturb": it is sent
   /// as away, and the rest of it — no notifications — happens here.

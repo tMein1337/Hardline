@@ -9,16 +9,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import 'site_groups.dart';
+import '../../../l10n/l10n.dart';
 
 /// Where a link preview comes from.
 enum PreviewSource {
-  homeserver('Via homeserver'),
-  loadMyself('Load myself'),
-  off('Off');
+  homeserver,
+  loadMyself,
+  off;
 
-  const PreviewSource(this.label);
+  const PreviewSource();
 
-  final String label;
+  String get label => switch (this) {
+    PreviewSource.homeserver => l10n.viaHomeserver,
+    PreviewSource.loadMyself => l10n.loadMyself,
+    PreviewSource.off => l10n.off,
+  };
 }
 
 @immutable
@@ -203,7 +208,7 @@ class LinkPreviewPrefsController extends Notifier<LinkPreviewPrefs> {
     final groups = [...p.groups];
     var index = groups.indexWhere((g) => g.id == kMySitesId);
     if (index < 0) {
-      groups.insert(0, const SiteGroup(id: kMySitesId, name: 'My sites'));
+      groups.insert(0, SiteGroup(id: kMySitesId, name: l10n.mySites));
       index = 0;
     }
     final mine = groups[index];

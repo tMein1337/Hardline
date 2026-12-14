@@ -5,6 +5,7 @@ import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// One pane of the settings screen: a title and a scrolling body.
 ///
@@ -590,7 +591,7 @@ class _SettingsMoreState extends State<SettingsMore> {
               ),
             ),
             label: Text(
-              _open ? 'Show less' : widget.label,
+              _open ? l10n.showLess : widget.label,
               style: context.text.subtitle.copyWith(color: colors.textMuted),
             ),
           ),
@@ -644,7 +645,7 @@ class SettingsMoreHeader extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  open ? 'Show less' : label,
+                  open ? l10n.showLess : label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.text.subtitle.copyWith(

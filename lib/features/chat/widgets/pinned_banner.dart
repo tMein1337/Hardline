@@ -15,6 +15,7 @@ import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../timeline_provider.dart';
 import 'reply_preview.dart';
+import '../../../l10n/l10n.dart';
 
 /// Pins or unpins [eventId] in [room], and says so when the server refuses.
 Future<void> pinOrReport(
@@ -31,8 +32,8 @@ Future<void> pinOrReport(
       SnackBar(
         content: Text(
           pinned
-              ? 'Could not pin the message: $error'
-              : 'Could not unpin the message: $error',
+              ? l10n.couldNotPinMessage(error)
+              : l10n.couldNotUnpinMessage(error),
         ),
       ),
     );
@@ -110,9 +111,11 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
                         children: [
                           Text(
                             order.length == 1
-                                ? 'Pinned message'
-                                : 'Pinned message ${index + 1} of '
-                                      '${order.length}',
+                                ? l10n.pinnedMessage
+                                : l10n.pinnedMessageIndexNumberOrderCount(
+                                    index + 1,
+                                    order.length,
+                                  ),
                             style: context.text.timestamp.copyWith(
                               color: colors.accent,
                               fontWeight: FontWeight.w600,
@@ -134,7 +137,7 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
           Builder(
             builder: (context) => IconButton(
               key: const Key('pinned_banner_list'),
-              tooltip: 'All pinned messages',
+              tooltip: l10n.allPinnedMessages,
               iconSize: 18,
               visualDensity: VisualDensity.compact,
               icon: Icon(Icons.list, color: colors.textMuted),
@@ -175,8 +178,8 @@ class PinnedMessagePreview extends ConsumerWidget {
         if (event != null) return _line(context, event);
         return Text(
           snapshot.connectionState == ConnectionState.done
-              ? 'Message not available'
-              : 'Loading…',
+              ? l10n.messageNotAvailable
+              : l10n.loading,
           style: context.text.timestamp.copyWith(fontStyle: FontStyle.italic),
           maxLines: 1,
         );
@@ -200,7 +203,7 @@ class PinnedMessagePreview extends ConsumerWidget {
             ),
           ),
           TextSpan(
-            text: event.redacted ? 'Message deleted' : messageSnippet(event),
+            text: event.redacted ? l10n.messageDeleted : messageSnippet(event),
             style: base.copyWith(color: colors.textMuted),
           ),
         ],
@@ -242,8 +245,8 @@ class _PinnedList extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
               child: Text(
                 pins.ids.length == 1
-                    ? '1 pinned message'
-                    : '${pins.ids.length} pinned messages',
+                    ? l10n.pinnedMessage2
+                    : l10n.idscountPinnedMessages(pins.ids.length),
                 style: context.text.sectionHeader,
               ),
             ),
@@ -251,7 +254,7 @@ class _PinnedList extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                 child: Text(
-                  'Nothing is pinned in this room.',
+                  l10n.nothingPinnedRoom,
                   style: context.text.timestamp.copyWith(
                     color: colors.textMuted,
                   ),
@@ -319,7 +322,7 @@ class _PinnedRow extends ConsumerWidget {
             if (onUnpin case final unpin?)
               IconButton(
                 key: Key('pinned_unpin_$eventId'),
-                tooltip: 'Unpin',
+                tooltip: l10n.unpin,
                 iconSize: 16,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.push_pin, color: colors.textMuted),

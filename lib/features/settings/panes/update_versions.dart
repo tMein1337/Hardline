@@ -13,6 +13,7 @@ import '../../updates/update_actions.dart';
 import '../../updates/update_controller.dart';
 import '../../updates/update_prefs.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Updates › Versions: every release from the last check; the
 /// selected one lists what it adds compared to this version, or what going
@@ -41,8 +42,8 @@ class _UpdateVersionsState extends ConsumerState<UpdateVersions> {
       return SettingsCard(
         child: Text(
           status.phase == UpdatePhase.checking
-              ? 'Asking GitHub…'
-              : 'Check for updates to see the versions.',
+              ? l10n.askingGitHub
+              : l10n.checkUpdatesSeeVersions,
           style: context.text.subtitle,
         ),
       );
@@ -84,9 +85,7 @@ class _UpdateVersionsState extends ConsumerState<UpdateVersions> {
         if (_older)
           for (final r in older) card(r),
         Text(
-          '• The lists come from “Quick patch notes” in each release; older '
-          'releases use a list that ships with Hardline\n'
-          '• Release notes ↗ opens the full text on GitHub',
+          l10n.listsComeQuickPatch,
           style: context.text.timestamp.copyWith(
             color: context.colors.textMuted,
             height: 1.6,
@@ -122,7 +121,7 @@ class _VersionCard extends ConsumerWidget {
     final date = release.publishedAt?.toLocal();
     final tag = [
       if (release.preRelease) 'Pre-release',
-      if (installed) 'Installed',
+      if (installed) l10n.installed,
       if (date != null)
         '${date.year}-${date.month.toString().padLeft(2, '0')}-'
             '${date.day.toString().padLeft(2, '0')}',
@@ -189,8 +188,8 @@ class _VersionCard extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   comparison.newer
-                      ? 'What’s new compared to ${current.toString()}'
-                      : 'What’s missing compared to ${current.toString()}',
+                      ? l10n.whatSNewCompared(current.toString())
+                      : l10n.whatSMissingCompared(current.toString()),
                   style: context.text.fieldLabel,
                 ),
                 for (final (step, notes) in comparison.steps) ...[
@@ -205,10 +204,7 @@ class _VersionCard extends ConsumerWidget {
                     ),
                   ),
                   if (notes.isEmpty)
-                    Text(
-                      'No list for this release.',
-                      style: context.text.timestamp,
-                    ),
+                    Text(l10n.noListRelease, style: context.text.timestamp),
                   for (final note in notes)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,7 +232,7 @@ class _VersionCard extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: () => openReleasePage(release),
-                      child: const Text('Release notes ↗'),
+                      child: Text(l10n.releaseNotes),
                     ),
                     if (action != null)
                       FilledButton.icon(
@@ -294,7 +290,7 @@ class _OlderRow extends StatelessWidget {
               const SizedBox(width: 2),
               Expanded(
                 child: Text(
-                  'Older versions',
+                  l10n.olderVersions,
                   style: context.text.username.copyWith(
                     color: colors.textHeader,
                   ),

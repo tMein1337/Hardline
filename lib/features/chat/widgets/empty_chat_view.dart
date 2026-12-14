@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// Placeholder for the chat column when no room is selected.
 class EmptyChatView extends StatelessWidget {
@@ -21,12 +22,9 @@ class EmptyChatView extends StatelessWidget {
           children: [
             Icon(Icons.forum_outlined, size: 56, color: colors.textFaint),
             const SizedBox(height: 16),
-            Text('No room selected', style: context.text.title),
+            Text(l10n.noRoomSelected, style: context.text.title),
             const SizedBox(height: 4),
-            Text(
-              'Pick a room on the left to start reading.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.pickRoomLeftStart, style: context.text.subtitle),
           ],
         ),
       ),

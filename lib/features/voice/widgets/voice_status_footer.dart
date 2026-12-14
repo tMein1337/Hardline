@@ -14,6 +14,7 @@ import '../wayland_screencast.dart';
 import '../../../core/util/display_name.dart';
 import 'screen_share_menu.dart';
 import 'screen_source_picker.dart';
+import '../../../l10n/l10n.dart';
 
 /// Connection status and call controls, above the user footer.
 ///
@@ -35,11 +36,11 @@ class VoiceStatusFooter extends ConsumerWidget {
 
         final colors = context.colors;
         final (label, color) = switch (controller.status) {
-          CallStatus.connected => ('Voice Connected', colors.voiceConnected),
-          CallStatus.joining => ('Connecting…', colors.voiceConnecting),
-          CallStatus.leaving => ('Disconnecting…', colors.voiceConnecting),
+          CallStatus.connected => (l10n.voiceConnected, colors.voiceConnected),
+          CallStatus.joining => (l10n.connecting, colors.voiceConnecting),
+          CallStatus.leaving => (l10n.disconnecting, colors.voiceConnecting),
           CallStatus.failed => (
-            controller.error ?? 'Connection failed',
+            controller.error ?? l10n.connectionFailed,
             colors.voiceError,
           ),
           CallStatus.idle => ('', colors.textMuted),
@@ -124,7 +125,9 @@ class _Controls extends ConsumerWidget {
         Expanded(
           child: _ControlButton(
             icon: controller.cameraOn ? Icons.videocam : Icons.videocam_off,
-            tooltip: controller.cameraOn ? 'Turn off camera' : 'Turn on camera',
+            tooltip: controller.cameraOn
+                ? l10n.turnOffCamera
+                : l10n.turnCamera2,
             color: controller.cameraOn
                 ? colors.voiceControlIconActive
                 : colors.voiceControlIcon,
@@ -139,9 +142,9 @@ class _Controls extends ConsumerWidget {
                 ? Icons.stop_screen_share
                 : Icons.screen_share,
             tooltip: switch (controller.shares.length) {
-              0 => 'Share your screen',
+              0 => l10n.shareScreen2,
               1 => 'Sharing 1 screen',
-              final count => 'Sharing $count screens',
+              final count => l10n.sharingCountScreens(count),
             },
             color: controller.screenSharing
                 ? colors.voiceControlIconActive
@@ -152,7 +155,7 @@ class _Controls extends ConsumerWidget {
         Expanded(
           child: _ControlButton(
             icon: controller.micMuted ? Icons.mic_off : Icons.mic,
-            tooltip: controller.micMuted ? 'Unmute' : 'Mute',
+            tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
             color: controller.micMuted
                 ? colors.voiceMutedIcon
                 : colors.voiceControlIcon,
@@ -164,7 +167,7 @@ class _Controls extends ConsumerWidget {
         Expanded(
           child: _ControlButton(
             icon: controller.deafened ? Icons.headset_off : Icons.headset,
-            tooltip: controller.deafened ? 'Undeafen' : 'Deafen',
+            tooltip: controller.deafened ? l10n.undeafen : l10n.deafen,
             color: controller.deafened
                 ? colors.voiceDeafenedIcon
                 : colors.voiceControlIcon,
@@ -176,7 +179,7 @@ class _Controls extends ConsumerWidget {
         Expanded(
           child: _ControlButton(
             icon: Icons.call_end,
-            tooltip: 'Disconnect',
+            tooltip: l10n.disconnect,
             color: colors.voiceControlDanger,
             onPressed: controller.status == CallStatus.leaving
                 ? null
@@ -253,12 +256,7 @@ Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
       await controller.startWaylandScreenShare();
     } else {
       messenger?.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Screen sharing on Wayland needs xdg-desktop-portal with '
-            'PipeWire, and this build has no support for it.',
-          ),
-        ),
+        SnackBar(content: Text(l10n.screenSharingWaylandNeeds)),
       );
     }
     return;

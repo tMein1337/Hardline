@@ -23,6 +23,7 @@ import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
 import 'viewer_items.dart';
+import '../../../l10n/l10n.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -119,8 +120,8 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
       event.senderFromMemoryOrFallback.calcDisplayname(),
     );
     final where = count == 1
-        ? 'Only file here'
-        : '${_index + 1} of $count from $sender';
+        ? l10n.onlyFileHere
+        : l10n.indexnumberCountSender(_index + 1, count, sender);
 
     return CallbackShortcuts(
       bindings: {
@@ -253,7 +254,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                         if (isImage) ...[
                           _BarButton(
                             icon: Icons.remove,
-                            tooltip: 'Zoom out',
+                            tooltip: l10n.zoomOut,
                             onTap: () => _scale(1 / 1.25),
                           ),
                           SizedBox(
@@ -266,7 +267,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                           ),
                           _BarButton(
                             icon: Icons.add,
-                            tooltip: 'Zoom in',
+                            tooltip: l10n.zoom,
                             onTap: () => _scale(1.25),
                           ),
                           const _BarDivider(),
@@ -275,7 +276,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                           _BarButton(
                             key: const Key('viewer_copy'),
                             icon: Icons.copy_all_outlined,
-                            tooltip: 'Copy all',
+                            tooltip: l10n.copyAll,
                             onTap: () {
                               final text = _text;
                               if (text == null) return;
@@ -289,20 +290,23 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                         _BarButton(
                           key: const Key('viewer_download'),
                           icon: Icons.download_outlined,
-                          tooltip: 'Download',
+                          tooltip: l10n.download,
                           onTap: () => unawaited(
-                            _run(() => saveAttachment(event), 'Could not save'),
+                            _run(
+                              () => saveAttachment(event),
+                              l10n.couldNotSave,
+                            ),
                           ),
                         ),
                         if (canOpenExternally(event))
                           _BarButton(
                             key: const Key('viewer_open'),
                             icon: Icons.open_in_new,
-                            tooltip: 'Open with default app',
+                            tooltip: l10n.openDefaultApp,
                             onTap: () => unawaited(
                               _run(
                                 () => openExternally(event),
-                                'Could not open',
+                                l10n.couldNotOpen,
                               ),
                             ),
                           ),
@@ -387,8 +391,7 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
         if (image == null) {
           return Center(
             child: Text(
-              'Could not load this picture at full size. It can still be '
-              'downloaded.',
+              l10n.couldNotLoadPicture,
               style: context.text.messageBody,
               textAlign: TextAlign.center,
             ),
@@ -463,7 +466,7 @@ class _TextPaneState extends State<_TextPane> {
             if (snapshot.hasError) {
               return Center(
                 child: Text(
-                  'Could not read this file.',
+                  l10n.couldNotReadFile2,
                   style: context.text.messageBody,
                 ),
               );
@@ -489,9 +492,7 @@ class _TextPaneState extends State<_TextPane> {
                   return Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
-                      'The file goes on; only the first '
-                      '${formatBytes(kMaxTextBytes)} are shown. Download it '
-                      'for the rest.',
+                      l10n.fileGoesOnlyFirst(formatBytes(kMaxTextBytes)),
                       style: context.text.timestamp,
                     ),
                   );
@@ -552,7 +553,7 @@ class _TextPaneState extends State<_TextPane> {
                             style: context.text.inputText,
                             decoration: InputDecoration(
                               isDense: true,
-                              hintText: 'Find in file',
+                              hintText: l10n.findFile,
                               prefixIcon: const Icon(Icons.search, size: 16),
                               suffixText: query.isEmpty ? null : '$hits',
                             ),
@@ -562,13 +563,13 @@ class _TextPaneState extends State<_TextPane> {
                       ] else
                         _BarButton(
                           icon: Icons.search,
-                          tooltip: 'Find in file (Ctrl+F)',
+                          tooltip: l10n.findFileCtrlF,
                           onTap: _openFind,
                         ),
                       _BarButton(
                         key: const Key('viewer_wrap'),
                         icon: Icons.wrap_text,
-                        tooltip: _wrap ? 'Do not wrap lines' : 'Wrap lines',
+                        tooltip: _wrap ? l10n.doNotWrapLines : l10n.wrapLines,
                         selected: _wrap,
                         onTap: () => setState(() => _wrap = !_wrap),
                       ),
@@ -609,14 +610,14 @@ class _FilePane extends StatelessWidget {
           Text(name, style: context.text.title),
           Text(
             [
-              type?.label ?? 'File',
+              type?.label ?? l10n.file,
               if (size != null) formatBytes(size),
             ].join(' · '),
             style: context.text.timestamp.copyWith(color: colors.textMuted),
           ),
           if (kind == AttachmentKind.video)
             Text(
-              'Videos play in your default app.',
+              l10n.videosPlayDefaultApp,
               style: context.text.timestamp.copyWith(color: colors.textMuted),
             ),
         ],

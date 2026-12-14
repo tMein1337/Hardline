@@ -34,6 +34,7 @@ import 'user_card.dart';
 import '../../hotkeys/hotkey_keys.dart';
 import '../../search/search_card.dart';
 import '../../search/search_prefs.dart';
+import '../../../l10n/l10n.dart';
 
 /// Width of the room card.
 /// The room card's default width; it can be dragged wider or narrower.
@@ -63,7 +64,9 @@ class RoomCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final rooms = ref.watch(floatingRoomListProvider(spaceId)).items;
-    final roomsTitle = spaceId == kHomeSpaceId ? 'Direct messages' : 'Rooms';
+    final roomsTitle = spaceId == kHomeSpaceId
+        ? l10n.directMessages
+        : l10n.rooms;
     // Favourites above, low priority below, each under its own heading.
     final entries = RoomSections.of(rooms).entries(roomsTitle: roomsTitle);
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
@@ -190,7 +193,7 @@ class _OverviewRow extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'Overview',
+              l10n.overview,
               style: context.text.username.copyWith(
                 fontSize: context.text.sized(13),
                 color: selected ? colors.textHeader : colors.textPrimary,
@@ -220,7 +223,7 @@ class _RoomCardHeader extends ConsumerWidget {
     final shapes = context.shapes;
     final entries = ref.watch(dockEntriesProvider).items;
     final space = entries.where((e) => e.id == spaceId).firstOrNull;
-    final name = space?.name ?? 'Home';
+    final name = space?.name ?? l10n.home;
     final elsewhere = entries
         .where((e) => e.id != spaceId)
         .fold(0, (sum, e) => sum + e.notificationCount);
@@ -261,7 +264,7 @@ class _RoomCardHeader extends ConsumerWidget {
                     if (dockHidden && elsewhere > 0) ...[
                       const SizedBox(width: 8),
                       AppTooltip(
-                        message: 'Unread in your other spaces',
+                        message: l10n.unreadOtherSpaces,
                         child: UnreadBadge(count: elsewhere),
                       ),
                     ],
@@ -280,15 +283,15 @@ class _RoomCardHeader extends ConsumerWidget {
           CardIconButton(
             key: const Key('room_card_explore'),
             icon: Icons.travel_explore,
-            tooltip: 'Explore public rooms',
+            tooltip: l10n.explorePublicRooms,
             onTap: () => showExploreRoomsCard(context),
           ),
           if (_canCreateHere(ref))
             CardIconButton(
               icon: Icons.add,
               tooltip: spaceId == kHomeSpaceId || spaceId == kOtherRoomsId
-                  ? 'Create a room'
-                  : 'Create a room in this space',
+                  ? l10n.createRoom
+                  : l10n.createRoomSpace,
               onTap: () => CreateRoomDialog.show(
                 context,
                 kind: CreateKind.room,
@@ -345,9 +348,9 @@ class _EmptyRooms extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       child: Text(
         switch (spaceId) {
-          kHomeSpaceId => 'No direct messages yet.',
-          kOtherRoomsId => 'Rooms that belong to no space appear here.',
-          _ => 'This space has no rooms you have joined.',
+          kHomeSpaceId => l10n.noDirectMessagesYet,
+          kOtherRoomsId => l10n.roomsBelongNoSpace,
+          _ => l10n.spaceHasNoRooms,
         },
         textAlign: TextAlign.center,
         style: context.text.subtitle,

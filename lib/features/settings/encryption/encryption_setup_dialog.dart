@@ -11,6 +11,7 @@ import '../widgets/text_prompt.dart';
 import 'recovery_key_prompt.dart';
 import 'encryption_setup.dart';
 import 'encryption_status.dart';
+import '../../../l10n/l10n.dart';
 
 /// What [EncryptionSetupDialog] is asked to do. Each one ends with a new
 /// recovery key on screen.
@@ -73,12 +74,10 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
       client: ref.read(clientProvider),
       askPassword: () => promptForText(
         context,
-        title: 'Confirm it is you',
-        description:
-            'Your homeserver needs your password before it will accept new '
-            'encryption keys.',
-        hint: 'Password',
-        confirmLabel: 'Confirm',
+        title: l10n.confirm,
+        description: l10n.homeserverNeedsPasswordBefore,
+        hint: l10n.password,
+        confirmLabel: l10n.confirm2,
         obscure: true,
       ),
       askRecoveryKey: () => promptForRecoveryKey(
@@ -133,17 +132,17 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
   }
 
   String get _title => switch ((_step, _action)) {
-    (_Step.intro, RecoveryAction.setup) => 'Set up encryption',
-    (_Step.intro, RecoveryAction.change) => 'Change recovery key',
-    (_Step.intro, RecoveryAction.reset) => 'Reset encryption',
-    (_Step.running, RecoveryAction.setup) => 'Setting up…',
-    (_Step.running, RecoveryAction.change) => 'Changing the key…',
-    (_Step.running, RecoveryAction.reset) => 'Resetting…',
-    (_Step.showKey, RecoveryAction.change) => 'Save your new recovery key',
-    (_Step.showKey, _) => 'Save your recovery key',
-    (_Step.failed, RecoveryAction.setup) => 'Setup failed',
-    (_Step.failed, RecoveryAction.change) => 'Changing the key failed',
-    (_Step.failed, RecoveryAction.reset) => 'Reset failed',
+    (_Step.intro, RecoveryAction.setup) => l10n.setUpEncryption,
+    (_Step.intro, RecoveryAction.change) => l10n.changeRecoveryKey,
+    (_Step.intro, RecoveryAction.reset) => l10n.resetEncryption,
+    (_Step.running, RecoveryAction.setup) => l10n.settingUp,
+    (_Step.running, RecoveryAction.change) => l10n.changingKey,
+    (_Step.running, RecoveryAction.reset) => l10n.resetting,
+    (_Step.showKey, RecoveryAction.change) => l10n.saveNewRecoveryKey,
+    (_Step.showKey, _) => l10n.saveRecoveryKey,
+    (_Step.failed, RecoveryAction.setup) => l10n.setupFailed,
+    (_Step.failed, RecoveryAction.change) => l10n.changingKeyFailed,
+    (_Step.failed, RecoveryAction.reset) => l10n.resetFailed,
   };
 
   Widget _body(BuildContext context) {
@@ -155,19 +154,9 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Creates a new recovery key and moves your encryption keys to '
-              'it. The current key stops working.',
-              style: context.text.messageBody,
-            ),
+            Text(l10n.createsNewRecoveryKey, style: context.text.messageBody),
             const SizedBox(height: 12),
-            Text(
-              'Nothing else changes: your sessions stay verified, people who '
-              'verified you stay verified, and old messages stay readable. '
-              'If this session does not hold every key, you are asked for '
-              'the current recovery key.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.nothingElseChangesSessions, style: context.text.subtitle),
           ],
         );
 
@@ -176,21 +165,9 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Only for when your recovery key is lost and no signed-in '
-              'session can verify this one. It replaces your encryption '
-              'identity, your recovery key and your message-key backup.',
-              style: context.text.messageBody,
-            ),
+            Text(l10n.onlyWhenRecoveryKey, style: context.text.messageBody),
             const SizedBox(height: 12),
-            Text(
-              '• Your other sessions have to be verified again.\n'
-              '• People who verified you see that your identity changed and '
-              'have to verify you again.\n'
-              '• Messages whose keys are only in the old backup can no longer '
-              'be read. Keys this session has go into the new backup.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.otherSessionsHaveVerified, style: context.text.subtitle),
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('encryption_reset_understood'),
@@ -200,7 +177,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
               onChanged: (value) =>
                   setState(() => _resetUnderstood = value ?? false),
               title: Text(
-                'I understand that this cannot be undone',
+                l10n.iUnderstandCannotUndone,
                 style: context.text.messageBody,
               ),
             ),
@@ -212,20 +189,9 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'This account has no cross-signing identity yet, which is why '
-              'other clients show your messages as coming from an unverified '
-              'device.',
-              style: context.text.messageBody,
-            ),
+            Text(l10n.accountHasNoCross, style: context.text.messageBody),
             const SizedBox(height: 12),
-            Text(
-              'Setting it up creates a signing identity for your account, '
-              'signs this session with it, and turns on an encrypted backup of '
-              'your message keys. You will get a recovery key to store '
-              'somewhere safe.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.settingUpCreatesSigning, style: context.text.subtitle),
           ],
         );
 
@@ -241,11 +207,8 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
             Expanded(
               child: Text(
                 _action == RecoveryAction.change
-                    ? 'Moving your keys to the new recovery key. This can '
-                          'take a few seconds, longer if another session is '
-                          'asked for a key.'
-                    : 'Creating keys and publishing them. This takes a few '
-                          'seconds.',
+                    ? l10n.movingKeysNewRecovery
+                    : l10n.creatingKeysPublishingThem,
                 style: context.text.subtitle,
               ),
             ),
@@ -257,11 +220,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'This is the only time it is shown. It is the only way back into '
-              'your encrypted history if you lose every signed-in session.',
-              style: context.text.messageBody,
-            ),
+            Text(l10n.onlyTimeShownOnly, style: context.text.messageBody),
             const SizedBox(height: 16),
             Container(
               decoration: BoxDecoration(
@@ -292,11 +251,11 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
                   );
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Recovery key copied')),
+                    SnackBar(content: Text(l10n.recoveryKeyCopied)),
                   );
                 },
                 icon: const Icon(Icons.copy, size: 16),
-                label: const Text('Copy'),
+                label: Text(l10n.copy),
               ),
             ),
             CheckboxListTile(
@@ -306,7 +265,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
               value: _saved,
               onChanged: (value) => setState(() => _saved = value ?? false),
               title: Text(
-                'I have saved it somewhere safe',
+                l10n.iHaveSavedSomewhere,
                 style: context.text.messageBody,
               ),
             ),
@@ -321,7 +280,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                _error ?? 'Something went wrong.',
+                _error ?? l10n.somethingWentWrong2,
                 style: context.text.messageBody,
               ),
             ),
@@ -337,17 +296,17 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
       _Step.intro => [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         switch (_action) {
           RecoveryAction.setup => FilledButton(
             onPressed: _start,
-            child: const Text('Set up'),
+            child: Text(l10n.setUp),
           ),
           RecoveryAction.change => FilledButton(
             key: const Key('encryption_change_start'),
             onPressed: _start,
-            child: const Text('Change key'),
+            child: Text(l10n.changeKey),
           ),
           RecoveryAction.reset => FilledButton(
             key: const Key('encryption_reset_start'),
@@ -356,7 +315,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
               foregroundColor: Colors.white,
             ),
             onPressed: _resetUnderstood ? _start : null,
-            child: const Text('Reset'),
+            child: Text(l10n.reset),
           ),
         },
       ],
@@ -366,15 +325,15 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
           // Gated on the checkbox because there is no second chance: the
           // private key it encodes is not stored anywhere we can read again.
           onPressed: _saved ? () => Navigator.of(context).pop() : null,
-          child: const Text('Done'),
+          child: Text(l10n.done),
         ),
       ],
       _Step.failed => [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Close', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.close, style: TextStyle(color: colors.textMuted)),
         ),
-        FilledButton(onPressed: _start, child: const Text('Try again')),
+        FilledButton(onPressed: _start, child: Text(l10n.tryAgain)),
       ],
     };
   }
@@ -408,9 +367,7 @@ Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
   try {
     await setup.signInWithRecoveryKey(key);
     ref.invalidate(encryptionStatusProvider);
-    messenger.showSnackBar(
-      const SnackBar(content: Text('This session is now verified')),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.sessionNowVerified)));
     return true;
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(error.toString())));

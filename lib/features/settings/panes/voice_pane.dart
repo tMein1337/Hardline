@@ -13,6 +13,7 @@ import '../../voice/voice_prefs_state.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/settings_layout.dart';
 import 'call_view_settings.dart';
+import '../../../l10n/l10n.dart';
 
 /// Voice & video settings: which microphone to capture and where to play.
 ///
@@ -36,17 +37,15 @@ class VoicePane extends ConsumerWidget {
             const SizedBox(height: 16),
             SettingsMore(
               key: const Key('voice_more'),
-              label: 'Bars, hidden video, video quality, double-click',
+              label: l10n.barsHiddenVideoVideo,
               children: [const InCallMoreSettings(), ...children],
             ),
           ]
         : children;
 
     return SettingsPane(
-      title: floating ? 'Voice and video' : 'Voice & Video',
-      description: floating
-          ? 'Your devices, and how calls look and behave.'
-          : null,
+      title: floating ? l10n.voiceVideo : 'Voice & Video',
+      description: floating ? l10n.devicesHowCallsLook : null,
       children: [
         devices.when(
           loading: () => const Padding(
@@ -55,7 +54,7 @@ class VoicePane extends ConsumerWidget {
           ),
           error: (error, _) => SettingsCard(
             child: Text(
-              'Could not read the audio devices.\n$error',
+              l10n.couldNotReadAudio(error),
               style: context.text.subtitle,
             ),
           ),
@@ -64,7 +63,7 @@ class VoicePane extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _DeviceSection(
-                  label: 'Microphone',
+                  label: l10n.microphone,
                   icon: Icons.mic,
                   devices: data.inputs.items,
                   selected: resolveDevice(prefs.inputDevice, data.inputs.items),
@@ -77,7 +76,7 @@ class VoicePane extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 _DeviceSection(
-                  label: 'Output',
+                  label: l10n.output,
                   icon: Icons.headphones,
                   devices: data.outputs.items,
                   selected: resolveDevice(
@@ -94,10 +93,7 @@ class VoicePane extends ConsumerWidget {
                 if (!floating) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Changing the microphone during a call reopens it, so others '
-                    'may miss a moment. Changing the output is silent. On the '
-                    'system default, Windows may move you to a different device '
-                    'mid-call without saying so — naming one here avoids that.',
+                    l10n.changingMicrophoneDuringCall,
                     style: context.text.timestamp,
                   ),
                 ],
@@ -106,7 +102,7 @@ class VoicePane extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('Microphone breakpoint'),
+        SettingsLabel(l10n.microphoneBreakpoint),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,14 +114,12 @@ class VoicePane extends ConsumerWidget {
                 // anybody reads from a tooltip that appeared under their
                 // pointer — the rest of it is on the page below, where it can
                 // be read at leisure instead of raced.
-                message:
-                    'Moves the reading, not your voice: raise it until talking '
-                    'fills about two thirds of the bar.',
+                message: l10n.movesReadingNotVoice,
                 child: Row(
                   children: [
                     SizedBox(
                       width: 74,
-                      child: Text('Gain', style: context.text.subtitle),
+                      child: Text(l10n.gain, style: context.text.subtitle),
                     ),
                     Expanded(
                       child: Slider(
@@ -153,24 +147,21 @@ class VoicePane extends ConsumerWidget {
               if (!floating) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Gain moves the measurement only — nobody hears you any '
-                  'louder, and it cannot make you louder to them. A quiet '
-                  'microphone can read far below where the breakpoint is '
-                  'allowed to go, which is what this is for: bring the reading '
-                  'up first, then set the breakpoint underneath your voice.',
+                  l10n.gainMovesMeasurementOnly,
                   style: context.text.timestamp,
                 ),
               ],
               const SizedBox(height: 12),
               SettingsHint(
-                message:
-                    'Where you stop being background noise and start being '
-                    'speech. Talk normally and put it between the two.',
+                message: l10n.whereStopBeingBackground,
                 child: Row(
                   children: [
                     SizedBox(
                       width: 74,
-                      child: Text('Breakpoint', style: context.text.subtitle),
+                      child: Text(
+                        l10n.breakpoint,
+                        style: context.text.subtitle,
+                      ),
                     ),
                     Expanded(
                       child: Slider(
@@ -206,16 +197,12 @@ class VoicePane extends ConsumerWidget {
               SettingsSwitchTile(
                 contentPadding: EdgeInsets.zero,
                 value: prefs.noiseGate,
-                title: 'Stop sending audio below the breakpoint',
+                title: l10n.stopSendingAudioBelow,
                 // Kept on the page rather than moved to a hover. Everything
                 // else here explains a control; this one says what happens if
                 // you get it wrong, and being inaudible is the one failure you
                 // cannot notice from this end.
-                subtitle:
-                    'Keyboard noise, a fan and breathing never reach the call. '
-                    'Set the breakpoint too high and people stop hearing you — '
-                    'which is not something you can notice from this end, so '
-                    'watch the meter while you talk before turning it on.',
+                subtitle: l10n.keyboardNoiseFanBreathing,
                 onChanged: (value) =>
                     ref.read(voicePrefsProvider.notifier).setNoiseGate(value),
               ),
@@ -223,7 +210,7 @@ class VoicePane extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('Microphone quality'),
+        SettingsLabel(l10n.microphoneQuality),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -238,42 +225,35 @@ class VoicePane extends ConsumerWidget {
                     .setMicBitrateKbps(kbps),
               ),
               const SizedBox(height: 12),
-              Text(
-                'How much of your voice is sent. Higher sounds fuller, lower '
-                'holds up better on a weak connection. Applies from the next '
-                'call you join.',
-                style: context.text.timestamp,
-              ),
+              Text(l10n.howMuchVoiceSent, style: context.text.timestamp),
             ],
           ),
         ),
         if (floating) ...[
           const SizedBox(height: 24),
-          const SettingsLabel('In a call'),
+          SettingsLabel(l10n.call2),
           const InCallSettings(),
         ],
         // Outside "more" in both layouts: whether a call makes a sound is
         // something people look for, not a detail.
         const SizedBox(height: 24),
-        const SettingsLabel('Sounds'),
+        SettingsLabel(l10n.sounds),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Column(
             children: [
               SettingsSwitchTile(
                 value: prefs.callSounds,
-                title: 'Play a sound when you join or leave a call',
-                subtitle:
-                    'Also when a call drops you. Plays on your system\'s '
-                    'default output.',
+                title: l10n.playSoundWhenJoin,
+                subtitle: l10n.alsoWhenCallDrops,
                 onChanged: (value) =>
                     ref.read(voicePrefsProvider.notifier).setCallSounds(value),
               ),
               const SettingsDivider(),
               SettingsSwitchTile(
                 value: prefs.participantSounds,
-                title: 'Play a sound when others join or leave your call',
-                subtitle: 'A quieter one, and never while you are deafened.',
+                title: l10n.playSoundWhenOthers,
+                subtitle: l10n.quieterOneNeverWhile,
                 onChanged: (value) => ref
                     .read(voicePrefsProvider.notifier)
                     .setParticipantSounds(value),
@@ -281,11 +261,8 @@ class VoicePane extends ConsumerWidget {
               const SettingsDivider(),
               SettingsSwitchTile(
                 value: prefs.controlSounds,
-                title:
-                    'Play a sound when you mute, deafen or share your screen',
-                subtitle:
-                    'And when you switch them back. Handy with the hotkeys, '
-                    'when the app is not on screen.',
+                title: l10n.playSoundWhenMute,
+                subtitle: l10n.whenSwitchThemBack,
                 onChanged: (value) => ref
                     .read(voicePrefsProvider.notifier)
                     .setControlSounds(value),
@@ -295,15 +272,13 @@ class VoicePane extends ConsumerWidget {
         ),
         ...moreOrInline(floating, [
           const SizedBox(height: 24),
-          const SettingsLabel('Screen sharing'),
+          SettingsLabel(l10n.screenSharing),
           SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: SettingsSwitchTile(
               value: prefs.shareSystemAudio,
-              title: 'Share system audio when sharing a screen',
-              subtitle:
-                  'Sends the audio of what you share. On speakers this can echo '
-                  'the others back to them — headphones avoid that.',
+              title: l10n.shareSystemAudioWhen,
+              subtitle: l10n.sendsAudioWhatShare,
               onChanged: (value) => ref
                   .read(voicePrefsProvider.notifier)
                   .setShareSystemAudio(value),
@@ -311,17 +286,13 @@ class VoicePane extends ConsumerWidget {
           ),
 
           const SizedBox(height: 24),
-          const SettingsLabel('Joining'),
+          SettingsLabel(l10n.joining),
           SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: SettingsSwitchTile(
               value: prefs.doubleClickToJoin,
-              title: 'Double-click a channel to join its call',
-              subtitle:
-                  'Only when a call is already running there. Off by default '
-                  'because binding a double-click makes every single click on a '
-                  'channel wait to see whether a second one is coming, which '
-                  'makes switching rooms feel slow.',
+              title: l10n.doubleClickChannelJoin,
+              subtitle: l10n.onlyWhenCallAlready,
               onChanged: (value) => ref
                   .read(voicePrefsProvider.notifier)
                   .setDoubleClickToJoin(value),
@@ -329,7 +300,7 @@ class VoicePane extends ConsumerWidget {
           ),
 
           const SizedBox(height: 24),
-          const SettingsLabel('Diagnostics'),
+          SettingsLabel(l10n.diagnostics),
           SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: SettingsSwitchTile(
@@ -337,16 +308,11 @@ class VoicePane extends ConsumerWidget {
               onChanged: (value) => ref
                   .read(voicePrefsProvider.notifier)
                   .setVerboseCallLog(value),
-              title: 'Log call connection details',
+              title: l10n.logCallConnectionDetails,
               // On the page rather than behind a hover, because somebody reads
               // this while a call is already refusing to connect — which is
               // exactly when a control whose meaning is hidden is no use.
-              subtitle:
-                  'Prints what the call server offers and whether the media '
-                  'connection is ever made. Off by default: it is several lines '
-                  'a second during a call. Turn it on when a call will not '
-                  'connect — the error alone cannot say whether the problem is '
-                  'the server, the network between you, or a firewall.',
+              subtitle: l10n.printsWhatCallServer,
             ),
           ),
         ]),
@@ -387,7 +353,7 @@ class _DeviceSection extends StatelessWidget {
         const SizedBox(height: 6),
         if (devices.isEmpty)
           Text(
-            'No $label device found.',
+            l10n.noLabelDeviceFound(label),
             style: context.text.subtitle.copyWith(color: colors.voiceError),
           )
         else
@@ -417,7 +383,7 @@ class _DeviceSection extends StatelessWidget {
                   DropdownMenuItem(
                     value: null,
                     child: Text(
-                      'System default',
+                      l10n.systemDefault,
                       style: context.text.messageBody,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

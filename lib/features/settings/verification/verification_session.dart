@@ -8,6 +8,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'sas_digits.dart';
+import '../../../l10n/l10n.dart';
 
 /// One verification, wrapped so widgets can listen to it.
 ///
@@ -284,13 +285,11 @@ class VerificationSession extends ChangeNotifier {
 String describeVerificationEnd(VerificationSession session) {
   final code = session.request.canceledCode;
   return switch (code) {
-    'm.mismatched_sas' =>
-      'The codes did not match. Nothing was verified — if you did not expect '
-          'this, someone may be intercepting the session.',
-    'm.user' => 'Cancelled.',
-    'm.timeout' => 'The other session did not respond in time.',
-    'm.accepted' => 'Answered on another device.',
-    null => session.cancelReason ?? 'Verification failed.',
-    _ => session.cancelReason ?? 'Verification failed ($code).',
+    'm.mismatched_sas' => l10n.codesDidNotMatch,
+    'm.user' => l10n.cancelled2,
+    'm.timeout' => l10n.otherSessionDidNot,
+    'm.accepted' => l10n.answeredAnotherDevice,
+    null => session.cancelReason ?? l10n.verificationFailed,
+    _ => session.cancelReason ?? l10n.verificationFailedCode(code),
   };
 }

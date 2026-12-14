@@ -7,39 +7,50 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../l10n/l10n.dart';
 
 /// How the tiles of a call are arranged.
 enum CallLayout {
   /// Focus while somebody shares a screen, a grid otherwise.
-  auto('Auto'),
-  grid('Grid'),
-  focus('Focus');
+  auto,
+  grid,
+  focus;
 
-  const CallLayout(this.label);
+  const CallLayout();
 
-  final String label;
+  String get label => switch (this) {
+    CallLayout.auto => l10n.auto,
+    CallLayout.grid => l10n.grid,
+    CallLayout.focus => l10n.focus,
+  };
 }
 
 /// The most video this computer asks the SFU for, per stream.
 enum ReceiveLimit {
-  none('No limit'),
-  p1080('1080p'),
-  p720('720p'),
-  p360('360p');
+  none,
+  p1080,
+  p720,
+  p360;
 
-  const ReceiveLimit(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    ReceiveLimit.none => l10n.noLimit,
+    ReceiveLimit.p1080 => '1080p',
+    ReceiveLimit.p720 => '720p',
+    ReceiveLimit.p360 => '360p',
+  };
 }
 
 /// What is left of a stream hidden only for you.
 enum HiddenStreamDisplay {
-  placeholder('Placeholder'),
-  remove('Remove tile');
+  placeholder,
+  remove;
 
-  const HiddenStreamDisplay(this.label);
+  const HiddenStreamDisplay();
 
-  final String label;
+  String get label => switch (this) {
+    HiddenStreamDisplay.placeholder => l10n.placeholder,
+    HiddenStreamDisplay.remove => l10n.removeTile,
+  };
 }
 
 /// How the call view behaves, per computer.

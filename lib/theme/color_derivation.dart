@@ -8,38 +8,39 @@ library;
 import 'package:flutter/painting.dart';
 
 import 'color_slots.dart';
+import '../l10n/l10n.dart';
 
 /// The four colours Simple shows, with the names it shows them by.
-const simpleColorSlots = <String, String>{
-  ColorSlot.accent: 'Accent',
-  ColorSlot.timelineBackground: 'Background',
-  ColorSlot.cardSurface: 'Cards',
-  ColorSlot.textHeader: 'Text',
+Map<String, String> get simpleColorSlots => <String, String>{
+  ColorSlot.accent: l10n.accent,
+  ColorSlot.timelineBackground: l10n.background,
+  ColorSlot.cardSurface: l10n.cards,
+  ColorSlot.textHeader: l10n.text,
 };
 
 /// The most-used slots, grouped, for the Advanced view.
-const advancedColorGroups = <String, List<String>>{
-  'Cards and menus': [
+Map<String, List<String>> get advancedColorGroups => <String, List<String>>{
+  l10n.cardsMenus: [
     ColorSlot.cardSurface,
     ColorSlot.cardBorder,
     ColorSlot.menuSurface,
     ColorSlot.menuHighlight,
     ColorSlot.cardSelected,
   ],
-  'Surfaces': [
+  l10n.surfaces: [
     ColorSlot.timelineBackground,
     ColorSlot.listItemSelected,
     ColorSlot.listItemHover,
     ColorSlot.spaceRail,
     ColorSlot.roomSidebar,
   ],
-  'Text': [
+  l10n.text: [
     ColorSlot.textHeader,
     ColorSlot.textPrimary,
     ColorSlot.textMuted,
     ColorSlot.textLink,
   ],
-  'Accent and states': [
+  l10n.accentStates: [
     ColorSlot.accent,
     ColorSlot.danger,
     ColorSlot.success,

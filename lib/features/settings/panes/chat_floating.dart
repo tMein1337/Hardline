@@ -12,6 +12,7 @@ import '../../chat/link_previews/site_groups.dart';
 import '../widgets/settings_layout.dart';
 import 'link_preview_settings.dart';
 import 'preview_template_settings.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Chat › Media and files, as on the design board: file previews
 /// and how large a file may be to load on its own.
@@ -58,8 +59,8 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
         SettingsToggleRow(
           key: const Key('media_file_previews'),
           value: prefs.filePreviews,
-          title: 'Show file previews',
-          inline: 'Images, videos, first lines of text files',
+          title: l10n.showFilePreviews,
+          inline: l10n.imagesVideosFirstLines,
           onChanged: (value) =>
               controller.update((p) => p.copyWith(filePreviews: value)),
         ),
@@ -72,7 +73,7 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
               child: Row(
                 children: [
                   Text(
-                    'Load automatically up to',
+                    l10n.loadAutomaticallyUp,
                     maxLines: 1,
                     style: context.text.messageBody.copyWith(
                       color: colors.textHeader,
@@ -130,17 +131,9 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          'Larger files show a card with size and a download button. 0 MB: '
-          'nothing loads on its own. Videos never play on their own.',
-          style: note,
-        ),
+        Text(l10n.largerFilesShowCard, style: note),
         const SizedBox(height: 4),
-        Text(
-          'Files you send to encrypted rooms are always encrypted before '
-          'upload, thumbnails too. The server only stores ciphertext.',
-          style: note,
-        ),
+        Text(l10n.filesSendEncryptedRooms, style: note),
       ],
     );
   }
@@ -152,13 +145,13 @@ class ChatMore extends StatelessWidget {
   const ChatMore({super.key});
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SettingsLabel('Sites for self-loaded previews'),
+      SettingsLabel(l10n.sitesSelfLoadedPreviews),
       LinkPreviewSettings(sites: true),
       SizedBox(height: 18),
-      SettingsLabel('Preview templates'),
+      SettingsLabel(l10n.previewTemplates),
       PreviewTemplateSettings(),
     ],
   );
@@ -261,7 +254,7 @@ class ChatPreviewAside extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          'Pull request #27',
+                          l10n.pullRequest,
                           style: context.text.messageBody.copyWith(
                             fontWeight: FontWeight.w600,
                             color: colors.textHeader,
@@ -282,7 +275,7 @@ class ChatPreviewAside extends ConsumerWidget {
       key: const Key('chat_preview_aside'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsLabel('Preview'),
+        SettingsLabel(l10n.preview),
         SettingsAsideCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Column(
@@ -298,9 +291,7 @@ class ChatPreviewAside extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'Assumes this server has link previews turned off, as Synapse does '
-          'by default. Without a preview the message shows just the link, '
-          'with no extra text.',
+          l10n.assumesServerHasLink,
           style: context.text.timestamp.copyWith(
             color: colors.textMuted,
             height: 1.6,

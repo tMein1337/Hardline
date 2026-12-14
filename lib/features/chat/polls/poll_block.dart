@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../widgets/composer_card.dart';
 import 'poll_draft.dart';
+import '../../../l10n/l10n.dart';
 
 /// The poll being written, as a block in the composer card: the question,
 /// one line per answer, and whether results show before the poll ends.
@@ -101,7 +102,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Poll',
+                  l10n.poll,
                   style: context.text.messageBody.copyWith(
                     color: colors.textHeader,
                     fontWeight: FontWeight.w600,
@@ -122,8 +123,8 @@ class _PollBlockState extends ConsumerState<PollBlock> {
                   ),
                   child: Text(
                     draft.disclosed
-                        ? 'Results visible while voting'
-                        : 'Results after the poll ends',
+                        ? l10n.resultsVisibleWhileVoting
+                        : l10n.resultsAfterPollEnds,
                     style: small.copyWith(
                       color: hovered ? colors.textHeader : colors.textMuted,
                     ),
@@ -134,7 +135,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
                 key: const Key('composer_poll_remove'),
                 icon: Icons.close,
                 size: 14,
-                tooltip: 'Remove poll',
+                tooltip: l10n.removePoll,
                 onPressed: () =>
                     ref.read(pollDraftsProvider.notifier).clear(widget.roomId),
               ),
@@ -144,7 +145,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
             key: const Key('composer_poll_question'),
             controller: _question,
             focusNode: _questionFocus,
-            hint: 'Ask a question',
+            hint: l10n.askQuestion,
             onChanged: (_) => _store(),
           ),
           for (final (index, option) in _options.indexed)
@@ -163,7 +164,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
                   child: _PollField(
                     key: Key('composer_poll_option_$index'),
                     controller: option,
-                    hint: 'Option ${index + 1}',
+                    hint: l10n.optionIndexNumber(index + 1),
                     outlined: true,
                     onChanged: (_) => _store(),
                     onSubmitted: index == _options.length - 1
@@ -175,7 +176,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
                   ComposerIconButton(
                     icon: Icons.close,
                     size: 12,
-                    tooltip: 'Remove option',
+                    tooltip: l10n.removeOption,
                     onPressed: () => _removeOption(index),
                   ),
               ],
@@ -196,7 +197,7 @@ class _PollBlockState extends ConsumerState<PollBlock> {
                     shape: context.shapes.rounded(6),
                   ),
                   child: Text(
-                    '+ Add option',
+                    l10n.addOption,
                     style: small.copyWith(
                       color: hovered ? colors.textHeader : colors.textMuted,
                     ),

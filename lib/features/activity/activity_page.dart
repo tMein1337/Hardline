@@ -15,6 +15,7 @@ import 'widgets/following_manager.dart';
 import 'widgets/message_activity_row.dart';
 import 'widgets/user_activity_row.dart';
 import 'widgets/voice_activity_row.dart';
+import '../../l10n/l10n.dart';
 
 /// Where the people you follow are, right now.
 ///
@@ -73,14 +74,14 @@ class _Header extends ConsumerWidget {
         children: [
           Icon(Icons.bolt, size: 22, color: colors.textFaint),
           const SizedBox(width: 8),
-          Text('Activity', style: context.text.title),
+          Text(l10n.activity, style: context.text.title),
           const SizedBox(width: 12),
           // Without this, a page still filling in is indistinguishable from a
           // page with nothing to show.
           if (backfill.isRunning)
             Flexible(
               child: Text(
-                'Catching up… ${backfill.done} of ${backfill.total} rooms',
+                l10n.catchingUpDoneTotal(backfill.done, backfill.total),
                 style: context.text.timestamp,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -88,7 +89,7 @@ class _Header extends ConsumerWidget {
             ),
           const Spacer(),
           IconButton(
-            tooltip: 'Activity settings',
+            tooltip: l10n.activitySettings,
             iconSize: 18,
             visualDensity: VisualDensity.compact,
             color: colors.textMuted,
@@ -140,9 +141,9 @@ class _VoiceSection extends ConsumerWidget {
     final entries = ref.watch(followedVoiceActivityProvider);
 
     return ActivitySection(
-      title: 'In voice',
+      title: l10n.voice,
       icon: Icons.headset_mic,
-      emptyLabel: 'Nobody you follow is in a call.',
+      emptyLabel: l10n.nobodyFollowCall,
       children: [
         for (final entry in entries.items)
           VoiceActivityRow(
@@ -163,10 +164,9 @@ class _ActiveSection extends ConsumerWidget {
     final window = ref.watch(activityPrefsProvider).recentWindow;
 
     return ActivitySection(
-      title: 'Recently active',
+      title: l10n.recentlyActive,
       icon: Icons.keyboard,
-      emptyLabel:
-          'Nobody you follow has typed in the last ${_describe(window)}.',
+      emptyLabel: l10n.nobodyFollowHasTyped(_describe(window)),
       children: [
         for (final entry in entries.items)
           UserActivityRow(key: ValueKey(entry.userId), activity: entry),
@@ -184,9 +184,9 @@ class _MessagesSection extends ConsumerWidget {
     final window = ref.watch(activityPrefsProvider).recentWindow;
 
     return ActivitySection(
-      title: 'Recent messages',
+      title: l10n.recentMessages,
       icon: Icons.forum_outlined,
-      emptyLabel: 'Nothing said in the last ${_describe(window)}.',
+      emptyLabel: l10n.nothingSaidLastWindow(_describe(window)),
       children: [
         for (final entry in entries.items)
           MessageActivityRow(key: ValueKey(entry.eventId), activity: entry),
@@ -211,12 +211,10 @@ class _NobodyFollowed extends StatelessWidget {
           children: [
             Icon(Icons.bolt, size: 56, color: colors.textFaint),
             const SizedBox(height: 16),
-            Text('Nobody followed yet', style: context.text.title),
+            Text(l10n.nobodyFollowedYet, style: context.text.title),
             const SizedBox(height: 6),
             Text(
-              'Follow someone and this page shows when they join a call or '
-              'say something — in any room, without opening it.\n\n'
-              'You can also right-click anyone in a chat or a voice channel.',
+              l10n.followSomeonePageShows,
               textAlign: TextAlign.center,
               style: context.text.subtitle,
             ),

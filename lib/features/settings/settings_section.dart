@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 /// The panes of the settings screen, in sidebar order.
 ///
@@ -10,33 +11,49 @@ import 'package:flutter/material.dart';
 /// one entry here and one `case` in the content switch, and it cannot be added
 /// to one place while being forgotten in the other.
 enum SettingsSection {
-  account('Account', Icons.person_outline, group: SettingsGroup.user),
-  sessions('Sessions', Icons.devices, group: SettingsGroup.user),
-  security('Security', Icons.shield_outlined, group: SettingsGroup.user),
-  appearance('Appearance', Icons.palette_outlined, group: SettingsGroup.app),
-  chat('Chat', Icons.chat_bubble_outline, group: SettingsGroup.app),
-  activity('Activity', Icons.bolt, group: SettingsGroup.app),
-  voice('Voice and video', Icons.mic_none, group: SettingsGroup.app),
-  overlay('Overlay', Icons.layers_outlined, group: SettingsGroup.app),
-  hotkeys('Hotkeys', Icons.keyboard_outlined, group: SettingsGroup.app),
-  system('System', Icons.computer_outlined, group: SettingsGroup.app),
-  updates('Updates', Icons.system_update_alt, group: SettingsGroup.about),
-  about('About', Icons.info_outline, group: SettingsGroup.about);
+  account(Icons.person_outline, group: SettingsGroup.user),
+  sessions(Icons.devices, group: SettingsGroup.user),
+  security(Icons.shield_outlined, group: SettingsGroup.user),
+  appearance(Icons.palette_outlined, group: SettingsGroup.app),
+  chat(Icons.chat_bubble_outline, group: SettingsGroup.app),
+  activity(Icons.bolt, group: SettingsGroup.app),
+  voice(Icons.mic_none, group: SettingsGroup.app),
+  overlay(Icons.layers_outlined, group: SettingsGroup.app),
+  hotkeys(Icons.keyboard_outlined, group: SettingsGroup.app),
+  system(Icons.computer_outlined, group: SettingsGroup.app),
+  updates(Icons.system_update_alt, group: SettingsGroup.about),
+  about(Icons.info_outline, group: SettingsGroup.about);
 
-  const SettingsSection(this.label, this.icon, {required this.group});
+  const SettingsSection(this.icon, {required this.group});
 
-  final String label;
+  String get label => switch (this) {
+    SettingsSection.account => l10n.account,
+    SettingsSection.sessions => l10n.sessions,
+    SettingsSection.security => l10n.security,
+    SettingsSection.appearance => l10n.appearance,
+    SettingsSection.chat => l10n.chat,
+    SettingsSection.activity => l10n.activity,
+    SettingsSection.voice => l10n.voiceVideo,
+    SettingsSection.overlay => l10n.overlay,
+    SettingsSection.hotkeys => l10n.hotkeys,
+    SettingsSection.system => l10n.system,
+    SettingsSection.updates => l10n.updates,
+    SettingsSection.about => l10n.about,
+  };
+
   final IconData icon;
   final SettingsGroup group;
 }
 
 /// Heading a run of sections in the settings sidebar.
 enum SettingsGroup {
-  user('User Settings'),
-  app('App Settings'),
-  about('Hardline');
+  user,
+  app,
+  about;
 
-  const SettingsGroup(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    SettingsGroup.user => l10n.userSettings,
+    SettingsGroup.app => l10n.appSettings,
+    SettingsGroup.about => 'Hardline',
+  };
 }

@@ -7,17 +7,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
 
 /// What a tab of the side card shows.
 enum SideTab {
-  members('Members'),
-  media('Media'),
-  threads('Threads'),
-  activity('Activity');
+  members,
+  media,
+  threads,
+  activity;
 
-  const SideTab(this.label);
+  const SideTab();
 
-  final String label;
+  String get label => switch (this) {
+    SideTab.members => l10n.members,
+    SideTab.media => l10n.media,
+    SideTab.threads => l10n.threads,
+    SideTab.activity => l10n.activity,
+  };
 }
 
 /// How the floating layouts arrange themselves, per computer.

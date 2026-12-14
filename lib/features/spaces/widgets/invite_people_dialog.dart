@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
+import '../../../l10n/l10n.dart';
 
 /// Invites somebody to a room or a space, by user id.
 ///
@@ -57,12 +58,12 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
   /// exists is the homeserver's to answer, and it is the only thing that can.
   static String? validateUserId(String value) {
     final trimmed = value.trim();
-    if (trimmed.isEmpty) return 'Enter a user ID.';
+    if (trimmed.isEmpty) return l10n.enterUserID;
     if (!trimmed.startsWith('@')) {
-      return 'A user ID starts with @ — for example @alice:example.org.';
+      return l10n.userIDStartsExample;
     }
     if (!trimmed.contains(':')) {
-      return 'A user ID needs a server, after a colon.';
+      return l10n.userIDNeedsServer;
     }
     return null;
   }
@@ -137,7 +138,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
             ?.invite(userId);
       } else {
         await session.inviteEmail(widget.roomId, email);
-        label = '$email (by email)';
+        label = l10n.emailEmail(email);
       }
     } catch (error) {
       failure = _describe(error);
@@ -167,7 +168,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
     String? failure;
     try {
       final room = ref.read(clientProvider).getRoomById(widget.roomId);
-      if (room == null) throw StateError('That room is no longer here.');
+      if (room == null) throw StateError(l10n.roomNoLongerHere);
       await room.invite(userId);
     } catch (error) {
       failure = _describe(error);
@@ -184,13 +185,13 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
-      return 'not allowed — you may not have permission to invite here';
+      return l10n.notAllowedMayNot;
     }
-    if (text.contains('not a valid user')) {
-      return 'no such user on that server';
+    if (text.contains(l10n.notValidUser)) {
+      return l10n.noSuchUserServer;
     }
-    if (text.contains('already in the room') || text.contains('M_BAD_STATE')) {
-      return 'already here, or already invited';
+    if (text.contains(l10n.alreadyRoom) || text.contains('M_BAD_STATE')) {
+      return l10n.alreadyHereAlreadyInvited;
     }
     return text;
   }
@@ -202,7 +203,10 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Invite to ${widget.roomName}', style: context.text.title),
+      title: Text(
+        l10n.inviteRoomName(widget.roomName),
+        style: context.text.title,
+      ),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -210,12 +214,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.isSpace
-                  ? 'They will be able to see this space, and the rooms in it '
-                        'that they are allowed to see. Rooms inside it are '
-                        'invited to separately.'
-                  : 'They will be able to read this room from the point they '
-                        'join.',
+              widget.isSpace ? l10n.theyWillAbleSee : l10n.theyWillAbleRead,
               style: context.text.subtitle,
             ),
             const SizedBox(height: 16),
@@ -225,10 +224,10 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
               enabled: !_busy,
               style: context.text.inputText,
               decoration: InputDecoration(
-                labelText: 'User ID or email',
+                labelText: l10n.userIDEmail,
                 hintText: '@alice:example.org',
                 suffixIcon: IconButton(
-                  tooltip: 'Invite to this $noun',
+                  tooltip: l10n.inviteToThisKind(noun),
                   icon: const Icon(Icons.person_add_alt, size: 18),
                   onPressed: _busy ? null : _invite,
                 ),
@@ -333,7 +332,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text('Done', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.done, style: TextStyle(color: colors.accent)),
         ),
       ],
     );

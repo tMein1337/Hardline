@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import 'browser_login.dart';
 import 'login_form_state.dart';
+import '../../l10n/l10n.dart';
 
 /// Shown to the homeserver in the user's device list.
 const _deviceDisplayName = 'Matrix Client (Windows)';
@@ -21,14 +22,14 @@ const _deviceDisplayName = 'Matrix Client (Windows)';
 Uri normalizeHomeserver(String input) {
   final text = input.trim();
   if (text.isEmpty) {
-    throw const FormatException('Enter a homeserver, for example matrix.org');
+    throw FormatException(l10n.enterHomeserverExampleMatrix);
   }
 
   final withScheme = text.contains('://') ? text : 'https://$text';
   final uri = Uri.parse(withScheme);
 
   if (uri.host.isEmpty) {
-    throw FormatException('"$input" is not a valid homeserver address');
+    throw FormatException(l10n.inputNotValidHomeserver(input));
   }
   return uri;
 }
@@ -38,13 +39,13 @@ String describeAuthError(Object error) {
   if (error is MatrixException) {
     switch (error.errcode) {
       case 'M_FORBIDDEN':
-        return 'Incorrect username or password.';
+        return l10n.incorrectUsernamePassword;
       case 'M_USER_DEACTIVATED':
-        return 'This account has been deactivated.';
+        return l10n.accountHasBeenDeactivated;
       case 'M_LIMIT_EXCEEDED':
-        return 'Too many attempts. Please wait a moment and try again.';
+        return l10n.tooManyAttemptsPlease;
       case 'M_UNKNOWN_TOKEN':
-        return 'This session has expired. Please sign in again.';
+        return l10n.sessionHasExpiredPlease;
       default:
         return error.errorMessage;
     }
@@ -64,17 +65,13 @@ String describeAuthError(Object error) {
   // succeed on the second. See "The clean machine can be Windows Sandbox" in
   // RELEASING.md.
   if (error is HandshakeException) {
-    return 'Reached that homeserver but could not verify its certificate. On '
-        'a new or sandboxed Windows install this usually means the trusted '
-        'certificate store is still empty — open any website once, then try '
-        'again.';
+    return l10n.reachedHomeserverButCould;
   }
   if (error is SocketException) {
-    return "Couldn't reach that homeserver. Check the address and your "
-        'internet connection.';
+    return l10n.couldnTReachHomeserver;
   }
   if (error is TimeoutException) {
-    return 'The homeserver took too long to respond.';
+    return l10n.homeserverTookTooLong;
   }
   // checkHomeserver throws these when the server is not usable.
   return error.toString();
@@ -138,10 +135,7 @@ class LoginController extends Notifier<LoginFormState> {
       );
       if (flows.isNotEmpty &&
           !flows.any((f) => f.type == AuthenticationTypes.password)) {
-        throw const FormatException(
-          'This homeserver does not take passwords in apps. Use "Continue in '
-          'browser" to sign in on its own login page.',
-        );
+        throw FormatException(l10n.homeserverDoesNotTake);
       }
 
       await client.login(
@@ -251,8 +245,7 @@ class LoginController extends Notifier<LoginFormState> {
         options: state.options,
         // "Incorrect username or password" would be nonsense here.
         error: error.error == MatrixError.M_FORBIDDEN
-            ? 'The homeserver did not accept the sign-in from the browser. '
-                  'Please try again.'
+            ? l10n.homeserverDidNotAccept
             : describeAuthError(error),
       );
       return false;
@@ -278,9 +271,7 @@ class LoginController extends Notifier<LoginFormState> {
     LoopbackRedirect redirect,
   ) async {
     if (!await openInBrowser(page)) {
-      throw const BrowserLoginFailed(
-        "Couldn't open a browser for the login page.",
-      );
+      throw BrowserLoginFailed(l10n.couldnTOpenBrowser);
     }
     state = state.copyWith(waitingForBrowser: true);
     final back = await redirect.wait();
@@ -293,12 +284,12 @@ class LoginController extends Notifier<LoginFormState> {
         back.queryParameters['error_description'] ??
         back.queryParameters['error'];
     if (reason == 'access_denied') {
-      return const BrowserLoginFailed('Sign-in was declined in the browser.');
+      return BrowserLoginFailed(l10n.signDeclinedBrowser);
     }
     return BrowserLoginFailed(
       reason == null
-          ? 'The browser came back without a sign-in. Please try again.'
-          : 'The login page answered: $reason',
+          ? l10n.browserCameBackWithout
+          : l10n.loginPageAnsweredReason(reason),
     );
   }
 

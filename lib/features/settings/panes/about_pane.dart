@@ -13,6 +13,7 @@ import '../bug_report/bug_report_dialog.dart';
 import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import 'document_viewer.dart';
+import '../../../l10n/l10n.dart';
 
 part 'about_floating.dart';
 
@@ -37,7 +38,7 @@ class AboutPane extends StatelessWidget {
     final text = context.text;
 
     return SettingsPane(
-      title: 'About',
+      title: l10n.about,
       description: kAppTagline,
       children: [
         SettingsCard(
@@ -53,14 +54,17 @@ class AboutPane extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               SelectableText(
-                'Version $kVersionLine',
+                l10n.versionVersionLine(kVersionLine),
                 style: text.timestamp.copyWith(color: colors.textPrimary),
               ),
               const SizedBox(height: 14),
               Text(kCopyright, style: text.subtitle),
               const SizedBox(height: 2),
               Text(
-                'Licensed under the $kLicenseName ($kLicenseSpdx).',
+                l10n.licensedUnderLicenseNameLicenseSpdx(
+                  kLicenseName,
+                  kLicenseSpdx,
+                ),
                 style: text.subtitle,
               ),
               const SizedBox(height: 12),
@@ -89,15 +93,15 @@ class AboutPane extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
-        const SettingsLabel('Legal'),
+        SettingsLabel(l10n.legal),
         SettingsCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
               _AboutRow(
                 icon: Icons.gavel_outlined,
-                title: 'View GNU AGPLv3 License',
-                subtitle: 'The full licence text, bundled with this build',
+                title: l10n.viewGNUAGPLv3License,
+                subtitle: l10n.fullLicenceTextBundled,
                 onTap: () => DocumentViewer.open(
                   context,
                   title: 'GNU Affero General Public License v3',
@@ -112,18 +116,18 @@ class AboutPane extends StatelessWidget {
               const _RowDivider(),
               _AboutRow(
                 icon: Icons.code,
-                title: 'Source code for this version',
+                title: l10n.sourceCodeVersion,
                 subtitle: kHasExactSource
-                    ? 'Commit $kBuildCommit'
-                    : 'Development build — opens the repository',
+                    ? l10n.commitBuildCommit(kBuildCommit)
+                    : l10n.developmentBuildOpensRepository2,
                 onTap: () => _open(context, kSourceUrlForThisBuild),
                 onCopy: () => _copy(context, kSourceUrlForThisBuild),
               ),
               const _RowDivider(),
               _AboutRow(
                 icon: Icons.inventory_2_outlined,
-                title: 'Open-source / third-party licenses',
-                subtitle: 'Every component in this build, with its own licence',
+                title: l10n.openSourceThirdParty,
+                subtitle: l10n.everyComponentBuildOwn,
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: kAppName,
@@ -134,11 +138,11 @@ class AboutPane extends StatelessWidget {
               const _RowDivider(),
               _AboutRow(
                 icon: Icons.privacy_tip_outlined,
-                title: 'Privacy information',
-                subtitle: 'What is stored locally, and what is sent where',
+                title: l10n.privacyInformation,
+                subtitle: l10n.whatStoredLocallyWhat,
                 onTap: () => DocumentViewer.open(
                   context,
-                  title: 'Privacy information',
+                  title: l10n.privacyInformation,
                   assetPath: 'PRIVACY.md',
                   externalUrl: kPrivacyUrl,
                 ),
@@ -146,8 +150,8 @@ class AboutPane extends StatelessWidget {
               const _RowDivider(),
               _AboutRow(
                 icon: Icons.shield_outlined,
-                title: 'Report a security issue',
-                subtitle: 'Private disclosure, not a public issue',
+                title: l10n.reportSecurityIssue,
+                subtitle: l10n.privateDisclosureNotPublic,
                 onTap: () => _open(context, kSecurityUrl),
                 onCopy: () => _copy(context, kSecurityUrl),
               ),
@@ -156,20 +160,20 @@ class AboutPane extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
-        const SettingsLabel('Help'),
+        SettingsLabel(l10n.help),
         SettingsCard(
           padding: EdgeInsets.zero,
           child: _AboutRow(
             key: const Key('about_report_problem'),
             icon: Icons.bug_report_outlined,
-            title: 'Report a problem',
-            subtitle: 'Opens a GitHub issue, with the app log if you want',
+            title: l10n.reportProblem,
+            subtitle: l10n.opensGitHubIssueApp,
             onTap: () => showBugReport(context),
           ),
         ),
         const SizedBox(height: 24),
 
-        const SettingsLabel('Independence'),
+        SettingsLabel(l10n.independence),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,15 +186,15 @@ class AboutPane extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
-        const SettingsLabel('Build'),
+        SettingsLabel(l10n.build),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _BuildFact(label: 'Version', value: kAppVersion),
-              _BuildFact(label: 'Commit', value: kBuildCommit),
-              _BuildFact(label: 'Tag', value: kBuildTag),
-              _BuildFact(label: 'Built', value: buildTimestamp),
+              _BuildFact(label: l10n.version, value: kAppVersion),
+              _BuildFact(label: l10n.commit, value: kBuildCommit),
+              _BuildFact(label: l10n.tag, value: kBuildTag),
+              _BuildFact(label: l10n.built, value: buildTimestamp),
             ],
           ),
         ),
@@ -216,14 +220,14 @@ class AboutPane extends StatelessWidget {
     // than reporting a dead end.
     await Clipboard.setData(ClipboardData(text: url));
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not open a browser. Copied: $url')),
+      SnackBar(content: Text(l10n.couldNotOpenBrowser(url))),
     );
   }
 
   static Future<void> _copy(BuildContext context, String url) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     await Clipboard.setData(ClipboardData(text: url));
-    messenger?.showSnackBar(const SnackBar(content: Text('Link copied.')));
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
   }
 }
 
@@ -267,7 +271,7 @@ class _AboutRow extends StatelessWidget {
               onPressed: copy,
               icon: const Icon(Icons.copy_all_outlined, size: 16),
               color: colors.textMuted,
-              tooltip: 'Copy link',
+              tooltip: l10n.copyLink,
             ),
           Icon(Icons.chevron_right, color: colors.textFaint, size: 18),
         ],

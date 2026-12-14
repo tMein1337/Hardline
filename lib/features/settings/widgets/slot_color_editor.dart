@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/hex_color.dart';
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// Edits one theme slot: HSV sliders plus a hex field, no package involved.
 ///
@@ -112,19 +113,19 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
             ),
             const SizedBox(height: 16),
             _Slider(
-              label: 'Hue',
+              label: l10n.hue,
               value: _hsv.hue,
               max: 360,
               onChanged: (v) => _setFromSliders(_hsv.withHue(v)),
             ),
             _Slider(
-              label: 'Saturation',
+              label: l10n.saturation,
               value: _hsv.saturation,
               max: 1,
               onChanged: (v) => _setFromSliders(_hsv.withSaturation(v)),
             ),
             _Slider(
-              label: 'Brightness',
+              label: l10n.brightness,
               value: _hsv.value,
               max: 1,
               onChanged: (v) => _setFromSliders(_hsv.withValue(v)),
@@ -139,7 +140,7 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
                 FilteringTextInputFormatter.allow(RegExp('[#0-9a-fA-F]')),
               ],
               decoration: InputDecoration(
-                labelText: 'Hex',
+                labelText: l10n.hex,
                 counterText: '',
                 labelStyle: context.text.fieldLabel,
                 filled: true,
@@ -162,18 +163,22 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
             onPressed: () =>
                 Navigator.of(context).pop(const SlotColorResult.reset()),
             child: Text(
-              'Follow ${ColorSlot.labelOf(ColorSlot.inherited[widget.slot]?.first ?? widget.slot)} again',
+              l10n.followSlotAgain(
+                ColorSlot.labelOf(
+                  ColorSlot.inherited[widget.slot]?.first ?? widget.slot,
+                ),
+              ),
               style: TextStyle(color: colors.textMuted),
             ),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           onPressed: () =>
               Navigator.of(context).pop(SlotColorResult.color(_color)),
-          child: const Text('Apply'),
+          child: Text(l10n.apply),
         ),
       ],
     );

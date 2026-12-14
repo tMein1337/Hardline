@@ -7,6 +7,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import 'voice_message_content.dart';
 import 'voice_recording.dart';
+import '../../../l10n/l10n.dart';
 
 /// Takes the place of the composer's input row while a voice message is
 /// recorded: discard, a pulsing dot with the time, and send.
@@ -46,7 +47,7 @@ class VoiceRecorderBar extends StatelessWidget {
           _BarButton(
             key: const Key('voice_discard'),
             icon: failed ? Icons.close : Icons.delete_outline,
-            tooltip: failed ? 'Close' : 'Discard',
+            tooltip: failed ? l10n.close : l10n.discard,
             onPressed: failed ? recording.dismissError : recording.cancel,
           ),
           const SizedBox(width: 4),
@@ -54,7 +55,7 @@ class VoiceRecorderBar extends StatelessWidget {
             Icon(Icons.mic_off_outlined, size: 16, color: colors.danger),
             Expanded(
               child: Text(
-                recording.error ?? 'Could not record',
+                recording.error ?? l10n.couldNotRecord,
                 style: small.copyWith(color: colors.danger),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -73,8 +74,8 @@ class VoiceRecorderBar extends StatelessWidget {
             Expanded(
               child: Text(
                 phase == VoiceRecordingPhase.stopping
-                    ? 'Sending…'
-                    : 'Recording a voice message',
+                    ? l10n.sending
+                    : l10n.recordingVoiceMessage,
                 style: small.copyWith(color: colors.textMuted),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -88,7 +89,7 @@ class VoiceRecorderBar extends StatelessWidget {
                   onPressed: canSend ? onSend : null,
                   iconSize: 20,
                   color: colors.textMuted,
-                  tooltip: 'Send voice message',
+                  tooltip: l10n.sendVoiceMessage,
                   icon: const Icon(Icons.send),
                 ),
         ],

@@ -9,6 +9,10 @@ import 'overlay_layout.dart';
 /// The id every installation starts with, and the one assignments fall back to.
 const kDefaultOverlayLayoutId = 'default';
 
+/// What the default layout is called until somebody renames it. Stored as
+/// is; [OverlayLayout.label] shows it in the app's language.
+const kDefaultOverlayLayoutName = 'Default';
+
 /// How long the HUD stays up after the last person stops talking.
 ///
 /// The overlay fades as a whole rather than per person — a layered window has
@@ -42,7 +46,10 @@ class OverlayPrefsState {
     this.monitorId = '',
     this.excludeFromCapture = true,
     this.layouts = const [
-      OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+      OverlayLayout(
+        id: kDefaultOverlayLayoutId,
+        name: kDefaultOverlayLayoutName,
+      ),
     ],
     this.assignments = const {},
     this.defaultLayoutId = kDefaultOverlayLayoutId,
@@ -70,8 +77,11 @@ class OverlayPrefsState {
     // Never empty. A file that lost its layouts must come back with somewhere
     // to draw, not with an overlay that silently refuses to appear.
     if (layouts.isEmpty) {
-      layouts = const [
-        OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+      layouts = [
+        OverlayLayout(
+          id: kDefaultOverlayLayoutId,
+          name: kDefaultOverlayLayoutName,
+        ),
       ];
     }
 

@@ -12,6 +12,7 @@ import 'release_feed.dart';
 import 'release_version.dart';
 import 'update_installer.dart';
 import 'update_prefs.dart';
+import '../../l10n/l10n.dart';
 
 /// The GitHub API listing of this repository's releases, newest first.
 final kReleasesApiUrl = Uri.parse(
@@ -99,7 +100,7 @@ class UpdateController extends Notifier<UpdateStatus> {
     if (current == null) {
       state = state.copyWith(
         phase: UpdatePhase.failed,
-        error: () => 'This build has no comparable version ($kAppVersion).',
+        error: () => l10n.buildHasNoComparable(kAppVersion),
       );
       return;
     }
@@ -113,7 +114,7 @@ class UpdateController extends Notifier<UpdateStatus> {
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         throw UpdateException(
-          'GitHub answered HTTP ${response.statusCode}. Try again later.',
+          l10n.githubAnsweredHTTPStatusCode(response.statusCode),
         );
       }
       final releases = parseReleases(jsonDecode(response.body));
@@ -136,8 +137,7 @@ class UpdateController extends Notifier<UpdateStatus> {
               phase: UpdatePhase.failed,
               error: () => error is UpdateException
                   ? error.message
-                  : 'Could not reach GitHub. Check the connection and try '
-                        'again.',
+                  : l10n.couldNotReachGitHub,
             );
     }
   }
@@ -169,8 +169,7 @@ class UpdateController extends Notifier<UpdateStatus> {
         phase: UpdatePhase.failed,
         error: () => error is UpdateException
             ? error.message
-            : 'The update could not be downloaded or opened ($error). Try '
-                  'again, or get it from the release page.',
+            : l10n.updateCouldNotDownloaded(error),
       );
     }
   }

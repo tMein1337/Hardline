@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/services.dart';
+import '../../l10n/l10n.dart';
 
 /// What the formatting bar can do to the composer's text.
 ///
@@ -10,21 +11,34 @@ import 'package:flutter/services.dart';
 /// sent is then exactly what the text says, and editing a message brings the
 /// same text back.
 enum ComposerFormat {
-  bold('Bold', '**', shortcut: 'Ctrl+B'),
-  italic('Italic', '_', shortcut: 'Ctrl+I'),
-  strike('Strikethrough', '~~'),
-  code('Inline code', '`'),
-  spoiler('Spoiler', '||'),
-  maths('Maths (LaTeX)', r'$$'),
-  link('Link', ''),
-  codeBlock('Code block', '```'),
-  quote('Quote', '> '),
-  bullets('Bulleted list', '- '),
-  numbers('Numbered list', '1. ');
+  bold('**', shortcut: 'Ctrl+B'),
+  italic('_', shortcut: 'Ctrl+I'),
+  strike('~~'),
+  code('`'),
+  spoiler('||'),
+  maths(r'$$'),
+  link(''),
+  codeBlock('```'),
+  quote('> '),
+  bullets('- '),
+  numbers('1. ');
 
-  const ComposerFormat(this.label, this.marker, {this.shortcut});
+  const ComposerFormat(this.marker, {this.shortcut});
 
-  final String label;
+  String get label => switch (this) {
+    ComposerFormat.bold => l10n.bold,
+    ComposerFormat.italic => l10n.italic,
+    ComposerFormat.strike => l10n.strikethrough,
+    ComposerFormat.code => l10n.inlineCode,
+    ComposerFormat.spoiler => l10n.spoiler,
+    ComposerFormat.maths => l10n.mathsLatex,
+    ComposerFormat.link => l10n.link,
+    ComposerFormat.codeBlock => l10n.codeBlock,
+    ComposerFormat.quote => l10n.quote,
+    ComposerFormat.bullets => l10n.bulletedList,
+    ComposerFormat.numbers => l10n.numberedList,
+  };
+
   final String marker;
   final String? shortcut;
 

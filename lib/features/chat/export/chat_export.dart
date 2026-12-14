@@ -9,28 +9,38 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
 import '../message_grouping.dart';
+import '../../../l10n/l10n.dart';
 
 /// What a chat export is written as.
 enum ExportFormat {
-  html('HTML', 'html'),
-  text('Plain text', 'txt'),
-  json('JSON', 'json');
+  html('html'),
+  text('txt'),
+  json('json');
 
-  const ExportFormat(this.label, this.extension);
+  const ExportFormat(this.extension);
 
-  final String label;
+  String get label => switch (this) {
+    ExportFormat.html => 'HTML',
+    ExportFormat.text => l10n.plainText,
+    ExportFormat.json => 'JSON',
+  };
+
   final String extension;
 }
 
 /// How far back an export reaches.
 enum ExportRange {
-  last100('The last 100 messages', 100),
-  last1000('The last 1,000 messages', 1000),
-  everything('Everything this account can read', null);
+  last100(100),
+  last1000(1000),
+  everything(null);
 
-  const ExportRange(this.label, this.limit);
+  const ExportRange(this.limit);
 
-  final String label;
+  String get label => switch (this) {
+    ExportRange.last100 => l10n.lastMessages,
+    ExportRange.last1000 => l10n.lastMessages2,
+    ExportRange.everything => l10n.everythingAccountCanRead,
+  };
 
   /// Null for no limit.
   final int? limit;

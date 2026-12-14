@@ -10,6 +10,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
 import '../../core/util/snapshot_list.dart';
+import '../../l10n/l10n.dart';
 
 /// An invitation waiting to be answered.
 ///
@@ -125,7 +126,7 @@ class InviteActions {
 
   Future<void> accept(String roomId) async {
     final room = _client.getRoomById(roomId);
-    if (room == null) throw StateError('That invitation is no longer there.');
+    if (room == null) throw StateError(l10n.invitationNoLongerThere);
     await room.join();
   }
 

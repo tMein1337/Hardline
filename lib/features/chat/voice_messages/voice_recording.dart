@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'ogg_opus_info.dart';
 import 'voice_backends.dart';
 import 'voice_message_content.dart';
+import '../../../l10n/l10n.dart';
 
 /// A finished recording, ready to send.
 @immutable
@@ -102,7 +103,7 @@ class VoiceRecording extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not start a voice recording: $error');
       await _cleanUp();
-      _fail('Could not open the microphone');
+      _fail(l10n.couldNotOpenMicrophone);
     }
   }
 
@@ -125,7 +126,7 @@ class VoiceRecording extends ChangeNotifier {
       await recorder.stop();
       final waveform = await recorder.waveform();
       if (!await file.exists()) {
-        _fail('Could not open the microphone');
+        _fail(l10n.couldNotOpenMicrophone);
         return null;
       }
       final bytes = await file.readAsBytes();
@@ -133,7 +134,7 @@ class VoiceRecording extends ChangeNotifier {
       if (duration < minLength) {
         // Either a slip, or a microphone that never delivered a sample.
         if (_clock.elapsed >= minLength) {
-          _fail('Nothing was recorded. Is the microphone muted?');
+          _fail(l10n.nothingRecordedMicrophoneMuted);
         } else {
           _setPhase(VoiceRecordingPhase.idle);
         }
@@ -147,7 +148,7 @@ class VoiceRecording extends ChangeNotifier {
       );
     } catch (error) {
       debugPrint('Could not finish a voice recording: $error');
-      _fail('Could not finish the recording');
+      _fail(l10n.couldNotFinishRecording);
       return null;
     } finally {
       await _cleanUp();

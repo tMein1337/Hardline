@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/mx_avatar.dart';
 import '../read_receipts.dart';
+import '../../../l10n/l10n.dart';
 
 /// Avatars drawn before the "+N".
 const _maxFaces = 3;
@@ -53,16 +54,17 @@ class ReadMarks extends StatelessWidget {
       for (final person in people.take(_maxNames))
         '${nameOf(person.user)} · '
             '${formatMessageTimestamp(person.mark.time.toLocal())}',
-      if (people.length > _maxNames) 'and ${people.length - _maxNames} more',
+      if (people.length > _maxNames)
+        l10n.maxnamescountMore(people.length - _maxNames),
     ];
     final extra = people.length - _maxFaces;
 
     return AppTooltip(
       key: const Key('read_marks'),
       side: TooltipSide.above,
-      message: 'Read by\n${lines.join('\n')}',
+      message: l10n.readLines(lines.join('\n')),
       child: Semantics(
-        label: 'Read by ${people.length}',
+        label: l10n.readPeopleCount(people.length),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

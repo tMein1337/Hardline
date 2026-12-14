@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
@@ -15,11 +16,16 @@ const _prefsKey = 'system_prefs_v1';
 
 @immutable
 class SystemPrefs {
-  const SystemPrefs({this.closeToTray = false, this.startMinimized = true});
+  const SystemPrefs({
+    this.closeToTray = false,
+    this.startMinimized = true,
+    this.language,
+  });
 
   factory SystemPrefs.fromJson(Map<String, Object?> json) => SystemPrefs(
     closeToTray: json['closeToTray'] == true,
     startMinimized: json['startMinimized'] != false,
+    language: json['language'] as String?,
   );
 
   /// Windows: an icon in the notification area, and closing the window
@@ -30,25 +36,55 @@ class SystemPrefs {
   /// into that entry, so it has no effect while autostart is off.
   final bool startMinimized;
 
-  SystemPrefs copyWith({bool? closeToTray, bool? startMinimized}) =>
-      SystemPrefs(
-        closeToTray: closeToTray ?? this.closeToTray,
-        startMinimized: startMinimized ?? this.startMinimized,
-      );
+  /// The language the app is shown in, as a locale tag (`de`, `pt-BR`), or
+  /// null to follow the system.
+  final String? language;
+
+  SystemPrefs copyWith({
+    bool? closeToTray,
+    bool? startMinimized,
+    String? Function()? language,
+  }) => SystemPrefs(
+    closeToTray: closeToTray ?? this.closeToTray,
+    startMinimized: startMinimized ?? this.startMinimized,
+    language: language == null ? this.language : language(),
+  );
 
   Map<String, Object?> toJson() => {
     'closeToTray': closeToTray,
     'startMinimized': startMinimized,
+    if (language != null) 'language': language,
   };
 
   @override
   bool operator ==(Object other) =>
       other is SystemPrefs &&
       other.closeToTray == closeToTray &&
-      other.startMinimized == startMinimized;
+      other.startMinimized == startMinimized &&
+      other.language == language;
 
   @override
-  int get hashCode => Object.hash(closeToTray, startMinimized);
+  int get hashCode => Object.hash(closeToTray, startMinimized, language);
+}
+
+/// The language picked in Settings › System, or null to follow the system.
+///
+/// Handed to `MaterialApp.locale`; with null, Flutter matches the system's
+/// preferred languages against the ones Hardline ships and falls back to
+/// English.
+final appLocaleProvider = Provider<Locale?>((ref) {
+  final tag = ref.watch(systemPrefsProvider.select((p) => p.language));
+  return tag == null ? null : localeFromTag(tag);
+});
+
+/// `pt-BR` → `Locale('pt', 'BR')`; `zh-Hans` → a script code.
+Locale localeFromTag(String tag) {
+  final parts = tag.split(RegExp('[-_]'));
+  if (parts.length == 1) return Locale(parts.first);
+  final second = parts[1];
+  return second.length == 4
+      ? Locale.fromSubtags(languageCode: parts.first, scriptCode: second)
+      : Locale(parts.first, second);
 }
 
 class SystemPrefsController extends Notifier<SystemPrefs> {

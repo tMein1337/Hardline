@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../emoji_data.dart';
+import '../../../l10n/l10n.dart';
 
 const _pickerSize = Size(340, 380);
 
@@ -19,7 +20,7 @@ Future<String?> showReactionPicker(
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: 'Close the reaction picker',
+    barrierLabel: l10n.closeReactionPicker,
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 90),
     pageBuilder: (context, _, _) => CustomSingleChildLayout(
@@ -148,7 +149,7 @@ class _ReactionPickerState extends State<ReactionPicker> {
                 style: context.text.inputText,
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: 'Search emoji',
+                  hintText: l10n.searchEmoji,
                   prefixIcon: const Icon(Icons.search, size: 18),
                   filled: true,
                   fillColor: colors.inputBackground,
@@ -235,7 +236,7 @@ class _Results extends StatelessWidget {
     final custom = this.custom;
     if (custom == null) {
       return Center(
-        child: Text('No emoji found', style: context.text.timestamp),
+        child: Text(l10n.noEmojiFound, style: context.text.timestamp),
       );
     }
     return Align(
@@ -243,7 +244,7 @@ class _Results extends StatelessWidget {
       child: TextButton(
         key: const Key('reaction_picker_custom'),
         onPressed: () => onPick(custom),
-        child: Text('React with “$custom”'),
+        child: Text(l10n.reactCustom(custom)),
       ),
     );
   }

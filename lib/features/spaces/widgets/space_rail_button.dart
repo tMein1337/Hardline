@@ -10,6 +10,7 @@ import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../space_summary.dart';
 import 'rail_state_marker.dart';
+import '../../../l10n/l10n.dart';
 
 /// One space in the left rail.
 ///
@@ -79,7 +80,7 @@ class SpaceRailButton extends StatelessWidget {
                         '${space.foldedCount} '
                             '${space.foldedCount == 1 ? "space" : "spaces"} '
                             'inside',
-                      if (onSecondaryTap != null) 'Right-click to manage',
+                      if (onSecondaryTap != null) l10n.rightClickManage,
                     ].join('\n'),
                     // Beside the rail rather than under the tile: below, it
                     // would sit on the next space down.

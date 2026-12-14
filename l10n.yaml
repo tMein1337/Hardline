@@ -1,0 +1,9 @@
+# Translations. app_en.arb is the source; every other app_<locale>.arb next to
+# it is one language. `flutter pub get` (and every build) regenerates
+# lib/l10n/generated/ from them — see TRANSLATING.md.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-dir: lib/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false

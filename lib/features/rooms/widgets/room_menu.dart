@@ -21,6 +21,7 @@ import '../../../core/matrix/room_capabilities.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
+import '../../../l10n/l10n.dart';
 
 /// Right-click on a room or space.
 ///
@@ -79,21 +80,19 @@ class _RoomMenu extends ConsumerWidget {
       actions: [
         if (!isSpace) ...roomListActions(host, room),
         CardAction(
-          label: 'Copy link',
+          label: l10n.copyLink,
           icon: Icons.link,
           onTap: () async {
             final messenger = ScaffoldMessenger.maybeOf(host);
             await Clipboard.setData(
               ClipboardData(text: 'https://matrix.to/#/$address'),
             );
-            messenger?.showSnackBar(
-              const SnackBar(content: Text('Link copied.')),
-            );
+            messenger?.showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
           },
         ),
         CardAction(
           key: const Key('room_menu_background'),
-          label: 'Chat background…',
+          label: l10n.chatBackground,
           icon: Icons.wallpaper_outlined,
           onTap: () {
             if (!host.mounted) return;
@@ -107,20 +106,20 @@ class _RoomMenu extends ConsumerWidget {
         if (isSpace && canAddToSpace(room))
           CardAction(
             key: const Key('room_menu_add_rooms'),
-            label: 'Add existing rooms…',
+            label: l10n.addExistingRooms2,
             icon: Icons.playlist_add,
             onTap: () => showAddExistingRooms(host, roomId),
           ),
         CardAction(
           key: const Key('room_menu_settings'),
-          label: isSpace ? 'Space settings…' : 'Settings…',
+          label: isSpace ? l10n.spaceSettings : l10n.settings2,
           icon: Icons.tune,
           onTap: () => RoomManageDialog.show(host, roomId),
         ),
         kContextDivider,
         CardAction(
           key: const Key('room_menu_leave'),
-          label: 'Leave $noun…',
+          label: l10n.leaveKindEllipsis(noun),
           icon: Icons.logout,
           danger: true,
           onTap: () async {
@@ -129,13 +128,11 @@ class _RoomMenu extends ConsumerWidget {
             final providers = ProviderScope.containerOf(context, listen: false);
             final confirmed = await confirmRoomChange(
               host,
-              title: 'Leave this $noun?',
+              title: l10n.leaveThisKind(noun),
               body: room.isDirectChat
-                  ? 'The conversation stays with them, and they can message '
-                        'you again.'
-                  : 'It stays where it is for everybody else, and you can '
-                        'come back if somebody invites you.',
-              action: 'Leave',
+                  ? l10n.conversationStaysThemTheyCan
+                  : l10n.staysWhereEverybodyElse,
+              action: l10n.leave,
             );
             if (!confirmed || !host.mounted) return;
             final messenger = ScaffoldMessenger.maybeOf(host);
@@ -149,7 +146,7 @@ class _RoomMenu extends ConsumerWidget {
               }
             } catch (error) {
               messenger?.showSnackBar(
-                SnackBar(content: Text('Could not leave: $error')),
+                SnackBar(content: Text(l10n.couldNotLeaveError(error))),
               );
             }
           },
@@ -177,7 +174,7 @@ class _NotifyChoice extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-            child: Text('Notify me about', style: context.text.fieldLabel),
+            child: Text(l10n.notifyMeAbout, style: context.text.fieldLabel),
           ),
           SettingsChoice<RoomNotifyLevel>(
             key: const Key('room_menu_notify'),
@@ -193,7 +190,7 @@ class _NotifyChoice extends ConsumerWidget {
               } catch (error) {
                 messenger?.showSnackBar(
                   SnackBar(
-                    content: Text('Could not change notifications: $error'),
+                    content: Text(l10n.couldNotChangeNotifications(error)),
                   ),
                 );
               }
@@ -215,7 +212,7 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
     final messenger = ScaffoldMessenger.maybeOf(host);
     change().catchError((Object error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not change this room: $error')),
+        SnackBar(content: Text(l10n.couldNotChangeRoom(error))),
       );
     });
   }
@@ -227,22 +224,22 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
     if (unread)
       CardAction(
         key: const Key('room_menu_read'),
-        label: 'Mark as read',
+        label: l10n.markRead,
         icon: Icons.done_all,
         onTap: () => run(() => markRoomRead(room)),
       )
     else
       CardAction(
         key: const Key('room_menu_unread'),
-        label: 'Mark as unread',
+        label: l10n.markUnread,
         icon: Icons.mark_chat_unread_outlined,
         onTap: () => run(() => room.markUnread(true)),
       ),
     CardAction(
       key: const Key('room_menu_favourite'),
       label: placement == RoomPlacement.favourite
-          ? 'Remove from favourites'
-          : 'Add to favourites',
+          ? l10n.removeFavourites
+          : l10n.addFavourites,
       icon: placement == RoomPlacement.favourite
           ? Icons.star
           : Icons.star_outline,
@@ -258,8 +255,8 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
     CardAction(
       key: const Key('room_menu_low_priority'),
       label: placement == RoomPlacement.lowPriority
-          ? 'Remove from low priority'
-          : 'Move to low priority',
+          ? l10n.removeLowPriority
+          : l10n.moveLowPriority,
       icon: placement == RoomPlacement.lowPriority
           ? Icons.arrow_upward
           : Icons.arrow_downward,

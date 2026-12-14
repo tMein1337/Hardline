@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/color_slots.dart';
 import 'dart:ui';
+import '../../l10n/l10n.dart';
 
 /// What the homeserver last said about [userId]'s presence.
 ///
@@ -20,8 +21,8 @@ final presenceProvider = FutureProvider.autoDispose
 /// Label and dot colour for a presence.
 (String, Color) presenceLook(CachedPresence? presence, AppPalette colors) {
   return switch (presence?.presence) {
-    PresenceType.online => ('Online', colors.success),
-    PresenceType.unavailable => ('Away', colors.warning),
-    _ => ('Offline or hidden', colors.textFaint),
+    PresenceType.online => (l10n.online, colors.success),
+    PresenceType.unavailable => (l10n.away, colors.warning),
+    _ => (l10n.offlineHidden, colors.textFaint),
   };
 }

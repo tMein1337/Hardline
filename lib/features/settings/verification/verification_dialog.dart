@@ -20,6 +20,7 @@ import '../widgets/settings_layout.dart';
 import 'qr_view.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
+import '../../../l10n/l10n.dart';
 
 part 'verification_floating.dart';
 
@@ -141,7 +142,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   /// sessions, the person otherwise.
   String get _peerName {
     if (_session.isSelfVerification) {
-      return _session.deviceName ?? _session.deviceId ?? 'your other session';
+      return _session.deviceName ?? _session.deviceId ?? l10n.otherSession;
     }
     return _session.userId;
   }
@@ -152,7 +153,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     final own = _session.isSelfVerification;
     final state = _session.state;
     final peer = _peerName;
-    final ownSession = own ? 'your other session' : peer;
+    final ownSession = own ? l10n.otherSession : peer;
     final device = _session.deviceId;
     final peerLine = own ? [?_session.deviceName, ?device].join(' · ') : peer;
 
@@ -164,20 +165,20 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     };
 
     final title = switch (state) {
-      KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
-      KeyVerificationState.confirmQRScan => 'Did it work there?',
+      KeyVerificationState.askChoice when _session.showsQr => l10n.scanCode,
+      KeyVerificationState.confirmQRScan => l10n.didWorkThere,
       KeyVerificationState.askAccept =>
-        own ? 'Verify your other session' : 'Verify $peer',
-      KeyVerificationState.askSas => 'Do these match?',
-      KeyVerificationState.askSSSS => 'Unlock your account keys',
+        own ? l10n.verifyOtherSession : l10n.verifyPeer(peer),
+      KeyVerificationState.askSas => l10n.doTheseMatch,
+      KeyVerificationState.askSSSS => l10n.unlockAccountKeys,
       KeyVerificationState.done =>
         _signed == false
-            ? 'Verified on this computer only'
+            ? l10n.verifiedComputerOnly
             : own
-            ? 'Session verified'
-            : '$peer is verified',
-      KeyVerificationState.error => 'Verification stopped',
-      _ => 'Waiting for $ownSession',
+            ? l10n.sessionVerified2
+            : l10n.peerVerified(peer),
+      KeyVerificationState.error => l10n.verificationStopped,
+      _ => l10n.waitingOwnSession(ownSession),
     };
 
     void close() => Navigator.of(context).pop();
@@ -189,34 +190,31 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
       case KeyVerificationState.askAccept:
         body = _VerifyRequestFacts(
           text: own
-              ? 'Check that this is your device and that you just started '
-                    'the verification on it.'
-              : '$peer asked to verify you. Afterwards each of you knows '
-                    'the other\'s messages really come from them.',
+              ? l10n.checkDeviceJustStarted
+              : l10n.peerAskedVerifyAfterwards(peer),
           facts: [
             if (own) ...[
-              if (_session.deviceName case final name?) ('Device', name, false),
-              if (device != null) ('Session ID', device, true),
+              if (_session.deviceName case final name?)
+                (l10n.device, name, false),
+              if (device != null) (l10n.sessionID, device, true),
             ] else
-              ('User', peer, true),
+              (l10n.user, peer, true),
           ],
         );
-        left = _VerifyAction.danger('Decline', () async {
+        left = _VerifyAction.danger(l10n.decline, () async {
           await _session.reject();
           if (context.mounted) close();
         }, key: const Key('verification_decline'));
         right = _VerifyAction.primary(
-          'Start',
+          l10n.start,
           _session.accept,
           key: const Key('verification_start'),
         );
       case KeyVerificationState.askSas:
         body = _VerifyCompare(
           text: own
-              ? '$peer shows the same code right now. Confirm only if it is '
-                    'identical.'
-              : 'Compare with $peer, in person or on a call. Confirm only if '
-                    'it is identical.',
+              ? l10n.peerShowsSameCode(peer)
+              : l10n.comparePeerPersonCall(peer),
           emoji: _display == SasDisplay.emoji,
           emojis: _session.emojis,
           digits: _session.digitGroups,
@@ -227,12 +225,12 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
                 )
               : null,
         );
-        left = _VerifyAction.danger("They don't match", () async {
+        left = _VerifyAction.danger(l10n.theyDonTMatch, () async {
           await _session.denyMatch();
           if (context.mounted) close();
         }, key: const Key('verification_no_match'));
         right = _VerifyAction.success(
-          'They match',
+          l10n.theyMatch,
           _session.confirmMatch,
           key: const Key('verification_match'),
         );
@@ -242,28 +240,21 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
           onSubmit: _unlockTyped,
         );
         left = _VerifyAction.neutral(
-          'Continue without it',
+          l10n.continueWithout,
           _session.skipSsss,
           key: const Key('verification_skip_key'),
         );
         right = _VerifyAction.primary(
-          'Unlock',
+          l10n.unlock,
           _unlockTyped,
           key: const Key('verification_unlock'),
           enabledBy: _recoveryKey,
         );
       case KeyVerificationState.done:
         body = _VerifyText(switch (_signed) {
-          false =>
-            'Messages can be decrypted, but other apps still show this '
-                'session as unverified until it is signed with your recovery '
-                'key.',
-          _ when own =>
-            'Both sessions trust each other. Every app sees $peer as '
-                'verified.',
-          _ =>
-            'Messages from $peer\'s sessions are now trusted. You will be '
-                'warned if their keys change.',
+          false => l10n.messagesCanDecryptedBut,
+          _ when own => l10n.bothSessionsTrustEach(peer),
+          _ => l10n.messagesPeerSSessions(peer),
         });
         if (_signed == false) {
           // Null while loading: offering "set up" to an account that only
@@ -271,12 +262,12 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
           final needsSetup =
               ref.watch(encryptionStatusProvider).value?.needsSetup ?? true;
           left = _VerifyAction.neutral(
-            'Later',
+            l10n.later,
             close,
             key: const Key('verification_later'),
           );
           right = _VerifyAction.primary(
-            needsSetup ? 'Set up encryption' : 'Use recovery key',
+            needsSetup ? l10n.setUpEncryption : l10n.useRecoveryKey,
             () async {
               if (needsSetup) {
                 await EncryptionSetupDialog.show(context);
@@ -289,7 +280,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
           );
         } else {
           right = _VerifyAction.primary(
-            'Done',
+            l10n.done,
             close,
             key: const Key('verification_done'),
           );
@@ -298,41 +289,41 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
         body = _QrChoice(session: _session, peer: ownSession);
         left = _session.canChooseSas
             ? _VerifyAction.neutral(
-                'Compare emoji instead',
+                l10n.compareEmojiInstead,
                 _session.chooseSas,
                 key: const Key('verification_choose_sas'),
               )
             : _VerifyAction.neutral(
-                'Cancel',
+                l10n.cancel,
                 close,
                 key: const Key('verification_cancel'),
               );
       case KeyVerificationState.confirmQRScan:
         body = _VerifyText(_qrScannedQuestion(ownSession));
-        left = _VerifyAction.danger("It doesn't", () async {
+        left = _VerifyAction.danger(l10n.doesnT, () async {
           await _session.denyQrScanned();
           if (context.mounted) close();
         }, key: const Key('verification_qr_denied'));
         right = _VerifyAction.success(
-          'Yes, it does',
+          l10n.yesDoes,
           _session.confirmQrScanned,
           key: const Key('verification_qr_confirmed'),
         );
       case KeyVerificationState.error:
         body = _VerifyText(describeVerificationEnd(_session));
         left = _VerifyAction.neutral(
-          'Close',
+          l10n.close,
           close,
           key: const Key('verification_close'),
         );
       case _:
         body = _VerifyWaiting(
           state == KeyVerificationState.waitingSas
-              ? 'Waiting for $peer to confirm…'
-              : 'Waiting for $peer to accept…',
+              ? l10n.waitingPeerConfirm(peer)
+              : l10n.waitingPeerAccept(peer),
         );
         left = _VerifyAction.neutral(
-          'Cancel',
+          l10n.cancel,
           close,
           key: const Key('verification_cancel'),
         );
@@ -361,16 +352,16 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     // Not "Session verified" unconditionally: when nothing was signed, that
     // claim is contradicted by every other client the user owns.
     KeyVerificationState.done =>
-      _signed == false ? 'Verified on this device only' : 'Session verified',
-    KeyVerificationState.error => 'Verification stopped',
-    KeyVerificationState.askSas => 'Do these match?',
-    KeyVerificationState.askSSSS => 'Unlock your account keys',
-    KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
-    KeyVerificationState.confirmQRScan => 'Did it work there?',
+      _signed == false ? l10n.verifiedDeviceOnly : l10n.sessionVerified2,
+    KeyVerificationState.error => l10n.verificationStopped,
+    KeyVerificationState.askSas => l10n.doTheseMatch,
+    KeyVerificationState.askSSSS => l10n.unlockAccountKeys,
+    KeyVerificationState.askChoice when _session.showsQr => l10n.scanCode,
+    KeyVerificationState.confirmQRScan => l10n.didWorkThere,
     _ =>
       _session.isSelfVerification
-          ? 'Verify your other session'
-          : 'Verify ${_session.request.userId}',
+          ? l10n.verifyOtherSession
+          : l10n.verifyUserId(_session.request.userId),
   };
 
   Widget _body(BuildContext context) {
@@ -380,9 +371,8 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
       case KeyVerificationState.askAccept:
         return Text(
           _session.isSelfVerification
-              ? 'Another of your sessions$_deviceSuffix is asking to verify '
-                    'this one. Accept only if you started it.'
-              : '${_session.request.userId} wants to verify with you.',
+              ? l10n.anotherSessionsDeviceSuffixAsking(_deviceSuffix)
+              : l10n.useridWantsVerify(_session.request.userId),
           style: context.text.messageBody,
         );
 
@@ -403,9 +393,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
 
       case KeyVerificationState.askSSSS:
         return Text(
-          'Your account has signing keys, but this session has never held '
-          'them. Without them the verification is remembered here and nowhere '
-          'else — other clients go on showing the session as unverified.',
+          l10n.accountHasSigningKeys,
           style: context.text.messageBody,
         );
 
@@ -421,16 +409,11 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(switch (signed) {
-                false =>
-                  'Message keys can now be shared, but nothing was signed '
-                      'with your account — so Element and every other client '
-                      'still show this session as unverified. Fixing that '
-                      'takes one step, below.',
+                false => l10n.messageKeysCanNow,
                 _ =>
                   _session.isSelfVerification
-                      ? 'That session is now verified and signed with your '
-                            'account. Every client will see it.'
-                      : 'Verified.',
+                      ? l10n.sessionNowVerifiedSigned
+                      : l10n.verified2,
               }, style: context.text.messageBody),
             ),
           ],
@@ -452,11 +435,11 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
         );
 
       case KeyVerificationState.askChoice when _session.showsQr:
-        return _QrChoice(session: _session, peer: 'your other device');
+        return _QrChoice(session: _session, peer: l10n.otherDevice);
 
       case KeyVerificationState.confirmQRScan:
         return Text(
-          _qrScannedQuestion('your other device'),
+          _qrScannedQuestion(l10n.otherDevice),
           style: context.text.messageBody,
         );
 
@@ -471,7 +454,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             const SizedBox(width: 14),
             Expanded(
               child: Text(
-                'Waiting for the other session…',
+                l10n.waitingOtherSession,
                 style: context.text.subtitle,
               ),
             ),
@@ -506,7 +489,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
         await _resolveSigned();
       },
       child: Text(
-        (needsSetup ?? true) ? 'Set up encryption' : 'Use recovery key',
+        (needsSetup ?? true) ? l10n.setUpEncryption : l10n.useRecoveryKey,
       ),
     );
   }
@@ -526,9 +509,9 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             await _session.reject();
             if (context.mounted) Navigator.of(context).pop();
           },
-          child: Text('Decline', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.decline, style: TextStyle(color: colors.danger)),
         ),
-        FilledButton(onPressed: _session.accept, child: const Text('Accept')),
+        FilledButton(onPressed: _session.accept, child: Text(l10n.accept)),
       ],
       KeyVerificationState.askSas => [
         TextButton(
@@ -537,26 +520,26 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             if (context.mounted) Navigator.of(context).pop();
           },
           child: Text(
-            "They don't match",
+            l10n.theyDonTMatch,
             style: TextStyle(color: colors.danger),
           ),
         ),
         FilledButton(
           onPressed: _session.confirmMatch,
-          child: const Text('They match'),
+          child: Text(l10n.theyMatch),
         ),
       ],
       KeyVerificationState.askSSSS => [
         TextButton(
           onPressed: _session.skipSsss,
           child: Text(
-            'Continue without it',
+            l10n.continueWithout,
             style: TextStyle(color: colors.textMuted),
           ),
         ),
         FilledButton(
           onPressed: _enterRecoveryKey,
-          child: const Text('Enter recovery key'),
+          child: Text(l10n.enterRecoveryKey2),
         ),
       ],
       // A result of "verified here only" is not something to leave the user
@@ -564,13 +547,13 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
       // one button, so it is one button.
       KeyVerificationState.done => [
         if (_signed == false) _fixItButton(context),
-        close('Close'),
+        close(l10n.close),
       ],
       KeyVerificationState.askChoice when _session.canChooseSas => [
-        close('Cancel'),
+        close(l10n.cancel),
         FilledButton(
           onPressed: _session.chooseSas,
-          child: const Text('Compare emoji instead'),
+          child: Text(l10n.compareEmojiInstead),
         ),
       ],
       KeyVerificationState.confirmQRScan => [
@@ -579,22 +562,20 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             await _session.denyQrScanned();
             if (context.mounted) Navigator.of(context).pop();
           },
-          child: Text("It doesn't", style: TextStyle(color: colors.danger)),
+          child: Text(l10n.doesnT, style: TextStyle(color: colors.danger)),
         ),
         FilledButton(
           onPressed: _session.confirmQrScanned,
-          child: const Text('Yes, it does'),
+          child: Text(l10n.yesDoes),
         ),
       ],
-      KeyVerificationState.error => [close('Close')],
-      _ => [close('Cancel')],
+      KeyVerificationState.error => [close(l10n.close)],
+      _ => [close(l10n.cancel)],
     };
   }
 }
 
-String _qrScannedQuestion(String other) =>
-    'The code was scanned. Does $other now say the verification worked? '
-    'Confirm only if it does.';
+String _qrScannedQuestion(String other) => l10n.codeScannedDoesOther(other);
 
 /// The QR code for the other device to scan, and what to do with it.
 class _QrChoice extends StatelessWidget {
@@ -611,10 +592,8 @@ class _QrChoice extends StatelessWidget {
       children: [
         Text(
           session.canChooseSas
-              ? 'Scan it with the camera of $peer. No camera there? Compare '
-                    'emoji instead.'
-              : 'Scan it with the camera of $peer, or choose to compare '
-                    'emoji there.',
+              ? l10n.scanCameraPeerNo(peer)
+              : l10n.scanCameraPeerChoose(peer),
           style: context.text.messageBody,
         ),
         const SizedBox(height: 14),
@@ -666,11 +645,7 @@ class _SasComparison extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'Compare this with the other session. Confirm only if it is '
-          'identical.',
-          style: context.text.messageBody,
-        ),
+        Text(l10n.compareOtherSessionConfirm, style: context.text.messageBody),
         const SizedBox(height: 20),
         if (emoji)
           _EmojiRow(emojis: session.emojis)
@@ -695,7 +670,7 @@ class _SasComparison extends StatelessWidget {
           // preference of this one.
           SettingsSwitchTile(
             value: emoji,
-            title: 'Other device is showing emoji',
+            title: l10n.otherDeviceShowingEmoji,
             contentPadding: EdgeInsets.zero,
             onChanged: (_) => callback(),
           ),
@@ -804,8 +779,7 @@ class _DigitRow extends StatelessWidget {
           // Without this line, a client that groups the same digits differently
           // reads as a mismatch — which is the one conclusion that must never be
           // reached by accident.
-          'Other clients may show these twelve digits as three groups of four. '
-          'The digits are the same, read left to right.',
+          l10n.otherClientsMayShow,
           style: context.text.timestamp,
         ),
       ],

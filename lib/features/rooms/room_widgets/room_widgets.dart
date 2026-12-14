@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
+import '../../../l10n/l10n.dart';
 
 /// Where Element and others keep a room's widgets (MSC1236): one state event
 /// per widget, its id as the state key, emptied to remove it. `m.widget` is
@@ -88,8 +89,8 @@ class RoomWidget {
   String get label {
     final named = name?.trim();
     if (named != null && named.isNotEmpty) return named;
-    if (isJitsi) return 'Jitsi conference';
-    return Uri.tryParse(url)?.host ?? 'Widget';
+    if (isJitsi) return l10n.jitsiConference;
+    return Uri.tryParse(url)?.host ?? l10n.widget;
   }
 
   /// The address to open for this account, with the `$matrix_…` and
@@ -193,7 +194,7 @@ Map<String, Object?> widgetContent({
 Future<void> addJitsiWidget(
   Room room, {
   required String domain,
-  String name = 'Jitsi conference',
+  String? name,
   bool audioOnly = false,
 }) {
   final conference = newConferenceId();
@@ -205,7 +206,7 @@ Future<void> addJitsiWidget(
     widgetContent(
       id: id,
       type: 'jitsi',
-      name: name,
+      name: name ?? l10n.jitsiConference,
       url: 'https://$domain/$conference',
       creator: room.client.userID!,
       data: {

@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../call_controller_provider.dart';
 import '../livekit_call_controller.dart';
 import '../screen_sources.dart';
+import '../../../l10n/l10n.dart';
 
 /// What the screen-share button opens once something is already being shared.
 ///
@@ -64,7 +65,7 @@ class ScreenShareMenu extends ConsumerWidget {
 
         return AlertDialog(
           backgroundColor: colors.floatingSurface,
-          title: Text('Sharing', style: context.text.title),
+          title: Text(l10n.sharing, style: context.text.title),
           content: SizedBox(
             width: 360,
             child: Column(
@@ -90,7 +91,7 @@ class ScreenShareMenu extends ConsumerWidget {
                     },
                     icon: Icon(Icons.add, size: 16, color: colors.accent),
                     label: Text(
-                      'Share another…',
+                      l10n.shareAnother,
                       style: TextStyle(color: colors.accent),
                     ),
                   ),
@@ -103,13 +104,13 @@ class ScreenShareMenu extends ConsumerWidget {
               TextButton(
                 onPressed: () => controller.stopAllScreenShares(),
                 child: Text(
-                  'Stop all',
+                  l10n.stopAll,
                   style: TextStyle(color: colors.voiceControlDanger),
                 ),
               ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text('Done', style: TextStyle(color: colors.accent)),
+              child: Text(l10n.done, style: TextStyle(color: colors.accent)),
             ),
           ],
         );
@@ -161,7 +162,7 @@ class _ShareRow extends StatelessWidget {
             // alone — but when someone expects their audio to be shared and it
             // is not, this row is where they find out.
             AppTooltip(
-              message: 'System audio is being shared',
+              message: l10n.systemAudioBeingShared,
               child: Icon(
                 Icons.volume_up,
                 size: 15,
@@ -173,7 +174,7 @@ class _ShareRow extends StatelessWidget {
           IconButton(
             onPressed: onStop,
             iconSize: 18,
-            tooltip: 'Stop sharing this',
+            tooltip: l10n.stopSharing,
             icon: Icon(Icons.stop_circle, color: colors.voiceControlDanger),
           ),
         ],

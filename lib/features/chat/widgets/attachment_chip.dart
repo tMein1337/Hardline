@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/pending_attachment.dart';
 import 'attachment_icons.dart';
+import '../../../l10n/l10n.dart';
 
 /// Edge length of a chip's preview square.
 const _previewSize = 56.0;
@@ -88,7 +89,7 @@ class AttachmentChip extends StatelessWidget {
               padding: EdgeInsets.zero,
               iconSize: 16,
               color: colors.textMuted,
-              tooltip: 'Remove',
+              tooltip: l10n.remove,
               icon: const Icon(Icons.close),
             ),
           ),

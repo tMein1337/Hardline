@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
+import '../../l10n/l10n.dart';
 
 /// One of the user's own sessions, as the settings list needs it.
 ///
@@ -42,7 +43,7 @@ class SessionInfo {
 
   String get label => displayName?.trim().isNotEmpty == true
       ? displayName!.trim()
-      : 'Unnamed session';
+      : l10n.unnamedSession;
 }
 
 /// The raw `/devices` response.

@@ -14,6 +14,7 @@ import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
 import '../emoji_data.dart';
+import '../../../l10n/l10n.dart';
 
 /// A sticker from an image pack, ready to send.
 @immutable
@@ -199,7 +200,9 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
             ),
             _SearchField(
               controller: _search,
-              hint: _kind == _Kind.emoji ? 'Search emoji' : 'Search stickers',
+              hint: _kind == _Kind.emoji
+                  ? l10n.searchEmoji
+                  : l10n.searchStickers,
               onChanged: (value) => setState(() {
                 _query = value.trim().toLowerCase();
                 _hover = null;
@@ -236,10 +239,10 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     final String section;
     if (searching) {
       list = searchEmoji(_query);
-      section = 'Results for “$_query”';
+      section = l10n.resultsQuery(_query);
     } else if (_category < 0) {
       list = recent;
-      section = 'Recent';
+      section = l10n.recent;
     } else {
       list = [for (final e in emojiCategories[_category].emoji) e.emoji];
       section = emojiCategories[_category].name;
@@ -252,7 +255,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
             Expanded(
               child: _CategoryButton(
                 glyph: '🕘',
-                name: 'Recent',
+                name: l10n.recent,
                 selected: !searching && _category < 0,
                 onTap: () => setState(() {
                   _category = -1;
@@ -282,7 +285,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
         child: list.isEmpty
             ? Center(
                 child: Text(
-                  'No emoji found',
+                  l10n.noEmojiFound,
                   style: context.text.timestamp.copyWith(
                     color: context.colors.textMuted,
                   ),
@@ -320,10 +323,10 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
             sticker,
     ];
     final section = packs.isEmpty
-        ? 'Stickers'
+        ? l10n.stickers
         : packs.length == 1
         ? packs.single.name
-        : '${packs.length} sticker packs';
+        : l10n.packscountStickerPacks(packs.length);
 
     return [
       _SectionLabel(section),
@@ -335,9 +338,8 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   padding: const EdgeInsets.all(16),
                   child: Text(
                     packs.isEmpty
-                        ? 'No sticker packs here. Packs come from this room, '
-                              'its space, or your account.'
-                        : 'No stickers found',
+                        ? l10n.noStickerPacksHere
+                        : l10n.noStickersFound,
                     textAlign: TextAlign.center,
                     style: context.text.timestamp.copyWith(
                       color: colors.textMuted,
@@ -358,7 +360,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                         () => _hover = (
                           preview: '',
                           name: sticker.label,
-                          detail: 'Sends as a sticker · ${sticker.pack}',
+                          detail: l10n.sendsStickerPack(sticker.pack),
                           mxc: sticker.image.url.toString(),
                         ),
                       ),
@@ -394,8 +396,8 @@ class _Segments extends StatelessWidget {
       child: Row(
         children: [
           for (final (kind, label) in [
-            (_Kind.emoji, 'Emoji'),
-            (_Kind.stickers, 'Stickers'),
+            (_Kind.emoji, l10n.emoji),
+            (_Kind.stickers, l10n.stickers),
           ])
             Expanded(
               child: Hoverable(
@@ -618,7 +620,7 @@ class _Footer extends StatelessWidget {
             Expanded(
               child: hover == null
                   ? Text(
-                      'Point at one to see its name',
+                      l10n.pointOneSeeName,
                       style: context.text.timestamp.copyWith(
                         color: colors.textMuted,
                       ),
@@ -649,7 +651,7 @@ class _Footer extends StatelessWidget {
             ),
             if (showTone)
               Tooltip(
-                message: 'Skin tone',
+                message: l10n.skinTone,
                 child: Hoverable(
                   key: const Key('emoji_picker_tone'),
                   onTap: onTone,

@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
+import '../../l10n/l10n.dart';
 
 /// Which setting switches a [CallSound] on or off.
 enum CallSoundKind {
@@ -373,7 +374,7 @@ void _playPulse(Uint8List pcm) {
       'Hardline'.toNativeUtf8(allocator: arena),
       playback,
       nullptr,
-      'Call sound'.toNativeUtf8(allocator: arena),
+      l10n.callSound.toNativeUtf8(allocator: arena),
       spec,
       nullptr,
       nullptr,

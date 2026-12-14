@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'windows_speller.dart';
+import '../../../l10n/l10n.dart';
 
 /// Spell checking in the composer, by asking the system's own checker:
 /// `ISpellChecker` on Windows, `NSSpellChecker` on macOS. Its dictionaries
@@ -131,9 +132,9 @@ List<ContextMenuButtonItem> spellingMenuItems(EditableTextState state) {
         onPressed: () => replace(suggestion),
       ),
     if (span.suggestions.isEmpty)
-      const ContextMenuButtonItem(label: 'No suggestions', onPressed: null),
+      ContextMenuButtonItem(label: l10n.noSuggestions, onPressed: null),
     ContextMenuButtonItem(
-      label: 'Add "$word" to the dictionary',
+      label: l10n.addWordDictionary(word),
       onPressed: () {
         // The underline goes with the next keystroke, when the text is
         // checked again; until then the word stays out of the menu.

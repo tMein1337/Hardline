@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_info.dart';
 import '../chat/attachments/attachment_picker_source.dart';
 import 'release_feed.dart';
+import '../../l10n/l10n.dart';
 
 /// How this particular installation can be brought up to date.
 enum InstallMethod {
@@ -76,7 +77,7 @@ class UpdateCancelled implements Exception {
 /// without a User-Agent; this one names the app and nothing about the user.
 Map<String, String> updateRequestHeaders({bool api = false}) => {
   'User-Agent': '$kAppName/$kAppVersion',
-  if (api) 'Accept': 'application/vnd.github+json',
+  if (api) l10n.accept: 'application/vnd.github+json',
   if (api) 'X-GitHub-Api-Version': '2022-11-28',
 };
 
@@ -140,13 +141,15 @@ class UpdateInstaller {
   }) async {
     final asset = release.asset(assetName);
     if (asset == null) {
-      throw UpdateException('Release ${release.tag} has no $assetName.');
+      throw UpdateException(l10n.releaseTagHasNo(release.tag, assetName));
     }
     final sumsAsset = release.asset(ReleaseInfo.checksumsAssetName);
     if (sumsAsset == null) {
       throw UpdateException(
-        'Release ${release.tag} has no ${ReleaseInfo.checksumsAssetName}, so '
-        'the download cannot be verified.',
+        l10n.releaseTagHasNoChecksumsAssetName(
+          release.tag,
+          ReleaseInfo.checksumsAssetName,
+        ),
       );
     }
 
@@ -156,7 +159,7 @@ class UpdateInstaller {
     );
     if (sumsResponse.statusCode != 200) {
       throw UpdateException(
-        'Could not fetch the checksums (HTTP ${sumsResponse.statusCode}).',
+        l10n.couldNotFetchChecksums(sumsResponse.statusCode),
       );
     }
     final expected = parseChecksums(
@@ -164,8 +167,10 @@ class UpdateInstaller {
     )[assetName];
     if (expected == null) {
       throw UpdateException(
-        '${ReleaseInfo.checksumsAssetName} has no entry for $assetName, so '
-        'the download cannot be verified.',
+        l10n.checksumsassetnameHasNoEntry(
+          ReleaseInfo.checksumsAssetName,
+          assetName,
+        ),
       );
     }
 
@@ -175,7 +180,7 @@ class UpdateInstaller {
     if (response.statusCode != 200) {
       await response.stream.drain<void>();
       throw UpdateException(
-        'Could not download $assetName (HTTP ${response.statusCode}).',
+        l10n.couldNotDownloadAssetName(assetName, response.statusCode),
       );
     }
 
@@ -205,10 +210,7 @@ class UpdateInstaller {
 
     if (digest.value.toString() != expected) {
       await partial.delete();
-      throw const UpdateException(
-        'The download does not match the checksum published with the '
-        'release, so it was thrown away. Nothing was installed.',
-      );
+      throw UpdateException(l10n.downloadDoesNotMatch);
     }
     if (partial.path == destination.path) return destination;
     if (await destination.exists()) await destination.delete();
@@ -225,10 +227,7 @@ class UpdateInstaller {
   }) async {
     final name = assetNameFor(release);
     if (name == null) {
-      throw const UpdateException(
-        'This installation cannot update itself. Download the new version '
-        'from the release page instead.',
-      );
+      throw UpdateException(l10n.installationCannotUpdateItself);
     }
     switch (method) {
       case InstallMethod.windowsSetup:
@@ -251,7 +250,7 @@ class UpdateInstaller {
         // Through Launch Services: it hands the image to Finder, which mounts
         // it, without the app running anything itself.
         if (!await launchUrl(Uri.file(file.path))) {
-          throw UpdateException('Could not open ${p.basename(file.path)}.');
+          throw UpdateException(l10n.couldNotOpenPath(p.basename(file.path)));
         }
       case InstallMethod.nix || InstallMethod.manual:
         break;
@@ -339,7 +338,7 @@ String windowsSetupLauncherScript({
       '-NoProfile',
       '-NonInteractive',
       '-WindowStyle',
-      'Hidden',
+      l10n.hidden,
       '-EncodedCommand',
       base64.encode(utf16),
     ],

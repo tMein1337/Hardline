@@ -64,14 +64,14 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
     final active = library.byId(theme.presetId) ?? library.entries.firstOrNull;
 
     return SettingsPane(
-      title: 'Appearance',
+      title: l10n.appearance,
       floatingDescription: false,
       aside: active == null
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SettingsLabel('Live preview'),
+                SettingsLabel(l10n.livePreview),
                 const _LivePreview(),
                 const SizedBox(height: 14),
                 _SlotEditor(
@@ -90,15 +90,15 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
               ],
             ),
       children: [
-        const SettingsLabel('Layout'),
+        SettingsLabel(l10n.layout),
         const _FloatingLayout(),
         const SizedBox(height: 22),
-        const SettingsLabel('Theme'),
+        SettingsLabel(l10n.theme),
         _ThemeTiles(activeId: active?.id),
         if (active != null)
           SettingsMore(
             key: const Key('more_themes'),
-            label: 'Import, export and edit themes',
+            label: l10n.importExportEditThemes,
             children: [_ThemeActions(entry: active)],
           ),
         if (theme.overrides.isNotEmpty) ...[
@@ -107,30 +107,30 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
         ],
         const SizedBox(height: 22),
         if (active != null) ...[
-          const SettingsLabel('Colors'),
+          SettingsLabel(l10n.colors),
           SettingsMore(
             key: const Key('more_colors'),
-            label: 'Customize colors',
+            label: l10n.customizeColors,
             children: [_colors(active)],
           ),
           const SizedBox(height: 22),
         ],
-        const SettingsLabel('Chat background'),
+        SettingsLabel(l10n.chatBackground2),
         const _FloatingChatBackground(),
         const SizedBox(height: 22),
         if (active != null) ...[
-          const SettingsLabel('Card background'),
+          SettingsLabel(l10n.cardBackground),
           _FloatingCardBackground(entry: active),
           const SizedBox(height: 22),
         ],
-        const SettingsLabel('Text'),
+        SettingsLabel(l10n.text),
         _TextRows(scale: theme.textScale, delay: theme.tooltipDelay),
         const SizedBox(height: 22),
-        const SettingsLabel('Shape and layout'),
+        SettingsLabel(l10n.shapeLayout),
         if (active != null)
           SettingsMore(
             key: const Key('more_shape'),
-            label: 'Corners, avatars, pinned dock, window sizes',
+            label: l10n.cornersAvatarsPinnedDock,
             children: [_FloatingShape(entry: active)],
           ),
       ],
@@ -162,9 +162,9 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
               selected: _view,
               compact: true,
               labelOf: (v) => switch (v) {
-                _ColorView.simple => 'Simple',
-                _ColorView.advanced => 'Advanced',
-                _ColorView.full => 'Full',
+                _ColorView.simple => l10n.simple,
+                _ColorView.advanced => l10n.advanced,
+                _ColorView.full => l10n.full,
               },
               onChanged: (v) => setState(() {
                 _view = v;
@@ -178,12 +178,9 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
         ),
         const SizedBox(height: 6),
         Text(switch (_view) {
-          _ColorView.simple =>
-            'Four colors; the rest follow from them. Advanced and Full change '
-                'single colors.',
-          _ColorView.advanced =>
-            'The colors you notice most, by where they are.',
-          _ColorView.full => 'Every color slot.',
+          _ColorView.simple => l10n.fourColorsRestFollow,
+          _ColorView.advanced => l10n.colorsNoticeMostWhere,
+          _ColorView.full => l10n.everyColorSlot,
         }, style: text.timestamp.copyWith(color: colors.textMuted)),
         const SizedBox(height: 10),
         switch (_view) {
@@ -218,7 +215,7 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
                 key: const Key('color_search'),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search, size: 18),
-                  hintText: 'Search ${ColorSlot.all.length} colors…',
+                  hintText: l10n.searchAllCountColors(ColorSlot.all.length),
                   isDense: true,
                 ),
                 onChanged: (value) => setState(() => _query = value),
@@ -265,45 +262,36 @@ class _FloatingLayout extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(switch (layout) {
-          AppLayout.simple =>
-            'Default. Spaces dock and room card run the full height, your '
-                'account sits in the room card, one side card.',
-          AppLayout.informationRich =>
-            'Shorter cards with extra cards in the free space: Live now, For '
-                'you, and a second side card. Each one can be switched off.',
-          AppLayout.legacy =>
-            'The column layout from before 1.0. Colors, themes and text size '
-                'still apply.',
+          AppLayout.simple => l10n.defaultSpacesDockRoom,
+          AppLayout.informationRich => l10n.shorterCardsExtraCards,
+          AppLayout.legacy => l10n.columnLayoutBeforeColors,
         }, style: note),
         if (layout == AppLayout.informationRich) ...[
           const SizedBox(height: 4),
           SettingsToggleRow(
             key: const Key('layout_show_live_now'),
             value: prefs.showLiveNow,
-            title: 'Live now',
-            inline: 'Calls running in this space',
+            title: l10n.liveNow,
+            inline: l10n.callsRunningSpace,
             onChanged: (v) => shell.update((p) => p.copyWith(showLiveNow: v)),
           ),
           SettingsToggleRow(
             key: const Key('layout_show_for_you'),
             value: prefs.showForYou,
-            title: 'For you',
-            inline: 'Mentions and replies',
+            title: l10n.forYou,
+            inline: l10n.mentionsReplies,
             onChanged: (v) => shell.update((p) => p.copyWith(showForYou: v)),
           ),
           SettingsToggleRow(
             key: const Key('layout_show_second_side_card'),
             value: prefs.showSecondSideCard,
-            title: 'Second side card',
-            inline: 'Below the side card, own tabs',
+            title: l10n.secondSideCard,
+            inline: l10n.belowSideCardOwn,
             onChanged: (v) =>
                 shell.update((p) => p.copyWith(showSecondSideCard: v)),
           ),
           const SizedBox(height: 4),
-          Text(
-            'A card hidden from its own eye button comes back here.',
-            style: note,
-          ),
+          Text(l10n.cardHiddenOwnEye, style: note),
         ],
       ],
     );
@@ -418,7 +406,7 @@ class _ThemeTile extends StatelessWidget {
                 if (entry.isSeeded) ...[
                   const SizedBox(width: 5),
                   AppTooltip(
-                    message: 'Built-in. Duplicate it to make changes.',
+                    message: l10n.builtDuplicateMakeChanges,
                     child: Icon(
                       Icons.lock_outline,
                       size: 12,
@@ -483,46 +471,40 @@ class _ThemeActions extends ConsumerWidget {
             TextButton(
               key: const Key('theme_duplicate'),
               onPressed: () => duplicateTheme(ref, entry),
-              child: const Text('Duplicate'),
+              child: Text(l10n.duplicate),
             ),
             TextButton(
               key: const Key('theme_rename'),
               onPressed: own ? () => renameTheme(context, ref, entry) : null,
-              child: const Text('Rename…'),
+              child: Text(l10n.rename),
             ),
             TextButton(
               key: const Key('theme_export'),
               onPressed: () => exportThemeFile(context, entry),
-              child: const Text('Export…'),
+              child: Text(l10n.exportLabel),
             ),
             TextButton(
               key: const Key('theme_delete'),
               style: own ? danger : null,
               onPressed: own ? () => deleteTheme(context, ref, entry) : null,
-              child: const Text('Delete'),
+              child: Text(l10n.delete),
             ),
             const SizedBox(width: 12),
             TextButton(
               key: const Key('theme_import'),
               onPressed: () => importThemeFile(context, ref),
-              child: const Text('Import…'),
+              child: Text(l10n.importLabel),
             ),
             TextButton(
               key: const Key('theme_new'),
               onPressed: () => createTheme(context, ref),
-              child: const Text('New theme'),
+              child: Text(l10n.newTheme),
             ),
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          own
-              ? 'Your own theme. Export writes colors and shape settings into '
-                    'one file; older Hardline versions read the colors and '
-                    'ignore the rest.'
-              : 'Built-in themes can’t be changed: duplicate one to make your '
-                    'own. A theme file carries the colors and the shape '
-                    'settings (corners, card background, avatars).',
+          own ? l10n.ownThemeExportWrites : l10n.builtThemesCanT,
           style: context.text.timestamp.copyWith(
             color: colors.textMuted,
             height: 1.5,
@@ -606,8 +588,10 @@ class _FloatingSwatches extends StatelessWidget {
                 Expanded(
                   child: AppTooltip(
                     message: follows
-                        ? '$label · follows '
-                              '${ColorSlot.labelOf(ColorSlot.inherited[slot]!.first)}'
+                        ? l10n.labelFollowsSlot(
+                            label,
+                            ColorSlot.labelOf(ColorSlot.inherited[slot]!.first),
+                          )
                         : label,
                     child: Text(
                       label,
@@ -703,13 +687,13 @@ class _SlotEditor extends StatelessWidget {
                 ),
               ),
               if (canRevert) ...[
-                TextButton(onPressed: onRevert, child: const Text('Revert')),
+                TextButton(onPressed: onRevert, child: Text(l10n.revert)),
                 const SizedBox(width: 6),
               ],
               TextButton(
                 key: const Key('slot_editor_custom'),
                 onPressed: onCustom,
-                child: const Text('Custom…'),
+                child: Text(l10n.custom),
               ),
             ],
           ),
@@ -742,11 +726,7 @@ class _SlotEditor extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            locked
-                ? 'Built-in themes can’t be changed. Duplicate it to make '
-                      'your own.'
-                : 'Click a color slot on the left, then a color here. The '
-                      'preview follows at once.',
+            locked ? l10n.builtThemesCanTChanged : l10n.clickColorSlotLeft,
             style: context.text.timestamp.copyWith(
               color: colors.textMuted,
               height: 1.5,
@@ -779,14 +759,12 @@ class _FloatingChatBackground extends ConsumerWidget {
         const SizedBox(height: 4),
         SettingsMore(
           key: const Key('more_chat_background'),
-          label: 'Dim, per-room backgrounds',
+          label: l10n.dimPerRoomBackgrounds,
           children: [
             ChatBackgroundDim(value: global, onChanged: controller.setGlobal),
             const SizedBox(height: 4),
             Text(
-              'Applies to every room. A room or space can have its own: '
-              'right-click it. Images stay on this computer; a theme file '
-              'only carries the built-in backgrounds.',
+              l10n.appliesEveryRoomRoom,
               style: context.text.timestamp.copyWith(
                 color: context.colors.textMuted,
                 height: 1.5,
@@ -824,9 +802,9 @@ class _FloatingCardBackground extends ConsumerWidget {
             selected: shape.cardBackground,
             accent: true,
             labelOf: (value) => switch (value) {
-              CardBackground.blur => 'Real blur',
-              CardBackground.translucent => 'Translucent',
-              CardBackground.solid => 'Solid',
+              CardBackground.blur => l10n.realBlur,
+              CardBackground.translucent => l10n.translucent,
+              CardBackground.solid => l10n.solid,
             },
             onChanged: (value) => set(shape.copyWith(cardBackground: value)),
           ),
@@ -834,7 +812,7 @@ class _FloatingCardBackground extends ConsumerWidget {
         const SizedBox(height: 4),
         SettingsMore(
           key: const Key('more_card_background'),
-          label: 'Performance per option · separate setting for calls',
+          label: l10n.performancePerOptionSeparate,
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -843,17 +821,10 @@ class _FloatingCardBackground extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(switch (shape.cardBackground) {
-                CardBackground.blur =>
-                  'Real blur: looks best. Every card blurs what is behind '
-                      'it on each frame, which costs the most GPU time, '
-                      'especially in large windows and at high refresh '
-                      'rates.',
+                CardBackground.blur => l10n.realBlurLooksBest,
                 CardBackground.translucent =>
-                  'Translucent: the background shows through the cards '
-                      'without being blurred. Costs almost nothing extra.',
-                CardBackground.solid =>
-                  'Solid: opaque cards, no transparency. The lowest load, '
-                      'about the same as the legacy layout.',
+                  l10n.translucentBackgroundShowsThrough,
+                CardBackground.solid => l10n.solidOpaqueCardsNo,
               }, style: context.text.messageBody.copyWith(height: 1.5)),
             ),
             if (shape.cardBackground != CardBackground.solid) ...[
@@ -868,13 +839,13 @@ class _FloatingCardBackground extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'During calls and while the overlay is up',
+                            l10n.duringCallsWhileOverlay,
                             style: context.text.messageBody.copyWith(
                               color: colors.textHeader,
                             ),
                           ),
                           Text(
-                            'Used instead, then back to the setting above',
+                            l10n.usedInsteadThenBack,
                             style: context.text.timestamp.copyWith(
                               color: colors.textMuted,
                             ),
@@ -895,9 +866,9 @@ class _FloatingCardBackground extends ConsumerWidget {
                       ],
                       selected: shape.callBackground,
                       labelOf: (value) => switch (value) {
-                        CallCardBackground.noChange => 'No change',
-                        CallCardBackground.translucent => 'Translucent',
-                        CallCardBackground.solid => 'Solid',
+                        CallCardBackground.noChange => l10n.noChange,
+                        CallCardBackground.translucent => l10n.translucent,
+                        CallCardBackground.solid => l10n.solid,
                       },
                       onChanged: (value) =>
                           set(shape.copyWith(callBackground: value)),
@@ -928,7 +899,7 @@ class _TextRows extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SliderRow(
-          label: 'Text size',
+          label: l10n.textSize,
           value: '${(scale * 100).round()} %',
           slider: Slider(
             key: const Key('text_scale'),
@@ -943,13 +914,13 @@ class _TextRows extends ConsumerWidget {
               ? null
               : TextButton(
                   onPressed: () => controller.setTextScale(kDefaultTextScale),
-                  child: const Text('Reset'),
+                  child: Text(l10n.reset),
                 ),
         ),
         _SliderRow(
-          label: 'Tooltip delay',
-          labelTooltip: 'This is what a tooltip looks like.',
-          value: ms == 0 ? 'Instant' : _TooltipDelayCard._format(ms),
+          label: l10n.tooltipDelay,
+          labelTooltip: l10n.whatTooltipLooksLike,
+          value: ms == 0 ? l10n.instant : _TooltipDelayCard._format(ms),
           slider: Slider(
             key: const Key('tooltip_delay'),
             value: ms.toDouble(),
@@ -1016,7 +987,7 @@ class _FloatingShape extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _SliderRow(
-                label: 'Card corners',
+                label: l10n.cardCorners,
                 value: '${shape.cardRadius.round()} px',
                 slider: Slider(
                   key: const Key('card_corners'),
@@ -1046,7 +1017,7 @@ class _FloatingShape extends ConsumerWidget {
                 ),
               ),
               _SliderRow(
-                label: 'Translucency',
+                label: l10n.translucency,
                 value: '${(shape.translucency * 100).round()} %',
                 slider: Slider(
                   key: const Key('card_translucency'),
@@ -1065,13 +1036,13 @@ class _FloatingShape extends ConsumerWidget {
               ),
               const SizedBox(height: 6),
               _ChipRow(
-                label: 'Corner style',
+                label: l10n.cornerStyle,
                 children: [
                   for (final style in CornerStyle.values)
                     _OptionChip(
                       label: switch (style) {
-                        CornerStyle.squircle => 'Squircle',
-                        CornerStyle.circular => 'Circular',
+                        CornerStyle.squircle => l10n.squircle,
+                        CornerStyle.circular => l10n.circular,
                       },
                       icon: _ShapeIcon(
                         color: colors.accent,
@@ -1091,14 +1062,14 @@ class _FloatingShape extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               _ChipRow(
-                label: 'Avatars',
+                label: l10n.avatars,
                 children: [
                   for (final avatar in AvatarShape.values)
                     _OptionChip(
                       label: switch (avatar) {
-                        AvatarShape.round => 'Round',
-                        AvatarShape.squircle => 'Squircle',
-                        AvatarShape.roundedSquare => 'Rounded square',
+                        AvatarShape.round => l10n.round,
+                        AvatarShape.squircle => l10n.squircle,
+                        AvatarShape.roundedSquare => l10n.roundedSquare,
                       },
                       icon: _ShapeIcon(
                         color: colors.avatarColorAwayFromAccent('Lena'),
@@ -1124,15 +1095,15 @@ class _FloatingShape extends ConsumerWidget {
         SettingsToggleRow(
           key: const Key('layout_dock_pinned'),
           value: !prefs.dockAutoHide,
-          title: 'Pin spaces dock',
-          inline: 'otherwise slides out on hover',
+          title: l10n.pinSpacesDock2,
+          inline: l10n.otherwiseSlidesOutHover,
           onChanged: (v) => shell.update((p) => p.copyWith(dockAutoHide: !v)),
         ),
         SettingsToggleRow(
           key: const Key('layout_dock_pinned_wide'),
           value: !prefs.dockAutoHideWide,
-          title: 'Pin it on ultrawide windows',
-          inline: 'its own setting there',
+          title: l10n.pinUltrawideWindows,
+          inline: l10n.ownSettingThere,
           onChanged: (v) =>
               shell.update((p) => p.copyWith(dockAutoHideWide: !v)),
         ),
@@ -1140,36 +1111,34 @@ class _FloatingShape extends ConsumerWidget {
           SettingsToggleRow(
             key: const Key('layout_drag_fill_edge'),
             value: prefs.dragFillEdge,
-            title: 'Drag the edge above "Live now"',
-            inline: 'double-click resets it',
+            title: l10n.dragEdgeAboveLive,
+            inline: l10n.doubleClickResets,
             onChanged: (v) => shell.update((p) => p.copyWith(dragFillEdge: v)),
           ),
         const SizedBox(height: 6),
         pixels(
           const Key('layout_portrait_below'),
-          'Narrow window below',
+          l10n.narrowWindowBelow,
           prefs.portraitBelow,
           kPortraitRange,
           (p, v) => p.copyWith(portraitBelow: v),
         ),
         pixels(
           const Key('layout_ultrawide_above'),
-          'Wide window above',
+          l10n.wideWindowAbove,
           prefs.ultrawideAbove,
           kUltrawideRange,
           (p, v) => p.copyWith(ultrawideAbove: v),
         ),
         pixels(
           const Key('layout_max_chat_width'),
-          'Chat width when wide',
+          l10n.chatWidthWhenWide,
           prefs.maxChatWidth,
           kMaxChatRange,
           (p, v) => p.copyWith(maxChatWidth: v),
         ),
         Text(
-          '• Narrower than the first, cards only float over the chat\n'
-          '• Wider than the second, the chat stops growing and the side card '
-          'stays open',
+          l10n.narrowerThanFirstCards,
           style: context.text.timestamp.copyWith(
             color: colors.textMuted,
             height: 1.5,
@@ -1456,7 +1425,7 @@ class _LivePreview extends ConsumerWidget {
             avatar('Kai', 14),
             const SizedBox(width: 6),
             Expanded(child: Text('Kai', style: bold.copyWith(fontSize: 9.5))),
-            Text('Online', style: small.copyWith(fontSize: 9.5)),
+            Text(l10n.online, style: small.copyWith(fontSize: 9.5)),
           ],
         ),
       ),
@@ -1465,7 +1434,7 @@ class _LivePreview extends ConsumerWidget {
         Rect.fromLTWH(8, liveY, 170, 44),
         shown: liveOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: small2('Live now', '1 call', [
+        child: small2(l10n.liveNow, '1 call', [
           ('# voice · 3 people', colors.success),
         ]),
       ),
@@ -1474,15 +1443,15 @@ class _LivePreview extends ConsumerWidget {
         Rect.fromLTWH(8, forYouY, 170, 44),
         shown: forYouOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: small2('For you', '2', [
-          ('Jonas replied to you', colors.avatarColorAwayFromAccent('Jonas')),
+        child: small2(l10n.forYou, '2', [
+          (l10n.jonasReplied, colors.avatarColorAwayFromAccent('Jonas')),
         ]),
       ),
       card(
         const ValueKey('members'),
         Rect.fromLTWH(400, 8, 90, mediaOn ? 110 : 302),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: small2('Members', '3', [
+        child: small2(l10n.members, '3', [
           for (final name in ['Mara', 'Jonas', 'Lena'])
             (name, colors.avatarColorAwayFromAccent(name)),
         ]),
@@ -1492,7 +1461,7 @@ class _LivePreview extends ConsumerWidget {
         const Rect.fromLTWH(400, 124, 90, 186),
         shown: mediaOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: small2('Media', '12', [
+        child: small2(l10n.media, '12', [
           ('shot.png', FileTypeColors.image),
           ('build.log', FileTypeColors.log),
         ]),
@@ -1522,10 +1491,10 @@ class _LivePreview extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final (name, line) in const [
-              ('Mara', 'Pushed the new room list.'),
-              ('Jonas', 'Building the profile version now.'),
-              ('Lena', 'Calls tonight at 8?'),
+            for (final (name, line) in [
+              ('Mara', l10n.pushedNewRoomList),
+              ('Jonas', l10n.buildingProfileVersionNow),
+              ('Lena', l10n.callsTonight),
             ])
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -1558,10 +1527,10 @@ class _LivePreview extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, item) in const [
-              'Mark as read',
-              'Mute',
-              'Room settings…',
+            for (final (i, item) in [
+              l10n.markRead,
+              l10n.mute,
+              l10n.roomSettings,
             ].indexed)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1858,7 +1827,7 @@ class _Locked extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Part of the theme. Duplicate a built-in theme to change it.',
+                l10n.partThemeDuplicateBuilt,
                 style: context.text.timestamp.copyWith(
                   color: context.colors.textMuted,
                 ),

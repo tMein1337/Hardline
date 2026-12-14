@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import '../../../l10n/l10n.dart';
 
 /// Asks the user for something the flow cannot proceed without.
 ///
@@ -56,9 +57,7 @@ class EncryptionSetup {
   Encryption get _encryption {
     final encryption = client.encryption;
     if (encryption == null) {
-      throw const EncryptionSetupException(
-        'Encryption is unavailable in this build.',
-      );
+      throw EncryptionSetupException(l10n.encryptionUnavailableBuild);
     }
     return encryption;
   }
@@ -171,10 +170,7 @@ class EncryptionSetup {
                   entry.key,
             };
             if (unlocked.isEmpty || stranded.isNotEmpty) {
-              throw const EncryptionSetupException(
-                'That recovery key was not accepted. Check for a missing '
-                'character — the spaces do not matter.',
-              );
+              throw EncryptionSetupException(l10n.recoveryKeyNotAccepted);
             }
             bootstrap.unlockedSsss();
           });
@@ -239,9 +235,7 @@ class EncryptionSetup {
           final key = newKey?.recoveryKey;
           if (newKey == null || key == null) {
             completer.completeError(
-              const EncryptionSetupException(
-                'Setup finished without producing a recovery key.',
-              ),
+              EncryptionSetupException(l10n.setupFinishedWithoutProducing),
             );
           } else {
             run(() async {
@@ -254,7 +248,7 @@ class EncryptionSetup {
           completer.completeError(
             EncryptionSetupException(
               bootstrap.errorResult?.error.toString() ??
-                  'Setting up encryption failed.',
+                  l10n.settingUpEncryptionFailed,
             ),
           );
       }
@@ -346,9 +340,7 @@ class EncryptionSetup {
     await _cacheMasterKeyFrom(newKey);
     final recoveryKey = newKey.recoveryKey;
     if (recoveryKey == null) {
-      throw const EncryptionSetupException(
-        'The new key was stored but could not be shown.',
-      );
+      throw EncryptionSetupException(l10n.newKeyStoredBut);
     }
     return recoveryKey;
   }
@@ -387,7 +379,7 @@ class EncryptionSetup {
   Future<void> signInWithRecoveryKey(String recoveryKey) async {
     final key = recoveryKey.trim();
     if (key.isEmpty) {
-      throw const EncryptionSetupException('Enter your recovery key.');
+      throw EncryptionSetupException(l10n.enterRecoveryKey);
     }
 
     final encryption = _encryption;
@@ -398,10 +390,7 @@ class EncryptionSetup {
       await encryption.crossSigning.selfSign(openSsss: handle);
       await _cacheMasterKeyFrom(handle);
     } on InvalidPassphraseException {
-      throw const EncryptionSetupException(
-        'That recovery key was not accepted. Check for a missing character — '
-        'the spaces do not matter.',
-      );
+      throw EncryptionSetupException(l10n.recoveryKeyNotAccepted);
     }
   }
 
@@ -417,10 +406,7 @@ class EncryptionSetup {
 
       if (!uia.nextStages.contains(AuthenticationTypes.password)) {
         uia.cancel(
-          const EncryptionSetupException(
-            'This homeserver wants a kind of confirmation this app cannot show '
-            'yet. Set encryption up in Element instead.',
-          ),
+          EncryptionSetupException(l10n.homeserverWantsKindConfirmation),
         );
         return;
       }
@@ -495,5 +481,5 @@ class EncryptionSetupCancelled implements Exception {
   const EncryptionSetupCancelled();
 
   @override
-  String toString() => 'Cancelled';
+  String toString() => l10n.cancelled;
 }
