@@ -2,7 +2,10 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "flutter_window.h"
 #include "overlay_bridge.h"
@@ -41,6 +44,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  // `--minimized` is what the autostart entry passes: start in the taskbar
+  // (or the tray) instead of in front of whatever the person opened first.
+  const bool start_minimized =
+      std::find(command_line_arguments.begin(), command_line_arguments.end(),
+                "--minimized") != command_line_arguments.end();
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
@@ -48,6 +57,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // The three-column layout (rail + room list + chat) needs room to breathe;
   // a minimum size is enforced in Win32Window::MessageHandler.
   Win32Window::Size size(1400, 900);
+  window.SetStartMinimized(start_minimized);
   if (!window.Create(L"Hardline", origin, size)) {
     return EXIT_FAILURE;
   }

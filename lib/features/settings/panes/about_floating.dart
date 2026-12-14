@@ -124,6 +124,16 @@ class _FloatingAboutState extends State<_FloatingAbout> {
           'Private disclosure, not a public issue',
         ),
         const SizedBox(height: 22),
+        const SettingsLabel('Help'),
+        _LegalRow(
+          key: const Key('about_report_problem'),
+          badge: '?',
+          title: 'Report a problem',
+          subtitle: 'Opens a GitHub issue, with the app log if you want',
+          selected: false,
+          onTap: () => showBugReport(context),
+        ),
+        const SizedBox(height: 22),
         const SettingsLabel('Build'),
         SettingsAsideCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

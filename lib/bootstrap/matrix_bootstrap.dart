@@ -157,9 +157,15 @@ Future<Client> buildMatrixClient({
     // Element draws emoji. Advertising both and rendering only one is what
     // makes a verification impossible to complete — the two people are looking
     // at different things derived from the same secret.
+    //
+    // QR: shown here, for a phone to scan (`qrShow`, answered with
+    // `reciprocate`). Not scanned: a desktop has no camera to count on. Two
+    // desktops therefore never agree on QR and go straight to emoji as
+    // before; a phone that can scan gets the choice.
     verificationMethods: {
       KeyVerificationMethod.emoji,
       KeyVerificationMethod.numbers,
+      KeyVerificationMethod.qrShow,
     },
     // Moves Olm/Megolm work off the UI thread. The isolate has its own copy of
     // the Rust library state, hence the per-call init hook.

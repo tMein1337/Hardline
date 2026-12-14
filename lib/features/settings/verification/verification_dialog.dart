@@ -17,6 +17,7 @@ import '../encryption/encryption_status.dart';
 import '../encryption/recovery_key_field.dart';
 import '../encryption/recovery_key_prompt.dart';
 import '../widgets/settings_layout.dart';
+import 'qr_view.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
 
@@ -163,6 +164,8 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     };
 
     final title = switch (state) {
+      KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
+      KeyVerificationState.confirmQRScan => 'Did it work there?',
       KeyVerificationState.askAccept =>
         own ? 'Verify your other session' : 'Verify $peer',
       KeyVerificationState.askSas => 'Do these match?',
@@ -291,6 +294,30 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
             key: const Key('verification_done'),
           );
         }
+      case KeyVerificationState.askChoice when _session.showsQr:
+        body = _QrChoice(session: _session, peer: ownSession);
+        left = _session.canChooseSas
+            ? _VerifyAction.neutral(
+                'Compare emoji instead',
+                _session.chooseSas,
+                key: const Key('verification_choose_sas'),
+              )
+            : _VerifyAction.neutral(
+                'Cancel',
+                close,
+                key: const Key('verification_cancel'),
+              );
+      case KeyVerificationState.confirmQRScan:
+        body = _VerifyText(_qrScannedQuestion(ownSession));
+        left = _VerifyAction.danger("It doesn't", () async {
+          await _session.denyQrScanned();
+          if (context.mounted) close();
+        }, key: const Key('verification_qr_denied'));
+        right = _VerifyAction.success(
+          'Yes, it does',
+          _session.confirmQrScanned,
+          key: const Key('verification_qr_confirmed'),
+        );
       case KeyVerificationState.error:
         body = _VerifyText(describeVerificationEnd(_session));
         left = _VerifyAction.neutral(
@@ -338,6 +365,8 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     KeyVerificationState.error => 'Verification stopped',
     KeyVerificationState.askSas => 'Do these match?',
     KeyVerificationState.askSSSS => 'Unlock your account keys',
+    KeyVerificationState.askChoice when _session.showsQr => 'Scan this code',
+    KeyVerificationState.confirmQRScan => 'Did it work there?',
     _ =>
       _session.isSelfVerification
           ? 'Verify your other session'
@@ -420,6 +449,15 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
               ),
             ),
           ],
+        );
+
+      case KeyVerificationState.askChoice when _session.showsQr:
+        return _QrChoice(session: _session, peer: 'your other device');
+
+      case KeyVerificationState.confirmQRScan:
+        return Text(
+          _qrScannedQuestion('your other device'),
+          style: context.text.messageBody,
         );
 
       case _:
@@ -528,9 +566,61 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
         if (_signed == false) _fixItButton(context),
         close('Close'),
       ],
+      KeyVerificationState.askChoice when _session.canChooseSas => [
+        close('Cancel'),
+        FilledButton(
+          onPressed: _session.chooseSas,
+          child: const Text('Compare emoji instead'),
+        ),
+      ],
+      KeyVerificationState.confirmQRScan => [
+        TextButton(
+          onPressed: () async {
+            await _session.denyQrScanned();
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: Text("It doesn't", style: TextStyle(color: colors.danger)),
+        ),
+        FilledButton(
+          onPressed: _session.confirmQrScanned,
+          child: const Text('Yes, it does'),
+        ),
+      ],
       KeyVerificationState.error => [close('Close')],
       _ => [close('Cancel')],
     };
+  }
+}
+
+String _qrScannedQuestion(String other) =>
+    'The code was scanned. Does $other now say the verification worked? '
+    'Confirm only if it does.';
+
+/// The QR code for the other device to scan, and what to do with it.
+class _QrChoice extends StatelessWidget {
+  const _QrChoice({required this.session, required this.peer});
+
+  final VerificationSession session;
+  final String peer;
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = session.qrBytes;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          session.canChooseSas
+              ? 'Scan it with the camera of $peer. No camera there? Compare '
+                    'emoji instead.'
+              : 'Scan it with the camera of $peer, or choose to compare '
+                    'emoji there.',
+          style: context.text.messageBody,
+        ),
+        const SizedBox(height: 14),
+        if (bytes != null) QrView(data: bytes),
+      ],
+    );
   }
 }
 

@@ -4,6 +4,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
@@ -11,6 +12,7 @@ import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
 import '../../people/person_cards.dart';
+import '../code_highlight.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
@@ -228,6 +230,12 @@ class _Renderer {
   Widget? _block(dom.Element element, TextStyle style, int listDepth) {
     final tag = element.localName!;
     switch (tag) {
+      case 'div' when element.attributes['data-mx-maths'] != null:
+        return _mathsBlock(
+          element.attributes['data-mx-maths']!,
+          element,
+          style,
+        );
       case 'p' || 'div' || 'li' || 'caption':
         return _column(blocks(element.nodes, style, listDepth));
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
@@ -301,6 +309,15 @@ class _Renderer {
 
   Widget _codeBlock(dom.Element pre) {
     final code = pre.text.replaceFirst(RegExp(r'\n$'), '');
+    final codeElement = pre.children
+        .where((child) => child.localName == 'code')
+        .firstOrNull;
+    final highlighted = highlightCode(
+      code,
+      languageOfClass(codeElement?.attributes['class']),
+      base: _mono.copyWith(color: colors.textPrimary),
+      dark: colors.inputBackground.computeLuminance() < 0.4,
+    );
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -311,10 +328,24 @@ class _Renderer {
       padding: const EdgeInsets.all(8),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Text(code, style: _mono),
+        child: highlighted != null
+            ? Text.rich(highlighted)
+            : Text(code, style: _mono),
       ),
     );
   }
+
+  /// `<div data-mx-maths>`: a formula on a line of its own.
+  Widget _mathsBlock(String tex, dom.Element element, TextStyle style) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Math.tex(
+          tex,
+          mathStyle: MathStyle.display,
+          textStyle: style,
+          onErrorFallback: (_) => Text(element.text, style: _mono),
+        ),
+      );
 
   Widget _list(dom.Element list, TextStyle style, int depth) {
     final ordered = list.localName == 'ol';
@@ -459,6 +490,18 @@ class _Renderer {
       case 'font' || 'span':
         if (node.attributes.containsKey('data-mx-spoiler')) {
           return _spoiler(node, style);
+        }
+        if (node.attributes['data-mx-maths'] case final tex?) {
+          return [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Math.tex(
+                tex,
+                textStyle: style,
+                onErrorFallback: (_) => Text(node.text, style: _mono),
+              ),
+            ),
+          ];
         }
         final color = _parseColor(
           node.attributes['data-mx-color'] ?? node.attributes['color'],

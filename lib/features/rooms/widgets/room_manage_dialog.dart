@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../chat/packs/pack_editor.dart';
+import '../../chat/packs/pack_store.dart';
+import '../room_upgrade.dart';
+import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -599,6 +603,54 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             const SizedBox(height: 8),
             _DirectorySetting(roomId: widget.roomId, busy: _busy, run: _run),
           ],
+          if (info.canChangeGuestAccess || info.guestsAllowed)
+            SettingsSwitchTile(
+              key: const Key('room_manage_guests'),
+              contentPadding: EdgeInsets.zero,
+              value: info.guestsAllowed,
+              title: 'Guests can join',
+              subtitle:
+                  'Guest accounts, which some homeservers hand out without a '
+                  'password. They still need the room to let them in.',
+              onChanged: _busy || !info.canChangeGuestAccess
+                  ? null
+                  : (next) => _run(
+                      () => ref
+                          .read(roomAdminProvider)
+                          .setGuestAccess(widget.roomId, next),
+                    ),
+            ),
+        ],
+
+        if (!info.isDirect) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('room_manage_pack'),
+              onPressed: () => showPackEditor(
+                context,
+                pack: PackRef.room(widget.roomId),
+                title: 'Emoji and stickers of ${info.name}',
+              ),
+              icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
+              label: const Text('Emoji and stickers'),
+            ),
+          ),
+        ],
+        if (info.isSpace && info.canAddRooms) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('room_manage_add_rooms'),
+              onPressed: _busy
+                  ? null
+                  : () => showAddExistingRooms(context, widget.roomId),
+              icon: const Icon(Icons.playlist_add, size: 18),
+              label: const Text('Add existing rooms'),
+            ),
+          ),
         ],
 
         // Anybody can choose this, whatever their power: it is about their
@@ -624,6 +676,57 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               icon: const Icon(Icons.person_add_alt, size: 18),
               label: const Text('Invite people'),
             ),
+          ),
+        ],
+
+        if (!info.isDirect) ...[
+          const SizedBox(height: 16),
+          Text('ROOM VERSION', style: context.text.fieldLabel),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  info.replacementRoomId != null
+                      ? 'Version ${info.roomVersion}. This $noun has been '
+                            'replaced by an upgraded one.'
+                      : 'Version ${info.roomVersion}.',
+                  style: context.text.subtitle,
+                ),
+              ),
+              if (info.replacementRoomId != null)
+                TextButton(
+                  key: const Key('room_manage_follow_upgrade'),
+                  onPressed: () async {
+                    final room = ref
+                        .read(clientProvider)
+                        .getRoomById(widget.roomId);
+                    if (room == null) return;
+                    // Left open until it is done: the flow reports into
+                    // this dialog's context.
+                    await followTombstone(context, ref, room);
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                  child: const Text('Go to the new one'),
+                )
+              else if (info.canUpgrade)
+                TextButton(
+                  key: const Key('room_manage_upgrade'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final upgraded = await upgradeRoomFlow(
+                            context,
+                            ref,
+                            widget.roomId,
+                          );
+                          if (upgraded && context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                  child: const Text('Upgrade…'),
+                ),
+            ],
           ),
         ],
 
@@ -976,6 +1079,8 @@ class _AccessSetting extends ConsumerWidget {
       options: info.canChangeAccess
           ? [
               RoomAccess.inviteOnly,
+              if (info.canAskToJoin || current == RoomAccess.askToJoin)
+                RoomAccess.askToJoin,
               // Offered when there is a space to refer to — and kept on show
               // when it is what the room is already set to, or the selection
               // would vanish from under somebody who had it.

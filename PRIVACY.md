@@ -174,7 +174,9 @@ is a JSON file inside the same application data directory:
 | `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
 | `sas_display_v1` | Whether verification shows emoji or numbers |
 | `security_prefs_v1` | Whether a link is confirmed before it is opened, and the sites you chose to **Always open** |
-| `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, whether they show message text, and whether deleted messages leave a placeholder |
+| `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text; what the timeline shows (joins and leaves, profile changes, hidden events, 12- or 24-hour clock), how Enter sends, the formatting bar, the privacy switches (typing notices, public read receipts, online status), and whether deleted messages leave a placeholder |
+| `system_prefs_v1` | Whether closing the window keeps Hardline in the tray, and whether autostart starts it minimised |
+| `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 **The preference store is not encrypted**, even with on-device encryption
@@ -182,7 +184,7 @@ turned on — it has to be readable before the passphrase is asked for, to draw
 the account switcher and the lock screen. Anyone who can read your files can
 therefore see which accounts are signed in here, their display names and
 homeservers, which programs you have given an overlay layout, which sites you
-trust, the path of a chat background picture, and — in `home_for_you_v1` — the
+trust, a proxy password if you entered one, the path of a chat background picture, and — in `home_for_you_v1` — the
 text of recent messages that replied to, mentioned or reacted to you, including
 messages from encrypted rooms. It holds no keys or tokens.
 
@@ -213,6 +215,16 @@ removed either.
   it encrypts.
 - Unsent message drafts and attachments you have picked but not sent. They are
   kept in memory while Hardline runs and are gone when it closes.
+- The app log. The last few thousand lines Hardline logs are kept in memory
+  for **Settings → About → Report a problem** and are gone when it closes.
+  They reach the disk only if you save them from there, to a file you choose.
+
+Turning on **Start Hardline when I sign in** (Settings → System) writes an
+autostart entry outside the application data directory: the `Hardline` value
+under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` on
+Windows, `~/.config/autostart/hardline.desktop` on Linux, and
+`~/Library/LaunchAgents/org.hardline.autostart.plist` on macOS. Turning it off
+removes it; signing out does not.
 
 ## What is sent, and where
 
@@ -295,6 +307,19 @@ reach the same one. If that matters for a given room, do not join its calls.
 Your IP address is visible to your homeserver and to the call server, as it is
 with any network client.
 
+### One-to-one calls
+
+A one-to-one call (**Ring … (1:1 voice/video)** in a direct chat, or answering
+somebody who rings you that way) does not use a call server. The call is set up
+with `m.call.*` events in the direct chat, end-to-end encrypted like its other
+messages if the chat is, and the media then goes **directly between the two
+computers**, encrypted by WebRTC. So the other person's computer learns your IP
+addresses. When a direct connection is not possible, it is relayed through the
+TURN server your homeserver names, which sees both addresses but not the media.
+
+While a call rings, Hardline already opens your microphone (and camera, for a
+video call) so that answering is immediate; nothing is sent before you answer.
+
 ### Links you click
 
 Clicking a link hands the address to your operating system, which opens it in
@@ -363,6 +388,31 @@ a new version exists; your own system configuration updates it.
 
 Turning the automatic check off under `Settings → Updates` stops every request
 to GitHub except the ones you start yourself.
+
+### Identity server (only if you invite by email)
+
+Inviting somebody by email address needs an identity server: the one your
+account names, or else the one your homeserver suggests (you can change or
+turn it off under Settings → Account). Only when you invite by email,
+Hardline asks your homeserver for a short-lived OpenID token, registers it
+with the identity server, accepts its terms after asking you, and sends it a
+**hash** of the email address to look up whether it belongs to a Matrix
+account. If it does not, your homeserver hands the **address itself** to the
+identity server, with the room, so that it can email the invitation.
+
+### Problem reports
+
+**Report a problem** sends nothing by itself. It opens a new GitHub issue in
+your browser, filled in with what you wrote, the Hardline version and your
+operating system, for you to read and submit. The app log is never put in the
+issue; you can save it to a file and attach it yourself. Tokens and passwords
+are taken out of it, but room names, user IDs and server addresses stay in.
+
+### Proxy
+
+If you set a proxy under Settings → System, everything above except calls
+goes through it, and the proxy sees which servers Hardline talks to. The
+connections themselves stay encrypted end to end with those servers (HTTPS).
 
 ### Nobody else
 

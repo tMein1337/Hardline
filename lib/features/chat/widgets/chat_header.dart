@@ -10,6 +10,7 @@ import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
+import 'chat_more_menu.dart';
 import 'transfer_progress.dart';
 import 'pinned_banner.dart';
 import '../chat_prefs.dart';
@@ -121,6 +122,7 @@ class ChatHeader extends ConsumerWidget {
               ),
             ),
           if (floating) const TransfersButton(),
+          ChatMoreButton(roomId: header.id),
           if (floating)
             const SideCardButton(key: Key('chat_header_side_card'))
           else if (!header.isDirect)

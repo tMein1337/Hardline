@@ -24,7 +24,14 @@ import 'package:matrix/matrix.dart';
 ///  * a `false` is sent immediately on send, on blur and on dispose, because
 ///    a badge that outlives the typing is the failure people notice.
 class TypingNotifier {
-  TypingNotifier(this.room);
+  TypingNotifier(this.room, {bool Function()? enabled})
+    : _enabled = enabled ?? _always;
+
+  static bool _always() => true;
+
+  /// Asked before each "typing": Settings › Chat can switch it off. Stopping
+  /// is never held back, so a badge already shown still comes down.
+  final bool Function() _enabled;
 
   /// How long the server should hold the badge without hearing from us again.
   ///
@@ -53,6 +60,7 @@ class TypingNotifier {
     final sentAt = _sentAt;
     final stale = sentAt == null || DateTime.now().difference(sentAt) > _resend;
     if (_typing && !stale) return;
+    if (!_enabled()) return;
 
     _typing = true;
     _sentAt = DateTime.now();

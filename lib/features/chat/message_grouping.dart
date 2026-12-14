@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
 import 'message_deletion.dart';
+import 'chat_prefs.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 import 'threads/thread_summary.dart';
@@ -23,7 +24,13 @@ const _systemEventTypes = {
   EventTypes.Encryption,
   EventTypes.RoomAvatar,
   EventTypes.RoomTombstone,
+  // Live location (MSC3672): a row when somebody starts or stops sharing.
+  kBeaconInfoType,
+  kBeaconInfoStableType,
 };
+
+const kBeaconInfoType = 'org.matrix.msc3672.beacon_info';
+const kBeaconInfoStableType = 'm.beacon_info';
 
 /// The only facts the grouping rule needs about an event.
 typedef GroupingEvent = ({String senderId, String type, DateTime timestamp});
@@ -68,18 +75,20 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
 
 /// Turns a timeline into display rows.
 ///
-/// [showDeleted] keeps a deleted message as a row that says so (see
-/// `MessageBody`); off, it leaves no trace, as it did before deleting was
-/// possible here.
+/// [display] decides which of the optional rows are drawn (Settings › Chat ›
+/// Timeline). [showDeleted] keeps a deleted message as a row that says so
+/// (see `MessageBody`); off, it leaves no trace, as it did before deleting
+/// was possible here.
 List<TimelineItem> buildTimelineItems(
   Timeline timeline, {
+  TimelineDisplay display = kDefaultTimelineDisplay,
   bool showDeleted = true,
 }) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event, showDeleted: showDeleted)) event,
+      if (_isRenderable(event, display, showDeleted: showDeleted)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -133,12 +142,19 @@ List<TimelineItem> buildTimelineItems(
 List<TimelineItem> buildThreadItems(
   Timeline timeline,
   Event root, {
+  TimelineDisplay display = kDefaultTimelineDisplay,
   bool showDeleted = true,
 }) {
   final originals = <Event>[
     root,
     for (final event in threadRepliesIn(timeline, root.eventId))
-      if (_isRenderable(event, showDeleted: showDeleted, inThread: true)) event,
+      if (_isRenderable(
+        event,
+        display,
+        showDeleted: showDeleted,
+        inThread: true,
+      ))
+        event,
   ].reversed.toList();
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -183,7 +199,8 @@ List<TimelineItem> buildThreadItems(
 }
 
 bool _isRenderable(
-  Event event, {
+  Event event,
+  TimelineDisplay display, {
   required bool showDeleted,
   bool inThread = false,
 }) {
@@ -196,12 +213,55 @@ bool _isRenderable(
     return false;
   }
   if (event.redacted) {
-    return showDeleted &&
-        isMessageType(event.type) &&
-        !isDeletedEdit(event.redactedBecause?.content);
+    return (showDeleted &&
+            isMessageType(event.type) &&
+            !isDeletedEdit(event.redactedBecause?.content)) ||
+        display.showHiddenEvents;
   }
 
-  return isRenderableType(event.type);
+  if (event.type == EventTypes.RoomMember) {
+    switch (memberChangeOf(
+      event.content,
+      event.prevContent,
+      bySelf: event.senderId == event.stateKey,
+    )) {
+      case MemberChange.joinLeave when !display.showJoinLeave:
+      case MemberChange.profile when !display.showProfileChanges:
+        return false;
+      case _:
+        return true;
+    }
+  }
+
+  return isRenderableType(event.type) || display.showHiddenEvents;
+}
+
+/// What a member event changed, as far as the timeline filters care.
+enum MemberChange { joinLeave, profile, other }
+
+/// Sorts a member event into [MemberChange] from its content and the content
+/// it replaced. Plain maps so it can be tested without a `Room`.
+@visibleForTesting
+MemberChange memberChangeOf(
+  Map<String, Object?> content,
+  Map<String, Object?>? prev, {
+  bool bySelf = true,
+}) {
+  final now = content['membership'];
+  final before = prev?['membership'];
+  if (now == 'join' && before == 'join') {
+    return content['displayname'] != prev?['displayname'] ||
+            content['avatar_url'] != prev?['avatar_url']
+        ? MemberChange.profile
+        : MemberChange.other;
+  }
+  if (now == 'join') return MemberChange.joinLeave;
+  // Leaving on one's own. A leave sent by somebody else is a kick, and a
+  // leave after an invite is a rejection or a withdrawn invite: both stay.
+  if (now == 'leave' && before == 'join' && bySelf) {
+    return MemberChange.joinLeave;
+  }
+  return MemberChange.other;
 }
 
 /// Whether an event of this type gets a row at all.

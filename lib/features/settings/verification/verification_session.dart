@@ -94,6 +94,42 @@ class VerificationSession extends ChangeNotifier {
 
   bool get showsDigits => request.sasTypes.contains('decimal');
 
+  /// Whether this side can show a QR code for the other device to scan.
+  ///
+  /// Only offered, never scanned here: a desktop has no camera to count on.
+  /// The phone scans, this side then asks whether the phone confirmed.
+  bool get showsQr =>
+      state == KeyVerificationState.askChoice &&
+      request.qrCode != null &&
+      request.possibleMethods.contains(EventTypes.QRShow);
+
+  /// The bytes the QR code encodes (binary, as the spec defines them).
+  Uint8List? get qrBytes {
+    final bytes = request.qrCode?.qrDataRawBytes;
+    return bytes == null ? null : Uint8List.fromList(bytes);
+  }
+
+  /// Whether this side may switch from the QR code to comparing emoji.
+  ///
+  /// Only the side that sent the request may send the start — see
+  /// [_advance] for why the other order gives different codes on the two
+  /// screens. The other side waits for the requester to choose.
+  bool get canChooseSas =>
+      state == KeyVerificationState.askChoice &&
+      request.startedVerification &&
+      request.possibleMethods.contains(EventTypes.Sas);
+
+  /// Compare emoji instead of scanning.
+  Future<void> chooseSas() =>
+      _guard(() => request.continueVerification(EventTypes.Sas));
+
+  /// "The other device shows a confirmation": it scanned this side's code
+  /// and found the keys it expected.
+  Future<void> confirmQrScanned() => _guard(request.acceptQRScanConfirmation);
+
+  /// "It does not": cancel and sign nothing.
+  Future<void> denyQrScanned() => _guard(() => request.cancel('m.user'));
+
   /// Why it ended, in the SDK's words. Null unless it was cancelled.
   String? get cancelReason => request.canceledReason ?? request.canceledCode;
 
@@ -208,6 +244,10 @@ class VerificationSession extends ChangeNotifier {
         // itself. With QR unadvertised `isQrSupported` is false, and the SDK
         // sends the start straight from its ready handler without asking.
         if (!request.startedVerification) break;
+
+        // With a QR code on offer the person chooses: scan it with the
+        // phone, or compare emoji (`chooseSas`).
+        if (showsQr) break;
 
         if (request.possibleMethods.contains(EventTypes.Sas)) {
           unawaited(_guard(() => request.continueVerification(EventTypes.Sas)));

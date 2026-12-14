@@ -27,20 +27,25 @@ enum DismantleStep {
   final String label;
 }
 
-/// Who can join, in the three answers worth offering.
+/// Who can join, in the four answers worth offering.
 ///
 /// The join rule has six values and a fourth dimension in the `allow` list.
-/// Three of them cover what somebody running a room means: only who I ask,
-/// anybody who is already in the place this room belongs to, or anybody at
-/// all. The rest — knocking, and the two that combine it with the others —
-/// are shown for what they are when a room already has one, and not offered:
-/// nothing in this client can answer a knock, and a room set to it from here
-/// would be a room nobody could get into.
+/// Four of them cover what somebody running a room means: only who I ask,
+/// people who ask and are let in, anybody who is already in the place this
+/// room belongs to, or anybody at all. The rest — `private`, and knocking
+/// combined with a space — are shown for what they are when a room already
+/// has one, and not offered.
 enum RoomAccess {
   inviteOnly(
     JoinRules.invite,
     'Invited people',
     'Somebody already in it has to invite them.',
+  ),
+  askToJoin(
+    JoinRules.knock,
+    'People who ask',
+    'Anybody can ask to join. Somebody who can invite lets them in from the '
+        'member list.',
   ),
   spaceMembers(
     JoinRules.restricted,
@@ -62,6 +67,7 @@ enum RoomAccess {
   /// The option matching [rule], or null for one this app does not set.
   static RoomAccess? of(JoinRules? rule) => switch (rule) {
     JoinRules.invite || JoinRules.private => inviteOnly,
+    JoinRules.knock => askToJoin,
     JoinRules.restricted => spaceMembers,
     JoinRules.public => public,
     _ => null,
@@ -186,6 +192,16 @@ class RoomAdmin {
         roomId,
         visibility: listed ? Visibility.public : Visibility.private,
       );
+
+  /// Lets in somebody who asked to join: an invitation answers a knock.
+  Future<void> admit(String roomId, String userId) =>
+      _require(roomId).invite(userId);
+
+  /// Whether guests (accounts without a password, where a server allows
+  /// them) may join.
+  Future<void> setGuestAccess(String roomId, bool allowed) => _require(
+    roomId,
+  ).setGuestAccess(allowed ? GuestAccess.canJoin : GuestAccess.forbidden);
 
   /// Removes somebody. They can come back if the room lets them.
   Future<void> kick(String roomId, String userId) =>
@@ -472,6 +488,13 @@ class RoomAdminInfo {
     required this.canChangePermissions,
     required this.canInvite,
     required this.canDismantle,
+    this.canAskToJoin = false,
+    this.guestsAllowed = false,
+    this.canChangeGuestAccess = false,
+    this.roomVersion = '1',
+    this.canUpgrade = false,
+    this.replacementRoomId,
+    this.canAddRooms = false,
   });
 
   final String name;
@@ -538,13 +561,35 @@ class RoomAdminInfo {
   final bool canInvite;
   final bool canDismantle;
 
+  /// Whether "people who ask" is an answer this room can be given: knocking
+  /// arrived in room version 7.
+  final bool canAskToJoin;
+
+  /// Whether guest accounts may join (`m.room.guest_access`).
+  final bool guestsAllowed;
+  final bool canChangeGuestAccess;
+
+  /// The room version, as the create event states it.
+  final String roomVersion;
+
+  /// Whether this account may replace the room with an upgraded one: that
+  /// takes the right to send the tombstone.
+  final bool canUpgrade;
+
+  /// The room that replaced this one, when it has been upgraded.
+  final String? replacementRoomId;
+
+  /// For a space: whether rooms can be filed under it.
+  final bool canAddRooms;
+
   /// Whether anything on the settings page can be changed by this account.
   bool get canChangeAnything =>
       canDescribe ||
       canSetAvatar ||
       canChangeAccess ||
       canChangeHistory ||
-      canPublish;
+      canPublish ||
+      canChangeGuestAccess;
 
   /// Whether this account may change what [permission] requires, to [level].
   ///
@@ -628,5 +673,20 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
     canChangePermissions: capabilities.canChangePermissions(room),
     canInvite: capabilities.canInvite(room),
     canDismantle: capabilities.canDismantle(room),
+    canAskToJoin: (int.tryParse(room.roomVersion ?? '') ?? 0) >= 7,
+    guestsAllowed: room.guestAccess == GuestAccess.canJoin,
+    canChangeGuestAccess:
+        room.membership == Membership.join &&
+        room.canChangeStateEvent(EventTypes.GuestAccess),
+    roomVersion: room.roomVersion ?? '1',
+    canUpgrade:
+        room.membership == Membership.join &&
+        !room.isDirectChat &&
+        room.canChangeStateEvent(EventTypes.RoomTombstone),
+    replacementRoomId: room
+        .getState(EventTypes.RoomTombstone)
+        ?.content
+        .tryGet<String>('replacement_room'),
+    canAddRooms: capabilities.canAddToSpace(room),
   );
 });

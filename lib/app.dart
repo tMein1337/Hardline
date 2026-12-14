@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bootstrap/app_router.dart';
+import 'features/settings/system/system_prefs.dart';
 import 'theme/theme_controller.dart';
 
 /// The keys on the two `ProviderScope`s a launch can put at the root.
@@ -34,6 +35,7 @@ class HardlineApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(trayEffectsProvider);
     return MaterialApp(
       title: 'Hardline',
       debugShowCheckedModeBanner: false,
