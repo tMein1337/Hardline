@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/side_call.dart';
+import 'thread_view.dart';
+
+/// A thread open in the side card.
+@immutable
+class OpenThread {
+  const OpenThread(this.rootId, {this.serial = 0, this.focus = false});
+
+  final String rootId;
+
+  /// Counts up with every request to open, so asking again for the thread
+  /// that is already open still puts the caret in its composer.
+  final int serial;
+
+  /// Whether the thread's composer takes the focus when it appears.
+  final bool focus;
+}
+
+/// The thread open in each room's side card. A room without an entry shows
+/// the list of its threads there.
+class OpenThreads extends Notifier<Map<String, OpenThread>> {
+  @override
+  Map<String, OpenThread> build() => const {};
+
+  var _serial = 0;
+
+  void open(String roomId, String rootId, {bool focus = false}) => state = {
+    ...state,
+    roomId: OpenThread(rootId, serial: ++_serial, focus: focus),
+  };
+
+  /// Back to the list of threads.
+  void close(String roomId) {
+    if (!state.containsKey(roomId)) return;
+    state = {...state}..remove(roomId);
+  }
+}
+
+final openThreadsProvider =
+    NotifierProvider<OpenThreads, Map<String, OpenThread>>(OpenThreads.new);
+
+/// Shows the thread under [rootId].
+///
+/// In the floating layouts that is the Threads tab of the side card, which is
+/// opened for it. Where there is no side card to use — the legacy layout, or
+/// a call sitting in the side card — the thread opens as a card over the
+/// window instead. [focusComposer] is for "Reply in thread", which is a
+/// request to type.
+Future<void> openThread(
+  BuildContext context,
+  WidgetRef ref, {
+  required String roomId,
+  required String rootId,
+  bool focusComposer = false,
+}) async {
+  final callInSide =
+      ref.read(callInSideCardProvider) &&
+      ref.read(callControllerProvider).isInCall;
+  if (context.shapes.floating && !callInSide) {
+    ref
+        .read(openThreadsProvider.notifier)
+        .open(roomId, rootId, focus: focusComposer);
+    ref.read(sideChatShownProvider.notifier).set(false);
+    final prefs = ref.read(shellPrefsProvider.notifier);
+    await prefs.showTab(SideTab.threads);
+    if (!ref.read(sideCardShownProvider)) await prefs.setSideCard(open: true);
+    return;
+  }
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final size = MediaQuery.sizeOf(dialogContext);
+      return Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 560,
+          height: (size.height * 0.8).clamp(320.0, 900.0),
+          child: ThreadView(
+            roomId: roomId,
+            rootId: rootId,
+            autofocus: focusComposer,
+            onClose: () => Navigator.of(dialogContext).pop(),
+          ),
+        ),
+      );
+    },
+  );
+}

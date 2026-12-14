@@ -19,6 +19,7 @@ class ChatPrefsState {
     this.keepDrafts = true,
     this.notify = true,
     this.notificationPreview = true,
+    this.showDeleted = true,
     this.showReadReceipts = true,
     this.pinnedBanner = true,
   });
@@ -39,6 +40,7 @@ class ChatPrefsState {
       keepDrafts: read('keepDrafts'),
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
+      showDeleted: read('showDeleted'),
       showReadReceipts: read('showReadReceipts'),
       pinnedBanner: read('pinnedBanner'),
     );
@@ -53,6 +55,10 @@ class ChatPrefsState {
   /// Whether that notification shows the text of the message, or only that
   /// there is one.
   final bool notificationPreview;
+
+  /// Whether a deleted message leaves a "Message deleted" line where it was,
+  /// or disappears from the timeline without a trace.
+  final bool showDeleted;
 
   /// Whether the timeline shows who has read up to which message, as small
   /// avatars at the end of the row.
@@ -69,12 +75,14 @@ class ChatPrefsState {
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
+    bool? showDeleted,
     bool? showReadReceipts,
     bool? pinnedBanner,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
+    showDeleted: showDeleted ?? this.showDeleted,
     showReadReceipts: showReadReceipts ?? this.showReadReceipts,
     pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
@@ -83,6 +91,7 @@ class ChatPrefsState {
     'keepDrafts': keepDrafts,
     'notify': notify,
     'notificationPreview': notificationPreview,
+    'showDeleted': showDeleted,
     'showReadReceipts': showReadReceipts,
     'pinnedBanner': pinnedBanner,
   };
@@ -94,6 +103,7 @@ class ChatPrefsState {
           keepDrafts == other.keepDrafts &&
           notify == other.notify &&
           notificationPreview == other.notificationPreview &&
+          showDeleted == other.showDeleted &&
           showReadReceipts == other.showReadReceipts &&
           pinnedBanner == other.pinnedBanner;
 
@@ -102,6 +112,7 @@ class ChatPrefsState {
     keepDrafts,
     notify,
     notificationPreview,
+    showDeleted,
     showReadReceipts,
     pinnedBanner,
   );
@@ -129,6 +140,8 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
   Future<void> setNotificationPreview(bool preview) =>
       _persist(state.copyWith(notificationPreview: preview));
 
+  Future<void> setShowDeleted(bool show) =>
+      _persist(state.copyWith(showDeleted: show));
   Future<void> setShowReadReceipts(bool show) =>
       _persist(state.copyWith(showReadReceipts: show));
   Future<void> setPinnedBanner(bool shown) =>
