@@ -313,8 +313,9 @@ release images. Setting the runner up once:
 
 1. Repository settings → Actions → Runners → New self-hosted runner → macOS,
    ARM64. Run the download and `./config.sh` lines it shows in a folder of its
-   own (for example `~/actions-runner`), and give the extra label
-   `hardline-mac` when asked.
+   own (for example `~/actions-runner`). Give the runner a neutral name such
+   as `hardline-mac` (the default is the computer's name, and run logs are
+   public) and the extra label `hardline-mac` when asked.
 2. Do not install it as a service. Start it with `./run.sh` when a run is
    wanted and stop it with Ctrl+C afterwards; while it is offline, nothing can
    run on the Mac.
