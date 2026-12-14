@@ -27,7 +27,14 @@ final isLoggedInProvider = Provider<bool>((ref) {
   return ref
       .watch(loginStateProvider)
       .maybeWhen(
-        data: (state) => state == LoginState.loggedIn,
+        // `softLoggedOut` counts as signed in. The SDK passes through it
+        // every time it renews an access token, which for a next-gen-auth
+        // (OAuth) session is every few minutes; read as "signed out", the
+        // router would throw the user onto the login screen and back each
+        // time. If the renewal fails for good, the SDK clears the session and
+        // `loggedOut` follows.
+        data: (state) =>
+            state == LoginState.loggedIn || state == LoginState.softLoggedOut,
         // Before the first event arrives, fall back to the synchronous check
         // (`accessToken != null`) rather than showing a spinner.
         orElse: () => client.isLogged(),
