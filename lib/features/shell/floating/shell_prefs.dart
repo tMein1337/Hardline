@@ -12,6 +12,7 @@ import '../../../core/providers/injected_providers.dart';
 enum SideTab {
   members('Members'),
   media('Media'),
+  threads('Threads'),
   activity('Activity');
 
   const SideTab(this.label);

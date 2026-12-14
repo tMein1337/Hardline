@@ -52,16 +52,28 @@ class MessageComposer extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     required this.roomName,
+    this.threadRootId,
+    this.autofocus = false,
   });
+
+  /// Whether the box takes the focus as soon as it appears.
+  final bool autofocus;
 
   final String roomId;
   final String roomName;
+
+  /// The thread this composer writes in; null for the room itself.
+  final String? threadRootId;
 
   @override
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
 }
 
 class _MessageComposerState extends ConsumerState<MessageComposer> {
+  /// Where this composer's draft, target, files and poll are kept.
+  String get _scope =>
+      composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
+
   final _controller = TextEditingController();
   final _focus = FocusNode();
   bool _sending = false;
@@ -126,8 +138,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
     // room's draft into the next.
-    final draft = ref.read(roomDraftProvider(widget.roomId));
-    final target = ref.read(composerTargetProvider(widget.roomId));
+    final draft = ref.read(roomDraftProvider(_scope));
+    final target = ref.read(composerTargetProvider(_scope));
     if (target is EditTarget) {
       // Came back mid-edit: the box holds the message being edited, and the
       // draft waits until the edit is done.
@@ -139,8 +151,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     }
   }
 
-  bool get _editing =>
-      ref.read(composerTargetProvider(widget.roomId)) is EditTarget;
+  bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
@@ -160,7 +171,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _stashedDraft = null;
       _setText(draft);
       if (ref.read(chatPrefsProvider).keepDrafts) {
-        ref.read(messageDraftsProvider.notifier).set(widget.roomId, draft);
+        ref.read(messageDraftsProvider.notifier).set(_scope, draft);
       }
     }
     _refreshMention();
@@ -197,7 +208,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
     if (!ref.read(chatPrefsProvider).keepDrafts) return;
-    ref.read(messageDraftsProvider.notifier).set(widget.roomId, text);
+    ref.read(messageDraftsProvider.notifier).set(_scope, text);
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -226,15 +237,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (_sending) return;
 
     final text = _controller.text;
-    final attachments = ref.read(roomAttachmentsProvider(widget.roomId));
-    final target = ref.read(composerTargetProvider(widget.roomId));
+    final attachments = ref.read(roomAttachmentsProvider(_scope));
+    final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
       await _sendEdit(target, text);
       return;
     }
 
-    final poll = ref.read(roomPollDraftProvider(widget.roomId));
+    final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
@@ -247,12 +258,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
-    ref.read(messageDraftsProvider.notifier).clear(widget.roomId);
+    ref.read(messageDraftsProvider.notifier).clear(_scope);
     // Before the send rather than after: the message arriving is itself proof
     // the typing stopped, and waiting for the round trip leaves the badge up
     // alongside the message it announced.
     unawaited(_typing?.stop());
-    ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+    ref.read(composerTargetsProvider.notifier).clear(_scope);
     final inReplyTo = target is ReplyTarget ? target.event : null;
     setState(() => _sending = true);
     try {
@@ -260,12 +271,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
       // In the order of the blocks: the poll, then the files or the text.
       if (poll != null) {
-        ref.read(pollDraftsProvider.notifier).clear(widget.roomId);
+        ref.read(pollDraftsProvider.notifier).clear(_scope);
         await controller.sendPoll(
           question: poll.question.trim(),
           answers: poll.filledOptions,
           disclosed: poll.disclosed,
           inReplyTo: inReplyTo,
+          threadRootId: widget.threadRootId,
         );
       }
 
@@ -274,6 +286,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           text,
           candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
           inReplyTo: inReplyTo,
+          threadRootId: widget.threadRootId,
         );
       } else {
         await _sendAttachments(
@@ -298,7 +311,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// message — an edit can only change text.
   Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
-    ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+    ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
     setState(() => _sending = true);
     try {
@@ -319,14 +332,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Up in an empty box edits our newest message, as in most chat clients.
   bool _editNewest() {
     if (_controller.text.isNotEmpty) return false;
-    if (ref.read(composerTargetProvider(widget.roomId)) != null) return false;
+    if (ref.read(composerTargetProvider(_scope)) != null) return false;
     final newest = ref
         .read(timelineControllerProvider(widget.roomId))
-        .newestEditableOwnMessage();
+        .newestEditableOwnMessage(threadRootId: widget.threadRootId);
     if (newest == null) return false;
     ref
         .read(composerTargetsProvider.notifier)
-        .edit(newest.original, text: editableText(newest.shown));
+        .edit(newest.original, text: editableText(newest.shown), scope: _scope);
     return true;
   }
 
@@ -343,16 +356,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   void _sendVoiceDraft(VoiceDraft draft) {
     if (!mounted) return;
-    final target = ref.read(composerTargetProvider(widget.roomId));
+    final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
-      ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+      ref.read(composerTargetsProvider.notifier).clear(_scope);
     }
     // Not awaited, like files: the local echo carries the upload.
     unawaited(
       ref
           .read(timelineControllerProvider(widget.roomId))
-          .sendVoiceMessage(draft, inReplyTo: inReplyTo),
+          .sendVoiceMessage(
+            draft,
+            inReplyTo: inReplyTo,
+            threadRootId: widget.threadRootId,
+          ),
     );
     _focus.requestFocus();
   }
@@ -378,7 +395,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Cleared before the upload, not after: sendFileEvent already shows a
     // pending tile in the timeline, so leaving the chips up would show the same
     // files twice for the length of the upload.
-    ref.read(attachmentDraftsProvider.notifier).clear(widget.roomId);
+    ref.read(attachmentDraftsProvider.notifier).clear(_scope);
 
     // Deliberately not awaited. sendFileEvent resolves only once the bytes are
     // on the server, and blocking the composer on that would lock the input for
@@ -392,6 +409,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         caption: caption,
         inReplyTo: inReplyTo,
         replyEach: replyEach,
+        threadRootId: widget.threadRootId,
       ),
     );
   }
@@ -399,14 +417,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   Future<void> _pickFiles({bool media = false}) async {
     final paths = media ? await pickMediaPaths() : await pickAttachmentPaths();
     if (!mounted) return;
-    await stagePaths(ref, roomId: widget.roomId, paths: paths);
+    await stagePaths(ref, roomId: _scope, paths: paths);
   }
 
   /// Stages whatever a paste turned up. Returns false to let the normal text
   /// paste proceed untouched.
   Future<bool> _stageFromClipboard(IncomingAttachments found) async {
     if (!mounted) return false;
-    return stageIncoming(ref, roomId: widget.roomId, incoming: found);
+    return stageIncoming(ref, roomId: _scope, incoming: found);
   }
 
   /// Recomputes the completion from the caret, and closes it when there is no
@@ -492,8 +510,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Escape backs out of a reply or an edit. Only when there is one:
     // otherwise the key is left alone, as it always was.
     if (event.logicalKey == LogicalKeyboardKey.escape &&
-        ref.read(composerTargetProvider(widget.roomId)) != null) {
-      ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+        ref.read(composerTargetProvider(_scope)) != null) {
+      ref.read(composerTargetsProvider.notifier).clear(_scope);
       return KeyEventResult.handled;
     }
 
@@ -511,20 +529,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final metrics = context.metrics;
-    final attachments = ref.watch(roomAttachmentsProvider(widget.roomId));
+    final attachments = ref.watch(roomAttachmentsProvider(_scope));
     final blocked = attachments.any((attachment) => !attachment.isValid);
 
     final suggestions = _mention == null
         ? const <MentionCandidate>[]
         : _suggestions;
 
-    final target = ref.watch(composerTargetProvider(widget.roomId));
+    final target = ref.watch(composerTargetProvider(_scope));
     ref.listen<ComposerTarget?>(
-      composerTargetProvider(widget.roomId),
+      composerTargetProvider(_scope),
       _onTargetChanged,
     );
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
-      if (next != null && next.roomId == widget.roomId) _insert(next.text);
+      if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
     if (context.shapes.floating) {
@@ -555,9 +573,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           if (target != null)
             _TargetBanner(
               target: target,
-              onCancel: () => ref
-                  .read(composerTargetsProvider.notifier)
-                  .clear(widget.roomId),
+              onCancel: () =>
+                  ref.read(composerTargetsProvider.notifier).clear(_scope),
             ),
           _inputBox(context, colors, attachments, blocked),
         ],
@@ -578,6 +595,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           key: const Key('composer_field'),
           controller: _controller,
           focusNode: _focus,
+          autofocus: widget.autofocus,
           onChanged: _onChanged,
           style: context.text.inputText,
           maxLines: 8,
@@ -610,7 +628,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     bool blocked,
   ) {
     final colors = context.colors;
-    final poll = ref.watch(roomPollDraftProvider(widget.roomId));
+    final poll = ref.watch(roomPollDraftProvider(_scope));
     final pollUnfinished = poll != null && !poll.isComplete;
     // Rebuilt on every keystroke by the listener below, for the note and the
     // send button.
@@ -634,6 +652,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _ when attachments.isNotEmpty => 'Add a caption…',
       _ when poll != null => 'Add a message (optional)…',
       ReplyTarget() => 'Reply to $replyName…',
+      _ when widget.threadRootId != null => 'Reply in thread…',
       _ => 'Message #${widget.roomName}',
     };
 
@@ -662,16 +681,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
               if (target != null)
                 ComposerTargetBlock(
                   target: target,
-                  onCancel: () => ref
-                      .read(composerTargetsProvider.notifier)
-                      .clear(widget.roomId),
+                  onCancel: () =>
+                      ref.read(composerTargetsProvider.notifier).clear(_scope),
                 ),
               if (poll != null && target is! EditTarget)
-                PollBlock(roomId: widget.roomId),
+                PollBlock(roomId: _scope),
               if (attachments.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                  child: AttachmentTray(roomId: widget.roomId, bare: true),
+                  child: AttachmentTray(roomId: _scope, bare: true),
                 ),
               if (note != null) ComposerSendNote(text: note),
               ConstrainedBox(
@@ -778,10 +796,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
-    final target = ref.read(composerTargetProvider(widget.roomId));
+    final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
-      ref.read(composerTargetsProvider.notifier).clear(widget.roomId);
+      ref.read(composerTargetsProvider.notifier).clear(_scope);
     }
     await ref
         .read(timelineControllerProvider(widget.roomId))
@@ -790,13 +808,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           url: sticker.image.url.toString(),
           info: sticker.image.info,
           inReplyTo: inReplyTo,
+          threadRootId: widget.threadRootId,
         );
     if (mounted) _focus.requestFocus();
   }
 
   Future<void> _openAddMenu(BuildContext anchor) async {
     setState(() => _addMenuOpen = true);
-    final hasPoll = ref.read(roomPollDraftProvider(widget.roomId)) != null;
+    final hasPoll = ref.read(roomPollDraftProvider(_scope)) != null;
     await showContextCard<void>(
       anchor,
       above: true,
@@ -829,7 +848,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
             icon: Icons.bar_chart_rounded,
             onTap: () {
               final polls = ref.read(pollDraftsProvider.notifier);
-              hasPoll ? polls.clear(widget.roomId) : polls.start(widget.roomId);
+              hasPoll ? polls.clear(_scope) : polls.start(_scope);
             },
           ),
         ],
@@ -865,7 +884,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AttachmentTray(roomId: widget.roomId),
+          AttachmentTray(roomId: _scope),
           if (_recordingVoice)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -885,7 +904,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                     _editing
                         ? 'Edit message'
                         : attachments.isEmpty
-                        ? 'Message #${widget.roomName}'
+                        ? (widget.threadRootId != null
+                              ? 'Reply in thread'
+                              : 'Message #${widget.roomName}')
                         : 'Add a caption',
                   ),
                 ),

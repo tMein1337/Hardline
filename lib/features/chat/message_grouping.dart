@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import 'message_deletion.dart';
 import 'message_item.dart';
 import 'reactions.dart';
+import 'threads/thread_summary.dart';
 
 /// How far apart two messages from the same sender may be and still be drawn as
 /// one block.
@@ -65,12 +67,19 @@ GroupingFlags _flagsFor(GroupingEvent event, {required GroupingEvent? older}) {
 }
 
 /// Turns a timeline into display rows.
-List<TimelineItem> buildTimelineItems(Timeline timeline) {
+///
+/// [showDeleted] keeps a deleted message as a row that says so (see
+/// `MessageBody`); off, it leaves no trace, as it did before deleting was
+/// possible here.
+List<TimelineItem> buildTimelineItems(
+  Timeline timeline, {
+  bool showDeleted = true,
+}) {
   // Resolve edits and drop rows that are not rendered, so that "the previous
   // message" means the previous *visible* message.
   final originals = <Event>[
     for (final event in timeline.events)
-      if (_isRenderable(event)) event,
+      if (_isRenderable(event, showDeleted: showDeleted)) event,
   ];
   final visible = <Event>[
     for (final event in originals) event.getDisplayEvent(timeline),
@@ -95,12 +104,16 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
           ? MessageItem(
               event: event,
               original: original,
-              reactions: reactionsOf(original, timeline),
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
+              thread: threadSummaryOf(original, timeline),
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line
               // it would look like it belonged to the message before.
               showHeader:
-                  flags[i].startsGroup || original.inReplyToEventId() != null,
+                  flags[i].startsGroup ||
+                  original.inReplyToEventId(includingFallback: false) != null,
             )
           : SystemItem(event: event),
     );
@@ -112,14 +125,81 @@ List<TimelineItem> buildTimelineItems(Timeline timeline) {
   return items;
 }
 
-bool _isRenderable(Event event) {
+/// Turns the thread under [root] into display rows, newest first like
+/// [buildTimelineItems], with the root itself as the oldest row.
+///
+/// The thread's messages come from the timeline's aggregation, which holds
+/// what arrived live and what `TimelineController.loadThread` fetched.
+List<TimelineItem> buildThreadItems(
+  Timeline timeline,
+  Event root, {
+  bool showDeleted = true,
+}) {
+  final originals = <Event>[
+    root,
+    for (final event in threadRepliesIn(timeline, root.eventId))
+      if (_isRenderable(event, showDeleted: showDeleted, inThread: true)) event,
+  ].reversed.toList();
+  final visible = <Event>[
+    for (final event in originals) event.getDisplayEvent(timeline),
+  ];
+
+  final flags = computeGroupingFlags([
+    for (final event in visible)
+      (
+        senderId: event.senderId,
+        type: event.type,
+        timestamp: event.originServerTs,
+      ),
+  ]);
+
+  final items = <TimelineItem>[];
+  for (var i = 0; i < visible.length; i++) {
+    final event = visible[i];
+    final original = originals[i];
+    final isRoot = identical(original, root);
+    items.add(
+      isMessageType(event.type)
+          ? MessageItem(
+              event: event,
+              original: original,
+              reactions: original.redacted
+                  ? const []
+                  : reactionsOf(original, timeline),
+              // The root always gets its header: it is what the thread is
+              // about, and the first reply must not read as part of it.
+              showHeader:
+                  isRoot ||
+                  (i + 1 < originals.length &&
+                      identical(originals[i + 1], root)) ||
+                  flags[i].startsGroup ||
+                  original.inReplyToEventId(includingFallback: false) != null,
+            )
+          : SystemItem(event: event),
+    );
+    if (flags[i].crossesDay) items.add(DateSeparatorItem(event.originServerTs));
+  }
+  return items;
+}
+
+bool _isRenderable(
+  Event event, {
+  required bool showDeleted,
+  bool inThread = false,
+}) {
+  // Messages in a thread are drawn in the thread, not in the room's list.
+  if (!inThread && isThreadReply(event)) return false;
   // Edits and reactions are folded into the event they target.
   final relation = event.relationshipType;
   if (relation == RelationshipTypes.edit ||
       relation == RelationshipTypes.reaction) {
     return false;
   }
-  if (event.redacted) return false;
+  if (event.redacted) {
+    return showDeleted &&
+        isMessageType(event.type) &&
+        !isDeletedEdit(event.redactedBecause?.content);
+  }
 
   return isRenderableType(event.type);
 }
@@ -140,7 +220,6 @@ bool _isRenderable(Event event) {
 /// changes on every join, leave and two-minute heartbeat, and rendering it
 /// would bury the conversation under call bookkeeping — the room list already
 /// shows who is in a call.
-@visibleForTesting
 bool isRenderableType(String type) =>
     isMessageType(type) ||
     _systemEventTypes.contains(type) ||

@@ -12,6 +12,10 @@ import '../../../theme/theme_context.dart';
 import '../composer_target.dart';
 import '../forwarding.dart';
 import '../message_content.dart';
+import '../message_deletion.dart';
+import 'delete_message.dart';
+import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
 import 'forward_dialog.dart';
 import '../pinned_messages.dart';
 import 'pinned_banner.dart';
@@ -42,6 +46,14 @@ class MessageActionBar extends ConsumerWidget {
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
     final text = copyableText(shown);
+    // In a thread, Reply and Edit go to the thread's composer.
+    final thread = ComposerScope.threadOf(context);
+    final scope = thread == null
+        ? null
+        : composerScopeKey(original.roomId!, threadRootId: thread);
+    // A thread starts from a message in the room, never from one already in
+    // a thread: Matrix threads do not nest.
+    final canThread = thread == null && canRelate && !isThreadReply(original);
     final pins = ref.watch(pinnedMessagesProvider(original.roomId!));
     final pinned = pins.contains(original.eventId);
 
@@ -75,9 +87,24 @@ class MessageActionBar extends ConsumerWidget {
               onPressed: canRelate
                   ? () => ref
                         .read(composerTargetsProvider.notifier)
-                        .replyTo(original)
+                        .replyTo(original, scope: scope)
                   : null,
             ),
+            if (canThread)
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_thread'),
+                  icon: Icons.forum_outlined,
+                  tooltip: 'Reply in thread',
+                  onPressed: () => openThread(
+                    context,
+                    ref,
+                    roomId: original.roomId!,
+                    rootId: original.eventId,
+                    focusComposer: true,
+                  ),
+                ),
+              ),
             if (text != null) _CopyTextButton(text: text),
             if (canForward(original, shown))
               MessageActionButton(
@@ -107,7 +134,18 @@ class MessageActionBar extends ConsumerWidget {
                 tooltip: 'Edit',
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
-                    .edit(original, text: editableText(shown)),
+                    .edit(original, text: editableText(shown), scope: scope),
+              ),
+            if (canDeleteMessage(original))
+              Builder(
+                builder: (context) => MessageActionButton(
+                  key: const Key('message_action_delete'),
+                  icon: Icons.delete_outline,
+                  tooltip: deletesSomeoneElses(original)
+                      ? 'Remove (as moderator)'
+                      : 'Delete',
+                  onPressed: () => deleteMessageFromBar(context, original),
+                ),
               ),
           ],
         ),

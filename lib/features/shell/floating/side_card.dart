@@ -10,6 +10,7 @@ import '../../activity/widgets/following_manager.dart';
 import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
+import '../../chat/threads/threads_tab.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
@@ -147,6 +148,7 @@ class SideCard extends ConsumerWidget {
                   : switch (tab) {
                       SideTab.members => const _MembersTab(),
                       SideTab.media => const MediaTab(),
+                      SideTab.threads => const _ThreadsTab(),
                       SideTab.activity => const _ActivityTab(),
                     },
             ),
@@ -320,6 +322,20 @@ class _MemberRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The open room's threads.
+class _ThreadsTab extends ConsumerWidget {
+  const _ThreadsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roomId = ref.watch(selectedRoomIdProvider);
+    if (roomId == null) {
+      return const _TabHint('Open a room to see its threads.');
+    }
+    return ThreadsTab(key: ValueKey(roomId), roomId: roomId);
   }
 }
 
