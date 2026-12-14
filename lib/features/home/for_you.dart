@@ -97,6 +97,31 @@ class ForYouState {
   bool isRead(ForYouEntry entry) => read.contains(entry.eventId);
 }
 
+/// The rooms whose newest messages are on screen right now, in a window that
+/// has focus: each message list that is looking counts itself in.
+///
+/// A reaction moves nothing in the timeline a list could notice in time: it
+/// is classified after the list has already marked its room read. So the log
+/// asks here when it records an entry, and something that arrives while you
+/// are watching its room never shows up as unread.
+class RoomsInView {
+  final _viewers = <String, Set<Object>>{};
+
+  bool contains(String roomId) => _viewers[roomId]?.isNotEmpty ?? false;
+
+  /// [viewer] is (or stops) looking at [roomId].
+  void set(String roomId, Object viewer, {required bool looking}) {
+    if (looking) {
+      (_viewers[roomId] ??= {}).add(viewer);
+    } else {
+      _viewers[roomId]?.remove(viewer);
+      if (_viewers[roomId]?.isEmpty ?? false) _viewers.remove(roomId);
+    }
+  }
+}
+
+final roomsInViewProvider = Provider<RoomsInView>((ref) => RoomsInView());
+
 /// Decides whether [event] is for [me], and how.
 ///
 /// [lookup] finds the event a reply or reaction points at; only its sender
@@ -275,7 +300,8 @@ class ForYouLog extends Notifier<ForYouState> {
     }
   }
 
-  /// Adds [entry] unless it is already there.
+  /// Adds [entry] unless it is already there. Read at once if its room is
+  /// on screen.
   @visibleForTesting
   void record(ForYouEntry entry) {
     if (state.entries.contains(entry)) return;
@@ -283,8 +309,13 @@ class ForYouLog extends Notifier<ForYouState> {
       ..sort((a, b) => b.time.compareTo(a.time));
     final kept = entries.take(kForYouKept).toList();
     final ids = {for (final e in kept) e.eventId};
+    final seen = ref.read(roomsInViewProvider).contains(entry.roomId);
     _save(
-      ForYouState(entries: kept, read: state.read.where(ids.contains).toSet()),
+      ForYouState(
+        entries: kept,
+        read: {...state.read.where(ids.contains), if (seen) entry.eventId}
+          ..retainWhere(ids.contains),
+      ),
     );
   }
 

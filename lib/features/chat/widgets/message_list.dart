@@ -89,6 +89,10 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// something else happened to move.
   AppLifecycleListener? _lifecycle;
 
+  /// Kept from [initState]: [dispose] must sign this list out of it, and
+  /// may not use `ref` any more by then.
+  late final RoomsInView _inView;
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +101,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // Stable for the life of this widget: both are keyed by room id, so a room
     // switch replaces the whole state object rather than repointing it.
     _controller = ref.read(timelineControllerProvider(widget.roomId));
+    _inView = ref.read(roomsInViewProvider);
     _receipts = ReadReceiptSender(
       client: ref.read(clientProvider),
       roomId: widget.roomId,
@@ -105,10 +110,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     // "the newest event" can have moved.
     _controller.addListener(_onTimelineChanged);
     _markReadIfLooking();
-
+    // Every change counts, not only coming back: losing focus or hiding
+    // means this room is no longer being looked at.
     _lifecycle = AppLifecycleListener(
-      onShow: _markReadIfLooking,
-      onRestart: _markReadIfLooking,
+      onStateChange: (_) => _markReadIfLooking(),
     );
 
     // A request filed *before* this list existed — which is what clicking an
@@ -124,6 +129,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   void dispose() {
     _highlightTimer?.cancel();
     _lifecycle?.dispose();
+    _inView.set(widget.roomId, this, looking: false);
     _controller.removeListener(_onTimelineChanged);
     _receipts.dispose();
     _scroll.removeListener(_onScroll);
@@ -150,11 +156,12 @@ class _MessageListState extends ConsumerState<MessageList> {
     final atBottom = !_scroll.hasClients || isAtNewestEnd(_scroll.position);
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
     // A reaction moves no read receipt, so Home's "For you" is told directly
-    // that this room has been looked at.
-    if (atBottom &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      ref.read(forYouProvider.notifier).markRoomRead(widget.roomId);
-    }
+    // that this room has been looked at, and is still being looked at.
+    final looking =
+        atBottom &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _inView.set(widget.roomId, this, looking: looking);
+    if (looking) ref.read(forYouProvider.notifier).markRoomRead(widget.roomId);
   }
 
   void _maybePaginate() {
