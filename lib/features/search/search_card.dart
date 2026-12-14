@@ -123,7 +123,7 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         );
       }
     case MessagePersonAction(:final userId):
-      unawaited(messagePerson(context, ref, userId));
+      unawaited(messagePerson(context, userId));
     case ProfileAction(:final person):
       unawaited(
         showProfileCard(

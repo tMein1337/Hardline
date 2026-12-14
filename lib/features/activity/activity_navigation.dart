@@ -11,6 +11,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
@@ -23,17 +24,24 @@ import '../voice/voice_joinability.dart';
 ///
 /// The room list is keyed by space, so selecting a room without selecting its
 /// space leaves the selection pointing at a tile that is not in the column.
-void openRoom(WidgetRef ref, String roomId) {
+void openRoom(WidgetRef ref, String roomId) => _openRoom(ref.read, roomId);
+
+/// [openRoom] for code that runs on after the widget that started it is gone,
+/// such as an action from a context card that has since closed.
+void openRoomIn(ProviderContainer providers, String roomId) =>
+    _openRoom(providers.read, roomId);
+
+void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   final spaceId = placeOfRoom(
-    ref.read(clientProvider),
+    read(clientProvider),
     roomId,
-    ref.read(layoutProvider),
+    read(layoutProvider),
   );
 
-  ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-  ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: spaceId, roomId: roomId);
+  read(selectedSpaceIdProvider.notifier).select(spaceId);
+  read(
+    selectedRoomIdsProvider.notifier,
+  ).select(spaceId: spaceId, roomId: roomId);
 }
 
 /// Opens the room and joins its call.
@@ -49,7 +57,7 @@ Future<void> joinFromActivity(
   VoiceJoinability joinability,
 ) async {
   openRoom(ref, roomId);
-  await joinVoiceCall(context, ref, roomId, joinability);
+  await joinVoiceCall(context, roomId, joinability);
 }
 
 /// Opens the room and asks the message list to scroll to [eventId] and mark it.
