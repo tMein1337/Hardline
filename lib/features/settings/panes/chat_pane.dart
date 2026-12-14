@@ -71,6 +71,22 @@ class ChatPane extends ConsumerWidget {
             },
           ),
         ),
+        const SettingsLabel('Pinned messages'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsSwitchTile(
+            key: const Key('settings_pinned_banner'),
+            value: prefs.pinnedBanner,
+            title: 'Show pinned messages under the room header',
+            subtitle: floating
+                ? 'Off: a pin button in the header lists them.'
+                : 'One pinned message at a time; clicking it jumps there and '
+                      'moves on to the next. Off, a pin button in the header '
+                      'lists them instead.',
+            onChanged: (value) =>
+                ref.read(chatPrefsProvider.notifier).setPinnedBanner(value),
+          ),
+        ),
         const SettingsLabel('Notifications'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

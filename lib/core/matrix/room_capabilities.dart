@@ -82,6 +82,15 @@ bool canPublish(Room room) =>
     room.membership == Membership.join &&
     room.canChangeStateEvent(EventTypes.RoomCanonicalAlias);
 
+/// Whether this account can pin messages in [room], or unpin them.
+///
+/// The pins are one state event, `m.room.pinned_events`, so this is the
+/// power to write it — `state_default` unless the room names it, which is a
+/// moderator in an ordinary room.
+bool canPinMessages(Room room) =>
+    room.membership == Membership.join &&
+    room.canChangeStateEvent(EventTypes.RoomPinnedEvents);
+
 /// Whether this account can change who may do what in [room], and what role
 /// somebody has.
 bool canChangePermissions(Room room) =>
