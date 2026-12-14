@@ -19,6 +19,8 @@ import 'formatted_body.dart';
 import 'linkified_text.dart';
 import '../link_previews/link_preview_card.dart';
 import '../polls/poll_view.dart';
+import '../voice_messages/voice_message_content.dart';
+import '../voice_messages/voice_message_view.dart';
 import 'transfer_progress.dart';
 
 const _localizations = MatrixDefaultLocalizations();
@@ -69,8 +71,15 @@ class MessageBody extends StatelessWidget {
       );
     }
 
-    final caption = attachmentCaption(event.content);
     final floating = context.shapes.floating;
+    // Ogg/Opus audio plays in place; other audio stays a file card.
+    final voice =
+        kind == AttachmentKind.audio && isPlayableVoiceContent(event.content);
+    // Element names its voice messages "Voice message" in the body and
+    // "Voice message.ogg" in the file name, which reads as a caption.
+    final caption = isVoiceMessageContent(event.content)
+        ? null
+        : attachmentCaption(event.content);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,6 +89,10 @@ class MessageBody extends StatelessWidget {
           _FailedUpload(event: event)
         else
           switch (kind) {
+            AttachmentKind.audio when voice => VoiceMessageView(
+              event: event,
+              isPending: isPending,
+            ),
             AttachmentKind.image ||
             AttachmentKind.video when floating && isPending => Stack(
               alignment: Alignment.center,

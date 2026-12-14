@@ -15,6 +15,8 @@ import 'message_grouping.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 import 'read_receipts.dart';
+import 'voice_messages/voice_message_content.dart';
+import 'voice_messages/voice_recording.dart';
 
 enum TimelineStatus { loading, ready, error }
 
@@ -498,6 +500,41 @@ class TimelineController extends ChangeNotifier {
         // send() above.
         debugPrint('Could not send an attachment to $roomId: $error');
       }
+    }
+  }
+
+  /// Sends a recorded voice message (MSC3245): an Ogg/Opus `m.audio` with
+  /// its duration and waveform, marked so other clients draw a player.
+  Future<void> sendVoiceMessage(VoiceDraft draft, {Event? inReplyTo}) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return;
+    final file = MatrixAudioFile(
+      bytes: draft.bytes,
+      name: 'Voice message.ogg',
+      mimeType: 'audio/ogg',
+      duration: draft.duration.inMilliseconds,
+    );
+    Transfers.instance.expectUpload(
+      roomId: roomId,
+      name: file.name,
+      size: file.bytes.length,
+    );
+    try {
+      await room.sendFileEvent(
+        file,
+        inReplyTo: inReplyTo,
+        extraContent: {
+          // Element's body; the file name stays "Voice message.ogg".
+          'body': 'Voice message',
+          ...voiceMessageContent(
+            duration: draft.duration,
+            waveform: draft.waveform,
+          ),
+        },
+      );
+    } catch (error) {
+      // As for files: the local echo carries the error and the retry.
+      debugPrint('Could not send a voice message to $roomId: $error');
     }
   }
 

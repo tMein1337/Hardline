@@ -478,6 +478,80 @@ class FakeMatrixClient extends Client {
     _request('join $roomIdOrAlias via=${via?.join(',') ?? ''}');
     return roomIdOrAlias.toString();
   }
+
+  // ---------------------------------------------------------------------------
+  // Push rules
+  // ---------------------------------------------------------------------------
+
+  /// The account's `global` push rules, as the server would send them down
+  /// sync after a change: kind → rules in order.
+  Map<String, List<Map<String, Object?>>> get _rules {
+    final global =
+        accountData[EventTypes.PushRules]?.content['global']
+            as Map<String, Object?>?;
+    return {
+      for (final kind in PushRuleKind.values)
+        kind.name: [
+          for (final rule in (global?[kind.name] as List?) ?? const [])
+            Map<String, Object?>.from(rule as Map),
+        ],
+    };
+  }
+
+  /// Replaces the push rules, as account data coming down sync does.
+  void pushRules(Map<String, List<Map<String, Object?>>> rules) {
+    accountData[EventTypes.PushRules] = BasicEvent(
+      type: EventTypes.PushRules,
+      content: {'global': rules},
+    );
+    synced();
+  }
+
+  @override
+  Future<void> setPushRule(
+    PushRuleKind kind,
+    String ruleId,
+    List<Object?> actions, {
+    String? before,
+    String? after,
+    List<PushCondition>? conditions,
+    String? pattern,
+  }) async {
+    _request('pushrule set ${kind.name} $ruleId');
+    final rules = _rules;
+    final list = rules[kind.name]!..removeWhere((r) => r['rule_id'] == ruleId);
+    list.insert(0, {
+      'rule_id': ruleId,
+      'actions': actions,
+      'default': false,
+      'enabled': true,
+      'conditions': ?conditions?.map((c) => c.toJson()).toList(),
+      'pattern': ?pattern,
+    });
+    pushRules(rules);
+  }
+
+  @override
+  Future<void> deletePushRule(PushRuleKind kind, String ruleId) async {
+    _request('pushrule delete ${kind.name} $ruleId');
+    final rules = _rules;
+    rules[kind.name]!.removeWhere((r) => r['rule_id'] == ruleId);
+    pushRules(rules);
+  }
+
+  @override
+  Future<void> setPushRuleEnabled(
+    PushRuleKind kind,
+    String ruleId,
+    bool enabled,
+  ) async {
+    _request('pushrule ${enabled ? 'enable' : 'disable'} ${kind.name} $ruleId');
+    final rules = _rules;
+    for (final rule in rules[kind.name]!) {
+      if (rule['rule_id'] == ruleId) rule['enabled'] = enabled;
+    }
+    pushRules(rules);
+  }
 }
 
 /// The parts of a store the SDK touches on the paths these tests take.

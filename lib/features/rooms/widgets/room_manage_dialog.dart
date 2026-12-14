@@ -22,6 +22,7 @@ import '../../shell/selection_providers.dart';
 import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
+import '../../notifications/notification_rules.dart';
 import '../room_admin.dart';
 import '../room_tags.dart';
 import 'room_members_section.dart';
@@ -652,6 +653,13 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           ),
         ],
 
+        // Anybody can choose this, whatever their power: it is about their
+        // own account, not the room. A space has no messages to notify about.
+        if (!info.isSpace) ...[
+          const SizedBox(height: 16),
+          _NotifySetting(roomId: widget.roomId, busy: _busy, run: _run),
+        ],
+
         if (info.canInvite) ...[
           const SizedBox(height: 12),
           Align(
@@ -1138,6 +1146,40 @@ class _HistorySetting extends ConsumerWidget {
           ? null
           : (visibility) => run(
               () => ref.read(roomAdminProvider).setHistory(roomId, visibility),
+            ),
+    );
+  }
+}
+
+/// How much of the room notifies this account.
+class _NotifySetting extends ConsumerWidget {
+  const _NotifySetting({
+    required this.roomId,
+    required this.busy,
+    required this.run,
+  });
+
+  final String roomId;
+  final bool busy;
+  final RunChange run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final level = ref.watch(roomNotifyLevelProvider(roomId));
+    return _ChoiceSetting<RoomNotifyLevel>(
+      key: const Key('room_manage_notify'),
+      heading: 'Notify me about',
+      current: level.longLabel,
+      detail: level.detail,
+      options: RoomNotifyLevel.values,
+      selected: level,
+      labelOf: (value) => value.longLabel,
+      onChanged: busy
+          ? null
+          : (value) => run(
+              () => ref
+                  .read(notificationRulesProvider)
+                  .setRoomLevel(roomId, value),
             ),
     );
   }

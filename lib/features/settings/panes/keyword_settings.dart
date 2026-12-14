@@ -1,0 +1,253 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../theme/theme_context.dart';
+import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
+import '../../notifications/notification_rules.dart';
+
+/// Settings › Chat › Notifications › Keywords: words that notify like a
+/// mention, kept as push rules on the homeserver.
+class KeywordSettings extends ConsumerStatefulWidget {
+  const KeywordSettings({super.key});
+
+  @override
+  ConsumerState<KeywordSettings> createState() => _KeywordSettingsState();
+}
+
+class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
+  final _field = TextEditingController();
+  final _focus = FocusNode();
+
+  /// Keywords with a request on the way, so each shows it is being worked on
+  /// and cannot be clicked twice.
+  final Set<String> _working = {};
+  bool _adding = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    if (_adding) return;
+    final word = normalizeKeyword(_field.text);
+    if (word == null) {
+      _field.clear();
+      return;
+    }
+    setState(() {
+      _adding = true;
+      _error = null;
+    });
+    try {
+      final added = await ref.read(notificationRulesProvider).addKeyword(word);
+      if (!mounted) return;
+      if (!added) {
+        setState(() => _error = '"$word" is a keyword already.');
+      }
+      _field.clear();
+      _focus.requestFocus();
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not add "$word": $error');
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  Future<void> _change(String word, Future<void> Function() change) async {
+    setState(() {
+      _working.add(word);
+      _error = null;
+    });
+    try {
+      await change();
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not change "$word": $error');
+    } finally {
+      if (mounted) setState(() => _working.remove(word));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keywords = ref.watch(notificationKeywordsProvider);
+    final rules = ref.read(notificationRulesProvider);
+    final colors = context.colors;
+    final note = context.text.timestamp.copyWith(
+      color: colors.textMuted,
+      height: 1.5,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Keywords',
+            style: context.text.messageBody.copyWith(color: colors.textHeader),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'A message containing one of these notifies you like a mention, '
+            'also in rooms set to mentions only. Saved on your homeserver, so '
+            'your other apps use them too.',
+            style: note,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 34,
+                  child: TextField(
+                    key: const Key('keyword_field'),
+                    controller: _field,
+                    focusNode: _focus,
+                    enabled: !_adding,
+                    style: context.text.messageBody,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'Add a keyword',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                    ),
+                    onSubmitted: (_) => _add(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('keyword_add'),
+                onPressed: _adding ? null : _add,
+                child: Text('Add', style: TextStyle(color: colors.accent)),
+              ),
+            ],
+          ),
+          if (keywords.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final keyword in keywords)
+                  _KeywordChip(
+                    keyword: keyword,
+                    working: _working.contains(keyword.word),
+                    onToggle: () => _change(
+                      keyword.word,
+                      () => rules.setKeywordEnabled(
+                        keyword.word,
+                        !keyword.enabled,
+                      ),
+                    ),
+                    onRemove: () => _change(
+                      keyword.word,
+                      () => rules.removeKeyword(keyword.word),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (_error case final message?) ...[
+            const SizedBox(height: 6),
+            Text(
+              message,
+              key: const Key('keyword_error'),
+              style: context.text.timestamp.copyWith(color: colors.danger),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One keyword: click the word to pause or resume it, the cross to remove it.
+class _KeywordChip extends StatelessWidget {
+  const _KeywordChip({
+    required this.keyword,
+    required this.working,
+    required this.onToggle,
+    required this.onRemove,
+  });
+
+  final NotificationKeyword keyword;
+  final bool working;
+  final VoidCallback onToggle;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final paused = !keyword.enabled;
+
+    return Opacity(
+      opacity: working ? 0.5 : 1,
+      child: IgnorePointer(
+        ignoring: working,
+        child: Container(
+          key: Key('keyword_${keyword.word}'),
+          height: 28,
+          padding: const EdgeInsets.only(left: 10, right: 4),
+          decoration: ShapeDecoration(
+            color: colors.inputBackgroundAlt,
+            shape: shapes.rounded(
+              14,
+              BorderSide(color: paused ? colors.divider : colors.cardBorder),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTooltip(
+                message: paused
+                    ? 'Paused. Click to notify again.'
+                    : 'Click to pause without removing it.',
+                child: Hoverable(
+                  key: Key('keyword_toggle_${keyword.word}'),
+                  onTap: onToggle,
+                  builder: (context, hovered) => Text(
+                    keyword.word,
+                    style: context.text.messageBody.copyWith(
+                      fontSize: context.text.sized(13),
+                      color: paused
+                          ? colors.textFaint
+                          : hovered
+                          ? colors.textHeader
+                          : colors.textPrimary,
+                      decoration: paused ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              AppTooltip(
+                message: 'Remove',
+                child: Hoverable(
+                  key: Key('keyword_remove_${keyword.word}'),
+                  onTap: onRemove,
+                  builder: (context, hovered) => Icon(
+                    Icons.close,
+                    size: 14,
+                    color: hovered ? colors.danger : colors.textFaint,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

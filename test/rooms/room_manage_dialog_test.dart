@@ -187,6 +187,22 @@ void main() {
       );
     });
 
+    // About this account, not the room: offered to somebody with no power.
+    testWidgets('a member chooses how the room notifies them', (tester) async {
+      client.addRoom(_room, name: 'Lobby', members: [_alice]);
+      await open(tester);
+
+      await tester.ensureVisible(find.text('Off'));
+      await tester.tap(find.text('Off'));
+      await settle(tester);
+
+      expect(client.calls, ['pushrule set override $_room']);
+      expect(
+        find.text('Nothing from here notifies you, not even a mention.'),
+        findsOneWidget,
+      );
+    });
+
     // Yours alone: offered to somebody with no power in the room at all.
     testWidgets('a member files the room as a favourite', (tester) async {
       client.addRoom(_room, name: 'Lobby', members: [_alice]);
@@ -225,6 +241,7 @@ void main() {
       await open(tester, roomId: _space);
 
       expect(find.text('WHAT NEW MEMBERS CAN READ'), findsNothing);
+      expect(find.text('NOTIFY ME ABOUT'), findsNothing);
       expect(find.text('IN YOUR LIST'), findsNothing);
       expect(find.text('WHO CAN JOIN'), findsOneWidget);
       expect(find.text('Leave space'), findsOneWidget);
