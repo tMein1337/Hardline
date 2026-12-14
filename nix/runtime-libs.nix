@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Native libraries the *built app* links against and needs at runtime.
-# Every one of these is dragged in by flutter_webrtc's prebuilt
-# libwebrtc.so (confirmed with `ldd` — it is the only library in the
-# bundle with unresolved NEEDED entries). A plain Flutter app on NixOS
+# Almost every one of these is dragged in by flutter_webrtc's prebuilt
+# libwebrtc.so (confirmed with `ldd`); the voice-message libraries at the
+# end are the other exception. A plain Flutter app on NixOS
 # needs none of them; that is why this is the app's concern, not the
 # Flutter toolchain's. Shared by the devShell and the package.
 pkgs:
@@ -39,4 +39,10 @@ with pkgs;
   # /run/opengl-driver at runtime.
   pipewire
   libglvnd
+  # Voice messages (ogg_opus_player): its plugin library links SDL2 for
+  # recording and playback and libopus/libogg for the codec; opusfile and
+  # libopusenc come with the package as static archives.
+  SDL2
+  libopus
+  libogg
 ]

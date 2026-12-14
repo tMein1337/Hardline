@@ -12,6 +12,7 @@ import '../../../theme/theme_context.dart';
 import '../../accounts/active_client.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
+import '../encryption/room_keys_card.dart';
 import '../sessions_provider.dart';
 import '../verification/sas_display.dart';
 import '../verification/verification_dialog.dart';
@@ -72,6 +73,8 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           const _EncryptionCard(),
           const SizedBox(height: 32),
           const _SasDisplayCard(),
+          const SizedBox(height: 32),
+          const RoomKeysCard(),
           const SizedBox(height: 32),
           const SettingsLabel('Sessions'),
         ],
@@ -208,6 +211,8 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
                 _EncryptionCard(),
                 SizedBox(height: 14),
                 _SasDisplayCard(),
+                SizedBox(height: 14),
+                RoomKeysCard(),
               ],
             )
           : null,

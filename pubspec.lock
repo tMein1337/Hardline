@@ -719,6 +719,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "9.5.0"
+  ogg_opus_player:
+    dependency: "direct main"
+    description:
+      name: ogg_opus_player
+      sha256: "0b9d50bd48de3b979fb170a8a8a4679061f3065c12cd58ed4ad6ee55bf6642b8"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.8.2"
   package_config:
     dependency: transitive
     description:
@@ -816,7 +824,7 @@ packages:
     source: hosted
     version: "2.1.8"
   pointycastle:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: pointycastle
       sha256: "92aa3841d083cc4b0f4709b5c74fd6409a3e6ba833ffc7dc6a8fee096366acf5"
@@ -1116,6 +1124,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.4.1+1"
+  system_clock:
+    dependency: transitive
+    description:
+      name: system_clock
+      sha256: "8133d7707b4bed8a5e62f0809f040975f8854e11b1c7ee851e56f929f153cc8a"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.1"
   term_glyph:
     dependency: transitive
     description:
