@@ -83,15 +83,11 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
       askRecoveryKey: () => promptForRecoveryKey(
         context,
         title: _action == RecoveryAction.change
-            ? 'Current recovery key'
-            : 'Existing recovery key',
+            ? l10n.currentRecoveryKey
+            : l10n.existingRecoveryKey,
         description: _action == RecoveryAction.change
-            ? 'This session does not hold all of your encryption keys, and no '
-                  'other session sent them. Enter the current recovery key to '
-                  'move them to a new one. If you no longer have it, use '
-                  '"Reset encryption" instead.'
-            : 'This account already has secret storage. Enter its recovery '
-                  'key so it can be reused instead of replaced.',
+            ? l10n.sessionLacksKeysEnterCurrent
+            : l10n.accountHasSecretStorage,
       ),
     );
 
@@ -348,11 +344,9 @@ Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
 
   final key = await promptForRecoveryKey(
     context,
-    title: 'Verify with your recovery key',
-    description:
-        'Unlocks this account\'s encryption keys and signs this session with '
-        'them, so other clients stop flagging your messages.',
-    confirmLabel: 'Verify',
+    title: l10n.verifyWithRecoveryKey,
+    description: l10n.unlocksKeysAndSignsSession,
+    confirmLabel: l10n.verify,
   );
   if (key == null || key.isEmpty) return false;
 

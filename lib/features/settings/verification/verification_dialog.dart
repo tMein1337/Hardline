@@ -111,10 +111,8 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   Future<void> _enterRecoveryKey() async {
     final key = await promptForRecoveryKey(
       context,
-      title: 'Recovery key',
-      description:
-          'Unlocks your account\'s signing keys so this verification is '
-          'published, not just remembered here.',
+      title: l10n.recoveryKey,
+      description: l10n.unlocksSigningKeysForVerification,
     );
     if (key == null || key.isEmpty) return;
     await _session.unlockSsss(key);

@@ -115,7 +115,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
             children: [
               bold(l10n.viaHomeserver2, l10n.serverSeesURL),
               bold(l10n.loadMyself2, l10n.websiteSeesIP),
-              bold('Off: ', l10n.nobodySeesAnything),
+              bold(l10n.offColon, l10n.nobodySeesAnything),
             ],
           ),
           style: note,

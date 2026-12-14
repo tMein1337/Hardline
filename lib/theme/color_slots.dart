@@ -4,6 +4,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Every semantic color slot the UI can ask for.
 ///
 /// Widgets never name a hex value; they name a *role* from this list. The
@@ -225,8 +227,79 @@ abstract final class ColorSlot {
     throw ArgumentError.value(slot, 'slot', 'is not an inherited slot');
   }
 
-  /// Human-readable labels for a future settings UI.
-  static String labelOf(String slot) {
+  /// Human-readable label of [slot], in the app's language.
+  static String labelOf(String slot) => switch (slot) {
+    spaceRail => l10n.colorSlotSpaceRail,
+    roomSidebar => l10n.colorSlotRoomSidebar,
+    timelineBackground => l10n.colorSlotTimelineBackground,
+    elevatedSurface => l10n.colorSlotElevatedSurface,
+    floatingSurface => l10n.colorSlotFloatingSurface,
+    scrim => l10n.colorSlotScrim,
+    cardSurface => l10n.colorSlotCardSurface,
+    cardBorder => l10n.colorSlotCardBorder,
+    menuSurface => l10n.colorSlotMenuSurface,
+    menuHighlight => l10n.colorSlotMenuHighlight,
+    cardSelected => l10n.colorSlotCardSelected,
+    messageHover => l10n.colorSlotMessageHover,
+    listItemHover => l10n.colorSlotListItemHover,
+    listItemSelected => l10n.colorSlotListItemSelected,
+    railIdle => l10n.colorSlotRailIdle,
+    railHover => l10n.colorSlotRailHover,
+    textPrimary => l10n.colorSlotTextPrimary,
+    textHeader => l10n.colorSlotTextHeader,
+    textMuted => l10n.colorSlotTextMuted,
+    textFaint => l10n.colorSlotTextFaint,
+    textLink => l10n.colorSlotTextLink,
+    textOnAccent => l10n.colorSlotTextOnAccent,
+    accent => l10n.colorSlotAccent,
+    accentHover => l10n.colorSlotAccentHover,
+    accentPressed => l10n.colorSlotAccentPressed,
+    danger => l10n.colorSlotDanger,
+    success => l10n.colorSlotSuccess,
+    warning => l10n.colorSlotWarning,
+    mentionBackground => l10n.colorSlotMentionBackground,
+    mentionHoverBackground => l10n.colorSlotMentionHoverBackground,
+    mentionBar => l10n.colorSlotMentionBar,
+    unreadBadge => l10n.colorSlotUnreadBadge,
+    unreadBadgeText => l10n.colorSlotUnreadBadgeText,
+    unreadDot => l10n.colorSlotUnreadDot,
+    divider => l10n.colorSlotDivider,
+    dividerStrong => l10n.colorSlotDividerStrong,
+    scrollbarThumb => l10n.colorSlotScrollbarThumb,
+    scrollbarTrack => l10n.colorSlotScrollbarTrack,
+    inputBackground => l10n.colorSlotInputBackground,
+    inputBackgroundAlt => l10n.colorSlotInputBackgroundAlt,
+    inputBorder => l10n.colorSlotInputBorder,
+    inputBorderFocused => l10n.colorSlotInputBorderFocused,
+    attachmentCard => l10n.colorSlotAttachmentCard,
+    attachmentCardBorder => l10n.colorSlotAttachmentCardBorder,
+    attachmentPlaceholder => l10n.colorSlotAttachmentPlaceholder,
+    attachmentTray => l10n.colorSlotAttachmentTray,
+    attachmentChip => l10n.colorSlotAttachmentChip,
+    dropOverlay => l10n.colorSlotDropOverlay,
+    dropBorder => l10n.colorSlotDropBorder,
+    voiceConnected => l10n.colorSlotVoiceConnected,
+    voiceConnecting => l10n.colorSlotVoiceConnecting,
+    voiceError => l10n.colorSlotVoiceError,
+    voiceSpeakingRing => l10n.colorSlotVoiceSpeakingRing,
+    voiceMutedIcon => l10n.colorSlotVoiceMutedIcon,
+    voiceDeafenedIcon => l10n.colorSlotVoiceDeafenedIcon,
+    voiceParticipantRow => l10n.colorSlotVoiceParticipantRow,
+    voiceParticipantRowHover => l10n.colorSlotVoiceParticipantRowHover,
+    voiceControlBar => l10n.colorSlotVoiceControlBar,
+    voiceControlIcon => l10n.colorSlotVoiceControlIcon,
+    voiceControlIconActive => l10n.colorSlotVoiceControlIconActive,
+    voiceControlDanger => l10n.colorSlotVoiceControlDanger,
+    videoTileBackground => l10n.colorSlotVideoTileBackground,
+    videoTilePlaceholder => l10n.colorSlotVideoTilePlaceholder,
+    volumeSliderTrack => l10n.colorSlotVolumeSliderTrack,
+    volumeSliderActive => l10n.colorSlotVolumeSliderActive,
+    _ => _derivedLabel(slot),
+  };
+
+  /// "timelineBackground" → "Timeline background", for a slot without a
+  /// translated label.
+  static String _derivedLabel(String slot) {
     final withSpaces = slot.replaceAllMapped(
       RegExp('[A-Z]'),
       (m) => ' ${m[0]!.toLowerCase()}',

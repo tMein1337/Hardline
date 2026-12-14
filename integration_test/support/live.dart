@@ -106,6 +106,9 @@ class LiveSession {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'update_prefs_v1': '{"checkAutomatically":false}',
       'app_layout_v1': 'legacy',
+      // English whatever the test machine's language: the suites find
+      // buttons by their English text.
+      'system_prefs_v1': '{"language":"en"}',
     });
     final prefs = await SharedPreferences.getInstance();
 

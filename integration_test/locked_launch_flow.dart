@@ -71,6 +71,9 @@ void main() {
           '{"entries":[{"storageKey":"default","userId":"@a:example.org",'
           '"homeserver":"https://example.org"}],'
           '"activeStorageKey":"default"}',
+      // English whatever the test machine's language: the test finds
+      // buttons by their English text.
+      'flutter.system_prefs_v1': '{"language":"en"}',
     });
 
     // An encrypted store where `main` will look for one.
