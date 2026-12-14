@@ -27,7 +27,7 @@
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hardline uses the microphone for voice and video calls.</string>
+	<string>Hardline uses the microphone for voice and video calls and for recording voice messages.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Hardline uses the camera for video calls.</string>
 	<key>LSApplicationCategoryType</key>
