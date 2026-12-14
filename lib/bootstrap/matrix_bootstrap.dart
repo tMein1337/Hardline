@@ -131,6 +131,8 @@ Future<Client> buildMatrixClient({
     //    participant list.
     //  * `m.room.power_levels`, or the "can I join this call?" check would read
     //    a missing state event and answer wrongly.
+    //  * `m.room.pinned_events`, or the pinned-message banner would only turn
+    //    up once the rest of a room's state had been loaded after opening it.
     //
     // Note this is deliberately NOT `EventTypes.GroupCallMember`: that constant
     // is `com.famedly.call.member`, a Famedly-only parallel implementation that
@@ -138,7 +140,11 @@ Future<Client> buildMatrixClient({
     //
     // The SDK adds its own defaults to whatever set we pass, so this extends
     // rather than replaces them.
-    importantStateEvents: {kCallMemberEventType, EventTypes.RoomPowerLevels},
+    importantStateEvents: {
+      kCallMemberEventType,
+      EventTypes.RoomPowerLevels,
+      EventTypes.RoomPinnedEvents,
+    },
     // Not optional, and silent when missing: `KeyVerificationManager` returns
     // early on every `m.key.verification.*` to-device event while this set is
     // empty (`key_verification_manager.dart`), so an unset value means incoming
