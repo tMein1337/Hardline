@@ -31,6 +31,7 @@ class ChatPrefsState {
     this.spellCheck = true,
     this.spellCheckLanguage = '',
     this.showReadReceipts = true,
+    this.pinnedBanner = true,
   });
 
   /// Reads what it can and falls back to the default for the rest.
@@ -63,6 +64,7 @@ class ChatPrefsState {
           ? json['spellCheckLanguage']! as String
           : '',
       showReadReceipts: read('showReadReceipts'),
+      pinnedBanner: read('pinnedBanner'),
     );
   }
 
@@ -123,6 +125,10 @@ class ChatPrefsState {
   /// a separate question, and this does not change it.
   final bool showReadReceipts;
 
+  /// Whether a room's pinned messages are named in a strip under its header.
+  /// Off, they are still pinned, and still listed from a button in the header.
+  final bool pinnedBanner;
+
   ChatPrefsState copyWith({
     bool? keepDrafts,
     bool? notify,
@@ -139,6 +145,7 @@ class ChatPrefsState {
     bool? spellCheck,
     String? spellCheckLanguage,
     bool? showReadReceipts,
+    bool? pinnedBanner,
   }) => ChatPrefsState(
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
@@ -155,6 +162,7 @@ class ChatPrefsState {
     spellCheck: spellCheck ?? this.spellCheck,
     spellCheckLanguage: spellCheckLanguage ?? this.spellCheckLanguage,
     showReadReceipts: showReadReceipts ?? this.showReadReceipts,
+    pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
 
   Map<String, Object?> toJson() => {
@@ -173,6 +181,7 @@ class ChatPrefsState {
     'spellCheck': spellCheck,
     'spellCheckLanguage': spellCheckLanguage,
     'showReadReceipts': showReadReceipts,
+    'pinnedBanner': pinnedBanner,
   };
 
   /// What the timeline needs from these, as one comparable value.
@@ -235,6 +244,8 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setShowReadReceipts(bool show) =>
       _persist(state.copyWith(showReadReceipts: show));
+  Future<void> setPinnedBanner(bool shown) =>
+      _persist(state.copyWith(pinnedBanner: shown));
 
   Future<void> _persist(ChatPrefsState next) async {
     state = next;
