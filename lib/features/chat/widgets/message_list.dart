@@ -38,6 +38,11 @@ const _highlightDuration = Duration(milliseconds: 2500);
 /// history.
 const _maxRevealPages = 4;
 
+/// The same for a jump to a date or to the first unread message: 2,000
+/// events, a few seconds on a busy room, where giving up early would leave
+/// the jump doing nothing at all.
+const _maxDeepRevealPages = 40;
+
 /// Frames to wait for the target row to be laid out before giving up.
 const _maxRevealFrames = 3;
 
@@ -111,7 +116,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // chat panel — is already sitting in the provider when we mount.
     final pending = ref.read(highlightedEventProvider);
     if (pending != null && pending.roomId == widget.roomId) {
-      unawaited(_reveal(pending.eventId));
+      unawaited(_reveal(pending.eventId, deep: pending.deep));
     }
   }
 
@@ -170,7 +175,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// a positioned-list package for one screen: aim with the delegate's own
   /// extent estimate, then let `ensureVisible` correct it once the real row has
   /// been laid out.
-  Future<void> _reveal(String eventId) async {
+  Future<void> _reveal(String eventId, {bool deep = false}) async {
     final controller = _controller;
 
     // Jumping from another room mounts this list and the timeline at the same
@@ -191,7 +196,8 @@ class _MessageListState extends ConsumerState<MessageList> {
     // The message may be older than the first page. Pull history until it turns
     // up, or until there is no more to pull.
     var index = controller.indexOfEvent(eventId);
-    for (var page = 0; index < 0 && page < _maxRevealPages; page++) {
+    final pages = deep ? _maxDeepRevealPages : _maxRevealPages;
+    for (var page = 0; index < 0 && page < pages; page++) {
       if (!controller.canLoadMore) break;
       await controller.loadMore();
       if (!mounted) return;
@@ -280,7 +286,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // list existed is picked up in initState instead.
     ref.listen(highlightedEventProvider, (_, request) {
       if (request == null || request.roomId != widget.roomId) return;
-      unawaited(_reveal(request.eventId));
+      unawaited(_reveal(request.eventId, deep: request.deep));
     });
 
     // ListenableBuilder rather than provider state: the timeline changes far

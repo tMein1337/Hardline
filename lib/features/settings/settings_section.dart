@@ -19,6 +19,7 @@ enum SettingsSection {
   voice('Voice and video', Icons.mic_none, group: SettingsGroup.app),
   overlay('Overlay', Icons.layers_outlined, group: SettingsGroup.app),
   hotkeys('Hotkeys', Icons.keyboard_outlined, group: SettingsGroup.app),
+  system('System', Icons.computer_outlined, group: SettingsGroup.app),
   updates('Updates', Icons.system_update_alt, group: SettingsGroup.about),
   about('About', Icons.info_outline, group: SettingsGroup.about);
 

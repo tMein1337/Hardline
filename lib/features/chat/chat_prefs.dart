@@ -20,6 +20,17 @@ class ChatPrefsState {
     this.notify = true,
     this.notificationPreview = true,
     this.showDeleted = true,
+    this.showJoinLeave = true,
+    this.showProfileChanges = true,
+    this.showHiddenEvents = false,
+    this.use24HourClock = true,
+    this.ctrlEnterSends = false,
+    this.sendTyping = true,
+    this.publicReceipts = true,
+    this.sharePresence = true,
+    this.showFormattingBar = false,
+    this.spellCheck = true,
+    this.spellCheckLanguage = '',
     this.showReadReceipts = true,
     this.pinnedBanner = true,
   });
@@ -31,9 +42,9 @@ class ChatPrefsState {
   /// is a safety question — the careful answer and the useful answer are the
   /// same one, which is to keep what somebody typed.
   factory ChatPrefsState.fromJson(Map<String, Object?> json) {
-    bool read(String key) {
+    bool read(String key, {bool fallback = true}) {
       final value = json[key];
-      return value is bool ? value : true;
+      return value is bool ? value : fallback;
     }
 
     return ChatPrefsState(
@@ -41,6 +52,19 @@ class ChatPrefsState {
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
       showDeleted: read('showDeleted'),
+      showJoinLeave: read('showJoinLeave'),
+      showProfileChanges: read('showProfileChanges'),
+      showHiddenEvents: read('showHiddenEvents', fallback: false),
+      use24HourClock: read('use24HourClock'),
+      ctrlEnterSends: read('ctrlEnterSends', fallback: false),
+      sendTyping: read('sendTyping'),
+      publicReceipts: read('publicReceipts'),
+      sharePresence: read('sharePresence'),
+      showFormattingBar: read('showFormattingBar', fallback: false),
+      spellCheck: read('spellCheck'),
+      spellCheckLanguage: json['spellCheckLanguage'] is String
+          ? json['spellCheckLanguage']! as String
+          : '',
       showReadReceipts: read('showReadReceipts'),
       pinnedBanner: read('pinnedBanner'),
     );
@@ -60,6 +84,46 @@ class ChatPrefsState {
   /// or disappears from the timeline without a trace.
   final bool showDeleted;
 
+  /// Whether the timeline has a row for somebody joining or leaving.
+  /// Invites, kicks and bans are always shown: they are somebody's decision.
+  final bool showJoinLeave;
+
+  /// Whether the timeline has a row for a member's new name or picture.
+  final bool showProfileChanges;
+
+  /// Whether events Hardline does not draw (call memberships, power levels,
+  /// unknown types) get a plain row naming their type, as Element's
+  /// "Show hidden events" does. For looking into a room, not for chatting.
+  final bool showHiddenEvents;
+
+  /// `14:03` rather than `2:03 PM`.
+  final bool use24HourClock;
+
+  /// Ctrl+Enter sends and Enter starts a new line, instead of the reverse.
+  final bool ctrlEnterSends;
+
+  /// Whether others see "… is typing".
+  final bool sendTyping;
+
+  /// Whether read receipts are public (`m.read`) or only for this account's
+  /// own devices (`m.read.private`). Unread counts work either way.
+  final bool publicReceipts;
+
+  /// Whether the server may tell others this account is online.
+  final bool sharePresence;
+
+  /// Whether the composer shows its row of formatting buttons. Toggled from
+  /// the composer itself.
+  final bool showFormattingBar;
+
+  /// Whether the composer underlines misspelt words, where the system has a
+  /// spell checker Hardline can ask (Windows, macOS).
+  final bool spellCheck;
+
+  /// The language to check in, as a tag such as `de-DE`. Empty for the
+  /// system's own language.
+  final String spellCheckLanguage;
+
   /// Whether the timeline shows who has read up to which message, as small
   /// avatars at the end of the row.
   ///
@@ -76,6 +140,17 @@ class ChatPrefsState {
     bool? notify,
     bool? notificationPreview,
     bool? showDeleted,
+    bool? showJoinLeave,
+    bool? showProfileChanges,
+    bool? showHiddenEvents,
+    bool? use24HourClock,
+    bool? ctrlEnterSends,
+    bool? sendTyping,
+    bool? publicReceipts,
+    bool? sharePresence,
+    bool? showFormattingBar,
+    bool? spellCheck,
+    String? spellCheckLanguage,
     bool? showReadReceipts,
     bool? pinnedBanner,
   }) => ChatPrefsState(
@@ -83,6 +158,17 @@ class ChatPrefsState {
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
     showDeleted: showDeleted ?? this.showDeleted,
+    showJoinLeave: showJoinLeave ?? this.showJoinLeave,
+    showProfileChanges: showProfileChanges ?? this.showProfileChanges,
+    showHiddenEvents: showHiddenEvents ?? this.showHiddenEvents,
+    use24HourClock: use24HourClock ?? this.use24HourClock,
+    ctrlEnterSends: ctrlEnterSends ?? this.ctrlEnterSends,
+    sendTyping: sendTyping ?? this.sendTyping,
+    publicReceipts: publicReceipts ?? this.publicReceipts,
+    sharePresence: sharePresence ?? this.sharePresence,
+    showFormattingBar: showFormattingBar ?? this.showFormattingBar,
+    spellCheck: spellCheck ?? this.spellCheck,
+    spellCheckLanguage: spellCheckLanguage ?? this.spellCheckLanguage,
     showReadReceipts: showReadReceipts ?? this.showReadReceipts,
     pinnedBanner: pinnedBanner ?? this.pinnedBanner,
   );
@@ -92,31 +178,53 @@ class ChatPrefsState {
     'notify': notify,
     'notificationPreview': notificationPreview,
     'showDeleted': showDeleted,
+    'showJoinLeave': showJoinLeave,
+    'showProfileChanges': showProfileChanges,
+    'showHiddenEvents': showHiddenEvents,
+    'use24HourClock': use24HourClock,
+    'ctrlEnterSends': ctrlEnterSends,
+    'sendTyping': sendTyping,
+    'publicReceipts': publicReceipts,
+    'sharePresence': sharePresence,
+    'showFormattingBar': showFormattingBar,
+    'spellCheck': spellCheck,
+    'spellCheckLanguage': spellCheckLanguage,
     'showReadReceipts': showReadReceipts,
     'pinnedBanner': pinnedBanner,
   };
 
+  /// What the timeline needs from these, as one comparable value.
+  TimelineDisplay get display => (
+    showJoinLeave: showJoinLeave,
+    showProfileChanges: showProfileChanges,
+    showHiddenEvents: showHiddenEvents,
+    use24HourClock: use24HourClock,
+  );
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ChatPrefsState &&
-          keepDrafts == other.keepDrafts &&
-          notify == other.notify &&
-          notificationPreview == other.notificationPreview &&
-          showDeleted == other.showDeleted &&
-          showReadReceipts == other.showReadReceipts &&
-          pinnedBanner == other.pinnedBanner;
+      other is ChatPrefsState && mapEquals(toJson(), other.toJson());
 
   @override
-  int get hashCode => Object.hash(
-    keepDrafts,
-    notify,
-    notificationPreview,
-    showDeleted,
-    showReadReceipts,
-    pinnedBanner,
-  );
+  int get hashCode => Object.hashAll(toJson().values);
 }
+
+/// Which rows the timeline draws, and how it writes the time.
+typedef TimelineDisplay = ({
+  bool showJoinLeave,
+  bool showProfileChanges,
+  bool showHiddenEvents,
+  bool use24HourClock,
+});
+
+/// The defaults, for code that builds a timeline without the prefs.
+const kDefaultTimelineDisplay = (
+  showJoinLeave: true,
+  showProfileChanges: true,
+  showHiddenEvents: false,
+  use24HourClock: true,
+);
 
 class ChatPrefsController extends Notifier<ChatPrefsState> {
   @override
@@ -142,6 +250,10 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setShowDeleted(bool show) =>
       _persist(state.copyWith(showDeleted: show));
+
+  Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
+      _persist(change(state));
+
   Future<void> setShowReadReceipts(bool show) =>
       _persist(state.copyWith(showReadReceipts: show));
   Future<void> setPinnedBanner(bool shown) =>

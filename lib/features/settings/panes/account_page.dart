@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../widgets/identity_server_ui.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -312,7 +313,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
         SettingsMoreHeader(
           tapKey: const Key('account_more'),
           open: _more,
-          label: 'Password, email, ignored people, deactivate',
+          label: 'Password, email, identity server, ignored people, deactivate',
           onTap: () => setState(() => _more = !_more),
         ),
         if (_more) ...[
@@ -328,6 +329,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
           ),
           const SettingsDivider(),
           const AccountContacts(),
+          const SettingsDivider(),
+          const IdentityServerRow(),
           const SettingsDivider(),
           _IgnoredPeople(
             open: _ignored,

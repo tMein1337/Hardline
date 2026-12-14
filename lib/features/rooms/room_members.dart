@@ -52,6 +52,7 @@ class RoomMember {
     required this.canBan,
     required this.canUnban,
     required this.grantable,
+    this.canAdmit = false,
   });
 
   final String userId;
@@ -68,6 +69,10 @@ class RoomMember {
   final bool canBan;
   final bool canUnban;
 
+  /// Whether this account can let somebody who asked to join in (an invite
+  /// answers a knock). Declining is [canKick].
+  final bool canAdmit;
+
   /// The roles this account may give them, their current one aside.
   ///
   /// Empty when it may give none — which is what hides the control, rather
@@ -77,7 +82,8 @@ class RoomMember {
   String get role => roleLabel(level);
 
   /// Whether anything at all can be done to them from here.
-  bool get hasActions => canKick || canBan || canUnban || grantable.isNotEmpty;
+  bool get hasActions =>
+      canKick || canBan || canUnban || canAdmit || grantable.isNotEmpty;
 
   @override
   bool operator ==(Object other) =>
@@ -92,6 +98,7 @@ class RoomMember {
           canKick == other.canKick &&
           canBan == other.canBan &&
           canUnban == other.canUnban &&
+          canAdmit == other.canAdmit &&
           listEquals(grantable, other.grantable);
 
   @override
@@ -105,6 +112,7 @@ class RoomMember {
     canKick,
     canBan,
     canUnban,
+    canAdmit,
     Object.hashAll(grantable),
   );
 }
@@ -251,6 +259,9 @@ List<RoomMember> _describe(Room room, List<User> users) {
           canKick: capabilities.canKickMember(room, user.id),
           canBan: capabilities.canBanMember(room, user.id),
           canUnban: capabilities.canUnbanMember(room, user.id),
+          canAdmit:
+              standing == MemberStanding.knocking &&
+              capabilities.canInvite(room),
           // Roles mean something for people who are in the room. Somebody
           // invited or banned can be given a level, and nothing reads it.
           grantable: standing == MemberStanding.joined

@@ -162,4 +162,61 @@ void main() {
       expect(isRenderableType('m.receipt'), isFalse);
     });
   });
+
+  group('memberChangeOf', () {
+    test('joining and leaving on one\'s own', () {
+      expect(
+        memberChangeOf({'membership': 'join'}, null),
+        MemberChange.joinLeave,
+      );
+      expect(
+        memberChangeOf({'membership': 'join'}, {'membership': 'invite'}),
+        MemberChange.joinLeave,
+      );
+      expect(
+        memberChangeOf({'membership': 'leave'}, {'membership': 'join'}),
+        MemberChange.joinLeave,
+      );
+    });
+
+    test('a kick, a ban, an invite and a rejection are not join/leave', () {
+      expect(
+        memberChangeOf(
+          {'membership': 'leave'},
+          {'membership': 'join'},
+          bySelf: false,
+        ),
+        MemberChange.other,
+      );
+      expect(
+        memberChangeOf({'membership': 'ban'}, {'membership': 'join'}),
+        MemberChange.other,
+      );
+      expect(
+        memberChangeOf({'membership': 'invite'}, null),
+        MemberChange.other,
+      );
+      expect(
+        memberChangeOf({'membership': 'leave'}, {'membership': 'invite'}),
+        MemberChange.other,
+      );
+    });
+
+    test('a new name or picture is a profile change', () {
+      expect(
+        memberChangeOf(
+          {'membership': 'join', 'displayname': 'B'},
+          {'membership': 'join', 'displayname': 'A'},
+        ),
+        MemberChange.profile,
+      );
+      expect(
+        memberChangeOf(
+          {'membership': 'join', 'avatar_url': 'mxc://a/2'},
+          {'membership': 'join', 'avatar_url': 'mxc://a/1'},
+        ),
+        MemberChange.profile,
+      );
+    });
+  });
 }

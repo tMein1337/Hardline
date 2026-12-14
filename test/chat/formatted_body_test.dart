@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/widgets/formatted_body.dart';
@@ -55,6 +56,25 @@ void main() {
     }
     return null;
   }
+
+  testWidgets('maths is drawn as a formula, inline and as a block', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      r'a <span data-mx-maths="x^2"><code>x^2</code></span> b'
+      r'<div data-mx-maths="\frac{1}{2}"><code>\frac{1}{2}</code></div>',
+    );
+    expect(find.byType(Math), findsNWidgets(2));
+  });
+
+  testWidgets('broken maths falls back to its source', (tester) async {
+    await pump(
+      tester,
+      r'<span data-mx-maths="\frac{"><code>\frac{</code></span>',
+    );
+    expect(drawn(tester), contains(r'\frac{'));
+  });
 
   testWidgets('styles inline formatting', (tester) async {
     await pump(

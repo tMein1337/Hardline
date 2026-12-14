@@ -19,14 +19,19 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
+import '../composer_format.dart';
+import '../location/geo.dart';
+import '../location/location_widgets.dart';
 import '../composer_insert.dart';
 import '../attachments/attachment_clipboard_source.dart';
 import '../polls/poll_block.dart';
 import '../polls/poll_draft.dart';
+import '../spellcheck/spell_check.dart';
 import '../../common/context_card.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
+import 'formatting_bar.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -109,7 +114,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     super.initState();
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
-    if (room != null) _typing = TypingNotifier(room);
+    if (room != null) {
+      _typing = TypingNotifier(
+        room,
+        enabled: () => ref.read(chatPrefsProvider).sendTyping,
+      );
+    }
 
     // The input row and the recorder swap places as recording starts and
     // ends; the recorder bar redraws its own clock.
@@ -472,8 +482,49 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _onChanged(result.text);
   }
 
+  /// A line break at the cursor, replacing any selection.
+  void _insertNewline() {
+    final value = _controller.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final text = value.text.replaceRange(selection.start, selection.end, '\n');
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: selection.start + 1),
+    );
+    _onChanged(text);
+  }
+
+  void _format(ComposerFormat format) {
+    _controller.value = applyComposerFormat(_controller.value, format);
+    _onChanged(_controller.text);
+    _focus.requestFocus();
+  }
+
+  void _toggleFormattingBar() {
+    ref
+        .read(chatPrefsProvider.notifier)
+        .update((p) => p.copyWith(showFormattingBar: !p.showFormattingBar));
+    _focus.requestFocus();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final keyboard = HardwareKeyboard.instance;
+    if ((keyboard.isControlPressed || keyboard.isMetaPressed) &&
+        !keyboard.isAltPressed) {
+      final format = switch (event.logicalKey) {
+        LogicalKeyboardKey.keyB => ComposerFormat.bold,
+        LogicalKeyboardKey.keyI => ComposerFormat.italic,
+        _ => null,
+      };
+      if (format != null) {
+        _format(format);
+        return KeyEventResult.handled;
+      }
+    }
 
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
@@ -518,8 +569,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }
-    if (HardwareKeyboard.instance.isShiftPressed) {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed) {
       return KeyEventResult.ignored; // let the newline through
+    }
+    // Settings › Chat: Ctrl+Enter sends and a plain Enter is a new line.
+    if (ref.read(chatPrefsProvider).ctrlEnterSends &&
+        !(keys.isControlPressed || keys.isMetaPressed)) {
+      _insertNewline();
+      return KeyEventResult.handled;
     }
     _send();
     return KeyEventResult.handled;
@@ -582,6 +640,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
   }
 
+  SpellCheckConfiguration _spellCheck(AppPalette colors) {
+    final (enabled, language) = ref.watch(
+      chatPrefsProvider.select((p) => (p.spellCheck, p.spellCheckLanguage)),
+    );
+    return composerSpellCheck(
+      enabled: enabled,
+      language: language,
+      underline: colors.danger,
+    );
+  }
+
   Widget _textField(BuildContext context, AppPalette colors, String hint) {
     // Actions sits outside the Focus so it is an ancestor of the TextField —
     // that is what EditableText's overridable paste action looks up — while
@@ -601,6 +670,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           maxLines: 8,
           minLines: 1,
           cursorColor: colors.textHeader,
+          spellCheckConfiguration: _spellCheck(colors),
+          contextMenuBuilder: (context, state) =>
+              AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: state.contextMenuAnchors,
+                buttonItems: [
+                  ...spellingMenuItems(state),
+                  ...state.contextMenuButtonItems,
+                ],
+              ),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: context.text.inputText.copyWith(color: colors.textFaint),
@@ -656,6 +734,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _ => 'Message #${widget.roomName}',
     };
 
+    final showBar = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
+    );
+
     final canSend =
         !_sending &&
         !blocked &&
@@ -692,6 +774,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   child: AttachmentTray(roomId: _scope, bare: true),
                 ),
               if (note != null) ComposerSendNote(text: note),
+              if (showBar)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                  child: FormattingBar(onFormat: _format),
+                ),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
@@ -722,6 +809,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               ),
                             ),
                             Expanded(child: _textField(context, colors, hint)),
+                            ComposerIconButton(
+                              key: const Key('composer_formatting'),
+                              icon: Icons.text_format,
+                              tooltip: showBar
+                                  ? 'Hide formatting'
+                                  : 'Show formatting',
+                              selected: showBar,
+                              onPressed: _toggleFormattingBar,
+                            ),
                             Builder(
                               builder: (buttonContext) => ComposerIconButton(
                                 key: const Key('composer_emoji'),
@@ -843,6 +939,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           ),
           kContextDivider,
           CardAction(
+            key: const Key('composer_add_location'),
+            label: 'Location',
+            icon: Icons.place_outlined,
+            onTap: () => unawaited(_shareLocation()),
+          ),
+          CardAction(
             key: const Key('composer_add_poll'),
             label: hasPoll ? 'Remove poll' : 'Poll',
             icon: Icons.bar_chart_rounded,
@@ -855,6 +957,23 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       ),
     );
     if (mounted) setState(() => _addMenuOpen = false);
+  }
+
+  Future<void> _shareLocation() async {
+    final picked = await askForLocation(context);
+    if (picked == null || !mounted) return;
+    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    if (room == null) return;
+    try {
+      await room.sendEvent(
+        locationContent(picked.point, description: picked.description),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not share the location: $error')),
+      );
+    }
   }
 
   /// The menu's "Paste from clipboard": files and images go to the tray, text
@@ -875,6 +994,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     List<PendingAttachment> attachments,
     bool blocked,
   ) {
+    final showBar = ref.watch(
+      chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
+    );
     return Container(
       decoration: BoxDecoration(
         color: colors.inputBackground,
@@ -885,6 +1007,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AttachmentTray(roomId: _scope),
+          if (showBar)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FormattingBar(onFormat: _format),
+            ),
           if (_recordingVoice)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -909,6 +1036,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               : 'Message #${widget.roomName}')
                         : 'Add a caption',
                   ),
+                ),
+                IconButton(
+                  key: const Key('composer_formatting'),
+                  onPressed: _toggleFormattingBar,
+                  iconSize: 20,
+                  color: showBar ? colors.textHeader : colors.textMuted,
+                  tooltip: showBar ? 'Hide formatting' : 'Show formatting',
+                  icon: const Icon(Icons.text_format),
                 ),
                 IconButton(
                   key: const Key('composer_voice'),

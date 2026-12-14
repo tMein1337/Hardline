@@ -69,6 +69,19 @@ dependencies:
   # Notifications framework on macOS, and org.freedesktop.Notifications over
   # D-Bus on Linux — pure Dart there, so the Nix package needs nothing for it.
   flutter_local_notifications: ^23.0.4
+  # LaTeX in messages (`data-mx-maths`), as Element draws it. Pure Dart: it
+  # lays the formula out with KaTeX's fonts, bundled in the package.
+  # Apache-2.0; brings flutter_svg, provider and tuple along.
+  flutter_math_fork: ^0.7.4
+  # Syntax highlighting for code blocks: highlight.js's grammars, in Dart.
+  # MIT, no native code.
+  re_highlight: ^0.0.3
+  # The QR code a phone scans to verify this session: only the encoder, the
+  # module grid; it is drawn here. BSD-3-Clause, pure Dart.
+  qr: ^4.0.0
+  # The Windows spell checker (ISpellChecker) for the composer. Already in the
+  # build through other packages; BSD-3-Clause, pure Dart over FFI.
+  win32: ^5.15.0
   # Voice messages (MSC3245): records and plays Ogg/Opus, the one format every
   # Matrix client uses for them, so nothing is ever transcoded. libopus,
   # libogg, opusfile and libopusenc come with it; on Windows and Linux it plays

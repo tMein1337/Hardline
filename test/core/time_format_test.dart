@@ -53,4 +53,19 @@ void main() {
       );
     });
   });
+
+  group('formatClockTime', () {
+    test('24-hour by default', () {
+      expect(formatClockTime(DateTime(2026, 8, 4, 14, 3)), '14:03');
+    });
+
+    test('12-hour on request, with noon and midnight as 12', () {
+      String twelve(int h, int m) =>
+          formatClockTime(DateTime(2026, 8, 4, h, m), twentyFour: false);
+      expect(twelve(14, 3), '2:03 PM');
+      expect(twelve(0, 5), '12:05 AM');
+      expect(twelve(12, 0), '12:00 PM');
+      expect(twelve(9, 30), '9:30 AM');
+    });
+  });
 }

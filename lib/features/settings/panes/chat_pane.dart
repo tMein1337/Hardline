@@ -6,7 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_prefs.dart';
 import '../../chat/message_drafts.dart';
+import '../../chat/packs/pack_editor.dart';
+import '../../chat/packs/pack_store.dart';
+import '../../chat/spellcheck/spell_check.dart';
 import '../../../theme/app_layout.dart';
+import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
 import 'keyword_settings.dart';
 import 'link_preview_settings.dart';
@@ -22,6 +26,8 @@ class ChatPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(chatPrefsProvider);
+    Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
+        ref.read(chatPrefsProvider.notifier).update(change);
 
     final floating = ref.watch(layoutProvider).isFloating;
     return SettingsPane(
@@ -140,6 +146,141 @@ class ChatPane extends ConsumerWidget {
             ],
           ),
         ),
+        const SettingsLabel('Emoji and stickers'),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsRow(
+            title: 'Your own pack',
+            subtitle:
+                'Custom emoji and stickers that go with your account, in '
+                'every room and every app that reads them. A room\'s pack '
+                'is in its settings.',
+            trailing: OutlinedButton(
+              key: const Key('settings_edit_user_pack'),
+              onPressed: () => showPackEditor(
+                context,
+                pack: const PackRef.user(),
+                title: 'Your emoji and stickers',
+              ),
+              child: const Text('Edit…'),
+            ),
+          ),
+        ),
+        if (Speller.system != null) ...[
+          const SettingsLabel('Spelling'),
+          SettingsCard(
+            key: const Key('settings_spelling'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Column(
+              children: [
+                SettingsSwitchTile(
+                  key: const Key('settings_spell_check'),
+                  value: prefs.spellCheck,
+                  title: 'Underline misspelt words',
+                  subtitle:
+                      'Uses your system’s dictionaries. Right-click a word '
+                      'for suggestions.',
+                  onChanged: (value) =>
+                      update((p) => p.copyWith(spellCheck: value)),
+                ),
+                if (prefs.spellCheck)
+                  _SpellingLanguage(
+                    selected: prefs.spellCheckLanguage,
+                    onChanged: (tag) =>
+                        update((p) => p.copyWith(spellCheckLanguage: tag)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SettingsLabel('Timeline'),
+        SettingsCard(
+          key: const Key('settings_timeline'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                key: const Key('settings_show_join_leave'),
+                value: prefs.showJoinLeave,
+                title: 'Show people joining and leaving',
+                subtitle: 'Invites, kicks and bans are always shown.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showJoinLeave: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_show_profile_changes'),
+                value: prefs.showProfileChanges,
+                title: 'Show name and picture changes',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showProfileChanges: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_show_hidden_events'),
+                value: prefs.showHiddenEvents,
+                title: 'Show hidden events',
+                subtitle:
+                    'Everything the room holds, deleted messages and call '
+                    'bookkeeping included. For looking into a room.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(showHiddenEvents: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_24_hour'),
+                value: prefs.use24HourClock,
+                title: 'Use the 24-hour clock',
+                subtitle: prefs.use24HourClock ? '14:03' : '2:03 PM',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(use24HourClock: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_ctrl_enter'),
+                value: prefs.ctrlEnterSends,
+                title: 'Send with Ctrl+Enter',
+                subtitle: prefs.ctrlEnterSends
+                    ? 'Enter starts a new line.'
+                    : 'Off: Enter sends, Shift+Enter starts a new line.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(ctrlEnterSends: value)),
+              ),
+            ],
+          ),
+        ),
+        const SettingsLabel('Privacy'),
+        SettingsCard(
+          key: const Key('settings_chat_privacy'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            children: [
+              SettingsSwitchTile(
+                key: const Key('settings_send_typing'),
+                value: prefs.sendTyping,
+                title: 'Let others see when I am typing',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(sendTyping: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_public_receipts'),
+                value: prefs.publicReceipts,
+                title: 'Send read receipts',
+                subtitle:
+                    'Off: only your own devices learn what you have read. '
+                    'Unread counts still clear.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(publicReceipts: value)),
+              ),
+              SettingsSwitchTile(
+                key: const Key('settings_share_presence'),
+                value: prefs.sharePresence,
+                title: 'Share when I am online',
+                subtitle:
+                    'Off: you always appear offline, and your status message '
+                    'is not sent.',
+                onChanged: (value) =>
+                    update((p) => p.copyWith(sharePresence: value)),
+              ),
+            ],
+          ),
+        ),
         const SettingsLabel('Read receipts'),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -159,6 +300,70 @@ class ChatPane extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Which language the composer is checked in: the system's, or one the
+/// system has a dictionary for.
+class _SpellingLanguage extends StatefulWidget {
+  const _SpellingLanguage({required this.selected, required this.onChanged});
+
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SpellingLanguage> createState() => _SpellingLanguageState();
+}
+
+class _SpellingLanguageState extends State<_SpellingLanguage> {
+  late final Future<List<String>> _languages =
+      Speller.system?.languages().catchError((Object _) => <String>[]) ??
+      Future.value(const <String>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return FutureBuilder<List<String>>(
+      future: _languages,
+      builder: (context, snapshot) {
+        final tags = [...?snapshot.data]..sort();
+        if (widget.selected.isNotEmpty && !tags.contains(widget.selected)) {
+          tags.insert(0, widget.selected);
+        }
+        Widget label(String text) => Text(
+          text,
+          style: context.text.messageBody,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+          child: SettingsRow(
+            title: 'Language',
+            trailing: SizedBox(
+              width: 200,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  key: const Key('settings_spell_language'),
+                  isExpanded: true,
+                  dropdownColor: colors.floatingSurface,
+                  value: widget.selected,
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: label('System (${systemLanguageTag()})'),
+                    ),
+                    for (final tag in tags)
+                      DropdownMenuItem(value: tag, child: label(tag)),
+                  ],
+                  onChanged: (tag) => widget.onChanged(tag ?? ''),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

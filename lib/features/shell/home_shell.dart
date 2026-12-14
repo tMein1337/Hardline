@@ -12,6 +12,7 @@ import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../spaces/space_rail.dart';
 import '../updates/update_banner.dart';
+import '../voice/direct_calls/direct_call_card.dart';
 import '../spaces/space_summary.dart';
 import 'floating/floating_shell.dart';
 import 'selection_providers.dart';
@@ -44,31 +45,33 @@ class HomeShell extends ConsumerWidget {
     // answerable from any screen, not only from the settings pane that lists
     // sessions.
     return IncomingVerificationListener(
-      child: Scaffold(
-        backgroundColor: context.colors.timelineBackground,
-        body: Column(
-          children: [
-            const UpdateBanner(),
-            // Zero-sized. Starts the activity log so it collects from the
-            // first sync rather than from the first time somebody opens the
-            // Home screen, and drives the sweep that clears badges left behind
-            // by calls that have ended. Outside the layouts, so switching
-            // layout does not restart it.
-            const BackgroundWorkers(),
-            Expanded(
-              child: layout.isFloating
-                  ? FloatingShell(layout: layout)
-                  : const Row(
-                      children: [
-                        SpaceRail(),
-                        ShellDivider(),
-                        RoomListPanel(),
-                        ShellDivider(),
-                        Expanded(child: ChatPanel()),
-                      ],
-                    ),
-            ),
-          ],
+      child: DirectCallLayer(
+        child: Scaffold(
+          backgroundColor: context.colors.timelineBackground,
+          body: Column(
+            children: [
+              const UpdateBanner(),
+              // Zero-sized. Starts the activity log so it collects from the
+              // first sync rather than from the first time somebody opens the
+              // Home screen, and drives the sweep that clears badges left behind
+              // by calls that have ended. Outside the layouts, so switching
+              // layout does not restart it.
+              const BackgroundWorkers(),
+              Expanded(
+                child: layout.isFloating
+                    ? FloatingShell(layout: layout)
+                    : const Row(
+                        children: [
+                          SpaceRail(),
+                          ShellDivider(),
+                          RoomListPanel(),
+                          ShellDivider(),
+                          Expanded(child: ChatPanel()),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

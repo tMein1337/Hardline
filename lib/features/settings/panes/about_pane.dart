@@ -9,6 +9,7 @@ import '../../../core/app_info.dart';
 import '../../../core/build_info.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
+import '../bug_report/bug_report_dialog.dart';
 import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import 'document_viewer.dart';
@@ -155,6 +156,19 @@ class AboutPane extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
+        const SettingsLabel('Help'),
+        SettingsCard(
+          padding: EdgeInsets.zero,
+          child: _AboutRow(
+            key: const Key('about_report_problem'),
+            icon: Icons.bug_report_outlined,
+            title: 'Report a problem',
+            subtitle: 'Opens a GitHub issue, with the app log if you want',
+            onTap: () => showBugReport(context),
+          ),
+        ),
+        const SizedBox(height: 24),
+
         const SettingsLabel('Independence'),
         SettingsCard(
           child: Column(
@@ -215,6 +229,7 @@ class AboutPane extends StatelessWidget {
 
 class _AboutRow extends StatelessWidget {
   const _AboutRow({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,

@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/transfers.dart';
 
+import 'chat_prefs.dart';
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -36,7 +37,12 @@ const _minEventsForViewport = 20;
 /// hundreds of events on every keystroke-speed update. Riverpod still owns the
 /// lifetime — see `timeline_provider.dart`.
 class TimelineController extends ChangeNotifier {
-  TimelineController({required this.client, required this.roomId}) {
+  TimelineController({
+    required this.client,
+    required this.roomId,
+    TimelineDisplay display = kDefaultTimelineDisplay,
+  }) {
+    _display = display;
     assert(() {
       liveInstanceCount++;
       return true;
@@ -57,6 +63,19 @@ class TimelineController extends ChangeNotifier {
   Object? _error;
   TimelineStatus _status = TimelineStatus.loading;
   List<TimelineItem> _items = const [];
+  late TimelineDisplay _display;
+
+  /// Which optional rows are drawn. Setting it redraws the loaded timeline;
+  /// nothing is fetched again.
+  TimelineDisplay get display => _display;
+  set display(TimelineDisplay next) {
+    if (next == _display) return;
+    _display = next;
+    if (_disposed) return;
+    _rebuildItems();
+    notifyListeners();
+  }
+
   Map<String, List<ReadMark>> _readMarks = const {};
 
   /// Receipts arrive as ephemeral sync data, which the SDK's `Timeline` does
@@ -145,7 +164,11 @@ class TimelineController extends ChangeNotifier {
     final timeline = _timeline;
     _items = timeline == null
         ? const []
-        : buildTimelineItems(timeline, showDeleted: _showDeleted);
+        : buildTimelineItems(
+            timeline,
+            display: _display,
+            showDeleted: _showDeleted,
+          );
     _rebuildReadMarks();
   }
 
@@ -305,7 +328,12 @@ class TimelineController extends ChangeNotifier {
     final timeline = _timeline;
     final root = threadRoot(rootId);
     if (timeline == null || root == null) return const [];
-    return buildThreadItems(timeline, root, showDeleted: _showDeleted);
+    return buildThreadItems(
+      timeline,
+      root,
+      display: _display,
+      showDeleted: _showDeleted,
+    );
   }
 
   /// The thread [eventId] is in, when it is loaded and in one.
