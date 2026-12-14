@@ -168,8 +168,12 @@ void main() {
       final player = players.last!;
 
       player.finish();
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
+      // Going idle waits for the copy to be deleted, which is real file
+      // I/O: a fixed number of event-loop turns is not always enough.
+      for (var i = 0; i < 100; i++) {
+        if (controller.phaseOf(r'$a') == VoicePlaybackPhase.idle) break;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
 
       expect(controller.phaseOf(r'$a'), VoicePlaybackPhase.idle);
       expect(player.disposed, isTrue);
