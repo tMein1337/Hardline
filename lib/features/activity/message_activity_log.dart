@@ -303,6 +303,15 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
     if (_disposed) return;
     final room = event.room;
     if (room.isSpace || room.membership != Membership.join) return;
+    // A deleted message leaves the log with its text: the summary would
+    // otherwise go on quoting something its sender took back.
+    if (event.type == EventTypes.Redaction) {
+      final gone = event.redacts;
+      final before = _records.length;
+      _records.removeWhere((record) => record.eventId == gone);
+      if (_records.length != before) _schedule();
+      return;
+    }
     if (!_record(event, room)) return;
     _schedule();
   }

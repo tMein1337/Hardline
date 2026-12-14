@@ -18,6 +18,7 @@ import 'attachment_image.dart';
 import 'formatted_body.dart';
 import 'linkified_text.dart';
 import '../link_previews/link_preview_card.dart';
+import '../message_deletion.dart';
 import '../polls/poll_view.dart';
 import '../voice_messages/voice_message_content.dart';
 import '../voice_messages/voice_message_view.dart';
@@ -52,6 +53,7 @@ class MessageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (event.redacted) return _Deleted(event: event);
     if (isPollStart(event)) return PollView(event: event);
     if (event.messageType == MessageTypes.Location) {
       return LocationCard(event: event);
@@ -389,6 +391,35 @@ class _FailedUploadState extends State<_FailedUpload> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// What is left of a deleted message: who removed it, and why if they said.
+class _Deleted extends StatelessWidget {
+  const _Deleted({required this.event});
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.text.messageBody.copyWith(
+      color: colors.textMuted,
+      fontStyle: FontStyle.italic,
+    );
+    return Row(
+      key: const Key('message_deleted'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.delete_outline,
+          size: context.text.sized(15),
+          color: colors.textMuted,
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text(deletedMessageLabel(event), style: style)),
+      ],
     );
   }
 }

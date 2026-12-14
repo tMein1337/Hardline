@@ -14,6 +14,7 @@ import 'message_content.dart';
 import 'message_grouping.dart';
 import 'message_item.dart';
 import 'reactions.dart';
+import 'threads/thread_summary.dart';
 import 'read_receipts.dart';
 import 'voice_messages/voice_message_content.dart';
 import 'voice_messages/voice_recording.dart';
@@ -148,11 +149,26 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _showDeleted = true;
+
+  /// Whether deleted messages keep a row (Settings › Chat). Set by the list
+  /// while it builds, so it recomputes the rows without notifying: the
+  /// caller reads [items] right after.
+  set showDeleted(bool show) {
+    if (show == _showDeleted) return;
+    _showDeleted = show;
+    _rebuildItems();
+  }
+
   void _rebuildItems() {
     final timeline = _timeline;
     _items = timeline == null
         ? const []
-        : buildTimelineItems(timeline, display: _display);
+        : buildTimelineItems(
+            timeline,
+            display: _display,
+            showDeleted: _showDeleted,
+          );
     _rebuildReadMarks();
   }
 
@@ -198,13 +214,18 @@ class TimelineController extends ChangeNotifier {
   /// rejected — so the newest row on screen is regularly not the newest thing
   /// that can be marked read.
   String? get newestSyncedEventId {
-    for (final item in _items) {
-      final event = switch (item) {
-        MessageItem(:final event) => event,
-        SystemItem(:final event) => event,
-        DateSeparatorItem() => null,
-      };
-      if (event == null || !event.status.isSent) continue;
+    final timeline = _timeline;
+    if (timeline == null) return null;
+    // From the events rather than the rows: a message in a thread has no row
+    // in the room's list, yet the room is not read until it is.
+    for (final event in timeline.events) {
+      if (!event.status.isSent) continue;
+      final relation = event.relationshipType;
+      if (relation == RelationshipTypes.edit ||
+          relation == RelationshipTypes.reaction) {
+        continue;
+      }
+      if (event.redacted || !isRenderableType(event.type)) continue;
       return event.eventId;
     }
     return null;
@@ -254,6 +275,90 @@ class TimelineController extends ChangeNotifier {
     });
   }
 
+  /// Thread roots as first sent, by id, once found.
+  final _roots = <String, Event>{};
+
+  /// Thread roots being looked up, so a rebuild waits on the same request.
+  final _rootRequests = <String, Future<Event?>>{};
+
+  /// The root of the thread [rootId] as first sent, if it is at hand.
+  Event? threadRoot(String rootId) {
+    final timeline = _timeline;
+    if (timeline != null) {
+      for (final event in timeline.events) {
+        if (event.eventId == rootId) return event;
+      }
+    }
+    return _roots[rootId];
+  }
+
+  /// Fetches the root of [rootId] and every message in its thread.
+  ///
+  /// The messages land in the timeline's aggregation, where the ones that
+  /// arrive later by sync go too; [threadItems] reads them from there.
+  Future<void> loadThread(String rootId) async {
+    final timeline = _timeline;
+    if (timeline == null) return;
+    if (threadRoot(rootId) == null) {
+      final root = await _rootRequests.putIfAbsent(rootId, () async {
+        try {
+          return await timeline.getEventById(rootId);
+        } catch (error) {
+          debugPrint('Could not fetch the thread root $rootId: $error');
+          return null;
+        }
+      });
+      if (_disposed) return;
+      if (root != null) _roots[rootId] = root;
+    }
+    try {
+      await timeline.fetchAggregatedEvents(rootId, RelationshipTypes.thread);
+    } catch (error) {
+      debugPrint('Could not load the thread $rootId: $error');
+    }
+    if (_disposed) return;
+    // The aggregation only reports a change for a root that is loaded.
+    _rebuildItems();
+    notifyListeners();
+  }
+
+  /// The thread under [rootId] as display rows, newest first, the root last.
+  /// Empty until the root is at hand.
+  List<TimelineItem> threadItems(String rootId) {
+    final timeline = _timeline;
+    final root = threadRoot(rootId);
+    if (timeline == null || root == null) return const [];
+    return buildThreadItems(
+      timeline,
+      root,
+      display: _display,
+      showDeleted: _showDeleted,
+    );
+  }
+
+  /// The thread [eventId] is in, when it is loaded and in one.
+  String? threadRootOfLoaded(String eventId) {
+    final timeline = _timeline;
+    if (timeline == null) return null;
+    for (final event in timeline.events) {
+      if (event.eventId == eventId) return threadRootIdOf(event);
+    }
+    return null;
+  }
+
+  /// The newest message in the thread [rootId], or the root when it has
+  /// none: what a new message in the thread falls back to replying to.
+  String? _threadLastEventId(String? rootId) {
+    if (rootId == null) return null;
+    final timeline = _timeline;
+    if (timeline == null) return rootId;
+    final replies = threadRepliesIn(
+      timeline,
+      rootId,
+    ).where((event) => event.status.isSent);
+    return replies.isEmpty ? rootId : replies.last.eventId;
+  }
+
   /// Loads an older page. Safe to call repeatedly; overlapping calls are
   /// ignored.
   Future<void> loadMore() async {
@@ -288,11 +393,12 @@ class TimelineController extends ChangeNotifier {
   /// mention. Empty is fine and means the message goes out as plain text.
   ///
   /// [inReplyTo] makes it a reply. It must be the *original* event, since the
-  /// relation names its id.
+  /// relation names its id. [threadRootId] puts the message in that thread.
   Future<void> send(
     String text, {
     List<MentionCandidate> candidates = const [],
     Event? inReplyTo,
+    String? threadRootId,
   }) async {
     final body = text.trim();
     if (body.isEmpty) return;
@@ -305,7 +411,12 @@ class TimelineController extends ChangeNotifier {
       // of what the SDK understands — and is handed to it whole.
       // A doubled slash is the escape for a message that starts with one.
       if (body.startsWith('/') && !body.startsWith('//')) {
-        await room.sendTextEvent(body, inReplyTo: inReplyTo);
+        await room.sendTextEvent(
+          body,
+          inReplyTo: inReplyTo,
+          threadRootEventId: threadRootId,
+          threadLastEventId: _threadLastEventId(threadRootId),
+        );
         return;
       }
       final message = body.startsWith('//') ? body.substring(1) : body;
@@ -325,6 +436,8 @@ class TimelineController extends ChangeNotifier {
           },
         ),
         inReplyTo: inReplyTo,
+        threadRootEventId: threadRootId,
+        threadLastEventId: _threadLastEventId(threadRootId),
       );
     } catch (error) {
       debugPrint('Could not send message to $roomId: $error');
@@ -376,10 +489,15 @@ class TimelineController extends ChangeNotifier {
   /// For the Up arrow in an empty composer. Looks only at what is loaded:
   /// paging back through history to find something to edit would be a
   /// surprising thing for one key press to do.
-  ({Event original, Event shown})? newestEditableOwnMessage() {
+  ///
+  /// With [threadRootId], the newest one in that thread.
+  ({Event original, Event shown})? newestEditableOwnMessage({
+    String? threadRootId,
+  }) {
     final timeline = _timeline;
     if (timeline == null) return null;
-    for (final item in _items) {
+    final items = threadRootId == null ? _items : threadItems(threadRootId);
+    for (final item in items) {
       if (item is! MessageItem) continue;
       if (!isEditableByMe(item.original)) continue;
       return (original: item.original, shown: item.event);
@@ -447,6 +565,7 @@ class TimelineController extends ChangeNotifier {
     String caption = '',
     Event? inReplyTo,
     bool replyEach = false,
+    String? threadRootId,
   }) async {
     if (files.isEmpty) return;
 
@@ -463,7 +582,12 @@ class TimelineController extends ChangeNotifier {
     var replyTo = inReplyTo;
     if (text.isNotEmpty && files.length > 1) {
       try {
-        await room.sendTextEvent(text, inReplyTo: replyTo);
+        await room.sendTextEvent(
+          text,
+          inReplyTo: replyTo,
+          threadRootEventId: threadRootId,
+          threadLastEventId: _threadLastEventId(threadRootId),
+        );
         if (!replyEach) replyTo = null;
       } catch (error) {
         debugPrint('Could not send the caption to $roomId: $error');
@@ -486,6 +610,8 @@ class TimelineController extends ChangeNotifier {
         await room.sendFileEvent(
           file,
           inReplyTo: answering,
+          threadRootEventId: threadRootId,
+          threadLastEventId: _threadLastEventId(threadRootId),
           // sendFileEvent spreads extraContent last into the event content, so
           // this overrides 'body' while 'filename' keeps the real file name —
           // exactly the MSC2530 caption shape. Building the content by hand
@@ -505,7 +631,12 @@ class TimelineController extends ChangeNotifier {
 
   /// Sends a recorded voice message (MSC3245): an Ogg/Opus `m.audio` with
   /// its duration and waveform, marked so other clients draw a player.
-  Future<void> sendVoiceMessage(VoiceDraft draft, {Event? inReplyTo}) async {
+  /// [threadRootId] puts it in that thread.
+  Future<void> sendVoiceMessage(
+    VoiceDraft draft, {
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
     final file = MatrixAudioFile(
@@ -523,6 +654,8 @@ class TimelineController extends ChangeNotifier {
       await room.sendFileEvent(
         file,
         inReplyTo: inReplyTo,
+        threadRootEventId: threadRootId,
+        threadLastEventId: _threadLastEventId(threadRootId),
         extraContent: {
           // Element's body; the file name stays "Voice message.ogg".
           'body': 'Voice message',
@@ -544,6 +677,7 @@ class TimelineController extends ChangeNotifier {
     required String url,
     Map<String, Object?>? info,
     Event? inReplyTo,
+    String? threadRootId,
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
@@ -552,6 +686,8 @@ class TimelineController extends ChangeNotifier {
         {'body': body, 'url': url, 'info': info ?? const {}},
         type: EventTypes.Sticker,
         inReplyTo: inReplyTo,
+        threadRootEventId: threadRootId,
+        threadLastEventId: _threadLastEventId(threadRootId),
       );
     } catch (error) {
       debugPrint('Could not send a sticker to $roomId: $error');
@@ -567,6 +703,7 @@ class TimelineController extends ChangeNotifier {
     required List<String> answers,
     bool disclosed = false,
     Event? inReplyTo,
+    String? threadRootId,
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null || question.isEmpty || answers.length < 2) return;
@@ -592,6 +729,8 @@ class TimelineController extends ChangeNotifier {
         content,
         type: PollEventContent.startType,
         inReplyTo: inReplyTo,
+        threadRootEventId: threadRootId,
+        threadLastEventId: _threadLastEventId(threadRootId),
       );
     } catch (error) {
       debugPrint('Could not send the poll to $roomId: $error');

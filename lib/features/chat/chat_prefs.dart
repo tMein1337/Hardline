@@ -19,6 +19,7 @@ class ChatPrefsState {
     this.keepDrafts = true,
     this.notify = true,
     this.notificationPreview = true,
+    this.showDeleted = true,
     this.showJoinLeave = true,
     this.showProfileChanges = true,
     this.showHiddenEvents = false,
@@ -50,6 +51,7 @@ class ChatPrefsState {
       keepDrafts: read('keepDrafts'),
       notify: read('notify'),
       notificationPreview: read('notificationPreview'),
+      showDeleted: read('showDeleted'),
       showJoinLeave: read('showJoinLeave'),
       showProfileChanges: read('showProfileChanges'),
       showHiddenEvents: read('showHiddenEvents', fallback: false),
@@ -77,6 +79,10 @@ class ChatPrefsState {
   /// Whether that notification shows the text of the message, or only that
   /// there is one.
   final bool notificationPreview;
+
+  /// Whether a deleted message leaves a "Message deleted" line where it was,
+  /// or disappears from the timeline without a trace.
+  final bool showDeleted;
 
   /// Whether the timeline has a row for somebody joining or leaving.
   /// Invites, kicks and bans are always shown: they are somebody's decision.
@@ -133,6 +139,7 @@ class ChatPrefsState {
     bool? keepDrafts,
     bool? notify,
     bool? notificationPreview,
+    bool? showDeleted,
     bool? showJoinLeave,
     bool? showProfileChanges,
     bool? showHiddenEvents,
@@ -150,6 +157,7 @@ class ChatPrefsState {
     keepDrafts: keepDrafts ?? this.keepDrafts,
     notify: notify ?? this.notify,
     notificationPreview: notificationPreview ?? this.notificationPreview,
+    showDeleted: showDeleted ?? this.showDeleted,
     showJoinLeave: showJoinLeave ?? this.showJoinLeave,
     showProfileChanges: showProfileChanges ?? this.showProfileChanges,
     showHiddenEvents: showHiddenEvents ?? this.showHiddenEvents,
@@ -169,6 +177,7 @@ class ChatPrefsState {
     'keepDrafts': keepDrafts,
     'notify': notify,
     'notificationPreview': notificationPreview,
+    'showDeleted': showDeleted,
     'showJoinLeave': showJoinLeave,
     'showProfileChanges': showProfileChanges,
     'showHiddenEvents': showHiddenEvents,
@@ -238,6 +247,9 @@ class ChatPrefsController extends Notifier<ChatPrefsState> {
 
   Future<void> setNotificationPreview(bool preview) =>
       _persist(state.copyWith(notificationPreview: preview));
+
+  Future<void> setShowDeleted(bool show) =>
+      _persist(state.copyWith(showDeleted: show));
 
   Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
       _persist(change(state));

@@ -17,6 +17,8 @@ import 'reaction_row.dart';
 import 'read_marks.dart';
 import '../read_receipts.dart';
 import 'reply_preview.dart';
+import '../threads/thread_summary.dart';
+import '../threads/thread_summary_row.dart';
 import '../../../core/util/display_name.dart';
 
 /// How long the jump-to wash takes to appear and to fade.
@@ -38,8 +40,12 @@ class MessageTile extends StatelessWidget {
     this.reactions = const [],
     this.highlighted = false,
     this.anchorKey,
+    this.thread,
     this.readMarks,
   }) : original = original ?? event;
+
+  /// The thread under this message, drawn below it as a way in.
+  final ThreadSummary? thread;
 
   /// Whether [event] is an edit, which is said in the row.
   final bool edited;
@@ -78,7 +84,10 @@ class MessageTile extends StatelessWidget {
 
     final isPending = !event.status.isSent;
     final isMention = event.mentions.userIds.contains(event.room.client.userID);
-    final replyTo = original.inReplyToEventId();
+    // A message in a thread that answers nobody in particular still names
+    // the thread's newest message, for clients without threads. That is a
+    // fallback, not a reply, and gets no quote.
+    final replyTo = original.inReplyToEventId(includingFallback: false);
     final marks = readMarks;
 
     return Hoverable(
@@ -189,6 +198,8 @@ class MessageTile extends StatelessWidget {
                       edited: edited,
                     ),
                     ReactionRow(original: original, reactions: reactions),
+                    if (thread case final thread?)
+                      ThreadSummaryRow(root: original, summary: thread),
                   ],
                 ),
               ),
@@ -206,7 +217,8 @@ class MessageTile extends StatelessWidget {
                 bottom: 3,
                 child: ReadMarks(room: event.room, marks: marks),
               ),
-            if (hovered)
+            // Nothing is left of a deleted message to answer, react to or copy.
+            if (hovered && !original.redacted)
               Positioned(
                 top: 2,
                 right: metrics.contentPadding,
