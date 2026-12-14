@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Build the macOS app on the maintainer's own Mac instead of a GitHub-hosted
+# runner, for single runs when the hosted macOS queue is long.
+#
+# The Mac is a self-hosted runner. This repository is public, so the job is
+# locked down on purpose:
+#   - workflow_dispatch is the only trigger. No pull_request, push or tag run
+#     ever lands on the Mac; those keep using macos.yml on GitHub's runners.
+#   - The job only starts when the repository owner started (or re-ran) it.
+#     Anyone else's dispatch is skipped before a runner is picked.
+#   - permissions are read-only and no secret is used.
+#
+# The runner carries the extra label `hardline-mac`, so a workflow elsewhere
+# that asks for a plain `self-hosted` or `macOS` runner does not get it, and
+# it only needs to be online while a run is wanted.
+#
+# The result is the same `hardline-macos` artifact as in macos.yml (untagged
+# .dmg). Release images are still built by macos.yml from a v* tag.
+name: macos-local
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: >-
+          Branch, tag or commit to build. Empty: the branch chosen above.
+          Code from this ref runs on the Mac, so only pick refs you trust.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-local
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'tMein1337/Hardline' &&
+      github.actor == 'tMein1337' &&
+      github.triggering_actor == 'tMein1337'
+    runs-on: [self-hosted, macOS, hardline-mac]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          # write_build_info.dart needs the tag to name it on the About screen.
+          fetch-depth: 0
+          fetch-tags: true
+          # Nothing in this job pushes; keep the token out of .git/config.
+          persist-credentials: false
+          clean: true
+
+      # The runner does not read a login shell, so Flutter and Cargo from the
+      # usual places are put on PATH here. Nothing is installed: the Mac's
+      # own toolchain (Flutter, Xcode, Rust, CocoaPods) is used as it is.
+      - name: Toolchain on PATH
+        run: |
+          for dir in "$HOME/development/flutter/bin" "$HOME/.cargo/bin" \
+                     /opt/homebrew/bin /usr/local/bin; do
+            if [[ -d $dir ]]; then echo "$dir" >> "$GITHUB_PATH"; fi
+          done
+
+      - name: Toolchain versions
+        run: |
+          flutter --version
+          xcodebuild -version
+          rustc --version
+          pod --version
+          want=$(sed -n 's/^COCOAPODS: //p' macos/Podfile.lock)
+          if [[ "$(pod --version)" != "$want" ]]; then
+            echo "::warning::CocoaPods $(pod --version) here, Podfile.lock was written by $want."
+          fi
+
+      - name: Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Stamp build info
+        run: |
+          flutter pub get
+          git status --porcelain
+          dart run tool/write_build_info.dart --allow-dirty
+
+      - name: Build
+        run: flutter build macos --release
+
+      # Shown, not enforced: a local Mac may serialise Podfile.lock
+      # differently. macos.yml is the check that fails on a dirty tree.
+      - name: Files the build changed
+        run: git status --porcelain -- . ':(exclude)lib/core/build_info.dart'
+
+      - name: Package
+        run: |
+          version=$(sed -n 's/^version:[[:space:]]*\([^+]*\).*/\1/p' pubspec.yaml)
+          tool/package_macos_release.sh "$version" "untagged" --skip-build-check
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hardline-macos
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS-macos.txt
+          if-no-files-found: error

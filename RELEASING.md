@@ -304,6 +304,28 @@ unsigned Windows build. Developer ID signing and notarization need an Apple
 Developer Program membership and its certificate as repository secrets; until
 then there is nothing to sign with.
 
+**On the maintainer's Mac.** When the hosted macOS queue is long,
+`.github/workflows/macos-local.yml` builds the same untagged `hardline-macos`
+artifact on a self-hosted runner instead. It only runs when the repository
+owner starts it by hand (Actions → macos-local → Run workflow, optionally with
+a ref); pull requests, pushes and tags never reach it, and it is not used for
+release images. Setting the runner up once:
+
+1. Repository settings → Actions → Runners → New self-hosted runner → macOS,
+   ARM64. Run the download and `./config.sh` lines it shows in a folder of its
+   own (for example `~/actions-runner`), and give the extra label
+   `hardline-mac` when asked.
+2. Do not install it as a service. Start it with `./run.sh` when a run is
+   wanted and stop it with Ctrl+C afterwards; while it is offline, nothing can
+   run on the Mac.
+3. Repository settings → Actions → General → "Approval for running fork pull
+   request workflows": choose "Require approval for all external
+   contributors", so that no fork pull request can run a changed workflow
+   without review while the runner is online.
+
+The job uses the Mac's own Flutter (`~/development/flutter`), Xcode, Rust and
+CocoaPods and installs nothing.
+
 **Not on macOS:** the game overlay and its global hotkeys are Windows-only
 (`windows/runner/overlay_window.cpp` has no macOS counterpart), and the
 settings pane says so. Screen sharing asks for the Screen Recording permission
