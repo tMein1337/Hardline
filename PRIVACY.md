@@ -48,7 +48,7 @@ application support directory. The preference store is a
 
 | What | Where | Notes |
 |---|---|---|
-| Access token, device id, user id, homeserver URL | Matrix SDK database (`matrix\*.sqlite`) | This is what keeps you signed in. Anyone who can read this file can act as your account until the session is revoked. |
+| Access token, device id, user id, homeserver URL; for a browser sign-in on a next-gen-auth server also the refresh token and the client id it was issued to | Matrix SDK database (`matrix\*.sqlite`) | This is what keeps you signed in. Anyone who can read this file can act as your account until the session is revoked. |
 | The list of accounts you have added, and which was last active | Windows preference store, key `accounts_v1` | Display names and homeserver hosts, so the account switcher can be drawn before any account is loaded. |
 | The last homeserver you typed | Windows preference store, key `last_homeserver` | Convenience only, so the login field is prefilled. |
 
@@ -203,7 +203,8 @@ removed either.
 ### What is *not* stored
 
 - Your password. It is sent to your homeserver to obtain a token and is not
-  written to disk.
+  written to disk. If you sign in through your browser instead, Hardline never
+  sees it.
 - Your Matrix recovery key or security passphrase. It is used in memory to
   unlock cross-signing and is not persisted by this application.
 - The passphrase for on-device encryption, if you have turned it on. It is held
@@ -230,6 +231,13 @@ traffic. Also, when you use the matching feature:
   message, through `/_matrix/client/v1/media/preview_url` (or the older
   `/_matrix/media/v3/preview_url`). The homeserver then loads that page itself,
   from its own address, and may keep the result.
+- **Signing in through your browser** (single sign-on, or a homeserver that
+  uses next-gen auth such as matrix.org): Hardline opens the homeserver's login
+  page in your default browser and waits on `127.0.0.1`, reachable only from
+  this computer, for the browser to come back with the sign-in. On a
+  next-gen-auth server it first registers itself with the server's account
+  service, as "Hardline" with links to this project's GitHub page and this
+  policy.
 - **Notification settings:** the notification level you choose for a room
   and the keywords you add, stored as push rules in your account on the
   homeserver (the standard Matrix place, which your other Matrix apps read
