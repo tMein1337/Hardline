@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/accounts/active_client.dart';
+import 'package:hardline/features/auth/browser_login.dart';
 import 'package:hardline/features/auth/login_controller.dart';
 import 'package:hardline/features/auth/login_form_state.dart';
 import 'package:hardline/features/auth/login_screen.dart';
@@ -102,5 +103,67 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(prefs.getString('last_homeserver'), 'matrix.example');
+  });
+
+  group('the form follows what the homeserver offers', () {
+    Future<void> pumpWith(WidgetTester tester, LoginOptions options) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'last_homeserver': 'matrix.example',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            encryptionAvailableProvider.overrideWithValue(true),
+            loginOptionsLoaderProvider.overrideWithValue((_) async => options),
+          ],
+          child: MaterialApp(theme: theme, home: const LoginScreen()),
+        ),
+      );
+      // The remembered server is asked about on the first timer tick.
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a next-gen-auth server gets a browser button only', (
+      tester,
+    ) async {
+      await pumpWith(
+        tester,
+        const LoginOptions(
+          password: false,
+          sso: true,
+          oauth: true,
+          oauthRegistration: true,
+        ),
+      );
+
+      expect(find.byType(TextField), findsOneWidget); // homeserver only
+      expect(find.byKey(const Key('login_submit')), findsNothing);
+      expect(find.text('Continue in browser'), findsOneWidget);
+    });
+
+    testWidgets('a password and SSO server gets both, one per provider', (
+      tester,
+    ) async {
+      await pumpWith(
+        tester,
+        const LoginOptions(
+          password: true,
+          sso: true,
+          oauth: false,
+          identityProviders: [
+            IdentityProvider(id: 'oidc-github', name: 'GitHub'),
+            IdentityProvider(id: 'oidc-gitlab', name: 'GitLab'),
+          ],
+        ),
+      );
+
+      expect(find.byType(TextField), findsNWidgets(3));
+      expect(find.byKey(const Key('login_submit')), findsOneWidget);
+      expect(find.text('or'), findsOneWidget);
+      expect(find.text('Continue with GitHub'), findsOneWidget);
+      expect(find.text('Continue with GitLab'), findsOneWidget);
+    });
   });
 }
