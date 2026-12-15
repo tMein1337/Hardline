@@ -6,10 +6,20 @@
 # Rust plugins from source, and check that it still builds against current
 # nixpkgs (see the matrix below).
 #
+# Only pushes to main and v* tags write to the cache. The write token lives in
+# the `cachix` environment, which only those refs may deploy to, and only the
+# `push` job below names that environment. Pull request builds never see the
+# token and never upload: what they build is unreviewed, and NixOS users of the
+# module trust this cache system-wide.
+#
 # One-time setup outside this file:
 #   * create the `hardline` cache at cachix.org
-#   * add its public key to flake.nix nixConfig.extra-trusted-public-keys
-#   * add a write auth token as the CACHIX_AUTH_TOKEN repository secret
+#   * add its public key to flake.nix nixConfig.extra-trusted-public-keys and
+#     to extra_nix_config below
+#   * create the `cachix` environment (Settings, Environments), limit its
+#     deployment branches and tags to `main` and `v*`, and add a write auth
+#     token for this cache alone as its CACHIX_AUTH_TOKEN secret. Keep no
+#     repository secret of that name: every job could read that one.
 name: nix
 
 on:
@@ -47,64 +57,26 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    # `locked` is the nixpkgs in flake.lock: the build the binary cache serves
-    # (`packages.*`, the NixOS module's default). The others are what a user
-    # gets with `inputs.hardline.inputs.nixpkgs.follows` or the overlay: the
-    # package has to build against those too (nix/package.nix). Keep a
-    # stable entry on the current NixOS release; 26.05 stays as the oldest
-    # nixpkgs the package supports.
-    strategy:
-      fail-fast: false
-      matrix:
-        nixpkgs: [ locked, nixos-unstable, nixos-26.11, nixos-26.05 ]
-    name: build (${{ matrix.nixpkgs }})
+  # nix/release.nix names the release tag shown on the About screen. It may
+  # only be set in the commit a Nix release tag points at: on a branch or a
+  # pull request it must be null, or every later build of main would claim
+  # to be that release; and a `*-nixos` tag must name itself, or its build
+  # would say `unknown` (or another tag). Checked before the long builds.
+  release-tag:
+    name: release tag
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      # A cold build (Flutter SDK, libwebrtc, two Rust toolchains) is large and
-      # the runner ships with little free space, so reclaim some first.
-      #
-      # Every byte Nix writes lands in /nix, which is on the root filesystem, so
-      # the space has to be freed *there*. That rules out the obvious answer:
-      # easimon/maximize-build-space was here before and failed two different
-      # ways, both silently.
-      #
-      #  * It mounts its new volume at $GITHUB_WORKSPACE unless told otherwise
-      #    — on top of the checkout, which ran before it. `nix build .#hardline`
-      #    then had no flake.nix to find and failed in *zero seconds*.
-      #  * It leaves only `root-reserve-mb` free on / (1 GB by default), and
-      #    /nix is on /. Installing Nix exhausted what was left, and the runner
-      #    died writing its own log: "No space left on device".
-      #
-      # Deleting the preinstalled toolchains outright frees the same ~35 GB with
-      # no second filesystem to reason about, and it frees it on the volume that
-      # actually needs it. `df` brackets it so the next failure has numbers.
-      - name: Free disk space for the Nix store
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force || true
-          df -h /
-
-      - uses: cachix/install-nix-action@v30
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          extra_nix_config: |
-            accept-flake-config = true
+          persist-credentials: false
 
-      # nix/release.nix names the release tag shown on the About screen. It may
-      # only be set in the commit a Nix release tag points at: on a branch or a
-      # pull request it must be null, or every later build of main would claim
-      # to be that release; and a `*-nixos` tag must name itself, or its build
-      # would say `unknown` (or another tag). Checked before the long build.
+      - uses: cachix/install-nix-action@08dcb3a5e62fa31e2da3d490afc4176ef55ecd72 # v30
+
       - name: Check the release tag in nix/release.nix
-        if: matrix.nixpkgs == 'locked'
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -124,15 +96,69 @@ jobs:
             exit 1
           fi
 
-      # Pushes all built store paths to the cache after the build when the auth
-      # token is present. Forks (PRs without the secret) still build as a check
-      # but do not push. Only the locked build is pushed: nobody fetches the
-      # others by store path, and they would fill the cache.
-      - uses: cachix/cachix-action@v17
+  build:
+    needs: release-tag
+    # `locked` is the nixpkgs in flake.lock: the build the binary cache serves
+    # (`packages.*`, the NixOS module's default). The others are what a user
+    # gets with `inputs.hardline.inputs.nixpkgs.follows` or the overlay: the
+    # package has to build against those too (nix/package.nix). Keep a
+    # stable entry on the current NixOS release; 26.05 stays as the oldest
+    # nixpkgs the package supports.
+    #
+    # On a push to main or a tag, the `push` job builds `locked` instead (and
+    # uploads it), so it is left out here rather than built twice.
+    strategy:
+      fail-fast: false
+      matrix:
+        nixpkgs: [ locked, nixos-unstable, nixos-26.11, nixos-26.05 ]
+        exclude:
+          - nixpkgs: ${{ github.event_name == 'push' && 'locked' || 'none' }}
+    name: build (${{ matrix.nixpkgs }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: hardline
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-          skipPush: ${{ matrix.nixpkgs != 'locked' }}
+          persist-credentials: false
+
+      # A cold build (Flutter SDK, libwebrtc, two Rust toolchains) is large and
+      # the runner ships with little free space, so reclaim some first.
+      #
+      # Every byte Nix writes lands in /nix, which is on the root filesystem, so
+      # the space has to be freed *there*. That rules out the obvious answer:
+      # easimon/maximize-build-space was here before and failed two different
+      # ways, both silently.
+      #
+      #  * It mounts its new volume at $GITHUB_WORKSPACE unless told otherwise
+      #    — on top of the checkout, which ran before it. `nix build .#hardline`
+      #    then had no flake.nix to find and failed in *zero seconds*.
+      #  * It leaves only `root-reserve-mb` free on / (1 GB by default), and
+      #    /nix is on /. Installing Nix exhausted what was left, and the runner
+      #    died writing its own log: "No space left on device".
+      #
+      # Deleting the preinstalled toolchains outright frees the same ~35 GB with
+      # no second filesystem to reason about, and it frees it on the volume that
+      # actually needs it. `df` brackets it so the next failure has numbers.
+      - &free-disk-space
+        name: Free disk space for the Nix store
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+
+      # The cache is read from, as flake.nix's nixConfig asks, but set here
+      # rather than through `accept-flake-config`: that would let a pull
+      # request's flake.nix set any Nix option on the runner.
+      - &install-nix
+        uses: cachix/install-nix-action@08dcb3a5e62fa31e2da3d490afc4176ef55ecd72 # v30
+        with:
+          extra_nix_config: |
+            extra-substituters = https://hardline.cachix.org
+            extra-trusted-public-keys = hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=
 
       # --keep-going: report every failing derivation in one run (for instance
       # each fixed-output hash to re-pin), not just the first.
@@ -145,3 +171,31 @@ jobs:
             override=(--override-input nixpkgs "github:NixOS/nixpkgs/$NIXPKGS")
           fi
           nix build .#hardline "${override[@]}" --print-build-logs --keep-going
+
+  # The locked build of a push to main or a tag, uploaded to the cache. Only
+  # this job names the `cachix` environment, and GitHub hands out its secret
+  # only on the refs the environment allows.
+  push:
+    needs: release-tag
+    if: github.event_name == 'push'
+    name: build (locked) and push
+    runs-on: ubuntu-latest
+    environment: cachix
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *free-disk-space
+
+      - *install-nix
+
+      # Pushes every store path built after this step to the cache, at the end
+      # of the job.
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: hardline
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+
+      - name: Build
+        run: nix build .#hardline --print-build-logs --keep-going
