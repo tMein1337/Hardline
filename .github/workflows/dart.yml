@@ -94,6 +94,10 @@ jobs:
           channel: stable
           cache: true
 
+      # Explicitly: it also writes lib/l10n/generated/, which the implicit
+      # `pub get` of `flutter test` does not.
+      - run: flutter pub get
+
       # Only the directory whose tests are Windows-only; the rest ran on Linux.
       - name: Windows-only tests
         run: flutter test test/overlay
