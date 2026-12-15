@@ -110,6 +110,18 @@ Indexing runs in the Simple and Information-rich layouts and is on by default.
 `Settings → Chat → Index messages on this computer` turns it off; what is
 already indexed stays until `Delete index…` next to it is used.
 
+### "For you" on Home
+
+Home's "For you" keeps the last 30 replies, mentions and reactions addressed to
+you: room, sender, time and **the text of the message** (for a reaction, your
+own message), and which you have read. An entry goes when its message (or, for
+a reaction, your message) is deleted. It lives in a `hardline_values` table
+**inside the account database**, one list per account, so on-device encryption
+covers it and signing the account out deletes it. Versions before this one kept
+it in the preference store as `home_for_you_v1`, shared by all accounts; it is
+moved into the account database the first time a newer version starts, keeping
+only entries from that account's rooms, and removed from the preference store.
+
 ### Attachments and media
 
 | What | Where | Retention |
@@ -130,8 +142,15 @@ Hardline does not track them afterwards.
 **Open with default app** in the attachment viewer writes a decrypted copy of
 the file to a `hardline-open` folder in your temporary directory and hands it to
 the program your system uses for that type. That copy is outside the account
-database, so on-device encryption does not cover it, and Hardline does not
-delete it afterwards; your system's temporary-file cleanup, or you, does.
+database, so on-device encryption does not cover it. Hardline deletes it again:
+on Windows a minute after opening at the earliest, as soon as no program holds
+the file open (a program that reads the file and lets go at once, such as
+Notepad or Photos, loses it then while its window stays); everywhere, the folder
+is emptied when Hardline starts and when it quits, except for files opened in
+the last minute. With `Settings → Chat →
+Keep opened files` the file goes to a folder you choose instead (by default
+`Downloads\Hardline`), like a download, and Hardline neither deletes nor
+overwrites it.
 
 **Voice messages** pass through a `hardline-voice` folder in your temporary
 directory. A recording is written there while you speak, read back when you send
@@ -156,19 +175,20 @@ is a JSON file inside the same application data directory:
 | `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
-| `home_for_you_v1` | The last 30 replies, mentions and reactions addressed to you, for Home's "For you": room, sender, time and **the text of the message** (for a reaction, your own message), and which you have read. An entry goes when its message (or, for a reaction, your message) is deleted. Shared by all accounts on this computer |
 | `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
 | `emoji_skin_tone_v1` | The skin tone chosen in the emoji picker |
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
+| `media_prefs_v1` | Whether files show a preview, how large a file may be to load on its own, and the folder `Keep opened files` saves to, if you turned it on |
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
 | `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
 | `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, call sounds, per-person volumes and local mutes |
 | `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
+| `kept_account_v1:<user id>` | Only after signing out with `Keep this account's settings here, encrypted`: the keys marked `<user id>`, encrypted (see below) |
 | `call_hotkeys_v1` | The global hotkeys you have bound |
 | `share_hotkey_target_v1` | What the screen-share hotkey shares: the focused window, the focused screen, or ask each time |
 | `overlay_prefs_v1` | Call overlay settings and layouts, including the **names of the programs** (for example a game's `.exe`) you have assigned a layout to |
@@ -198,9 +218,17 @@ never leave your computer.
 The account list is what lets the account switcher show a row for an account
 whose session is not currently running, which is why it holds a display name and
 avatar rather than only a user id. Signing an account out removes its entry.
-The keys marked `<user id>` above are not removed when you sign out, so they
-are back if you sign in to the same account again; `home_for_you_v1` is not
-removed either.
+Signing out deletes the keys marked `<user id>` above. In the sign-out dialog,
+`Keep this account's settings here, encrypted` keeps them instead: Hardline
+encrypts them with AES-256-GCM under a new random key, stores only the
+ciphertext here (`kept_account_v1:<user id>`), and puts the key into the
+account's data on its homeserver (`org.hardline.kept_settings`), not on this
+computer. Signing in to the same account again fetches the key, puts the
+settings back and empties that account data. Whoever runs the homeserver can
+read the key but does not have the ciphertext; whoever has this computer has
+the ciphertext but not the key. `Settings → Security → Signed-out accounts`
+lists what signed-out accounts left here, kept or from before signing out
+deleted them, with `Delete` and `Delete all`.
 
 ### What is *not* stored
 
@@ -260,6 +288,10 @@ traffic. Also, when you use the matching feature:
   that server for its directory itself, from its own address.
 - **Account settings:** an email address you add (the homeserver sends it a
   confirmation mail), a password change, or deactivating the account.
+- **Keeping settings when signing out:** the random key that unlocks the kept
+  settings, as account data of type `org.hardline.kept_settings`. The settings
+  themselves stay on this computer. After the next sign-in the account data is
+  emptied.
 
 Your call membership (see below) also carries two Hardline-only fields that
 other Hardline users read: whether you have deafened yourself
@@ -346,15 +378,18 @@ comes from:
   time, as it would if you had opened the link. Only `https://` pages are
   loaded, and only for sites your site lists (`Sites for self-loaded
   previews`) allow; `Sites in no active group` are blocked unless you set them
-  to `Allow`. Redirects are followed. With
+  to `Allow`. A redirect is followed only if its target meets the same
+conditions, at most five times. With
   `Load it myself when the homeserver has none` (off by default),
   `Via homeserver` falls back to this.
 - **Off** — the default for encrypted rooms, because asking the homeserver
   would hand it the address that the encryption was keeping from it.
 
-When a preview was loaded by this computer, the picture the page names is
-loaded from wherever that picture is, which can be a different site from the
-page. A preview from the homeserver uses a copy the homeserver keeps.
+A picture the page names on a website is loaded by this computer under the
+same conditions as a page: `https://`, a site your lists allow, also after a
+redirect, at most 5 MB. A picture on another site, such as an image CDN that is
+not allowed, is left out. A preview from the homeserver uses a copy the
+homeserver keeps.
 
 **Preview templates** turn a preview into a richer card for particular sites.
 Some, such as the built-in ones for GitHub and Wikipedia, read an extra JSON

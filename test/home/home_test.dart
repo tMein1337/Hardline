@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/storage/account_values.dart';
 import 'package:hardline/features/home/for_you.dart';
 import 'package:hardline/features/home/home_prefs.dart';
 import 'package:hardline/features/home/home_view.dart';
@@ -22,8 +23,10 @@ const _room = '!room:example.org';
 
 void main() {
   late FakeMatrixClient client;
+  late MemoryAccountValues stored;
 
   setUp(() {
+    stored = MemoryAccountValues();
     client = FakeMatrixClient();
     client.addRoom(_room, name: 'General', members: [_friend]);
   });
@@ -37,6 +40,7 @@ void main() {
       overrides: [
         prefsProvider.overrideWithValue(prefs),
         clientProvider.overrideWithValue(client),
+        accountValuesProvider.overrideWithValue(stored),
       ],
     );
     addTearDown(c.dispose);
@@ -185,15 +189,20 @@ void main() {
       log.markAllRead();
       expect(c.read(forYouProvider).unread, 0);
 
-      // A second container reads the same preferences back.
+      // A second container reads the same account database back.
+      await log.ready;
+      await pumpEventQueue();
       final prefs = c.read(prefsProvider);
       final again = ProviderContainer(
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
+          accountValuesProvider.overrideWithValue(stored),
         ],
       );
       addTearDown(again.dispose);
+      again.read(forYouProvider);
+      await again.read(forYouProvider.notifier).ready;
       expect(again.read(forYouProvider).entries, hasLength(2));
       expect(again.read(forYouProvider).unread, 0);
     });
@@ -256,6 +265,36 @@ void main() {
       log.record(entry('b', 2));
       expect(c.read(forYouProvider).unread, 1);
       expect(c.read(forYouProvider).isRead(entry('a', 1)), isTrue);
+    });
+
+    test('keeps nothing in the preference store', () async {
+      final c = await container();
+      c.read(forYouProvider.notifier).record(entry('a', 1));
+      await c.read(forYouProvider.notifier).ready;
+      c.read(forYouProvider.notifier).record(entry('b', 2));
+      await pumpEventQueue();
+      expect(
+        c.read(prefsProvider).getKeys(),
+        isNot(contains('home_for_you_v1')),
+      );
+      expect(stored.values['home_for_you_v1'], contains('"b"'));
+    });
+
+    test('takes over the old shared list for its own rooms only', () async {
+      String json(String id, String room) =>
+          '{"event":"$id","room":"$room","sender":"$_friend",'
+          '"kind":"mention","text":"$id","ts":1}';
+      final c = await container({
+        'home_for_you_v1':
+            '{"entries":[${json('mine', _room)},'
+            '${json('theirs', '!elsewhere:example.org')}],"read":["mine"]}',
+      });
+      c.read(forYouProvider);
+      await c.read(forYouProvider.notifier).ready;
+      final state = c.read(forYouProvider);
+      expect(state.entries.map((e) => e.eventId), ['mine']);
+      expect(state.unread, 0);
+      expect(c.read(prefsProvider).containsKey('home_for_you_v1'), isFalse);
     });
   });
 

@@ -15,6 +15,7 @@ import '../widgets/attachment_card.dart';
 import '../widgets/message_link_opener.dart';
 import '../widgets/reply_preview.dart';
 import 'link_preview.dart';
+import 'preview_image.dart';
 import 'link_preview_prefs.dart';
 import 'template_card_view.dart';
 import '../../../l10n/l10n.dart';
@@ -152,10 +153,9 @@ class LinkPreviewCard extends ConsumerWidget {
         height: 88,
         child: image.scheme == 'mxc'
             ? MxcThumbnail(mxc: image.toString(), size: 88)
-            : Image.network(
-                image.toString(),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            : PreviewNetworkImage(
+                url: image,
+                fallback: const SizedBox.shrink(),
               ),
       );
     }

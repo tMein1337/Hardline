@@ -179,10 +179,12 @@ class AccountPane extends ConsumerWidget {
             subtitle: l10n.signsAccountOutRemoves,
             trailing: TextButton(
               onPressed: () async {
-                if (!await confirmSignOut(context)) return;
-                if (!context.mounted) return;
+                final choice = await confirmSignOut(context);
+                if (choice == null || !context.mounted) return;
                 Navigator.of(context).pop();
-                await ref.read(accountActionsProvider.notifier).signOutActive();
+                await ref
+                    .read(accountActionsProvider.notifier)
+                    .signOutActive(keepSettings: choice.keepSettings);
               },
               child: Text(
                 l10n.logOut4,
@@ -261,10 +263,14 @@ class _AccountRow extends ConsumerWidget {
         IconButton(
           tooltip: l10n.signOutLabel(entry.label),
           onPressed: () async {
-            if (!await confirmSignOut(context, account: entry.label)) return;
+            final choice = await confirmSignOut(context, account: entry.label);
+            if (choice == null) return;
             await ref
                 .read(accountActionsProvider.notifier)
-                .signOutOther(entry.storageKey);
+                .signOutOther(
+                  entry.storageKey,
+                  keepSettings: choice.keepSettings,
+                );
           },
           icon: Icon(Icons.logout, size: 18, color: context.colors.textMuted),
         ),

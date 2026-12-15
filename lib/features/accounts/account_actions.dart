@@ -10,7 +10,9 @@ import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
 import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
+import '../../core/providers/injected_providers.dart';
 import 'account_entry.dart';
+import 'account_settings_store.dart';
 import 'account_registry.dart';
 import 'account_windows.dart';
 import 'active_client.dart';
@@ -207,7 +209,10 @@ class AccountActions extends Notifier<AccountActionState> {
   /// When another account remains, the app moves to it rather than dropping to
   /// the login screen — being signed out of one of several accounts should not
   /// look like being signed out altogether.
-  Future<void> signOutActive() async {
+  ///
+  /// [keepSettings]: the account's settings on this computer stay, encrypted
+  /// (see `keepAccountSettings`); otherwise they are deleted.
+  Future<void> signOutActive({bool keepSettings = false}) async {
     if (state.busy) return;
     final active = ref.read(activeClientProvider);
     final remaining = [
@@ -218,6 +223,7 @@ class AccountActions extends Notifier<AccountActionState> {
     state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
       await _leaveCall();
+      await _settleSettings(active.client, keepSettings: keepSettings);
       try {
         await active.client.logout();
       } catch (error) {
@@ -268,10 +274,13 @@ class AccountActions extends Notifier<AccountActionState> {
   /// long enough to send the logout — otherwise the account would disappear
   /// from this machine while remaining a live session on the homeserver, which
   /// is precisely the thing someone signing out is trying to prevent.
-  Future<void> signOutOther(String storageKey) async {
+  Future<void> signOutOther(
+    String storageKey, {
+    bool keepSettings = false,
+  }) async {
     if (state.busy) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) {
-      return signOutActive();
+      return signOutActive(keepSettings: keepSettings);
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
     if (entry == null) return;
@@ -288,11 +297,16 @@ class AccountActions extends Notifier<AccountActionState> {
       );
       try {
         await client.init(waitForFirstSync: false);
+        await _settleSettings(client, keepSettings: keepSettings);
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
       } finally {
         await disposeAccountClient(client, storageKey);
+      }
+      // Whatever happened above, nothing plain is left behind.
+      if (!keepSettings) {
+        await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
       }
 
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
@@ -301,6 +315,27 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
+  }
+
+  /// Keeps the signing-out account's settings encrypted, or deletes them.
+  /// If keeping fails (the homeserver did not take the key), they are
+  /// deleted: nothing plain stays behind.
+  Future<void> _settleSettings(
+    Client client, {
+    required bool keepSettings,
+  }) async {
+    final userId = client.userID;
+    if (userId == null) return;
+    final prefs = ref.read(prefsProvider);
+    if (keepSettings) {
+      try {
+        await keepAccountSettings(prefs, client, userId);
+        return;
+      } catch (error) {
+        debugPrint('Could not keep the settings of $userId: $error');
+      }
+    }
+    await deleteAccountSettings(prefs, userId);
   }
 
   void dismissError() => state = state.copyWith(clearError: true);

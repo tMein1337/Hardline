@@ -1,9 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/media_prefs.dart';
@@ -14,8 +19,9 @@ import 'link_preview_settings.dart';
 import 'preview_template_settings.dart';
 import '../../../l10n/l10n.dart';
 
-/// Settings › Chat › Media and files, as on the design board: file previews
-/// and how large a file may be to load on its own.
+/// Settings › Chat › Media and files, as on the design board: file previews,
+/// how large a file may be to load on its own, and where "Open with default
+/// app" puts its files.
 class MediaSettings extends ConsumerStatefulWidget {
   const MediaSettings({super.key});
 
@@ -134,9 +140,62 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
         Text(l10n.largerFilesShowCard, style: note),
         const SizedBox(height: 4),
         Text(l10n.filesSendEncryptedRooms, style: note),
+        const SizedBox(height: 10),
+        SettingsToggleRow(
+          key: const Key('media_keep_opened'),
+          value: prefs.keepOpenedIn != null,
+          title: l10n.keepOpenedFiles,
+          inline: l10n.keepOpenedFilesInline,
+          onChanged: (value) async {
+            final folder = value ? await _defaultKeepFolder() : null;
+            await controller.update(
+              (p) => p.copyWith(keepOpenedIn: () => folder),
+            );
+          },
+        ),
+        if (prefs.keepOpenedIn case final folder?)
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    folder,
+                    key: const Key('media_keep_opened_folder'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: note,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final chosen = await getDirectoryPath(
+                      initialDirectory: folder,
+                    );
+                    if (chosen == null) return;
+                    await controller.update(
+                      (p) => p.copyWith(keepOpenedIn: () => chosen),
+                    );
+                  },
+                  child: Text(l10n.change),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
+}
+
+/// Downloads › Hardline, or Documents › Hardline where there is no
+/// downloads folder.
+Future<String> _defaultKeepFolder() async {
+  Directory? base;
+  try {
+    base = await getDownloadsDirectory();
+  } catch (_) {}
+  base ??= await getApplicationDocumentsDirectory();
+  return p.join(base.path, 'Hardline');
 }
 
 /// What lies behind Chat's "more" row: the sites Hardline may contact

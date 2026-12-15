@@ -60,6 +60,7 @@ class HardlineStore extends MatrixSdkDatabase {
     // down with it, on the day some future SDK release bumps its version and
     // not a moment before.
     await store._createFileTable();
+    await store._createValueTable();
     await store.open();
     return store;
   }
@@ -96,6 +97,44 @@ class HardlineStore extends MatrixSdkDatabase {
     await connection.execute(
       'CREATE INDEX IF NOT EXISTS ${_table}_saved_at ON $_table (saved_at)',
     );
+  }
+
+  /// Hardline's own per-account values that are not settings but content, such
+  /// as Home's "For you" list: they hold message text, so they belong where the
+  /// messages are, under the same `PRAGMA key`, and go when the account signs
+  /// out.
+  static const _values = 'hardline_values';
+
+  Future<void> _createValueTable() async {
+    await connection.execute(
+      'CREATE TABLE IF NOT EXISTS $_values ('
+      'key TEXT PRIMARY KEY NOT NULL, '
+      'value TEXT NOT NULL)',
+    );
+  }
+
+  /// The value stored under [key], or null.
+  Future<String?> readValue(String key) async {
+    final rows = await connection.query(
+      _values,
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  /// Stores [value] under [key], or removes it when [value] is null.
+  Future<void> writeValue(String key, String? value) async {
+    if (value == null) {
+      await connection.delete(_values, where: 'key = ?', whereArgs: [key]);
+      return;
+    }
+    await connection.insert(_values, {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   @override
@@ -157,7 +196,8 @@ class HardlineStore extends MatrixSdkDatabase {
     );
   }
 
-  /// Signing out empties the store; the attachments are part of it.
+  /// Signing out empties the store; the attachments and the values are part
+  /// of it.
   ///
   /// Without this the SDK's `clear()` would leave every cached photo behind,
   /// because `BoxCollection` only knows about the tables it created. That is
@@ -167,6 +207,7 @@ class HardlineStore extends MatrixSdkDatabase {
   Future<void> clear() async {
     await super.clear();
     await connection.delete(_table);
+    await connection.delete(_values);
   }
 
   /// A cache clear that left the largest cache in the database untouched would
