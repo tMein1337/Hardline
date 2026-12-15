@@ -148,12 +148,29 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
           : '$verb ${keys.length} stores…',
     );
 
+    // Every other store is re-keyed through a file handle of its own, which
+    // must not happen under a window that has it open. Holding the locks for
+    // the whole run also keeps a new window from opening one half-way.
+    final others = keys.where((k) => k != active.storageKey).toList();
+    final locked = <String>[];
+    for (final key in others) {
+      if (accountLocks.holds(key)) continue;
+      if (!await accountLocks.tryAcquire(key)) {
+        for (final held in locked) {
+          await accountLocks.release(held);
+        }
+        state = DeviceEncryptionState(error: l10n.closeOtherWindowsFirst);
+        return false;
+      }
+      locked.add(key);
+    }
+
     final moved = <String>[];
     try {
       await rekeyOpenStore(store.connection, to);
       moved.add(active.storageKey);
 
-      for (final key in keys.where((k) => k != active.storageKey)) {
+      for (final key in others) {
         await rekeyStoreAt(
           path: await accountStorePath(key),
           from: from,
@@ -170,6 +187,10 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       await _rollBack(moved, store, from: from, to: to);
       state = DeviceEncryptionState(error: _describe(error));
       return false;
+    } finally {
+      for (final key in locked) {
+        await accountLocks.release(key);
+      }
     }
   }
 

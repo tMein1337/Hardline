@@ -179,6 +179,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                         SystemItem() => SystemEventTile(
                           key: ValueKey(item.key),
                           event: item.event,
+                          declinedBy: item.declinedBy,
                         ),
                         DateSeparatorItem() => DateSeparator(
                           key: ValueKey(item.key),

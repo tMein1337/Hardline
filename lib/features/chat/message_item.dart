@@ -60,9 +60,13 @@ class MessageItem extends TimelineItem {
 
 /// A membership change, topic edit and similar — rendered as a muted one-liner.
 class SystemItem extends TimelineItem {
-  const SystemItem({required this.event});
+  const SystemItem({required this.event, this.declinedBy = const []});
 
   final Event event;
+
+  /// For a call ring: who said they are not coming, oldest first. Empty for
+  /// everything else.
+  final List<String> declinedBy;
 
   @override
   String get key => event.eventId;
