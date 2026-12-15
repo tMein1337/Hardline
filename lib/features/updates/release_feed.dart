@@ -70,6 +70,10 @@ class ReleaseInfo {
   /// Every release since 0.4.0 carries one combined checksum file.
   static const checksumsAssetName = 'SHA256SUMS.txt';
 
+  /// The maintainer's SSH signature over [checksumsAssetName]; see
+  /// `release_signature.dart`.
+  static const checksumsSignatureAssetName = 'SHA256SUMS.txt.sig';
+
   /// The Inno Setup installer, as `tool/hardline.iss` names it.
   String get windowsSetupName => 'hardline-$version-windows-setup.exe';
 

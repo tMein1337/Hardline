@@ -94,6 +94,9 @@ dependencies:
   # and records through SDL2 (bundled as SDL2.dll on Windows, the system's on
   # Linux), on macOS through AVFoundation.
   ogg_opus_player: ^0.8.2
+  # Pure-Dart Ed25519, to check the maintainer's SSH signature on a
+  # release's checksums before the updater installs it (Apache-2.0).
+  cryptography: ^2.9.0
 
 dependency_overrides:
   # super_native_extensions (under super_clipboard/super_drag_and_drop) caps

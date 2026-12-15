@@ -15,6 +15,7 @@ import '../../core/app_info.dart';
 import '../chat/attachments/attachment_picker_source.dart';
 import 'release_feed.dart';
 import '../../l10n/l10n.dart';
+import 'release_signature.dart';
 
 /// How this particular installation can be brought up to date.
 enum InstallMethod {
@@ -89,11 +90,15 @@ class UpdateInstaller {
     required this.method,
     Future<Directory> Function()? downloadDirectory,
     Future<String?> Function(String suggestedName)? chooseSaveLocation,
+    this.trustedKeys = kReleaseSigningKeys,
   }) : _downloadDirectory = downloadDirectory ?? _defaultDownloadDirectory,
        _chooseSaveLocation = chooseSaveLocation ?? _defaultChooseSaveLocation;
 
   final http.Client client;
   final InstallMethod method;
+
+  /// Whose signature on the checksums is accepted. Overridden in tests.
+  final List<String> trustedKeys;
   final Future<Directory> Function() _downloadDirectory;
   final Future<String?> Function(String suggestedName) _chooseSaveLocation;
 
@@ -122,15 +127,18 @@ class UpdateInstaller {
     final name = assetNameFor(release);
     return name != null &&
         release.asset(name) != null &&
-        release.asset(ReleaseInfo.checksumsAssetName) != null;
+        release.asset(ReleaseInfo.checksumsAssetName) != null &&
+        release.asset(ReleaseInfo.checksumsSignatureAssetName) != null;
   }
 
   /// Fetches [assetName] from [release] and returns it only if its SHA-256
-  /// matches the release's `SHA256SUMS.txt`.
+  /// matches the release's `SHA256SUMS.txt`, and that file carries the
+  /// maintainer's signature (`SHA256SUMS.txt.sig`).
   ///
-  /// The checksum file comes from the same release page, so this catches a
-  /// broken or swapped download rather than a compromised release. It is what
-  /// the release notes ask anybody downloading by hand to do, done for them.
+  /// The checksums catch a broken or swapped download. The signature, made
+  /// with a key that is not on GitHub, catches a release whose files and
+  /// checksums were replaced together by someone with access to the
+  /// repository.
   ///
   /// Written to [target] when given, otherwise to the download directory.
   Future<File> downloadVerified(
@@ -162,6 +170,7 @@ class UpdateInstaller {
         l10n.couldNotFetchChecksums(sumsResponse.statusCode),
       );
     }
+    await _verifySignature(release, sumsResponse.bodyBytes);
     final expected = parseChecksums(
       utf8.decode(sumsResponse.bodyBytes, allowMalformed: true),
     )[assetName];
@@ -215,6 +224,29 @@ class UpdateInstaller {
     if (partial.path == destination.path) return destination;
     if (await destination.exists()) await destination.delete();
     return partial.rename(destination.path);
+  }
+
+  Future<void> _verifySignature(ReleaseInfo release, List<int> sums) async {
+    final signatureAsset = release.asset(
+      ReleaseInfo.checksumsSignatureAssetName,
+    );
+    if (signatureAsset == null) {
+      throw UpdateException(l10n.releaseNotSigned(release.tag));
+    }
+    final response = await client.get(
+      signatureAsset.url,
+      headers: updateRequestHeaders(),
+    );
+    final valid =
+        response.statusCode == 200 &&
+        await verifyReleaseSignature(
+          message: sums,
+          signature: utf8.decode(response.bodyBytes, allowMalformed: true),
+          trustedKeys: trustedKeys,
+        );
+    if (!valid) {
+      throw UpdateException(l10n.releaseSignatureInvalid(release.tag));
+    }
   }
 
   /// Downloads, verifies and starts installing [release].
