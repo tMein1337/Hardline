@@ -9,9 +9,10 @@
 # multiple attempts". The run fails although nothing was built or tested, and
 # had to be re-run by hand. This workflow does that instead.
 #
-# It re-runs a run only when every job that did not succeed carries exactly
-# that annotation: a real build or test failure is left alone, so it stays red
-# and visible. It then waits for the new attempt and repeats, up to
+# It re-runs a run only when every job that did not succeed never ran on a
+# runner and carries exactly that annotation: a real build or test failure is
+# left alone, so it stays red and visible, and a step that prints the same text
+# itself cannot start the loop. It then waits for the new attempt and repeats, up to
 # MAX_ATTEMPTS attempts in all, as long as no newer run of the same workflow
 # and branch exists (re-running an outdated pull request run would cancel the
 # current one through the workflows' concurrency groups).
@@ -86,6 +87,15 @@ jobs:
               exit 0
             fi
             for job in $failed; do
+              # The annotation alone is not proof: a job's own step can print
+              # the same text. A job that never got a runner has no runner id
+              # and no steps; one that ran on a runner always has both.
+              ran=$(api "repos/$REPO/actions/jobs/$job" \
+                --jq '((.runner_id // 0) != 0) or ((.steps // []) | length > 0)')
+              if [[ $ran != false ]]; then
+                echo "Job $job ran on a runner; not re-running."
+                exit 0
+              fi
               messages=$(api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
               if ! grep -qF "$marker" <<<"$messages"; then
                 echo "Job $job failed for another reason; not re-running."
