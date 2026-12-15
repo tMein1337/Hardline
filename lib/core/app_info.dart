@@ -71,6 +71,10 @@ const kLicenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
 const kPrivacyUrl = '$kRepositoryUrl/blob/main/PRIVACY.md';
 const kSecurityUrl = '$kRepositoryUrl/blob/main/SECURITY.md';
 
+/// How to write and share `.hlpreview.json` preview templates.
+const kPreviewTemplatesDocUrl =
+    '$kRepositoryUrl/blob/main/docs/preview-templates.md';
+
 /// The source corresponding to *this* build.
 ///
 /// A commit URL rather than a branch: the AGPL entitles a recipient to the

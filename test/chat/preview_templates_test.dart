@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -371,6 +372,7 @@ void main() {
     expect(find.text('+3'), findsOneWidget);
     expect(find.text('by mara'), findsOneWidget);
     expect(find.text('Conflict'), findsNWidgets(2));
+    expect(find.byKey(const Key('preview_templates_docs')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('preview_template_github-issue')));
     await tester.pump();
@@ -378,5 +380,41 @@ void main() {
       container.read(previewTemplatesProvider).isEnabled('github-issue'),
       isFalse,
     );
+  });
+
+  group('docs/preview-templates.md', () {
+    final doc = File('docs/preview-templates.md').readAsStringSync();
+
+    test('every example is a valid template', () {
+      final examples = RegExp(
+        r'```json\n(.*?)```',
+        dotAll: true,
+      ).allMatches(doc).map((m) => m[1]!).toList();
+      expect(examples, isNotEmpty);
+      for (final (index, example) in examples.indexed) {
+        final template = PreviewTemplate.parse(example, id: 'doc-$index');
+        expect(template.card, isNotEmpty);
+      }
+    });
+
+    test('names every block, colour and icon', () {
+      for (final name in [
+        for (final c in TemplateColor.values) c.name,
+        ...templateIcons,
+        for (final block in [
+          'header',
+          'title',
+          'text',
+          'row',
+          'badge',
+          'diff',
+          'stat',
+          'thumbnail',
+        ])
+          '"$block"',
+      ]) {
+        expect(doc, contains(name), reason: name);
+      }
+    });
   });
 }
