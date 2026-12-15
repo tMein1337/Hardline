@@ -49,6 +49,8 @@ void main() {
     write('a.pdf');
     write('b.txt');
     await OpenCopies.clear(dir);
+    expect(dir.listSync(), hasLength(2), reason: 'just written');
+    await OpenCopies.clear(dir, spare: Duration.zero);
     expect(dir.listSync(), isEmpty);
     await OpenCopies.clear(Directory(p.join(dir.path, 'missing')));
   });

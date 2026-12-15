@@ -74,11 +74,18 @@ class OpenCopies {
     }
   }
 
-  /// Deletes whatever [folder] holds that can be deleted.
-  static Future<void> clear(Directory folder) async {
+  /// Deletes whatever [folder] holds that can be deleted, except what was
+  /// written in the last [spare]: a second Hardline window ("Open in new
+  /// window") may just have handed it to a program.
+  static Future<void> clear(
+    Directory folder, {
+    Duration spare = const Duration(minutes: 1),
+  }) async {
     if (!await folder.exists()) return;
+    final cutoff = DateTime.now().subtract(spare);
     await for (final entry in folder.list()) {
       try {
+        if ((await entry.stat()).modified.isAfter(cutoff)) continue;
         await entry.delete(recursive: true);
       } on FileSystemException catch (error) {
         debugPrint('Could not delete ${entry.path}: ${error.message}');

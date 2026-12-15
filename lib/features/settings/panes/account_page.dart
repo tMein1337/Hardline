@@ -26,6 +26,8 @@ import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
 import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
+import '../../accounts/account_windows.dart';
+import '../widgets/account_window_buttons.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -410,14 +412,17 @@ class _Accounts extends ConsumerWidget {
             ),
             const SettingsDivider(),
           ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () => LoginScreen.addAccount(context, ref),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.addAccount),
+          // A window opened for one account stays that account's: adding
+          // one would replace it. Accounts are added in the main window.
+          if (!ref.watch(isAccountWindowProvider))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => LoginScreen.addAccount(context, ref),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(l10n.addAccount),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -481,19 +486,24 @@ class _AccountRow extends ConsumerWidget {
                 style: context.text.timestamp.copyWith(color: colors.success),
               ),
             )
-          else
-            OutlinedButton(
-              onPressed: () async {
-                // Pop first: switching tears down every provider this
-                // screen reads.
-                Navigator.of(context).pop();
-                await ref
-                    .read(accountActionsProvider.notifier)
-                    .switchTo(entry.storageKey);
-              },
-              child: Text(l10n.switchLabel),
-            ),
-          logOut,
+          else if (accountOpenElsewhere(ref, entry))
+            const OpenElsewhereLabel()
+          else ...[
+            if (!ref.watch(isAccountWindowProvider))
+              OutlinedButton(
+                onPressed: () async {
+                  // Pop first: switching tears down every provider this
+                  // screen reads.
+                  Navigator.of(context).pop();
+                  await ref
+                      .read(accountActionsProvider.notifier)
+                      .switchTo(entry.storageKey);
+                },
+                child: Text(l10n.switchLabel),
+              ),
+            OpenInNewWindowButton(entry: entry),
+          ],
+          if (current || !accountOpenElsewhere(ref, entry)) logOut,
         ],
       ),
     );

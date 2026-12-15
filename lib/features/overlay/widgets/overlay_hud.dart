@@ -7,6 +7,7 @@ import '../../../core/util/initials.dart';
 import '../overlay_layout.dart';
 import '../overlay_wire.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// How long a person takes to fade in and out.
 ///
@@ -334,8 +335,8 @@ class _Avatar extends StatelessWidget {
           color: Color(palette.plate),
           child: bytes == null
               ? _Initials(person: person, size: size, palette: palette)
-              : Image.memory(
-                  bytes,
+              : Image(
+                  image: BoundedImage(MemoryImage(bytes)),
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   // Bytes the homeserver served and we could not decode.

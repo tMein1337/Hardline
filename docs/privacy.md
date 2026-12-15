@@ -146,7 +146,8 @@ database, so on-device encryption does not cover it. Hardline deletes it again:
 on Windows a minute after opening at the earliest, as soon as no program holds
 the file open (a program that reads the file and lets go at once, such as
 Notepad or Photos, loses it then while its window stays); everywhere, the folder
-is emptied when Hardline starts and when it quits. With `Settings → Chat →
+is emptied when Hardline starts and when it quits, except for files opened in
+the last minute. With `Settings → Chat →
 Keep opened files` the file goes to a folder you choose instead (by default
 `Downloads\Hardline`), like a download, and Hardline neither deletes nor
 overwrites it.

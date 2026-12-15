@@ -357,6 +357,7 @@ class _MessageListState extends ConsumerState<MessageList> {
                 SystemItem() => SystemEventTile(
                   key: ValueKey(item.key),
                   event: item.event,
+                  declinedBy: item.declinedBy,
                 ),
                 DateSeparatorItem() => DateSeparator(
                   key: ValueKey(item.key),

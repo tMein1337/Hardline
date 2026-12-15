@@ -21,11 +21,13 @@ import '../attachments/attachment_download.dart';
 import '../attachments/media_prefs.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/file_types.dart';
+import '../attachments/open_policy.dart';
 import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
 import 'open_copies.dart';
 import 'viewer_items.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -114,7 +116,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
     final colors = context.colors;
     final event = _event;
     final kind = attachmentKindOf(event);
-    final name = attachmentName(event);
+    final name = attachmentFileName(attachmentName(event));
     final isText = kind == AttachmentKind.file && canPreviewText(event);
     final isImage = kind == AttachmentKind.image;
     final count = widget.items.length;
@@ -372,15 +374,14 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
       final uri = await event.getAttachmentUri(getThumbnail: false);
       if (uri != null) {
         if (!mounted) return null;
-        return NetworkImage(
-          uri.toString(),
-          headers: ref.read(mediaRequestHeaders),
+        return BoundedImage(
+          NetworkImage(uri.toString(), headers: ref.read(mediaRequestHeaders)),
         );
       }
       final size = event.infoMap.tryGet<int>('size');
       if (size != null && size > _maxDecryptBytes) return null;
       final file = await event.downloadAndDecryptAttachment();
-      return MemoryImage(file.bytes);
+      return BoundedImage(MemoryImage(file.bytes));
     } catch (error) {
       debugPrint('Could not load ${event.eventId} full size: $error');
       return null;
@@ -605,7 +606,7 @@ class _FilePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final name = attachmentName(event);
+    final name = attachmentFileName(attachmentName(event));
     final size = event.infoMap.tryGet<int>('size');
     final mime = event.infoMap.tryGet<String>('mimetype');
     final type = fileTypeOf(name, mimeType: mime);

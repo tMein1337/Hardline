@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/avatar_uri_provider.dart';
 import '../../core/providers/injected_providers.dart';
+import 'bounded_image.dart';
 
 @immutable
 class _ThumbRequest {
@@ -57,12 +58,16 @@ class MxcThumbnail extends ConsumerWidget {
     return resolved.maybeWhen(
       data: (uri) => uri == null
           ? empty
-          : Image.network(
-              uri.toString(),
+          : Image(
+              image: BoundedImage(
+                NetworkImage(
+                  uri.toString(),
+                  headers: ref.watch(mediaRequestHeaders),
+                ),
+              ),
               width: size,
               height: size,
               fit: BoxFit.contain,
-              headers: ref.watch(mediaRequestHeaders),
               errorBuilder: (_, _, _) => empty,
               gaplessPlayback: true,
             ),

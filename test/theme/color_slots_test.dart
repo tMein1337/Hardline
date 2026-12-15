@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
@@ -46,7 +48,57 @@ void main() {
       expect(AppPalettes.dark.isDark, isTrue);
       expect(AppPalettes.night.isDark, isTrue);
       expect(AppPalettes.day.isDark, isFalse);
+      expect(AppPalettes.blueHour.isDark, isTrue);
+      expect(AppPalettes.twilight.isDark, isTrue);
+      expect(AppPalettes.seaLevel.isDark, isTrue);
+      expect(AppPalettes.highContrast.isDark, isTrue);
+      expect(AppPalettes.overcast.isDark, isFalse);
+      expect(AppPalettes.logbook.isDark, isFalse);
     });
+
+    // Text must stay readable on every surface and every hover or selection
+    // it can sit on: WCAG AA for body text, links and text on the accent; the
+    // AA level for large text for muted text, which is secondary by design.
+    for (final entry in AppPalettes.byIdMap.entries) {
+      test('"${entry.key}" keeps its text readable', () {
+        final colors = entry.value;
+        final surfaces = {
+          'timeline': colors.timelineBackground,
+          'room list': colors.roomSidebar,
+          'space rail': colors.spaceRail,
+          'card': colors.cardSurface,
+          'menu': colors.floatingSurface,
+          'message hover': colors.messageHover,
+          'row hover': colors.listItemHover,
+          'row selected': colors.listItemSelected,
+          'card selected': colors.cardSelected,
+          'mention': colors.mentionHoverBackground,
+          'input': colors.inputBackground,
+        };
+        for (final MapEntry(key: name, value: surface) in surfaces.entries) {
+          expect(
+            _contrast(colors.textPrimary, surface),
+            greaterThanOrEqualTo(4.5),
+            reason: 'text on $name',
+          );
+          expect(
+            _contrast(colors.textMuted, surface),
+            greaterThanOrEqualTo(3.0),
+            reason: 'muted text on $name',
+          );
+        }
+        expect(
+          _contrast(colors.textOnAccent, colors.accent),
+          greaterThanOrEqualTo(4.5),
+          reason: 'text on the accent',
+        );
+        expect(
+          _contrast(colors.textLink, colors.timelineBackground),
+          greaterThanOrEqualTo(4.5),
+          reason: 'links',
+        );
+      });
+    }
   });
 
   group('AppPalette', () {
@@ -202,12 +254,8 @@ void main() {
   });
 
   group('avatar colours in the floating layouts', () {
-    test('never orange or gold next to the orange accent', () {
-      for (final palette in [
-        AppPalettes.dark,
-        AppPalettes.night,
-        AppPalettes.day,
-      ]) {
+    test('never the accent’s own hue', () {
+      for (final palette in AppPalettes.byIdMap.values) {
         final colors = palette;
         final ramp = colors.avatarPaletteAwayFromAccent;
         expect(ramp, isNotEmpty);
@@ -223,4 +271,11 @@ void main() {
       }
     });
   });
+}
+
+/// The WCAG contrast ratio of two opaque colours.
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);
 }

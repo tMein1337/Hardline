@@ -141,7 +141,7 @@ void main() {
 
     // A ring badges the room via `m.mentions: {room: true}`. Drawing nothing
     // for it is what produced a red 1 over an apparently empty conversation,
-    // with nothing on screen to explain it. All three spellings, because the
+    // with nothing on screen to explain it. Every spelling, because the
     // MSC was renamed twice and clients in the wild still send the old ones.
     test('every spelling of the call ring renders', () {
       for (final type in kRtcRingEventTypes) {
@@ -154,6 +154,13 @@ void main() {
     // under call bookkeeping the room list already shows.
     test('the call membership stays out of the timeline', () {
       expect(isRenderableType(kCallMemberEventType), isFalse);
+    });
+
+    // A decline is drawn on the ring it answers, not as a row of its own.
+    test('a decline is not a row', () {
+      for (final type in kRtcDeclineEventTypes) {
+        expect(isRenderableType(type), isFalse, reason: type);
+      }
     });
 
     test('ordinary room noise stays out', () {

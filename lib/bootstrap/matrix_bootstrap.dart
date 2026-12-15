@@ -19,6 +19,7 @@ import '../core/matrix/transfers.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
+import '../features/accounts/account_lock.dart';
 import '../features/voice/matrix_rtc_membership.dart';
 
 /// Base name used for both the SDK client identity and the database file.
@@ -87,16 +88,26 @@ Future<Client> buildMatrixClient({
   final root = await _storageRoot();
   await root.create(recursive: true);
 
-  final database = await HardlineStore.init(
-    name: clientName,
-    connection: await openStore(
-      path: p.join(root.path, '$clientName.sqlite'),
-      passphrase: storePassphrase,
-    ),
-    // Required for database.delete() to work when logging out.
-    factory: databaseFactoryFfi,
-    maxFileSize: _maxCachedFileSize,
-  );
+  // Before the database is touched: another window may have this account open.
+  // Released by [disposeAccountClient], or right here if opening fails.
+  await accountLocks.acquire(storageKey);
+
+  final HardlineStore database;
+  try {
+    database = await HardlineStore.init(
+      name: clientName,
+      connection: await openStore(
+        path: p.join(root.path, '$clientName.sqlite'),
+        passphrase: storePassphrase,
+      ),
+      // Required for database.delete() to work when logging out.
+      factory: databaseFactoryFfi,
+      maxFileSize: _maxCachedFileSize,
+    );
+  } catch (_) {
+    await accountLocks.release(storageKey);
+    rethrow;
+  }
 
   // The attachment cache used to be a directory of plain files beside the
   // database. It is inside the database now, so whatever is left out there is
@@ -175,6 +186,25 @@ Future<Client> buildMatrixClient({
   );
 }
 
+/// The account locks of this process: which account databases it has open,
+/// so that no other Hardline window opens them too. See [AccountLocks].
+final accountLocks = AccountLocks(
+  (storageKey) async => '${await accountStorePath(storageKey)}.lock',
+);
+
+/// Disposes a client built by [buildMatrixClient] and gives its account back
+/// to the other windows.
+///
+/// Every client this app builds ends here rather than in a bare
+/// `Client.dispose`, or its account would stay locked until the process exits.
+Future<void> disposeAccountClient(Client client, String storageKey) async {
+  try {
+    await client.dispose();
+  } finally {
+    await accountLocks.release(storageKey);
+  }
+}
+
 /// Deletes the attachment directory an older version of Hardline wrote.
 ///
 /// Nothing is lost with it: every byte in there is a cache of something the
@@ -204,11 +234,19 @@ Future<void> _retireFileCache(Directory root, String storageKey) async {
 /// Failures are logged rather than thrown; leftover files are untidy, not
 /// broken, and this always runs during a teardown that has to complete.
 Future<void> deleteAccountStorage(String storageKey) async {
+  // Another window is using it. Deleting its lock file would let a third
+  // window open the account beside it, and on Windows the database could not
+  // be deleted anyway.
+  if (await accountLocks.isOpenElsewhere(storageKey)) {
+    debugPrint('Not removing $storageKey: it is open in another window.');
+    return;
+  }
   final clientName = _clientNameFor(storageKey);
   final root = await _storageRoot();
 
   final targets = <FileSystemEntity>[
     File(p.join(root.path, '$clientName.sqlite')),
+    File(p.join(root.path, '$clientName.sqlite.lock')),
     Directory(p.join(root.path, _legacyFileDirNameFor(storageKey))),
   ];
 

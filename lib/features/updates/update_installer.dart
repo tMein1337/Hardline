@@ -77,7 +77,7 @@ class UpdateCancelled implements Exception {
 /// without a User-Agent; this one names the app and nothing about the user.
 Map<String, String> updateRequestHeaders({bool api = false}) => {
   'User-Agent': '$kAppName/$kAppVersion',
-  if (api) l10n.accept: 'application/vnd.github+json',
+  if (api) 'Accept': 'application/vnd.github+json',
   if (api) 'X-GitHub-Api-Version': '2022-11-28',
 };
 
@@ -338,7 +338,7 @@ String windowsSetupLauncherScript({
       '-NoProfile',
       '-NonInteractive',
       '-WindowStyle',
-      l10n.hidden,
+      'Hidden',
       '-EncodedCommand',
       base64.encode(utf16),
     ],

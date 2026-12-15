@@ -20,6 +20,8 @@ import '../widgets/text_prompt.dart';
 import '../../../theme/app_layout.dart';
 import 'account_page.dart';
 import '../../../l10n/l10n.dart';
+import '../../accounts/account_windows.dart';
+import '../widgets/account_window_buttons.dart';
 
 /// Who you are signed in as, what that looks like to other people, and which
 /// other accounts this computer remembers.
@@ -155,14 +157,16 @@ class AccountPane extends ConsumerWidget {
                     style: context.text.subtitle,
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => LoginScreen.addAccount(context, ref),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(l10n.addAccount),
+              // Accounts are added in the main window; see account_page.dart.
+              if (!ref.watch(isAccountWindowProvider))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => LoginScreen.addAccount(context, ref),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(l10n.addAccount),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -232,14 +236,22 @@ class _AccountRow extends ConsumerWidget {
       ),
       title: entry.label,
       subtitle: entry.userId,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      trailing: accountOpenElsewhere(ref, entry)
+          ? const OpenElsewhereLabel()
+          : _buttons(context, ref),
+    );
+  }
+
+  Widget _buttons(BuildContext context, WidgetRef ref) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!ref.watch(isAccountWindowProvider))
           FilledButton(
             onPressed: () async {
               // Pop first: switching tears down every provider the settings
-              // screen is reading, and the route would be rebuilding against a
-              // disposed client while it animates away.
+              // screen is reading, and the route would be rebuilding against
+              // a disposed client while it animates away.
               Navigator.of(context).pop();
               await ref
                   .read(accountActionsProvider.notifier)
@@ -247,25 +259,22 @@ class _AccountRow extends ConsumerWidget {
             },
             child: Text(l10n.switchLabel),
           ),
-          IconButton(
-            tooltip: l10n.signOutLabel(entry.label),
-            onPressed: () async {
-              final choice = await confirmSignOut(
-                context,
-                account: entry.label,
-              );
-              if (choice == null) return;
-              await ref
-                  .read(accountActionsProvider.notifier)
-                  .signOutOther(
-                    entry.storageKey,
-                    keepSettings: choice.keepSettings,
-                  );
-            },
-            icon: Icon(Icons.logout, size: 18, color: context.colors.textMuted),
-          ),
-        ],
-      ),
+        OpenInNewWindowButton(entry: entry),
+        IconButton(
+          tooltip: l10n.signOutLabel(entry.label),
+          onPressed: () async {
+            final choice = await confirmSignOut(context, account: entry.label);
+            if (choice == null) return;
+            await ref
+                .read(accountActionsProvider.notifier)
+                .signOutOther(
+                  entry.storageKey,
+                  keepSettings: choice.keepSettings,
+                );
+          },
+          icon: Icon(Icons.logout, size: 18, color: context.colors.textMuted),
+        ),
+      ],
     );
   }
 }

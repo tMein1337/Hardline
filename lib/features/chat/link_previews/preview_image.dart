@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/bounded_image.dart';
 import 'link_preview.dart';
 
 /// A picture a preview names on a website. Loaded only from a site the lists
@@ -23,8 +24,8 @@ class PreviewNetworkImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bytes = ref.watch(previewImageProvider(url)).value;
     if (bytes == null) return fallback;
-    return Image.memory(
-      bytes,
+    return Image(
+      image: BoundedImage(MemoryImage(bytes)),
       fit: BoxFit.cover,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => fallback,

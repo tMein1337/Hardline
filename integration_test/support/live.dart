@@ -266,7 +266,7 @@ class LiveSession {
         debugPrint('[live] signing out failed: $error');
       }
     }
-    await b.dispose();
+    await disposeAccountClient(b, 'liveb');
     PathProviderPlatform.instance = _realPaths;
     try {
       _support.deleteSync(recursive: true);

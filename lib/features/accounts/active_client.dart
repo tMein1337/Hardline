@@ -61,7 +61,7 @@ final encryptionAvailableProvider = Provider<bool>(
 /// and no two live clients share a storage key.** Two clients on one key would
 /// open two sqlite handles on the same file.
 ///
-/// Nothing else should call `buildMatrixClient` or `Client.dispose`.
+/// Nothing else should call `buildMatrixClient` or `disposeAccountClient`.
 class ActiveClientController extends Notifier<ActiveClient> {
   @override
   ActiveClient build() => ref.watch(bootClientProvider);
@@ -92,7 +92,7 @@ class ActiveClientController extends Notifier<ActiveClient> {
       // Never leak a half-built client: without this the storage key stays
       // occupied by a dead handle and the next attempt to open the same account
       // fails on a locked database.
-      await next.dispose();
+      await disposeAccountClient(next, storageKey);
       rethrow;
     }
 
@@ -100,7 +100,7 @@ class ActiveClientController extends Notifier<ActiveClient> {
 
     // Not `logout()`: that clears the store, which would turn switching away
     // from an account into signing out of it.
-    await previous.client.dispose();
+    await disposeAccountClient(previous.client, previous.storageKey);
   }
 
   /// Replaces the live client with one that has just been logged into.
@@ -113,7 +113,7 @@ class ActiveClientController extends Notifier<ActiveClient> {
     if (identical(previous.client, client)) return;
 
     state = ActiveClient(client: client, storageKey: storageKey);
-    await previous.client.dispose();
+    await disposeAccountClient(previous.client, previous.storageKey);
   }
 }
 

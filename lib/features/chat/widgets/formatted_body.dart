@@ -18,6 +18,7 @@ import '../message_links.dart';
 import 'link_menu.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// A message's `formatted_body`, drawn.
 ///
@@ -695,10 +696,14 @@ class _MxcImage extends ConsumerWidget {
       child: uri.maybeWhen(
         data: (resolved) => resolved == null
             ? fallback
-            : Image.network(
-                resolved.toString(),
+            : Image(
+                image: BoundedImage(
+                  NetworkImage(
+                    resolved.toString(),
+                    headers: ref.watch(mediaRequestHeaders),
+                  ),
+                ),
                 height: size,
-                headers: ref.watch(mediaRequestHeaders),
                 errorBuilder: (_, _, _) => fallback,
                 gaplessPlayback: true,
               ),

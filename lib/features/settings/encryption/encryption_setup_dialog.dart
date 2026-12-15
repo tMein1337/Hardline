@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
@@ -12,6 +11,7 @@ import 'recovery_key_prompt.dart';
 import 'encryption_setup.dart';
 import 'encryption_status.dart';
 import '../../../l10n/l10n.dart';
+import '../../../core/platform/secret_clipboard.dart';
 
 /// What [EncryptionSetupDialog] is asked to do. Each one ends with a new
 /// recovery key on screen.
@@ -242,9 +242,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: _recoveryKey ?? ''),
-                  );
+                  await copySecret(_recoveryKey ?? '');
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(l10n.recoveryKeyCopied)),
