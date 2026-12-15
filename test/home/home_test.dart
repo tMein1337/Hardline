@@ -273,7 +273,10 @@ void main() {
       await c.read(forYouProvider.notifier).ready;
       c.read(forYouProvider.notifier).record(entry('b', 2));
       await pumpEventQueue();
-      expect(c.read(prefsProvider).getKeys(), isNot(contains('home_for_you_v1')));
+      expect(
+        c.read(prefsProvider).getKeys(),
+        isNot(contains('home_for_you_v1')),
+      );
       expect(stored.values['home_for_you_v1'], contains('"b"'));
     });
 

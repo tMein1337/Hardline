@@ -1855,6 +1855,8 @@
   "justNameServerComes": "Just the name — the server comes from the homeserver field.",
   "justNameWithoutWithout": "Just the name, without the @ and without the server.",
   "justNow": "just now",
+  "keepOpenedFiles": "Keep opened files",
+  "keepOpenedFilesInline": "“Open with default app” saves to a folder instead of a temporary copy",
   "keepRunningTrayWhen": "Keep running in the tray when I close the window",
   "keepSpacesOpen": "Keep the spaces open",
   "keepWhatIHave": "Keep what I have typed but not sent",

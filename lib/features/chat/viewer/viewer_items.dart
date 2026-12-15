@@ -3,14 +3,15 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../attachments/attachment_kind.dart';
 import '../attachments/safe_filename.dart';
 import '../message_item.dart';
+import 'open_copies.dart';
 
 /// What the viewer can page through from [event]: the attachments of the
 /// messages its sender sent in a row around it, oldest first. Not the whole
@@ -63,14 +64,35 @@ bool canOpenExternally(Event event) {
   return !_runnable.contains(extension);
 }
 
-/// Writes the attachment to a temporary folder and hands it to the system.
-Future<void> openExternally(Event event) async {
+/// Writes the attachment to a file and hands it to the system.
+///
+/// Into [keepIn] when that is set, like a download that stays. Otherwise a
+/// temporary copy, which [copies] deletes again once no program uses it.
+Future<void> openExternally(
+  Event event, {
+  String? keepIn,
+  OpenCopies? copies,
+}) async {
   if (!canOpenExternally(event)) return;
   final file = await event.downloadAndDecryptAttachment();
-  final temp = await getTemporaryDirectory();
-  final folder = Directory(p.join(temp.path, 'hardline-open'));
+  final folder = keepIn != null ? Directory(keepIn) : await openCopiesFolder();
   await folder.create(recursive: true);
-  final path = p.join(folder.path, safeFilename(attachmentName(event)));
+  final name = safeFilename(attachmentName(event));
+  // A copy from before may still be open somewhere: never write over it.
+  final path = await freePath(folder.path, name);
   await File(path).writeAsBytes(file.bytes, flush: true);
+  if (keepIn == null) copies?.track(path);
   await launchUrl(Uri.file(path));
+}
+
+/// [name] in [folder], or `name (2)`, `name (3)` … if that is taken.
+@visibleForTesting
+Future<String> freePath(String folder, String name) async {
+  final stem = p.basenameWithoutExtension(name);
+  final extension = p.extension(name);
+  var path = p.join(folder, name);
+  for (var n = 2; await File(path).exists(); n++) {
+    path = p.join(folder, '$stem ($n)$extension');
+  }
+  return path;
 }

@@ -18,10 +18,12 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
 import '../attachments/attachment_download.dart';
+import '../attachments/media_prefs.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
+import 'open_copies.dart';
 import 'viewer_items.dart';
 import '../../../l10n/l10n.dart';
 
@@ -305,7 +307,13 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                             tooltip: l10n.openDefaultApp,
                             onTap: () => unawaited(
                               _run(
-                                () => openExternally(event),
+                                () => openExternally(
+                                  event,
+                                  keepIn: ref
+                                      .read(mediaPrefsProvider)
+                                      .keepOpenedIn,
+                                  copies: ref.read(openCopiesProvider),
+                                ),
                                 l10n.couldNotOpen,
                               ),
                             ),

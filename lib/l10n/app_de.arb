@@ -994,6 +994,8 @@
   "justNameServerComes": "Nur der Name — der Server kommt aus dem Homeserver-Feld.",
   "justNameWithoutWithout": "Nur der Name, ohne @ und ohne Server.",
   "justNow": "gerade eben",
+  "keepOpenedFiles": "Geöffnete Dateien behalten",
+  "keepOpenedFilesInline": "„Mit Standard-App öffnen“ legt die Datei in einem Ordner ab statt als temporäre Kopie",
   "keepRunningTrayWhen": "Beim Schließen des Fensters im Tray weiterlaufen",
   "keepSpacesOpen": "Spaces offen halten",
   "keepWhatIHave": "Behalten, was ich getippt, aber nicht gesendet habe",
