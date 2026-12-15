@@ -9,6 +9,7 @@ import '../../common/hoverable.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../call_controller_provider.dart';
+import '../floating/side_call.dart' show callOnStageProvider;
 import '../livekit_call_controller.dart';
 import '../voice_prefs_controller.dart';
 import '../wayland_screencast.dart';
@@ -27,11 +28,14 @@ class VoiceStatusFooter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(callControllerProvider);
+    // The big call view brings its own controls; the tile is for when you
+    // look at something else and the call carries on out of sight.
+    final onStage = context.shapes.floating && ref.watch(callOnStageProvider);
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.status == CallStatus.idle) {
+        if (controller.status == CallStatus.idle || onStage) {
           return const SizedBox.shrink();
         }
 
@@ -311,6 +315,7 @@ class _FloatingCallTile extends ConsumerWidget {
         shape: context.shapes.row(),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(

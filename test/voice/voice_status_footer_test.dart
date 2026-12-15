@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/widgets/voice_status_footer.dart';
@@ -39,6 +40,9 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool get isInCall => true;
 
   @override
+  bool isInCallFor(String roomId) => roomId == _room;
+
+  @override
   String? get roomId => _room;
 
   @override
@@ -66,7 +70,11 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 void main() {
   late _Call call;
 
-  Future<void> pump(WidgetTester tester, {required bool floating}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    required bool floating,
+    String? selectedRoom,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     final client = FakeMatrixClient()..addRoom(_room, name: 'Lounge');
@@ -77,6 +85,7 @@ void main() {
           prefsProvider.overrideWithValue(sp),
           clientProvider.overrideWithValue(client),
           callControllerProvider.overrideWithValue(call),
+          selectedRoomIdProvider.overrideWithValue(selectedRoom),
         ],
         child: MaterialApp(
           theme: buildThemeData(
@@ -108,6 +117,14 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.call_end));
     expect(call.left, isTrue);
+  });
+
+  testWidgets('the tile steps aside while the call fills the view', (
+    tester,
+  ) async {
+    await pump(tester, floating: true, selectedRoom: _room);
+    expect(find.byKey(const Key('call_tile')), findsNothing);
+    expect(find.byIcon(Icons.call_end), findsNothing);
   });
 
   testWidgets('the legacy layout keeps its bar', (tester) async {
