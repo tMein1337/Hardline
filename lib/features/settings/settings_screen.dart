@@ -308,10 +308,12 @@ class _SignOutItem extends ConsumerWidget {
         borderRadius: radius,
         hoverColor: colors.danger.withValues(alpha: 0.12),
         onTap: () async {
-          final confirmed = await confirmSignOut(context);
-          if (!confirmed || !context.mounted) return;
+          final choice = await confirmSignOut(context);
+          if (choice == null || !context.mounted) return;
           Navigator.of(context).pop();
-          await ref.read(accountActionsProvider.notifier).signOutActive();
+          await ref
+              .read(accountActionsProvider.notifier)
+              .signOutActive(keepSettings: choice.keepSettings);
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -332,32 +334,66 @@ class _SignOutItem extends ConsumerWidget {
 }
 
 /// Shared by the sidebar and the account pane, so the warning is worded once.
-Future<bool> confirmSignOut(BuildContext context, {String? account}) async {
+/// Asks before signing out. Null: cancelled. Otherwise whether to keep the
+/// account's settings here, encrypted, rather than delete them.
+Future<SignOutChoice?> confirmSignOut(
+  BuildContext context, {
+  String? account,
+}) async {
   final colors = context.colors;
-  final result = await showDialog<bool>(
+  var keep = false;
+  return showDialog<SignOutChoice>(
     context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(l10n.logOut2, style: context.text.title),
-      content: Text(
-        account == null
-            ? l10n.deviceWillSignedOut
-            : l10n.signsAccountOutDevice(account),
-        style: context.text.subtitle,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        backgroundColor: colors.floatingSurface,
+        title: Text(l10n.logOut2, style: context.text.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              account == null
+                  ? l10n.deviceWillSignedOut
+                  : l10n.signsAccountOutDevice(account),
+              style: context.text.subtitle,
+            ),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              key: const Key('sign_out_keep_settings'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: keep,
+              onChanged: (value) => setState(() => keep = value ?? false),
+              title: Text(
+                l10n.keepSettingsEncrypted,
+                style: context.text.messageBody,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          ),
+          TextButton(
+            key: const Key('sign_out_confirm'),
+            onPressed: () =>
+                Navigator.of(context).pop(SignOutChoice(keepSettings: keep)),
+            child: Text(l10n.logOut, style: TextStyle(color: colors.danger)),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n.logOut, style: TextStyle(color: colors.danger)),
-        ),
-      ],
     ),
   );
-  return result ?? false;
+}
+
+/// What the sign-out dialog was answered with.
+class SignOutChoice {
+  const SignOutChoice({required this.keepSettings});
+
+  final bool keepSettings;
 }
 
 class _CloseButton extends StatelessWidget {

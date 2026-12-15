@@ -4,7 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../accounts/account_settings_store.dart';
 import '../../chat/widgets/link_confirmation.dart';
 import '../device_encryption.dart';
 import '../security_prefs.dart';
@@ -52,6 +54,7 @@ class SecurityPane extends ConsumerWidget {
         const SizedBox(height: 32),
         SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
+        const _Leftovers(),
       ],
     );
   }
@@ -90,6 +93,68 @@ class SecurityPane extends ConsumerWidget {
         const SizedBox(height: 22),
         SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
+        const _Leftovers(),
+      ],
+    );
+  }
+}
+
+/// Settings that signed-out accounts left on this computer: kept on purpose
+/// (encrypted), or plain from before signing out deleted them. Only shown
+/// when there are any.
+class _Leftovers extends ConsumerWidget {
+  const _Leftovers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(leftoversProvider);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final prefs = ref.read(prefsProvider);
+
+    Future<void> delete(Iterable<Leftover> which) async {
+      for (final item in which) {
+        await deleteAccountSettings(prefs, item.userId);
+      }
+      ref.invalidate(leftoversProvider);
+    }
+
+    return Column(
+      key: const Key('security_leftovers'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.signedOutAccounts),
+        SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in items)
+                SettingsRow(
+                  title: item.userId,
+                  subtitle: item.encrypted
+                      ? l10n.settingsKeptEncrypted
+                      : l10n.settingsLeftPlain,
+                  trailing: TextButton(
+                    key: Key('leftover_delete_${item.userId}'),
+                    onPressed: () => delete([item]),
+                    child: Text(l10n.delete),
+                  ),
+                ),
+              if (items.length > 1)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('leftovers_delete_all'),
+                    onPressed: () => delete(items),
+                    child: Text(
+                      l10n.deleteAll,
+                      style: TextStyle(color: context.colors.danger),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
