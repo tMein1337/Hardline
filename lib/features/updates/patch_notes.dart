@@ -42,7 +42,8 @@ String _plain(String text) => text
     .replaceAll(RegExp(r'\*\*|__|`'), '')
     .trim();
 
-/// For releases from before “Quick patch notes”, keyed by version.
+/// For releases from before “Quick patch notes”, keyed by version: every
+/// release published without such a list has one here.
 const kBundledPatchNotes = <String, List<String>>{
   '0.5.0': [
     'Updates from inside the app, installed with one click on Windows',
@@ -69,10 +70,24 @@ const kBundledPatchNotes = <String, List<String>>{
     'Mentions with @ completion',
     'An image viewer and a text size setting',
   ],
+  '0.3.0-macos': [
+    'The first build for macOS, one app for Apple silicon and Intel',
+    'Same app code as 0.3.0',
+  ],
   '0.2.0': [
     'A call interface',
     'Several screen shares at once',
     'An always-on-top call overlay',
+  ],
+  '0.1.1': [
+    'Starts on a clean Windows, without installing the Visual C++ runtime',
+    'A Windows installer, next to the portable zip',
+  ],
+  '0.1.0': [
+    'First public release, for Windows',
+    'Spaces, rooms, messages and file attachments',
+    'Voice and video calls with screen sharing, in encrypted rooms too',
+    'Themes you can edit, with three built in',
   ],
 };
 
