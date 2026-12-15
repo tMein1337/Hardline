@@ -65,6 +65,27 @@ class MicTap {
   double _peak = silenceDb;
   bool _delivered = false;
 
+  /// Whether a reading arrived since the last [takePeakDb].
+  bool _fresh = false;
+
+  /// The most recent reading the visualizer delivered, and when.
+  double _latest = silenceDb;
+  DateTime? _latestAt;
+
+  /// How long the latest reading stands in for one that has not come yet.
+  ///
+  /// The visualizer delivers about one reading per 10ms audio frame, but not
+  /// on a clock: frames arrive in bursts, and the event channel adds jitter
+  /// of its own. Polled every 10 or 20ms, plenty of polls land between two
+  /// readings — and reporting silence for those would make the meter flicker
+  /// and the speaking ring stutter on a steady voice. A reading older than
+  /// this is not repeated: the tap has stopped, and silence is the truth.
+  static const staleAfter = Duration(milliseconds: 100);
+
+  /// Where [takePeakDb] reads the time. Replaced by tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
   /// Whether the tap has ever produced a reading.
   ///
   /// False means the native visualizer never started — an older plugin, an
@@ -80,12 +101,21 @@ class MicTap {
   /// The loudest reading in dB since the last call, and resets.
   ///
   /// A peak rather than the latest value, for the same reason the remote half
-  /// reads cumulative counters: the tap delivers ten times faster than anything
-  /// reads it, and sampling one instant in ten would miss the attack of a
-  /// syllable — which is exactly the moment a gate has to open on.
+  /// reads cumulative counters: the tap delivers up to ten times faster than
+  /// anything reads it, and sampling one instant in ten would miss the attack
+  /// of a syllable — which is exactly the moment a gate has to open on.
+  ///
+  /// When nothing arrived since the last call, the latest reading is returned
+  /// again for up to [staleAfter], and silence after that.
   double takePeakDb() {
+    if (!_fresh) {
+      final at = _latestAt;
+      final recent = at != null && clock().difference(at) < staleAfter;
+      return recent ? _latest : silenceDb;
+    }
     final peak = _peak;
     _peak = silenceDb;
+    _fresh = false;
     return peak;
   }
 
@@ -94,9 +124,9 @@ class MicTap {
     await detach();
 
     // Claimed *before* starting, and kept even if starting fails. The caller
-    // asks on every 100ms tick, so a tap that gave the track back on failure
-    // would spend the whole call building and tearing down a native visualizer
-    // ten times a second, logging as it went.
+    // asks on every tick, so a tap that gave the track back on failure would
+    // spend the whole call building and tearing down a native visualizer up to
+    // a hundred times a second, logging as it went.
     _trackId = track.mediaStreamTrack.id;
 
     final visualizer = lk.createVisualizer(
@@ -119,8 +149,8 @@ class MicTap {
       await visualizer.start();
       debugPrint('[voice] microphone tap started on $_trackId');
     } catch (error, stack) {
-      // The track stays claimed, so this is said once rather than ten times a
-      // second. `isLive` stays false and the sampler falls back to statistics.
+      // The track stays claimed, so this is said once rather than on every
+      // tick. `isLive` stays false and the sampler falls back to statistics.
       debugPrint('[voice] the microphone tap did not start: $error\n$stack');
       await _releaseVisualizer();
     }
@@ -146,20 +176,31 @@ class MicTap {
     _trackId = null;
     _peak = silenceDb;
     _delivered = false;
+    _fresh = false;
+    _latest = silenceDb;
+    _latestAt = null;
     await _releaseVisualizer();
   }
 
   Future<void> dispose() => detach();
 
-  void _onBands(lk.AudioVisualizerEvent event) {
-    final db = loudestDb(event.event);
+  void _onBands(lk.AudioVisualizerEvent event) => deliver(event.event);
+
+  /// Takes one visualizer event's bands. Public for tests, which have no
+  /// native visualizer to receive them from.
+  @visibleForTesting
+  void deliver(List<Object?> bands) {
+    final db = loudestDb(bands);
     if (db == null) return;
 
     if (!_delivered) {
       _delivered = true;
       debugPrint('[voice] microphone tap is delivering');
     }
-    if (db > _peak) _peak = db;
+    if (!_fresh || db > _peak) _peak = db;
+    _fresh = true;
+    _latest = db;
+    _latestAt = clock();
   }
 
   /// How many bands the visualizer is asked for.
