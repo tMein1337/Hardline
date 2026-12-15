@@ -24,7 +24,7 @@
 ///
 /// This covers the Dart layer. The Flutter engine and the native libraries it
 /// bundles are archived by pinning the Flutter SDK version recorded in
-/// `RELEASING.md`.
+/// `docs/releasing.md`.
 library;
 
 import 'dart:io';

@@ -178,7 +178,7 @@
   "buildInfoCopied": "Build-Infos kopiert.",
   "buildMadeCommitShort": "Dieser Build wurde aus Commit {short} erstellt.",
   "buildMadeTagBuildTag": "Dieser Build wurde aus Tag {buildTag}, Commit {short} erstellt.",
-  "buildStepsREADMEMd": "Build-Schritte: README.md im Repository.",
+  "buildStepsContributingMd": "Build-Schritte: CONTRIBUTING.md im Repository.",
   "buildingProfileVersionNow": "Baue gerade die Profilversion.",
   "built": "Erstellt",
   "builtDuplicateMakeChanges": "Eingebaut. Dupliziere es, um etwas zu ändern.",

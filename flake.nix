@@ -13,7 +13,7 @@
   # for a caller in trusted-users; for anyone else it is ignored by design,
   # since a cache can serve arbitrary binaries. The NixOS module therefore
   # offers to add the cache to the system configuration (binaryCache.enable),
-  # and the README gives the nix.conf lines for other systems.
+  # and docs/nix.md gives the nix.conf lines for other systems.
   nixConfig = {
     extra-substituters = [ "https://hardline.cachix.org" ];
     extra-trusted-public-keys = [ "hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=" ];
@@ -157,7 +157,7 @@
               # Flutter runner leaves the executable with no usable RUNPATH under
               # Nix — so put the bundle lib dirs on the path too. Nonexistent
               # before the first build (harmless). The hermetic package patches
-              # rpaths instead; see NIX-PACKAGING.md.
+              # rpaths instead; see docs/nix.md.
               _root="$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
               for _flavor in debug profile release; do
                 export LD_LIBRARY_PATH="$_root/build/linux/x64/$_flavor/bundle/lib:$LD_LIBRARY_PATH"

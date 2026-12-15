@@ -192,29 +192,16 @@ if ($source.Contains([string][char]0x00E2 + [char]0x20AC)) {
 
 $readme = @"
 Hardline $Version
-An independent desktop client for the Matrix protocol.
 
-Run hardline.exe from this folder. Keep the folder together: the DLLs and the
-data\ directory beside the executable are part of the application, and it will
-not start without them.
+Start hardline.exe. Keep the folder together: the app needs the files beside it.
 
-Copyright (C) 2026 Mein1337
-Licensed under the GNU Affero General Public License, version 3 or later.
-This program comes with ABSOLUTELY NO WARRANTY.
+Copyright (C) 2026 Mein1337. AGPL-3.0-or-later, with ABSOLUTELY NO WARRANTY.
 
-  LICENSE                 the full licence text
-  THIRD_PARTY_NOTICES.md  the components this is built from, and their licences
-  PRIVACY.md              what is stored locally, and what is sent where
-  SOURCE.md               how to obtain the source code for THIS build
-
-Source for this exact build:
-  https://github.com/tMein1337/hardline/tree/$commit
-
-Release page:
-  https://github.com/tMein1337/hardline/releases/tag/$Tag
-
-Hardline is not affiliated with, endorsed by, or sponsored by The Matrix.org
-Foundation C.I.C. or by Google LLC.
+  LICENSE                 licence text
+  THIRD_PARTY_NOTICES.md  components and their licences
+  PRIVACY.md              privacy
+  SOURCE.md               source code for this build:
+                          https://github.com/tMein1337/hardline/tree/$commit
 "@
 [System.IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, $utf8NoBom)
 

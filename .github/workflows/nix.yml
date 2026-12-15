@@ -44,6 +44,7 @@ on:
       # Bundled into the app as assets, and the icon the package installs.
       - 'LICENSE'
       - 'PRIVACY.md'
+      - 'docs/privacy.md'
       - 'macos/Runner/Assets.xcassets/AppIcon.appiconset/**'
       - '.github/workflows/nix.yml'
   # nixpkgs moves under the package even when the repository does not: catch
@@ -92,7 +93,7 @@ jobs:
             expected=null
           fi
           if [ "$declared" != "$expected" ]; then
-            echo "::error file=nix/release.nix::tag must be $expected here, is $declared (see RELEASING.md, Nix release)"
+            echo "::error file=nix/release.nix::tag must be $expected here, is $declared (see docs/releasing.md, Nix release)"
             exit 1
           fi
 

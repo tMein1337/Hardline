@@ -49,7 +49,8 @@ const String kStreamsKey = 'io.hardline.streams';
 /// `slot_id` and `sticky_key`. Reading it is free and additive — every use of
 /// this set matches on the type alone, and `isRingExpired` reads `sender_ts`
 /// and `lifetime`, which the new shape still carries. **Sending** the new
-/// spelling is not done here; see TODOs for why that waits.
+/// spelling is not done here: the MSC is still moving, and whether Element
+/// rings on it can only be checked against Element, so it waits for that test.
 ///
 /// `m.rtc.decline` is deliberately absent. It is part of the same MSC and it is
 /// not a ring — rendering a decline as "started a call" would be worse than not

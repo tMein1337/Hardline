@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The Flutter SDK the package is built with: Flutter 3.44, the line the
-# Windows and macOS releases use (RELEASING.md) and the first whose Dart
+# Windows and macOS releases use (docs/releasing.md) and the first whose Dart
 # satisfies pubspec.yaml's `sdk: ^3.12.2`.
 #
 # Taken from the nixpkgs that builds the package whenever it has one

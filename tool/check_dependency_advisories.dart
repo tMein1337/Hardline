@@ -20,8 +20,8 @@
 ///
 /// It covers the Dart layer only, because that is what `pubspec.lock` pins.
 /// The Flutter engine and the native libraries it bundles move with the
-/// Flutter SDK version recorded in `RELEASING.md`, and are tracked by keeping
-/// that current.
+/// Flutter SDK version recorded in `docs/releasing.md`, and are tracked by
+/// keeping that current.
 ///
 /// Network access is required. With `--offline` it reports what it *would*
 /// query and exits zero, so a build without connectivity is not blocked —

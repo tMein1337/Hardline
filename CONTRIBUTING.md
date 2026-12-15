@@ -5,107 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Contributing to Hardline
 
-Thanks for looking. Before anything else, the part that has to be unambiguous:
-
-## Licensing of contributions
-
-**By submitting a contribution to this project, you agree that it is licensed
-under the GNU Affero General Public License, version 3 or (at your option) any
-later version — `AGPL-3.0-or-later` — unless explicitly agreed otherwise in
-writing before the contribution is merged.**
-
-"Contribution" means anything you submit for inclusion: code, tests,
-documentation, translations, icons, themes, build files, or patches sent by any
-route.
-
-You also confirm that:
-
-1. You wrote the contribution, or you otherwise have the right to submit it
-   under `AGPL-3.0-or-later`.
-2. If your employer has rights to work you produce, you have their permission to
-   contribute it, or they have waived those rights.
-3. You are not knowingly submitting code copied from a source whose license is
-   incompatible with `AGPL-3.0-or-later`, and not from a decompiled or otherwise
-   proprietary binary.
-
-There is no copyright assignment. You keep the copyright in what you write. This
-statement exists only so the project can keep distributing the whole work under
-one license — without it, a repository with several contributors eventually
-cannot answer the question "may this be released at all?".
-
-### Adding a license header
-
-New files that this project authors carry:
-
-```dart
-// SPDX-FileCopyrightText: 2026 Mein1337
-// SPDX-License-Identifier: AGPL-3.0-or-later
-```
-
-If you would like your own copyright line on files you author, add it as an
-additional `SPDX-FileCopyrightText` line rather than replacing the existing one:
-
-```dart
-// SPDX-FileCopyrightText: 2026 Mein1337
-// SPDX-FileCopyrightText: 2026 Your Name
-// SPDX-License-Identifier: AGPL-3.0-or-later
-```
-
-Never add a copyright line to a file this project did not author, and never
-replace a third-party file's notices with ours.
-
-### Adding a dependency
-
-A new dependency is a licensing decision, not just a technical one.
-
-- Its license must be compatible with `AGPL-3.0-or-later` for distribution in a
-  combined work.
-- After changing `pubspec.yaml` or `pubspec.lock`, regenerate the notices:
-
-  ```sh
-  dart run tool/generate_third_party_notices.dart
-  ```
-
-  Commit the regenerated `THIRD_PARTY_NOTICES.md` with your change. The
-  release checklist runs the same tool with `--check`.
-
-- Check it for known advisories before proposing it:
-
-  ```sh
-  dart run tool/check_dependency_advisories.dart
-  ```
-
-## Translations
-
-To add a language or fix a translation, see
-[`TRANSLATING.md`](TRANSLATING.md).
-
-## Reporting a security issue
-
-Please do **not** open a public issue for a security problem. See
-[`SECURITY.md`](SECURITY.md).
-
-## Getting set up
-
-Hardline is a Flutter application; Windows desktop is the primary target.
+**By submitting a contribution, you agree that it is licensed under
+`AGPL-3.0-or-later`, and you confirm that you have the right to submit it.**
+You keep your copyright.
 
 ```sh
 flutter pub get
 flutter run -d windows
 ```
 
-Needs the Rust toolchain on PATH - `flutter_vodozemac` builds vodozemac through
-cargokit - and MSVC for the Windows build. The first Windows build downloads a
-large prebuilt `libwebrtc`.
-
-On Linux outside Nix, voice messages need the SDL2, libopus and libogg
-development packages (on Debian and Ubuntu: `libsdl2-dev libopus-dev
-libogg-dev`).
-
-There is a Nix flake for a reproducible Linux dev shell — see
-[`NIX-PACKAGING.md`](NIX-PACKAGING.md).
-
-## Before you open a pull request
+Before a pull request, these must pass:
 
 ```sh
 flutter analyze
@@ -113,60 +22,9 @@ flutter test
 dart run tool/generate_third_party_notices.dart --check
 ```
 
-All three must pass.
+Translations: [docs/translating.md](docs/translating.md).
 
-On Windows there is a fourth, which drives the real application in a real
-window and asks Windows itself what happened — whether a chord is actually
-registered, for instance, rather than whether the app believes it is:
+Security problems: not as a public issue, see [`SECURITY.md`](SECURITY.md).
 
-```sh
-flutter drive --driver=test_driver/integration_test.dart \
-  --target=integration_test/all_test.dart -d windows
-flutter drive --driver=test_driver/integration_test.dart \
-  --target=integration_test/overlay_window_flow.dart -d windows --profile
-```
-
-Every suite against a debug build, then the overlay's again with `--profile`.
-That is an AOT build, like the one that ships, and it matters for exactly that
-suite: a debug build starts the overlay's second engine slowly enough to hide a
-bug that every release had. The others are not run that way because
-`flutter_test` cannot type into a profile build — `enterText` arrives empty — so
-they would fail there with nothing wrong.
-
-It opens a window, presses real keys, drags the real mouse and puts the overlay
-over the whole primary monitor, so only run it on a machine nobody is using; it
-refuses to start if some other application has the foreground. It never touches
-your own account or preferences. A new suite goes in
-`integration_test/<name>_flow.dart` and is listed in `all_test.dart`, which
-explains why it is one file and why it is driven rather than run with
-`flutter test`.
-
-If you changed dependencies, also run the advisory check, which needs network
-access:
-
-```sh
-dart run tool/check_dependency_advisories.dart
-```
-
-## House style
-
-The codebase has a consistent voice, and matching it matters more than any
-individual rule below.
-
-- **Widgets never name a colour, a size or a font directly.** They read roles
-  through `context.colors`, `context.metrics` and `context.text`.
-  `lib/theme/palettes.dart` is the only file allowed to contain hex literals.
-- **Do not reproduce another product's interface.** Generic patterns — a space
-  rail, a room list, a message timeline, a participant list — are fine and
-  expected. Copying a specific product's palette, proportions, iconography or
-  motion is not, and will be rejected regardless of how well it is implemented.
-  See Phase 4 of the release roadmap for the history behind that rule.
-- **English**, to match the existing comments.
-- Prefer a **small, focused pull request** with a message that says why.
-
-## Interface design changes
-
-Hardline's look is deliberate: a black panel, an orange accent, square-cut
-markers, and instrument colours that mean the same thing everywhere — green for
-normal, amber for caution, red for warning. If you are changing visual design,
-say in the pull request how the change fits that language.
+Setup requirements, integration tests, license headers, dependencies and house
+style: [docs/development.md](docs/development.md).

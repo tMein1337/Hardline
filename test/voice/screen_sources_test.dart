@@ -128,7 +128,7 @@ void main() {
     test('keeps an ordinary window', () {
       expect(
         isShareableSource(
-          name: 'notes.md - Visual Studio Code',
+          name: 'README.md - Visual Studio Code',
           isWindow: true,
           thumbnailWidth: 320,
           thumbnailHeight: 180,

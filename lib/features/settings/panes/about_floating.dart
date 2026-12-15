@@ -338,7 +338,7 @@ class _DocAside extends StatelessWidget {
             l10n.buildDoesNotSay,
           'git clone $kRepositoryUrl',
           if (kHasExactSource) 'git checkout $kBuildCommit',
-          l10n.buildStepsREADMEMd,
+          l10n.buildStepsContributingMd,
         ],
       ),
       _AboutDoc.thirdParty => (
@@ -439,8 +439,8 @@ class _DocAside extends StatelessWidget {
           onPressed: () => DocumentViewer.open(
             context,
             title: l10n.privacyInformation,
-            assetPath: 'PRIVACY.md',
-            externalUrl: kPrivacyUrl,
+            assetPath: 'docs/privacy.md',
+            externalUrl: kPrivacyDetailsUrl,
           ),
           child: Text(l10n.readFull),
         ),

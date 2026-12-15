@@ -54,7 +54,7 @@ class ThemeEntry {
   final Map<String, int> colors;
 
   /// Fallback avatar colours, packed ARGB. Carried faithfully through copies,
-  /// export and import, but there is no editor for it — see the README.
+  /// export and import, but there is no editor for it.
   final List<int> avatarPalette;
 
   /// Corners, card background and avatars. Travels with the colours through

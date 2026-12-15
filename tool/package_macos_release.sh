@@ -19,7 +19,7 @@
 #   tool/package_macos_release.sh <version> <tag> [--skip-build-check]
 #
 # Signing is not done here. When the build is signed, sign the .app before
-# running this and notarize the .dmg afterwards (see RELEASING.md).
+# running this and notarize the .dmg afterwards (see docs/releasing.md).
 
 set -euo pipefail
 
@@ -93,34 +93,18 @@ fi
 
 cat > "$stage/README.txt" <<EOF
 Hardline $version
-An independent desktop client for the Matrix protocol.
 
-Drag Hardline.app into Applications, then open it from there.
+Drag Hardline.app into Applications and open it from there. The app is not
+notarized: if macOS blocks it, open it once, then choose "Open Anyway" under
+System Settings > Privacy & Security (macOS 14 and earlier: right-click > Open).
 
-If macOS says the app "cannot be opened" or "is damaged", this build is not
-notarized by Apple. Open it anyway like this:
-  macOS 15 and later: try to open it once, then System Settings > Privacy &
-    Security > scroll down > "Open Anyway".
-  macOS 14 and earlier: right-click Hardline.app > Open > Open.
-Check the SHA-256 on the release page before you do.
+Copyright (C) 2026 Mein1337. AGPL-3.0-or-later, with ABSOLUTELY NO WARRANTY.
 
-Copyright (C) 2026 Mein1337
-Licensed under the GNU Affero General Public License, version 3 or later.
-This program comes with ABSOLUTELY NO WARRANTY.
-
-  LICENSE                 the full licence text
-  THIRD_PARTY_NOTICES.md  the components this is built from, and their licences
-  PRIVACY.md              what is stored locally, and what is sent where
-  SOURCE.md               how to obtain the source code for THIS build
-
-Source for this exact build:
-  https://github.com/tMein1337/hardline/tree/$commit
-
-Release page:
-  https://github.com/tMein1337/hardline/releases/tag/$tag
-
-Hardline is not affiliated with, endorsed by, or sponsored by The Matrix.org
-Foundation C.I.C. or by Google LLC.
+  LICENSE                 licence text
+  THIRD_PARTY_NOTICES.md  components and their licences
+  PRIVACY.md              privacy
+  SOURCE.md               source code for this build:
+                          https://github.com/tMein1337/hardline/tree/$commit
 EOF
 
 # The usual drag-to-install shortcut.

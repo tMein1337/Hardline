@@ -56,9 +56,8 @@ class CallVideoFeed {
 /// room state cannot carry — whether their camera is live, and whether they
 /// have muted their own microphone.
 ///
-/// "Live" is the distinction `notes.md` draws between the two halves of a
-/// MatrixRTC call: room state says who *claims* to be in it, LiveKit carries the
-/// media. Everybody here is connected right now. The name also avoids a
+/// "Live" marks the distinction between the two halves of a MatrixRTC call:
+/// room state says who *claims* to be in it, LiveKit carries the media. Everybody here is connected right now. The name also avoids a
 /// collision — the Matrix SDK exports a `CallParticipant` of its own, belonging
 /// to the VoIP layer this app deliberately bypasses.
 ///
