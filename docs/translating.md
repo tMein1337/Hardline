@@ -1,7 +1,7 @@
 # Translating Hardline
 
 Hardline's text lives in plain JSON files, one per language, in
-[`lib/l10n/`](lib/l10n/). They use Flutter's ARB format. Every language that
+[`lib/l10n/`](../lib/l10n/). They use Flutter's ARB format. Every language that
 has a file there is built into the app; there is nothing to download
 separately.
 

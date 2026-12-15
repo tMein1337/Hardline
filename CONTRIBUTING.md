@@ -22,7 +22,7 @@ flutter test
 dart run tool/generate_third_party_notices.dart --check
 ```
 
-Translations: [`TRANSLATING.md`](TRANSLATING.md).
+Translations: [docs/translating.md](docs/translating.md).
 
 Security problems: not as a public issue, see [`SECURITY.md`](SECURITY.md).
 
