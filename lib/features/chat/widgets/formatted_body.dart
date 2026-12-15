@@ -46,8 +46,9 @@ class FormattedBody extends ConsumerStatefulWidget {
   final String html;
   final TextStyle style;
 
-  /// User id to display name, for the people `m.mentions` names. A link to
-  /// one of them is drawn as a mention under the name this client knows.
+  /// User id to display name, as this client knows them. A link to a user is
+  /// drawn as a mention under that name, or under the Matrix ID when the user
+  /// is not in here; never under the link's own text.
   final Map<String, String> mentions;
 
   final String? suffix;
@@ -580,7 +581,9 @@ class _Renderer {
     final target = parseMatrixTo(uri);
     if (target != null && target.identifier.startsWith('@')) {
       final userId = target.identifier;
-      final name = mentions[userId] ?? anchor.text.replaceFirst('@', '');
+      // Never the link text: the sender writes that, and `@Ole` over a link
+      // to someone else would read as a real mention of Ole.
+      final name = mentions[userId] ?? userId.substring(1);
       return [
         TextSpan(
           text: '@$name',

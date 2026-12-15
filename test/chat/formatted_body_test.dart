@@ -128,6 +128,18 @@ void main() {
     expect(spanWith(tester, '@Alice'), isNotNull);
   });
 
+  testWidgets('a pill to someone unknown shows the Matrix ID, not the text', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      'hi <a href="https://matrix.to/#/@mallory:evil.example">@Ole</a>',
+    );
+
+    expect(spanWith(tester, '@Ole'), isNull);
+    expect(spanWith(tester, '@mallory:evil.example'), isNotNull);
+  });
+
   testWidgets('a spoiler is hidden until clicked', (tester) async {
     await pump(tester, 'a <span data-mx-spoiler="">secret</span>');
 
