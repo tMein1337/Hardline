@@ -326,11 +326,21 @@ class CallEncryptionManager {
   /// anyway. Contrast with trusting `member.id`, where any room member could
   /// submit a key attributed to someone else and have that person's stream
   /// decoded as theirs.
+  ///
+  /// Where the device is known, it comes from the Olm sender key rather than
+  /// from `claimed_device_id`, and a key whose claim disagrees with it is
+  /// dropped.
   String? _participantIdFor(ToDeviceEvent event, Map<Object?, Object?> member) {
     final claimedDeviceId = member['claimed_device_id'];
-    if (claimedDeviceId is String && claimedDeviceId.isNotEmpty) {
-      return '${event.sender}:$claimedDeviceId';
+    final claimed = claimedDeviceId is String && claimedDeviceId.isNotEmpty
+        ? claimedDeviceId
+        : null;
+    final verified = mediaKeySenderDevice(event, client.userDeviceKeys);
+    if (verified != null) {
+      if (claimed != null && claimed != verified) return null;
+      return '${event.sender}:$verified';
     }
+    if (claimed != null) return '${event.sender}:$claimed';
 
     // No claimed device: fall back to matching the membership id against room
     // state, which still yields a device — restricted to memberships published
@@ -351,6 +361,16 @@ class CallEncryptionManager {
   void _onToDeviceEvent(ToDeviceEvent event) {
     if (_disposed) return;
     if (event.type != kCallEncryptionKeysEventType) return;
+
+    // Only keys that came through Olm. The SDK also passes on plain to-device
+    // messages, and those only say who sent them because the sender's
+    // homeserver says so.
+    if (event.encryptedContent == null) {
+      debugPrint(
+        '[voice] discarding unencrypted media key from ${event.sender}',
+      );
+      return;
+    }
 
     try {
       final content = event.content;
@@ -397,4 +417,22 @@ class CallEncryptionManager {
     _outboundKey = null;
     _sentTo.clear();
   }
+}
+
+/// The device that sent the Olm-encrypted [event], found by its Curve25519
+/// sender key among [userDeviceKeys]. Null when the event was not encrypted or
+/// the device is not known yet.
+@visibleForTesting
+String? mediaKeySenderDevice(
+  ToDeviceEvent event,
+  Map<String, DeviceKeysList> userDeviceKeys,
+) {
+  final senderKey = event.encryptedContent?['sender_key'];
+  if (senderKey is! String || senderKey.isEmpty) return null;
+  final devices = userDeviceKeys[event.sender]?.deviceKeys.values;
+  if (devices == null) return null;
+  for (final device in devices) {
+    if (device.curve25519Key == senderKey) return device.deviceId;
+  }
+  return null;
 }
