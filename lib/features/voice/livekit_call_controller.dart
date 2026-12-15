@@ -527,7 +527,7 @@ class LiveKitCallController extends ChangeNotifier {
       // Media is up, so publish state last: a participant others can hear but
       // cannot see is a better failure than the reverse.
       _activeFocus = focus;
-      await _publishMembership(room, focus);
+      final membershipEventId = await _publishMembership(room, focus);
       timer.step('publishing the membership');
 
       // Only when we are the ones starting it. A ring is a doorbell, and
@@ -535,7 +535,7 @@ class LiveKitCallController extends ChangeNotifier {
       // everybody every time one more person walked in.
       //
       // `wasEmpty` was read before our own membership went up, above.
-      if (wasEmpty) unawaited(_sendRing(room));
+      if (wasEmpty) unawaited(_sendRing(room, membershipEventId));
       _scheduleMembershipRefresh(room, focus);
 
       if (_disposed) {
@@ -1467,11 +1467,12 @@ class LiveKitCallController extends ChangeNotifier {
     );
   }
 
-  Future<void> _publishMembership(Room room, LiveKitFocus focus) async {
+  /// Returns the membership's event id, which the ring references.
+  Future<String> _publishMembership(Room room, LiveKitFocus focus) async {
     final userId = client.userID!;
     final deviceId = client.deviceID!;
 
-    await client.setRoomStateWithKey(
+    return client.setRoomStateWithKey(
       room.id,
       kCallMemberEventType,
       MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
@@ -1508,16 +1509,22 @@ class LiveKitCallController extends ChangeNotifier {
   /// arrived on everybody else's screen as silence, and left a timeline that
   /// said nothing had happened.
   ///
+  /// Rings audibly only in a direct chat, like Element Call: in a group room
+  /// a call starting is news, not a summons for everyone in it.
+  ///
   /// Best effort. Failing to ring is not a reason to fail the join — the call
   /// itself is up and the membership is published, so anybody looking at the
   /// channel still sees it.
-  Future<void> _sendRing(Room room) async {
+  Future<void> _sendRing(Room room, String membershipEventId) async {
     try {
       await client.sendMessage(
         room.id,
         kRingEventType,
         client.generateUniqueTransactionId(),
-        ringContent(),
+        ringContent(
+          membershipEventId: membershipEventId,
+          ring: room.isDirectChat,
+        ),
       );
     } catch (error, stack) {
       debugPrint('[voice] could not ring ${room.id}: $error\n$stack');

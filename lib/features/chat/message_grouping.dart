@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../voice/matrix_rtc_membership.dart';
+import '../voice/ring_declines.dart';
 import 'message_deletion.dart';
 import 'chat_prefs.dart';
 import 'message_item.dart';
@@ -124,7 +125,7 @@ List<TimelineItem> buildTimelineItems(
                   flags[i].startsGroup ||
                   original.inReplyToEventId(includingFallback: false) != null,
             )
-          : SystemItem(event: event),
+          : _systemItem(event, timeline),
     );
 
     // Appended after, so it renders above this message in the reversed list.
@@ -191,12 +192,20 @@ List<TimelineItem> buildThreadItems(
                   flags[i].startsGroup ||
                   original.inReplyToEventId(includingFallback: false) != null,
             )
-          : SystemItem(event: event),
+          : _systemItem(event, timeline),
     );
     if (flags[i].crossesDay) items.add(DateSeparatorItem(event.originServerTs));
   }
   return items;
 }
+
+/// A system row, with the declines a call ring collected.
+SystemItem _systemItem(Event event, Timeline timeline) => SystemItem(
+  event: event,
+  declinedBy: kRtcRingEventTypes.contains(event.type)
+      ? declinersOf(event, timeline)
+      : const [],
+);
 
 bool _isRenderable(
   Event event,
