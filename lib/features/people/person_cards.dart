@@ -121,7 +121,7 @@ class _PersonMenu extends ConsumerWidget {
             key: const Key('person_menu_message'),
             label: 'Send message',
             icon: Icons.chat_bubble_outline,
-            onTap: () => messagePerson(host, ref, person.userId),
+            onTap: () => messagePerson(host, person.userId),
           ),
         if (canMentionIn(client, openRoom) && openRoom != person.directRoomId)
           CardAction(
@@ -234,13 +234,9 @@ class _ProfileCard extends ConsumerWidget {
         (
           Icons.chat_bubble_outline,
           'Message',
-          () => messagePerson(host, ref, person.userId),
+          () => messagePerson(host, person.userId),
         ),
-        (
-          Icons.call_outlined,
-          'Call',
-          () => callPerson(host, ref, person.userId),
-        ),
+        (Icons.call_outlined, 'Call', () => callPerson(host, person.userId)),
       ],
       if (canMentionIn(client, openRoomId) && openRoomId != person.directRoomId)
         (

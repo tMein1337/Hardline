@@ -16,18 +16,18 @@ import '../voice/join_voice_action.dart';
 ///
 /// Returns its id, or null when the homeserver refused (reported in a
 /// snackbar).
-Future<String?> messagePerson(
-  BuildContext context,
-  WidgetRef ref,
-  String userId,
-) async {
-  final client = ref.read(clientProvider);
+///
+/// Takes no WidgetRef: starting a chat waits for the homeserver, and the card
+/// it is usually started from has closed by then.
+Future<String?> messagePerson(BuildContext context, String userId) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final client = providers.read(clientProvider);
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     final roomId =
         client.getDirectChatFromUserId(userId) ??
         await client.startDirectChat(userId);
-    openRoom(ref, roomId);
+    openRoomIn(providers, roomId);
     return roomId;
   } catch (error) {
     messenger?.showSnackBar(
@@ -39,18 +39,17 @@ Future<String?> messagePerson(
 
 /// Opens the direct chat with [userId] and joins its call, with the same
 /// consent step as every other way into a call.
-Future<void> callPerson(
-  BuildContext context,
-  WidgetRef ref,
-  String userId,
-) async {
-  final roomId = await messagePerson(context, ref, userId);
+Future<void> callPerson(BuildContext context, String userId) async {
+  final roomId = await messagePerson(context, userId);
   if (roomId == null || !context.mounted) return;
-  final room = ref.read(clientProvider).getRoomById(roomId);
+  final client = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(clientProvider);
+  final room = client.getRoomById(roomId);
   if (room == null) return;
   await joinVoiceCall(
     context,
-    ref,
     roomId,
     RoomListItem.from(room).voiceJoinability,
   );
@@ -82,6 +81,9 @@ Future<void> ignorePerson(
   String name,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // Taken now: [ref] may belong to a card that is gone once the dialog
+  // returns.
+  final client = ref.read(clientProvider);
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -107,7 +109,7 @@ Future<void> ignorePerson(
   if (sure != true) return;
   try {
     // Direct chats stay: leaving them is a separate, visible choice.
-    await ref.read(clientProvider).ignoreUser(userId, leaveRooms: false);
+    await client.ignoreUser(userId, leaveRooms: false);
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(content: Text('Could not ignore $name: $error')),

@@ -124,6 +124,9 @@ class _RoomMenu extends ConsumerWidget {
           icon: Icons.logout,
           danger: true,
           onTap: () async {
+            // The card, and its ref with it, is gone once the confirmation
+            // is up: keep hold of the providers themselves instead.
+            final providers = ProviderScope.containerOf(context, listen: false);
             final confirmed = await confirmRoomChange(
               host,
               title: 'Leave this $noun?',
@@ -137,9 +140,12 @@ class _RoomMenu extends ConsumerWidget {
             if (!confirmed || !host.mounted) return;
             final messenger = ScaffoldMessenger.maybeOf(host);
             try {
-              await ref.read(roomAdminProvider).leave(roomId);
-              if (isSpace && ref.read(selectedSpaceIdProvider) == roomId) {
-                ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+              await providers.read(roomAdminProvider).leave(roomId);
+              if (isSpace &&
+                  providers.read(selectedSpaceIdProvider) == roomId) {
+                providers
+                    .read(selectedSpaceIdProvider.notifier)
+                    .select(kHomeSpaceId);
               }
             } catch (error) {
               messenger?.showSnackBar(
