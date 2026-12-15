@@ -24,6 +24,7 @@ import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
 import 'viewer_items.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -364,15 +365,14 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
       final uri = await event.getAttachmentUri(getThumbnail: false);
       if (uri != null) {
         if (!mounted) return null;
-        return NetworkImage(
-          uri.toString(),
-          headers: ref.read(mediaRequestHeaders),
+        return BoundedImage(
+          NetworkImage(uri.toString(), headers: ref.read(mediaRequestHeaders)),
         );
       }
       final size = event.infoMap.tryGet<int>('size');
       if (size != null && size > _maxDecryptBytes) return null;
       final file = await event.downloadAndDecryptAttachment();
-      return MemoryImage(file.bytes);
+      return BoundedImage(MemoryImage(file.bytes));
     } catch (error) {
       debugPrint('Could not load ${event.eventId} full size: $error');
       return null;
