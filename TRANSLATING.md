@@ -8,7 +8,7 @@ separately.
 - `app_en.arb` is English and the source of truth. Every new string goes in
   here first.
 - `app_de.arb` is German.
-- `generated/` is produced from these files. Do not edit it by hand.
+- `generated/` is produced from these files by `flutter pub get`, `flutter gen-l10n` and every build. It is not in the repository.
 
 Users pick a language in **Settings › System › Language**. "Same as the
 system" follows the operating system and falls back to English.
@@ -31,8 +31,7 @@ system" follows the operating system and falls back to English.
    flutter test test/l10n
    ```
 
-7. Commit the `.arb` file together with the changed files in
-   `lib/l10n/generated/`, and open a pull request.
+7. Commit the `.arb` file and open a pull request.
 
 You do not have to translate everything at once. A key that is missing from
 your file shows the English text instead. `flutter gen-l10n` prints how many
@@ -68,8 +67,8 @@ have a `description` for translators.
 
 ## Fixing a translation
 
-Edit the value in your language's `.arb` file, run `flutter gen-l10n`, and
-open a pull request with both the `.arb` file and `lib/l10n/generated/`.
+Edit the value in your language's `.arb` file, run `flutter gen-l10n` to
+check it, and open a pull request with the `.arb` file.
 
 ## For developers: adding a string
 
