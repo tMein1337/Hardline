@@ -12,6 +12,7 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import 'direct_calls.dart';
+import '../../../l10n/l10n.dart';
 
 /// Puts the one-to-one call over whatever screen is open: ringing, being
 /// placed, or going on. Mounted around the shell, as the verification
@@ -155,13 +156,13 @@ class _DirectCallCardState extends State<DirectCallCard> {
     }
 
     final status = switch (phase) {
-      DirectCallPhase.incoming => video ? 'Video call' : 'Voice call',
-      DirectCallPhase.outgoing => 'Ringing…',
-      DirectCallPhase.connecting => 'Connecting…',
+      DirectCallPhase.incoming => video ? l10n.videoCall : l10n.voiceCall,
+      DirectCallPhase.outgoing => l10n.ringing,
+      DirectCallPhase.connecting => l10n.connecting,
       DirectCallPhase.connected => _elapsed(
         widget.calls.connectedAt ?? DateTime.now(),
       ),
-      DirectCallPhase.ending => 'Call ended',
+      DirectCallPhase.ending => l10n.callEnded,
     };
 
     Widget round(
@@ -188,14 +189,14 @@ class _DirectCallCardState extends State<DirectCallCard> {
       DirectCallPhase.incoming => [
         round(
           Icons.call_end,
-          'Decline',
+          l10n.decline,
           widget.calls.decline,
           fill: colors.danger,
           key: const Key('direct_call_decline'),
         ),
         round(
           video ? Icons.videocam : Icons.call,
-          'Answer',
+          l10n.answer,
           widget.calls.answer,
           fill: colors.success,
           key: const Key('direct_call_answer'),
@@ -205,18 +206,18 @@ class _DirectCallCardState extends State<DirectCallCard> {
       _ => [
         round(
           call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
-          call.isMicrophoneMuted ? 'Unmute' : 'Mute',
+          call.isMicrophoneMuted ? l10n.unmute : l10n.mute,
           () => widget.calls.setMuted(!call.isMicrophoneMuted),
         ),
         if (video)
           round(
             call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,
-            call.isLocalVideoMuted ? 'Turn camera on' : 'Turn camera off',
+            call.isLocalVideoMuted ? l10n.turnCamera : l10n.turnCameraOff,
             () => widget.calls.setCameraOff(!call.isLocalVideoMuted),
           ),
         round(
           Icons.call_end,
-          phase == DirectCallPhase.connected ? 'Hang up' : 'Cancel',
+          phase == DirectCallPhase.connected ? l10n.hangUp : l10n.cancel,
           widget.calls.hangUp,
           fill: colors.danger,
           key: const Key('direct_call_hang_up'),
@@ -286,7 +287,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
                     children: [
                       Text(
                         phase == DirectCallPhase.incoming
-                            ? '$_name is calling'
+                            ? l10n.nameCalling(_name)
                             : _name,
                         style: text.channelNameActive.copyWith(
                           color: colors.textHeader,

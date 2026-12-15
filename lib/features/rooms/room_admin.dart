@@ -14,17 +14,23 @@ import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 
 /// One step of taking a space apart, so the dialog can say where it got to.
 enum DismantleStep {
-  detaching('Detaching it'),
-  removingAddress('Removing the address'),
-  removingMembers('Removing the other members'),
-  leaving('Leaving');
+  detaching,
+  removingAddress,
+  removingMembers,
+  leaving;
 
-  const DismantleStep(this.label);
+  const DismantleStep();
 
-  final String label;
+  String get label => switch (this) {
+    DismantleStep.detaching => l10n.detaching,
+    DismantleStep.removingAddress => l10n.removingAddress,
+    DismantleStep.removingMembers => l10n.removingOtherMembers,
+    DismantleStep.leaving => l10n.leaving,
+  };
 }
 
 /// Who can join, in the four answers worth offering.
@@ -36,33 +42,28 @@ enum DismantleStep {
 /// combined with a space — are shown for what they are when a room already
 /// has one, and not offered.
 enum RoomAccess {
-  inviteOnly(
-    JoinRules.invite,
-    'Invited people',
-    'Somebody already in it has to invite them.',
-  ),
-  askToJoin(
-    JoinRules.knock,
-    'People who ask',
-    'Anybody can ask to join. Somebody who can invite lets them in from the '
-        'member list.',
-  ),
-  spaceMembers(
-    JoinRules.restricted,
-    'Anyone in its space',
-    'Members of the space it is filed under can join without being asked.',
-  ),
-  public(
-    JoinRules.public,
-    'Anyone',
-    'Anybody who has the address, on any homeserver.',
-  );
+  inviteOnly(JoinRules.invite),
+  askToJoin(JoinRules.knock),
+  spaceMembers(JoinRules.restricted),
+  public(JoinRules.public);
 
-  const RoomAccess(this.rule, this.label, this.detail);
+  const RoomAccess(this.rule);
+
+  String get label => switch (this) {
+    RoomAccess.inviteOnly => l10n.invitedPeople,
+    RoomAccess.askToJoin => l10n.peopleWhoAsk,
+    RoomAccess.spaceMembers => l10n.anyoneSpace,
+    RoomAccess.public => l10n.anyone,
+  };
+
+  String get detail => switch (this) {
+    RoomAccess.inviteOnly => l10n.somebodyAlreadyHasInvite,
+    RoomAccess.askToJoin => l10n.anybodyCanAskJoin,
+    RoomAccess.spaceMembers => l10n.membersSpaceFiledUnder,
+    RoomAccess.public => l10n.anybodyWhoHasAddress,
+  };
 
   final JoinRules rule;
-  final String label;
-  final String detail;
 
   /// The option matching [rule], or null for one this app does not set.
   static RoomAccess? of(JoinRules? rule) => switch (rule) {
@@ -76,10 +77,9 @@ enum RoomAccess {
 
 /// What to call a join rule this app does not offer but may find.
 String describeJoinRule(JoinRules? rule) => switch (rule) {
-  JoinRules.knock => 'People ask to join, and somebody lets them in',
-  JoinRules.knockRestricted =>
-    'Members of its space can join; anybody else asks to',
-  null => 'Not set — the homeserver treats that as invitation only',
+  JoinRules.knock => l10n.peopleAskJoinSomebody,
+  JoinRules.knockRestricted => l10n.membersSpaceCanJoin,
+  null => l10n.notSetHomeserverTreats,
   _ => RoomAccess.of(rule)?.label ?? rule.text,
 };
 
@@ -89,23 +89,17 @@ String describeJoinRule(JoinRules? rule) => switch (rule) {
 /// neither word says what a person joining will see.
 extension HistoryVisibilityLabel on HistoryVisibility {
   String get label => switch (this) {
-    HistoryVisibility.shared => 'Everything, back to the start',
-    HistoryVisibility.invited => 'From when they were invited',
-    HistoryVisibility.joined => 'From when they joined',
-    HistoryVisibility.worldReadable => 'Everything, without joining',
+    HistoryVisibility.shared => l10n.everythingBackStart,
+    HistoryVisibility.invited => l10n.whenTheyWereInvited,
+    HistoryVisibility.joined => l10n.whenTheyJoined,
+    HistoryVisibility.worldReadable => l10n.everythingWithoutJoining,
   };
 
   String get detail => switch (this) {
-    HistoryVisibility.shared =>
-      'New members can read what was said before they arrived.',
-    HistoryVisibility.invited =>
-      'New members see nothing from before their invitation.',
-    HistoryVisibility.joined =>
-      'New members see nothing from before the moment they joined.',
-    HistoryVisibility.worldReadable =>
-      'Anybody can read it, including people who are not in the room. '
-          'Meaningless in an encrypted room, where they could not decrypt '
-          'it anyway.',
+    HistoryVisibility.shared => l10n.newMembersCanRead,
+    HistoryVisibility.invited => l10n.newMembersSeeNothing,
+    HistoryVisibility.joined => l10n.newMembersSeeNothingBefore,
+    HistoryVisibility.worldReadable => l10n.anybodyCanReadIncluding,
   };
 }
 
@@ -121,7 +115,7 @@ class RoomAdmin {
 
   Room _require(String roomId) {
     final room = _client.getRoomById(roomId);
-    if (room == null) throw StateError('That space is no longer here.');
+    if (room == null) throw StateError(l10n.spaceNoLongerHere);
     return room;
   }
 
@@ -318,7 +312,7 @@ class RoomAdmin {
         try {
           await room.removeSpaceChild(childId);
         } catch (error) {
-          problems.add('Could not release $childId: ${_short(error)}');
+          problems.add(l10n.couldNotReleaseChildId(childId, _short(error)));
         }
       }
     } else {
@@ -327,8 +321,10 @@ class RoomAdmin {
           await parent.removeSpaceChild(roomId);
         } catch (error) {
           problems.add(
-            'Could not remove it from ${parent.getLocalizedDisplayname()}: '
-            '${_short(error)}',
+            l10n.couldNotRemoveParent(
+              parent.getLocalizedDisplayname(),
+              _short(error),
+            ),
           );
         }
       }
@@ -349,7 +345,7 @@ class RoomAdmin {
         );
         await _client.deleteRoomAlias(alias);
       } catch (error) {
-        problems.add('Could not remove the address $alias: ${_short(error)}');
+        problems.add(l10n.couldNotRemoveAddress(alias, _short(error)));
       }
     }
     try {
@@ -369,7 +365,7 @@ class RoomAdmin {
       try {
         await room.kick(member.id);
       } catch (error) {
-        problems.add('Could not remove ${member.id}: ${_short(error)}');
+        problems.add(l10n.couldNotRemoveId(member.id, _short(error)));
       }
     }
 

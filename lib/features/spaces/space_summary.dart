@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 
 /// Identifier for the pseudo-space holding rooms that belong to no real space.
 const kHomeSpaceId = '@home';
@@ -29,21 +30,21 @@ class SpaceSummary {
   });
 
   /// The Home bucket, always pinned to the top of the rail.
-  const SpaceSummary.home({
+  SpaceSummary.home({
     required this.notificationCount,
     required this.highlightCount,
   }) : id = kHomeSpaceId,
-       name = 'Home',
+       name = l10n.home,
        avatarMxc = null,
        depth = 0,
        foldedCount = 0;
 
   /// The "Other rooms" entry of the floating layouts' dock.
-  const SpaceSummary.other({
+  SpaceSummary.other({
     required this.notificationCount,
     required this.highlightCount,
   }) : id = kOtherRoomsId,
-       name = 'Other rooms',
+       name = l10n.otherRooms,
        avatarMxc = null,
        depth = 0,
        foldedCount = 0;

@@ -46,6 +46,7 @@ import '../voice_messages/voice_backends.dart';
 import '../voice_messages/voice_playback.dart';
 import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
+import '../../../l10n/l10n.dart';
 
 /// The message input.
 ///
@@ -726,12 +727,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           );
 
     final hint = switch (target) {
-      EditTarget() => 'Edit message',
-      _ when attachments.isNotEmpty => 'Add a caption…',
-      _ when poll != null => 'Add a message (optional)…',
-      ReplyTarget() => 'Reply to $replyName…',
-      _ when widget.threadRootId != null => 'Reply in thread…',
-      _ => 'Message #${widget.roomName}',
+      EditTarget() => l10n.editMessage,
+      _ when attachments.isNotEmpty => l10n.addCaption,
+      _ when poll != null => l10n.addMessageOptional,
+      ReplyTarget() => l10n.replyReplyName(replyName ?? ''),
+      _ when widget.threadRootId != null => l10n.replyThread2,
+      _ => l10n.messageRoomHint(widget.roomName),
     };
 
     final showBar = ref.watch(
@@ -788,7 +789,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                           recording: _voice,
                           onSend: () => unawaited(_stopAndSendVoice()),
                           sendButton: (onPressed) => ComposerSendButton(
-                            tooltip: 'Send voice message',
+                            tooltip: l10n.sendVoiceMessage,
                             onPressed: onPressed,
                           ),
                         )
@@ -800,7 +801,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               builder: (buttonContext) => ComposerIconButton(
                                 key: const Key('composer_add'),
                                 icon: Icons.add,
-                                tooltip: 'Add',
+                                tooltip: l10n.add,
                                 selected: _addMenuOpen,
                                 turns: _addMenuOpen ? 0.125 : 0,
                                 onPressed: _sending || target is EditTarget
@@ -813,8 +814,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               key: const Key('composer_formatting'),
                               icon: Icons.text_format,
                               tooltip: showBar
-                                  ? 'Hide formatting'
-                                  : 'Show formatting',
+                                  ? l10n.hideFormatting
+                                  : l10n.showFormatting,
                               selected: showBar,
                               onPressed: _toggleFormattingBar,
                             ),
@@ -822,7 +823,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               builder: (buttonContext) => ComposerIconButton(
                                 key: const Key('composer_emoji'),
                                 icon: Icons.sentiment_satisfied_alt_outlined,
-                                tooltip: 'Emoji and stickers',
+                                tooltip: l10n.emojiStickers,
                                 selected: _emojiOpen,
                                 onPressed: () => _openEmoji(buttonContext),
                               ),
@@ -837,7 +838,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                               ComposerIconButton(
                                 key: const Key('composer_voice'),
                                 icon: Icons.mic_none_rounded,
-                                tooltip: 'Record a voice message',
+                                tooltip: l10n.recordVoiceMessage,
                                 onPressed: _sending
                                     ? null
                                     : () => unawaited(_startVoice()),
@@ -845,10 +846,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                             ComposerSendButton(
                               sending: _sending,
                               tooltip: blocked
-                                  ? 'Remove the files this server will not accept'
+                                  ? l10n.removeFilesServerWill
                                   : pollUnfinished
-                                  ? 'A poll needs a question and two options'
-                                  : 'Send',
+                                  ? l10n.pollNeedsQuestionTwo
+                                  : l10n.send,
                               onPressed: canSend ? _send : null,
                             ),
                           ],
@@ -920,19 +921,19 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         actions: [
           CardAction(
             key: const Key('composer_add_media'),
-            label: 'Photos and videos',
+            label: l10n.photosVideos,
             icon: Icons.photo_outlined,
             onTap: () => unawaited(_pickFiles(media: true)),
           ),
           CardAction(
             key: const Key('composer_add_file'),
-            label: 'File',
+            label: l10n.file,
             icon: Icons.insert_drive_file_outlined,
             onTap: () => unawaited(_pickFiles()),
           ),
           CardAction(
             key: const Key('composer_add_paste'),
-            label: 'Paste from clipboard',
+            label: l10n.pasteClipboard,
             icon: Icons.content_paste,
             shortcut: 'Ctrl+V',
             onTap: () => unawaited(_pasteFromMenu()),
@@ -940,13 +941,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           kContextDivider,
           CardAction(
             key: const Key('composer_add_location'),
-            label: 'Location',
+            label: l10n.location,
             icon: Icons.place_outlined,
             onTap: () => unawaited(_shareLocation()),
           ),
           CardAction(
             key: const Key('composer_add_poll'),
-            label: hasPoll ? 'Remove poll' : 'Poll',
+            label: hasPoll ? l10n.removePoll : l10n.poll,
             icon: Icons.bar_chart_rounded,
             onTap: () {
               final polls = ref.read(pollDraftsProvider.notifier);
@@ -971,7 +972,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Could not share the location: $error')),
+        SnackBar(content: Text(l10n.couldNotShareLocation(error))),
       );
     }
   }
@@ -1029,12 +1030,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                     context,
                     colors,
                     _editing
-                        ? 'Edit message'
+                        ? l10n.editMessage
                         : attachments.isEmpty
                         ? (widget.threadRootId != null
-                              ? 'Reply in thread'
-                              : 'Message #${widget.roomName}')
-                        : 'Add a caption',
+                              ? l10n.replyThread
+                              : l10n.messageRoomHint(widget.roomName))
+                        : l10n.addCaption2,
                   ),
                 ),
                 IconButton(
@@ -1042,7 +1043,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   onPressed: _toggleFormattingBar,
                   iconSize: 20,
                   color: showBar ? colors.textHeader : colors.textMuted,
-                  tooltip: showBar ? 'Hide formatting' : 'Show formatting',
+                  tooltip: showBar ? l10n.hideFormatting : l10n.showFormatting,
                   icon: const Icon(Icons.text_format),
                 ),
                 IconButton(
@@ -1052,23 +1053,21 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                       : () => unawaited(_startVoice()),
                   iconSize: 20,
                   color: colors.textMuted,
-                  tooltip: 'Record a voice message',
+                  tooltip: l10n.recordVoiceMessage,
                   icon: const Icon(Icons.mic_none),
                 ),
                 IconButton(
                   onPressed: _sending ? null : _pickFiles,
                   iconSize: 20,
                   color: colors.textMuted,
-                  tooltip: 'Attach a file',
+                  tooltip: l10n.attachFile,
                   icon: const Icon(Icons.attach_file),
                 ),
                 IconButton(
                   onPressed: _sending || blocked ? null : _send,
                   iconSize: 20,
                   color: colors.textMuted,
-                  tooltip: blocked
-                      ? 'Remove the files this server will not accept'
-                      : 'Send',
+                  tooltip: blocked ? l10n.removeFilesServerWill : l10n.send,
                   icon: _sending
                       ? SizedBox(
                           width: 16,
@@ -1104,8 +1103,8 @@ class _TargetBanner extends StatelessWidget {
     );
 
     final (icon, label) = switch (target) {
-      ReplyTarget() => (Icons.reply, 'Replying to $name'),
-      EditTarget() => (Icons.edit_outlined, 'Editing message'),
+      ReplyTarget() => (Icons.reply, l10n.replyingName(name)),
+      EditTarget() => (Icons.edit_outlined, l10n.editingMessage),
     };
 
     return Container(
@@ -1138,7 +1137,7 @@ class _TargetBanner extends StatelessWidget {
           IconButton(
             key: const Key('composer_target_cancel'),
             onPressed: onCancel,
-            tooltip: 'Cancel (Esc)',
+            tooltip: l10n.cancelEsc,
             icon: const Icon(Icons.close),
             iconSize: 16,
             color: colors.textMuted,

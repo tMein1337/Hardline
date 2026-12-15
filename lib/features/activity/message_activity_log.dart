@@ -8,13 +8,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../l10n/matrix_localizations.dart';
+
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/snapshot_list.dart';
 import 'activity_prefs_controller.dart';
 import 'activity_prefs_state.dart';
 import 'activity_reducers.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// Most records kept, regardless of age.
 ///

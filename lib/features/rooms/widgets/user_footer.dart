@@ -10,6 +10,7 @@ import '../../accounts/account_entry.dart';
 import '../../common/mx_avatar.dart';
 import '../../settings/settings_screen.dart';
 import '../../voice/widgets/speaking_ring.dart';
+import '../../../l10n/l10n.dart';
 
 /// The signed-in user's strip at the bottom of the channel column.
 ///
@@ -80,7 +81,7 @@ class UserFooter extends ConsumerWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Settings',
+            tooltip: l10n.settings,
             iconSize: 18,
             visualDensity: VisualDensity.compact,
             color: colors.textMuted,

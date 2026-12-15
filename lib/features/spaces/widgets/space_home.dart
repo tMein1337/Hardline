@@ -17,6 +17,7 @@ import '../../shell/selection_providers.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
 import 'invite_people_dialog.dart';
+import '../../../l10n/l10n.dart';
 
 /// What a space contains, and a way into it.
 ///
@@ -50,19 +51,9 @@ class SpaceHome extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: _maxContentWidth),
           child: children.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => _Message(
-              text:
-                  'Could not read what is in this space.\n\n$error\n\n'
-                  'The rooms you have already joined are still in the list on '
-                  'the left.',
-            ),
+            error: (error, _) => _Message(text: l10n.couldNotReadWhat(error)),
             data: (contents) => contents.children.isEmpty
-                ? const _Message(
-                    text:
-                        'This space is empty, or its contents are not visible '
-                        'to you. Somebody who can add rooms to it has to do so '
-                        'before there is anything here.',
-                  )
+                ? _Message(text: l10n.spaceEmptyContentsNot)
                 : _List(
                     spaceId: spaceId,
                     spaceName: name,
@@ -121,9 +112,9 @@ class SpaceRoomsList extends ConsumerWidget {
               ),
             ),
           ),
-          error: (error, _) => note('Could not read what is in this space.'),
+          error: (error, _) => note(l10n.couldNotReadWhatSpace),
           data: (contents) => contents.children.isEmpty
-              ? note('Nothing in this space you can see.')
+              ? note(l10n.nothingSpaceCanSee)
               : Column(
                   key: const Key('space_contents'),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,7 +130,9 @@ class SpaceRoomsList extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
                         child: Text(
-                          'Only the first $kMaxHierarchyRooms are listed.',
+                          l10n.onlyFirstMaxHierarchyRoomsListed(
+                            kMaxHierarchyRooms,
+                          ),
                           style: context.text.timestamp,
                         ),
                       ),
@@ -181,7 +174,7 @@ class _List extends ConsumerWidget {
   final bool truncated;
 
   String get _summary =>
-      '${spaceContentsSummary(rooms, truncated: truncated)} in here.';
+      l10n.truncatedHere(spaceContentsSummary(rooms, truncated: truncated));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -198,7 +191,7 @@ class _List extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(spaceName ?? 'Space', style: context.text.title),
+                  Text(spaceName ?? l10n.space, style: context.text.title),
                   const SizedBox(height: 4),
                   Text(_summary, style: context.text.subtitle),
                 ],
@@ -213,11 +206,11 @@ class _List extends ConsumerWidget {
                 onPressed: () => InvitePeopleDialog.show(
                   context,
                   roomId: spaceId,
-                  roomName: spaceName ?? 'this space',
+                  roomName: spaceName ?? l10n.space2,
                   isSpace: true,
                 ),
                 icon: const Icon(Icons.person_add_alt, size: 18),
-                label: const Text('Invite'),
+                label: Text(l10n.invite),
               ),
           ],
         ),
@@ -235,9 +228,7 @@ class _List extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'This space has more in it than is listed here. Reading it '
-              'stops after $kMaxHierarchyRooms entries; the rest can be '
-              'joined by address.',
+              l10n.spaceHasMoreThan(kMaxHierarchyRooms),
               style: context.text.timestamp,
             ),
           ),
@@ -282,26 +273,24 @@ class _RowState extends ConsumerState<_Row> {
       builder: (context) => AlertDialog(
         backgroundColor: colors.floatingSurface,
         title: Text(
-          'Take ${widget.room.name} out of this space?',
+          l10n.takeNameOutSpace(widget.room.name),
           style: context.text.title,
         ),
         content: SizedBox(
           width: 400,
           child: Text(
-            'The $noun itself is not touched: everybody stays in it and '
-            'nothing in it is deleted. It just stops being listed here, for '
-            'everyone who can see this space.',
+            l10n.takeOutOfThisSpaceBody(noun),
             style: context.text.messageBody,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+            child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Take out', style: TextStyle(color: colors.danger)),
+            child: Text(l10n.takeOut, style: TextStyle(color: colors.danger)),
           ),
         ],
       ),
@@ -325,8 +314,7 @@ class _RowState extends ConsumerState<_Row> {
         setState(() {
           _joining = false;
           _error = error.toString().contains('M_FORBIDDEN')
-              ? 'The homeserver refused — you may not have permission to '
-                    'change what this space lists.'
+              ? l10n.homeserverRefusedMayNotHave
               : error.toString();
         });
       }
@@ -388,8 +376,7 @@ class _RowState extends ConsumerState<_Row> {
   String _describe(Object error) {
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
-      return 'This room is invite-only. Somebody already in it has to invite '
-          'you.';
+      return l10n.roomInviteOnlySomebody;
     }
     return text;
   }
@@ -444,7 +431,7 @@ class _RowState extends ConsumerState<_Row> {
                           ],
                           if (room.isSpace) ...[
                             const SizedBox(width: 6),
-                            Text('space', style: context.text.timestamp),
+                            Text(l10n.spaceTag, style: context.text.timestamp),
                           ],
                         ],
                       ),
@@ -464,7 +451,7 @@ class _RowState extends ConsumerState<_Row> {
                 if (widget.removable && !_joining)
                   IconButton(
                     key: Key('space_remove_${room.roomId}'),
-                    tooltip: 'Take out of this space',
+                    tooltip: l10n.takeOutSpace,
                     iconSize: 16,
                     visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.link_off, color: colors.textFaint),
@@ -548,7 +535,7 @@ class _RowState extends ConsumerState<_Row> {
                   ),
                   Text(
                     [
-                      if (room.isSpace) 'Space',
+                      if (room.isSpace) l10n.space,
                       members,
                       if (room.topic case final topic? when topic.isNotEmpty)
                         topic,
@@ -584,7 +571,7 @@ class _RowState extends ConsumerState<_Row> {
               if (!room.joined)
                 _Pill(
                   key: Key('space_join_${room.roomId}'),
-                  label: room.isSpace ? 'Join space' : 'Join',
+                  label: room.isSpace ? l10n.joinSpace : l10n.join,
                   onTap: _join,
                 )
               else if (hovered)
@@ -601,7 +588,7 @@ class _RowState extends ConsumerState<_Row> {
                   key: Key('space_remove_${room.roomId}'),
                   onTap: _remove,
                   builder: (context, over) => AppTooltip(
-                    message: 'Take out of this space',
+                    message: l10n.takeOutSpace,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(6, 3, 0, 3),
                       child: Icon(
@@ -630,8 +617,8 @@ class _RowState extends ConsumerState<_Row> {
 
     if (widget.room.joined) {
       return widget.room.isSpace
-          ? TextButton(onPressed: _openSpace, child: const Text('Open'))
-          : TextButton(onPressed: _open, child: const Text('Open'));
+          ? TextButton(onPressed: _openSpace, child: Text(l10n.open))
+          : TextButton(onPressed: _open, child: Text(l10n.open));
     }
 
     // A nested space can be joined now that the rail has somewhere to put it
@@ -641,7 +628,7 @@ class _RowState extends ConsumerState<_Row> {
     // arriving on the rail is exactly what joining one means.
     return FilledButton(
       onPressed: _join,
-      child: Text(widget.room.isSpace ? 'Join space' : 'Join'),
+      child: Text(widget.room.isSpace ? l10n.joinSpace : l10n.join),
     );
   }
 }

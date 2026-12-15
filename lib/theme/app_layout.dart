@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
+import '../l10n/l10n.dart';
 
 /// Which arrangement of the main window is in use.
 ///
@@ -26,9 +27,9 @@ enum AppLayout {
   bool get isFloating => this != legacy;
 
   String get label => switch (this) {
-    simple => 'Simple',
+    simple => l10n.simple,
     informationRich => 'Information-rich',
-    legacy => 'Legacy',
+    legacy => l10n.legacy,
   };
 }
 

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../l10n/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -108,6 +109,12 @@ class OverlayModel extends ChangeNotifier {
     final message = decodeOverlayMessage(payload);
 
     if (message is OverlaySnapshot) {
+      if (message.language != l10n.localeName) {
+        final parts = message.language.split('_');
+        setL10nLocale(
+          parts.length > 1 ? Locale(parts[0], parts[1]) : Locale(parts[0]),
+        );
+      }
       _snapshot = message;
       // The app has caught up with the drag, or edit mode ended. Either way
       // the local copy has stopped being the newer one.

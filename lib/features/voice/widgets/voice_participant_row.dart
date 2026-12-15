@@ -14,6 +14,7 @@ import '../voice_prefs_controller.dart';
 import 'speaking_ring.dart';
 import 'user_audio_menu.dart';
 import 'stream_badges.dart';
+import '../../../l10n/l10n.dart';
 
 /// One person inside a channel's voice call, drawn under the channel row.
 ///
@@ -132,7 +133,7 @@ class VoiceParticipantRow extends ConsumerWidget {
                   if (participant.deafened) ...[
                     const SizedBox(width: 4),
                     AppTooltip(
-                      message: 'Deafened — they cannot hear the call',
+                      message: l10n.deafenedTheyCannotHear,
                       child: Icon(
                         Icons.headset_off,
                         size: 13,
@@ -149,7 +150,7 @@ class VoiceParticipantRow extends ConsumerWidget {
                       // Spelling out whose decision this was: the icon looks
                       // identical to "they muted themselves", which is a
                       // different fact and not one we can even observe.
-                      message: 'Muted for you only',
+                      message: l10n.mutedOnly,
                       child: Icon(
                         Icons.volume_off,
                         size: 13,
@@ -210,7 +211,7 @@ class _ScreenShareBadge extends ConsumerWidget {
         return Padding(
           padding: const EdgeInsets.only(left: 4),
           child: AppTooltip(
-            message: 'Sharing their screen',
+            message: l10n.sharingTheirScreen,
             child: Icon(
               Icons.screen_share,
               size: 14,

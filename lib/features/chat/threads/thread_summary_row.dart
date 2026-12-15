@@ -13,6 +13,7 @@ import '../../common/mx_avatar.dart';
 import '../message_content.dart';
 import 'open_thread.dart';
 import 'thread_summary.dart';
+import '../../../l10n/l10n.dart';
 
 /// "3 replies", the newest one and when: drawn under the root of a thread in
 /// the room's list, and the way into the thread.
@@ -108,13 +109,13 @@ String? threadSnippet(Event event) {
   if (text != null) return text.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (event.type == EventTypes.Message) {
     return switch (event.messageType) {
-      MessageTypes.Image => 'Image',
-      MessageTypes.Video => 'Video',
-      MessageTypes.Audio => 'Audio',
-      MessageTypes.File => 'File',
+      MessageTypes.Image => l10n.image,
+      MessageTypes.Video => l10n.video,
+      MessageTypes.Audio => l10n.audio,
+      MessageTypes.File => l10n.file,
       _ => null,
     };
   }
-  if (event.type == EventTypes.Sticker) return 'Sticker';
+  if (event.type == EventTypes.Sticker) return l10n.sticker;
   return null;
 }

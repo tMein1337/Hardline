@@ -10,6 +10,7 @@ import '../../settings/widgets/settings_layout.dart';
 import '../attachments/attachment_picker_source.dart';
 import '../attachments/safe_filename.dart';
 import 'chat_export.dart';
+import '../../../l10n/l10n.dart';
 
 /// Export chat…: format and range, then where to save it.
 Future<void> showExportChat(BuildContext context, Room room) =>
@@ -65,7 +66,7 @@ class _ExportDialogState extends State<_ExportDialog> {
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
       messenger?.showSnackBar(
-        SnackBar(content: Text('Exported ${events.length} entries.')),
+        SnackBar(content: Text(l10n.exportedEventsCountEntries(events.length))),
       );
     } catch (error) {
       if (mounted) {
@@ -82,14 +83,14 @@ class _ExportDialogState extends State<_ExportDialog> {
     final colors = context.colors;
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Export chat', style: context.text.title),
+      title: Text(l10n.exportChat, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('FORMAT', style: context.text.fieldLabel),
+            Text(l10n.format, style: context.text.fieldLabel),
             const SizedBox(height: 6),
             SettingsChoice<ExportFormat>(
               values: ExportFormat.values,
@@ -100,7 +101,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                   : (format) => setState(() => _format = format),
             ),
             const SizedBox(height: 14),
-            Text('HOW FAR BACK', style: context.text.fieldLabel),
+            Text(l10n.howFARBACK, style: context.text.fieldLabel),
             const SizedBox(height: 6),
             for (final range in ExportRange.values)
               RadioListTile<ExportRange>(
@@ -118,16 +119,18 @@ class _ExportDialogState extends State<_ExportDialog> {
             const SizedBox(height: 6),
             Text(
               widget.room.encrypted
-                  ? 'The file holds the decrypted messages, unencrypted. '
-                        'Files and pictures are not included.'
-                  : 'Files and pictures are not included.',
+                  ? l10n.fileHoldsDecryptedMessages
+                  : l10n.filesPicturesNotIncluded,
               style: context.text.timestamp,
             ),
             if (_busy) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
               const SizedBox(height: 4),
-              Text('$_loaded events read…', style: context.text.timestamp),
+              Text(
+                l10n.loadedEventsRead(_loaded),
+                style: context.text.timestamp,
+              ),
             ],
             if (_error != null) ...[
               const SizedBox(height: 8),
@@ -139,12 +142,12 @@ class _ExportDialogState extends State<_ExportDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           key: const Key('export_chat_save'),
           onPressed: _busy ? null : _export,
-          child: const Text('Export…'),
+          child: Text(l10n.exportLabel),
         ),
       ],
     );

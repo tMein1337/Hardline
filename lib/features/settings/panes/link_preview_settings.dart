@@ -13,6 +13,7 @@ import '../../chat/link_previews/link_preview_prefs.dart';
 import '../../common/context_card.dart';
 import '../../chat/link_previews/site_groups.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Chat › Link previews, for the floating layouts.
 class LinkPreviewSettings extends ConsumerStatefulWidget {
@@ -87,13 +88,13 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         source(
-          'Normal rooms',
+          l10n.normalRooms,
           prefs.normalRooms,
           const Key('link_previews_normal'),
           (value) => controller.update((p) => p.copyWith(normalRooms: value)),
         ),
         source(
-          'Encrypted rooms',
+          l10n.encryptedRooms,
           prefs.encryptedRooms,
           const Key('link_previews_encrypted'),
           (value) =>
@@ -103,8 +104,8 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
           SettingsToggleRow(
             key: const Key('link_previews_fallback'),
             value: prefs.fallback,
-            title: 'Load myself if the server has none',
-            inline: 'Off by default',
+            title: l10n.loadMyselfIfServer,
+            inline: l10n.offDefault,
             onChanged: (value) =>
                 controller.update((p) => p.copyWith(fallback: value)),
           ),
@@ -112,20 +113,15 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
         Text.rich(
           TextSpan(
             children: [
-              bold('Via homeserver: ', 'your server sees the URL.\n'),
-              bold('Load myself: ', 'the website sees your IP.\n'),
-              bold('Off: ', 'nobody sees anything.'),
+              bold(l10n.viaHomeserver2, l10n.serverSeesURL),
+              bold(l10n.loadMyself2, l10n.websiteSeesIP),
+              bold(l10n.offColon, l10n.nobodySeesAnything),
             ],
           ),
           style: note,
         ),
         const SizedBox(height: 4),
-        Text(
-          'Messages stay encrypted either way. Only the link is looked up, '
-          'and only by readers who have previews on. Loading yourself only '
-          'works for the sites allowed under More.',
-          style: note,
-        ),
+        Text(l10n.messagesStayEncryptedEither, style: note),
       ],
     );
   }
@@ -139,8 +135,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Sites for self-loaded previews. Higher groups win; a site counts '
-          'with its subdomains.',
+          l10n.sitesSelfLoadedPreviewsHigher,
           style: context.text.timestamp.copyWith(
             color: context.colors.textMuted,
           ),
@@ -160,7 +155,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
           children: [
             Expanded(
               child: Text(
-                'Sites in no active group',
+                l10n.sitesNoActiveGroup,
                 style: context.text.messageBody,
               ),
             ),
@@ -169,7 +164,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
               values: const [false, true],
               selected: prefs.allowUnlisted,
               compact: true,
-              labelOf: (allow) => allow ? 'Allow' : 'Block',
+              labelOf: (allow) => allow ? l10n.allow : l10n.block,
               onChanged: (allow) =>
                   controller.update((p) => p.copyWith(allowUnlisted: allow)),
             ),
@@ -181,7 +176,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
           child: TextButton(
             key: const Key('site_groups_import'),
             onPressed: _import,
-            child: const Text('Import group…'),
+            child: Text(l10n.importGroup),
           ),
         ),
       ],
@@ -196,7 +191,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
         actions: [
           CardAction(
             key: Key('site_group_export_${group.id}'),
-            label: 'Export…',
+            label: l10n.exportLabel,
             icon: Icons.save_alt,
             onTap: () {
               Navigator.of(menu).pop();
@@ -206,7 +201,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
           if (!group.builtIn)
             CardAction(
               key: Key('site_group_remove_${group.id}'),
-              label: 'Remove',
+              label: l10n.remove,
               icon: Icons.delete_outline,
               danger: true,
               onTap: () {
@@ -223,21 +218,19 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'Site group', extensions: ['json']),
+        acceptedTypeGroups: [
+          XTypeGroup(label: l10n.siteGroup, extensions: ['json']),
         ],
       );
       if (file == null) return;
       if (await file.length() > kMaxSiteGroupBytes) {
-        throw const SiteGroupFileException(
-          'That file is larger than 256 KB, too large for a group.',
-        );
+        throw SiteGroupFileException(l10n.fileLargerThanKBToo);
       }
       final group = ref
           .read(linkPreviewPrefsProvider.notifier)
           .importGroup(await file.readAsString());
       messenger?.showSnackBar(
-        SnackBar(content: Text('Imported “${group.name}” at the top')),
+        SnackBar(content: Text(l10n.importedNameTop(group.label))),
       );
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
@@ -256,7 +249,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       );
       if (path == null) return;
       await File(path).writeAsString(siteGroupFile(group), flush: true);
-      messenger?.showSnackBar(SnackBar(content: Text('Saved to $path')));
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
     }
@@ -264,9 +257,8 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
 
   static String _describe(Object error) => switch (error) {
     SiteGroupFileException(:final message) => message,
-    PathAccessException() =>
-      'No permission to write there. Pick another folder.',
-    FileSystemException() => 'Could not read or write that file.',
+    PathAccessException() => l10n.noPermissionWriteThere,
+    FileSystemException() => l10n.couldNotReadWriteFile,
     _ => '$error',
   };
 }
@@ -307,7 +299,7 @@ class _GroupRow extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      group.name,
+                      group.label,
                       style: context.text.messageBody,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -331,19 +323,22 @@ class _GroupRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('${group.size} sites', style: context.text.timestamp),
+                  Text(
+                    l10n.sizeSites(group.size),
+                    style: context.text.timestamp,
+                  ),
                 ],
               ),
             ),
             IconButton(
-              tooltip: 'Move up',
+              tooltip: l10n.moveUp,
               iconSize: 16,
               visualDensity: VisualDensity.compact,
               onPressed: first ? null : () => onMove(-1),
               icon: const Icon(Icons.arrow_upward),
             ),
             IconButton(
-              tooltip: 'Move down',
+              tooltip: l10n.moveDown,
               iconSize: 16,
               visualDensity: VisualDensity.compact,
               onPressed: last ? null : () => onMove(1),
@@ -352,7 +347,7 @@ class _GroupRow extends StatelessWidget {
             Builder(
               builder: (anchor) => IconButton(
                 key: Key('site_group_more_${group.id}'),
-                tooltip: 'More',
+                tooltip: l10n.more,
                 iconSize: 16,
                 visualDensity: VisualDensity.compact,
                 onPressed: () => onMore(anchor),

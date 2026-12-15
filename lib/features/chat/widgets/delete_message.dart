@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../message_deletion.dart';
+import '../../../l10n/l10n.dart';
 
 /// The hover bar's Delete: asks, then deletes [original] for everybody.
 ///
@@ -42,8 +43,8 @@ Future<void> deleteMessageFromBar(BuildContext context, Event original) async {
       SnackBar(
         content: Text(
           text.contains('M_FORBIDDEN')
-              ? 'The homeserver did not let you delete that message.'
-              : 'Could not delete the message: $text',
+              ? l10n.homeserverDidNotLet
+              : l10n.couldNotDeleteMessage(text),
         ),
       ),
     );
@@ -96,7 +97,7 @@ class _ConfirmDeleteState extends State<_ConfirmDelete> {
       key: const Key('delete_message_dialog'),
       backgroundColor: colors.floatingSurface,
       title: Text(
-        someoneElses ? 'Remove message?' : 'Delete message?',
+        someoneElses ? l10n.removeMessage : l10n.deleteMessage,
         style: context.text.title,
       ),
       content: SizedBox(
@@ -107,18 +108,12 @@ class _ConfirmDeleteState extends State<_ConfirmDelete> {
           children: [
             Text(
               someoneElses
-                  ? 'Removes $sender\'s message for everybody in this room. '
-                        'Everybody sees that you removed it.'
-                  : 'Removes it for everybody in this room, along with its '
-                        'earlier versions if you edited it.',
+                  ? l10n.removesSenderSMessage(sender)
+                  : l10n.removesEverybodyRoomAlong,
               style: context.text.messageBody,
             ),
             const SizedBox(height: 8),
-            Text(
-              'Anybody who has already read it, or got a notification for '
-              'it, may still have a copy.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.anybodyWhoHasAlready, style: context.text.subtitle),
             if (someoneElses) ...[
               const SizedBox(height: 14),
               TextField(
@@ -126,19 +121,16 @@ class _ConfirmDeleteState extends State<_ConfirmDelete> {
                 controller: _reason,
                 autofocus: true,
                 style: context.text.messageBody,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
-                  labelText: 'Reason (optional, everybody sees it)',
+                  labelText: l10n.reasonOptionalEverybodySees,
                 ),
                 onSubmitted: (_) => _confirm(),
               ),
             ],
             if (!someoneElses) ...[
               const SizedBox(height: 8),
-              Text(
-                'Tip: hold Shift while clicking Delete to skip this question.',
-                style: context.text.timestamp,
-              ),
+              Text(l10n.tipHoldShiftWhile, style: context.text.timestamp),
             ],
           ],
         ),
@@ -146,13 +138,13 @@ class _ConfirmDeleteState extends State<_ConfirmDelete> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           key: const Key('delete_message_confirm'),
           onPressed: _confirm,
           child: Text(
-            someoneElses ? 'Remove' : 'Delete',
+            someoneElses ? l10n.remove : l10n.delete,
             style: TextStyle(color: colors.danger),
           ),
         ),

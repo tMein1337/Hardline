@@ -11,6 +11,7 @@ import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../attachments/attachment_picker_source.dart';
 import 'chat_background.dart';
+import '../../../l10n/l10n.dart';
 
 /// Tiles for the backgrounds and a slider for the dim.
 ///
@@ -59,7 +60,7 @@ class ChatBackgroundPicker extends StatelessWidget {
             if (onReset != null)
               _Tile(
                 key: const Key('chat_background_default'),
-                label: 'Default',
+                label: l10n.defaultLabel,
                 selected: value == null,
                 onTap: onReset!,
                 child: ChatBackdropView(
@@ -70,7 +71,7 @@ class ChatBackgroundPicker extends StatelessWidget {
             for (final kind in ChatBackdrop.values)
               _Tile(
                 key: Key('chat_background_${kind.name}'),
-                label: kind == ChatBackdrop.image ? 'Image…' : kind.label,
+                label: kind == ChatBackdrop.image ? l10n.image2 : kind.label,
                 selected: value != null && shown.kind == kind,
                 onTap: kind == ChatBackdrop.image
                     ? () => unawaited(_pickImage())
@@ -115,7 +116,7 @@ class ChatBackgroundDim extends StatelessWidget {
       children: [
         SizedBox(
           width: 120,
-          child: Text('Dim background', style: context.text.messageBody),
+          child: Text(l10n.dimBackground, style: context.text.messageBody),
         ),
         Expanded(
           child: Slider(
@@ -216,7 +217,7 @@ Future<void> showRoomBackgroundCard(
           spacing: 10,
           children: [
             Text(
-              'Background for $name',
+              l10n.backgroundName(name),
               style: context.text.messageBody.copyWith(
                 color: context.colors.textHeader,
                 fontWeight: FontWeight.w600,

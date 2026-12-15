@@ -16,6 +16,7 @@ import 'pinned_banner.dart';
 import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../../l10n/l10n.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
 /// to the member list, and — in a room whose call we have joined — the switch
@@ -73,7 +74,7 @@ class ChatHeader extends ConsumerWidget {
                   // Saying it out loud also distinguishes "encrypted" from
                   // "verified", which the icon cannot.
                   AppTooltip(
-                    message: 'Messages in this room are end-to-end encrypted',
+                    message: l10n.messagesRoomEndEnd,
                     child: Icon(Icons.lock, size: 14, color: colors.success),
                   ),
                 ],
@@ -114,7 +115,7 @@ class ChatHeader extends ConsumerWidget {
             Builder(
               builder: (context) => IconButton(
                 key: const Key('chat_header_pins'),
-                tooltip: 'Pinned messages',
+                tooltip: l10n.pinnedMessages,
                 iconSize: 18,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.push_pin_outlined, color: colors.textMuted),
@@ -128,7 +129,7 @@ class ChatHeader extends ConsumerWidget {
           else if (!header.isDirect)
             IconButton(
               key: const Key('chat_header_members'),
-              tooltip: 'Members',
+              tooltip: l10n.members,
               iconSize: 18,
               visualDensity: VisualDensity.compact,
               icon: Icon(Icons.group_outlined, color: colors.textMuted),

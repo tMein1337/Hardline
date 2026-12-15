@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// The wash drawn over the chat while a file is being dragged onto it.
 ///
@@ -31,7 +32,7 @@ class AttachmentDropOverlay extends StatelessWidget {
               Icon(Icons.upload_file, size: 48, color: colors.dropBorder),
               const SizedBox(height: 12),
               Text(
-                'Upload to #$roomName',
+                l10n.uploadRoomName(roomName),
                 style: context.text.title.copyWith(color: colors.textHeader),
               ),
             ],

@@ -8,8 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
+import '../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// Longest body a notification carries. Every platform truncates on its own,
 /// but some only after laying out the whole text, and a pasted log file
@@ -102,7 +104,7 @@ NotificationContent? describeNotification(
     return NotificationContent(
       roomId: room.id,
       title: roomName,
-      body: '$inviter invited you',
+      body: l10n.inviterInvited(inviter),
     );
   }
 
@@ -121,10 +123,10 @@ NotificationContent? describeNotification(
 
   final String text;
   if (!preview) {
-    text = 'New message';
+    text = l10n.newMessage;
   } else if (event.type == EventTypes.Encrypted) {
     // Arrived before its keys did. Saying so is more honest than a blank.
-    text = 'Encrypted message';
+    text = l10n.encryptedMessage;
   } else {
     text = event
         .calcLocalizedBodyFallback(

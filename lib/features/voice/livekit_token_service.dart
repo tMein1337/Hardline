@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
+import '../../l10n/l10n.dart';
 
 /// The MatrixRTC "slot" that identifies an ordinary room-scoped voice call.
 ///
@@ -80,7 +81,7 @@ class LiveKitTokenService {
     final userId = client.userID;
     final deviceId = client.deviceID;
     if (userId == null || deviceId == null) {
-      throw StateError('Not logged in');
+      throw StateError(l10n.notLogged);
     }
 
     // The second argument is spec'd as "an empty object, reserved for future

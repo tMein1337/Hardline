@@ -10,17 +10,23 @@ import '../../core/matrix/room_permissions.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 
 /// How somebody stands in a room, in the order the list groups them.
 enum MemberStanding {
-  joined('In the room'),
-  invited('Invited'),
-  knocking('Asked to join'),
-  banned('Banned');
+  joined,
+  invited,
+  knocking,
+  banned;
 
-  const MemberStanding(this.heading);
+  const MemberStanding();
 
-  final String heading;
+  String get heading => switch (this) {
+    MemberStanding.joined => l10n.room3,
+    MemberStanding.invited => l10n.invited,
+    MemberStanding.knocking => l10n.askedJoin,
+    MemberStanding.banned => l10n.banned,
+  };
 
   static MemberStanding? of(Membership membership) => switch (membership) {
     Membership.join => joined,

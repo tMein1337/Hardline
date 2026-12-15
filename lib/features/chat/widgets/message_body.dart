@@ -23,8 +23,10 @@ import '../polls/poll_view.dart';
 import '../voice_messages/voice_message_content.dart';
 import '../voice_messages/voice_message_view.dart';
 import 'transfer_progress.dart';
+import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// The content of one message row, below the sender line.
 ///
@@ -269,10 +271,10 @@ class _UploadProgress extends StatelessWidget {
     final colors = context.colors;
 
     final label = switch (event.fileSendingStatus) {
-      FileSendingStatus.generatingThumbnail => 'Preparing…',
-      FileSendingStatus.encrypting => 'Encrypting…',
-      FileSendingStatus.uploading => 'Uploading…',
-      null => 'Sending…',
+      FileSendingStatus.generatingThumbnail => l10n.preparing,
+      FileSendingStatus.encrypting => l10n.encrypting,
+      FileSendingStatus.uploading => l10n.uploading,
+      null => l10n.sending,
     };
 
     return Padding(
@@ -362,7 +364,7 @@ class _FailedUploadState extends State<_FailedUpload> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  error ?? 'Could not upload $name',
+                  error ?? l10n.couldNotUploadName(name),
                   style: context.text.subtitle.copyWith(color: colors.danger),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
@@ -378,12 +380,12 @@ class _FailedUploadState extends State<_FailedUpload> {
               if (error == null)
                 TextButton(
                   onPressed: _busy ? null : _retry,
-                  child: const Text('Retry'),
+                  child: Text(l10n.retry),
                 ),
               TextButton(
                 onPressed: _busy ? null : _remove,
                 child: Text(
-                  'Remove',
+                  l10n.remove,
                   style: TextStyle(color: colors.textMuted),
                 ),
               ),

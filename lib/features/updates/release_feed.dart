@@ -4,18 +4,20 @@
 import 'package:flutter/foundation.dart';
 
 import 'release_version.dart';
+import '../../l10n/l10n.dart';
 
 /// Which releases a user is offered.
 enum UpdateChannel {
   /// Final releases only.
-  stable('Stable'),
+  stable,
 
   /// Final releases and anything marked as a pre-release on GitHub.
-  preRelease('Pre-releases');
+  preRelease;
 
-  const UpdateChannel(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    UpdateChannel.stable => l10n.stable,
+    UpdateChannel.preRelease => l10n.updateChannelPreReleases,
+  };
 }
 
 /// One downloadable file attached to a release.

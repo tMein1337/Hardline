@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import 'login_controller.dart';
 import 'registration_flow.dart';
+import '../../l10n/l10n.dart';
 
 /// What the registration screen is doing.
 @immutable
@@ -191,10 +192,8 @@ class RegistrationController extends Notifier<RegistrationState> {
       case null:
         // Every stage is done and the server still said 401. Retrying would
         // loop, so this stops and says so rather than spinning.
-        state = const RegistrationState(
-          error:
-              'The homeserver did not accept the registration even though '
-              'every step was completed. Try its own registration page.',
+        state = RegistrationState(
+          error: l10n.homeserverDidNotAcceptRegistration,
         );
         return false;
 
@@ -232,9 +231,7 @@ class RegistrationController extends Notifier<RegistrationState> {
 
       default:
         state = RegistrationState(
-          error:
-              'This homeserver asked for "$next", which this app cannot '
-              'show.',
+          error: l10n.homeserverAskedNextWhich(next),
           browserUrl: registrationPageFor(normalizeHomeserver(_homeserver)),
         );
         return false;
@@ -271,15 +268,13 @@ class RegistrationController extends Notifier<RegistrationState> {
   }
 
   String _describe(MatrixException error) => switch (error.errcode) {
-    'M_USER_IN_USE' => 'That username is taken on this homeserver.',
-    'M_INVALID_USERNAME' => 'This homeserver will not accept that username.',
-    'M_EXCLUSIVE' =>
-      'That username is reserved on this homeserver. Pick another.',
-    'M_FORBIDDEN' =>
-      'This homeserver is not accepting new accounts, or the registration '
-          'token was wrong.',
-    'M_WEAK_PASSWORD' =>
-      'This homeserver considers that password too weak. ${error.errorMessage}',
+    'M_USER_IN_USE' => l10n.usernameTakenHomeserver,
+    'M_INVALID_USERNAME' => l10n.homeserverWillNotAccept,
+    'M_EXCLUSIVE' => l10n.usernameReservedHomeserverPick,
+    'M_FORBIDDEN' => l10n.homeserverNotAcceptingNew,
+    'M_WEAK_PASSWORD' => l10n.homeserverConsidersPasswordToo(
+      error.errorMessage,
+    ),
     _ => error.errorMessage,
   };
 }

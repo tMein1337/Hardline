@@ -10,6 +10,7 @@ import '../system/autostart.dart';
 import '../system/network_prefs.dart';
 import '../system/system_prefs.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// How Hardline sits on this computer: starting with it, the tray, and the
 /// way out to the network.
@@ -19,11 +20,17 @@ class SystemPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return SettingsPane(
-      title: 'System',
-      description: 'Starting with your computer, the tray, and the network.',
+      title: l10n.system,
+      description: l10n.startingComputerTrayNetwork,
       children: [
+        SettingsLabel(l10n.language),
+        const SettingsCard(
+          key: Key('settings_system_language'),
+          child: _LanguageSettings(),
+        ),
+        const SizedBox(height: 22),
         if (Autostart.supported || trayAvailable) ...[
-          const SettingsLabel('Starting and closing'),
+          SettingsLabel(l10n.startingClosing),
           const SettingsCard(
             key: Key('settings_system_start'),
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -31,11 +38,57 @@ class SystemPane extends ConsumerWidget {
           ),
           const SizedBox(height: 22),
         ],
-        const SettingsLabel('Proxy'),
+        SettingsLabel(l10n.proxy),
         const SettingsCard(
           key: Key('settings_system_proxy'),
           child: _ProxySettings(),
         ),
+      ],
+    );
+  }
+}
+
+/// Which language the app is shown in: the system's, or one picked here.
+class _LanguageSettings extends ConsumerWidget {
+  const _LanguageSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final picked = ref.watch(systemPrefsProvider.select((p) => p.language));
+    final languages = [
+      for (final locale in kSupportedLocales)
+        (
+          tag: locale.toLanguageTag(),
+          name: lookupAppLocalizations(locale).languageName,
+        ),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsRow(
+          title: l10n.appLanguage,
+          subtitle: l10n.appLanguageHint,
+          trailing: DropdownButton<String?>(
+            key: const Key('settings_language'),
+            value: languages.any((l) => l.tag == picked) ? picked : null,
+            dropdownColor: colors.floatingSurface,
+            underline: const SizedBox.shrink(),
+            items: [
+              DropdownMenuItem(value: null, child: Text(l10n.systemLanguage)),
+              for (final language in languages)
+                DropdownMenuItem(
+                  value: language.tag,
+                  child: Text(language.name),
+                ),
+            ],
+            onChanged: (tag) => ref
+                .read(systemPrefsProvider.notifier)
+                .update((p) => p.copyWith(language: () => tag)),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(l10n.translationsWelcome, style: context.text.timestamp),
       ],
     );
   }
@@ -71,7 +124,7 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
       if (mounted) setState(() => _autostart = on);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Your system did not allow it: $error');
+        setState(() => _error = l10n.systemDidNotAllow(error));
       }
     }
   }
@@ -90,7 +143,7 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
           SettingsSwitchTile(
             key: const Key('settings_autostart'),
             value: autostart ?? false,
-            title: 'Start Hardline when I sign in to this computer',
+            title: l10n.startHardlineWhenI,
             onChanged: autostart == null
                 ? null
                 : (on) => _setAutostart(on, minimized: prefs.startMinimized),
@@ -98,10 +151,10 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
           SettingsSwitchTile(
             key: const Key('settings_start_minimized'),
             value: prefs.startMinimized,
-            title: 'Start it minimised',
+            title: l10n.startMinimised,
             subtitle: trayAvailable && prefs.closeToTray
                 ? null
-                : 'In the taskbar or dock rather than in front.',
+                : l10n.taskbarDockRatherThan,
             onChanged: autostart != true
                 ? null
                 : (on) async {
@@ -125,10 +178,8 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
           SettingsSwitchTile(
             key: const Key('settings_close_to_tray'),
             value: prefs.closeToTray,
-            title: 'Keep running in the tray when I close the window',
-            subtitle:
-                'Calls and notifications go on. Quit from the tray icon’s '
-                'menu.',
+            title: l10n.keepRunningTrayWhen,
+            subtitle: l10n.callsNotificationsGoQuit,
             onChanged: (on) => update((p) => p.copyWith(closeToTray: on)),
           ),
       ],
@@ -191,13 +242,9 @@ class _ProxySettingsState extends ConsumerState<_ProxySettings> {
         ),
         const SizedBox(height: 10),
         Text(switch (_draft.mode) {
-          ProxyMode.environment =>
-            'Uses HTTPS_PROXY, HTTP_PROXY and NO_PROXY if they are set, '
-                'otherwise connects directly.',
-          ProxyMode.none => 'Always connects directly.',
-          ProxyMode.manual =>
-            'An HTTP proxy. A name and password go in front: '
-                'name:password@host:port.',
+          ProxyMode.environment => l10n.usesHTTPSPROXYHTTP,
+          ProxyMode.none => l10n.alwaysConnectsDirectly,
+          ProxyMode.manual => l10n.httpProxyNamePassword,
         }, style: muted),
         if (_draft.mode == ProxyMode.manual) ...[
           const SizedBox(height: 8),
@@ -208,7 +255,7 @@ class _ProxySettingsState extends ConsumerState<_ProxySettings> {
               hintText: 'proxy.example.org:3128',
               errorText: _proxy.text.trim().isEmpty || _valid
                   ? null
-                  : 'Expected host:port',
+                  : l10n.expectedHostPort,
             ),
             onChanged: (text) => setState(
               () => _draft = NetworkPrefs(mode: _draft.mode, proxy: text),
@@ -216,18 +263,14 @@ class _ProxySettingsState extends ConsumerState<_ProxySettings> {
           ),
         ],
         const SizedBox(height: 10),
-        Text(
-          'Covers messages, media, link previews and updates. Voice and video '
-          'connect on their own and do not use it.',
-          style: muted,
-        ),
+        Text(l10n.coversMessagesMediaLink, style: muted),
         const SizedBox(height: 10),
         Row(
           children: [
             if (_saved != _atStart)
               Expanded(
                 child: Text(
-                  'Takes effect the next time Hardline starts.',
+                  l10n.takesEffectNextTime,
                   style: muted.copyWith(color: context.colors.accent),
                 ),
               )
@@ -236,7 +279,7 @@ class _ProxySettingsState extends ConsumerState<_ProxySettings> {
             FilledButton(
               key: const Key('settings_proxy_save'),
               onPressed: _draft != _saved && _valid ? _save : null,
-              child: const Text('Save'),
+              child: Text(l10n.save),
             ),
           ],
         ),

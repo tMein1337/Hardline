@@ -16,8 +16,10 @@ import '../../theme/theme_context.dart';
 import '../../theme/theme_controller.dart';
 import '../accounts/account_entry.dart';
 import '../accounts/account_registry.dart';
+import '../settings/system/system_prefs.dart';
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
+import '../../l10n/l10n.dart';
 
 /// How the launch got past the lock.
 @immutable
@@ -98,6 +100,10 @@ class _UnlockApp extends ConsumerWidget {
       title: 'Hardline',
       debugShowCheckedModeBanner: false,
       theme: ref.watch(themeDataProvider),
+      locale: ref.watch(appLocaleProvider),
+      supportedLocales: kSupportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
+      builder: (context, child) => L10nScope(child: child),
       home: UnlockScreen(storageKey: storageKey, onDone: onDone),
     );
   }
@@ -156,7 +162,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
       setState(() {
         _busy = false;
         _error = error is WrongStorePassphrase
-            ? 'That passphrase does not open this device’s data.'
+            ? l10n.passphraseDoesNotOpenDevice
             : '$error';
       });
       return;
@@ -208,7 +214,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
             Icon(Icons.lock_outline, size: 32, color: colors.textMuted),
             const SizedBox(height: 16),
             Text(
-              'Hardline is locked',
+              l10n.hardlineLocked,
               textAlign: TextAlign.center,
               style: context.text.title.copyWith(
                 fontSize: context.text.sized(24),
@@ -216,8 +222,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'This device’s messages, keys and attachments are encrypted. '
-              'The passphrase is not stored anywhere, so it has to be typed.',
+              l10n.deviceSMessagesKeys,
               textAlign: TextAlign.center,
               style: context.text.subtitle,
             ),
@@ -229,7 +234,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
             ],
 
             LoginTextField(
-              label: 'Passphrase',
+              label: l10n.passphrase,
               controller: _passphrase,
               obscureText: true,
               autofocus: true,
@@ -250,13 +255,13 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
                         color: colors.textOnAccent,
                       ),
                     )
-                  : const Text('Unlock'),
+                  : Text(l10n.unlock),
             ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: _busy ? null : _erase,
               child: Text(
-                'I have lost the passphrase',
+                l10n.iHaveLostPassphrase,
                 style: TextStyle(color: colors.textMuted),
               ),
             ),
@@ -276,30 +281,20 @@ class _EraseConfirmation extends StatelessWidget {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Erase this device’s data?', style: context.text.title),
+      title: Text(l10n.eraseDeviceSData, style: context.text.title),
       content: SizedBox(
         width: 420,
-        child: Text(
-          'There is no way to recover an encrypted store without its '
-          'passphrase, so the only way past this screen is to delete it.\n\n'
-          'Every account signed in here is removed from this device, and you '
-          'can sign in again afterwards. What does not come back are the '
-          'encryption keys stored here: messages in encrypted rooms that no '
-          'other device of yours holds keys for will stay unreadable, on this '
-          'machine and on any device you sign in on later.\n\n'
-          'Your account and your messages on the homeserver are untouched.',
-          style: context.text.subtitle,
-        ),
+        child: Text(l10n.thereNoWayRecover, style: context.text.subtitle),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: colors.danger),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Erase and start over'),
+          child: Text(l10n.eraseStartOver),
         ),
       ],
     );

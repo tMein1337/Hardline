@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../../theme/palettes.dart';
 import '../../../theme/theme_context.dart';
+import '../../../l10n/l10n.dart';
 
 /// A kind of file as the icons tell them apart: one glyph (or a short word)
 /// and one colour per type.
@@ -28,45 +29,50 @@ class FileType {
   final String? text;
 }
 
-const _types = <FileType>[
+List<FileType> get _types => <FileType>[
   FileType(
-    'Image',
+    l10n.image,
     ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'avif'],
     FileTypeColors.image,
     icon: Icons.image_outlined,
   ),
-  FileType('Vector', ['svg'], FileTypeColors.vector, icon: Icons.gesture),
+  FileType(l10n.vector, ['svg'], FileTypeColors.vector, icon: Icons.gesture),
   FileType(
-    'Video',
+    l10n.video,
     ['mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v'],
     FileTypeColors.video,
     icon: Icons.videocam_outlined,
   ),
   FileType(
-    'Audio',
+    l10n.audio,
     ['mp3', 'flac', 'ogg', 'opus', 'wav', 'm4a'],
     FileTypeColors.audio,
     icon: Icons.music_note_outlined,
   ),
   FileType('PDF', ['pdf'], FileTypeColors.pdf, text: 'PDF'),
   FileType(
-    'Archive',
+    l10n.archive,
     ['zip', '7z', 'rar', 'tar', 'gz', 'xz', 'zst', 'tgz'],
     FileTypeColors.archive,
     icon: Icons.folder_zip_outlined,
   ),
-  FileType('Text', ['txt'], FileTypeColors.text, icon: Icons.notes),
+  FileType(l10n.text, ['txt'], FileTypeColors.text, icon: Icons.notes),
   FileType(
-    'Log',
+    l10n.log2,
     ['log'],
     FileTypeColors.log,
     icon: Icons.receipt_long_outlined,
   ),
-  FileType('Markdown', ['md', 'markdown'], FileTypeColors.markdown, text: 'M↓'),
+  FileType(
+    l10n.markdown,
+    ['md', 'markdown'],
+    FileTypeColors.markdown,
+    text: 'M↓',
+  ),
   FileType('JSON', ['json', 'jsonc'], FileTypeColors.json, text: '{}'),
   FileType('YAML', ['yml', 'yaml'], FileTypeColors.yaml, text: 'yml'),
   FileType(
-    'Config',
+    l10n.config,
     ['toml', 'ini', 'conf', 'cfg', 'env'],
     FileTypeColors.config,
     icon: Icons.settings_outlined,
@@ -97,7 +103,7 @@ const _types = <FileType>[
     icon: Icons.coffee_outlined,
   ),
   FileType(
-    'Shell',
+    l10n.shell,
     ['sh', 'bash', 'zsh', 'fish'],
     FileTypeColors.shell,
     icon: Icons.terminal,
@@ -110,65 +116,75 @@ const _types = <FileType>[
   ),
   FileType('Nix', ['nix'], FileTypeColors.nix, icon: Icons.ac_unit),
   FileType(
-    'Lockfile',
+    l10n.lockfile,
     ['lock'],
     FileTypeColors.lockfile,
     icon: Icons.lock_outline,
   ),
   FileType(
-    'Windows program',
+    l10n.windowsProgram,
     ['exe', 'com', 'scr'],
     FileTypeColors.windowsProgram,
     icon: Icons.window_outlined,
   ),
   FileType(
-    'Installer',
+    l10n.installer,
     ['msi', 'msix', 'appx', 'pkg', 'mpkg'],
     FileTypeColors.installer,
     icon: Icons.install_desktop_outlined,
   ),
-  FileType('macOS app', ['app'], FileTypeColors.macApp, icon: Icons.apps),
+  FileType(l10n.macosApp, ['app'], FileTypeColors.macApp, icon: Icons.apps),
   FileType(
-    'Executable',
+    l10n.executable,
     ['appimage', 'run', 'bin', 'out'],
     FileTypeColors.executable,
     icon: Icons.play_arrow_outlined,
   ),
   FileType(
-    'Disk image',
+    l10n.diskImage,
     ['dmg', 'iso', 'img'],
     FileTypeColors.diskImage,
     icon: Icons.album_outlined,
   ),
   FileType(
-    'Linux package',
+    l10n.linuxPackage,
     ['deb', 'rpm', 'flatpak', 'snap'],
     FileTypeColors.linuxPackage,
     icon: Icons.inventory_2_outlined,
   ),
-  FileType('Android app', ['apk', 'aab'], FileTypeColors.android, text: 'APK'),
+  FileType(
+    l10n.androidApp,
+    ['apk', 'aab'],
+    FileTypeColors.android,
+    text: 'APK',
+  ),
   FileType(
     'Word / Writer',
     ['doc', 'docx', 'odt', 'rtf'],
     FileTypeColors.word,
     text: 'W',
   ),
-  FileType('Sheet', ['xls', 'xlsx', 'ods'], FileTypeColors.sheet, text: 'X'),
-  FileType('Slides', ['ppt', 'pptx', 'odp'], FileTypeColors.slides, text: 'P'),
+  FileType(l10n.sheet, ['xls', 'xlsx', 'ods'], FileTypeColors.sheet, text: 'X'),
   FileType(
-    'Table data',
+    l10n.slides,
+    ['ppt', 'pptx', 'odp'],
+    FileTypeColors.slides,
+    text: 'P',
+  ),
+  FileType(
+    l10n.tableData,
     ['csv', 'tsv'],
     FileTypeColors.tableData,
     icon: Icons.table_chart_outlined,
   ),
   FileType(
-    'Database',
+    l10n.database,
     ['sql', 'sqlite', 'db'],
     FileTypeColors.database,
     icon: Icons.storage_outlined,
   ),
   FileType(
-    'Font',
+    l10n.font,
     ['ttf', 'otf', 'woff', 'woff2'],
     FileTypeColors.font,
     text: 'Aa',
@@ -180,13 +196,13 @@ const _types = <FileType>[
     icon: Icons.merge_type,
   ),
   FileType(
-    'Key / certificate',
+    l10n.keyCertificate,
     ['pem', 'key', 'asc', 'crt', 'pub'],
     FileTypeColors.key,
     icon: Icons.key_outlined,
   ),
   FileType(
-    'Calendar',
+    l10n.calendar,
     ['ics'],
     FileTypeColors.calendar,
     icon: Icons.event_outlined,

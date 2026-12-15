@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 
 import 'hotkey.dart';
+import '../../l10n/l10n.dart';
 
 /// Translates a key press into the virtual-key code `RegisterHotKey` wants.
 ///
@@ -39,12 +40,12 @@ int? virtualKeyFor(LogicalKeyboardKey key) {
 
 /// A chord, spelled the way it would be written down.
 String hotkeyLabel(Hotkey hotkey) {
-  if (!hotkey.isBound) return 'Not set';
+  if (!hotkey.isBound) return l10n.notSet;
 
   final parts = <String>[
-    if (hotkey.modifiers & HotkeyModifier.control != 0) 'Ctrl',
-    if (hotkey.modifiers & HotkeyModifier.alt != 0) 'Alt',
-    if (hotkey.modifiers & HotkeyModifier.shift != 0) 'Shift',
+    if (hotkey.modifiers & HotkeyModifier.control != 0) l10n.ctrl,
+    if (hotkey.modifiers & HotkeyModifier.alt != 0) l10n.alt,
+    if (hotkey.modifiers & HotkeyModifier.shift != 0) l10n.shift,
     _keyName(hotkey.key),
   ];
   return parts.join(' + ');
@@ -91,7 +92,7 @@ String _keyName(int virtualKey) {
   if (virtualKey >= 0x70 && virtualKey <= 0x7B) {
     return 'F${virtualKey - 0x6F}';
   }
-  return 'Key $virtualKey';
+  return l10n.keyVirtualKey(virtualKey);
 }
 
 /// F1 to F12, in order, so the index is the offset from `VK_F1`.

@@ -13,6 +13,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import 'attachment_card.dart';
+import '../../../l10n/l10n.dart';
 
 /// The running upload of a pending message, found by room, name and size.
 Transfer? uploadOf(Event event) {
@@ -24,10 +25,10 @@ Transfer? uploadOf(Event event) {
 }
 
 String _stage(Event event) => switch (event.fileSendingStatus) {
-  FileSendingStatus.generatingThumbnail => 'Preparing…',
-  FileSendingStatus.encrypting => 'Encrypting…',
-  FileSendingStatus.uploading => 'Uploading…',
-  null => 'Sending…',
+  FileSendingStatus.generatingThumbnail => l10n.preparing,
+  FileSendingStatus.encrypting => l10n.encrypting,
+  FileSendingStatus.uploading => l10n.uploading,
+  null => l10n.sending,
 };
 
 Future<void> _cancel(Event event, Transfer? transfer) async {
@@ -55,8 +56,8 @@ class UploadRing extends StatelessWidget {
         final fraction = transfer?.fraction;
         return AppTooltip(
           message: fraction == null
-              ? '${_stage(event)} Click to cancel.'
-              : 'Uploading, ${(fraction * 100).round()}%. Click to cancel.',
+              ? l10n.eventClickCancel(_stage(event))
+              : l10n.uploadingFractionClickCancel((fraction * 100).round()),
           child: Hoverable(
             key: Key('upload_ring_${event.eventId}'),
             onTap: () => unawaited(_cancel(event, transfer)),
@@ -108,8 +109,10 @@ class UploadBar extends StatelessWidget {
         final fraction = transfer?.fraction;
         final label = transfer == null || fraction == null
             ? _stage(event)
-            : 'Uploading · ${formatBytes(transfer.done)} of '
-                  '${formatBytes(transfer.total)}';
+            : l10n.uploadingDoneTotal(
+                formatBytes(transfer.done),
+                formatBytes(transfer.total),
+              );
         return LayoutBuilder(
           builder: (context, constraints) => SizedBox(
             // As wide as the file card above it.
@@ -149,7 +152,7 @@ class UploadBar extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     key: Key('upload_cancel_${event.eventId}'),
-                    tooltip: 'Cancel upload',
+                    tooltip: l10n.cancelUpload,
                     iconSize: 16,
                     visualDensity: VisualDensity.compact,
                     color: colors.textMuted,
@@ -189,9 +192,8 @@ class TransfersButton extends StatelessWidget {
             : null;
         return AppTooltip(
           message: running.isEmpty
-              ? 'Transfers'
-              : '${running.length} transfer${running.length == 1 ? '' : 's'} '
-                    'running',
+              ? l10n.transfers
+              : l10n.transfersRunning(running.length),
           child: Hoverable(
             key: const Key('transfers_button'),
             onTap: () => showContextCard<void>(
@@ -253,7 +255,7 @@ class TransfersCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Transfers',
+                      l10n.transfers,
                       style: context.text.messageBody.copyWith(
                         color: colors.textHeader,
                         fontWeight: FontWeight.w600,
@@ -264,7 +266,7 @@ class TransfersCard extends StatelessWidget {
                     TextButton(
                       key: const Key('transfers_clear'),
                       onPressed: Transfers.instance.clearFinished,
-                      child: const Text('Clear finished'),
+                      child: Text(l10n.clearFinished),
                     ),
                 ],
               ),
@@ -272,7 +274,7 @@ class TransfersCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    'Nothing is being sent or saved.',
+                    l10n.nothingBeingSentSaved,
                     style: context.text.timestamp.copyWith(
                       color: colors.textMuted,
                     ),
@@ -303,15 +305,16 @@ class _TransferRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final t = transfer;
-    final verb = t.kind == TransferKind.upload ? 'Upload' : 'Download';
+    final verb = t.kind == TransferKind.upload ? l10n.upload : l10n.download;
     final status = switch (t.state) {
       TransferState.running =>
         t.total > 0
-            ? '${formatBytes(t.done)} of ${formatBytes(t.total)}'
+            ? l10n.doneTotal(formatBytes(t.done), formatBytes(t.total))
             : '$verb running',
-      TransferState.done => t.kind == TransferKind.upload ? 'Sent' : 'Saved',
+      TransferState.done =>
+        t.kind == TransferKind.upload ? l10n.sent : l10n.saved2,
       TransferState.failed => '$verb failed',
-      TransferState.cancelled => 'Cancelled',
+      TransferState.cancelled => l10n.cancelled,
     };
     final statusColor = switch (t.state) {
       TransferState.failed => colors.danger,
@@ -362,7 +365,7 @@ class _TransferRow extends StatelessWidget {
           ),
           if (t.running && t.onCancel != null)
             IconButton(
-              tooltip: 'Cancel',
+              tooltip: l10n.cancel,
               iconSize: 14,
               visualDensity: VisualDensity.compact,
               color: colors.textMuted,

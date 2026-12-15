@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 
 /// Key this client puts into the redaction of an edit, holding the id of the
 /// message that was edited.
@@ -150,7 +151,9 @@ String deletedMessageLabel(Event redacted) {
   final reason = because?.content.tryGet<String>('reason')?.trim();
   final byOther = because != null && because.senderId != redacted.senderId;
   final label = byOther
-      ? 'Removed by ${displaySafeName(because.senderFromMemoryOrFallback.calcDisplayname())}'
-      : 'Message deleted';
+      ? l10n.removedSenderFromMemoryOrFallback(
+          displaySafeName(because.senderFromMemoryOrFallback.calcDisplayname()),
+        )
+      : l10n.messageDeleted;
   return reason == null || reason.isEmpty ? label : '$label: $reason';
 }

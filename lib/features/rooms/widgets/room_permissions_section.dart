@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
 import 'room_manage_dialog.dart';
+import '../../../l10n/l10n.dart';
 
 /// Which role each kind of action needs.
 ///
@@ -47,12 +48,9 @@ class RoomPermissionsSection extends ConsumerWidget {
     if (permission == RoomPermission.permissions && role == RoomRole.member) {
       final confirmed = await confirmRoomChange(
         context,
-        title: 'Let every member change permissions?',
-        body:
-            'Anybody in here could then change every setting on this page, '
-            'and give themselves any role up to their own. That is rarely '
-            'what is meant.',
-        action: 'Let them',
+        title: l10n.letEveryMemberChange,
+        body: l10n.anybodyHereCouldThen,
+        action: l10n.letThem,
       );
       if (!confirmed) return;
     }
@@ -73,11 +71,13 @@ class RoomPermissionsSection extends ConsumerWidget {
       children: [
         Text(
           info.canChangePermissions
-              ? 'Your role here is ${roleLabel(info.ownLevel)}. You can '
-                    'change what your role or a lower one is needed for.'
-              : 'Your role here is ${roleLabel(info.ownLevel)}. These are '
-                    'who may do what; changing them needs '
-                    '${roleLabel(info.permissions[RoomPermission.permissions] ?? 100)}.',
+              ? l10n.roleHereOwnLevelCan(roleLabel(info.ownLevel))
+              : l10n.roleHereOwnLevelThese(
+                  roleLabel(info.ownLevel),
+                  roleLabel(
+                    info.permissions[RoomPermission.permissions] ?? 100,
+                  ),
+                ),
           style: context.text.subtitle,
         ),
         const SizedBox(height: 12),

@@ -17,6 +17,7 @@ import 'password_reset_screen.dart';
 import 'register_screen.dart';
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
+import '../../l10n/l10n.dart';
 
 /// Remembered so signing back in after a logout does not mean retyping the
 /// server every time.
@@ -164,9 +165,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return [
         button(
           const Key('login_browser'),
-          options.oauth
-              ? 'Continue in browser'
-              : 'Continue with single sign-on',
+          options.oauth ? l10n.continueBrowser : l10n.continueSingleSign,
           _submitInBrowser,
         ),
       ];
@@ -176,7 +175,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         if (i > 0) const SizedBox(height: 8),
         button(
           Key('login_sso_${provider.id}'),
-          'Continue with ${provider.name}',
+          l10n.continueName(provider.name),
           () => _submitInBrowser(identityProvider: provider.id),
         ),
       ],
@@ -246,7 +245,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              adding ? 'Add an account' : 'Welcome back!',
+              adding ? l10n.addAccount : l10n.welcomeBack,
               textAlign: TextAlign.center,
               style: context.text.title.copyWith(
                 fontSize: context.text.sized(24),
@@ -254,10 +253,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              adding
-                  ? 'Signing in here does not sign you out of the account you '
-                        'are using now.'
-                  : "We're so excited to see you again",
+              adding ? l10n.signingHereDoesNot : l10n.weReSoExcited,
               textAlign: TextAlign.center,
               style: context.text.subtitle,
             ),
@@ -269,7 +265,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ],
 
             LoginTextField(
-              label: 'Homeserver',
+              label: l10n.homeserver,
               controller: _homeserver,
               hintText: 'matrix.org',
               autofocus: true,
@@ -278,14 +274,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             if (showPassword) ...[
               const SizedBox(height: 20),
               LoginTextField(
-                label: 'Username',
+                label: l10n.username,
                 controller: _username,
                 hintText: 'alice',
                 enabled: !state.busy,
               ),
               const SizedBox(height: 20),
               LoginTextField(
-                label: 'Password',
+                label: l10n.password,
                 controller: _password,
                 obscureText: true,
                 enabled: !state.busy,
@@ -302,7 +298,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           context,
                           homeserver: _homeserver.text.trim(),
                         ),
-                  child: const Text('Forgot password?'),
+                  child: Text(l10n.forgotPassword),
                 ),
               ),
               const SizedBox(height: 8),
@@ -312,7 +308,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: state.busy ? null : _submit,
                 child: state.busy && !_viaBrowser
                     ? _spinner(colors.textOnAccent)
-                    : const Text('Log In'),
+                    : Text(l10n.log),
               ),
             ] else
               const SizedBox(height: 24),
@@ -347,7 +343,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     : options != null && options.oauthRegistration
                     ? () => _submitInBrowser(register: true)
                     : () => RegisterScreen.open(context),
-                child: const Text('Create an account'),
+                child: Text(l10n.createAccount),
               ),
             ],
 
@@ -358,7 +354,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ? null
                     : () => Navigator.of(context).pop(false),
                 child: Text(
-                  'Cancel',
+                  l10n.cancel,
                   style: TextStyle(color: colors.textMuted),
                 ),
               ),
@@ -373,8 +369,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Encryption is unavailable in this build. Encrypted '
-                      'rooms will not be readable.',
+                      l10n.encryptionUnavailableBuildEncrypted,
                       style: context.text.subtitle.copyWith(
                         color: colors.warning,
                       ),
@@ -416,8 +411,7 @@ class _BrowserWait extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Finish signing in on the page that opened in your browser. '
-                'This window continues on its own once you are done.',
+                l10n.finishSigningPageOpened,
                 style: context.text.subtitle,
               ),
             ),
@@ -427,7 +421,7 @@ class _BrowserWait extends StatelessWidget {
         OutlinedButton(
           key: const Key('login_browser_cancel'),
           onPressed: onCancel,
-          child: const Text('Stop waiting'),
+          child: Text(l10n.stopWaiting),
         ),
       ],
     );
@@ -447,7 +441,7 @@ class _OrDivider extends StatelessWidget {
         line,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('or', style: context.text.subtitle),
+          child: Text(l10n.or, style: context.text.subtitle),
         ),
         line,
       ],

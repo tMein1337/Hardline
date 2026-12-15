@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/util/display_name.dart';
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../composer_target.dart';
@@ -76,8 +77,8 @@ class ComposerTargetBlock extends StatelessWidget {
       event.senderFromMemoryOrFallback.calcDisplayname(),
     );
     final (icon, lead, who) = switch (target) {
-      ReplyTarget() => (Icons.reply, 'Replying to ', name),
-      EditTarget() => (Icons.edit_outlined, 'Editing message', ''),
+      ReplyTarget() => (Icons.reply, l10n.replyingToLead, name),
+      EditTarget() => (Icons.edit_outlined, l10n.editingMessage, ''),
     };
     final small = context.text.timestamp;
 
@@ -123,7 +124,7 @@ class ComposerTargetBlock extends StatelessWidget {
             key: const Key('composer_target_cancel'),
             icon: Icons.close,
             size: 14,
-            tooltip: 'Cancel (Esc)',
+            tooltip: l10n.cancelEsc,
             onPressed: onCancel,
           ),
         ],
@@ -146,39 +147,33 @@ String? composerSendNote({
   final parts = <String>[];
   var count = 0;
   if (poll) {
-    parts.add('the poll');
+    parts.add(l10n.sendNotePoll);
     count++;
   }
   if (files == 0) {
     if (hasText && poll) {
-      parts.add('your message');
+      parts.add(l10n.sendNoteMessage);
       count++;
     }
   } else if (files == 1) {
-    parts.add(hasText ? 'the file with your text as caption' : 'the file');
+    parts.add(hasText ? l10n.sendNoteFileWithCaption : l10n.sendNoteFile);
     count++;
   } else {
     if (hasText) {
-      parts.add('your text');
+      parts.add(l10n.sendNoteText);
       count++;
     }
-    parts.add('$files files');
+    parts.add(l10n.sendNoteFiles(files));
     count += files;
   }
 
   final structured = poll || files > 0;
   if (!(count > 1 || (structured && replyTo != null))) return null;
 
-  final buffer = StringBuffer('Sends ');
-  if (count > 1) buffer.write('$count messages: ');
-  buffer.write(parts.join(', then '));
-  if (replyTo != null) {
-    buffer.write(
-      count > 1 ? ', each as a reply to $replyTo' : ', as a reply to $replyTo',
-    );
-  }
-  buffer.write('.');
-  return buffer.toString();
+  final joined = parts.join(l10n.sendNoteThen);
+  return replyTo == null
+      ? l10n.sendNote(count, joined)
+      : l10n.sendNoteAsReply(count, joined, replyTo);
 }
 
 class ComposerSendNote extends StatelessWidget {

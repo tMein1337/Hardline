@@ -13,6 +13,7 @@ import '../features/chat/chat_prefs_effects.dart';
 import '../features/common/app_error_view.dart';
 import '../features/common/app_splash.dart';
 import '../features/shell/home_shell.dart';
+import '../l10n/l10n.dart';
 
 /// Decides what the app shows: splash while the session is restored, then
 /// either the login screen or the main shell.
@@ -33,21 +34,21 @@ class AppRouter extends ConsumerWidget {
     // shell is taken down for the duration rather than left to rebuild against
     // a client that is being disposed.
     if (accounts.busy) {
-      return AppSplash(message: accounts.message ?? 'Switching account…');
+      return AppSplash(message: accounts.message ?? l10n.switchingAccount);
     }
 
     if (accounts.error case final error?) {
       return AppErrorView(
-        title: 'Could not switch account',
+        title: l10n.couldNotSwitchAccount,
         error: error,
         onRetry: () => ref.read(accountActionsProvider.notifier).dismissError(),
       );
     }
 
     return bootstrap.when(
-      loading: () => const AppSplash(message: 'Restoring session…'),
+      loading: () => AppSplash(message: l10n.restoringSession),
       error: (error, _) => AppErrorView(
-        title: 'Could not start',
+        title: l10n.couldNotStart,
         error: error,
         onRetry: () => ref.invalidate(bootstrapProvider),
       ),

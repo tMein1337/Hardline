@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import 'room_list_item.dart';
+import '../../l10n/l10n.dart';
 
 /// Where a room sits in your own list: a favourite, an ordinary room, or low
 /// priority.
@@ -13,13 +14,17 @@ import 'room_list_item.dart';
 /// `m.lowpriority` room tags), so Element and every other client sorts the
 /// same rooms the same way, and nobody else in the room can see it.
 enum RoomPlacement {
-  favourite('Favourite'),
-  normal('Normal'),
-  lowPriority('Low priority');
+  favourite,
+  normal,
+  lowPriority;
 
-  const RoomPlacement(this.label);
+  const RoomPlacement();
 
-  final String label;
+  String get label => switch (this) {
+    RoomPlacement.favourite => l10n.favourite,
+    RoomPlacement.normal => l10n.normal,
+    RoomPlacement.lowPriority => l10n.lowPriority,
+  };
 }
 
 /// Files [room] under [placement].
@@ -90,8 +95,8 @@ class RoomSections {
   /// [RoomListItem] a row. [roomsTitle] heads the ordinary rooms; null leaves
   /// them without one.
   List<Object> entries({String? roomsTitle}) => [
-    if (favourites.isNotEmpty) ...['Favourites', ...favourites],
+    if (favourites.isNotEmpty) ...[l10n.favourites, ...favourites],
     if (rooms.isNotEmpty) ...[?roomsTitle, ...rooms],
-    if (lowPriority.isNotEmpty) ...['Low priority', ...lowPriority],
+    if (lowPriority.isNotEmpty) ...[l10n.lowPriority, ...lowPriority],
   ];
 }

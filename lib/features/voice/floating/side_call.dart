@@ -16,6 +16,7 @@ import '../call_view_provider.dart';
 import 'call_stage.dart';
 import 'pip_card.dart';
 import 'stage_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// Whether the call sits in the side card while the chat has the base plate.
 class CallInSideCard extends Notifier<bool> {
@@ -73,7 +74,7 @@ class SideCallView extends ConsumerWidget {
     final prefs = ref.watch(callViewPrefsProvider);
     final roomId = controller.roomId;
     if (roomId == null) return const SizedBox.shrink();
-    final name = ref.watch(roomHeaderProvider(roomId))?.name ?? 'Call';
+    final name = ref.watch(roomHeaderProvider(roomId))?.name ?? l10n.call;
     final entries = stageEntries(controller, prefs.hiddenDisplay);
 
     return Column(
@@ -101,13 +102,13 @@ class SideCallView extends ConsumerWidget {
                   key: const Key('side_call_back'),
                   onPressed: ref.read(callInSideCardProvider.notifier).back,
                   icon: const Icon(Icons.open_in_full, size: 16),
-                  label: const Text('Back to the call'),
+                  label: Text(l10n.backCall),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton(
                 key: const Key('side_call_leave'),
-                tooltip: 'Leave call',
+                tooltip: l10n.leaveCall,
                 color: context.colors.danger,
                 onPressed: controller.leave,
                 icon: const Icon(Icons.call_end),

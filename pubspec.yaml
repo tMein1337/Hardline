@@ -9,6 +9,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Translations: the generated AppLocalizations (lib/l10n/) and the Material
+  # and Cupertino strings for every language Hardline ships. intl formats the
+  # plurals and placeholders in the ARB files; flutter_localizations pins it.
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   flutter_riverpod: ^3.4.2
   flutter_vodozemac: ^0.6.0
   # Direct HTTP to the LiveKit JWT service, which is not part of the homeserver
@@ -136,6 +142,7 @@ dev_dependencies:
   vodozemac: ^0.5.0
 
 flutter:
+  generate: true
   uses-material-design: true
   # CocoaPods, not Swift Package Manager, for the native side. flutter_vodozemac
   # ships a prebuilt XCFramework for SwiftPM whose framework symlinks do not

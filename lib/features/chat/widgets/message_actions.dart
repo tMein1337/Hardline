@@ -25,6 +25,7 @@ import '../pinned_messages.dart';
 import 'pinned_banner.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
+import '../../../l10n/l10n.dart';
 
 /// The small bar of actions that appears over a message while it is hovered.
 ///
@@ -78,7 +79,7 @@ class MessageActionBar extends ConsumerWidget {
               builder: (context) => MessageActionButton(
                 key: const Key('message_action_react'),
                 icon: Icons.add_reaction_outlined,
-                tooltip: 'Add reaction',
+                tooltip: l10n.addReaction,
                 onPressed: canRelate
                     ? () => pickAndReact(context, ref, original)
                     : null,
@@ -87,7 +88,7 @@ class MessageActionBar extends ConsumerWidget {
             MessageActionButton(
               key: const Key('message_action_reply'),
               icon: Icons.reply,
-              tooltip: 'Reply',
+              tooltip: l10n.reply,
               onPressed: canRelate
                   ? () => ref
                         .read(composerTargetsProvider.notifier)
@@ -99,7 +100,7 @@ class MessageActionBar extends ConsumerWidget {
                 builder: (context) => MessageActionButton(
                   key: const Key('message_action_thread'),
                   icon: Icons.forum_outlined,
-                  tooltip: 'Reply in thread',
+                  tooltip: l10n.replyThread,
                   onPressed: () => openThread(
                     context,
                     ref,
@@ -114,7 +115,7 @@ class MessageActionBar extends ConsumerWidget {
               MessageActionButton(
                 key: const Key('message_action_forward'),
                 icon: Icons.shortcut,
-                tooltip: 'Forward',
+                tooltip: l10n.forward,
                 onPressed: () => ForwardDialog.show(context, shown),
               ),
             // Only for whoever may change the pins: a button that is refused
@@ -123,7 +124,7 @@ class MessageActionBar extends ConsumerWidget {
               MessageActionButton(
                 key: const Key('message_action_pin'),
                 icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                tooltip: pinned ? 'Unpin' : 'Pin',
+                tooltip: pinned ? l10n.unpin : l10n.pin,
                 onPressed: () => pinOrReport(
                   context,
                   original.room,
@@ -135,7 +136,7 @@ class MessageActionBar extends ConsumerWidget {
               MessageActionButton(
                 key: const Key('message_action_edit'),
                 icon: Icons.edit_outlined,
-                tooltip: 'Edit',
+                tooltip: l10n.edit,
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
                     .edit(original, text: editableText(shown), scope: scope),
@@ -146,8 +147,8 @@ class MessageActionBar extends ConsumerWidget {
                   key: const Key('message_action_delete'),
                   icon: Icons.delete_outline,
                   tooltip: deletesSomeoneElses(original)
-                      ? 'Remove (as moderator)'
-                      : 'Delete',
+                      ? l10n.removeModerator
+                      : l10n.delete,
                   onPressed: () => deleteMessageFromBar(context, original),
                 ),
               ),
@@ -155,7 +156,7 @@ class MessageActionBar extends ConsumerWidget {
               builder: (context) => MessageActionButton(
                 key: const Key('message_action_more'),
                 icon: Icons.more_horiz,
-                tooltip: 'More',
+                tooltip: l10n.more,
                 onPressed: () => showContextCard<void>(
                   context,
                   width: 200,
@@ -180,14 +181,14 @@ extension on MessageActionBar {
     return [
       CardAction(
         key: const Key('message_action_source'),
-        label: 'View source',
+        label: l10n.viewSource,
         icon: Icons.code,
         onTap: () => showEventSource(host, original),
       ),
       if (!mine && original.status.isSent)
         CardAction(
           key: const Key('message_action_report'),
-          label: 'Report…',
+          label: l10n.report2,
           icon: Icons.flag_outlined,
           danger: true,
           onTap: () => reportContent(
@@ -238,7 +239,7 @@ class _CopyTextButtonState extends State<_CopyTextButton> {
     return MessageActionButton(
       key: const Key('message_action_copy'),
       icon: _copied ? Icons.check : Icons.copy_outlined,
-      tooltip: _copied ? 'Copied' : 'Copy text',
+      tooltip: _copied ? l10n.copied : l10n.copyText,
       onPressed: _copy,
     );
   }

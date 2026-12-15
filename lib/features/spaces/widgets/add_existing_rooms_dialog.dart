@@ -10,6 +10,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../../../l10n/l10n.dart';
 
 /// Files rooms this account is already in under [spaceId]: an
 /// `m.space.child` in the space for each, and an `m.space.parent` in the
@@ -71,7 +72,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
     }
     setState(() {
       _busy = false;
-      _error = 'Not added:\n${failed.join('\n')}';
+      _error = l10n.notAddedFailed(failed.join('\n'));
     });
   }
 
@@ -104,8 +105,9 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
       title: Text(
-        'Add rooms to '
-        '${displaySafeName(space?.getLocalizedDisplayname() ?? 'the space')}',
+        l10n.addRoomsSpace(
+          displaySafeName(space?.getLocalizedDisplayname() ?? l10n.space3),
+        ),
         style: context.text.title,
       ),
       content: SizedBox(
@@ -116,10 +118,10 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
           children: [
             TextField(
               key: const Key('add_rooms_filter'),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: Icon(Icons.search, size: 18),
-                hintText: 'Filter',
+                hintText: l10n.filter,
               ),
               onChanged: (value) => setState(() => _filter = value),
             ),
@@ -128,7 +130,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
               child: shown.isEmpty
                   ? Center(
                       child: Text(
-                        'No other rooms to add.',
+                        l10n.noOtherRoomsAdd,
                         style: context.text.subtitle,
                       ),
                     )
@@ -159,9 +161,9 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                             ),
                             subtitle: Text(
                               room.isSpace
-                                  ? 'Space'
+                                  ? l10n.space
                                   : room.isDirectChat
-                                  ? 'Direct chat'
+                                  ? l10n.directChat
                                   : room.canonicalAlias.isEmpty
                                   ? room.id
                                   : room.canonicalAlias,
@@ -181,12 +183,16 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           key: const Key('add_rooms_confirm'),
           onPressed: _busy || _picked.isEmpty ? null : _add,
-          child: Text(_picked.length <= 1 ? 'Add' : 'Add ${_picked.length}'),
+          child: Text(
+            _picked.length <= 1
+                ? l10n.add
+                : l10n.addPickedCount(_picked.length),
+          ),
         ),
       ],
     );

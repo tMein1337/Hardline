@@ -1,0 +1,4556 @@
+{
+  "@@locale": "en",
+  "about": "About",
+  "aboutName": "About {name}",
+  "@aboutName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "aboutPublicRooms": "About {number} public {count, plural, =1{room} other{rooms}} on {server}",
+  "@aboutPublicRooms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {},
+      "server": {}
+    }
+  },
+  "accent": "Accent",
+  "accentStates": "Accent and states",
+  "accept": "Accept",
+  "acceptContinue": "Accept and continue",
+  "acceptTermsContinue": "Accept the terms to continue.",
+  "account": "Account",
+  "accountData": "Account data",
+  "accountGetsOwnCard": "Your account gets its own card, and \"Live now\" and \"For you\" fill the space below the rooms.",
+  "accountHasBeenDeactivated": "This account has been deactivated.",
+  "accountHasNoCross": "This account has no cross-signing identity yet, which is why other clients show your messages as coming from an unverified device.",
+  "accountHasSecretStorage": "This account already has secret storage. Enter its recovery key so it can be reused instead of replaced.",
+  "accountHasSigningKeys": "Your account has signing keys, but this session has never held them. Without them the verification is remembered here and nowhere else — other clients go on showing the session as unverified.",
+  "accountNotStoreHardline": "This account is not on a store Hardline can re-key.",
+  "accountsComputer": "Accounts on this computer",
+  "activities": "Activities",
+  "activity": "Activity",
+  "activitySettings": "Activity settings",
+  "add": "Add",
+  "addAccount": "Add an account",
+  "addCaption": "Add a caption…",
+  "addCaption2": "Add a caption",
+  "addCard": "Add card",
+  "addEmail": "Add email…",
+  "addEmail2": "Add email",
+  "addExistingRooms": "Add existing rooms",
+  "addExistingRooms2": "Add existing rooms…",
+  "addFavourites": "Add to favourites",
+  "addGame": "Add game…",
+  "addGame2": "Add game",
+  "addImages": "Add images…",
+  "addJitsi": "Add Jitsi",
+  "addJitsiConference": "Add a Jitsi conference",
+  "addKeyword": "Add a keyword",
+  "addMessageOptional": "Add a message (optional)…",
+  "addOption": "+ Add option",
+  "addPeople": "Add people",
+  "addPickedCount": "Add {pickedCount}",
+  "@addPickedCount": {
+    "placeholders": {
+      "pickedCount": {}
+    }
+  },
+  "addPicture": "Add a picture",
+  "addReaction": "Add reaction",
+  "addRemoveRooms": "Add and remove rooms",
+  "addRoomsSpace": "Add rooms to {space}",
+  "@addRoomsSpace": {
+    "placeholders": {
+      "space": {}
+    }
+  },
+  "addSpace": "Add a space",
+  "addWebsite": "Add a website",
+  "addWebsite2": "Add website",
+  "addWordDictionary": "Add \"{word}\" to the dictionary",
+  "@addWordDictionary": {
+    "placeholders": {
+      "word": {}
+    }
+  },
+  "added": "Added",
+  "addedDayMonthYear": "Added {day} {month} {year}",
+  "@addedDayMonthYear": {
+    "placeholders": {
+      "day": {},
+      "month": {},
+      "year": {}
+    }
+  },
+  "addedEmail": "Added {email}.",
+  "@addedEmail": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "addedSender": "added by {sender}",
+  "@addedSender": {
+    "placeholders": {
+      "sender": {}
+    }
+  },
+  "addingEmailAddressNeeds": "Adding an email address needs your password.",
+  "address": "Address",
+  "addressCanNoLonger": "{address} can no longer be used to reset your password.",
+  "@addressCanNoLonger": {
+    "placeholders": {
+      "address": {}
+    }
+  },
+  "addressCopied": "Address copied.",
+  "addressNeedsServerAfter": "An address needs a server, after a colon.",
+  "addressStartsExampleGaming": "An address starts with # — for example #gaming:example.org.",
+  "admin": "Admin",
+  "adminLevel": "Admin ({level})",
+  "@adminLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
+  "advanced": "Advanced",
+  "afterLastPersonStops": "After the last person stops talking, the HUD holds for {linger} before fading to \"Visible when silent\".",
+  "@afterLastPersonStops": {
+    "placeholders": {
+      "linger": {}
+    }
+  },
+  "afterSaving": "after saving",
+  "all": "All",
+  "allCaughtUp": "All caught up",
+  "allCaughtUp2": "All caught up.",
+  "allFiles": "All files",
+  "allGlobalHotkeysGo": "All global hotkeys go through one registry",
+  "allMessages": "All messages",
+  "allPinnedMessages": "All pinned messages",
+  "allThreads": "All threads",
+  "allTypes": "All types",
+  "allow": "Allow",
+  "alreadyHereAlreadyInvited": "already here, or already invited",
+  "alreadyRoom": "already in the room",
+  "also": "ALSO IN",
+  "alsoBoundLabelOnly": "Also bound to \"{label}\". Only one of the two will fire.",
+  "@alsoBoundLabelOnly": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "alsoControlBar": "also in the control bar",
+  "alsoEraseMyMessages": "Also erase my messages",
+  "alsoPreReleasesThey": "Also pre-releases. They are tested less and may break things.",
+  "alsoWhenCallDrops": "Also when a call drops you. Plays on your system's default output.",
+  "alt": "Alt",
+  "alwaysConnectsDirectly": "Always connects directly.",
+  "alwaysOpen": "Always open",
+  "alwaysShowControlBar": "Always show the control bar",
+  "alwaysShowTopBar": "Always show the top bar",
+  "alwaysTopCallOverlay": "An always-on-top call overlay",
+  "androidApp": "Android app",
+  "anotherImportedTemplateMatches": "Another imported template matches the same links. The higher one is used.",
+  "anotherSessions": "Another of your sessions",
+  "anotherSessionsDeviceSuffixAsking": "Another of your sessions{deviceSuffix} is asking to verify this one. Accept only if you started it.",
+  "@anotherSessionsDeviceSuffixAsking": {
+    "placeholders": {
+      "deviceSuffix": {}
+    }
+  },
+  "answer": "Answer",
+  "answeredAnotherDevice": "Answered on another device.",
+  "anybodyBrowsingDirectoryCan": "Anybody browsing the directory can find it. Who can then join is the setting above.",
+  "anybodyCanAskJoin": "Anybody can ask to join. Somebody who can invite lets them in from the member list.",
+  "anybodyCanReadIncluding": "Anybody can read it, including people who are not in the room. Meaningless in an encrypted room, where they could not decrypt it anyway.",
+  "anybodyHereCouldThen": "Anybody in here could then change every setting on this page, and give themselves any role up to their own. That is rarely what is meant.",
+  "anybodyWhoHasAddress": "Anybody who has the address, on any homeserver.",
+  "anybodyWhoHasAlready": "Anybody who has already read it, or got a notification for it, may still have a copy.",
+  "anyone": "Anyone",
+  "anyoneCanFindJoin": "Anyone can find and join",
+  "anyoneSpace": "Anyone in its space",
+  "anythingWithoutLayoutOwn": "Anything without a layout of its own gets this one",
+  "app": "In the app",
+  "appLanguage": "Language of the app",
+  "appLanguageHint": "Menus, buttons and messages from Hardline. What people write is not translated.",
+  "appLogLinesLines": "The app log ({lines} lines, kept only in memory since the start) can help. Tokens and passwords are taken out, but room names, user IDs and server addresses stay in, so read it before you attach it.",
+  "@appLogLinesLines": {
+    "placeholders": {
+      "lines": {}
+    }
+  },
+  "appSettings": "App Settings",
+  "appearOffline": "Appear offline",
+  "appearance": "Appearance",
+  "appearsWhileCallStays": "It appears while you are in a call and stays out of the way when nobody is speaking.",
+  "appliesBothRecentlyActive": "Applies to both the \"recently active\" list and the message feed. Widening it takes effect immediately, up to the 24 hours the app keeps.",
+  "appliesEveryAccountComputer": "Applies to every account on this computer. Hardline asks for the passphrase each time it starts.",
+  "appliesEveryAccountComputerRight": "Applies to every account on this computer. Right now everything is stored readable on this disk.",
+  "appliesEveryRoomRoom": "Applies to every room. A room or space can have its own: right-click it. Images stay on this computer; a theme file only carries the built-in backgrounds.",
+  "apply": "Apply",
+  "appnameIndependentProjectNot": "{appName} is an independent project. It is not published, sponsored or endorsed by The Matrix.org Foundation C.I.C., by Google LLC, or by any other organisation. \"Matrix\" and \"Flutter\" are the trademarks of their respective owners.",
+  "@appnameIndependentProjectNot": {
+    "placeholders": {
+      "appName": {}
+    }
+  },
+  "appversionDevelopmentBuild": "{appVersion} (development build)",
+  "@appversionDevelopmentBuild": {
+    "placeholders": {
+      "appVersion": {}
+    }
+  },
+  "apr": "Apr",
+  "april": "April",
+  "archive": "Archive",
+  "askBeforeOpeningLink": "Ask before opening a link",
+  "askEachTime": "Ask each time",
+  "askEachTimeOpens": "Ask each time opens the picker.",
+  "askJoin": "Ask to join",
+  "askQuestion": "Ask a question",
+  "askedJoin": "Asked to join",
+  "askingGitHub": "Asking GitHub…",
+  "askingServer": "Asking the server…",
+  "asksApiGithubCom": "Asks api.github.com shortly after start and every six hours. GitHub sees your IP address and the Hardline version, nothing else.",
+  "assetpathLinesCountLinesBundled": "{assetPath} · {linesCount} lines · bundled with this build",
+  "@assetpathLinesCountLinesBundled": {
+    "placeholders": {
+      "assetPath": {},
+      "linesCount": {}
+    }
+  },
+  "assign": "Assign…",
+  "assignGameExeName": "Assign it to a game by its .exe name.",
+  "assumesServerHasLink": "Assumes this server has link previews turned off, as Synapse does by default. Without a preview the message shows just the link, with no extra text.",
+  "attachFile": "Attach a file",
+  "audio": "Audio",
+  "aug": "Aug",
+  "august": "August",
+  "aurora": "Aurora",
+  "auto": "Auto",
+  "avatarSize": "Avatar size",
+  "avatars": "Avatars",
+  "away": "Away",
+  "backCall": "Back to the call",
+  "backDefaultLayout": "Back to the default layout",
+  "backHardline": "Back to Hardline",
+  "backRecentActivity": "Back to recent activity",
+  "backSign": "Back to sign in",
+  "background": "Background",
+  "backgroundName": "Background for {name}",
+  "@backgroundName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "backgroundShowsThroughWithout": "The background shows through without being blurred. Much cheaper.",
+  "ban": "Ban",
+  "banBody": "{kind, select, space{They are taken out of this space and cannot come back, by invitation or otherwise, until somebody lifts the ban. Rooms inside it are not affected — a ban in a space is not a ban in its rooms.} other{They are taken out of this room and cannot come back, by invitation or otherwise, until somebody lifts the ban.}}",
+  "@banBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "banLifted": "The ban on {name} was lifted. They are not back in the {kind, select, space{space} other{room}} until they rejoin or are invited.",
+  "@banLifted": {
+    "placeholders": {
+      "name": {},
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "banName": "Ban {name}?",
+  "@banName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "banPeople": "Ban people",
+  "banned": "Banned",
+  "barsHiddenVideoVideo": "Bars, hidden video, video quality, double-click",
+  "beginningConversation": "This is the beginning of this conversation.",
+  "beingCallChangeRoom": "Being in a call is a change to the room, so it needs permission of its own or it inherits the one for settings.",
+  "belowSideCardOwn": "Below the side card, own tabs",
+  "block": "Block",
+  "bold": "Bold",
+  "bothSessionsTrustEach": "Both sessions trust each other. Every app sees {peer} as verified.",
+  "@bothSessionsTrustEach": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "bothZeroOverlayNever": "Both at zero: the overlay never appears.",
+  "bothZeroSoOverlay": "Both are zero, so the overlay will never appear even though it is switched on. Raise at least one.",
+  "breakpoint": "Breakpoint",
+  "brightness": "Brightness",
+  "browsePublicRoomsAnother": "Browse the public rooms of another server",
+  "browseSpacesServerAnother": "Browse the spaces your server, or another one, lists.",
+  "browserCameBackWithout": "The browser came back without a sign-in. Please try again.",
+  "build": "Build",
+  "buildDoesNotSay": "This build does not say which commit it was made from.",
+  "buildHardlineHasNo": "This build of Hardline has no encryption in its SQLite library, so it will not pretend to encrypt anything. Nothing was changed.",
+  "buildHasNoComparable": "This build has no comparable version ({appVersion}).",
+  "@buildHasNoComparable": {
+    "placeholders": {
+      "appVersion": {}
+    }
+  },
+  "buildInfoCopied": "Build info copied.",
+  "buildMadeCommitShort": "This build was made from commit {short}.",
+  "@buildMadeCommitShort": {
+    "placeholders": {
+      "short": {}
+    }
+  },
+  "buildMadeTagBuildTag": "This build was made from tag {buildTag}, commit {short}.",
+  "@buildMadeTagBuildTag": {
+    "placeholders": {
+      "buildTag": {},
+      "short": {}
+    }
+  },
+  "buildStepsREADMEMd": "Build steps: README.md in the repository.",
+  "buildingProfileVersionNow": "Building the profile version now.",
+  "built": "Built",
+  "builtDuplicateMakeChanges": "Built-in. Duplicate it to make changes.",
+  "builtThemesCanT": "Built-in themes can’t be changed: duplicate one to make your own. A theme file carries the colors and the shape settings (corners, card background, avatars).",
+  "builtThemesCanTChanged": "Built-in themes can’t be changed. Duplicate it to make your own.",
+  "bulletedList": "Bulleted list",
+  "bundledSQLiteHasNo": "The bundled SQLite has no encryption support. Hardline will not open an encrypted store with a library that would silently ignore the key.",
+  "calendar": "Calendar",
+  "call": "Call",
+  "call2": "In a call",
+  "callAlreadyGoing": "A call is already going on.",
+  "callEnded": "Call ended",
+  "callFullscreen": "call fullscreen",
+  "callInterface": "A call interface",
+  "callName": "In call · {name}",
+  "@callName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "callOverlay": "Call overlay",
+  "callOverlayOnlyAvailable": "The call overlay is only available on Windows at the moment. It is a layered always-on-top window driven from the Windows runner, and the equivalent has not been written for this platform yet.",
+  "callRunningButOnly": "A call is running, but only moderators can join it here",
+  "callRunningHereBut": "A call is running here, but this room only lets moderators join one.\n\nSomebody who can change the room permissions has to enable calls for everyone. In this app that happens the first time such a person joins a call here; in Element it is under the room settings, in Roles & Permissions.",
+  "callServerAcceptedConnection": "The call server accepted the connection and then stopped answering.",
+  "callServerAnsweredBut": "The call server answered, but no audio could get through to it. That is a network path problem between this machine and the server — a firewall or a NAT — rather than anything about the call.",
+  "callServerDidNot": "The call server did not accept the connection. It may be down, or the address this room advertises for it may be wrong.",
+  "callServerRefused": "Call server refused",
+  "callServerRejectedConnection": "The call server rejected the connection: {runtimeType}.",
+  "@callServerRejectedConnection": {
+    "placeholders": {
+      "runtimeType": {}
+    }
+  },
+  "callServerTimedOut": "Call server timed out",
+  "callServerUnreachable": "Call server unreachable",
+  "callSound": "Call sound",
+  "calls": "Calls",
+  "calls2": "In calls",
+  "callsConnectReleasedMacOS": "Calls connect in the released macOS app",
+  "callsNotEnabledHere": "Calls are not enabled here and you cannot enable them",
+  "callsNotificationsGoQuit": "Calls and notifications go on. Quit from the tray icon’s menu.",
+  "callsRunning": "{count, plural, =1{1 call} other{{count} calls}} running",
+  "@callsRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callsRunningRooms": "Calls running in your rooms",
+  "callsRunningRoomsHidden": "Calls running in your rooms. Hidden while there are none.",
+  "callsRunningSpace": "Calls running in this space",
+  "callsSystemWide": "Calls · system-wide",
+  "callsTonight": "Calls tonight at 8?",
+  "camera": "Camera on",
+  "canOnlyReachedAddress": "It can only be reached by address, or by invitation.",
+  "canUseHardlineNormal": "You can use Hardline as normal.",
+  "cancel": "Cancel",
+  "cancelEsc": "Cancel (Esc)",
+  "cancelUpload": "Cancel upload",
+  "cancelled": "Cancelled",
+  "cancelled2": "Cancelled.",
+  "cannotChangeNameTopic": "You cannot change this {kind, select, space{space} other{room}}'s name or topic.",
+  "@cannotChangeNameTopic": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotChangeRoomS": "You cannot change this room's pack.",
+  "cannotCreateKind": "This homeserver does not let this account create {kind, select, space{spaces} other{rooms}}.",
+  "@cannotCreateKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotJoinCall": "You cannot join this call",
+  "cannotJoinOneMay": "You cannot join this one. It may be invite-only, or you are banned.",
+  "cannotRemoveThemChange": "You cannot remove them or change their role: that needs a role above theirs.",
+  "cannotTurnedOffOnce": "Cannot be turned off once the room exists.",
+  "cannotUndone": "This cannot be undone.",
+  "cardBackground": "Card background",
+  "cardCorners": "Card corners",
+  "cardHiddenOwnEye": "A card hidden from its own eye button comes back here.",
+  "cardListsNoBlocks": "“card” lists no blocks.",
+  "cards": "Cards",
+  "cardsMenus": "Cards and menus",
+  "catchUpNow": "Catch up now",
+  "catchingUpDoneTotal": "Catching up… {done} of {total} rooms",
+  "@catchingUpDoneTotal": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "catchingUpDoneTotalRooms": "Catching up… {done} of {total} rooms.",
+  "@catchingUpDoneTotalRooms": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "caughtUpRooms": "Caught up on {rooms, plural, =1{1 room} other{{rooms} rooms}}, {messages, plural, =1{1 message} other{{messages} messages}} added.",
+  "@caughtUpRooms": {
+    "placeholders": {
+      "rooms": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "change": "Change…",
+  "change2": "Change",
+  "changeAvatar": "Change avatar",
+  "changeKey": "Change key",
+  "changeNameTopicPicture": "Change the name, topic and picture",
+  "changeOtherSettings": "Change other settings",
+  "changePassphrase": "Change the passphrase",
+  "changePassword": "Change password",
+  "changePicture": "Change picture",
+  "changeRecoveryKey": "Change recovery key",
+  "changeStatusMessage": "Change status message…",
+  "changeThesePermissions": "Change these permissions",
+  "changeWhatRoleSomebody": "And change what role somebody has.",
+  "changesApplyImmediatelyAcross": "Changes apply immediately across the whole app and are remembered on this computer.",
+  "changingKey": "Changing the key…",
+  "changingKeyFailed": "Changing the key failed",
+  "changingMicrophoneDuringCall": "Changing the microphone during a call reopens it, so others may miss a moment. Changing the output is silent. On the system default, Windows may move you to a different device mid-call without saying so — naming one here avoids that.",
+  "changingOneSetsOther": "• Changing one sets the other colors from these four\n• Advanced and Full change single colors",
+  "changingPassphrase": "Changing the passphrase for",
+  "changingReEncryptsEvery": "Changing it re-encrypts every account stored here. There is no way to recover the old one, and no way to recover this one either.",
+  "chat": "Chat",
+  "chatBackground": "Chat background…",
+  "chatBackground2": "Chat background",
+  "chatSettings": "Chat settings",
+  "chatSettings2": "Chat settings…",
+  "chatWidthWhenWide": "Chat width when wide",
+  "chatWidthWideWindows": "Chat width on wide windows",
+  "checkDeviceJustStarted": "Check that this is your device and that you just started the verification on it.",
+  "checkInbox": "Check your inbox",
+  "checkNow": "Check now",
+  "checkUpdatesAutomatically": "Check for updates automatically",
+  "checkUpdatesSeeVersions": "Check for updates to see the versions.",
+  "checkedHoursDAgo": " Checked {hours} d ago.",
+  "@checkedHoursDAgo": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "checkedHoursHAgo": " Checked {hours} h ago.",
+  "@checkedHoursHAgo": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "checkedJustNow": " Checked just now.",
+  "checkedMinutesMinAgo": " Checked {minutes} min ago.",
+  "@checkedMinutesMinAgo": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "checking": "Checking…",
+  "checksumsassetnameHasNoEntry": "{checksumsAssetName} has no entry for {assetName}, so the download cannot be verified.",
+  "@checksumsassetnameHasNoEntry": {
+    "placeholders": {
+      "checksumsAssetName": {},
+      "assetName": {}
+    }
+  },
+  "choose": "Choose…",
+  "chooseOpenTabScope": "↑↓ choose   ↵ open   Tab scope   from: in: has: filter",
+  "choosePassphrase": "Choose a passphrase",
+  "chooseWhereSaveDisk": "You choose where to save the disk image. It is checked against the published SHA-256 checksums and then opens. Quit Hardline, drag it into Applications and replace the old copy. If macOS refuses to open it, allow it under System Settings → Privacy & Security → Open Anyway.",
+  "circular": "Circular",
+  "clearFinished": "Clear finished",
+  "clearStatusMessage": "Clear status message",
+  "clickColorSlotLeft": "Click a color slot on the left, then a color here. The preview follows at once.",
+  "clickHotkeyRecordNew": "Click a hotkey to record a new one. Esc clears it.",
+  "clickPauseWithoutRemoving": "Click to pause without removing it.",
+  "close": "Close",
+  "closeEsc": "Close (Esc)",
+  "closeReactionPicker": "Close the reaction picker",
+  "closeRoomDirectory": "Close the room directory",
+  "closeSearch": "Close search",
+  "closeSettings": "Close settings",
+  "closeSideCard": "Close the side card",
+  "closeThread": "Close the thread",
+  "codeBlock": "Code block",
+  "codeHosting": "Code hosting",
+  "codeScannedDoesOther": "The code was scanned. Does {other} now say the verification worked? Confirm only if it does.",
+  "@codeScannedDoesOther": {
+    "placeholders": {
+      "other": {}
+    }
+  },
+  "codesDidNotMatch": "The codes did not match. Nothing was verified — if you did not expect this, someone may be intercepting the session.",
+  "colorSlotAccent": "Accent",
+  "colorSlotAccentHover": "Accent hover",
+  "colorSlotAccentPressed": "Accent pressed",
+  "colorSlotAttachmentCard": "Attachment card",
+  "colorSlotAttachmentCardBorder": "Attachment card border",
+  "colorSlotAttachmentChip": "Attachment chip",
+  "colorSlotAttachmentPlaceholder": "Attachment placeholder",
+  "colorSlotAttachmentTray": "Attachment tray",
+  "colorSlotCardBorder": "Card border",
+  "colorSlotCardSelected": "Card selected",
+  "colorSlotCardSurface": "Card surface",
+  "colorSlotDanger": "Danger",
+  "colorSlotDivider": "Divider",
+  "colorSlotDividerStrong": "Divider strong",
+  "colorSlotDropBorder": "Drop border",
+  "colorSlotDropOverlay": "Drop overlay",
+  "colorSlotElevatedSurface": "Elevated surface",
+  "colorSlotFloatingSurface": "Floating surface",
+  "colorSlotInputBackground": "Input background",
+  "colorSlotInputBackgroundAlt": "Input background alt",
+  "colorSlotInputBorder": "Input border",
+  "colorSlotInputBorderFocused": "Input border focused",
+  "colorSlotListItemHover": "List item hover",
+  "colorSlotListItemSelected": "List item selected",
+  "colorSlotMentionBackground": "Mention background",
+  "colorSlotMentionBar": "Mention bar",
+  "colorSlotMentionHoverBackground": "Mention hover background",
+  "colorSlotMenuHighlight": "Menu highlight",
+  "colorSlotMenuSurface": "Menu surface",
+  "colorSlotMessageHover": "Message hover",
+  "colorSlotRailHover": "Rail hover",
+  "colorSlotRailIdle": "Rail idle",
+  "colorSlotRoomSidebar": "Room sidebar",
+  "colorSlotScrim": "Scrim",
+  "colorSlotScrollbarThumb": "Scrollbar thumb",
+  "colorSlotScrollbarTrack": "Scrollbar track",
+  "colorSlotSpaceRail": "Space rail",
+  "colorSlotSuccess": "Success",
+  "colorSlotTextFaint": "Text faint",
+  "colorSlotTextHeader": "Text header",
+  "colorSlotTextLink": "Text link",
+  "colorSlotTextMuted": "Text muted",
+  "colorSlotTextOnAccent": "Text on accent",
+  "colorSlotTextPrimary": "Text primary",
+  "colorSlotTimelineBackground": "Timeline background",
+  "colorSlotUnreadBadge": "Unread badge",
+  "colorSlotUnreadBadgeText": "Unread badge text",
+  "colorSlotUnreadDot": "Unread dot",
+  "colorSlotVideoTileBackground": "Video tile background",
+  "colorSlotVideoTilePlaceholder": "Video tile placeholder",
+  "colorSlotVoiceConnected": "Voice connected",
+  "colorSlotVoiceConnecting": "Voice connecting",
+  "colorSlotVoiceControlBar": "Voice control bar",
+  "colorSlotVoiceControlDanger": "Voice control danger",
+  "colorSlotVoiceControlIcon": "Voice control icon",
+  "colorSlotVoiceControlIconActive": "Voice control icon active",
+  "colorSlotVoiceDeafenedIcon": "Voice deafened icon",
+  "colorSlotVoiceError": "Voice error",
+  "colorSlotVoiceMutedIcon": "Voice muted icon",
+  "colorSlotVoiceParticipantRow": "Voice participant row",
+  "colorSlotVoiceParticipantRowHover": "Voice participant row hover",
+  "colorSlotVoiceSpeakingRing": "Voice speaking ring",
+  "colorSlotVolumeSliderActive": "Volume slider active",
+  "colorSlotVolumeSliderTrack": "Volume slider track",
+  "colorSlotWarning": "Warning",
+  "colors": "Colors",
+  "colorsName": "Colors · {name}",
+  "@colorsName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "colorsNoticeMostWhere": "The colors you notice most, by where they are.",
+  "colourCustomisationEarlierVersion": "1 colour customisation from an earlier version",
+  "coloursLostUnlessHave": "Its colours are lost unless you have exported it to a file.",
+  "columnLayoutBeforeColors": "The column layout from before 1.0. Colors, themes and text size still apply.",
+  "comesOutWhenRest": "It comes out when you rest the pointer on the left edge or click the space name.",
+  "commit": "Commit",
+  "commitBuildCommit": "Commit {buildCommit}",
+  "@commitBuildCommit": {
+    "placeholders": {
+      "buildCommit": {}
+    }
+  },
+  "commitCopied": "Commit copied.",
+  "commitShortCommitGitHub": "commit {shortCommit} on GitHub",
+  "@commitShortCommitGitHub": {
+    "placeholders": {
+      "shortCommit": {}
+    }
+  },
+  "compare": "Compare",
+  "compareEmojiInstead": "Compare emoji instead",
+  "compareOtherSessionConfirm": "Compare this with the other session. Confirm only if it is identical.",
+  "comparePeerPersonCall": "Compare with {peer}, in person or on a call. Confirm only if it is identical.",
+  "@comparePeerPersonCall": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "computer": "This computer",
+  "computerPeerLine": "This computer · {peerLine}",
+  "@computerPeerLine": {
+    "placeholders": {
+      "peerLine": {}
+    }
+  },
+  "config": "Config",
+  "confirm": "Confirm it is you",
+  "confirm2": "Confirm",
+  "conflict": "Conflict",
+  "connecting": "Connecting…",
+  "connectionFailed": "Connection failed",
+  "contentJSON": "Content (JSON)",
+  "contentMustJSONObject": "The content must be a JSON object.",
+  "continueBrowser": "Continue in browser",
+  "continueLabel": "Continue",
+  "continueName": "Continue with {name}",
+  "@continueName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "continueSingleSign": "Continue with single sign-on",
+  "continueWithout": "Continue without it",
+  "conversationStaysThemThey": "The conversation stays with them, and they can message you again. In an encrypted chat you may not be able to read the history if you come back.",
+  "conversationStaysThemTheyCan": "The conversation stays with them, and they can message you again.",
+  "copied": "Copied",
+  "copiedUrl": "Copied: {url}",
+  "@copiedUrl": {
+    "placeholders": {
+      "url": {}
+    }
+  },
+  "copy": "Copy",
+  "copyAddress": "Copy address",
+  "copyAll": "Copy all",
+  "copyBuildInfo": "Copy build info",
+  "copyCannotReplaceItself": "• This copy cannot replace itself. New versions open their release page.",
+  "copyComesNixStore": "This copy comes from the Nix store, so your system configuration updates it, not Hardline. With the flake input `hardline`, run `nix flake update hardline` and rebuild (for NixOS: `sudo nixos-rebuild switch`).",
+  "copyCommit": "Copy commit",
+  "copyCoordinates": "Copy coordinates",
+  "copyLink": "Copy link",
+  "copyLog": "Copy log",
+  "copyNotInstalledHardline": "This copy was not installed by the Hardline installer (for example the portable zip), so it cannot replace itself. New versions are offered as a link to their release page.",
+  "copyText": "Copy text",
+  "copyUserID": "Copy user ID",
+  "copyrightWarranty": "Copyright and warranty",
+  "cornerStyle": "Corner style",
+  "cornersAvatarsPinnedDock": "Corners, avatars, pinned dock, window sizes",
+  "couldNotAddLink": "Could not add it. Was the link opened? ({error})",
+  "@couldNotAddLink": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotAddWord": "Could not add \"{word}\": {error}",
+  "@couldNotAddWord": {
+    "placeholders": {
+      "word": {},
+      "error": {}
+    }
+  },
+  "couldNotAskServer": "Could not ask the server: {error}",
+  "@couldNotAskServer": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotCallError": "Could not call: {error}",
+  "@couldNotCallError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotChangeHow": "Could not change how the stores are encrypted: {error}",
+  "@couldNotChangeHow": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotChangeNotifications": "Could not change notifications: {error}",
+  "@couldNotChangeNotifications": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotChangePassword": "Could not change the password: {error}",
+  "@couldNotChangePassword": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotChangeRoom": "Could not change this room: {error}",
+  "@couldNotChangeRoom": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotChangeWord": "Could not change \"{word}\": {error}",
+  "@couldNotChangeWord": {
+    "placeholders": {
+      "word": {},
+      "error": {}
+    }
+  },
+  "couldNotDeactivateError": "Could not deactivate it: {error}",
+  "@couldNotDeactivateError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotDeleteMessage": "Could not delete the message: {text}",
+  "@couldNotDeleteMessage": {
+    "placeholders": {
+      "text": {}
+    }
+  },
+  "couldNotDownloadAssetName": "Could not download {assetName} (HTTP {statusCode}).",
+  "@couldNotDownloadAssetName": {
+    "placeholders": {
+      "assetName": {},
+      "statusCode": {}
+    }
+  },
+  "couldNotFetchChecksums": "Could not fetch the checksums (HTTP {statusCode}).",
+  "@couldNotFetchChecksums": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
+  "couldNotFindDay": "Could not find that day: {error}",
+  "@couldNotFindDay": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotFinishError": "Could not finish: {error}",
+  "@couldNotFinishError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotFinishRecording": "Could not finish the recording",
+  "couldNotIgnoreName": "Could not ignore {name}: {error}",
+  "@couldNotIgnoreName": {
+    "placeholders": {
+      "name": {},
+      "error": {}
+    }
+  },
+  "couldNotJoinCall": "Could not join the call",
+  "couldNotJoinNew": "Could not join the new room: {error}",
+  "@couldNotJoinNew": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotLeaveError": "Could not leave: {error}",
+  "@couldNotLeaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotLoadError": "Could not load: {error}",
+  "@couldNotLoadError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotLoadImage": "Could not load this image at full size. It can still be saved.",
+  "couldNotLoadPicture": "Could not load this picture at full size. It can still be downloaded.",
+  "couldNotLoadThem": "Could not load them.",
+  "couldNotLoadThreads": "Could not load the threads of this room.",
+  "couldNotOpen": "Could not open",
+  "couldNotOpenBrowser": "Could not open a browser. Copied: {url}",
+  "@couldNotOpenBrowser": {
+    "placeholders": {
+      "url": {}
+    }
+  },
+  "couldNotOpenBrowserLink": "Could not open a browser. The link is copied.",
+  "couldNotOpenMicrophone": "Could not open the microphone",
+  "couldNotOpenPath": "Could not open {path}.",
+  "@couldNotOpenPath": {
+    "placeholders": {
+      "path": {}
+    }
+  },
+  "couldNotOpenRoom": "Could not open this room",
+  "couldNotPinMessage": "Could not pin the message: {error}",
+  "@couldNotPinMessage": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotPlayVoice": "Could not play this voice message",
+  "couldNotReachGitHub": "Could not reach GitHub. Check the connection and try again.",
+  "couldNotReachHomeserver": "Could not reach your homeserver.",
+  "couldNotReachHomeserverCall": "Could not reach the homeserver or the call-token service. The call itself was never contacted.",
+  "couldNotReachServer": "Could not reach that server.",
+  "couldNotReadAssetPath": "Could not read {assetPath} from this build.\n{externalUrl}",
+  "@couldNotReadAssetPath": {
+    "placeholders": {
+      "assetPath": {},
+      "externalUrl": {}
+    }
+  },
+  "couldNotReadAudio": "Could not read the audio devices.\n{error}",
+  "@couldNotReadAudio": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotReadEncryption": "Could not read the encryption state.\n{error}",
+  "@couldNotReadEncryption": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotReadFile": "Could not read that file. It may have been moved or deleted.",
+  "couldNotReadFile2": "Could not read this file.",
+  "couldNotReadSession": "Could not read the session list.\n{error}",
+  "@couldNotReadSession": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotReadWhat": "Could not read what is in this space.\n\n{error}\n\nThe rooms you have already joined are still in the list on the left.",
+  "@couldNotReadWhat": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotReadWhatScreen": "Could not read what is on screen.\n{error}",
+  "@couldNotReadWhatScreen": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotReadWhatSpace": "Could not read what is in this space.",
+  "couldNotReadWrite": "Could not read or write that file. It may have been moved or deleted.",
+  "couldNotReadWriteFile": "Could not read or write that file.",
+  "couldNotRecord": "Could not record",
+  "couldNotReleaseChildId": "Could not release {childId}: {error}",
+  "@couldNotReleaseChildId": {
+    "placeholders": {
+      "childId": {},
+      "error": {}
+    }
+  },
+  "couldNotRemoveAddress": "Could not remove the address {alias}: {error}",
+  "@couldNotRemoveAddress": {
+    "placeholders": {
+      "alias": {},
+      "error": {}
+    }
+  },
+  "couldNotRemoveError": "Could not remove it: {error}",
+  "@couldNotRemoveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotRemoveId": "Could not remove {id}: {error}",
+  "@couldNotRemoveId": {
+    "placeholders": {
+      "id": {},
+      "error": {}
+    }
+  },
+  "couldNotRemoveParent": "Could not remove it from {parent}: {error}",
+  "@couldNotRemoveParent": {
+    "placeholders": {
+      "parent": {},
+      "error": {}
+    }
+  },
+  "couldNotReportError": "Could not report: {error}",
+  "@couldNotReportError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotSave": "Could not save",
+  "couldNotSaveError": "Could not save: {error}",
+  "@couldNotSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotSaveError2": "Could not save that: {error}",
+  "@couldNotSaveError2": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotSendLink": "Could not send the link: {error}",
+  "@couldNotSendLink": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotShareLocation": "Could not share the location: {error}",
+  "@couldNotShareLocation": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotSignSession": "Could not sign that session out: {error}",
+  "@couldNotSignSession": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotSignThose": "Could not sign those sessions out: {error}",
+  "@couldNotSignThose": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotStart": "Could not start",
+  "couldNotStartChat": "Could not start a chat: {error}",
+  "@couldNotStartChat": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotStartSharing": "Could not start sharing.",
+  "couldNotStopIgnoring": "Could not stop ignoring {userId}: {error}",
+  "@couldNotStopIgnoring": {
+    "placeholders": {
+      "userId": {},
+      "error": {}
+    }
+  },
+  "couldNotSwitchAccount": "Could not switch account",
+  "couldNotSwitchCamera": "Could not switch the camera on.",
+  "couldNotUnpinMessage": "Could not unpin the message: {error}",
+  "@couldNotUnpinMessage": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotUpgradeError": "Could not upgrade: {error}",
+  "@couldNotUpgradeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotUploadError": "Could not upload: {error}",
+  "@couldNotUploadError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "couldNotUploadName": "Could not upload {name}",
+  "@couldNotUploadName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "couldNotUseHost": "Could not use {host}: {error}",
+  "@couldNotUseHost": {
+    "placeholders": {
+      "host": {},
+      "error": {}
+    }
+  },
+  "couldnTOpenBrowser": "Couldn't open a browser for the login page.",
+  "couldnTReachHomeserver": "Couldn't reach that homeserver. Check the address and your internet connection.",
+  "couldnTReachServer": "Couldn't reach the server. Check your internet connection.",
+  "countCallElapsed": "{count} in call · {elapsed}",
+  "@countCallElapsed": {
+    "placeholders": {
+      "count": {},
+      "elapsed": {}
+    }
+  },
+  "countColourCustomisationsEarlier": "{count} colour customisations from an earlier version",
+  "@countColourCustomisationsEarlier": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "coversAnotherAccountComputer": "• Covers another account on this computer, a backup, or a disk lifted out of the machine.\n• Does not cover anything running as you while Hardline is unlocked: it has the passphrase in memory, and so would malware wearing your login.\n• Cannot erase what was already written in the clear; full-disk encryption covers that, and is worth having either way.",
+  "coversMessagesMediaLink": "Covers messages, media, link previews and updates. Voice and video connect on their own and do not use it.",
+  "create": "Create",
+  "createAccount": "Create an account",
+  "createAccount2": "Create account",
+  "createRoom": "Create a room",
+  "createRoomSpace": "Create a room in this space",
+  "createRoomsSpacesRegister": "Create rooms and spaces, register an account",
+  "createSpace": "Create a space",
+  "created": "Created by",
+  "createsNewRecoveryKey": "Creates a new recovery key and moves your encryption keys to it. The current key stops working.",
+  "createsSigningIdentityRecovery": "Creates a signing identity and a recovery key.",
+  "creatingKeysPublishingThem": "Creating keys and publishing them. This takes a few seconds.",
+  "creator": "Creator",
+  "ctrl": "Ctrl",
+  "currentPassword": "Current password",
+  "currentRecoveryKey": "Current recovery key",
+  "currentlyRoleLevelAnother": "Currently {role}, a level another client set.",
+  "@currentlyRoleLevelAnother": {
+    "placeholders": {
+      "role": {}
+    }
+  },
+  "custom": "Custom…",
+  "customEmojiStickersGo": "Custom emoji and stickers that go with your account, in every room and every app that reads them. A room's pack is in its settings.",
+  "customLevel": "Custom ({level})",
+  "@customLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
+  "customize": "Customize",
+  "customizeColors": "Customize colors",
+  "dataDevice": "Data on this device",
+  "database": "Database",
+  "date": "Date…",
+  "deactivate": "Deactivate…",
+  "deactivate2": "Deactivate",
+  "deactivateAccount": "Deactivate account",
+  "deactivateAccount2": "Deactivate your account?",
+  "deactivatingAccountNeedsPassword": "Deactivating your account needs your password.",
+  "deafen": "Deafen",
+  "deafenUndeafen": "Deafen or undeafen",
+  "deafenedTheyCannotHear": "Deafened — they cannot hear the call",
+  "dec": "Dec",
+  "december": "December",
+  "decline": "Decline",
+  "decryptedEvent": "Decrypted event",
+  "decrypting": "Decrypting",
+  "defaultLabel": "Default",
+  "defaultSpacesDockRoom": "Default. Spaces dock and room card run the full height, your account sits in the room card, one side card.",
+  "delete": "Delete",
+  "deleteDoesNotErase": "It will not erase the {kind, select, space{space} other{room}} from the servers that have seen it, and it will not delete the messages in it. Matrix has no way for any client to do either — what this does is make it unreachable and empty.",
+  "@deleteDoesNotErase": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteIndex": "Delete index…",
+  "deleteKind": "Delete {kind, select, space{space} other{room}}",
+  "@deleteKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteMessage": "Delete message?",
+  "deleteName": "Delete {name}?",
+  "@deleteName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "deleteName2": "Delete \"{name}\"?",
+  "@deleteName2": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "deleteSearchIndex": "Delete the search index?",
+  "deletedMessages": "Deleted messages",
+  "descriptionOptional": "Description (optional)",
+  "desktopNotifications": "Desktop notifications",
+  "detaching": "Detaching it",
+  "details": "Details",
+  "developerDocs": "Developer docs",
+  "developerTools": "Developer tools",
+  "developerTools2": "Developer tools…",
+  "developmentBuild": "Development build",
+  "developmentBuildOpensRepository": "Development build: opens the repository",
+  "developmentBuildOpensRepository2": "Development build — opens the repository",
+  "device": "Device",
+  "deviceDeviceId": "Device {deviceId}",
+  "@deviceDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
+  "deviceSMessagesKeys": "This device’s messages, keys and attachments are encrypted. The passphrase is not stored anywhere, so it has to be typed.",
+  "deviceWillSignedOut": "This device will be signed out and its message history removed from this computer.",
+  "devicesHowCallsLook": "Your devices, and how calls look and behave.",
+  "diagnostics": "Diagnostics",
+  "didWorkThere": "Did it work there?",
+  "dimBackground": "Dim background",
+  "dimPerRoomBackgrounds": "Dim, per-room backgrounds",
+  "directChat": "Direct chat",
+  "directMessages": "Direct messages",
+  "directMessagesShort": "DMs",
+  "discard": "Discard",
+  "disconnect": "Disconnect",
+  "disconnecting": "Disconnecting…",
+  "diskImage": "Disk image",
+  "diskImageOpenQuit": "The disk image is open. Quit Hardline, drag it into Applications and replace the old copy.",
+  "dismiss": "Dismiss",
+  "displayName": "Display name",
+  "displaynameSScreen": "{displayName}'s screen",
+  "@displaynameSScreen": {
+    "placeholders": {
+      "displayName": {}
+    }
+  },
+  "displaynameTurnedOffLower": "{displayName} turned off lower qualities for their screen share",
+  "@displaynameTurnedOffLower": {
+    "placeholders": {
+      "displayName": {}
+    }
+  },
+  "dmRoomName": "DM with {roomName}",
+  "@dmRoomName": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "doNotDisturb": "Do not disturb",
+  "doNotHavePermission": "You do not have permission to upload here.",
+  "doNotHavePermissionJoin": "You do not have permission to join calls in this room.",
+  "doNotWrapLines": "Do not wrap lines",
+  "doTheseMatch": "Do these match?",
+  "doesNotMatch": "Does not match",
+  "doesnT": "It doesn't",
+  "donTAskAgain": "Don't ask again",
+  "done": "Done",
+  "doneTotal": "{done} of {total}",
+  "@doneTotal": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "dots": "Dots",
+  "doubleClickChannelJoin": "Double-click a channel to join its call",
+  "doubleClickResets": "double-click resets it",
+  "doubleClickTileOpens": "• A double click on a tile opens it full screen\n• A single click never waits for it",
+  "doubleClickTime": "Double-click time",
+  "download": "Download",
+  "downloadDoesNotMatch": "The download does not match the checksum published with the release, so it was thrown away. Nothing was installed.",
+  "downloadingHardlineVersion": "Downloading Hardline {version}…",
+  "@downloadingHardlineVersion": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "drafts": "Drafts",
+  "dragCardTopMove": "Drag a card by its top to move it. Add cards with + below.",
+  "dragEdgeAboveLive": "Drag the edge above \"Live now\"",
+  "dragOverlayItselfBind": "• Drag the overlay itself. Bind \"{label}\" in Hotkeys first.",
+  "@dragOverlayItselfBind": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "dragOverlayItselfChord": "• Drag the overlay itself: {chord}",
+  "@dragOverlayItselfChord": {
+    "placeholders": {
+      "chord": {}
+    }
+  },
+  "dragPlaceOverlayPress": "Drag to place the overlay. Press the edit chord again when you are done.",
+  "duplicate": "Duplicate",
+  "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
+  "@durationHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+  "@durationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "duringCallsWhileOverlay": "During calls and while the overlay is up",
+  "eGWorkLaptop": "e.g. Work laptop",
+  "eachKeepsOwnLicence": "Each keeps its own licence.",
+  "edit": "Edit",
+  "edit2": "Edit…",
+  "editMessage": "Edit message",
+  "editingMessage": "Editing message",
+  "email": "Email",
+  "emailEmail": "{email} (by email)",
+  "@emailEmail": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "emailEmail2": "{email} email",
+  "@emailEmail2": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "emailPhone": "Email and phone",
+  "ember": "Ember",
+  "emoji": "Emoji",
+  "emojiStickers": "Emoji and stickers",
+  "emojiStickers2": "Your emoji and stickers",
+  "emojiStickersName": "Emoji and stickers of {name}",
+  "@emojiStickersName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "emptyKey": "(empty key)",
+  "emptyMostRoomSettings": "Empty for most room settings",
+  "enableCallsChannelThen": "Enable calls in this channel, then join",
+  "enableJoin": "Enable & join",
+  "enableJoin2": "Enable & Join",
+  "enableVoiceCalls": "Enable voice calls?",
+  "encrypt": "Encrypt",
+  "encryptDataStoredDevice": "Encrypt the data stored on this device",
+  "encryptedMessage": "Encrypted message",
+  "encryptedRoom": "Encrypted room",
+  "encryptedRooms": "Encrypted rooms",
+  "encryptedRoomsNoLonger": "• Encrypted rooms are no longer searchable",
+  "encryptedRoomsNotSearchable": "• Encrypted rooms are not searchable for now\n• Messages are indexed again while the switch is on",
+  "encryptedRoomsSearchedLocally": "Encrypted rooms searched on this computer · {count, plural, =1{1 room} other{{count} rooms}} indexed",
+  "@encryptedRoomsSearchedLocally": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "encrypting": "Encrypting…",
+  "encrypting2": "Encrypting",
+  "encryptingKeys": "Encrypting the keys…",
+  "encryption": "Encryption",
+  "encryptionNotSetUp": "Encryption is not set up on this account",
+  "encryptionUnavailableBuild": "Encryption is unavailable in this build.",
+  "encryptionUnavailableBuildEncrypted": "Encryption is unavailable in this build. Encrypted rooms will not be readable.",
+  "encryptionUnavailableBuildSo": "Encryption is unavailable in this build, so sessions cannot be verified here.",
+  "endEndEncrypted": "End-to-end encrypted",
+  "endPoll": "End poll",
+  "enterAddressSpace": "Enter the address of a space.",
+  "enterEmailAddressAccount": "Enter the email address on the account.",
+  "enterHomeserverExampleMatrix": "Enter a homeserver, for example matrix.org",
+  "enterPassphraseFileExported": "Enter the passphrase this file was exported with. Keys you already have stay as they are unless the file has a better copy.",
+  "enterRecoveryKey": "Enter your recovery key.",
+  "enterRecoveryKey2": "Enter recovery key",
+  "enterSendsHereSearch": "Enter sends here and the search stays open. Esc goes back to the results.",
+  "enterStartsNewLine": "Enter starts a new line.",
+  "enterToken": "Enter the token.",
+  "enterUserID": "Enter a user ID.",
+  "environment": "From the environment",
+  "eraseDeviceSData": "Erase this device’s data?",
+  "eraseStartOver": "Erase and start over",
+  "event": "Event",
+  "eventClickCancel": "{event} Click to cancel.",
+  "@eventClickCancel": {
+    "placeholders": {
+      "event": {}
+    }
+  },
+  "eventNeedsType": "An event needs a type.",
+  "eventType": "Event type",
+  "everyAccountStoredDevice": "Every account stored on this device is re-encrypted with the new passphrase. The old one stops working as soon as this finishes.",
+  "everyApplicationUsesDefault": "Every application uses the default layout. Assign one here to give a game its own — or to point several games at the same one, so a HUD you already like does not have to be rebuilt.",
+  "everyColorSlot": "Every color slot.",
+  "everyComponent": "Every component",
+  "everyComponentBuildOwn": "Every component in this build, with its own licence",
+  "everyDeviceSignedAccount": "Every device signed in to this account. Verify the ones you recognise and sign out the ones you do not.",
+  "everyGameWithoutOwn": "• Every game without its own layout uses this one.",
+  "everyMessageNotifies": "Every message notifies you.",
+  "everybodyCanAlwaysRemove": "Everybody can always remove their own.",
+  "everyoneRoomCanJoin": "Everyone in the room can join it from here or from Element. The server sees who joins.",
+  "everythingAccountCanRead": "Everything this account can read",
+  "everythingBackStart": "Everything, back to the start",
+  "everythingHardlineKeepsStays": "Everything Hardline keeps stays in your own user profile.",
+  "everythingNotChangeRoom": "Everything that is not a change to the room itself.",
+  "everythingRoomHoldsDeleted": "Everything the room holds, deleted messages and call bookkeeping included. For looking into a room.",
+  "everythingSpaceJoinedNot": "Everything in this space, joined or not",
+  "everythingWithoutJoining": "Everything, without joining",
+  "everythingWithoutOwnLayout": "Everything without its own layout",
+  "everywhere": "Everywhere",
+  "executable": "Executable",
+  "existingRecoveryKey": "Existing recovery key",
+  "expectedHostPort": "Expected host:port",
+  "expectedHttpsAddress": "Expected an https:// address.",
+  "explorePublicRooms": "Explore public rooms",
+  "explorePublicSpaces": "Explore public spaces",
+  "exportChat": "Export chat",
+  "exportChat2": "Export chat…",
+  "exportFile": "Export to a file",
+  "exportLabel": "Export",
+  "exportRoomKeys": "Export room keys",
+  "exportedCountRoomKeys": "Exported {count} room keys",
+  "@exportedCountRoomKeys": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "exportedEventsCountEntries": "Exported {eventsCount} entries.",
+  "@exportedEventsCountEntries": {
+    "placeholders": {
+      "eventsCount": {}
+    }
+  },
+  "exportedRoomKey": "Exported 1 room key",
+  "extraMore": "and {extra} more",
+  "@extraMore": {
+    "placeholders": {
+      "extra": {}
+    }
+  },
+  "fading": "Fading",
+  "fadingAllLayouts": "Fading · all layouts",
+  "failedRetry": "Failed, retry",
+  "favourite": "Favourite",
+  "favourites": "Favourites",
+  "feb": "Feb",
+  "february": "February",
+  "fetchHistory": "Fetch history",
+  "fetchHistoryNow": "Fetch history now",
+  "fetchHistoryWhenApp": "Fetch history when the app starts",
+  "fetchMustHttpsURL": "“fetch” must be an https:// URL.",
+  "fewWords": "In a few words",
+  "fieldHasNoSource": "A field has no source.",
+  "fieldSourceListSources": "A field is a source or a list of sources.",
+  "fieldsMustObject": "“fields” must be an object.",
+  "file": "File",
+  "fileDoesNotContain": "That file does not contain a theme.",
+  "fileGoesOnlyFirst": "The file goes on; only the first {maxTextBytes} are shown. Download it for the rest.",
+  "@fileGoesOnlyFirst": {
+    "placeholders": {
+      "maxTextBytes": {}
+    }
+  },
+  "fileHasNoRoom": "The file has no room keys in it",
+  "fileHoldsDecryptedMessages": "The file holds the decrypted messages, unencrypted. Files and pictures are not included.",
+  "fileHoldsKeysEvery": "The file holds the keys to every encrypted message this session can read, locked with this passphrase. Element and other Matrix clients can import it. Keep both somewhere safe: together they open your encrypted history.",
+  "fileLargerThanKB": "That file is larger than 64 KB, too large for a template.",
+  "fileLargerThanKBToo": "That file is larger than 256 KB, too large for a group.",
+  "fileLockedPassphraseChoose": "The file is locked with a passphrase you choose and works in any Matrix client. Anyone with the file and the passphrase can read the messages those keys open.",
+  "fileNoLongerAvailable": "The file is no longer available. Add it again to retry.",
+  "fileNotSiteGroup": "That file is not a site group.",
+  "fileNotValidJSON": "That file is not valid JSON.",
+  "fileNotValidJSONSo": "That file is not valid JSON, so it cannot be read as a theme.",
+  "fileTooLargeServer": "That file is too large. This server accepts up to {maxFileSize}.",
+  "@fileTooLargeServer": {
+    "placeholders": {
+      "maxFileSize": {}
+    }
+  },
+  "files": "Files",
+  "filesPicturesNotIncluded": "Files and pictures are not included.",
+  "filesSendEncryptedRooms": "Files you send to encrypted rooms are always encrypted before upload, thumbnails too. The server only stores ciphertext.",
+  "filledLastProgramWere": "• Filled in: the last program you were in",
+  "filter": "Filter",
+  "filter2": "+ FILTER",
+  "filterKeys": "Filter keys",
+  "filterTypes": "Filter types",
+  "finalResultsVotes": "Final results · {votes}",
+  "@finalResultsVotes": {
+    "placeholders": {
+      "votes": {}
+    }
+  },
+  "findFile": "Find in file",
+  "findFileCtrlF": "Find in file (Ctrl+F)",
+  "findSomebodyNameUser": "Find somebody by name or user ID",
+  "findSomeone": "Find someone",
+  "findText": "Find in text",
+  "finishSigningPageOpened": "Finish signing in on the page that opened in your browser. This window continues on its own once you are done.",
+  "firstReleaseNixOS": "First release for NixOS",
+  "fixedColumnsBeforeSpace": "The fixed columns from before 1.0: space rail, room list, chat.",
+  "floatingVideoWhileCall": "Floating video while the call is not on screen",
+  "focus": "Focus",
+  "focusedScreen": "Focused screen",
+  "focusedWindow": "Focused window",
+  "follow": "Follow",
+  "followActivity": "Follow in Activity",
+  "followIdDirectly": "Follow this id directly",
+  "followPeopleSeeHere": "Follow people to see here what they are up to.",
+  "followPeopleSeeHereWhere": "Follow people to see here where they are.",
+  "followSlotAgain": "Follow {slot} again",
+  "@followSlotAgain": {
+    "placeholders": {
+      "slot": {}
+    }
+  },
+  "followSomeone": "Follow someone",
+  "followSomeonePageShows": "Follow someone and this page shows when they join a call or say something — in any room, without opening it.\n\nYou can also right-click anyone in a chat or a voice channel.",
+  "following": "Following",
+  "followingFollowingCount": "Following · {followingCount}",
+  "@followingFollowingCount": {
+    "placeholders": {
+      "followingCount": {}
+    }
+  },
+  "followingNoteYourselfNobody": "• Following is a note to yourself. Nobody is told.",
+  "followingPeopleFollow": "{following} from people you follow",
+  "@followingPeopleFollow": {
+    "placeholders": {
+      "following": {}
+    }
+  },
+  "followingSomeonePutsTheir": "Following someone puts their calls and recent messages on the Home screen. Nothing is sent anywhere — this is a note to yourself.",
+  "followingYourselfWouldFill": "This is you. Following yourself would fill your own activity summary with things you already know.",
+  "followsFollows": "Follows {follows}",
+  "@followsFollows": {
+    "placeholders": {
+      "follows": {}
+    }
+  },
+  "font": "Font",
+  "food": "Food",
+  "forYou": "For you",
+  "forgotPassword": "Forgot password?",
+  "format": "FORMAT",
+  "forward": "Forward",
+  "forwardMessage": "Forward message",
+  "foryou": "{forYou} for you",
+  "@foryou": {
+    "placeholders": {
+      "forYou": {}
+    }
+  },
+  "fourColorsRestFollow": "Four colors; the rest follow from them. Advanced and Full change single colors.",
+  "from": "From…",
+  "full": "Full",
+  "fullLicenceTextBundled": "The full licence text, bundled with this build",
+  "fullTextComesBuild": "The full text comes with this build.",
+  "fullscreen": "Fullscreen",
+  "fullscreenDoubleClick": "Fullscreen (double-click)",
+  "fullscreenLeaveHint": "{name}  ·  Esc or double-click to leave",
+  "@fullscreenLeaveHint": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "fullyReadUp": "Fully read up to",
+  "gain": "Gain",
+  "gainMovesMeasurementOnly": "Gain moves the measurement only — nobody hears you any louder, and it cannot make you louder to them. A quiet microphone can read far below where the breakpoint is allowed to go, which is what this is for: bring the reading up first, then set the breakpoint underneath your voice.",
+  "gameBorderlessFullscreen": "Game, borderless fullscreen",
+  "gamesExclusiveFullscreenBypass": "• Games in exclusive fullscreen bypass it. Use borderless or windowed fullscreen.\n• Windows only for now.",
+  "gamesGamesCount": "Games · {gamesCount}",
+  "@gamesGamesCount": {
+    "placeholders": {
+      "gamesCount": {}
+    }
+  },
+  "gaming": "Gaming",
+  "getsLayoutLayout": "• Gets the layout \"{layout}\"",
+  "@getsLayoutLayout": {
+    "placeholders": {
+      "layout": {}
+    }
+  },
+  "githubAnsweredHTTPStatusCode": "GitHub answered HTTP {statusCode}. Try again later.",
+  "@githubAnsweredHTTPStatusCode": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
+  "gnuAGPLv3License": "GNU AGPLv3 License",
+  "gnuAfferoGeneralPublic": "GNU Affero General Public License v3.0 or later",
+  "gnuAfferoGeneralPublicLicense": "GNU Affero General Public License, version 3 or later.",
+  "goBackVersion": "Go back to {version}?",
+  "@goBackVersion": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "goNewOne": "Go to the new one",
+  "goNewRoom": "Go to the new room",
+  "goodAfternoon": "Good afternoon",
+  "goodEvening": "Good evening",
+  "goodMorning": "Good morning",
+  "grid": "Grid",
+  "groupMadeNewerHardline": "That group was made by a newer Hardline.",
+  "groupNamesNoSites": "That group names no sites.",
+  "guestAccess": "Guest access",
+  "guestAccountsWhichSome": "Guest accounts, which some homeservers hand out without a password. They still need the room to let them in.",
+  "guestsCanJoin": "Guests can join",
+  "halfWrittenMessageStays": "A half-written message stays in the box when you open settings, join a call, or switch to another channel and come back. Drafts are held in memory only and do not survive closing the app.",
+  "hangUp": "Hang up",
+  "hardlineAsksPassphraseEach": "Hardline asks for the passphrase each time it starts. Without it, the files on this disk are not readable.",
+  "hardlineBuiltManyOpen": "Hardline is built from many open-source components.",
+  "hardlineHasSignFinishing": "Hardline has your sign-in and is finishing it. You can close this tab.",
+  "hardlineLocked": "Hardline is locked",
+  "hardlineVersionAvailable": "Hardline {version} is available.",
+  "@hardlineVersionAvailable": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "hardlineVersionOpenFinder": "Hardline {version} is open in Finder. Quit Hardline, then drag the new one into Applications.",
+  "@hardlineVersionOpenFinder": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "hardlineWillAskEvery": "Hardline will ask for this every time it starts, and it is not stored anywhere — not on this disk, not on the homeserver. If it is forgotten, the only way back into the app is to erase what is stored here and sign in again, which loses the encryption keys for any history no other device of yours holds.",
+  "hearts": "Hearts",
+  "heldWhileOverlaySwitched": "• Held while the overlay is switched on",
+  "help": "Help",
+  "here": "You are here",
+  "hereButNotScreen": "You are here, but not at the screen.",
+  "hex": "Hex",
+  "hidden": "Hidden",
+  "hiddenOnlyNotDownloaded": "• Hidden only for you, and not downloaded at all",
+  "hiddenPeopleWhoJoin": "Hidden from people who join later. Who already has them keeps them.",
+  "hiddenStreamShows": "A hidden stream shows",
+  "hiddencountHidden": "{hiddenCount} hidden",
+  "@hiddencountHidden": {
+    "placeholders": {
+      "hiddenCount": {}
+    }
+  },
+  "hideBarsWhenMouse": "Hide bars when the mouse rests",
+  "hideCameraOnly": "Hide camera only for you",
+  "hideCardSettingsAppearance": "Hide this card (Settings › Appearance › Layout brings it back)",
+  "hideFloatingVideo": "Hide floating video",
+  "hideFormatting": "Hide formatting",
+  "hideLabel": "Hide",
+  "hidePreviewsMessage": "Hide previews for this message",
+  "hideScreenOnly": "Hide screen only for you",
+  "hideScreenShares": "Hide it from screen shares",
+  "hideShowOverlay": "Hide and show the overlay",
+  "hideSpaces": "Hide the spaces",
+  "hideSpacesDock": "Hide the spaces dock",
+  "hidesOverlayWithoutSwitching": "Hides the overlay without switching it off.",
+  "history": "History",
+  "historyVisibility": "History visibility",
+  "holdDragOverlayInto": "Hold to drag the overlay into place.",
+  "home": "Home",
+  "homeActivity": "Home › Activity",
+  "homeserver": "Homeserver",
+  "homeserver2": "your homeserver",
+  "homeserverAskedNextWhich": "This homeserver asked for \"{next}\", which this app cannot show.",
+  "@homeserverAskedNextWhich": {
+    "placeholders": {
+      "next": {}
+    }
+  },
+  "homeserverAsksKindConfirmation": "This homeserver asks for a kind of confirmation this app cannot show. Open its registration page, make the account there, then come back and sign in.",
+  "homeserverCallServerGitHub": "Your homeserver and its call server, and GitHub for update checks. The developer receives nothing.",
+  "homeserverConsidersPasswordToo": "This homeserver considers that password too weak. {errorMessage}",
+  "@homeserverConsidersPasswordToo": {
+    "placeholders": {
+      "errorMessage": {}
+    }
+  },
+  "homeserverCouldNotGet": "Your homeserver could not get the directory of that server ({errorMessage}).",
+  "@homeserverCouldNotGet": {
+    "placeholders": {
+      "errorMessage": {}
+    }
+  },
+  "homeserverDidNotAccept": "The homeserver did not accept the sign-in from the browser. Please try again.",
+  "homeserverDidNotAcceptRegistration": "The homeserver did not accept the registration even though every step was completed. Try its own registration page.",
+  "homeserverDidNotLet": "The homeserver did not let you delete that message.",
+  "homeserverDidNotOffer": "This homeserver did not offer a way to register.",
+  "homeserverDoesNotLet": "Your homeserver does not let you see its room directory.",
+  "homeserverDoesNotReset": "This homeserver does not reset passwords by email.",
+  "homeserverDoesNotSupport": "This homeserver does not support password resets.",
+  "homeserverDoesNotTake": "This homeserver does not take passwords in apps. Use \"Continue in browser\" to sign in on its own login page.",
+  "homeserverNeedsInvitationToken": "This homeserver needs an invitation token. Whoever runs it issues them.",
+  "homeserverNeedsPasswordBefore": "Your homeserver needs your password before it will accept new encryption keys.",
+  "homeserverNotAcceptingNew": "This homeserver is not accepting new accounts, or the registration token was wrong.",
+  "homeserverRefusedMayNot": "The homeserver refused that — you may not have permission.",
+  "homeserverRefusedMayNotHave": "The homeserver refused — you may not have permission to change what this space lists.",
+  "homeserverRejectedPasswordToo": "The homeserver rejected that password as too weak.",
+  "homeserverRequiresCaptchaWhich": "This homeserver requires a captcha, which has to be solved in a browser. Open its registration page, make the account there, then come back and sign in.",
+  "homeserverRequiresEmailVerification": "This homeserver requires email verification during registration, which this app cannot wait for. Open its registration page, make the account there, then come back and sign in.",
+  "homeserverRequiresPhoneNumber": "This homeserver requires a phone number during registration. Open its registration page, make the account there, then come back and sign in.",
+  "homeserverSendsLinkEmail": "Your homeserver sends a link to the email address on your account. This only works if the account has one.",
+  "homeserverTookTooLong": "The homeserver took too long to respond.",
+  "homeserverWantsKindConfirmation": "This homeserver wants a kind of confirmation this app cannot show yet. Set encryption up in Element instead.",
+  "homeserverWantsKindConfirmationApp": "This homeserver wants a kind of confirmation this app cannot show yet. Use Element for this one.",
+  "homeserverWhereAccountLives": "The homeserver is where the account lives, and it becomes part of your address. It cannot be changed later.",
+  "homeserverWillNotAccept": "This homeserver will not accept that username.",
+  "hostUsedInvitePeople": "{host}. Used to invite people by email.",
+  "@hostUsedInvitePeople": {
+    "placeholders": {
+      "host": {}
+    }
+  },
+  "hotkeyShares": "The hotkey shares",
+  "hotkeys": "Hotkeys",
+  "hoverDelay": "Hover delay",
+  "hoverMe": "Hover me",
+  "howCarefulAppThings": "How careful the app is with things that leave it, and with what it keeps. These apply to this installation, not to one account.",
+  "howFARBACK": "HOW FAR BACK",
+  "howFarBack": "How far back",
+  "howFarBackRecent": "How far back \"recent\" reaches",
+  "howFilesMediaLinks": "How files, media and links show up in the timeline.",
+  "howMessagesWrittenSent": "How messages are written, sent and announced.",
+  "howMuchVoiceSent": "How much of your voice is sent. Higher sounds fuller, lower holds up better on a weak connection. Applies from the next call you join.",
+  "howOtherPeopleSee": "How other people see you",
+  "howOthersSee": "How others see you",
+  "howToWriteTemplates": "How to write templates",
+  "httpProxyNamePassword": "An HTTP proxy. A name and password go in front: name:password@host:port.",
+  "hue": "Hue",
+  "iAcceptHomeserverS": "I accept this homeserver's ",
+  "iHaveLostPassphrase": "I have lost the passphrase",
+  "iHaveSavedSomewhere": "I have saved it somewhere safe",
+  "iUnderstandCannotUndone": "I understand that this cannot be undone",
+  "iUnderstandPermanent": "I understand this is permanent",
+  "identityServer": "Identity server",
+  "identityServerAsksAccept": "The identity server asks you to accept these before it looks up or invites email addresses for you.",
+  "identityServerHostError": "Identity server {host}: {error}",
+  "@identityServerHostError": {
+    "placeholders": {
+      "host": {},
+      "error": {}
+    }
+  },
+  "identityServerRefusedRegister": "The identity server refused to register this account ({statusCode}).",
+  "@identityServerRefusedRegister": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
+  "idscountPinnedMessages": "{idsCount} pinned messages",
+  "@idscountPinnedMessages": {
+    "placeholders": {
+      "idsCount": {}
+    }
+  },
+  "ifCannotTellWindow": "If it cannot tell the window, it asks.",
+  "ignore": "Ignore",
+  "ignore2": "Ignore…",
+  "ignoreName": "Ignore {name}?",
+  "@ignoreName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "ignoredPeople": "Ignored people",
+  "image": "Image",
+  "image2": "Image…",
+  "imageViewerTextSize": "An image viewer and a text size setting",
+  "images": "Images",
+  "imagesVideosFirstLines": "Images, videos, first lines of text files",
+  "importExportEditThemes": "Import, export and edit themes",
+  "importGroup": "Import group…",
+  "importLabel": "Import",
+  "importRoomKeys": "Import room keys",
+  "importedImportedTotalRoom": "Imported {imported} of {total} room keys",
+  "@importedImportedTotalRoom": {
+    "placeholders": {
+      "imported": {},
+      "total": {}
+    }
+  },
+  "importedName": "Imported “{name}”",
+  "@importedName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "importedName2": "Imported \"{name}\".",
+  "@importedName2": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "importedNameTop": "Imported “{name}” at the top",
+  "@importedNameTop": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "importedSites": "Imported sites",
+  "importedTheme": "Imported theme",
+  "importingKeysDoneTotal": "Importing keys: {done} of {total}",
+  "@importingKeysDoneTotal": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "inCommonRooms": "In common: {rooms}. Only shows what you can already see in rooms you share.",
+  "@inCommonRooms": {
+    "placeholders": {
+      "rooms": {}
+    }
+  },
+  "includeVersionBuildBelow": "• Include the version from Build below and steps to reproduce.",
+  "incorrectUsernamePassword": "Incorrect username or password.",
+  "independence": "Independence",
+  "independentDesktopClientMatrix": "An independent desktop client for the Matrix protocol, written in Flutter.",
+  "independentProjectNotAffiliated": "Independent project. Not affiliated with the Matrix.org Foundation or any other organisation.",
+  "indexEmpty": "The index is empty",
+  "indexMessagesComputer": "Index messages on this computer",
+  "indexStats": "{messages, plural, =1{1 message} other{{messages} messages}} in {rooms, plural, =1{1 room} other{{rooms} rooms}}",
+  "@indexStats": {
+    "placeholders": {
+      "messages": {
+        "type": "int"
+      },
+      "rooms": {
+        "type": "int"
+      }
+    }
+  },
+  "indexnumberCountSender": "{indexNumber} of {count} from {sender}",
+  "@indexnumberCountSender": {
+    "placeholders": {
+      "indexNumber": {},
+      "count": {},
+      "sender": {}
+    }
+  },
+  "inhoursHAgo": "{inHours} h ago",
+  "@inhoursHAgo": {
+    "placeholders": {
+      "inHours": {}
+    }
+  },
+  "inlineCode": "Inline code",
+  "inminutesMinAgo": "{inMinutes} min ago",
+  "@inminutesMinAgo": {
+    "placeholders": {
+      "inMinutes": {}
+    }
+  },
+  "inputNotValidHomeserver": "\"{input}\" is not a valid homeserver address",
+  "@inputNotValidHomeserver": {
+    "placeholders": {
+      "input": {}
+    }
+  },
+  "installOlderVersion": "Install older version",
+  "installVersion": "Install this version",
+  "installationCannotUpdateItself": "This installation cannot update itself. Download the new version from the release page instead.",
+  "installed": "Installed",
+  "installer": "Installer",
+  "instant": "Instant",
+  "insteadOneBelowOther": "instead of one below the other",
+  "invitation": "Invitation",
+  "invitationFrom": "{kind, select, space{Space invitation} other{Invitation}} from {name}",
+  "@invitationFrom": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "name": {}
+    }
+  },
+  "invitationName": "Invitation to {name}",
+  "@invitationName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "invitationNoLongerThere": "That invitation is no longer there.",
+  "invitationNoLongerValid": "That invitation is no longer valid — it may have been withdrawn.",
+  "invitationsArriveRailTheir": "Invitations arrive on the rail on their own — there is nothing to do here for one of those.",
+  "invite": "Invite",
+  "inviteEverybodyNewRoom": "Invite everybody in it to the new room",
+  "invitePeople": "Invite people",
+  "inviteRoomName": "Invite to {roomName}",
+  "@inviteRoomName": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "inviteToThisKind": "Invite to this {kind, select, space{space} other{room}}",
+  "@inviteToThisKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "invited": "Invited",
+  "invitedPeople": "Invited people",
+  "inviterInvited": "{inviter} invited you",
+  "@inviterInvited": {
+    "placeholders": {
+      "inviter": {}
+    }
+  },
+  "inviternameInvitedName": "{inviterName} invited you to {name}",
+  "@inviternameInvitedName": {
+    "placeholders": {
+      "inviterName": {},
+      "name": {}
+    }
+  },
+  "invites": "Invites",
+  "invitesKicksBansAlways": "Invites, kicks and bans are always shown.",
+  "invitingEmailNeedsIdentity": "Inviting by email needs an identity server. Choose one in Settings › Account › More.",
+  "ipLoggersTrackers": "IP loggers and trackers",
+  "issueOpensGitHubRead": "The issue opens on GitHub for you to read and send. It is public. Hardline sends nothing by itself.",
+  "italic": "Italic",
+  "jan": "Jan",
+  "january": "January",
+  "jitsiConference": "Jitsi conference",
+  "jitsiServer": "Jitsi server",
+  "join": "Join",
+  "join2": "Join it",
+  "joinAddressListedNot": "Join by address, listed or not",
+  "joinCall": "Join call",
+  "joinCallProgress": "Join the call in progress",
+  "joinCallSeeMicrophone": "Join a call to see your microphone level. The breakpoint is where you start counting as speaking.",
+  "joinRoomFirst": "Join the room first",
+  "joinRule": "Join rule",
+  "joinSpace": "Join space",
+  "joinSpace2": "Join a space",
+  "joinStartCalls": "Join and start calls",
+  "joinVoiceCall": "Join voice call",
+  "joinedWillAppearRail": "Joined. It will appear on the rail.",
+  "joining": "Joining",
+  "joiningEncryptedCallQuicker": "Joining an encrypted call is quicker",
+  "jonasBuildingProfileVersion": "Jonas: Building the profile version now.",
+  "jonasReplied": "Jonas replied to you",
+  "jonasTalkingRingOverlay": "• Jonas is talking (ring). The overlay fades as a whole once nobody has spoken for a while.\n• Mouse clicks always go to the game, except while moving the overlay.",
+  "jul": "Jul",
+  "july": "July",
+  "jump": "Jump",
+  "jump2": "Jump ↵",
+  "jumpDate": "Jump to date…",
+  "jumpDate2": "Jump to date",
+  "jumpFirstUnread": "Jump to first unread",
+  "jun": "Jun",
+  "june": "June",
+  "justNameServerComes": "Just the name — the server comes from the homeserver field.",
+  "justNameWithoutWithout": "Just the name, without the @ and without the server.",
+  "justNow": "just now",
+  "keepRunningTrayWhen": "Keep running in the tray when I close the window",
+  "keepSpacesOpen": "Keep the spaces open",
+  "keepWhatIHave": "Keep what I have typed but not sent",
+  "keptMemoryUntilHardline": "Kept in memory until Hardline closes.",
+  "keyCertificate": "Key / certificate",
+  "keyFileCutOff": "This key file is cut off: its last line is missing.",
+  "keyFileDamaged": "This key file is damaged.",
+  "keyFileHasNo": "The key file has no keys in it.",
+  "keyFileTooShort": "This key file is too short to be real.",
+  "keyFileUsesVersion": "This key file uses a version Hardline does not understand.",
+  "keyVirtualKey": "Key {virtualKey}",
+  "@keyVirtualKey": {
+    "placeholders": {
+      "virtualKey": {}
+    }
+  },
+  "keyboardNoiseFanBreathing": "Keyboard noise, a fan and breathing never reach the call. Set the breakpoint too high and people stop hearing you — which is not something you can notice from this end, so watch the meter while you talk before turning it on.",
+  "keywords": "Keywords",
+  "kickBody": "They are taken out of this {kind, select, space{space} other{room}}. They can come back if it lets them — by invitation, or straight away if anyone can join.",
+  "@kickBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "labelFollowsSlot": "{label} · follows {slot}",
+  "@labelFollowsSlot": {
+    "placeholders": {
+      "label": {},
+      "slot": {}
+    }
+  },
+  "language": "Language",
+  "languageName": "English",
+  "@languageName": {
+    "description": "The name of this language, written in this language (\"Deutsch\", \"Français\"). Shown in the language list in Settings › System."
+  },
+  "largerFilesShowCard": "Larger files show a card with size and a download button. 0 MB: nothing loads on its own. Videos never play on their own.",
+  "lastApplicationWereExecutable": "Last application you were in: {executable}",
+  "@lastApplicationWereExecutable": {
+    "placeholders": {
+      "executable": {}
+    }
+  },
+  "lastLayoutCannotDeleted": "The last layout cannot be deleted",
+  "lastMessages": "The last 100 messages",
+  "lastMessages2": "The last 1,000 messages",
+  "lastSeenIp": "Last seen from {ip}",
+  "@lastSeenIp": {
+    "placeholders": {
+      "ip": {}
+    }
+  },
+  "lastSeenWhen": "Last seen {when}",
+  "@lastSeenWhen": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "lastSeenWhenIp": "Last seen {when} from {ip}",
+  "@lastSeenWhenIp": {
+    "placeholders": {
+      "when": {},
+      "ip": {}
+    }
+  },
+  "lastWindow": "Last {window}",
+  "@lastWindow": {
+    "placeholders": {
+      "window": {}
+    }
+  },
+  "later": "Later",
+  "latest": "LATEST",
+  "layPeopleOutAcross": "Lay people out across instead of down",
+  "layout": "Layout",
+  "layoutCopy": "{name} copy",
+  "@layoutCopy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "layoutLayoutsCount": "Layout {layoutsCount}",
+  "@layoutLayoutsCount": {
+    "placeholders": {
+      "layoutsCount": {}
+    }
+  },
+  "layouts": "Layouts",
+  "leave": "Leave",
+  "leaveBodyInviteOnly": "It stays where it is for everybody else, and you can come back if somebody invites you.",
+  "leaveBodyWithAddress": "It stays where it is for everybody else, and you can come back if somebody invites you or through its address.",
+  "leaveCall": "Leave call",
+  "leaveChat": "Leave this chat?",
+  "leaveChat2": "Leave chat",
+  "leaveEveryRoomCan": "You leave every room and can never sign in again.",
+  "leaveFocus": "Leave focus",
+  "leaveKind": "Leave {kind, select, space{space} chat{chat} other{room}}",
+  "@leaveKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveKindEllipsis": "Leave {kind, select, space{space} chat{chat} other{room}}…",
+  "@leaveKindEllipsis": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveThisKind": "Leave this {kind, select, space{space} chat{chat} other{room}}?",
+  "@leaveThisKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "leavesHardlineOpensBrowser": "This leaves Hardline and opens your browser. The site will see that you followed the link.",
+  "leaving": "Leaving",
+  "legacy": "Legacy",
+  "legal": "Legal",
+  "lenaCallsTonight": "Lena: Calls tonight at 8?",
+  "let": "Let in",
+  "letEveryMemberChange": "Let every member change permissions?",
+  "letOthersSeeWhen": "Let others see when I am typing",
+  "letThem": "Let them",
+  "letsOthersPick720p": "Lets others pick 720p or 360p. More upload, only while someone watches that quality. Applies to the next share.",
+  "letterDigitOwnWould": "A letter or digit on its own would be taken from every other program on the machine. Add Ctrl, Alt or Shift — or use a function key.",
+  "libraryLabel": "Library",
+  "licenceSaysWhatMay": "• The licence says what you may do with Hardline and its source.",
+  "licensedUnderLicenseNameLicenseSpdx": "Licensed under the {licenseName} ({licenseSpdx}).",
+  "@licensedUnderLicenseNameLicenseSpdx": {
+    "placeholders": {
+      "licenseName": {},
+      "licenseSpdx": {}
+    }
+  },
+  "liftBan": "And lift a ban.",
+  "liftBan2": "Lift ban",
+  "lineSayingMessageDeleted": "A line saying \"Message deleted\", or who removed it and why, stays where the message was. Off, deleted messages disappear from the timeline without a trace.",
+  "linescountLines": "{linesCount} lines",
+  "@linescountLines": {
+    "placeholders": {
+      "linesCount": {}
+    }
+  },
+  "link": "Link",
+  "linkCopied": "Link copied.",
+  "linkEmailHasNot": "The link in the email has not been opened yet. Open it, then press Continue again.",
+  "linkMessageWrittenSomebody": "A link in a message was written by somebody else, and following it leaves Hardline and tells that address you were here. With this on, clicking one shows where it goes and waits for an answer.",
+  "linkPreviews": "Link previews",
+  "linkRoomMessageAlready": "A link to a room or a message you are already in opens here and never asks — it does not leave the app. Only http and https links in a message are clickable at all; anything else stays as plain text.",
+  "linkRoomMessageAlreadyOpens": "A link to a room or a message you are already in opens here and never asks. Only http and https links in a message are clickable at all.",
+  "linkShorteners": "Link shorteners",
+  "links": "Links",
+  "linksHostSubdomainsOpen": "Links to {host} and its subdomains open without asking. Settings › Security lists them.",
+  "@linksHostSubdomainsOpen": {
+    "placeholders": {
+      "host": {}
+    }
+  },
+  "linksWillOpenStraight": "Links will open straight away. Settings → Security turns this back on.",
+  "linuxPackage": "Linux package",
+  "list": "In your list",
+  "listSeparator": ", ",
+  "listedHomeserverSDirectory": "Listed in this homeserver's directory",
+  "listening": "Listening",
+  "listsComeQuickPatch": "• The lists come from “Quick patch notes” in each release; older releases use a list that ships with Hardline\n• Release notes ↗ opens the full text on GitHub",
+  "liveCAMShownPeople": "LIVE and CAM are shown for people using Hardline. “?” means another app: its call entry does not say what it sends.",
+  "liveNow": "Live now",
+  "livePreview": "Live preview",
+  "loadAutomaticallyUp": "Load automatically up to",
+  "loadMyself": "Load myself",
+  "loadMyself2": "Load myself: ",
+  "loadMyselfIfServer": "Load myself if the server has none",
+  "loadPreviewsSite": "Load previews from {site}",
+  "@loadPreviewsSite": {
+    "placeholders": {
+      "site": {}
+    }
+  },
+  "loadedEventsRead": "{loaded} events read…",
+  "@loadedEventsRead": {
+    "placeholders": {
+      "loaded": {}
+    }
+  },
+  "loading": "Loading…",
+  "loadingReply": "Loading reply…",
+  "location": "Location",
+  "lockfile": "Lockfile",
+  "log": "Log In",
+  "log2": "Log",
+  "logCallConnectionDetails": "Log call connection details",
+  "logCopied": "Log copied.",
+  "logOut": "Log Out",
+  "logOut2": "Log out?",
+  "logOut3": "Log out…",
+  "logOut4": "Log out",
+  "loginPageAnsweredError": "The login page answered: {error}. You can close this tab and try again in Hardline.",
+  "@loginPageAnsweredError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "loginPageAnsweredReason": "The login page answered: {reason}",
+  "@loginPageAnsweredReason": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "looksBestBlursWhat": "Looks best. Blurs what is behind every card on each frame, which costs the most GPU time.",
+  "looksUpWhichMatrix": "It looks up which Matrix account an email address belongs to, and sends email invitations. It learns the addresses you look up.",
+  "lostRecoveryKeyNew": "For a lost recovery key: new identity, key and backup",
+  "lowPriority": "Low priority",
+  "loweringOwnRoleWill": "You are lowering your own role. You will not be able to raise it again yourself — somebody who still outranks you would have to.",
+  "macosApp": "macOS app",
+  "macosDiskImageOpens": "• macOS: the disk image opens, then drag Hardline into Applications.",
+  "makeDefault": "Make default",
+  "makeLabel": "Make {label}",
+  "@makeLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "makeRoleQuestion": "Make {name} {role, select, admin{an admin} moderator{a moderator} other{a member}}?",
+  "@makeRoleQuestion": {
+    "placeholders": {
+      "name": {},
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "mar": "Mar",
+  "march": "March",
+  "markAllRead": "Mark all read",
+  "markRead": "Mark as read",
+  "markUnread": "Mark as unread",
+  "markdown": "Markdown",
+  "markedUnread": "Marked as unread",
+  "matchListsNoDomains": "“match” lists no domains.",
+  "mathsLatex": "Maths (LaTeX)",
+  "matrixOrgThenEnter": "matrix.org, then Enter",
+  "maxnamescountMore": "and {maxNamesCount} more",
+  "@maxnamescountMore": {
+    "placeholders": {
+      "maxNamesCount": {}
+    }
+  },
+  "may": "May",
+  "media": "Media",
+  "mediaFiles": "Media and files",
+  "member": "Member",
+  "members": "Members",
+  "membersInvited": "Members (invited)",
+  "membersJoined": "Members (joined)",
+  "membersSpaceCanJoin": "Members of its space can join; anybody else asks to",
+  "membersSpaceFiledUnder": "Members of the space it is filed under can join without being asked.",
+  "memberscountMembersCount2Shown": "{membersCount} of {membersCount2} shown.",
+  "@memberscountMembersCount2Shown": {
+    "placeholders": {
+      "membersCount": {},
+      "membersCount2": {}
+    }
+  },
+  "mention": "Mention",
+  "mentioned": "mentioned you",
+  "mentions": "Mentions",
+  "mentionsCompletion": "Mentions with @ completion",
+  "mentionsDirectMessagesRooms": "Mentions, direct messages and rooms you have not muted.",
+  "mentionsKeywords": "Mentions and keywords",
+  "mentionsKeywordsOnly": "Mentions and keywords only",
+  "mentionsReplies": "Mentions and replies",
+  "message": "Message",
+  "message2": "Message ↵",
+  "messageCannotForwarded": "This message cannot be forwarded",
+  "messageContainingOneThese": "A message containing one of these notifies you like a mention, also in rooms set to mentions only. Saved on your homeserver, so your other apps use them too.",
+  "messageDeleted": "Message deleted",
+  "messageGeneral": "Message #general",
+  "messageKeysCanNow": "Message keys can now be shared, but nothing was signed with your account — so Element and every other client still show this session as unverified. Fixing that takes one step, below.",
+  "messageNotAvailable": "Message not available",
+  "messageRoomHint": "Message #{roomName}",
+  "@messageRoomHint": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "messageSource": "Message source",
+  "messages": "Messages",
+  "messagesCanDecryptedBut": "Messages can be decrypted, but other apps still show this session as unverified until it is signed with your recovery key.",
+  "messagesEncryptionKeysAccess": "Messages, encryption keys, your access token and cached attachments are written to this disk in the clear. Turning this on locks them behind a passphrase.",
+  "messagesEncryptionKeysAccessToken": "Your messages, your encryption keys and your access token go back to being ordinary readable files on this disk. Hardline will stop asking for a passphrase at startup.",
+  "messagesNotificationSettingsServer": "For the messages your notification settings on the server say should notify you: mentions, direct messages and rooms you have not muted. Not for the room you are reading while Hardline is in front.",
+  "messagesPeerSSessions": "Messages from {peer}'s sessions are now trusted. You will be warned if their keys change.",
+  "@messagesPeerSSessions": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "messagesRoomEndEnd": "Messages in this room are end-to-end encrypted",
+  "messagesStayEncryptedEither": "Messages stay encrypted either way. Only the link is looked up, and only by readers who have previews on. Loading yourself only works for the sites allowed under More.",
+  "messagesThemselvesNewestFirst": "The messages themselves, newest first. Clicking one opens its channel and scrolls to it.",
+  "messagesWrittenMarkdown": "Messages are written in Markdown",
+  "messagescountAskingServer": "{messagesCount} · asking the server…",
+  "@messagescountAskingServer": {
+    "placeholders": {
+      "messagesCount": {}
+    }
+  },
+  "microphone": "Microphone",
+  "microphoneBreakpoint": "Microphone breakpoint",
+  "microphoneQuality": "Microphone quality",
+  "mightDelayStartupTime": "Might delay startup time.",
+  "mixed": "Mixed",
+  "moderator": "Moderator",
+  "monitor": "Monitor",
+  "more": "More",
+  "moreThanOneScreen": "With more than one screen it asks.",
+  "moveCallSideCard": "Move the call to the side card",
+  "moveDown": "Move down",
+  "moveLowPriority": "Move to low priority",
+  "moveOverlay": "Move the overlay",
+  "moveUp": "Move up",
+  "movesReadingNotVoice": "Moves the reading, not your voice: raise it until talking fills about two thirds of the bar.",
+  "movingKeysNewRecovery": "Moving your keys to the new recovery key. This can take a few seconds, longer if another session is asked for a key.",
+  "mute": "Mute",
+  "muteLocally": "Mute locally",
+  "muteMe": "Mute for me",
+  "muteUnmuteYourself": "Mute or unmute yourself",
+  "mutedOnly": "Muted for you only",
+  "mxAcceptedKeyVerification": "{senderName} accepted key verification request",
+  "@mxAcceptedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAcceptedTheInvitation": "{targetName} accepted the invitation",
+  "@mxAcceptedTheInvitation": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxActivatedEndToEndEncryption": "{senderName} activated end to end encryption",
+  "@mxActivatedEndToEndEncryption": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAnsweredTheCall": "{senderName} answered the call",
+  "@mxAnsweredTheCall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxAnyoneCanJoin": "Anyone can join",
+  "mxBannedUser": "{senderName} banned {targetName}",
+  "@mxBannedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxCanceledKeyVerification": "{senderName} canceled key verification",
+  "@mxCanceledKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxCancelledSend": "Cancelled sending message",
+  "mxChangedTheChatAvatar": "{senderName} changed the chat avatar",
+  "@mxChangedTheChatAvatar": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheChatDescriptionTo": "{senderName} changed the chat description to {content}",
+  "@mxChangedTheChatDescriptionTo": {
+    "placeholders": {
+      "senderName": {},
+      "content": {}
+    }
+  },
+  "mxChangedTheChatNameTo": "{senderName} changed the chat name to {content}",
+  "@mxChangedTheChatNameTo": {
+    "placeholders": {
+      "senderName": {},
+      "content": {}
+    }
+  },
+  "mxChangedTheChatPermissions": "{senderName} changed the chat permissions",
+  "@mxChangedTheChatPermissions": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheDisplaynameTo": "{targetName} changed the displayname to {newDisplayname}",
+  "@mxChangedTheDisplaynameTo": {
+    "placeholders": {
+      "targetName": {},
+      "newDisplayname": {}
+    }
+  },
+  "mxChangedTheGuestAccessRules": "{senderName} changed the guest access rules",
+  "@mxChangedTheGuestAccessRules": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheGuestAccessRulesTo": "{senderName} changed the guest access rules to {localizedString}",
+  "@mxChangedTheGuestAccessRulesTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheHistoryVisibility": "{senderName} changed the history visibility",
+  "@mxChangedTheHistoryVisibility": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheHistoryVisibilityTo": "{senderName} changed the history visibility to {localizedString}",
+  "@mxChangedTheHistoryVisibilityTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheJoinRules": "{senderName} changed the join rules",
+  "@mxChangedTheJoinRules": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheJoinRulesTo": "{senderName} changed the join rules to {localizedString}",
+  "@mxChangedTheJoinRulesTo": {
+    "placeholders": {
+      "senderName": {},
+      "localizedString": {}
+    }
+  },
+  "mxChangedTheProfileAvatar": "{targetName} changed the profile avatar",
+  "@mxChangedTheProfileAvatar": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxChangedTheRoomAliases": "{senderName} changed the room aliases",
+  "@mxChangedTheRoomAliases": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChangedTheRoomInvitationLink": "{senderName} changed the room invitation link",
+  "@mxChangedTheRoomInvitationLink": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxChannelCorruptedDecryptError": "The secure channel has been corrupted",
+  "mxCompletedKeyVerification": "{senderName} completed key verification",
+  "@mxCompletedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxCouldNotDecryptMessage": "Could not decrypt message: {errorText}",
+  "@mxCouldNotDecryptMessage": {
+    "placeholders": {
+      "errorText": {}
+    }
+  },
+  "mxCreatedTheChat": "{senderName} created the chat",
+  "@mxCreatedTheChat": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxEmptyChat": "Empty chat",
+  "mxEncryptionNotEnabled": "Encryption not enabled",
+  "mxEndedTheCall": "{senderName} ended the call",
+  "@mxEndedTheCall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxFromJoining": "From joining",
+  "mxFromTheInvitation": "From the invitation",
+  "mxGroupWith": "Group with {displayname}",
+  "@mxGroupWith": {
+    "placeholders": {
+      "displayname": {}
+    }
+  },
+  "mxGuestsAreForbidden": "Guests are forbidden",
+  "mxGuestsCanJoin": "Guests can join",
+  "mxHasKnocked": "{targetName} has knocked",
+  "@mxHasKnocked": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxHasWithdrawnTheInvitationFor": "{senderName} has withdrawn the invitation for {targetName}",
+  "@mxHasWithdrawnTheInvitationFor": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxInvitedBy": "Invited by {senderName}",
+  "@mxInvitedBy": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxInvitedUser": "{senderName} has invited {targetName}",
+  "@mxInvitedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxInvitedUsersOnly": "Invited users only",
+  "mxIsReadyForKeyVerification": "{senderName} is ready for key verification",
+  "@mxIsReadyForKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxJoinedTheChat": "{targetName} joined the chat",
+  "@mxJoinedTheChat": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxKicked": "{senderName} kicked {targetName}",
+  "@mxKicked": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxKickedAndBanned": "{senderName} banned {targetName}",
+  "@mxKickedAndBanned": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxNeedPantalaimonWarning": "Need pantalaimon",
+  "mxNoPermission": "No permission",
+  "mxPollHasBeenEnded": "Poll has been ended",
+  "mxRedactedAnEvent": "{name} redacted an event",
+  "@mxRedactedAnEvent": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "mxRefreshingLastEvent": "Refreshing last event…",
+  "mxRejectedTheInvitation": "{targetName} rejected the invitation",
+  "@mxRejectedTheInvitation": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxRemovedBy": "Removed by {name}",
+  "@mxRemovedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "mxRequestedKeyVerification": "{senderName} requested key verification",
+  "@mxRequestedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxRoomHasBeenUpgraded": "Room has been upgraded",
+  "mxSentAFile": "{senderName} sent a file",
+  "@mxSentAFile": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAPicture": "{senderName} sent a picture",
+  "@mxSentAPicture": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentASticker": "{senderName} sent a sticker",
+  "@mxSentASticker": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAVideo": "{senderName} sent a video",
+  "@mxSentAVideo": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentAnAudio": "{senderName} sent an audio",
+  "@mxSentAnAudio": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentCallInformations": "{senderName} sent call information",
+  "@mxSentCallInformations": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxSentReaction": "{senderName} reacted with {reactionKey}",
+  "@mxSentReaction": {
+    "placeholders": {
+      "senderName": {},
+      "reactionKey": {}
+    }
+  },
+  "mxSharedTheLocation": "{senderName} shared the location",
+  "@mxSharedTheLocation": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedACall": "{senderName} started a call",
+  "@mxStartedACall": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedAPoll": "{senderName} started a poll",
+  "@mxStartedAPoll": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxStartedKeyVerification": "{senderName} started key verification",
+  "@mxStartedKeyVerification": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxUnbannedUser": "{senderName} unbanned {targetName}",
+  "@mxUnbannedUser": {
+    "placeholders": {
+      "senderName": {},
+      "targetName": {}
+    }
+  },
+  "mxUnknownEncryptionAlgorithm": "Unknown encryption algorithm",
+  "mxUnknownEvent": "Unknown event {typeKey}",
+  "@mxUnknownEvent": {
+    "placeholders": {
+      "typeKey": {}
+    }
+  },
+  "mxUnknownUser": "Unknown user",
+  "mxUserLeftTheChat": "{targetName} left the chat",
+  "@mxUserLeftTheChat": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxVisibleForAllParticipants": "Visible for all participants",
+  "mxVisibleForEveryone": "Visible for everyone",
+  "mxVoiceMessage": "{senderName}: Voice message",
+  "@mxVoiceMessage": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxVoiceMessageWithDuration": "{senderName}: {duration} Voice message",
+  "@mxVoiceMessageWithDuration": {
+    "placeholders": {
+      "senderName": {},
+      "duration": {}
+    }
+  },
+  "mxWasDirectChatDisplayName": "Empty chat (was {oldDisplayName})",
+  "@mxWasDirectChatDisplayName": {
+    "placeholders": {
+      "oldDisplayName": {}
+    }
+  },
+  "mxYou": "You",
+  "mxYouAcceptedTheInvitation": "You accepted the invitation",
+  "mxYouBannedUser": "You have banned {targetName}",
+  "@mxYouBannedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouHaveWithdrawnTheInvitationFor": "You have withdrawn the invitation for {targetName}",
+  "@mxYouHaveWithdrawnTheInvitationFor": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouInvitedBy": "You have been invited by {senderName}",
+  "@mxYouInvitedBy": {
+    "placeholders": {
+      "senderName": {}
+    }
+  },
+  "mxYouInvitedUser": "You invited {targetName}",
+  "@mxYouInvitedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouJoinedTheChat": "You joined the chat",
+  "mxYouKicked": "You kicked {targetName}",
+  "@mxYouKicked": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouKickedAndBanned": "You kicked and banned {targetName}",
+  "@mxYouKickedAndBanned": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "mxYouRejectedTheInvitation": "You have rejected the invitation",
+  "mxYouUnbannedUser": "You unbanned {targetName}",
+  "@mxYouUnbannedUser": {
+    "placeholders": {
+      "targetName": {}
+    }
+  },
+  "myServer": "My server",
+  "mySites": "My sites",
+  "name": "Name",
+  "name2": "In {name}",
+  "@name2": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameBanned": "{name} was banned.",
+  "@nameBanned": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameCalling": "{name} is calling",
+  "@nameCalling": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameCustomised": "{name} (customised)",
+  "@nameCustomised": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameLet": "{name} was let in.",
+  "@nameLet": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameOtherPeopleSee": "The name other people see next to this session in their client.",
+  "namePicturePublicHomeserver": "• Name and picture are public on your homeserver.\n• Status is shared with people in your rooms. Appear offline shares nothing.\n• Do not disturb looks like Away to others.",
+  "nameRemoved": "{name} was removed.",
+  "@nameRemoved": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameSWhatHidden": "{name}'s {what} is hidden for you",
+  "@nameSWhatHidden": {
+    "placeholders": {
+      "name": {},
+      "what": {}
+    }
+  },
+  "namesAndLast": "{names} and {last}",
+  "@namesAndLast": {
+    "placeholders": {
+      "names": {},
+      "last": {}
+    }
+  },
+  "namesAndOthers": "{names} and {count, plural, =1{1 other} other{{count} others}}",
+  "@namesAndOthers": {
+    "placeholders": {
+      "names": {},
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "namesNames2Names3Typing": "{names}, {names2} and {names3} are typing…",
+  "@namesNames2Names3Typing": {
+    "placeholders": {
+      "names": {},
+      "names2": {},
+      "names3": {}
+    }
+  },
+  "namesNames2Typing": "{names} and {names2} are typing…",
+  "@namesNames2Typing": {
+    "placeholders": {
+      "names": {},
+      "names2": {}
+    }
+  },
+  "namesTyping": "{names} is typing…",
+  "@namesTyping": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "narrowWindowBelow": "Narrow window below",
+  "narrowerThanCardsOnly": "Narrower than this, cards only float over the chat.",
+  "narrowerThanFirstCards": "• Narrower than the first, cards only float over the chat\n• Wider than the second, the chat stops growing and the side card stays open",
+  "nature": "Nature",
+  "neededSearchEncryptedRooms": "• Needed to search encrypted rooms\n• Kept in the account database, encrypted with it",
+  "needsAName": "A {kind, select, space{space} other{room}} needs a name.",
+  "@needsAName": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "needsSearchIndex": "Needs the search index",
+  "neverLoadPreviewsSite": "Never load previews from {site}",
+  "@neverLoadPreviewsSite": {
+    "placeholders": {
+      "site": {}
+    }
+  },
+  "newKeyStoredBut": "The new key was stored but could not be shown.",
+  "newLayout": "+ New layout",
+  "newLayout2": "New layout",
+  "newMembersCanRead": "New members can read what was said before they arrived.",
+  "newMembersSeeNothing": "New members see nothing from before their invitation.",
+  "newMembersSeeNothingBefore": "New members see nothing from before the moment they joined.",
+  "newMessage": "New message",
+  "newMessagesPeopleFollow": "New messages from people you follow",
+  "newPassword": "New password",
+  "newPasswordAgain": "New password again",
+  "newPasswordCharactersMore": "New password (8 characters or more)",
+  "newRecoveryKeySame": "New recovery key, same identity and backup",
+  "newSpaceOwnPut": "A new space of your own, to put rooms in.",
+  "newTheme": "New theme",
+  "newVersionsComeReleases": "New versions come as releases on GitHub.",
+  "newVersionsPublishedReleases": "New versions are published as releases on GitHub. Hardline can look for them and install them for you.",
+  "newerVersionAvailable": "A newer version is available.",
+  "newestFirst": "newest first",
+  "news": "News",
+  "next": "Next (→)",
+  "nixPackageBuildsAgainst": "The Nix package builds against your own nixpkgs",
+  "nixSystemConfigurationUpdates": "• Nix: your system configuration updates Hardline (nix flake update hardline).",
+  "noAccountHomeserverUses": "No account on this homeserver uses that email address.",
+  "noCallServerConfigured": "No call server is configured for this room.",
+  "noCalls": "No calls",
+  "noCallsRightNow": "No calls right now.",
+  "noCardsCustomizeAdds": "No cards. Customize adds them back.",
+  "noChange": "No change",
+  "noDirectMessagesYet": "No direct messages yet.",
+  "noEmojiFound": "No emoji found",
+  "noGameUsesLayout": "• No game uses this layout yet. Add one with \"Add game…\".",
+  "noGameUsesYet": "No game uses it yet",
+  "noIdentityServerThere": "no identity server there ({statusCode})",
+  "@noIdentityServerThere": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
+  "noImagesYet": "No images yet.",
+  "noInvites": "No invites",
+  "noLabelDeviceFound": "No {label} device found.",
+  "@noLabelDeviceFound": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "noLimit": "No limit",
+  "noListRelease": "No list for this release.",
+  "noMatch": "No match.",
+  "noMediaConnection": "No media connection",
+  "noMediaKindYet": "No {kind, select, photos{photos} files{files} other{links}} yet",
+  "@noMediaKindYet": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "noOpenInvites": "No open invites.",
+  "noOtherRoomsAdd": "No other rooms to add.",
+  "noOtherSessions": "No other sessions.",
+  "noPermissionWriteThere": "No permission to write there. Pick another folder.",
+  "noProxy": "No proxy",
+  "noRecoveryKeyOpensEssential": "{what, select, verification{No recovery key can open the verification keys on this account any more, so a new key could not protect them.} backup{No recovery key can open the message key backup on this account any more, so a new key could not protect it.} other{No recovery key can open the verification keys and the message key backup on this account any more, so a new key could not protect them.}} Use \"Reset encryption\" to set it up again.",
+  "@noRecoveryKeyOpensEssential": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      }
+    }
+  },
+  "noRoomOpen": "No room open",
+  "noRoomSelected": "No room selected",
+  "noRoomsYetRooms": "No rooms yet.\nRooms that belong to no space appear here.",
+  "noScreenFound": "No screen found.",
+  "noStickerPacksHere": "No sticker packs here. Packs come from this room, its space, or your account.",
+  "noStickersFound": "No stickers found",
+  "noSuchUserServer": "no such user on that server",
+  "noSuggestions": "No suggestions",
+  "noThreadsHereYet": "No threads here yet. Point at a message and choose \"Reply in thread\" to start one.",
+  "noTokenIdentityServer": "No token from the identity server.",
+  "noWarrantyFreeShare": "No warranty, free to share under the AGPL",
+  "noWindowOpenCan": "No window is open that can be shared.",
+  "nobody": "Nobody",
+  "nobodyFollowCall": "Nobody you follow is in a call.",
+  "nobodyFollowHasTyped": "Nobody you follow has typed in the last {window}.",
+  "@nobodyFollowHasTyped": {
+    "placeholders": {
+      "window": {}
+    }
+  },
+  "nobodyFollowedYet": "Nobody followed yet",
+  "nobodyHasConfirmedSession": "Nobody has confirmed this session belongs to you",
+  "nobodyHereMatches": "Nobody here matches that.",
+  "nobodyIgnoreSomeoneTheir": "Nobody. Ignore someone from their right-click menu.",
+  "nobodyLeftFollowRooms": "Nobody left to follow in the rooms you have open.",
+  "nobodyMatches": "Nobody matches.",
+  "nobodySeesAnything": "nobody sees anything.",
+  "nobodyShow": "Nobody to show.",
+  "nobodyYet": "Nobody yet.",
+  "noiseGateActuallyGates": "The noise gate actually gates",
+  "none": "None",
+  "none2": "None.",
+  "noneNeededOnlyInvite": "None. Needed only to invite people by email.",
+  "noneYetUseAlways": "None yet. Use Always open in the link dialog.",
+  "normal": "Normal",
+  "normalRooms": "Normal rooms",
+  "notAddedFailed": "Not added:\n{failed}",
+  "@notAddedFailed": {
+    "placeholders": {
+      "failed": {}
+    }
+  },
+  "notAddress": "That is not an address.",
+  "notAllowedMayNot": "not allowed — you may not have permission to invite here",
+  "notCheckedYet": "Not checked yet.",
+  "notEncrypted": "not encrypted",
+  "notHeldWhileOverlay": "• Not held while the overlay is off, so other programs can use them",
+  "notLogged": "Not logged in",
+  "notNowSkipVersion": "Not now — skip this version",
+  "notPlaceUnderstands": "Not a place this understands.",
+  "notPreviewTemplateHardline": "Not a preview template: “hardline_preview”: 1 is missing.",
+  "notRoomKeyFile": "This is not a room key file. It should start with \"{header}\".",
+  "@notRoomKeyFile": {
+    "placeholders": {
+      "header": {}
+    }
+  },
+  "notRunYetSession": "Not run yet this session.",
+  "notServerNameLike": "Not a server name, like matrix.org.",
+  "notSet": "Not set",
+  "notSetHomeserverTreats": "Not set — the homeserver treats that as invitation only",
+  "notThemeFileTheme": "That is not a theme file. A theme exported from this app starts with \"format\": \"{themeFileFormat}\".",
+  "@notThemeFileTheme": {
+    "placeholders": {
+      "themeFileFormat": {}
+    }
+  },
+  "notValidUser": "not a valid user",
+  "notVerified": "Not verified",
+  "notVerifiedDeviceId": "Not verified · {deviceId}",
+  "@notVerifiedDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
+  "nothingAll": "Nothing at all",
+  "nothingBeingSentSaved": "Nothing is being sent or saved.",
+  "nothingChosen": "Nothing chosen",
+  "nothingElseChangesSessions": "Nothing else changes: your sessions stay verified, people who verified you stay verified, and old messages stay readable. If this session does not hold every key, you are asked for the current recovery key.",
+  "nothingFound": "Nothing found.",
+  "nothingFoundAddressCheck": "Nothing found at that address. Check the spelling, and that the server after the colon is right.",
+  "nothingFoundTextTry": "Nothing found for “{text}”. Try “Everywhere” or remove a filter.",
+  "@nothingFoundTextTry": {
+    "placeholders": {
+      "text": {}
+    }
+  },
+  "nothingHasSignedSessions": "Nothing has signed your sessions, so other clients show your messages as coming from an unverified device.",
+  "nothingHereNotifiesNot": "Nothing from here notifies you, not even a mention.",
+  "nothingHereSentAnywhere": "• Nothing here is sent anywhere. It is built from rooms you are in.",
+  "nothingIndexedHereYet": "Nothing indexed here yet",
+  "nothingIndexedThemYet": "Nothing indexed from them yet",
+  "nothingMatchesTextTry": "Nothing matches “{text}”. Try fewer words, or another server.",
+  "@nothingMatchesTextTry": {
+    "placeholders": {
+      "text": {}
+    }
+  },
+  "nothingNewPeopleFollow": "Nothing new from people you follow.",
+  "nothingPinnedRoom": "Nothing is pinned in this room.",
+  "nothingRecordedMicrophoneMuted": "Nothing was recorded. Is the microphone muted?",
+  "nothingSaidLastWindow": "Nothing said in the last {window}.",
+  "@nothingSaidLastWindow": {
+    "placeholders": {
+      "window": {}
+    }
+  },
+  "nothingShown": "Nothing is shown.",
+  "nothingSpaceCanSee": "Nothing in this space you can see.",
+  "nothingUnread": "Nothing unread",
+  "nothingUnread2": "Nothing unread.",
+  "nothingUnreadHere": "Nothing unread here.",
+  "notifications": "Notifications",
+  "notificationsOff": "Notifications off",
+  "notifyMeAbout": "Notify me about",
+  "nov": "Nov",
+  "november": "November",
+  "nowAboveBreakpoint": "{now} — above the breakpoint.",
+  "@nowAboveBreakpoint": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "nowBelowBreakpointStill": "{now} — below the breakpoint. Still being sent; you are just not shown as speaking.",
+  "@nowBelowBreakpointStill": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "nowBuildCannotGate": "{now} — this build cannot gate the microphone, so the breakpoint only decides when you are shown as speaking.",
+  "@nowBuildCannotGate": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "nowRole": "{name} is now {role, select, admin{an admin} moderator{a moderator} other{a member}}.",
+  "@nowRole": {
+    "placeholders": {
+      "name": {},
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "nowSilentNothingBelow": "{now} — silent. Nothing below the breakpoint is being sent.",
+  "@nowSilentNothingBelow": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "numberedList": "Numbered list",
+  "numbers": "Numbers",
+  "objects": "Objects",
+  "oct": "Oct",
+  "october": "October",
+  "off": "Off",
+  "offAlwaysAppearOffline": "Off: you always appear offline, and your status message is not sent.",
+  "offColon": "Off: ",
+  "offDefault": "Off by default",
+  "offDeletedMessagesDisappear": "Off: deleted messages disappear without a trace.",
+  "offEnterSendsShift": "Off: Enter sends, Shift+Enter starts a new line.",
+  "offNotificationSaysOnly": "Off, a notification says only who wrote and where. Notifications are kept in the system's history, outside Hardline's encryption.",
+  "offOnlyOwnDevices": "Off: only your own devices learn what you have read. Unread counts still clear.",
+  "offOnlyWhoWrote": "Off: only who wrote and where.",
+  "offPinButtonHeader": "Off: a pin button in the header lists them.",
+  "offPublicRoomJoining": "Off for a public room: joining later would show an unreadable history, and this cannot be turned off again once the room exists.",
+  "offline": "Offline",
+  "offlineHidden": "Offline or hidden",
+  "ok": "OK",
+  "olderMessages": "Older messages",
+  "olderVersions": "Older versions",
+  "oneAccountsDeviceDifferent": "One of the accounts on this device is on a different passphrase, so nothing was changed.",
+  "oneFilePerKind": "• One file per kind of page, written in any editor\n• More exact matches win; imported beats built-in",
+  "onePinnedMessageTime": "One pinned message at a time; clicking it jumps there and moves on to the next. Off, a pin button in the header lists them instead.",
+  "online": "Online",
+  "onlyAcceptIfExpect": "Only accept if you expect it.",
+  "onlyAccountSignedAdding": "Only this account is signed in. Adding another keeps both signed in — switching between them does not ask for a password again.",
+  "onlyAffectsWhatHear": "Only affects what you hear.",
+  "onlyChangesWhatShown": "Only changes what is shown. Hardline always keeps the last 24 h.",
+  "onlyFileHere": "Only file here",
+  "onlyFinishedReleases": "Only finished releases.",
+  "onlyFirstMaxHierarchyRoomsListed": "Only the first {maxHierarchyRooms} are listed.",
+  "@onlyFirstMaxHierarchyRoomsListed": {
+    "placeholders": {
+      "maxHierarchyRooms": {}
+    }
+  },
+  "onlyIfCallCan": "only if the call can use the space",
+  "onlyMessagesMentionContain": "Only messages that mention you or contain one of your keywords.",
+  "onlyPeopleInvitedCan": "Only people invited can join. This is the safer default and can be changed later.",
+  "onlyPeopleWhoHave": "Only people who have been active are shown. The full list could not be fetched: {error}",
+  "@onlyPeopleWhoHave": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "onlySeeOtherApps": "Only you see this. Other apps signed in to your account sort it the same way.",
+  "onlyTimeShownOnly": "This is the only time it is shown. It is the only way back into your encrypted history if you lose every signed-in session.",
+  "onlyWhenCallAlready": "Only when a call is already running there. Off by default because binding a double-click makes every single click on a channel wait to see whether a second one is coming, which makes switching rooms feel slow.",
+  "onlyWhenRecoveryKey": "Only for when your recovery key is lost and no signed-in session can verify this one. It replaces your encryption identity, your recovery key and your message-key backup.",
+  "onlyWhileOverlay": "Only while the overlay is on",
+  "opaqueCardsCheapestDraw": "Opaque cards. The cheapest to draw.",
+  "open": "Open",
+  "open2": "Open ↵",
+  "openBrowser": "Open in browser ↗",
+  "openCanonicalCopyBrowser": "Open the canonical copy in a browser",
+  "openDefaultApp": "Open with default app",
+  "openGitHub": "Open on GitHub ↗",
+  "openGnuOrg": "Open on gnu.org ↗",
+  "openIssueGitHub": "Open the issue on GitHub",
+  "openLink": "Open this link?",
+  "openLink2": "Open link",
+  "openLinkSentEmail": "Open the link sent to {email}, then press Continue.",
+  "@openLinkSentEmail": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "openMap": "Open map",
+  "openRegistrationPage": "Open the registration page",
+  "openReleasePage": "Open release page",
+  "openRoomSeeThreads": "Open a room to see its threads.",
+  "openRoomSeeWho": "Open a room to see who is in it.",
+  "openSourceThirdParty": "Open-source / third-party licenses",
+  "openingLabel": "Opening {label}…",
+  "@openingLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "opensBrowserOpeningTells": "It opens in your browser. Opening it tells that site you were here.",
+  "opensBrowserWidgetWeb": "Opens in your browser. A widget is a web page somebody in the room chose, and it can be given your name and user ID when you open it.",
+  "opensExactCommitGitHub": "• Opens this exact commit on GitHub, so the code matches this build.",
+  "opensGitHubIssueApp": "Opens a GitHub issue, with the app log if you want",
+  "opensPickerCannotTell": "• Opens the picker when it cannot tell",
+  "opensPickerMoreScreens": "• Opens the picker when it cannot tell (more than one screen)",
+  "optionIndexNumber": "Option {indexNumber}",
+  "@optionIndexNumber": {
+    "placeholders": {
+      "indexNumber": {}
+    }
+  },
+  "or": "or",
+  "originalMessageNotAvailable": "Original message not available",
+  "otherClientsMayShow": "Other clients may show these twelve digits as three groups of four. The digits are the same, read left to right.",
+  "otherClientsShowMessages": "Other clients show your messages as coming from an unverified device until this session is signed.",
+  "otherClientsTrustSession": "Other clients trust this session, but it does not hold your account keys, so it cannot verify your other sessions.",
+  "otherClientsWarnAbout": "Other clients warn about messages from these.",
+  "otherDevice": "your other device",
+  "otherDeviceShowingEmoji": "Other device is showing emoji",
+  "otherRooms": "Other rooms",
+  "otherSession": "your other session",
+  "otherSessionDidNot": "The other session did not respond in time.",
+  "otherSessionsHaveVerified": "• Your other sessions have to be verified again.\n• People who verified you see that your identity changed and have to verify you again.\n• Messages whose keys are only in the old backup can no longer be read. Keys this session has go into the new backup.",
+  "otherSessionsOthersCount": "Other sessions · {othersCount}",
+  "@otherSessionsOthersCount": {
+    "placeholders": {
+      "othersCount": {}
+    }
+  },
+  "othersSeeActive": "Others see you as active.",
+  "othersWouldSeeCopy": "Others would see a copy of themselves.",
+  "otherwiseSlidesOutHover": "otherwise slides out on hover",
+  "otherwiseTheyOfferedOnly": "Otherwise they are offered only in this room.",
+  "output": "Output",
+  "overlay": "Overlay",
+  "overlayCanOnlyDrawn": "An overlay can only be drawn over an application the desktop compositor is still drawing. A game set to true Fullscreen bypasses it, and nothing will appear — set the game to Borderless or Windowed Fullscreen instead.",
+  "overlayExistsSoCan": "The overlay exists so you can see who is talking. Leaving it in a shared screen shows everyone else a copy of themselves.",
+  "overlayFadesWholeRather": "The overlay fades as a whole rather than per person — a layered window has no per-pixel transparency to give the individual entries. Holding it up for a moment is what stops an ordinary back-and-forth conversation reading as flicker.",
+  "overlaySystemWide": "Overlay · system-wide",
+  "overview": "Overview",
+  "ownPack": "Your own pack",
+  "ownSettingThere": "its own setting there",
+  "ownThemeExportWrites": "Your own theme. Export writes colors and shape settings into one file; older Hardline versions read the colors and ignore the rest.",
+  "packscountStickerPacks": "{packsCount} sticker packs",
+  "@packscountStickerPacks": {
+    "placeholders": {
+      "packsCount": {}
+    }
+  },
+  "partThemeDuplicateBuilt": "Part of the theme. Duplicate a built-in theme to change it.",
+  "passphrase": "Passphrase",
+  "passphraseAgain": "Passphrase again",
+  "passphraseDoesNotOpen": "That passphrase does not open this store.",
+  "passphraseDoesNotOpenDevice": "That passphrase does not open this device’s data.",
+  "passphraseWrongFileHas": "The passphrase is wrong, or the file has been changed.",
+  "password": "Password",
+  "passwordAgain": "Password again",
+  "passwordChanged": "Password changed",
+  "passwordChanged2": "Password changed.",
+  "passwordEmailIdentityServer": "Password, email, identity server, ignored people, deactivate",
+  "pasteClipboard": "Paste from clipboard",
+  "pasteCoordinatesLinkOpenStreetMap": "Paste coordinates or a link from OpenStreetMap, Google Maps or Apple Maps. Hardline does not know where this computer is.",
+  "patchCallsScreenSharing": "Voice and video calls with screen sharing, in encrypted rooms too",
+  "patchCleanWindows": "Starts on a clean Windows, without installing the Visual C++ runtime",
+  "patchEditableThemes": "Themes you can edit, with three built in",
+  "patchFirstPublicRelease": "First public release, for Windows",
+  "patchMacosFirstBuild": "The first build for macOS, one app for Apple silicon and Intel",
+  "patchMacosSameCode": "Same app code as 0.3.0",
+  "patchSpacesRoomsMessages": "Spaces, rooms, messages and file attachments",
+  "patchWindowsInstaller": "A Windows installer, next to the portable zip",
+  "pathMustStartSource": "A path must start with “/”: {source}",
+  "@pathMustStartSource": {
+    "placeholders": {
+      "source": {}
+    }
+  },
+  "pause": "Pause",
+  "pausedClickNotifyAgain": "Paused. Click to notify again.",
+  "peerAskedVerifyAfterwards": "{peer} asked to verify you. Afterwards each of you knows the other's messages really come from them.",
+  "@peerAskedVerifyAfterwards": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "peerShowsSameCode": "{peer} shows the same code right now. Confirm only if it is identical.",
+  "@peerShowsSameCode": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "peerVerified": "{peer} is verified",
+  "@peerVerified": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "people": "People",
+  "peopleAskJoinSomebody": "People ask to join, and somebody lets them in",
+  "peopleFollow": "From people you follow",
+  "peopleHere": "{people} in here.",
+  "@peopleHere": {
+    "placeholders": {
+      "people": {}
+    }
+  },
+  "peopleTypingRecentlyActive": "People typing or recently active",
+  "peopleVoiceChannels": "People in voice channels",
+  "peopleWhoAsk": "People who ask",
+  "peoplecountCall": "{peopleCount} in call",
+  "@peoplecountCall": {
+    "placeholders": {
+      "peopleCount": {}
+    }
+  },
+  "perPersonRightClick": "per person: right-click in the call",
+  "performancePerOptionSeparate": "Performance per option · separate setting for calls",
+  "permanentNobodyCanSign": "Permanent. Nobody can sign in to it again.",
+  "permissions": "Permissions",
+  "personNotSharingAudio": "This person is not sharing audio right now.",
+  "photos": "Photos",
+  "photosVideos": "Photos and videos",
+  "pickPassword": "Pick a password.",
+  "pickRoomLeftStart": "Pick a room on the left to start reading.",
+  "pickUsername": "Pick a username.",
+  "pictureChanged": "Picture changed.",
+  "pictureRemoved": "Picture removed.",
+  "pin": "Pin",
+  "pinBar": "Pin bar",
+  "pinButtonsBars": "Pin buttons in the bars",
+  "pinSpacesDock": "Pin to the spaces dock",
+  "pinSpacesDock2": "Pin spaces dock",
+  "pinUltrawideWindows": "Pin it on ultrawide windows",
+  "pinnedMessage": "Pinned message",
+  "pinnedMessage2": "1 pinned message",
+  "pinnedMessageIndexNumberOrderCount": "Pinned message {indexNumber} of {orderCount}",
+  "@pinnedMessageIndexNumberOrderCount": {
+    "placeholders": {
+      "indexNumber": {},
+      "orderCount": {}
+    }
+  },
+  "pinnedMessages": "Pinned messages",
+  "placeholder": "Placeholder",
+  "placement": "Placement",
+  "placementAllLayouts": "Placement · all layouts",
+  "plainText": "Plain text",
+  "play": "Play",
+  "playSoundWhenJoin": "Play a sound when you join or leave a call",
+  "playSoundWhenMute": "Play a sound when you mute, deafen or share your screen",
+  "playSoundWhenOthers": "Play a sound when others join or leave your call",
+  "playbackSpeed": "Playback speed",
+  "pleaseReportPrivatelyNot": "Please report privately, not as a public issue.",
+  "pointOneSeeName": "Point at one to see its name",
+  "poll": "Poll",
+  "pollCouldNotRead": "This poll could not be read.",
+  "pollNeedsQuestionTwo": "A poll needs a question and two options",
+  "pollQuestion": "Poll: {question}",
+  "@pollQuestion": {
+    "placeholders": {
+      "question": {}
+    }
+  },
+  "positionSetDraggingOverlay": "Position is set by dragging the overlay itself — {chord}.",
+  "@positionSetDraggingOverlay": {
+    "placeholders": {
+      "chord": {}
+    }
+  },
+  "positionSetDraggingOverlayItself": "Position is set by dragging the overlay itself. Bind \"{label}\" in Settings › Hotkeys to be able to.",
+  "@positionSetDraggingOverlayItself": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "powerLevel": "Your power level",
+  "preReleases": "With pre-releases",
+  "preReleasesTestedLess": "• Pre-releases are tested less and may break things.",
+  "preparing": "Preparing…",
+  "pressChord": "Press a chord…",
+  "preview": "Preview",
+  "previewLayout": "Preview · {name}",
+  "@previewLayout": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "previewTemplate": "Preview template",
+  "previewTemplates": "Preview templates",
+  "previous": "Previous (←)",
+  "primaryMonitor": "Primary monitor",
+  "printsWhatCallServer": "Prints what the call server offers and whether the media connection is ever made. Off by default: it is several lines a second during a call. Turn it on when a call will not connect — the error alone cannot say whether the problem is the server, the network between you, or a firewall.",
+  "privacy": "Privacy",
+  "privacyInformation": "Privacy information",
+  "privateDisclosureNotPublic": "Private disclosure, not a public issue",
+  "profile": "Profile",
+  "profileStatusAccountsComputer": "Your profile, status and the accounts on this computer.",
+  "programComesABSOLUTELYNO": "This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law. It is free software, and you are welcome to redistribute it under the conditions of the GNU AGPL version 3 or later.",
+  "proxy": "Proxy",
+  "proxy2": "This proxy",
+  "publicRoomsWhere": "Public rooms on {where}",
+  "@publicRoomsWhere": {
+    "placeholders": {
+      "where": {}
+    }
+  },
+  "publishedYearPadLeftPadLeft2": "published {year}-{padLeft}-{padLeft2}",
+  "@publishedYearPadLeftPadLeft2": {
+    "placeholders": {
+      "year": {},
+      "padLeft": {},
+      "padLeft2": {}
+    }
+  },
+  "pullRequest": "Pull request #27",
+  "pushedNewRoomList": "Pushed the new room list.",
+  "quieterOneNeverWhile": "A quieter one, and never while you are deafened.",
+  "quote": "Quote",
+  "reachedHomeserverButCould": "Reached that homeserver but could not verify its certificate. On a new or sandboxed Windows install this usually means the trusted certificate store is still empty — open any website once, then try again.",
+  "reactCustom": "React with “{custom}”",
+  "@reactCustom": {
+    "placeholders": {
+      "custom": {}
+    }
+  },
+  "reactedReactionMessage": "reacted {reaction} to your message",
+  "@reactedReactionMessage": {
+    "placeholders": {
+      "reaction": {}
+    }
+  },
+  "readFull": "Read in full",
+  "readFullShowsText": "• Read in full shows the text from this build, with search.",
+  "readLicence": "Read the licence",
+  "readLines": "Read by\n{lines}",
+  "@readLines": {
+    "placeholders": {
+      "lines": {}
+    }
+  },
+  "readPeopleCount": "Read by {peopleCount}",
+  "@readPeopleCount": {
+    "placeholders": {
+      "peopleCount": {}
+    }
+  },
+  "readReceipts": "Read receipts",
+  "realBlur": "Real blur",
+  "realBlurLooksBest": "Real blur: looks best. Every card blurs what is behind it on each frame, which costs the most GPU time, especially in large windows and at high refresh rates.",
+  "reasonOptionalEverybodySees": "Reason (optional, everybody sees it)",
+  "receiveVideoUp": "Receive video up to",
+  "receiveVideoUpToDefault": "Receive video up to · default",
+  "receivedEncrypted": "As received (encrypted)",
+  "recent": "Recent",
+  "recentACTIVITY": "RECENT ACTIVITY",
+  "recentMessages": "Recent messages",
+  "recentMessagesPeopleFollow": "Recent messages from people you follow. Hidden while there are none.",
+  "recentlyActive": "Recently active",
+  "recommendedIfSomeoneElse": "Recommended if someone else may know the old password. Encrypted messages on those devices are only readable again with your recovery key or key backup.",
+  "recordVoiceMessage": "Record a voice message",
+  "recordingVoiceMessage": "Recording a voice message",
+  "recoveryKey": "Recovery key",
+  "recoveryKeyCopied": "Recovery key copied",
+  "recoveryKeyLetsComputer": "Your recovery key lets this computer sign the result, so every app shows the session as verified.",
+  "recoveryKeyNotAccepted": "That recovery key was not accepted. Check for a missing character — the spaces do not matter.",
+  "reference": "Reference",
+  "refresh": "Refresh",
+  "registrationToken": "Registration token",
+  "releaseChildRooms": "Release its {count, plural, =1{room} other{{count} rooms}}. They are not deleted — anybody in one keeps it, in their Home list.",
+  "@releaseChildRooms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "releaseNotes": "Release notes ↗",
+  "releaseTagHasNo": "Release {tag} has no {assetName}.",
+  "@releaseTagHasNo": {
+    "placeholders": {
+      "tag": {},
+      "assetName": {}
+    }
+  },
+  "releaseTagHasNoChecksumsAssetName": "Release {tag} has no {checksumsAssetName}, so the download cannot be verified.",
+  "@releaseTagHasNoChecksumsAssetName": {
+    "placeholders": {
+      "tag": {},
+      "checksumsAssetName": {}
+    }
+  },
+  "remove": "Remove",
+  "removeAccount": "Remove it from your account.",
+  "removeAddress": "Remove this address?",
+  "removeAddressAliasSo": "Remove the address {alias}, so nobody can find or join it.",
+  "@removeAddressAliasSo": {
+    "placeholders": {
+      "alias": {}
+    }
+  },
+  "removeFavourites": "Remove from favourites",
+  "removeFilesServerWill": "Remove the files this server will not accept",
+  "removeLowPriority": "Remove from low priority",
+  "removeMessage": "Remove message?",
+  "removeModerator": "Remove (as moderator)",
+  "removeName": "Remove {name}?",
+  "@removeName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "removeOption": "Remove option",
+  "removeOtherMembers": "Remove the other {count, plural, =0{members} =1{member} other{{count} members}}.",
+  "@removeOtherMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removeOtherPeopleS": "Remove other people's messages",
+  "removeParentNamesIfHave": "Remove it from {parentNames}, if you have permission there. If not, it stays listed for whoever can see that space and this will say so.",
+  "@removeParentNamesIfHave": {
+    "placeholders": {
+      "parentNames": {}
+    }
+  },
+  "removePeople": "Remove people",
+  "removePicture": "Remove picture",
+  "removePoll": "Remove poll",
+  "removeRoom": "Remove from the room",
+  "removeTile": "Remove tile",
+  "removeWord": "Remove \"{word}\"",
+  "@removeWord": {
+    "placeholders": {
+      "word": {}
+    }
+  },
+  "removedButPartsFailed": "{kind, select, space{Space} other{Room}} removed, but {count, plural, =1{1 part} other{{count} parts}} could not be completed. {problem}",
+  "@removedButPartsFailed": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "problem": {}
+    }
+  },
+  "removedSenderFromMemoryOrFallback": "Removed by {senderFromMemoryOrFallback}",
+  "@removedSenderFromMemoryOrFallback": {
+    "placeholders": {
+      "senderFromMemoryOrFallback": {}
+    }
+  },
+  "removesEverybodyRoomAlong": "Removes it for everybody in this room, along with its earlier versions if you edited it.",
+  "removesSenderSMessage": "Removes {sender}'s message for everybody in this room. Everybody sees that you removed it.",
+  "@removesSenderSMessage": {
+    "placeholders": {
+      "sender": {}
+    }
+  },
+  "removingAddress": "Removing the address",
+  "removingOtherMembers": "Removing the other members",
+  "rename": "Rename…",
+  "rename2": "Rename",
+  "renameSession": "Rename session",
+  "renameTheme": "Rename theme",
+  "replaced": "Replaced by",
+  "replied": "replied to you",
+  "repliesEditingOwnMessages": "Replies, editing your own messages and reactions",
+  "repliesMentionsReactions": "Replies, mentions and reactions",
+  "reply": "Reply",
+  "replyReplyName": "Reply to {replyName}…",
+  "@replyReplyName": {
+    "placeholders": {
+      "replyName": {}
+    }
+  },
+  "replyThread": "Reply in thread",
+  "replyThread2": "Reply in thread…",
+  "replyingName": "Replying to {name}",
+  "@replyingName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "replyingToLead": "Replying to ",
+  "report": "Report",
+  "report2": "Report…",
+  "reportGoesToAdmins": "The report goes to the administrators of your homeserver, not to the room. They see the {kind, select, message{message} room{room} other{person}} and your reason.",
+  "@reportGoesToAdmins": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "reportNeedsReason": "A report needs a reason.",
+  "reportProblem": "Report a problem",
+  "reportRoom": "Report room…",
+  "reportSecurityIssue": "Report a security issue",
+  "reportThis": "Report this {kind, select, message{message} room{room} other{person}}",
+  "@reportThis": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "reported": "Reported.",
+  "reset": "Reset",
+  "resetEncryption": "Reset encryption",
+  "resetEncryption2": "Reset encryption…",
+  "resetFailed": "Reset failed",
+  "resetPassword": "Reset your password",
+  "resetting": "Resetting…",
+  "restoringSession": "Restoring session…",
+  "restrictedLevel": "Restricted ({level})",
+  "@restrictedLevel": {
+    "placeholders": {
+      "level": {}
+    }
+  },
+  "resultsAfterPollEnds": "Results after the poll ends",
+  "resultsQuery": "Results for “{query}”",
+  "@resultsQuery": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "resultsVisibleWhileVoting": "Results visible while voting",
+  "retry": "Retry",
+  "revert": "Revert",
+  "rightClickManage": "Right-click to manage",
+  "ringPartnerVideo": "Ring {partner} (1:1 video)",
+  "@ringPartnerVideo": {
+    "placeholders": {
+      "partner": {}
+    }
+  },
+  "ringPartnerVoice": "Ring {partner} (1:1 voice)",
+  "@ringPartnerVoice": {
+    "placeholders": {
+      "partner": {}
+    }
+  },
+  "ringing": "Ringing…",
+  "role": "ROLE",
+  "roleHere": "{role} here",
+  "@roleHere": {
+    "placeholders": {
+      "role": {}
+    }
+  },
+  "roleHereOwnLevelCan": "Your role here is {ownLevel}. You can change what your role or a lower one is needed for.",
+  "@roleHereOwnLevelCan": {
+    "placeholders": {
+      "ownLevel": {}
+    }
+  },
+  "roleHereOwnLevelThese": "Your role here is {ownLevel}. These are who may do what; changing them needs {permissions}.",
+  "@roleHereOwnLevelThese": {
+    "placeholders": {
+      "ownLevel": {},
+      "permissions": {}
+    }
+  },
+  "room": "Room",
+  "room2": "This room",
+  "room3": "In the room",
+  "roomEncrypted": "Room · encrypted",
+  "roomHasNoWidgets": "This room has no widgets.",
+  "roomID": "Room ID",
+  "roomInviteOnlySomebody": "This room is invite-only. Somebody already in it has to invite you.",
+  "roomKeys": "Room keys",
+  "roomNoLongerExists": "This room no longer exists.",
+  "roomNoLongerHere": "That room is no longer here.",
+  "roomSaysBelongsId": "This room says it belongs to {id}. Whether that space agrees can only be seen from inside it.",
+  "@roomSaysBelongsId": {
+    "placeholders": {
+      "id": {}
+    }
+  },
+  "roomSettings": "Room settings…",
+  "roomSpaceCanHave": "• A room or space can have its own: right-click it\n• Images stay on this computer",
+  "roomVERSION": "ROOM VERSION",
+  "roomVersion": "Room version",
+  "roomname": "In {roomName}",
+  "@roomname": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "rooms": "Rooms",
+  "roomsBelongNoSpace": "Rooms that belong to no space appear here.",
+  "roomsInCommon": "{count, plural, =1{1 room} other{{count} rooms}} in common",
+  "@roomsInCommon": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "roomsSpacesCanRun": "Rooms and spaces can be run from the app: settings, members, roles",
+  "roomsSpacesInvited": "Rooms and spaces you are invited to",
+  "roomsWhereConversationsHappen": "Rooms are where conversations happen.",
+  "round": "Round",
+  "roundedSquare": "Rounded square",
+  "rowHeightsAvatarsSpacing": "Row heights, avatars and spacing follow the text, so lines do not clip at larger sizes. The two sidebar columns keep their width — that space belongs to the conversation.",
+  "sameLabel": "Same as \"{label}\"",
+  "@sameLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "sameRoleYoursNobody": "That is the same role as yours. Nobody can change the role of somebody at their own level, so you will not be able to undo this.",
+  "saturation": "Saturation",
+  "save": "Save",
+  "saveKeysEncryptedMessages": "Save the keys to your encrypted messages in a file, or bring in a file from Element or another client.",
+  "saveLog": "Save log…",
+  "saveNewRecoveryKey": "Save your new recovery key",
+  "saveRecoveryKey": "Save your recovery key",
+  "saveTheme": "Save as a theme",
+  "saved": "Saved.",
+  "saved2": "Saved",
+  "savedAttachIssue": "Saved. Attach it to the issue.",
+  "savedOthersSeeNew": "✓ Saved. Others see the new profile now.",
+  "savedPath": "Saved to {path}",
+  "@savedPath": {
+    "placeholders": {
+      "path": {}
+    }
+  },
+  "saysPartSpaceNot": "Says it is part of a space you are not in",
+  "scaleDesignedSize": "{scale}% of the designed size.",
+  "@scaleDesignedSize": {
+    "placeholders": {
+      "scale": {}
+    }
+  },
+  "scanCameraPeerChoose": "Scan it with the camera of {peer}, or choose to compare emoji there.",
+  "@scanCameraPeerChoose": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "scanCameraPeerNo": "Scan it with the camera of {peer}. No camera there? Compare emoji instead.",
+  "@scanCameraPeerNo": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "scanCode": "Scan this code",
+  "screenShareAudio": "Screen share audio",
+  "screenShareAudio2": "Screen Share Audio",
+  "screenSharesCount": "Screen {sharesCount}",
+  "@screenSharesCount": {
+    "placeholders": {
+      "sharesCount": {}
+    }
+  },
+  "screenSharing": "Screen sharing",
+  "screenSharingUnderWayland": "Screen sharing under Wayland on Linux",
+  "screenSharingWaylandNeeds": "Screen sharing on Wayland needs xdg-desktop-portal with PipeWire, and this build has no support for it.",
+  "screens": "Screens",
+  "search": "Search",
+  "searchAllCountColors": "Search {allCount} colors…",
+  "@searchAllCountColors": {
+    "placeholders": {
+      "allCount": {}
+    }
+  },
+  "searchColors": "Search colors",
+  "searchEmoji": "Search emoji",
+  "searchEverywhere": "Search everywhere",
+  "searchIndexOffEncrypted": "Search index is off · encrypted rooms only show what is already indexed",
+  "searchInput": "search input",
+  "searchMediaKind": "Search {kind, select, photos{photos} files{files} other{links}}",
+  "@searchMediaKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "searchNameTypeUser": "Search a name, or type @user:server",
+  "searchPublicRoomsServer": "Search public rooms on {server}, or enter #address",
+  "@searchPublicRoomsServer": {
+    "placeholders": {
+      "server": {}
+    }
+  },
+  "searchRoom": "Search this room",
+  "searchRoomsPeople": "Search rooms and people",
+  "searchRoomsPeopleMessages": "Search rooms, people and messages",
+  "searchSearchEverywhere": "Search ({searchEverywhere})",
+  "@searchSearchEverywhere": {
+    "placeholders": {
+      "searchEverywhere": {}
+    }
+  },
+  "searchStickers": "Search stickers",
+  "secondSideCard": "Second side card",
+  "secretStorageAccountState": "Secret storage on this account is in a state this app will not silently overwrite. Use \"Reset encryption\" to start again.",
+  "security": "Security",
+  "send": "Send",
+  "sendAgain": "Send again",
+  "sendCtrlEnter": "Send with Ctrl+Enter",
+  "sendEmail": "Send email",
+  "sendEvent": "Send event",
+  "sendLink": "Send link",
+  "sendMessage": "Send message",
+  "sendMessages": "Send messages",
+  "sendMyScreenLower": "Send my screen in lower qualities too",
+  "sendNote": "{count, plural, =1{Sends {parts}.} other{Sends {count} messages: {parts}.}}",
+  "@sendNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "parts": {}
+    }
+  },
+  "sendNoteAsReply": "{count, plural, =1{Sends {parts}, as a reply to {name}.} other{Sends {count} messages: {parts}, each as a reply to {name}.}}",
+  "@sendNoteAsReply": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "parts": {},
+      "name": {}
+    }
+  },
+  "sendNoteFile": "the file",
+  "sendNoteFileWithCaption": "the file with your text as caption",
+  "sendNoteFiles": "{count} files",
+  "@sendNoteFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendNoteMessage": "your message",
+  "sendNotePoll": "the poll",
+  "sendNoteText": "your text",
+  "sendNoteThen": ", then ",
+  "sendReadReceipts": "Send read receipts",
+  "sendVoiceMessage": "Send voice message",
+  "sending": "Sending…",
+  "sendsAudioWhatShare": "Sends the audio of what you share. On speakers this can echo the others back to them — headphones avoid that.",
+  "sendsExactlyWhatWritten": "Sends exactly what is written here, to everybody in the room. Use with care: a wrong state event can lock people out.",
+  "sendsStickerPack": "Sends as a sticker · {pack}",
+  "@sendsStickerPack": {
+    "placeholders": {
+      "pack": {}
+    }
+  },
+  "sent": "Sent",
+  "sentAgain": "Sent again",
+  "sentSent": "Sent: {sent}",
+  "@sentSent": {
+    "placeholders": {
+      "sent": {}
+    }
+  },
+  "sep": "Sep",
+  "september": "September",
+  "server": "Server",
+  "serverDidNotAccept": "The server did not accept the message",
+  "serverDoesNotShare": "That server does not share its room directory with other servers.",
+  "serverHasNoRoom": "That server has no room directory to show.",
+  "serverListsNoPublic": "This server lists no public {kind, select, space{spaces} other{rooms}}.",
+  "@serverListsNoPublic": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRejectedFileToo": "The server rejected this file as too large.",
+  "serverSeesURL": "your server sees the URL.\n",
+  "serverTookTooLong": "The server took too long to respond.",
+  "serverUnreachable": "Server unreachable",
+  "session": "Session",
+  "session2": "This session",
+  "sessionCannotVerifyOthers": "This session cannot verify others",
+  "sessionHasBeenVerified": "This session has been verified",
+  "sessionHasExpiredPlease": "This session has expired. Please sign in again.",
+  "sessionID": "Session ID",
+  "sessionLacksKeysEnterCurrent": "This session does not hold all of your encryption keys, and no other session sent them. Enter the current recovery key to move them to a new one. If you no longer have it, use \"Reset encryption\" instead.",
+  "sessionNotVerifiedAccount": "This session is not verified by your account",
+  "sessionNowVerified": "This session is now verified",
+  "sessionNowVerifiedSigned": "That session is now verified and signed with your account. Every client will see it.",
+  "sessionVerified": "This session is verified",
+  "sessionVerified2": "Session verified",
+  "sessions": "Sessions",
+  "setStatusMessage": "Set a status message…",
+  "setUp": "Set up",
+  "setUpEncryption": "Set up encryption",
+  "settingUp": "Setting up…",
+  "settingUpCreatesSigning": "Setting it up creates a signing identity for your account, signs this session with it, and turns on an encrypted backup of your message keys. You will get a recovery key to store somewhere safe.",
+  "settingUpEncryptionFailed": "Setting up encryption failed.",
+  "settings": "Settings",
+  "settings2": "Settings…",
+  "settingsDataOnlyNewer": "Settings and data only newer versions know about may be ignored or lost. Your account and messages stay on the homeserver.",
+  "setupFailed": "Setup failed",
+  "setupFinishedWithoutProducing": "Setup finished without producing a recovery key.",
+  "sevenPicturesTheirNames": "Seven pictures with their names, as Element shows them.",
+  "severalPeopleTyping": "Several people are typing…",
+  "severalScreenSharesOnce": "Several screen shares at once",
+  "shapeLayout": "Shape and layout",
+  "shapeName": "Shape · {name}",
+  "@shapeName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "share": "Share",
+  "shareAnother": "Share another…",
+  "shareLocation": "Share a location",
+  "shareScreen": "Share screen",
+  "shareScreen2": "Share your screen",
+  "shareSystemAudioWhen": "Share system audio when sharing a screen",
+  "shareWhenIAm": "Share when I am online",
+  "sharesHeightBetweenRooms": "Shares the height between the rooms and the cards below. Double-click the edge to reset it.",
+  "sharing": "Sharing",
+  "sharingCountScreens": "Sharing {count} screens",
+  "@sharingCountScreens": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "sharingLiveLocation": "{who} is sharing their live location (open it on a phone to follow it)",
+  "@sharingLiveLocation": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "sharingLiveLocationUntil": "{who} is sharing their live location until {time} (open it on a phone to follow it)",
+  "@sharingLiveLocationUntil": {
+    "placeholders": {
+      "who": {},
+      "time": {}
+    }
+  },
+  "sharingScreen": "Sharing 1 screen",
+  "sharingTheirScreen": "Sharing their screen",
+  "sheet": "Sheet",
+  "shell": "Shell",
+  "shift": "Shift",
+  "shorterCardsExtraCards": "Shorter cards with extra cards in the free space: Live now, For you, and a second side card. Each one can be switched off.",
+  "showChat": "Show chat",
+  "showDesktopNotifications": "Show desktop notifications",
+  "showFilePreviews": "Show file previews",
+  "showFloatingVideo": "Show floating video",
+  "showFormatting": "Show formatting",
+  "showHiddenEvents": "Show hidden events",
+  "showLabel": "Show",
+  "showLess": "Show less",
+  "showLinksCountLinkPreviews": "Show {linksCount} link previews",
+  "@showLinksCountLinkPreviews": {
+    "placeholders": {
+      "linksCount": {}
+    }
+  },
+  "showMessageTextNotifications": "Show message text in notifications",
+  "showNamePictureChanges": "Show name and picture changes",
+  "showNames": "Show names",
+  "showOthersCameras": "Show others' cameras",
+  "showOthersScreenShares": "Show others' screen shares",
+  "showOverlayDuringCalls": "Show the overlay during calls",
+  "showPeopleJoiningLeaving": "Show people joining and leaving",
+  "showPinnedMessagesUnder": "Show pinned messages under the room header",
+  "showRoomName": "Show in #{roomName}",
+  "@showRoomName": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "showTheirCallsMessages": "Show their calls and messages on the Home screen.",
+  "showWhatTitle": "Show what is in {title}",
+  "@showWhatTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "showWhereMessageDeleted": "Show where a message was deleted",
+  "showWhoHasRead": "Show who has read what",
+  "showingWhoHasBeen": "Showing who has been active — fetching the full list…",
+  "shownAwayHardlineStops": "Shown as away. Hardline stops desktop notifications.",
+  "shownEveryoneRoomApp": "Shown to everyone in the room as an app to open.",
+  "showsAnotherTabUnder": "Shows another tab under the side card.",
+  "showsLiveTypingBadge": "Shows a live \"typing…\" badge, and otherwise how long ago they last said something.",
+  "showsWhereLinkGoes": "Shows where a link goes and waits for your answer.",
+  "showsWhoTalkingTop": "Shows who is talking on top of a full-screen game.",
+  "showsWhoTalkingTopFull": "Shows who is talking on top of a full-screen application, without leaving it.",
+  "sideCard": "Side card",
+  "sideSide": "Side by side",
+  "signDeclinedBrowser": "Sign-in was declined in the browser.",
+  "signNewPassword": "Sign in with your new password.",
+  "signNotCompleted": "Sign-in not completed",
+  "signOut": "Sign out",
+  "signOutAllDevices": "Sign out of all devices",
+  "signOutLabel": "Sign out of {label}",
+  "@signOutLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "signOutUnverified": "Sign out unverified…",
+  "signedAccountBackingUp": "Signed by your account and backing up message keys.",
+  "signedAccountMessageKey": "Signed by your account. Message key backup is off.",
+  "signing": "Signing in…",
+  "signingHereDoesNot": "Signing in here does not sign you out of the account you are using now.",
+  "signingLabelOutNeeds": "Signing \"{label}\" out needs your password.",
+  "@signingLabelOutNeeds": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "signingOut": "Signing out…",
+  "signingOutAnotherSession": "• Signing out another session needs your password.\n• Rename changes the name others see next to that session.\n• IP addresses come from your homeserver and are only shown to you.",
+  "signingOutLabel": "Signing out of {label}…",
+  "@signingOutLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "signingSessionsCountUnverifiedSessions": "Signing {sessionsCount} unverified sessions out needs your password.",
+  "@signingSessionsCountUnverifiedSessions": {
+    "placeholders": {
+      "sessionsCount": {}
+    }
+  },
+  "signsAccountOutDevice": "Signs {account} out on this device and removes its message history from this computer.",
+  "@signsAccountOutDevice": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "signsAccountOutRemoves": "Signs this account out and removes its history from this computer.",
+  "simple": "Simple",
+  "siteGroup": "Site group",
+  "sitesNoActiveGroup": "Sites in no active group",
+  "sitesOpenWithoutAsking": "Sites that open without asking · {sitesCount}",
+  "@sitesOpenWithoutAsking": {
+    "placeholders": {
+      "sitesCount": {}
+    }
+  },
+  "sitesSelfLoadedPreviews": "Sites for self-loaded previews",
+  "sitesSelfLoadedPreviewsHigher": "Sites for self-loaded previews. Higher groups win; a site counts with its subdomains.",
+  "sizeEverythingDesigned": "The size everything was designed at.",
+  "sizeFadingPlacementName": "Size, fading and placement of \"{name}\"",
+  "@sizeFadingPlacementName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "sizeSites": "{size} sites",
+  "@sizeSites": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "skinTone": "Skin tone",
+  "slides": "Slides",
+  "smallAvatarsEndLast": "Small avatars at the end of the last message each person has read.",
+  "smallAvatarsEndNewest": "Small avatars at the end of the newest message each person has read, with names and times when you point at them. This only changes what you see; it does not stop others from seeing what you have read.",
+  "smallTilesAlwaysGet": "• Small tiles always get less\n• Per person in the tile's right-click menu",
+  "smileys": "Smileys",
+  "social": "Social",
+  "soft": "Soft",
+  "solid": "Solid",
+  "solidOpaqueCardsNo": "Solid: opaque cards, no transparency. The lowest load, about the same as the legacy layout.",
+  "someAppsShowThese": "Some apps show these as three groups of four. Same digits, left to right.",
+  "someServersTurnPresence": "Some servers turn presence off; then others see no status.",
+  "somebodyAlreadyHasInvite": "Somebody already in it has to invite them.",
+  "somebodyGaveAddressLike": "Somebody gave you an address like #gaming:example.org.",
+  "somethingAddressAlreadyExists": "Something with that address already exists here.",
+  "somethingWentWrong": "Something went wrong",
+  "somethingWentWrong2": "Something went wrong.",
+  "sounds": "Sounds",
+  "sourceCodeVersion": "Source code for this version",
+  "space": "Space",
+  "space2": "this space",
+  "space3": "the space",
+  "spaceEmptyContentsNot": "This space is empty, or its contents are not visible to you. Somebody who can add rooms to it has to do so before there is anything here.",
+  "spaceFolderRoomsHolds": "A space is a folder for rooms. It holds no conversation of its own.",
+  "spaceHasMoreThan": "This space has more in it than is listed here. Reading it stops after {maxHierarchyRooms} entries; the rest can be joined by address.",
+  "@spaceHasMoreThan": {
+    "placeholders": {
+      "maxHierarchyRooms": {}
+    }
+  },
+  "spaceHasNoRooms": "This space has no rooms you have joined.",
+  "spaceInvitation": "Space invitation",
+  "spaceInviteOnlySomebody": "That space is invite-only. Somebody already in it has to invite you.",
+  "spaceNoLongerHere": "That space is no longer here.",
+  "spaceSettings": "Space settings…",
+  "spaceTag": "space",
+  "spaces": "Spaces",
+  "spacesDockRoomCard": "Spaces dock and room card run the full height, your account sits in the room card, one side card.",
+  "spacesHaveAddressesLike": "Spaces have addresses like #gaming:example.org. A private space cannot be joined this way — you have to be invited.",
+  "spacesInside": "{count, plural, =1{1 space} other{{count} spaces}} inside",
+  "@spacesInside": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesNestInsideSpaces": "Spaces nest inside spaces",
+  "spacesOpenOverviewTheir": "Spaces open to an overview of their rooms",
+  "speaking": "Speaking",
+  "spelling": "Spelling",
+  "spoiler": "Spoiler",
+  "square": "Square",
+  "squircle": "Squircle",
+  "stable": "Stable",
+  "start": "Start",
+  "startHardlineWhenI": "Start Hardline when I sign in to this computer",
+  "startMinimised": "Start it minimised",
+  "startSharingScreen": "Start sharing your screen",
+  "startedDeviceOnlyAccept": "Started on that device. Only accept if it was you.",
+  "startingClosing": "Starting and closing",
+  "startingComputerTrayNetwork": "Starting with your computer, the tray, and the network.",
+  "startsCopyNameEvery": "Starts as a copy of \"{name}\". Every colour can be changed afterwards, and the original is left alone.",
+  "@startsCopyNameEvery": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "state": "State",
+  "stateEvent": "State event",
+  "stateKey": "State key",
+  "status": "Status",
+  "statusMessage": "Status message",
+  "staySignedHere": "You stay signed in here.",
+  "stayUp": "Stay up for",
+  "staysWhereEverybodyElse": "It stays where it is for everybody else, and you can come back if somebody invites you.",
+  "stepDown": "Step down",
+  "stepDownLabel": "Step down to {label}?",
+  "@stepDownLabel": {
+    "placeholders": {
+      "label": {}
+    }
+  },
+  "sticker": "Sticker",
+  "stickers": "Stickers",
+  "stopAll": "Stop all",
+  "stopEncrypting": "Stop encrypting",
+  "stopEncryptingDevice": "Stop encrypting this device?",
+  "stopIgnoring": "Stop ignoring",
+  "stopSendingAudioBelow": "Stop sending audio below the breakpoint",
+  "stopSharing": "Stop sharing this",
+  "stopSharingScreen": "Stop sharing your screen",
+  "stopWaiting": "Stop waiting",
+  "strikethrough": "Strikethrough",
+  "summaryHomeScreenShowing": "The summary on the Home screen, showing where the people you follow are. Nothing here is sent anywhere — following someone is a note to yourself, and they are never told.",
+  "summaryHomeWherePeople": "The summary on Home: where the people you follow are.",
+  "surfaces": "Surfaces",
+  "switchGameBackThen": "Switch to a game and back, then it can be assigned here.",
+  "switchLabel": "Switch",
+  "switchingAccount": "Switching account…",
+  "symbols": "Symbols",
+  "system": "System",
+  "systemAudioBeingShared": "System audio is being shared",
+  "systemDefault": "System default",
+  "systemDidNotAllow": "Your system did not allow it: {error}",
+  "@systemDidNotAllow": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "systemLanguage": "Same as the system",
+  "systemSystemLanguageTag": "System ({systemLanguageTag})",
+  "@systemSystemLanguageTag": {
+    "placeholders": {
+      "systemLanguageTag": {}
+    }
+  },
+  "tableData": "Table data",
+  "tag": "Tag",
+  "tagBuildTag": "Tag {buildTag}",
+  "@tagBuildTag": {
+    "placeholders": {
+      "buildTag": {}
+    }
+  },
+  "takeNameOutSpace": "Take {name} out of this space?",
+  "@takeNameOutSpace": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "takeOffList": "Take off the list",
+  "takeOut": "Take out",
+  "takeOutName": "Take it out of {name}?",
+  "@takeOutName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "takeOutOfSpaceBody": "The {kind, select, space{space} other{room}} itself is not touched: everybody stays in it and nothing in it is deleted. It just stops being listed in {space}, for everyone who can see that space.",
+  "@takeOutOfSpaceBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "space": {}
+    }
+  },
+  "takeOutOfThisSpaceBody": "The {kind, select, space{space} other{room}} itself is not touched: everybody stays in it and nothing in it is deleted. It just stops being listed here, for everyone who can see this space.",
+  "@takeOutOfThisSpaceBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "takeOutSpace": "Take out of this space",
+  "takenOutName": "Taken out of {name}.",
+  "@takenOutName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "takesEffectNextTime": "Takes effect the next time Hardline starts.",
+  "taskbarDockRatherThan": "In the taskbar or dock rather than in front.",
+  "templateDocsTooltip": "The file format, examples and how to share templates, on GitHub",
+  "templateNeedsMatch": "A template needs a “match”.",
+  "templateNeedsName": "A template needs a “name”.",
+  "templatesWhichSitesHardline": "Templates and which sites Hardline may contact itself",
+  "termsConditions": "terms and conditions",
+  "termsHost": "Terms of {host}",
+  "@termsHost": {
+    "placeholders": {
+      "host": {}
+    }
+  },
+  "termsWereNotAccepted": "The terms were not accepted ({statusCode}).",
+  "@termsWereNotAccepted": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
+  "text": "Text",
+  "textSize": "Text size",
+  "theirCallsMessagesShow": "Their calls and messages show up in the activity summary on the Home screen.",
+  "theirInvitationWithdrawnThey": "Their invitation is withdrawn. They can be invited again.",
+  "theirLocation": "Their location",
+  "theirMessagesInvitesHidden": "• Their messages and invites are hidden\n• They are not told\n• Undo in Settings › Account › Ignored people",
+  "theirMessagesInvitesHiddenIgnoredCount": "Their messages and invites are hidden. {ignoredCount} ignored.",
+  "@theirMessagesInvitesHiddenIgnoredCount": {
+    "placeholders": {
+      "ignoredCount": {}
+    }
+  },
+  "theme": "Theme",
+  "themeFileDoesNot": "That theme file does not say which format version it uses.",
+  "themeFileHasNo": "That theme file has no colours in it.",
+  "themeMadeNewerVersion": "That theme was made by a newer version of this app (format {version}, this build reads up to {themeFileVersion}).",
+  "@themeMadeNewerVersion": {
+    "placeholders": {
+      "version": {},
+      "themeFileVersion": {}
+    }
+  },
+  "themeName": "Theme name",
+  "themes": "Themes",
+  "thereNoRoomCan": "There is no room you can post this in.",
+  "thereNoWayRecover": "There is no way to recover an encrypted store without its passphrase, so the only way past this screen is to delete it.\n\nEvery account signed in here is removed from this device, and you can sign in again afterwards. What does not come back are the encryption keys stored here: messages in encrypted rooms that no other device of yours holds keys for will stay unreadable, on this machine and on any device you sign in on later.\n\nYour account and your messages on the homeserver are untouched.",
+  "thereNothingCanChange": "There is nothing you can change here.",
+  "theseWereMadeBefore": "These were made before themes could be named and saved, and currently sit on top of whichever theme is selected. Keep them as a theme of their own, or drop them.",
+  "theyCanComeBack": "They can come back if the room lets them.",
+  "theyDonTMatch": "They don't match",
+  "theyMatch": "They match",
+  "theyWillAbleRead": "They will be able to read this room from the point they join.",
+  "theyWillAbleSee": "They will be able to see this space, and the rooms in it that they are allowed to see. Rooms inside it are invited to separately.",
+  "thirdPartyComponentsRetain": "Third-party components retain their own licenses, which are not superseded by the license of {appName} itself.",
+  "@thirdPartyComponentsRetain": {
+    "placeholders": {
+      "appName": {}
+    }
+  },
+  "thisIsYou": "This is you.",
+  "thread": "Thread",
+  "threadCouldNotLoaded": "This thread could not be loaded.",
+  "threads": "Threads",
+  "timeline": "Timeline",
+  "tipHoldShiftWhile": "Tip: hold Shift while clicking Delete to skip this question.",
+  "today": "Today",
+  "todayClock": "Today at {clock}",
+  "@todayClock": {
+    "placeholders": {
+      "clock": {}
+    }
+  },
+  "tooLargeSizeLimit": "Too large — {size}, limit {limit}",
+  "@tooLargeSizeLimit": {
+    "placeholders": {
+      "size": {},
+      "limit": {}
+    }
+  },
+  "tooManyAttemptsPlease": "Too many attempts. Please wait a moment and try again.",
+  "tooManyRequestsTry": "Too many requests. Try again in a moment.",
+  "tooManyRequestsWait": "Too many requests. Wait a moment, then try again.",
+  "tooManyUploadsPlease": "Too many uploads. Please wait a moment and try again.",
+  "tookPart": "· You took part",
+  "tooltipDelay": "Tooltip delay",
+  "tooltips": "Tooltips",
+  "tooltipsAppearAfterMilliseconds": "Tooltips appear after {milliseconds}.",
+  "@tooltipsAppearAfterMilliseconds": {
+    "placeholders": {
+      "milliseconds": {}
+    }
+  },
+  "tooltipsAppearImmediately": "Tooltips appear immediately.",
+  "topic": "Topic",
+  "topicOptional": "Topic (optional)",
+  "transfers": "Transfers",
+  "transfersRunning": "{count, plural, =1{1 transfer} other{{count} transfers}} running",
+  "@transfersRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "translationsWelcome": "Missing your language, or found a wrong word? Translations are plain text files in the repository, and pull requests are welcome.",
+  "translucency": "Translucency",
+  "translucent": "Translucent",
+  "translucentBackgroundShowsThrough": "Translucent: the background shows through the cards without being blurred. Costs almost nothing extra.",
+  "truncatedHere": "{truncated} in here.",
+  "@truncatedHere": {
+    "placeholders": {
+      "truncated": {}
+    }
+  },
+  "tryAgain": "Try again",
+  "turnCamera": "Turn camera on",
+  "turnCamera2": "Turn on camera",
+  "turnCameraOff": "Turn camera off",
+  "turnOffCamera": "Turn off camera",
+  "twelveDigitsFourGroups": "Twelve digits, in four groups of three.",
+  "twoEntriesDoNot": "The two entries do not match.",
+  "twoPasswordsDoNot": "The two passwords do not match.",
+  "typeNameConfirm": "Type the name to confirm.",
+  "typeSearchHasBefore": "Type to search. from: in: has: before: narrow it down.",
+  "typing": "typing…",
+  "typingDesign": "typing… in #design-1-0",
+  "unbind": "Unbind",
+  "undeafen": "Undeafen",
+  "underlineMisspeltWords": "Underline misspelt words",
+  "unencryptedRoomsSearchedServer": "Unencrypted rooms are searched on the server",
+  "unexpectedFailureRuntimeTypeLog": "Unexpected failure: {runtimeType}. The log has the whole of it.",
+  "@unexpectedFailureRuntimeTypeLog": {
+    "placeholders": {
+      "runtimeType": {}
+    }
+  },
+  "unfollow": "Unfollow",
+  "unknown": "Unknown",
+  "unknownCardBlockBlock": "Unknown card block: {block}",
+  "@unknownCardBlockBlock": {
+    "placeholders": {
+      "block": {}
+    }
+  },
+  "unknownError": "Unknown error",
+  "unknownError2": "unknown error",
+  "unknownSourceSourceUse": "Unknown source “{source}”: use $.path, og:tag or url:name.",
+  "@unknownSourceSourceUse": {
+    "placeholders": {
+      "source": {}
+    }
+  },
+  "unlock": "Unlock",
+  "unlockAccountKeys": "Unlock your account keys",
+  "unlockingFile": "Unlocking the file…",
+  "unlocksKeysAndSignsSession": "Unlocks this account's encryption keys and signs this session with them, so other clients stop flagging your messages.",
+  "unlocksSigningKeysForVerification": "Unlocks your account's signing keys so this verification is published, not just remembered here.",
+  "unmute": "Unmute",
+  "unmuteMe": "Unmute for me",
+  "unnamedSession": "Unnamed session",
+  "unpin": "Unpin",
+  "unpinBar": "Unpin bar",
+  "unpinSpacesDock": "Unpin from the spaces dock",
+  "unread": "Unread",
+  "unreadOtherSpaces": "Unread in your other spaces",
+  "unreadRoomsGroupedSpace": "Unread rooms, grouped by space",
+  "unreadRoomsSpace": "Unread rooms in this space",
+  "unsavedChangesOthersStill": "Unsaved changes. Others still see the old profile.",
+  "untitledTheme": "Untitled theme",
+  "unverifiedcountNotVerified": "{unverifiedCount} not verified",
+  "@unverifiedcountNotVerified": {
+    "placeholders": {
+      "unverifiedCount": {}
+    }
+  },
+  "upDate": "Up to date.",
+  "upDateAgo": "Up to date.{ago}",
+  "@upDateAgo": {
+    "placeholders": {
+      "ago": {}
+    }
+  },
+  "updateChannel": "Update channel",
+  "updateChannelPreReleases": "Pre-releases",
+  "updateCouldNotDownloaded": "The update could not be downloaded or opened ({error}). Try again, or get it from the release page.",
+  "@updateCouldNotDownloaded": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "updateFailed": "The update failed.",
+  "updateRestart": "Update and restart",
+  "updates": "Updates",
+  "updatesDownloadedCheckedAgainst": "Updates are downloaded, checked against the published SHA-256 checksums and installed by the Hardline installer. Hardline closes for a moment and starts again by itself.",
+  "updatesInsideAppInstalled": "Updates from inside the app, installed with one click on Windows",
+  "upgrade": "Upgrade",
+  "upgrade2": "Upgrade…",
+  "upgradeMakesNewRoom": "An upgrade makes a new room with the same name, settings and roles, and closes this one with a link to it. Messages stay behind in the old room. Everybody has to move over, which their apps offer them. This cannot be undone.",
+  "upgradeRoom": "Upgrade this room?",
+  "upgradedRoomVersionVersion": "Upgraded to room version {version}.",
+  "@upgradedRoomVersionVersion": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "upload": "Upload",
+  "uploadCancelled": "The upload was cancelled",
+  "uploadPicture": "Upload picture…",
+  "uploadRoomName": "Upload to #{roomName}",
+  "@uploadRoomName": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "uploading": "Uploading…",
+  "uploadingDoneTotal": "Uploading · {done} of {total}",
+  "@uploadingDoneTotal": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "uploadingFractionClickCancel": "Uploading, {fraction}%. Click to cancel.",
+  "@uploadingFractionClickCancel": {
+    "placeholders": {
+      "fraction": {}
+    }
+  },
+  "useDifferentEmail": "Use a different email",
+  "useGitHubSPrivate": "Use GitHub’s private vulnerability reporting on the repository.",
+  "useHourClock": "Use the 24-hour clock",
+  "useLeastCharacters": "Use at least 8 characters.",
+  "useLeastMinPassphraseLengthCharacters": "Use at least {minPassphraseLength} characters.",
+  "@useLeastMinPassphraseLengthCharacters": {
+    "placeholders": {
+      "minPassphraseLength": {}
+    }
+  },
+  "useLowercaseLettersDigits": "Use lowercase letters, digits, and . _ = - / + only.",
+  "usePassphraseInstead": "Use a passphrase instead",
+  "useRecoveryKey": "Use recovery key",
+  "useRecoveryKeyInstead": "Use the recovery key instead",
+  "useTheseEveryRoom": "Use these in every room",
+  "usedInsteadThenBack": "Used instead, then back to the setting above",
+  "usedResetPassword": "Used to reset your password.",
+  "usedUsers": "Used by {users}",
+  "@usedUsers": {
+    "placeholders": {
+      "users": {}
+    }
+  },
+  "usefulWhenNewRoom": "Useful when the new room is invitation only.",
+  "user": "User",
+  "userIDCannotRegistered": "Your user ID cannot be registered again.",
+  "userIDCopied": "User ID copied.",
+  "userIDEmail": "User ID or email",
+  "userIDNeedsServer": "A user ID needs a server, after a colon.",
+  "userIDStartsExample": "A user ID starts with @ — for example @alice:example.org.",
+  "userSettings": "User Settings",
+  "useridWantsVerify": "{userId} wants to verify with you.",
+  "@useridWantsVerify": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
+  "username": "Username",
+  "usernameCannotContainSpaces": "A username cannot contain spaces.",
+  "usernameReservedHomeserverPick": "That username is reserved on this homeserver. Pick another.",
+  "usernameTakenHomeserver": "That username is taken on this homeserver.",
+  "usesAnotherAppSo": "Uses another app, so Hardline cannot see whether they send video",
+  "usesHTTPSPROXYHTTP": "Uses HTTPS_PROXY, HTTP_PROXY and NO_PROXY if they are set, otherwise connects directly.",
+  "usesSystemSDictionaries": "Uses your system’s dictionaries. Right-click a word for suggestions.",
+  "vector": "Vector",
+  "verbStore": "{verb} the store…",
+  "@verbStore": {
+    "placeholders": {
+      "verb": {}
+    }
+  },
+  "verificationCode": "Verification code",
+  "verificationFailed": "Verification failed.",
+  "verificationFailedCode": "Verification failed ({code}).",
+  "@verificationFailedCode": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "verificationStopped": "Verification stopped",
+  "verified": "Verified",
+  "verified2": "Verified.",
+  "verifiedComputerOnly": "Verified on this computer only",
+  "verifiedDeviceId": "Verified · {deviceId}",
+  "@verifiedDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
+  "verifiedDeviceOnly": "Verified on this device only",
+  "verify": "Verify",
+  "verifyAgain": "Verify again",
+  "verifyAnotherSignedSession": "Or verify from another signed-in session below.",
+  "verifyOtherSession": "Verify your other session",
+  "verifyPeer": "Verify {peer}",
+  "@verifyPeer": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "verifyUserId": "Verify {userId}",
+  "@verifyUserId": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
+  "verifyWithRecoveryKey": "Verify with your recovery key",
+  "version": "Version",
+  "version2": "This version",
+  "versionCurrent": "Version {current} → ",
+  "@versionCurrent": {
+    "placeholders": {
+      "current": {}
+    }
+  },
+  "versionLicencesWhereFind": "Version, licences and where to find the source.",
+  "versionReplaced": "Version {version}. This {kind, select, space{space} other{room}} has been replaced by an upgraded one.",
+  "@versionReplaced": {
+    "placeholders": {
+      "version": {},
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "versionRoomVersion": "Version {roomVersion}.",
+  "@versionRoomVersion": {
+    "placeholders": {
+      "roomVersion": {}
+    }
+  },
+  "versionVersionLine": "Version {versionLine}",
+  "@versionVersionLine": {
+    "placeholders": {
+      "versionLine": {}
+    }
+  },
+  "versionVersionLineLicenseSpdx": "Version {versionLine} · {licenseSpdx}",
+  "@versionVersionLineLicenseSpdx": {
+    "placeholders": {
+      "versionLine": {},
+      "licenseSpdx": {}
+    }
+  },
+  "versions": "Versions",
+  "veryRound": "Very round",
+  "viaHomeserver": "Via homeserver",
+  "viaHomeserver2": "Via homeserver: ",
+  "video": "Video",
+  "videoCall": "Video call",
+  "videoMusic": "Video and music",
+  "videos": "Videos",
+  "videosPlayDefaultApp": "Videos play in your default app.",
+  "viewGNUAGPLv3License": "View GNU AGPLv3 License",
+  "viewProfile": "View profile",
+  "viewSource": "View source",
+  "visibleWhenSilent": "Visible when silent",
+  "visibleWhenTalking": "Visible when talking",
+  "voice": "In voice",
+  "voice2": "Voice",
+  "voiceCall": "Voice call",
+  "voiceCallsNotEnabled": "Voice calls are not enabled in this room yet.\n\nJoining will change the room permissions so that everyone can join voice calls. This is visible to all members, and this app cannot undo it.",
+  "voiceConnected": "Voice Connected",
+  "voiceDeviceId": "Voice · {deviceId}",
+  "@voiceDeviceId": {
+    "placeholders": {
+      "deviceId": {}
+    }
+  },
+  "voicePeople": "# voice · 3 people",
+  "voiceRoom": "voice room",
+  "voiceVideo": "Voice and video",
+  "voiceVideo2": "Voice & Video",
+  "votesResultsAfterPoll": "{votes} · Results after the poll ends",
+  "@votesResultsAfterPoll": {
+    "placeholders": {
+      "votes": {}
+    }
+  },
+  "waitingOtherSession": "Waiting for the other session…",
+  "waitingOwnSession": "Waiting for {ownSession}",
+  "@waitingOwnSession": {
+    "placeholders": {
+      "ownSession": {}
+    }
+  },
+  "waitingPeerAccept": "Waiting for {peer} to accept…",
+  "@waitingPeerAccept": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "waitingPeerConfirm": "Waiting for {peer} to confirm…",
+  "@waitingPeerConfirm": {
+    "placeholders": {
+      "peer": {}
+    }
+  },
+  "weAskedHomeserverSend": "We asked your homeserver to send a link to {email}. Open it, then choose a new password here.",
+  "@weAskedHomeserverSend": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "weReSoExcited": "We're so excited to see you again",
+  "websiteSeesIP": "the website sees your IP.\n",
+  "welcomeBack": "Welcome back!",
+  "welcomeRoomName": "Welcome to #{roomName}",
+  "@welcomeRoomName": {
+    "placeholders": {
+      "roomName": {}
+    }
+  },
+  "whatCoversAnotherAccount": "What this covers: another account on this computer, a backup, or a disk lifted out of the machine. What it does not cover: anything running as you while Hardline is unlocked — it has the passphrase in memory, and so would malware wearing your login. Turning it on also cannot erase what was already written in the clear; fragments of the old files may stay recoverable until the disk reuses that space. Full-disk encryption is what covers that, and is worth having either way.",
+  "whatHappenedWhatExpected": "What happened, and what you expected",
+  "whatNewMembersCan": "What new members can read",
+  "whatProtects": "What this protects",
+  "whatSMissingCompared": "What’s missing compared to {current}",
+  "@whatSMissingCompared": {
+    "placeholders": {
+      "current": {}
+    }
+  },
+  "whatSNew": "What's new",
+  "whatSNewCompared": "What’s new compared to {current}",
+  "@whatSNewCompared": {
+    "placeholders": {
+      "current": {}
+    }
+  },
+  "whatSentWhere": "What is sent where",
+  "whatShow": "What to show",
+  "whatStoredComputer": "What is stored on this computer",
+  "whatStoredLocallyWhat": "What is stored locally, and what is sent where",
+  "whatTooltipLooksLike": "This is what a tooltip looks like.",
+  "whatUp": "What are you up to?",
+  "whatWillSee": "What you will see",
+  "whenSwitchThemBack": "And when you switch them back. Handy with the hotkeys, when the app is not on screen.",
+  "whenTheyJoined": "From when they joined",
+  "whenTheyWereInvited": "From when they were invited",
+  "where": "Where",
+  "where2": "WHERE",
+  "whereStopBeingBackground": "Where you stop being background noise and start being speech. Talk normally and put it between the two.",
+  "whichLayoutEachGame": "Which layout each game gets",
+  "whichRoomsSpaceLists": "Which rooms this space lists. It does not change the rooms themselves.",
+  "whoCallRightNow": "Who is in a call right now, in any room — including rooms you have never opened.",
+  "whoCallRightNowAny": "Who is in a call right now, in any room, including rooms you have never opened.",
+  "whoCanJoin": "Who can join",
+  "whoCanJoinWho": "Who can join, who can read the history, and anything else not listed here.",
+  "whoReactedKey": "{who} reacted with {key}",
+  "@whoReactedKey": {
+    "placeholders": {
+      "who": {},
+      "key": {}
+    }
+  },
+  "whoSharedTheirLive": "{who} shared their live location",
+  "@whoSharedTheirLive": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "whoTalkingTopFull": "Who is talking, on top of a full-screen game.",
+  "whoWantsVerify": "{who} wants to verify with you",
+  "@whoWantsVerify": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "whoWantsVerifySession": "{who} wants to verify this session",
+  "@whoWantsVerifySession": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "whyOptionalMessage": "Why? (optional for a message)",
+  "wideWindowAbove": "Wide window above",
+  "widerThanChatStops": "Wider than this, the chat stops growing and the side card stays open.",
+  "widget": "Widget",
+  "widgetHasNoWeb": "This widget has no web address Hardline opens.",
+  "widgets": "Widgets…",
+  "widgets2": "Widgets",
+  "will": "This will:",
+  "willListedHomeserverS": "It will be listed in this homeserver's public directory and joinable by anybody who finds it.",
+  "window": "This window",
+  "windows": "Windows",
+  "windowsOnlyNow": "• Windows only for now.",
+  "windowsProgram": "Windows program",
+  "windowsRefusedChordAnother": "Windows refused this chord. Another program is almost certainly holding it — pick a different one.",
+  "windowsSetupRunsRestarts": "• Windows: the setup runs and restarts Hardline.",
+  "withdrawInvitation": "Withdraw invitation",
+  "withoutSummaryOnlyKnows": "Without this the summary only knows what has arrived since the app opened, plus the newest message in each room, and fills in as you use it. With it, the app asks the server for each room's recent history on start-up — complete immediately, at the cost of a few seconds and one request per room.",
+  "wordKeywordAlready": "\"{word}\" is a keyword already.",
+  "@wordKeywordAlready": {
+    "placeholders": {
+      "word": {}
+    }
+  },
+  "workWhileAnotherProgram": "• Work while another program is in front\n• Do nothing outside a call",
+  "working": "Working…",
+  "wrapLines": "Wrap lines",
+  "yesDoes": "Yes, it does",
+  "yesterday": "Yesterday",
+  "yesterdayClock": "Yesterday at {clock}",
+  "@yesterdayClock": {
+    "placeholders": {
+      "clock": {}
+    }
+  },
+  "you": "You",
+  "zeroOverlayStaysHidden": "At zero the overlay stays hidden even while somebody is talking, which is the moment it exists for.",
+  "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
+  "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
+  "zeroWholeOverlayVanishes": "At zero the whole overlay vanishes once \"Stay up for\" has elapsed, and comes back only while somebody is talking. Raise it if you expected to see the roster.",
+  "zoom": "Zoom in",
+  "zoomOut": "Zoom out"
+}

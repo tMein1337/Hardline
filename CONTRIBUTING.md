@@ -75,6 +75,11 @@ A new dependency is a licensing decision, not just a technical one.
   dart run tool/check_dependency_advisories.dart
   ```
 
+## Translations
+
+To add a language or fix a translation, see
+[`TRANSLATING.md`](TRANSLATING.md).
+
 ## Reporting a security issue
 
 Please do **not** open a public issue for a security problem. See

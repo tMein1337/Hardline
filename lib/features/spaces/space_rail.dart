@@ -19,6 +19,7 @@ import 'widgets/create_room_dialog.dart';
 import 'widgets/join_space_dialog.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
 import 'widgets/space_rail_button.dart';
+import '../../l10n/l10n.dart';
 
 /// The leftmost column: Home, then one icon per joined space.
 class SpaceRail extends ConsumerWidget {
@@ -131,7 +132,7 @@ class _CreateSpaceButton extends StatelessWidget {
 
     return AppTooltip(
       side: TooltipSide.right,
-      message: 'Add a space',
+      message: l10n.addSpace,
       child: Hoverable(
         onTap: () => AddSpaceDialog.show(context),
         builder: (context, hovered) => SizedBox(
@@ -176,8 +177,8 @@ class SpaceInviteButton extends StatelessWidget {
     return AppTooltip(
       side: TooltipSide.right,
       message: invite.inviterName == null
-          ? 'Invitation to ${invite.name}'
-          : '${invite.inviterName} invited you to ${invite.name}',
+          ? l10n.invitationName(invite.name)
+          : l10n.inviternameInvitedName(invite.inviterName!, invite.name),
       child: Hoverable(
         onTap: () => InviteDialog.show(context, invite),
         builder: (context, hovered) => SizedBox(
@@ -252,7 +253,7 @@ class AddSpaceDialog extends StatelessWidget {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Add a space', style: context.text.title),
+      title: Text(l10n.addSpace, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -261,8 +262,8 @@ class AddSpaceDialog extends StatelessWidget {
           children: [
             _Choice(
               icon: Icons.add_circle_outline,
-              title: 'Create a space',
-              blurb: 'A new space of your own, to put rooms in.',
+              title: l10n.createSpace,
+              blurb: l10n.newSpaceOwnPut,
               onTap: () {
                 Navigator.of(context).pop();
                 CreateRoomDialog.show(context, kind: CreateKind.space);
@@ -271,8 +272,8 @@ class AddSpaceDialog extends StatelessWidget {
             const SizedBox(height: 8),
             _Choice(
               icon: Icons.travel_explore,
-              title: 'Join a space',
-              blurb: 'Somebody gave you an address like #gaming:example.org.',
+              title: l10n.joinSpace2,
+              blurb: l10n.somebodyGaveAddressLike,
               onTap: () {
                 Navigator.of(context).pop();
                 JoinSpaceDialog.show(context);
@@ -281,8 +282,8 @@ class AddSpaceDialog extends StatelessWidget {
             const SizedBox(height: 8),
             _Choice(
               icon: Icons.public,
-              title: 'Explore public spaces',
-              blurb: 'Browse the spaces your server, or another one, lists.',
+              title: l10n.explorePublicSpaces,
+              blurb: l10n.browseSpacesServerAnother,
               onTap: () {
                 Navigator.of(context).pop();
                 showExploreRoomsCard(context, kind: DirectoryKind.spaces);
@@ -290,8 +291,7 @@ class AddSpaceDialog extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Invitations arrive on the rail on their own — there is nothing '
-              'to do here for one of those.',
+              l10n.invitationsArriveRailTheir,
               style: context.text.timestamp,
             ),
           ],
@@ -300,7 +300,7 @@ class AddSpaceDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
       ],
     );

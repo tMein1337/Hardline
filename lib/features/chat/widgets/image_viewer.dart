@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
+import '../../../l10n/l10n.dart';
 
 /// One image, full size, over the app.
 ///
@@ -90,11 +91,11 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     try {
       final saved = await saveAttachment(widget.event);
       if (saved) {
-        messenger?.showSnackBar(const SnackBar(content: Text('Saved.')));
+        messenger?.showSnackBar(SnackBar(content: Text(l10n.saved)));
       }
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not save: $error')),
+        SnackBar(content: Text(l10n.couldNotSaveError(error))),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -137,8 +138,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                       if (image == null) {
                         return Center(
                           child: Text(
-                            'Could not load this image at full size. It can '
-                            'still be saved.',
+                            l10n.couldNotLoadImage,
                             style: context.text.messageBody,
                             textAlign: TextAlign.center,
                           ),
@@ -160,7 +160,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Save',
+                      tooltip: l10n.save,
                       onPressed: _saving ? null : _save,
                       icon: Icon(
                         Icons.download_outlined,
@@ -169,7 +169,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: l10n.close,
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: Icon(Icons.close, color: colors.textPrimary),
                     ),

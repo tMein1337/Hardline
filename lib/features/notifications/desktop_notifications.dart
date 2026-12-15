@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../core/app_info.dart';
 import 'notification_content.dart';
+import '../../l10n/l10n.dart';
 
 /// Where notifications go. An interface so the decision of *whether* to
 /// notify can be tested without an operating system to show anything.
@@ -66,7 +67,7 @@ class DesktopNotifications implements NotificationSink {
           // before the user has seen a single message explains nothing.
           macOS: const DarwinInitializationSettings(),
           linux: LinuxInitializationSettings(
-            defaultActionName: 'Open',
+            defaultActionName: l10n.open,
             defaultIcon: ThemeLinuxIcon('com.mein1337.hardline'),
           ),
         ),

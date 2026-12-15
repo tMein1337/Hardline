@@ -17,16 +17,21 @@ import 'search_index.dart';
 import 'search_indexer.dart';
 import 'search_query.dart';
 import 'search_text.dart';
+import '../../l10n/l10n.dart';
 
 /// What the media tab lists.
 enum MediaKind {
-  photos('Photos'),
-  files('Files'),
-  links('Links');
+  photos,
+  files,
+  links;
 
-  const MediaKind(this.label);
+  const MediaKind();
 
-  final String label;
+  String get label => switch (this) {
+    MediaKind.photos => l10n.photos,
+    MediaKind.files => l10n.files,
+    MediaKind.links => l10n.links,
+  };
 }
 
 /// Most entries the media tab lists at once.
@@ -57,7 +62,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     final text = context.text;
 
     if (roomId == null) {
-      return Center(child: Text('No room open', style: text.timestamp));
+      return Center(child: Text(l10n.noRoomOpen, style: text.timestamp));
     }
 
     var query = SearchQuery.parse(_words, complete: true);
@@ -100,7 +105,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 16),
               prefixIconConstraints: const BoxConstraints(minWidth: 28),
-              hintText: 'Search ${_kind.label.toLowerCase()}',
+              hintText: l10n.searchMediaKind(_kind.name),
               border: InputBorder.none,
             ),
           ),
@@ -108,7 +113,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
         Expanded(
           child: index == null
               ? Center(
-                  child: Text('Needs the search index', style: text.timestamp),
+                  child: Text(l10n.needsSearchIndex, style: text.timestamp),
                 )
               : FutureBuilder<List<IndexHit>>(
                   future: index.search(
@@ -123,7 +128,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                       return Center(
                         child: Text(
                           snapshot.connectionState == ConnectionState.done
-                              ? 'No ${_kind.label.toLowerCase()} yet'
+                              ? l10n.noMediaKindYet(_kind.name)
                               : '',
                           key: const Key('media_empty'),
                           style: text.timestamp,

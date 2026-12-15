@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'voice_backends.dart';
+import '../../../l10n/l10n.dart';
 
 /// Where one voice message stands in the player.
 enum VoicePlaybackPhase { idle, loading, playing, paused, failed }
@@ -137,7 +138,7 @@ class VoicePlayback extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not play voice message ${event.eventId}: $error');
       if (generation != _generation) return;
-      _error = 'Could not play this voice message';
+      _error = l10n.couldNotPlayVoice;
       _setPhase(VoicePlaybackPhase.failed);
     }
   }
@@ -149,7 +150,7 @@ class VoicePlayback extends ChangeNotifier {
       // native player cannot seek, so playing again means a new player.
       unawaited(_release().then((_) => _setPhase(VoicePlaybackPhase.idle)));
     } else if (status == VoicePlayerStatus.error) {
-      _error = 'Could not play this voice message';
+      _error = l10n.couldNotPlayVoice;
       unawaited(_release().then((_) => _setPhase(VoicePlaybackPhase.failed)));
     }
   }

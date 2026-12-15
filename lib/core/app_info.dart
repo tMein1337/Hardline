@@ -9,6 +9,7 @@
 library;
 
 import 'build_info.dart';
+import '../l10n/l10n.dart';
 
 /// The product name, as shown to users.
 const kAppName = 'Hardline';
@@ -19,8 +20,7 @@ const kAppName = 'Hardline';
 /// an endorsement: this project is not affiliated with The Matrix.org
 /// Foundation. See [kIndependenceNotice].
 const kAppTagline =
-    'An independent desktop client for the Matrix protocol, '
-    'written in Flutter.';
+    'An independent desktop client for the Matrix protocol, written in Flutter.';
 
 /// Marketing version, from `pubspec.yaml`, stamped in at build time.
 const kAppVersion = buildVersion;
@@ -46,22 +46,13 @@ const kLicenseSpdx = 'AGPL-3.0-or-later';
 
 /// The AGPL's "no warranty" statement, in the short form section 15 allows an
 /// interactive program to display.
-const kWarrantyNotice =
-    'This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted '
-    'by applicable law. It is free software, and you are welcome to '
-    'redistribute it under the conditions of the GNU AGPL version 3 or later.';
+String get kWarrantyNotice => l10n.programComesABSOLUTELYNO;
 
 /// Required by Phase 6 of the release roadmap, and true: this project speaks
 /// the Matrix protocol without being connected to the organisation behind it.
-const kIndependenceNotice =
-    '$kAppName is an independent project. It is not published, sponsored or '
-    'endorsed by The Matrix.org Foundation C.I.C., by Google LLC, or by any '
-    'other organisation. "Matrix" and "Flutter" are the trademarks of their '
-    'respective owners.';
+String get kIndependenceNotice => l10n.appnameIndependentProjectNot(kAppName);
 
-const kThirdPartyNotice =
-    'Third-party components retain their own licenses, which are not '
-    'superseded by the license of $kAppName itself.';
+String get kThirdPartyNotice => l10n.thirdPartyComponentsRetain(kAppName);
 
 // ── Links ────────────────────────────────────────────────────────────────
 
@@ -93,7 +84,7 @@ String get kReleaseUrlForThisBuild => kBuildTag != 'unknown'
 /// Version as shown to a user, with enough of the commit to identify the build
 /// in a bug report.
 String get kVersionLine {
-  if (!kHasExactSource) return '$kAppVersion (development build)';
+  if (!kHasExactSource) return l10n.appversionDevelopmentBuild(kAppVersion);
   final short = kBuildCommit.length >= 7
       ? kBuildCommit.substring(0, 7)
       : kBuildCommit;

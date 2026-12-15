@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../l10n/l10n.dart';
 
 /// Signing in through the system browser: SSO (`m.login.sso`) and next-gen
 /// auth (OAuth 2.0, MSC3861 — the Matrix Authentication Service).
@@ -277,15 +278,10 @@ class LoopbackRedirect {
   static String _page(String? error) {
     final escape = const HtmlEscape();
     final (title, body) = error == null
-        ? (
-            'Back to Hardline',
-            'Hardline has your sign-in and is finishing it. You can close '
-                'this tab.',
-          )
+        ? (l10n.backHardline, l10n.hardlineHasSignFinishing)
         : (
-            'Sign-in not completed',
-            'The login page answered: ${escape.convert(error)}. You can '
-                'close this tab and try again in Hardline.',
+            l10n.signNotCompleted,
+            l10n.loginPageAnsweredError(escape.convert(error)),
           );
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<title>$title</title><style>body{font-family:system-ui,sans-serif;'

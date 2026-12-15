@@ -17,6 +17,7 @@ import 'open_thread.dart';
 import 'thread_summary.dart';
 import 'thread_summary_row.dart';
 import 'thread_view.dart';
+import '../../../l10n/l10n.dart';
 
 /// How many threads one request to the server asks for.
 const _threadPage = 50;
@@ -114,9 +115,8 @@ class _ThreadList extends ConsumerWidget {
             padding: const EdgeInsets.all(20),
             child: Text(
               server.hasError
-                  ? 'Could not load the threads of this room.'
-                  : 'No threads here yet. Point at a message and choose '
-                        '"Reply in thread" to start one.',
+                  ? l10n.couldNotLoadThreads
+                  : l10n.noThreadsHereYet,
               textAlign: TextAlign.center,
               style: context.text.subtitle,
             ),
@@ -152,7 +152,7 @@ class _ThreadRow extends ConsumerWidget {
     final shapes = context.shapes;
     final sender = root.senderFromMemoryOrFallback;
     final name = displaySafeName(sender.calcDisplayname());
-    final text = threadSnippet(root) ?? 'Message';
+    final text = threadSnippet(root) ?? l10n.message;
     final latest = summary.latest;
 
     return Hoverable(
@@ -227,7 +227,7 @@ class _ThreadRow extends ConsumerWidget {
                       ),
                       if (summary.participated) ...[
                         const SizedBox(width: 6),
-                        Text('· You took part', style: context.text.timestamp),
+                        Text(l10n.tookPart, style: context.text.timestamp),
                       ],
                     ],
                   ),

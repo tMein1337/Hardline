@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
+import '../../../l10n/l10n.dart';
 
 /// JSON as it is shown to people: two-space indent, keys as sent.
 String prettyJson(Object? value) =>
@@ -20,15 +21,15 @@ Future<void> showEventSource(BuildContext context, Event event) {
   final original = event.originalSource;
   return showSourceDialog(
     context,
-    title: 'Message source',
+    title: l10n.messageSource,
     subtitle: '${event.eventId} · ${event.roomId}',
     sections: [
       (
-        label: original != null ? 'Decrypted event' : 'Event',
+        label: original != null ? l10n.decryptedEvent : l10n.event,
         json: prettyJson(event.toJson()),
       ),
       if (original != null)
-        (label: 'As received (encrypted)', json: prettyJson(original.toJson())),
+        (label: l10n.receivedEncrypted, json: prettyJson(original.toJson())),
     ],
   );
 }
@@ -65,7 +66,7 @@ Future<void> showSourceDialog(
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Close'),
+        child: Text(l10n.close),
       ),
     ],
   ),
@@ -95,7 +96,7 @@ class JsonBlock extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Copy',
+              tooltip: l10n.copy,
               iconSize: 16,
               visualDensity: VisualDensity.compact,
               icon: Icon(Icons.copy_outlined, color: colors.textMuted),

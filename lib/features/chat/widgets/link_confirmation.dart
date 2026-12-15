@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../settings/security_prefs.dart';
+import '../../../l10n/l10n.dart';
 
 /// Asks before a link leaves the app, and reports whether to go ahead.
 ///
@@ -111,7 +112,7 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        "Don't ask again",
+                        l10n.donTAskAgain,
                         style: context.text.timestamp.copyWith(
                           color: colors.textMuted,
                         ),
@@ -128,18 +129,14 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Open this link?', style: context.text.title),
+      title: Text(l10n.openLink, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'This leaves Hardline and opens your browser. The site will see '
-              'that you followed the link.',
-              style: context.text.subtitle,
-            ),
+            Text(l10n.leavesHardlineOpensBrowser, style: context.text.subtitle),
             const SizedBox(height: 16),
 
             // The host on its own line, because it is the part worth reading:
@@ -176,10 +173,9 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               dense: true,
-              title: Text("Don't ask again", style: context.text.messageBody),
+              title: Text(l10n.donTAskAgain, style: context.text.messageBody),
               subtitle: Text(
-                'Links will open straight away. Settings → Security turns this '
-                'back on.',
+                l10n.linksWillOpenStraight,
                 style: context.text.timestamp,
               ),
             ),
@@ -192,19 +188,17 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
             key: const Key('link_always_open'),
             onPressed: () => _close(open: true, always: true),
             child: Tooltip(
-              message:
-                  'Links to ${siteOf(host)} and its subdomains open '
-                  'without asking. Settings › Security lists them.',
-              child: const Text('Always open'),
+              message: l10n.linksHostSubdomainsOpen(siteOf(host)),
+              child: Text(l10n.alwaysOpen),
             ),
           ),
         TextButton(
           onPressed: () => _close(open: false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           onPressed: () => _close(open: true),
-          child: const Text('Open link'),
+          child: Text(l10n.openLink2),
         ),
       ],
     );
@@ -270,7 +264,7 @@ class LinkPromptCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Open this link?',
+            l10n.openLink,
             style: text.messageBody.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.textHeader,
@@ -278,8 +272,7 @@ class LinkPromptCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'It opens in your browser. Opening it tells that site you were '
-            'here.',
+            l10n.opensBrowserOpeningTells,
             style: text.timestamp.copyWith(color: colors.textPrimary),
           ),
           const SizedBox(height: 12),
@@ -322,24 +315,22 @@ class LinkPromptCard extends StatelessWidget {
                   TextButton(
                     style: pill,
                     onPressed: onCopy ?? () {},
-                    child: const Text('Copy link'),
+                    child: Text(l10n.copyLink),
                   ),
                   if (host.isNotEmpty)
                     Tooltip(
-                      message:
-                          'Links to ${siteOf(host)} and its subdomains open '
-                          'without asking. Settings › Security lists them.',
+                      message: l10n.linksHostSubdomainsOpen(siteOf(host)),
                       child: TextButton(
                         key: const Key('link_always_open'),
                         style: pill,
                         onPressed: onAlways ?? () {},
-                        child: const Text('Always open'),
+                        child: Text(l10n.alwaysOpen),
                       ),
                     ),
                   TextButton(
                     style: pill,
                     onPressed: onCancel ?? () {},
-                    child: const Text('Cancel'),
+                    child: Text(l10n.cancel),
                   ),
                   FilledButton(
                     style: FilledButton.styleFrom(
@@ -352,7 +343,7 @@ class LinkPromptCard extends StatelessWidget {
                       ),
                     ),
                     onPressed: onOpen ?? () {},
-                    child: const Text('Open'),
+                    child: Text(l10n.open),
                   ),
                 ],
               ),

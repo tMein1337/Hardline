@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../l10n/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -620,6 +621,7 @@ class OverlayController {
       layout: activeLayout,
       palette: _palette,
       editing: _editing,
+      language: l10n.localeName,
     );
 
     if (!_shown) {

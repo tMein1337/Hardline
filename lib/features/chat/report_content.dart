@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
 import '../settings/widgets/text_prompt.dart';
+import '../../l10n/l10n.dart';
 
 /// What a report is about.
 enum ReportTarget { message, room, person }
@@ -22,25 +23,18 @@ Future<void> reportContent(
   String? eventId,
   String? userId,
 }) async {
-  final noun = switch (target) {
-    ReportTarget.message => 'message',
-    ReportTarget.room => 'room',
-    ReportTarget.person => 'person',
-  };
   final reason = await promptForText(
     context,
-    title: 'Report this $noun',
-    description:
-        'The report goes to the administrators of your homeserver, not to '
-        'the room. They see the $noun and your reason.',
-    hint: 'Why? (optional for a message)',
-    confirmLabel: 'Report',
+    title: l10n.reportThis(target.name),
+    description: l10n.reportGoesToAdmins(target.name),
+    hint: l10n.whyOptionalMessage,
+    confirmLabel: l10n.report,
   );
   if (reason == null || !context.mounted) return;
   if (reason.isEmpty && target != ReportTarget.message) {
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(const SnackBar(content: Text('A report needs a reason.')));
+    )?.showSnackBar(SnackBar(content: Text(l10n.reportNeedsReason)));
     return;
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -57,10 +51,10 @@ Future<void> reportContent(
       case ReportTarget.person:
         await client.reportUser(userId!, reason);
     }
-    messenger?.showSnackBar(const SnackBar(content: Text('Reported.')));
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.reported)));
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not report: $error')),
+      SnackBar(content: Text(l10n.couldNotReportError(error))),
     );
   }
 }

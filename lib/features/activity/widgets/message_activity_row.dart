@@ -11,6 +11,7 @@ import '../activity_entries.dart';
 import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
+import '../../../l10n/l10n.dart';
 
 /// One recent message, and the click that scrolls the channel to it.
 class MessageActivityRow extends ConsumerWidget {
@@ -53,7 +54,7 @@ class MessageActivityRow extends ConsumerWidget {
         formatRelativeTime(activity.timestamp.toLocal()),
         style: context.text.timestamp,
       ),
-      tooltip: 'Show in #${activity.roomName}',
+      tooltip: l10n.showRoomName(activity.roomName),
       onTap: () => jumpToMessage(ref, activity.roomId, activity.eventId),
       onSecondaryTap: () => UserContextMenu.show(
         context,

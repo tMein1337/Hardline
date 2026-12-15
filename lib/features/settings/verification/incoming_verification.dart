@@ -14,6 +14,7 @@ import '../encryption/encryption_status.dart';
 import '../sessions_provider.dart';
 import 'verification_dialog.dart';
 import 'verification_session.dart';
+import '../../../l10n/l10n.dart';
 
 /// Verification requests started by somebody else.
 ///
@@ -44,7 +45,7 @@ class VerificationRequestCard extends StatelessWidget {
     final shapes = context.shapes;
     final own = session.isSelfVerification;
     final device = session.deviceName ?? session.deviceId;
-    final who = own ? (device ?? 'Another of your sessions') : session.userId;
+    final who = own ? (device ?? l10n.anotherSessions) : session.userId;
     // The listener lays this card over the shell's Scaffold, not inside it,
     // so there is no Material above it. Without one, Text falls back to
     // Flutter's debug style: yellow double underline.
@@ -83,8 +84,8 @@ class VerificationRequestCard extends StatelessWidget {
                     children: [
                       Text(
                         own
-                            ? '$who wants to verify this session'
-                            : '$who wants to verify with you',
+                            ? l10n.whoWantsVerifySession(who)
+                            : l10n.whoWantsVerify(who),
                         style: context.text.username.copyWith(
                           color: colors.textHeader,
                         ),
@@ -92,8 +93,8 @@ class VerificationRequestCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         own
-                            ? 'Started on that device. Only accept if it was you.'
-                            : 'Only accept if you expect it.',
+                            ? l10n.startedDeviceOnlyAccept
+                            : l10n.onlyAcceptIfExpect,
                         style: context.text.subtitle,
                       ),
                     ],
@@ -108,7 +109,7 @@ class VerificationRequestCard extends StatelessWidget {
                 children: [
                   VerificationButton(
                     key: const Key('verification_request_decline'),
-                    label: 'Decline',
+                    label: l10n.decline,
                     danger: true,
                     compact: true,
                     onPressed: onDecline,
@@ -116,7 +117,7 @@ class VerificationRequestCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   VerificationButton(
                     key: const Key('verification_request_accept'),
-                    label: 'Verify',
+                    label: l10n.verify,
                     compact: true,
                     onPressed: onAccept,
                   ),

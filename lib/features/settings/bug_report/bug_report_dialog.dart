@@ -12,6 +12,7 @@ import '../../../core/app_info.dart';
 import '../../../core/util/app_log.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
+import '../../../l10n/l10n.dart';
 
 /// "Report a problem": what happened, the version and system, and the app's
 /// recent log, turned into a GitHub issue.
@@ -88,17 +89,17 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       if (mounted) {
         setState(() {
           _logSaved = true;
-          _note = 'Saved. Attach it to the issue.';
+          _note = l10n.savedAttachIssue;
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _note = 'Could not save: $error');
+      if (mounted) setState(() => _note = l10n.couldNotSaveError(error));
     }
   }
 
   Future<void> _copyLog() async {
     await Clipboard.setData(ClipboardData(text: _log));
-    if (mounted) setState(() => _note = 'Log copied.');
+    if (mounted) setState(() => _note = l10n.logCopied);
   }
 
   Future<void> _openIssue() async {
@@ -116,7 +117,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       Navigator.of(context).pop();
     } else {
       await Clipboard.setData(ClipboardData(text: uri.toString()));
-      setState(() => _note = 'Could not open a browser. The link is copied.');
+      setState(() => _note = l10n.couldNotOpenBrowserLink);
     }
   }
 
@@ -127,7 +128,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
         ? 0
         : '\n'.allMatches(AppLog.text).length + 1;
     return AlertDialog(
-      title: const Text('Report a problem'),
+      title: Text(l10n.reportProblem),
       content: SizedBox(
         width: 480,
         child: Column(
@@ -138,7 +139,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
               key: const Key('bug_report_title'),
               controller: _title,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'In a few words'),
+              decoration: InputDecoration(labelText: l10n.fewWords),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -146,25 +147,15 @@ class _BugReportDialogState extends State<_BugReportDialog> {
               controller: _description,
               minLines: 4,
               maxLines: 8,
-              decoration: const InputDecoration(
-                labelText: 'What happened, and what you expected',
+              decoration: InputDecoration(
+                labelText: l10n.whatHappenedWhatExpected,
                 alignLabelWithHint: true,
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              'The issue opens on GitHub for you to read and send. It is '
-              'public. Hardline sends nothing by itself.',
-              style: muted,
-            ),
+            Text(l10n.issueOpensGitHubRead, style: muted),
             const SizedBox(height: 8),
-            Text(
-              'The app log ($lines lines, kept only in memory since the start) '
-              'can help. Tokens and passwords are taken out, but room names, '
-              'user IDs and server addresses stay in, so read it before you '
-              'attach it.',
-              style: muted,
-            ),
+            Text(l10n.appLogLinesLines(lines), style: muted),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -173,12 +164,12 @@ class _BugReportDialogState extends State<_BugReportDialog> {
                   key: const Key('bug_report_save_log'),
                   onPressed: _saveLog,
                   icon: const Icon(Icons.save_alt, size: 16),
-                  label: const Text('Save log…'),
+                  label: Text(l10n.saveLog),
                 ),
                 TextButton.icon(
                   onPressed: _copyLog,
                   icon: const Icon(Icons.copy_all_outlined, size: 16),
-                  label: const Text('Copy log'),
+                  label: Text(l10n.copyLog),
                 ),
               ],
             ),
@@ -192,12 +183,12 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           key: const Key('bug_report_open_issue'),
           onPressed: _openIssue,
-          child: const Text('Open the issue on GitHub'),
+          child: Text(l10n.openIssueGitHub),
         ),
       ],
     );

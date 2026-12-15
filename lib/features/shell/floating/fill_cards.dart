@@ -23,6 +23,7 @@ import '../../voice/voice_expiry_tick_provider.dart';
 import '../../voice/voice_participants_provider.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
+import '../../../l10n/l10n.dart';
 
 /// Most calls "Live now" lists.
 const kLiveNowMax = 2;
@@ -71,7 +72,7 @@ class LiveNowCard extends ConsumerWidget {
     final rooms = ref.watch(liveCallRoomsProvider).items.take(kLiveNowMax);
     return _FillCard(
       key: const Key('fill_live_now'),
-      title: 'Live now',
+      title: l10n.liveNow,
       onHide: () => ref
           .read(shellPrefsProvider.notifier)
           .update((p) => p.copyWith(showLiveNow: false)),
@@ -170,7 +171,7 @@ class _JoinPill extends StatelessWidget {
             shape: const StadiumBorder(),
           ),
           child: Text(
-            'Join',
+            l10n.join,
             style: context.text.timestamp.copyWith(
               color: colors.textOnAccent,
               fontWeight: FontWeight.w600,
@@ -191,7 +192,7 @@ class ForYouCard extends ConsumerWidget {
     final entries = ref.watch(followedMessagesProvider).items.take(kForYouMax);
     return _FillCard(
       key: const Key('fill_for_you'),
-      title: 'For you',
+      title: l10n.forYou,
       onHide: () => ref
           .read(shellPrefsProvider.notifier)
           .update((p) => p.copyWith(showForYou: false)),
@@ -241,9 +242,7 @@ class _FillCardState extends State<_FillCard> {
                 opacity: _hovered ? 1 : 0,
                 duration: const Duration(milliseconds: 160),
                 child: AppTooltip(
-                  message:
-                      'Hide this card (Settings › Appearance › Layout '
-                      'brings it back)',
+                  message: l10n.hideCardSettingsAppearance,
                   child: Hoverable(
                     onTap: widget.onHide,
                     builder: (context, hovered) => Icon(

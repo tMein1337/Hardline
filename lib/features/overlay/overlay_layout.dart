@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/foundation.dart';
+import '../../l10n/l10n.dart';
+import 'overlay_prefs_state.dart';
 
 /// Smallest and largest avatar the overlay will draw, in logical pixels.
 ///
@@ -57,12 +59,19 @@ class OverlayLayout {
     this.activeOpacity = kDefaultActiveOpacity,
   });
 
+  /// [name] as shown: the untouched default layout is named in the app's
+  /// language, anything a person named as they named it.
+  String get label =>
+      id == kDefaultOverlayLayoutId && name == kDefaultOverlayLayoutName
+      ? l10n.defaultLabel
+      : name;
+
   factory OverlayLayout.fromJson(Map<String, Object?> json) {
     final id = json['id'];
     final name = json['name'];
     return OverlayLayout(
       id: id is String && id.isNotEmpty ? id : 'default',
-      name: name is String && name.isNotEmpty ? name : 'Overlay',
+      name: name is String && name.isNotEmpty ? name : l10n.overlay,
       x: _fraction(json['x'], 0.02),
       y: _fraction(json['y'], 0.08),
       horizontal: json['horizontal'] is bool

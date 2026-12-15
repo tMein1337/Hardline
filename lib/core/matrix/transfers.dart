@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../l10n/l10n.dart';
 
 enum TransferKind { upload, download }
 
@@ -228,5 +229,5 @@ class _UploadCancelled implements Exception {
   const _UploadCancelled();
 
   @override
-  String toString() => 'The upload was cancelled';
+  String toString() => l10n.uploadCancelled;
 }

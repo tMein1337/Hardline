@@ -20,6 +20,7 @@ import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../viewer/attachment_viewer.dart';
 import 'attachment_icons.dart';
+import '../../../l10n/l10n.dart';
 
 /// A non-previewable attachment: an icon, the name, the size and a save button.
 /// The floating file card grows with the message column up to this width.
@@ -139,7 +140,7 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
               onPressed: _saving ? null : _save,
               iconSize: 20,
               color: error == null ? colors.textMuted : colors.danger,
-              tooltip: error ?? 'Save',
+              tooltip: error ?? l10n.save,
               icon: _saving
                   ? SizedBox(
                       width: 16,
@@ -236,7 +237,7 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
             onPressed: _saving ? null : _save,
             iconSize: 20,
             color: error == null ? colors.textMuted : colors.danger,
-            tooltip: error ?? 'Download',
+            tooltip: error ?? l10n.download,
             icon: _saving
                 ? SizedBox(
                     width: 18,
@@ -336,9 +337,7 @@ class _TextFilePeekState extends State<TextFilePeek> {
           future: _lines,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return Center(
-                child: Text('Could not read this file.', style: mono),
-              );
+              return Center(child: Text(l10n.couldNotReadFile2, style: mono));
             }
             final file = snapshot.data;
             if (file == null) {

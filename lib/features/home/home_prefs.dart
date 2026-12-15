@@ -8,40 +8,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../l10n/l10n.dart';
 
 /// The cards Home and a space's overview can show, in their default order.
 enum HomeCard {
-  live('Live now', 'Calls running in your rooms', Icons.graphic_eq),
-  forYou('For you', 'Replies, mentions and reactions', Icons.alternate_email),
-  invites(
-    'Invites',
-    'Rooms and spaces you are invited to',
-    Icons.mail_outline,
-    inSpace: false,
-  ),
-  following(
-    'From people you follow',
-    'New messages from people you follow',
-    Icons.people_outline,
-  ),
-  unread('Unread', 'Unread rooms, grouped by space', Icons.grid_view_rounded),
-  rooms(
-    'Rooms',
-    'Everything in this space, joined or not',
-    Icons.tag,
-    onHome: false,
-  );
+  live(Icons.graphic_eq),
+  forYou(Icons.alternate_email),
+  invites(Icons.mail_outline, inSpace: false),
+  following(Icons.people_outline),
+  unread(Icons.grid_view_rounded),
+  rooms(Icons.tag, onHome: false);
 
-  const HomeCard(
-    this.title,
-    this.description,
-    this.icon, {
-    this.onHome = true,
-    this.inSpace = true,
-  });
+  const HomeCard(this.icon, {this.onHome = true, this.inSpace = true});
 
-  final String title;
-  final String description;
+  String get title => switch (this) {
+    HomeCard.live => l10n.liveNow,
+    HomeCard.forYou => l10n.forYou,
+    HomeCard.invites => l10n.invites,
+    HomeCard.following => l10n.peopleFollow,
+    HomeCard.unread => l10n.unread,
+    HomeCard.rooms => l10n.rooms,
+  };
+
+  String get description => switch (this) {
+    HomeCard.live => l10n.callsRunningRooms,
+    HomeCard.forYou => l10n.repliesMentionsReactions,
+    HomeCard.invites => l10n.roomsSpacesInvited,
+    HomeCard.following => l10n.newMessagesPeopleFollow,
+    HomeCard.unread => l10n.unreadRoomsGroupedSpace,
+    HomeCard.rooms => l10n.everythingSpaceJoinedNot,
+  };
+
   final IconData icon;
 
   /// Whether Home offers it.
@@ -53,8 +50,8 @@ enum HomeCard {
   /// What it says in the card gallery of a space, where everything is about
   /// that space.
   String describe({required bool space}) => switch (this) {
-    unread when space => 'Unread rooms in this space',
-    live when space => 'Calls running in this space',
+    unread when space => l10n.unreadRoomsSpace,
+    live when space => l10n.callsRunningSpace,
     _ => description,
   };
 }

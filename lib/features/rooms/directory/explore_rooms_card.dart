@@ -18,6 +18,7 @@ import '../../shell/floating/floating_card.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/widgets/join_space_dialog.dart';
 import 'room_directory.dart';
+import '../../../l10n/l10n.dart';
 
 /// Opens the room directory over whatever is on screen.
 Future<void> showExploreRoomsCard(
@@ -26,7 +27,7 @@ Future<void> showExploreRoomsCard(
 }) => showGeneralDialog<void>(
   context: context,
   barrierDismissible: true,
-  barrierLabel: 'Close the room directory',
+  barrierLabel: l10n.closeRoomDirectory,
   barrierColor: context.colors.scrim.withValues(alpha: 0.25),
   transitionDuration: const Duration(milliseconds: 200),
   pageBuilder: (context, _, _) => ExploreRoomsCard(initialKind: kind),
@@ -207,7 +208,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
   void _submitServer() {
     final server = normalizeServerName(_serverInput.text);
     if (server == null) {
-      setState(() => _serverError = 'Not a server name, like matrix.org.');
+      setState(() => _serverError = l10n.notServerNameLike);
       return;
     }
     setState(() {
@@ -345,7 +346,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
                       controller: _input,
                       focusNode: _inputFocus,
                       busy: _loading && _rooms.isEmpty,
-                      server: _server ?? own ?? 'your homeserver',
+                      server: _server ?? own ?? l10n.homeserver2,
                       onChanged: _onChanged,
                       onSubmitted: (_) => _reload(),
                       onClose: () => Navigator.of(context).pop(),
@@ -384,13 +385,12 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
   }
 
   String _footerText(String? own) {
-    final where = _server ?? own ?? 'your homeserver';
+    final where = _server ?? own ?? l10n.homeserver2;
     final estimate = _estimate;
     if (estimate != null && _input.text.trim().isEmpty) {
-      return 'About ${groupDigits(estimate)} public '
-          '${estimate == 1 ? 'room' : 'rooms'} on $where';
+      return l10n.aboutPublicRooms(estimate, groupDigits(estimate), where);
     }
-    return 'Public rooms on $where';
+    return l10n.publicRoomsWhere(where);
   }
 
   Widget _results(BuildContext context, String? address) {
@@ -430,7 +430,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
             note(message, color: colors.danger),
             _Pill(
               key: const Key('explore_retry'),
-              label: 'Try again',
+              label: l10n.tryAgain,
               onTap: _reload,
             ),
           ],
@@ -440,9 +440,10 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
       children.add(
         note(
           _input.text.trim().isEmpty
-              ? 'This server lists no public ${_kind == DirectoryKind.spaces ? 'spaces' : 'rooms'}.'
-              : 'Nothing matches “${_input.text.trim()}”. '
-                    'Try fewer words, or another server.',
+              ? l10n.serverListsNoPublic(
+                  _kind == DirectoryKind.spaces ? 'space' : 'room',
+                )
+              : l10n.nothingMatchesTextTry(_input.text.trim()),
         ),
       );
     }
@@ -510,7 +511,7 @@ class _SearchField extends StatelessWidget {
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                hintText: 'Search public rooms on $server, or enter #address',
+                hintText: l10n.searchPublicRoomsServer(server),
                 hintStyle: context.text.messageBody.copyWith(
                   fontSize: size,
                   color: colors.textFaint,
@@ -595,7 +596,7 @@ class _ServerRow extends StatelessWidget {
                   children: [
                     _Pill(
                       key: const Key('explore_server_own'),
-                      label: own ?? 'My server',
+                      label: own ?? l10n.myServer,
                       icon: Icons.home_outlined,
                       selected: selected == null,
                       onTap: () => onPick(null),
@@ -615,10 +616,10 @@ class _ServerRow extends StatelessWidget {
                       )
                     else
                       AppTooltip(
-                        message: 'Browse the public rooms of another server',
+                        message: l10n.browsePublicRoomsAnother,
                         child: _Pill(
                           key: const Key('explore_add_server'),
-                          label: 'Server',
+                          label: l10n.server,
                           icon: Icons.add,
                           onTap: onStartAdding,
                         ),
@@ -683,7 +684,7 @@ class _ServerInput extends StatelessWidget {
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
-          hintText: 'matrix.org, then Enter',
+          hintText: l10n.matrixOrgThenEnter,
           hintStyle: context.text.timestamp.copyWith(color: colors.textFaint),
         ),
       ),
@@ -742,7 +743,7 @@ class _Pill extends StatelessWidget {
                   opacity: hovered ? 1 : 0,
                   duration: const Duration(milliseconds: 120),
                   child: AppTooltip(
-                    message: 'Take off the list',
+                    message: l10n.takeOffList,
                     child: Hoverable(
                       key: Key('explore_remove_$label'),
                       onTap: remove,
@@ -821,19 +822,19 @@ Widget _trailing(
   if (state is _Knocked) {
     return Padding(
       padding: const EdgeInsets.only(top: 5),
-      child: Text('Asked to join', style: context.text.timestamp),
+      child: Text(l10n.askedJoin, style: context.text.timestamp),
     );
   }
   if (joined) {
-    return _ActionPill(key: key, label: 'Open', onTap: onOpen ?? onJoin);
+    return _ActionPill(key: key, label: l10n.open, onTap: onOpen ?? onJoin);
   }
   return _ActionPill(
     key: key,
     label: knock
-        ? 'Ask to join'
+        ? l10n.askJoin
         : space
-        ? 'Join space'
-        : 'Join',
+        ? l10n.joinSpace
+        : l10n.join,
     onTap: onJoin,
   );
 }
@@ -861,7 +862,7 @@ class _DirectoryRow extends StatelessWidget {
     final space = room.roomType == 'm.space';
     final alias = room.canonicalAlias;
     final details = [
-      if (space) 'Space',
+      if (space) l10n.space,
       memberLabel(room.numJoinedMembers),
       if (room.topic case final topic? when topic.trim().isNotEmpty)
         topic.trim().replaceAll(RegExp(r'\s+'), ' '),
@@ -995,7 +996,7 @@ class _AddressRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    'Join by address, listed or not',
+                    l10n.joinAddressListedNot,
                     style: context.text.timestamp,
                   ),
                   if (state case _JoinFailed(:final message))

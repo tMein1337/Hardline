@@ -53,3 +53,5 @@ app.*.map.json
 # Release staging produced by tool/package_windows_release.ps1
 /dist/
 RELEASE-LEGAL-ROADMAP.md
+# Generated from lib/l10n/*.arb by `flutter pub get` and every build
+/lib/l10n/generated/

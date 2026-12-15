@@ -10,6 +10,7 @@ library;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:path/path.dart' as p;
+import '../../../l10n/l10n.dart';
 
 /// Opens the system file dialog and returns the chosen paths.
 ///
@@ -26,15 +27,15 @@ Future<List<String>> pickAttachmentPaths() async {
 /// on offer in the type list.
 Future<List<String>> pickMediaPaths() async {
   final files = await openFiles(
-    acceptedTypeGroups: const [
+    acceptedTypeGroups: [
       XTypeGroup(
-        label: 'Photos and videos',
+        label: l10n.photosVideos,
         extensions: [
           'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp', //
           'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v',
         ],
       ),
-      XTypeGroup(label: 'All files'),
+      XTypeGroup(label: l10n.allFiles),
     ],
   );
   return [for (final file in files) file.path];
@@ -47,9 +48,9 @@ Future<List<String>> pickMediaPaths() async {
 /// filtering here turns that into a dialog that simply does not offer the file.
 Future<String?> pickImagePath() async {
   final file = await openFile(
-    acceptedTypeGroups: const [
+    acceptedTypeGroups: [
       XTypeGroup(
-        label: 'Images',
+        label: l10n.images,
         extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
       ),
     ],

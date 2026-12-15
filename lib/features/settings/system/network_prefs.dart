@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../l10n/l10n.dart';
 
 /// Flat: how this computer reaches the network is not a matter of account.
 const kNetworkPrefsKey = 'network_prefs_v1';
@@ -14,17 +15,21 @@ const kNetworkPrefsKey = 'network_prefs_v1';
 enum ProxyMode {
   /// `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, as Dart reads them by
   /// default. Nothing set means a direct connection.
-  environment('From the environment'),
+  environment,
 
   /// Always direct, whatever the environment says.
-  none('No proxy'),
+  none,
 
   /// The one given here.
-  manual('This proxy');
+  manual;
 
-  const ProxyMode(this.label);
+  const ProxyMode();
 
-  final String label;
+  String get label => switch (this) {
+    ProxyMode.environment => l10n.environment,
+    ProxyMode.none => l10n.noProxy,
+    ProxyMode.manual => l10n.proxy2,
+  };
 }
 
 @immutable

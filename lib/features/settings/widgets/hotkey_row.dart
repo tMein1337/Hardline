@@ -10,6 +10,7 @@ import '../../hotkeys/hotkey_action.dart';
 import '../../hotkeys/hotkey_binder.dart' show conflictingAction;
 import '../../hotkeys/hotkey_keys.dart';
 import '../../hotkeys/hotkeys_state.dart';
+import '../../../l10n/l10n.dart';
 
 /// What is wrong with [action]'s current binding, if anything.
 ///
@@ -35,12 +36,11 @@ String? hotkeyProblem(
       ? null
       : conflictingAction(bindings, action, hotkey);
   if (clash != null) {
-    return 'Also bound to "${clash.label}". Only one of the two will fire.';
+    return l10n.alsoBoundLabelOnly(clash.label);
   }
 
   if (rejected.contains(action)) {
-    return 'Windows refused this chord. Another program is almost certainly '
-        'holding it — pick a different one.';
+    return l10n.windowsRefusedChordAnother;
   }
   return null;
 }
@@ -124,12 +124,7 @@ class HotkeyRowState extends State<HotkeyRow> {
     );
 
     if (!isBindable(hotkey)) {
-      setState(
-        () => _refused =
-            'A letter or digit on its own would be taken from every other '
-            'program on the machine. Add Ctrl, Alt or Shift — or use a '
-            'function key.',
-      );
+      setState(() => _refused = l10n.letterDigitOwnWould);
       return KeyEventResult.handled;
     }
 
@@ -207,7 +202,7 @@ class HotkeyRowState extends State<HotkeyRow> {
                     onPressed: _startCapture,
                     child: Text(
                       _capturing
-                          ? 'Press a chord…'
+                          ? l10n.pressChord
                           : hotkeyLabel(widget.hotkey).replaceAll(' + ', '+'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -284,7 +279,7 @@ class HotkeyRowState extends State<HotkeyRow> {
                     _focus.requestFocus();
                   },
                   child: Text(
-                    _capturing ? 'Press a chord…' : hotkeyLabel(widget.hotkey),
+                    _capturing ? l10n.pressChord : hotkeyLabel(widget.hotkey),
                     style: TextStyle(
                       color: _capturing ? colors.accent : colors.textPrimary,
                     ),
@@ -294,7 +289,7 @@ class HotkeyRowState extends State<HotkeyRow> {
               if (widget.hotkey.isBound) ...[
                 const SizedBox(width: 4),
                 IconButton(
-                  tooltip: 'Unbind',
+                  tooltip: l10n.unbind,
                   iconSize: 16,
                   icon: Icon(Icons.close, color: colors.textFaint),
                   onPressed: () => widget.onChanged(const Hotkey.none()),

@@ -17,6 +17,7 @@ import '../../activity/widgets/user_context_menu.dart';
 import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
+import '../../../l10n/l10n.dart';
 
 /// One row in the channel column.
 ///
@@ -125,7 +126,7 @@ class RoomListTile extends StatelessWidget {
                 if (room.isEncrypted) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
-                    message: 'End-to-end encrypted',
+                    message: l10n.endEndEncrypted,
                     child: Icon(Icons.lock, size: 12, color: colors.textFaint),
                   ),
                 ],
@@ -135,9 +136,7 @@ class RoomListTile extends StatelessWidget {
                 if (onTogglePin case final toggle? when hovered || pinned) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
-                    message: pinned
-                        ? 'Unpin from the spaces dock'
-                        : 'Pin to the spaces dock',
+                    message: pinned ? l10n.unpinSpacesDock : l10n.pinSpacesDock,
                     child: Hoverable(
                       key: Key('room_pin_${room.id}'),
                       onTap: toggle,
@@ -165,7 +164,7 @@ class RoomListTile extends StatelessWidget {
                   // Marked unread by hand: nothing to count, so a dot.
                   const SizedBox(width: 6),
                   AppTooltip(
-                    message: 'Marked as unread',
+                    message: l10n.markedUnread,
                     child: Container(
                       key: Key('room_marked_unread_${room.id}'),
                       width: 8,
@@ -202,8 +201,8 @@ class _NotifyLevelIcon extends ConsumerWidget {
       padding: const EdgeInsets.only(left: 4),
       child: AppTooltip(
         message: level == RoomNotifyLevel.off
-            ? 'Notifications off'
-            : 'Mentions and keywords only',
+            ? l10n.notificationsOff
+            : l10n.mentionsKeywordsOnly,
         child: Icon(
           level == RoomNotifyLevel.off
               ? Icons.notifications_off_outlined
@@ -270,12 +269,10 @@ class _JoinCallIcon extends ConsumerWidget {
             // Saying which is the only way to know before pressing it.
             message: switch (room.voiceJoinability) {
               VoiceJoinability.joinable =>
-                live ? 'Join the call in progress' : 'Join voice call',
-              VoiceJoinability.needsEnabling =>
-                'Enable calls in this channel, then join',
-              VoiceJoinability.forbidden =>
-                'A call is running, but only moderators can join it here',
-              VoiceJoinability.notJoined => 'Join the room first',
+                live ? l10n.joinCallProgress : l10n.joinVoiceCall,
+              VoiceJoinability.needsEnabling => l10n.enableCallsChannelThen,
+              VoiceJoinability.forbidden => l10n.callRunningButOnly,
+              VoiceJoinability.notJoined => l10n.joinRoomFirst,
             },
             child: Padding(
               // Widens the hit target without changing the row's height.

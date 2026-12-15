@@ -15,6 +15,7 @@ import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import 'room_key_file.dart';
 import 'room_keys.dart';
+import '../../../l10n/l10n.dart';
 
 /// The two buttons that move room keys through a file: export everything this
 /// session holds, import a file from here or from another client.
@@ -39,15 +40,10 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SettingsRow(
-            title: 'Room keys',
-            subtitle:
-                'Save the keys to your encrypted messages in a file, or bring '
-                'in a file from Element or another client.',
-            hint:
-                'The file is locked with a passphrase you choose and works in '
-                'any Matrix client. Anyone with the file and the passphrase can '
-                'read the messages those keys open.',
+          SettingsRow(
+            title: l10n.roomKeys,
+            subtitle: l10n.saveKeysEncryptedMessages,
+            hint: l10n.fileLockedPassphraseChoose,
           ),
           const SizedBox(height: 12),
           Row(
@@ -55,13 +51,13 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
               OutlinedButton(
                 key: const Key('room_keys_export'),
                 onPressed: busy == null ? () => _export(context) : null,
-                child: const Text('Export…'),
+                child: Text(l10n.exportLabel),
               ),
               const SizedBox(width: 8),
               OutlinedButton(
                 key: const Key('room_keys_import'),
                 onPressed: busy == null ? () => _import(context) : null,
-                child: const Text('Import…'),
+                child: Text(l10n.importLabel),
               ),
             ],
           ),
@@ -88,20 +84,16 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
     final messenger = ScaffoldMessenger.of(context);
     final passphrase = await promptForNewPassphrase(
       context,
-      title: 'Export room keys',
-      action: 'Export',
-      explanation:
-          'The file holds the keys to every encrypted message this session '
-          'can read, locked with this passphrase. Element and other Matrix '
-          'clients can import it. Keep both somewhere safe: together they '
-          'open your encrypted history.',
+      title: l10n.exportRoomKeys,
+      action: l10n.exportLabel,
+      explanation: l10n.fileHoldsKeysEvery,
     );
     if (passphrase == null) return;
 
     final path = await chooseSaveLocation(suggestedName: 'hardline-keys.txt');
     if (path == null) return;
 
-    _setBusy('Encrypting the keys…');
+    _setBusy(l10n.encryptingKeys);
     try {
       final client = ref.read(clientProvider);
       final export = await exportRoomKeys(client, passphrase);
@@ -110,8 +102,8 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
         SnackBar(
           content: Text(
             export.count == 1
-                ? 'Exported 1 room key'
-                : 'Exported ${export.count} room keys',
+                ? l10n.exportedRoomKey
+                : l10n.exportedCountRoomKeys(export.count),
           ),
         ),
       );
@@ -125,28 +117,26 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
   Future<void> _import(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final file = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Room keys', extensions: ['txt']),
+      acceptedTypeGroups: [
+        XTypeGroup(label: l10n.roomKeys, extensions: ['txt']),
         // Element names the file element-keys.txt, but people rename things.
-        XTypeGroup(label: 'All files'),
+        XTypeGroup(label: l10n.allFiles),
       ],
     );
     if (file == null || !context.mounted) return;
 
     final passphrase = await promptForText(
       context,
-      title: 'Import room keys',
-      description:
-          'Enter the passphrase this file was exported with. Keys you '
-          'already have stay as they are unless the file has a better copy.',
-      hint: 'Passphrase',
-      confirmLabel: 'Import',
+      title: l10n.importRoomKeys,
+      description: l10n.enterPassphraseFileExported,
+      hint: l10n.passphrase,
+      confirmLabel: l10n.importLabel,
       obscure: true,
       trim: false,
     );
     if (passphrase == null || passphrase.isEmpty) return;
 
-    _setBusy('Unlocking the file…');
+    _setBusy(l10n.unlockingFile);
     try {
       final contents = await file.readAsString();
       final client = ref.read(clientProvider);
@@ -155,14 +145,14 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
         contents,
         passphrase,
         onProgress: (done, total) =>
-            _setBusy('Importing keys: $done of $total'),
+            _setBusy(l10n.importingKeysDoneTotal(done, total)),
       );
       messenger.showSnackBar(
         SnackBar(
           content: Text(
             result.total == 0
-                ? 'The file has no room keys in it'
-                : 'Imported ${result.imported} of ${result.total} room keys',
+                ? l10n.fileHasNoRoom
+                : l10n.importedImportedTotalRoom(result.imported, result.total),
           ),
         ),
       );
@@ -179,10 +169,8 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
 
   static String _describe(Object error) => switch (error) {
     RoomKeyFileException(:final message) => message,
-    PathAccessException() =>
-      'No permission to write there. Pick another folder.',
-    FileSystemException() =>
-      'Could not read or write that file. It may have been moved or deleted.',
+    PathAccessException() => l10n.noPermissionWriteThere,
+    FileSystemException() => l10n.couldNotReadWrite,
     _ => error.toString(),
   };
 }

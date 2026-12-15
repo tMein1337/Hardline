@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
 
 /// How many rooms one request asks for. Enough to fill the card, few enough
 /// that a big server answers quickly.
@@ -14,13 +15,17 @@ const kDirectoryPageSize = 30;
 
 /// Which kind of entry the directory shows.
 enum DirectoryKind {
-  all('All'),
-  rooms('Rooms'),
-  spaces('Spaces');
+  all,
+  rooms,
+  spaces;
 
-  const DirectoryKind(this.label);
+  const DirectoryKind();
 
-  final String label;
+  String get label => switch (this) {
+    DirectoryKind.all => l10n.all,
+    DirectoryKind.rooms => l10n.rooms,
+    DirectoryKind.spaces => l10n.spaces,
+  };
 
   /// The `room_types` filter for the server, or null for everything.
   ///
@@ -109,39 +114,32 @@ String describeDirectoryError(Object error, {required bool ownServer}) {
   if (error is MatrixException) {
     switch (error.errcode) {
       case 'M_FORBIDDEN':
-        return ownServer
-            ? 'Your homeserver does not let you see its room directory.'
-            : 'That server does not share its room directory with other '
-                  'servers.';
+        return ownServer ? l10n.homeserverDoesNotLet : l10n.serverDoesNotShare;
       case 'M_NOT_FOUND':
       case 'M_UNRECOGNIZED':
-        return 'That server has no room directory to show.';
+        return l10n.serverHasNoRoom;
       case 'M_LIMIT_EXCEEDED':
-        return 'Too many requests. Wait a moment, then try again.';
+        return l10n.tooManyRequestsWait;
     }
     if (!ownServer) {
-      return 'Your homeserver could not get the directory of that server '
-          '(${error.errorMessage}).';
+      return l10n.homeserverCouldNotGet(error.errorMessage);
     }
     return error.errorMessage;
   }
-  return ownServer
-      ? 'Could not reach your homeserver.'
-      : 'Could not reach that server.';
+  return ownServer ? l10n.couldNotReachHomeserver : l10n.couldNotReachServer;
 }
 
 /// What went wrong joining or knocking, in words.
 String describeJoinError(Object error) {
   if (error is MatrixException) {
     return switch (error.errcode) {
-      'M_FORBIDDEN' =>
-        'You cannot join this one. It may be invite-only, or you are banned.',
-      'M_NOT_FOUND' => 'This room no longer exists.',
-      'M_LIMIT_EXCEEDED' => 'Too many requests. Try again in a moment.',
+      'M_FORBIDDEN' => l10n.cannotJoinOneMay,
+      'M_NOT_FOUND' => l10n.roomNoLongerExists,
+      'M_LIMIT_EXCEEDED' => l10n.tooManyRequestsTry,
       _ => error.errorMessage,
     };
   }
-  return 'Could not reach your homeserver.';
+  return l10n.couldNotReachHomeserver;
 }
 
 /// Other servers whose directory you looked at, so they stay in the list.

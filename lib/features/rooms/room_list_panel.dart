@@ -22,6 +22,7 @@ import 'widgets/invite_card.dart';
 import 'widgets/room_list_header.dart';
 import 'widgets/room_list_tile.dart';
 import 'widgets/user_footer.dart';
+import '../../l10n/l10n.dart';
 
 /// The middle column: rooms of the selected space, plus the user footer.
 class RoomListPanel extends ConsumerWidget {
@@ -36,7 +37,7 @@ class RoomListPanel extends ConsumerWidget {
     // favourites or low priority rooms to set apart.
     final sections = RoomSections.of(rooms.items);
     final entries = sections.entries(
-      roomsTitle: sections.isSplit ? 'Rooms' : null,
+      roomsTitle: sections.isSplit ? l10n.rooms : null,
     );
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     final doubleClickToJoin = ref.watch(
@@ -55,7 +56,7 @@ class RoomListPanel extends ConsumerWidget {
       color: colors.roomSidebar,
       child: Column(
         children: [
-          RoomListHeader(title: spaceName ?? 'Home', spaceId: spaceId),
+          RoomListHeader(title: spaceName ?? l10n.home, spaceId: spaceId),
           // Only on Home, and above everything else.
           //
           // An invitation has no space yet — accepting one is what decides
@@ -137,9 +138,7 @@ class _EmptyRoomList extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Center(
         child: Text(
-          isHome
-              ? 'No rooms yet.\nRooms that belong to no space appear here.'
-              : 'This space has no rooms you have joined.',
+          isHome ? l10n.noRoomsYetRooms : l10n.spaceHasNoRooms,
           textAlign: TextAlign.center,
           style: context.text.subtitle,
         ),

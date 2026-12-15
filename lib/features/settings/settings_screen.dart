@@ -23,6 +23,7 @@ import 'panes/sessions_pane.dart';
 import 'panes/chat_pane.dart';
 import 'panes/voice_pane.dart';
 import 'settings_section.dart';
+import '../../l10n/l10n.dart';
 
 /// The full-screen settings surface.
 ///
@@ -319,7 +320,7 @@ class _SignOutItem extends ConsumerWidget {
               Icon(Icons.logout, size: 18, color: colors.danger),
               const SizedBox(width: 10),
               Text(
-                'Log Out',
+                l10n.logOut,
                 style: context.text.channelName.copyWith(color: colors.danger),
               ),
             ],
@@ -337,23 +338,21 @@ Future<bool> confirmSignOut(BuildContext context, {String? account}) async {
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Log out?', style: context.text.title),
+      title: Text(l10n.logOut2, style: context.text.title),
       content: Text(
         account == null
-            ? 'This device will be signed out and its message history removed '
-                  'from this computer.'
-            : 'Signs $account out on this device and removes its message '
-                  'history from this computer.',
+            ? l10n.deviceWillSignedOut
+            : l10n.signsAccountOutDevice(account),
         style: context.text.subtitle,
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text('Log Out', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.logOut, style: TextStyle(color: colors.danger)),
         ),
       ],
     ),
@@ -371,7 +370,7 @@ class _CloseButton extends StatelessWidget {
     return Column(
       children: [
         IconButton(
-          tooltip: 'Close settings',
+          tooltip: l10n.closeSettings,
           onPressed: () => Navigator.of(context).maybePop(),
           icon: Icon(Icons.close, color: colors.textMuted),
         ),
@@ -401,7 +400,7 @@ class _FloatingNav extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
             child: Text(
-              'Settings',
+              l10n.settings,
               style: context.text.title.copyWith(
                 fontSize: context.text.sized(16),
                 fontWeight: FontWeight.w700,
@@ -504,7 +503,7 @@ class _EscPillState extends State<_EscPill> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Tooltip(
-      message: 'Close settings',
+      message: l10n.closeSettings,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),

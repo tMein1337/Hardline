@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import '../../../l10n/l10n.dart';
 
 /// The command-line switch that starts Hardline minimised. Autostart passes
 /// it; the window runner reads it before the window is first shown.
@@ -36,8 +37,9 @@ abstract final class Autostart {
     return File(p.join(base, 'autostart', 'hardline.desktop'));
   }
 
-  static File get _launchAgent =>
-      File(p.join(_home, 'Library', 'LaunchAgents', '$_agentLabel.plist'));
+  static File get _launchAgent => File(
+    p.join(_home, l10n.libraryLabel, 'LaunchAgents', '$_agentLabel.plist'),
+  );
 
   /// The program to start. In a Nix store path the version is part of the
   /// path and goes away with the next update, so there the command on

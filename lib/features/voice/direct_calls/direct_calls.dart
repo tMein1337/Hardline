@@ -12,6 +12,7 @@ import 'package:webrtc_interface/webrtc_interface.dart' as webrtc;
 import '../../../core/providers/injected_providers.dart';
 import '../call_sounds.dart';
 import '../voice_prefs_controller.dart';
+import '../../../l10n/l10n.dart';
 
 /// One-to-one calls the old way (`m.call.invite`, peer to peer over WebRTC),
 /// as Element makes them in a direct chat and FluffyChat everywhere.
@@ -46,7 +47,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 
   /// Rings [userId] in [room], with the camera when [video].
   Future<void> start(Room room, String userId, {bool video = false}) async {
-    if (_call != null) throw StateError('A call is already going on.');
+    if (_call != null) throw StateError(l10n.callAlreadyGoing);
     await _voip.inviteToCall(
       room,
       video ? CallType.kVideo : CallType.kVoice,

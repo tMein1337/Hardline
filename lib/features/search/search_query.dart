@@ -2,29 +2,38 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/foundation.dart';
+import '../../l10n/l10n.dart';
 
 /// Where a search looks.
 enum SearchScope {
-  everywhere('Everywhere'),
-  room('This room'),
-  rooms('Rooms'),
-  dms('DMs');
+  everywhere,
+  room,
+  rooms,
+  dms;
 
-  const SearchScope(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    SearchScope.everywhere => l10n.everywhere,
+    SearchScope.room => l10n.room2,
+    SearchScope.rooms => l10n.rooms,
+    SearchScope.dms => l10n.directMessagesShort,
+  };
 }
 
 /// What a `has:` filter asks for.
 enum SearchHas {
-  image('Images'),
-  video('Videos'),
-  file('Files'),
-  link('Links');
+  image,
+  video,
+  file,
+  link;
 
-  const SearchHas(this.label);
+  const SearchHas();
 
-  final String label;
+  String get label => switch (this) {
+    SearchHas.image => l10n.images,
+    SearchHas.video => l10n.videos,
+    SearchHas.file => l10n.files,
+    SearchHas.link => l10n.links,
+  };
 
   static SearchHas? parse(String word) => switch (word.toLowerCase()) {
     'image' || 'images' || 'photo' || 'photos' => SearchHas.image,

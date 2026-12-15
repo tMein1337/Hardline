@@ -29,6 +29,7 @@ import 'speaking_participants.dart';
 import 'voice_joinability.dart';
 import 'voice_prefs_state.dart';
 import 'wayland_screencast.dart';
+import '../../l10n/l10n.dart';
 
 /// Whether the microphone is captured with WebRTC's echo cancellation, noise
 /// suppression and automatic gain control. Always true outside tests.
@@ -338,9 +339,7 @@ class LiveKitCallController extends ChangeNotifier {
 
       if (joinabilityOf(room) == VoiceJoinability.forbidden ||
           joinabilityOf(room) == VoiceJoinability.notJoined) {
-        throw _VoiceUserError(
-          'You do not have permission to join calls in this room.',
-        );
+        throw _VoiceUserError(l10n.doNotHavePermissionJoin);
       }
 
       // Whether this join is the one that starts the call. Read here, before
@@ -353,7 +352,7 @@ class LiveKitCallController extends ChangeNotifier {
       // harder to diagnose than a clean failure.
       final focus = _resolveFocus(room);
       if (focus == null) {
-        throw _VoiceUserError('No call server is configured for this room.');
+        throw _VoiceUserError(l10n.noCallServerConfigured);
       }
 
       // Media encryption mirrors the Matrix room: an encrypted room gets
@@ -805,7 +804,7 @@ class LiveKitCallController extends ChangeNotifier {
       unawaited(_republishMembership());
     } catch (error, stack) {
       debugPrint('[voice] camera toggle failed: $error\n$stack');
-      _error = 'Could not switch the camera on.';
+      _error = l10n.couldNotSwitchCamera;
       _errorDetail = null;
       notifyListeners();
     }
@@ -885,7 +884,7 @@ class LiveKitCallController extends ChangeNotifier {
           sourceId: sourceId,
           label: name.trim().isNotEmpty
               ? name.trim()
-              : 'Screen ${_shares.length + 1}',
+              : l10n.screenSharesCount(_shares.length + 1),
           videoSid: video.sid,
           audioSid: audio?.sid,
         ),
@@ -894,7 +893,7 @@ class LiveKitCallController extends ChangeNotifier {
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] screen share failed: $error\n$stack');
-      _error = 'Could not start sharing.';
+      _error = l10n.couldNotStartSharing;
       _errorDetail = null;
       notifyListeners();
     }
@@ -948,7 +947,7 @@ class LiveKitCallController extends ChangeNotifier {
       _shares.add(
         LocalShare(
           sourceId: share.sessionId,
-          label: 'Screen ${_shares.length + 1}',
+          label: l10n.screenSharesCount(_shares.length + 1),
           videoSid: video.sid,
           audioSid: null,
         ),
@@ -959,7 +958,7 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] Wayland screen share failed: $error\n$stack');
       final started = share;
       if (started != null) await WaylandScreencast.stop(started.sessionId);
-      _error = 'Could not start sharing.';
+      _error = l10n.couldNotStartSharing;
       _errorDetail = null;
       notifyListeners();
     }

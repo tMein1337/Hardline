@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 import '../../../theme/theme_context.dart';
 import '../widgets/message_link_opener.dart';
 import 'geo.dart';
+import '../../../l10n/l10n.dart';
 
 /// An `m.location` message: where, and ways to look at it.
 ///
@@ -58,7 +59,7 @@ class LocationCard extends ConsumerWidget {
               children: [
                 Text(
                   location.description ??
-                      (live ? 'Their location' : 'Location'),
+                      (live ? l10n.theirLocation : l10n.location),
                   style: context.text.messageBody.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colors.textHeader,
@@ -74,7 +75,7 @@ class LocationCard extends ConsumerWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Copy coordinates',
+            tooltip: l10n.copyCoordinates,
             iconSize: 18,
             icon: Icon(Icons.copy_outlined, color: colors.textMuted),
             onPressed: () =>
@@ -83,7 +84,7 @@ class LocationCard extends ConsumerWidget {
           TextButton(
             key: const Key('location_open'),
             onPressed: () => openMessageLink(context, ref, point.openStreetMap),
-            child: const Text('Open map'),
+            child: Text(l10n.openMap),
           ),
         ],
       ),
@@ -122,7 +123,7 @@ class _LocationDialogState extends State<_LocationDialog> {
     final point = _point;
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Share a location', style: context.text.title),
+      title: Text(l10n.shareLocation, style: context.text.title),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -130,8 +131,7 @@ class _LocationDialogState extends State<_LocationDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Paste coordinates or a link from OpenStreetMap, Google Maps '
-              'or Apple Maps. Hardline does not know where this computer is.',
+              l10n.pasteCoordinatesLinkOpenStreetMap,
               style: context.text.subtitle,
             ),
             const SizedBox(height: 12),
@@ -140,11 +140,11 @@ class _LocationDialogState extends State<_LocationDialog> {
               controller: _where,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: 'Where',
+                labelText: l10n.where,
                 hintText: '52.5163, 13.3777',
                 helperText: point?.label,
                 errorText: _where.text.trim().isNotEmpty && point == null
-                    ? 'Not a place this understands.'
+                    ? l10n.notPlaceUnderstands
                     : null,
               ),
               onChanged: (text) =>
@@ -154,9 +154,7 @@ class _LocationDialogState extends State<_LocationDialog> {
             TextField(
               key: const Key('location_description'),
               controller: _description,
-              decoration: const InputDecoration(
-                labelText: 'Description (optional)',
-              ),
+              decoration: InputDecoration(labelText: l10n.descriptionOptional),
             ),
           ],
         ),
@@ -164,7 +162,7 @@ class _LocationDialogState extends State<_LocationDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           key: const Key('location_send'),
@@ -173,7 +171,7 @@ class _LocationDialogState extends State<_LocationDialog> {
               : () => Navigator.of(
                   context,
                 ).pop((point: point, description: _description.text)),
-          child: const Text('Send'),
+          child: Text(l10n.send),
         ),
       ],
     );

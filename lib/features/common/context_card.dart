@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
 import 'hoverable.dart';
+import '../../l10n/l10n.dart';
 
 /// Where the pointer last went down, anywhere in the app.
 ///
@@ -89,7 +90,7 @@ Future<T?> showContextCard<T>(
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: 'Close',
+    barrierLabel: l10n.close,
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 160),
     pageBuilder: (dialogContext, _, _) => _Placed(

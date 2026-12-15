@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../l10n/l10n.dart';
+
 // The emoji the reaction picker offers.
 //
 // A curated set rather than the whole Unicode list: a reaction is chosen in a
@@ -28,7 +30,7 @@ List<EmojiEntry> _parse(String table) => [
 
 final emojiCategories = <EmojiCategory>[
   (
-    name: 'Smileys',
+    name: l10n.smileys,
     emoji: _parse('''
 😀 grinning smile happy
 😃 smiley happy joy
@@ -122,7 +124,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'People',
+    name: l10n.people,
     emoji: _parse('''
 👍 thumbs up yes like +1
 👎 thumbs down no dislike -1
@@ -169,7 +171,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Hearts',
+    name: l10n.hearts,
     emoji: _parse('''
 ❤️ red heart love
 🧡 orange heart
@@ -201,7 +203,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Nature',
+    name: l10n.nature,
     emoji: _parse('''
 🐶 dog puppy
 🐱 cat kitten
@@ -259,7 +261,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Food',
+    name: l10n.food,
     emoji: _parse('''
 🍎 apple
 🍌 banana
@@ -299,7 +301,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Activities',
+    name: l10n.activities,
     emoji: _parse('''
 🎉 tada party celebrate
 🎊 confetti
@@ -334,7 +336,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Objects',
+    name: l10n.objects,
     emoji: _parse('''
 💻 laptop computer
 🖥️ desktop computer
@@ -374,7 +376,7 @@ final emojiCategories = <EmojiCategory>[
 '''),
   ),
   (
-    name: 'Symbols',
+    name: l10n.symbols,
     emoji: _parse('''
 ✅ check done yes
 ☑️ ballot check

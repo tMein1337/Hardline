@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bootstrap/app_router.dart';
 import 'features/settings/system/system_prefs.dart';
+import 'l10n/l10n.dart';
 import 'theme/theme_controller.dart';
 
 /// The keys on the two `ProviderScope`s a launch can put at the root.
@@ -40,6 +41,10 @@ class HardlineApp extends ConsumerWidget {
       title: 'Hardline',
       debugShowCheckedModeBanner: false,
       theme: ref.watch(themeDataProvider),
+      locale: ref.watch(appLocaleProvider),
+      supportedLocales: kSupportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
+      builder: (context, child) => L10nScope(child: child),
       home: const AppRouter(),
     );
   }

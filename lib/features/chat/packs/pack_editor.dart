@@ -14,6 +14,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mxc_image.dart';
 import 'pack_store.dart';
+import '../../../l10n/l10n.dart';
 
 /// Edits one emoji/sticker pack: add images, rename their shortcodes, say
 /// whether each is an emoji, a sticker or both, remove them. For a room's
@@ -61,7 +62,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
       if (mounted) {
         setState(() {
           _pack = before;
-          _error = 'Could not save: $error';
+          _error = l10n.couldNotSaveError(error);
         });
       }
     } finally {
@@ -71,9 +72,9 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
 
   Future<void> _add() async {
     final files = await openFiles(
-      acceptedTypeGroups: const [
+      acceptedTypeGroups: [
         XTypeGroup(
-          label: 'Images',
+          label: l10n.images,
           extensions: ['png', 'gif', 'webp', 'jpg', 'jpeg'],
         ),
       ],
@@ -118,7 +119,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not upload: $error');
+      if (mounted) setState(() => _error = l10n.couldNotUploadError(error));
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -148,10 +149,8 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
                 key: const Key('pack_everywhere'),
                 contentPadding: EdgeInsets.zero,
                 value: isPackEverywhere(client, widget.pack),
-                title: const Text('Use these in every room'),
-                subtitle: const Text(
-                  'Otherwise they are offered only in this room.',
-                ),
+                title: Text(l10n.useTheseEveryRoom),
+                subtitle: Text(l10n.otherwiseTheyOfferedOnly),
                 onChanged: (on) async {
                   await setPackEverywhere(client, widget.pack, on);
                   if (mounted) setState(() {});
@@ -164,7 +163,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
                     key: const Key('pack_add'),
                     onPressed: _busy ? null : _add,
                     icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: const Text('Add images…'),
+                    label: Text(l10n.addImages),
                   ),
                   const SizedBox(width: 12),
                   if (_busy)
@@ -175,10 +174,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
                 ],
               )
             else
-              Text(
-                'You cannot change this room\'s pack.',
-                style: context.text.subtitle,
-              ),
+              Text(l10n.cannotChangeRoomS, style: context.text.subtitle),
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(_error!, style: TextStyle(color: colors.danger)),
@@ -188,7 +184,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
               child: images.isEmpty
                   ? Center(
                       child: Text(
-                        'No images yet.',
+                        l10n.noImagesYet,
                         style: context.text.subtitle,
                       ),
                     )
@@ -217,7 +213,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
+          child: Text(l10n.done),
         ),
       ],
     );
@@ -302,11 +298,11 @@ class _ImageRowState extends State<_ImageRow> {
             ),
           ),
           const SizedBox(width: 8),
-          chip(PackUsage.emoticon, 'Emoji'),
+          chip(PackUsage.emoticon, l10n.emoji),
           const SizedBox(width: 4),
-          chip(PackUsage.sticker, 'Sticker'),
+          chip(PackUsage.sticker, l10n.sticker),
           IconButton(
-            tooltip: 'Remove',
+            tooltip: l10n.remove,
             icon: Icon(Icons.delete_outline, color: colors.textMuted),
             onPressed: widget.enabled ? widget.onRemove : null,
           ),

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../l10n/l10n.dart';
 
 /// Hands [url] to whatever the system uses for the web, and falls back to the
 /// clipboard.
@@ -30,6 +31,6 @@ Future<void> openExternalUrl(BuildContext context, Uri url) async {
 
   await Clipboard.setData(ClipboardData(text: url.toString()));
   messenger?.showSnackBar(
-    SnackBar(content: Text('Could not open a browser. Copied: $url')),
+    SnackBar(content: Text(l10n.couldNotOpenBrowser(url))),
   );
 }

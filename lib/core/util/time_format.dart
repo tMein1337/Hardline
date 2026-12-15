@@ -7,19 +7,21 @@
 /// and 24-hour time avoids a locale-dependent am/pm.
 library;
 
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+import '../../l10n/l10n.dart';
+
+List<String> get _months => [
+  l10n.january,
+  l10n.february,
+  l10n.march,
+  l10n.april,
+  l10n.may,
+  l10n.june,
+  l10n.july,
+  l10n.august,
+  l10n.september,
+  l10n.october,
+  l10n.november,
+  l10n.december,
 ];
 
 String _two(int value) => value.toString().padLeft(2, '0');
@@ -50,9 +52,9 @@ String formatMessageTimestamp(DateTime time, {DateTime? now}) {
   final reference = now ?? DateTime.now();
   final clock = formatClockTime(time);
 
-  if (_isSameDay(time, reference)) return 'Today at $clock';
+  if (_isSameDay(time, reference)) return l10n.todayClock(clock);
   if (_isSameDay(time, reference.subtract(const Duration(days: 1)))) {
-    return 'Yesterday at $clock';
+    return l10n.yesterdayClock(clock);
   }
   return '${formatShortDate(time)} $clock';
 }
@@ -70,9 +72,9 @@ String formatRelativeTime(DateTime time, {DateTime? now}) {
   // A clock skewed against the homeserver's can put an event a few seconds in
   // the future. "in 4 seconds" reads as a bug, where "just now" is both true
   // enough and unremarkable.
-  if (elapsed.inSeconds < 60) return 'just now';
-  if (elapsed.inMinutes < 60) return '${elapsed.inMinutes} min ago';
-  if (elapsed.inHours < 24) return '${elapsed.inHours} h ago';
+  if (elapsed.inSeconds < 60) return l10n.justNow;
+  if (elapsed.inMinutes < 60) return l10n.inminutesMinAgo(elapsed.inMinutes);
+  if (elapsed.inHours < 24) return l10n.inhoursHAgo(elapsed.inHours);
   if (_isSameDay(time, reference.subtract(const Duration(days: 1)))) {
     return 'yesterday';
   }
@@ -83,9 +85,9 @@ String formatRelativeTime(DateTime time, {DateTime? now}) {
 String formatDateSeparator(DateTime date, {DateTime? now}) {
   final reference = now ?? DateTime.now();
 
-  if (_isSameDay(date, reference)) return 'Today';
+  if (_isSameDay(date, reference)) return l10n.today;
   if (_isSameDay(date, reference.subtract(const Duration(days: 1)))) {
-    return 'Yesterday';
+    return l10n.yesterday;
   }
   return '${date.day} ${_months[date.month - 1]} ${date.year}';
 }

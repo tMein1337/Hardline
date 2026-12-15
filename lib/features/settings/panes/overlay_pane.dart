@@ -21,6 +21,7 @@ import '../../../theme/app_layout.dart';
 import '../../overlay/overlay_wire.dart';
 import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 part 'overlay_floating.dart';
 
@@ -50,10 +51,8 @@ class OverlayPane extends ConsumerWidget {
     final notifier = ref.read(overlayPrefsProvider.notifier);
 
     return SettingsPane(
-      title: 'Call overlay',
-      description:
-          'Shows who is talking on top of a full-screen application, without '
-          'leaving it.',
+      title: l10n.callOverlay,
+      description: l10n.showsWhoTalkingTopFull,
       children: [
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -64,14 +63,13 @@ class OverlayPane extends ConsumerWidget {
                 onChanged: notifier.setEnabled,
                 activeThumbColor: context.colors.accent,
                 title: Text(
-                  'Show the overlay during calls',
+                  l10n.showOverlayDuringCalls,
                   style: context.text.subtitle.copyWith(
                     color: context.colors.textPrimary,
                   ),
                 ),
                 subtitle: Text(
-                  'It appears while you are in a call and stays out of the '
-                  'way when nobody is speaking.',
+                  l10n.appearsWhileCallStays,
                   style: context.text.timestamp,
                 ),
               ),
@@ -80,15 +78,13 @@ class OverlayPane extends ConsumerWidget {
                 onChanged: notifier.setExcludeFromCapture,
                 activeThumbColor: context.colors.accent,
                 title: Text(
-                  'Hide it from screen shares',
+                  l10n.hideScreenShares,
                   style: context.text.subtitle.copyWith(
                     color: context.colors.textPrimary,
                   ),
                 ),
                 subtitle: Text(
-                  'The overlay exists so you can see who is talking. Leaving '
-                  'it in a shared screen shows everyone else a copy of '
-                  'themselves.',
+                  l10n.overlayExistsSoCan,
                   style: context.text.timestamp,
                 ),
               ),
@@ -107,10 +103,7 @@ class OverlayPane extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'An overlay can only be drawn over an application the '
-                  'desktop compositor is still drawing. A game set to true '
-                  'Fullscreen bypasses it, and nothing will appear — set the '
-                  'game to Borderless or Windowed Fullscreen instead.',
+                  l10n.overlayCanOnlyDrawn,
                   style: context.text.subtitle,
                 ),
               ),
@@ -119,19 +112,19 @@ class OverlayPane extends ConsumerWidget {
         ),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Fading'),
+        SettingsLabel(l10n.fading),
         SettingsCard(child: _LingerCard(linger: prefs.linger)),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Placement'),
+        SettingsLabel(l10n.placement),
         SettingsCard(child: _MonitorPicker(prefs: prefs)),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Layouts'),
+        SettingsLabel(l10n.layouts),
         _LayoutList(prefs: prefs),
 
         const SizedBox(height: 24),
-        const SettingsLabel('Which layout each game gets'),
+        SettingsLabel(l10n.whichLayoutEachGame),
         _Assignments(prefs: prefs),
       ],
     );
@@ -145,11 +138,11 @@ class _Unsupported extends StatelessWidget {
   Widget build(BuildContext context) {
     if (context.shapes.floating) {
       return SettingsPane(
-        title: 'Overlay',
-        description: 'Shows who is talking on top of a full-screen game.',
+        title: l10n.overlay,
+        description: l10n.showsWhoTalkingTop,
         children: [
           Text(
-            '• Windows only for now.',
+            l10n.windowsOnlyNow,
             style: context.text.timestamp.copyWith(
               color: context.colors.textMuted,
               height: 1.6,
@@ -159,13 +152,11 @@ class _Unsupported extends StatelessWidget {
       );
     }
     return SettingsPane(
-      title: 'Call overlay',
+      title: l10n.callOverlay,
       children: [
         SettingsCard(
           child: Text(
-            'The call overlay is only available on Windows at the moment. It '
-            'is a layered always-on-top window driven from the Windows runner, '
-            'and the equivalent has not been written for this platform yet.',
+            l10n.callOverlayOnlyAvailable,
             style: context.text.subtitle,
           ),
         ),
@@ -209,7 +200,7 @@ class _MonitorPickerState extends ConsumerState<_MonitorPicker> {
     // primary monitor is", which survives being unplugged and replugged in a
     // different port.
     final items = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(value: '', child: Text('Primary monitor')),
+      DropdownMenuItem(value: '', child: Text(l10n.primaryMonitor)),
       for (final monitor in _monitors)
         if (!monitor.primary)
           DropdownMenuItem(value: monitor.id, child: Text(monitor.label)),
@@ -224,7 +215,7 @@ class _MonitorPickerState extends ConsumerState<_MonitorPicker> {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Monitor',
+            l10n.monitor,
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
@@ -282,11 +273,14 @@ class _LayoutList extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: () => notifier.addLayout(
-              'Layout ${prefs.layouts.length + 1}',
+              l10n.layoutLayoutsCount(prefs.layouts.length + 1),
               copyOf: prefs.layoutById(prefs.defaultLayoutId),
             ),
             icon: Icon(Icons.add, size: 16, color: colors.accent),
-            label: Text('New layout', style: TextStyle(color: colors.accent)),
+            label: Text(
+              l10n.newLayout2,
+              style: TextStyle(color: colors.accent),
+            ),
           ),
         ),
       ],
@@ -333,14 +327,14 @@ class _LayoutEditor extends ConsumerWidget {
             const SizedBox(width: 8),
             if (isDefault)
               AppTooltip(
-                message: 'Anything without a layout of its own gets this one',
+                message: l10n.anythingWithoutLayoutOwn,
                 child: Icon(Icons.star, size: 16, color: colors.accent),
               )
             else
               TextButton(
                 onPressed: () => notifier.setDefaultLayout(layout.id),
                 child: Text(
-                  'Make default',
+                  l10n.makeDefault,
                   style: TextStyle(
                     color: colors.textMuted,
                     fontSize: context.text.sized(12),
@@ -348,16 +342,18 @@ class _LayoutEditor extends ConsumerWidget {
                 ),
               ),
             IconButton(
-              tooltip: 'Duplicate',
+              tooltip: l10n.duplicate,
               iconSize: 16,
               icon: Icon(Icons.copy, color: colors.textFaint),
-              onPressed: () =>
-                  notifier.addLayout('${layout.name} copy', copyOf: layout),
+              onPressed: () => notifier.addLayout(
+                l10n.layoutCopy(layout.label),
+                copyOf: layout,
+              ),
             ),
             IconButton(
               tooltip: prefs.layouts.length <= 1
-                  ? 'The last layout cannot be deleted'
-                  : 'Delete',
+                  ? l10n.lastLayoutCannotDeleted
+                  : l10n.delete,
               iconSize: 16,
               icon: Icon(
                 Icons.delete_outline,
@@ -373,12 +369,12 @@ class _LayoutEditor extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 6),
             child: Text(
-              'Used by ${users.join(', ')}',
+              l10n.usedUsers(users.join(', ')),
               style: context.text.timestamp,
             ),
           ),
         _Slider(
-          label: 'Avatar size',
+          label: l10n.avatarSize,
           value: layout.avatarSize,
           min: kMinOverlayAvatar,
           max: kMaxOverlayAvatar,
@@ -388,7 +384,7 @@ class _LayoutEditor extends ConsumerWidget {
           onCommit: (value) => onChanged(layout.copyWith(avatarSize: value)),
         ),
         _Slider(
-          label: 'Visible when talking',
+          label: l10n.visibleWhenTalking,
           value: layout.activeOpacity,
           min: 0,
           max: 1,
@@ -396,13 +392,13 @@ class _LayoutEditor extends ConsumerWidget {
           // with the overlay still switched on is a coherent thing to want
           // while it is set up, or while a particular game needs the screen.
           format: (value) =>
-              value == 0 ? 'Nothing at all' : '${(value * 100).round()}%',
+              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
           onChanged: (value) =>
               onChanged(layout.copyWith(activeOpacity: value), write: false),
           onCommit: (value) => onChanged(layout.copyWith(activeOpacity: value)),
         ),
         _Slider(
-          label: 'Visible when silent',
+          label: l10n.visibleWhenSilent,
           value: layout.idleOpacity,
           min: 0,
           max: 1,
@@ -413,7 +409,7 @@ class _LayoutEditor extends ConsumerWidget {
           // it disappears, and somebody who switched the feature on and sees
           // an empty screen has no way to tell that from it being broken.
           format: (value) =>
-              value == 0 ? 'Nothing at all' : '${(value * 100).round()}%',
+              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
           onChanged: (value) =>
               onChanged(layout.copyWith(idleOpacity: value), write: false),
           onCommit: (value) => onChanged(layout.copyWith(idleOpacity: value)),
@@ -427,14 +423,10 @@ class _LayoutEditor extends ConsumerWidget {
               // — which from the outside is indistinguishable from it being
               // broken.
               layout.activeOpacity == 0 && layout.idleOpacity == 0
-                  ? 'Both are zero, so the overlay will never appear even '
-                        'though it is switched on. Raise at least one.'
+                  ? l10n.bothZeroSoOverlay
                   : layout.activeOpacity == 0
-                  ? 'At zero the overlay stays hidden even while somebody is '
-                        'talking, which is the moment it exists for.'
-                  : 'At zero the whole overlay vanishes once "Stay up for" '
-                        'has elapsed, and comes back only while somebody is '
-                        'talking. Raise it if you expected to see the roster.',
+                  ? l10n.zeroOverlayStaysHidden
+                  : l10n.zeroWholeOverlayVanishes,
               style: context.text.timestamp.copyWith(
                 color: context.colors.warning,
               ),
@@ -446,7 +438,7 @@ class _LayoutEditor extends ConsumerWidget {
           activeThumbColor: colors.accent,
           onChanged: (value) => onChanged(layout.copyWith(showNames: value)),
           title: Text(
-            'Show names',
+            l10n.showNames,
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
@@ -456,7 +448,7 @@ class _LayoutEditor extends ConsumerWidget {
           activeThumbColor: colors.accent,
           onChanged: (value) => onChanged(layout.copyWith(horizontal: value)),
           title: Text(
-            'Lay people out across instead of down',
+            l10n.layPeopleOutAcross,
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
@@ -464,13 +456,10 @@ class _LayoutEditor extends ConsumerWidget {
           // The chord can be unbound now that it lives in the shared store,
           // and "dragging the overlay itself — Not set." is not a sentence.
           switch (ref.watch(hotkeysProvider)[HotkeyAction.overlayEdit]) {
-            final chord? =>
-              'Position is set by dragging the overlay itself — '
-                  '${hotkeyLabel(chord)}.',
-            _ =>
-              'Position is set by dragging the overlay itself. Bind '
-                  '"${HotkeyAction.overlayEdit.label}" in Settings › Hotkeys to be '
-                  'able to.',
+            final chord? => l10n.positionSetDraggingOverlay(hotkeyLabel(chord)),
+            _ => l10n.positionSetDraggingOverlayItself(
+              HotkeyAction.overlayEdit.label,
+            ),
           },
           style: context.text.timestamp,
         ),
@@ -562,9 +551,7 @@ class _Assignments extends ConsumerWidget {
         children: [
           if (entries.isEmpty)
             Text(
-              'Every application uses the default layout. Assign one here to '
-              'give a game its own — or to point several games at the same '
-              'one, so a HUD you already like does not have to be rebuilt.',
+              l10n.everyApplicationUsesDefault,
               style: context.text.subtitle,
             ),
           for (final executable in entries)
@@ -591,7 +578,7 @@ class _Assignments extends ConsumerWidget {
                       for (final layout in prefs.layouts)
                         DropdownMenuItem(
                           value: layout.id,
-                          child: Text(layout.name),
+                          child: Text(layout.label),
                         ),
                     ],
                     onChanged: (value) {
@@ -599,7 +586,7 @@ class _Assignments extends ConsumerWidget {
                     },
                   ),
                   IconButton(
-                    tooltip: 'Back to the default layout',
+                    tooltip: l10n.backDefaultLayout,
                     iconSize: 16,
                     icon: Icon(Icons.close, color: colors.textFaint),
                     onPressed: () => notifier.unassign(executable),
@@ -632,28 +619,25 @@ class _AssignForeground extends ConsumerWidget {
     final colors = context.colors;
 
     if (executable.isEmpty || prefs.assignments.containsKey(executable)) {
-      return Text(
-        'Switch to a game and back, then it can be assigned here.',
-        style: context.text.timestamp,
-      );
+      return Text(l10n.switchGameBackThen, style: context.text.timestamp);
     }
 
     return Row(
       children: [
         Expanded(
           child: Text(
-            'Last application you were in: $executable',
+            l10n.lastApplicationWereExecutable(executable),
             style: context.text.subtitle,
           ),
         ),
         DropdownButton<String>(
-          hint: Text('Assign…', style: TextStyle(color: colors.accent)),
+          hint: Text(l10n.assign, style: TextStyle(color: colors.accent)),
           value: null,
           dropdownColor: colors.floatingSurface,
           underline: const SizedBox.shrink(),
           items: [
             for (final layout in prefs.layouts)
-              DropdownMenuItem(value: layout.id, child: Text(layout.name)),
+              DropdownMenuItem(value: layout.id, child: Text(layout.label)),
           ],
           onChanged: (value) {
             if (value == null) return;
@@ -735,15 +719,9 @@ class _LingerCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsRow(
-          title: 'Stay up for',
-          subtitle:
-              'After the last person stops talking, the HUD holds for '
-              '${_format(linger)} before fading to "Visible when silent".',
-          hint:
-              'The overlay fades as a whole rather than per person — a '
-              'layered window has no per-pixel transparency to give the '
-              'individual entries. Holding it up for a moment is what stops '
-              'an ordinary back-and-forth conversation reading as flicker.',
+          title: l10n.stayUp,
+          subtitle: l10n.afterLastPersonStops(_format(linger)),
+          hint: l10n.overlayFadesWholeRather,
         ),
         Slider(
           value: _positionOf(linger),
@@ -760,7 +738,7 @@ class _LingerCard extends ConsumerWidget {
             if (linger != kDefaultOverlayLinger)
               TextButton(
                 onPressed: () => notifier.setLinger(kDefaultOverlayLinger),
-                child: const Text('Reset'),
+                child: Text(l10n.reset),
               ),
             const Spacer(),
             Text(_format(kMaxOverlayLinger), style: context.text.timestamp),

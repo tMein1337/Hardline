@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../identity_server.dart';
 import 'settings_layout.dart';
 import 'text_prompt.dart';
+import '../../../l10n/l10n.dart';
 
 /// Opens a session with the account's identity server, asking for its terms
 /// to be accepted first when it has any. Null when there is no identity
@@ -24,12 +25,7 @@ Future<IdentityServerSession?> openIdentitySession(
   final server = await ref.read(identityServerProvider.future);
   if (server == null) {
     messenger?.showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Inviting by email needs an identity server. Choose one in '
-          'Settings › Account › More.',
-        ),
-      ),
+      SnackBar(content: Text(l10n.invitingEmailNeedsIdentity)),
     );
     return null;
   }
@@ -48,7 +44,7 @@ Future<IdentityServerSession?> openIdentitySession(
     return session;
   } catch (error) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Identity server ${server.host}: $error')),
+      SnackBar(content: Text(l10n.identityServerHostError(server.host, error))),
     );
     return null;
   }
@@ -65,7 +61,7 @@ class _TermsDialog extends StatelessWidget {
     final colors = context.colors;
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Terms of $host', style: context.text.title),
+      title: Text(l10n.termsHost(host), style: context.text.title),
       content: SizedBox(
         width: 400,
         child: Column(
@@ -73,8 +69,7 @@ class _TermsDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'The identity server asks you to accept these before it looks '
-              'up or invites email addresses for you.',
+              l10n.identityServerAsksAccept,
               style: context.text.messageBody,
             ),
             const SizedBox(height: 8),
@@ -90,12 +85,12 @@ class _TermsDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           key: const Key('identity_terms_accept'),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Accept'),
+          child: Text(l10n.accept),
         ),
       ],
     );
@@ -110,10 +105,8 @@ class IdentityServerRow extends ConsumerWidget {
     final current = ref.read(identityServerProvider).value;
     final typed = await promptForText(
       context,
-      title: 'Identity server',
-      description:
-          'It looks up which Matrix account an email address belongs to, '
-          'and sends email invitations. It learns the addresses you look up.',
+      title: l10n.identityServer,
+      description: l10n.looksUpWhichMatrix,
       hint: 'https://vector.im',
       initial: current?.toString() ?? '',
     );
@@ -122,9 +115,7 @@ class IdentityServerRow extends ConsumerWidget {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final client = ref.read(clientProvider);
     if (url == null || url.host.isEmpty) {
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('That is not an address.')),
-      );
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.notAddress)));
       return;
     }
     try {
@@ -132,13 +123,13 @@ class IdentityServerRow extends ConsumerWidget {
         url.replace(path: '/_matrix/identity/v2'),
       );
       if (probe.statusCode != 200) {
-        throw Exception('no identity server there (${probe.statusCode})');
+        throw Exception(l10n.noIdentityServerThere(probe.statusCode));
       }
       await setIdentityServer(client, url);
       ref.invalidate(identityServerProvider);
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not use ${url.host}: $error')),
+        SnackBar(content: Text(l10n.couldNotUseHost(url.host, error))),
       );
     }
   }
@@ -148,10 +139,10 @@ class IdentityServerRow extends ConsumerWidget {
     final server = ref.watch(identityServerProvider).value;
     return SettingsRow(
       key: const Key('identity_server_row'),
-      title: 'Identity server',
+      title: l10n.identityServer,
       subtitle: server == null
-          ? 'None. Needed only to invite people by email.'
-          : '${server.host}. Used to invite people by email.',
+          ? l10n.noneNeededOnlyInvite
+          : l10n.hostUsedInvitePeople(server.host),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -162,12 +153,12 @@ class IdentityServerRow extends ConsumerWidget {
                 await setIdentityServer(ref.read(clientProvider), null);
                 ref.invalidate(identityServerProvider);
               },
-              child: const Text('Disconnect'),
+              child: Text(l10n.disconnect),
             ),
           OutlinedButton(
             key: const Key('identity_server_change'),
             onPressed: () => _change(context, ref),
-            child: Text(server == null ? 'Choose…' : 'Change…'),
+            child: Text(server == null ? l10n.choose : l10n.change),
           ),
         ],
       ),

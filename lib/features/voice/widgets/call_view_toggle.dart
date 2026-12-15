@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../call_controller_provider.dart';
 import '../call_view_provider.dart';
+import '../../../l10n/l10n.dart';
 
 /// Switches the chat column between this room's call and its timeline.
 ///
@@ -41,14 +42,14 @@ class CallViewToggle extends ConsumerWidget {
             children: [
               _Segment(
                 icon: Icons.grid_view,
-                label: 'Call',
+                label: l10n.call,
                 selected: !timeline,
                 onPressed: mode.showCall,
               ),
               const SizedBox(width: 4),
               _Segment(
                 icon: Icons.tag,
-                label: 'Chat',
+                label: l10n.chat,
                 selected: timeline,
                 onPressed: mode.showTimeline,
               ),

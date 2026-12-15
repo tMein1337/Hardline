@@ -8,6 +8,7 @@ import '../../theme/theme_context.dart';
 import 'update_actions.dart';
 import 'update_controller.dart';
 import 'update_prefs.dart';
+import '../../l10n/l10n.dart';
 
 /// A strip across the top of the shell when a newer release is out.
 ///
@@ -26,12 +27,12 @@ class UpdateBanner extends ConsumerWidget {
     final action = updateActionFor(ref, release);
 
     final String message = switch (status.phase) {
-      UpdatePhase.downloading => 'Downloading Hardline ${release.version}…',
-      UpdatePhase.handedOver =>
-        'Hardline ${release.version} is open in Finder. Quit Hardline, '
-            'then drag the new one into Applications.',
-      UpdatePhase.failed => status.error ?? 'The update failed.',
-      _ => 'Hardline ${release.version} is available.',
+      UpdatePhase.downloading => l10n.downloadingHardlineVersion(
+        release.version,
+      ),
+      UpdatePhase.handedOver => l10n.hardlineVersionOpenFinder(release.version),
+      UpdatePhase.failed => status.error ?? l10n.updateFailed,
+      _ => l10n.hardlineVersionAvailable(release.version),
     };
 
     return Container(
@@ -66,7 +67,7 @@ class UpdateBanner extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () => openReleasePage(release),
-                  child: const Text("What's new"),
+                  child: Text(l10n.whatSNew),
                 ),
                 if (status.phase != UpdatePhase.handedOver) ...[
                   const SizedBox(width: 4),
@@ -76,7 +77,7 @@ class UpdateBanner extends ConsumerWidget {
                     icon: Icon(action.icon, size: 16),
                     label: Text(
                       status.phase == UpdatePhase.failed
-                          ? 'Try again'
+                          ? l10n.tryAgain
                           : action.label,
                     ),
                   ),
@@ -84,7 +85,7 @@ class UpdateBanner extends ConsumerWidget {
                 const SizedBox(width: 4),
                 IconButton(
                   key: const Key('update_banner_dismiss'),
-                  tooltip: 'Not now — skip this version',
+                  tooltip: l10n.notNowSkipVersion,
                   iconSize: 18,
                   onPressed: status.busy
                       ? null

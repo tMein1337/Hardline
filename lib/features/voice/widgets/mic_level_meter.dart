@@ -12,6 +12,7 @@ import '../call_controller_provider.dart';
 import '../mic_tap.dart';
 import '../noise_gate.dart';
 import '../voice_prefs_state.dart';
+import '../../../l10n/l10n.dart';
 
 /// A live microphone level, with the breakpoint drawn across it.
 ///
@@ -175,23 +176,20 @@ class _MicLevelMeterState extends ConsumerState<MicLevelMeter> {
 
   String _caption() {
     if (!_level.measured) {
-      return 'Join a call to see your microphone level. The breakpoint is where '
-          'you start counting as speaking.';
+      return l10n.joinCallSeeMicrophone;
     }
 
     final now = '${_level.db.round()} dB';
     if (!_level.gateAvailable) {
-      return '$now — this build cannot gate the microphone, so the breakpoint '
-          'only decides when you are shown as speaking.';
+      return l10n.nowBuildCannotGate(now);
     }
     if (!_level.gateActive) {
       return _level.db < widget.thresholdDb
-          ? '$now — below the breakpoint. Still being sent; you are just not '
-                'shown as speaking.'
-          : '$now — above the breakpoint.';
+          ? l10n.nowBelowBreakpointStill(now)
+          : l10n.nowAboveBreakpoint(now);
     }
     return _level.gateOpen
         ? '$now — sending.'
-        : '$now — silent. Nothing below the breakpoint is being sent.';
+        : l10n.nowSilentNothingBelow(now);
   }
 }

@@ -14,6 +14,7 @@ import '../../common/mx_avatar.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../activity_prefs_controller.dart';
 import '../shared_rooms_provider.dart';
+import '../../../l10n/l10n.dart';
 
 /// Who somebody is, from anywhere their name or face is drawn.
 ///
@@ -117,7 +118,7 @@ class UserContextMenu extends ConsumerWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Copy user ID',
+                      tooltip: l10n.copyUserID,
                       iconSize: 14,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
@@ -130,7 +131,7 @@ class UserContextMenu extends ConsumerWidget {
                         await Clipboard.setData(ClipboardData(text: userId));
                         if (!context.mounted) return;
                         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                          const SnackBar(content: Text('User ID copied.')),
+                          SnackBar(content: Text(l10n.userIDCopied)),
                         );
                       },
                     ),
@@ -149,14 +150,10 @@ class UserContextMenu extends ConsumerWidget {
           children: [
             Text(
               isSelf
-                  ? 'This is you. Following yourself would fill your own '
-                        'activity summary with things you already know.'
+                  ? l10n.followingYourselfWouldFill
                   : following
-                  ? 'Their calls and messages show up in the activity summary '
-                        'on the Home screen.'
-                  : 'Following someone puts their calls and recent messages '
-                        'on the Home screen. Nothing is sent anywhere — this '
-                        'is a note to yourself.',
+                  ? l10n.theirCallsMessagesShow
+                  : l10n.followingSomeonePutsTheir,
               style: context.text.subtitle,
             ),
             if (!isSelf) ...[
@@ -174,13 +171,13 @@ class UserContextMenu extends ConsumerWidget {
               RoomManageDialog.show(context, id);
             },
             child: Text(
-              'Chat settings',
+              l10n.chatSettings,
               style: TextStyle(color: colors.textMuted),
             ),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Close', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.close, style: TextStyle(color: colors.textMuted)),
         ),
         if (!isSelf)
           FilledButton(
@@ -190,7 +187,7 @@ class UserContextMenu extends ConsumerWidget {
                   .toggleFollow(userId);
               if (context.mounted) Navigator.of(context).pop();
             },
-            child: Text(following ? 'Unfollow' : 'Follow'),
+            child: Text(following ? l10n.unfollow : l10n.follow),
           ),
       ],
     );
@@ -219,7 +216,7 @@ class _SharedRooms extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('ALSO IN', style: context.text.fieldLabel),
+        Text(l10n.also, style: context.text.fieldLabel),
         const SizedBox(height: 4),
         for (final name in rooms.take(_shown))
           Text(
@@ -228,7 +225,8 @@ class _SharedRooms extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-        if (extra > 0) Text('and $extra more', style: context.text.timestamp),
+        if (extra > 0)
+          Text(l10n.extraMore(extra), style: context.text.timestamp),
       ],
     );
   }

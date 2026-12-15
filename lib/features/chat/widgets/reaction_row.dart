@@ -14,6 +14,7 @@ import '../../common/hoverable.dart';
 import '../reactions.dart';
 import '../timeline_provider.dart';
 import 'reaction_picker.dart';
+import '../../../l10n/l10n.dart';
 
 /// Asks for a reaction beside the widget at [context] and sends it.
 Future<void> pickAndReact(
@@ -79,7 +80,7 @@ class ReactionRow extends ConsumerWidget {
   List<String> _names(List<String> ids) => [
     for (final id in ids)
       id == original.room.client.userID
-          ? 'You'
+          ? l10n.you
           : displaySafeName(
               original.room
                   .unsafeGetUserFromMemoryOrFallback(id)
@@ -94,15 +95,18 @@ class ReactionRow extends ConsumerWidget {
 String describeReaction(List<String> names, String key) {
   const shown = 5;
   final who = switch (names.length) {
-    0 => 'Nobody',
+    0 => l10n.nobody,
     1 => names.single,
-    _ when names.length <= shown =>
-      '${names.take(names.length - 1).join(', ')} and ${names.last}',
-    _ =>
-      '${names.take(shown).join(', ')} and ${names.length - shown} '
-          '${names.length - shown == 1 ? 'other' : 'others'}',
+    _ when names.length <= shown => l10n.namesAndLast(
+      names.take(names.length - 1).join(l10n.listSeparator),
+      names.last,
+    ),
+    _ => l10n.namesAndOthers(
+      names.take(shown).join(l10n.listSeparator),
+      names.length - shown,
+    ),
   };
-  return '$who reacted with $key';
+  return l10n.whoReactedKey(who, key);
 }
 
 class _ReactionChip extends StatelessWidget {
@@ -173,7 +177,7 @@ class _AddChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return AppTooltip(
-      message: 'Add reaction',
+      message: l10n.addReaction,
       side: TooltipSide.above,
       child: Hoverable(
         onTap: onTap,

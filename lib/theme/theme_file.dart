@@ -16,6 +16,7 @@ import 'color_slots.dart';
 import 'hex_color.dart';
 import 'theme_entry.dart';
 import 'theme_shape.dart';
+import '../l10n/l10n.dart';
 
 /// Marks a file as ours. Checked on import, because JSON alone says nothing:
 /// without it, any object with a `colors` key would silently become a theme.
@@ -97,39 +98,31 @@ ThemeEntry decodeThemeFile(String contents, {String? fallbackName}) {
   try {
     decoded = jsonDecode(contents);
   } on FormatException {
-    throw const ThemeFileException(
-      'That file is not valid JSON, so it cannot be read as a theme.',
-    );
+    throw ThemeFileException(l10n.fileNotValidJSONSo);
   }
 
   if (decoded is! Map) {
-    throw const ThemeFileException('That file does not contain a theme.');
+    throw ThemeFileException(l10n.fileDoesNotContain);
   }
 
   final format = decoded['format'];
   if (format != kThemeFileFormat && !kLegacyThemeFileFormats.contains(format)) {
-    throw const ThemeFileException(
-      'That is not a theme file. A theme exported from this app starts with '
-      '"format": "$kThemeFileFormat".',
-    );
+    throw ThemeFileException(l10n.notThemeFileTheme(kThemeFileFormat));
   }
 
   final version = decoded['version'];
   if (version is! int) {
-    throw const ThemeFileException(
-      'That theme file does not say which format version it uses.',
-    );
+    throw ThemeFileException(l10n.themeFileDoesNot);
   }
   if (version > kThemeFileVersion) {
     throw ThemeFileException(
-      'That theme was made by a newer version of this app (format $version, '
-      'this build reads up to $kThemeFileVersion).',
+      l10n.themeMadeNewerVersion(version, kThemeFileVersion),
     );
   }
 
   final rawColors = decoded['colors'];
   if (rawColors is! Map) {
-    throw const ThemeFileException('That theme file has no colours in it.');
+    throw ThemeFileException(l10n.themeFileHasNo);
   }
 
   // Unparseable entries are skipped rather than fatal, and then filled in by
@@ -158,7 +151,7 @@ ThemeEntry decodeThemeFile(String contents, {String? fallbackName}) {
     name: clampThemeName(
       name is String && name.trim().isNotEmpty
           ? name
-          : (fallbackName ?? 'Imported theme'),
+          : (fallbackName ?? l10n.importedTheme),
     ),
     colors: completeColors(colors),
     avatarPalette: ramp.isEmpty ? defaultAvatarPalette : ramp,

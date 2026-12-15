@@ -13,6 +13,7 @@ import '../../activity/widgets/activity_section.dart';
 import '../../common/mx_avatar.dart';
 import '../forwarding.dart';
 import '../message_content.dart';
+import '../../../l10n/l10n.dart';
 
 /// Picks rooms to forward [shown] into, and sends it to each one picked.
 ///
@@ -81,7 +82,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Forward message', style: context.text.title),
+      title: Text(l10n.forwardMessage, style: context.text.title),
       content: SizedBox(
         width: 420,
         height: 460,
@@ -95,8 +96,8 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               controller: _controller,
               autofocus: true,
               style: context.text.inputText,
-              decoration: const InputDecoration(
-                hintText: 'Search rooms and people',
+              decoration: InputDecoration(
+                hintText: l10n.searchRoomsPeople,
                 prefixIcon: Icon(Icons.search, size: 18),
               ),
               onChanged: (value) => setState(() => _query = value),
@@ -106,9 +107,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               child: matches.isEmpty
                   ? Center(
                       child: Text(
-                        rooms.isEmpty
-                            ? 'There is no room you can post this in.'
-                            : 'No match.',
+                        rooms.isEmpty ? l10n.thereNoRoomCan : l10n.noMatch,
                         textAlign: TextAlign.center,
                         style: context.text.subtitle,
                       ),
@@ -133,7 +132,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
         TextButton(
           key: const Key('forward_done'),
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Done', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.done, style: TextStyle(color: colors.accent)),
         ),
       ],
     );
@@ -210,7 +209,9 @@ class _TargetRow extends StatelessWidget {
         size: 28,
       ),
       title: Text(name),
-      subtitle: Text(direct ?? (room.encrypted ? 'Encrypted room' : 'Room')),
+      subtitle: Text(
+        direct ?? (room.encrypted ? l10n.encryptedRoom : l10n.room),
+      ),
       trailing: switch (state) {
         _SendState.sending => const SizedBox.square(
           dimension: 16,
@@ -222,18 +223,18 @@ class _TargetRow extends StatelessWidget {
           children: [
             Icon(Icons.check, size: 16, color: colors.accent),
             const SizedBox(width: 4),
-            Text('Sent', style: TextStyle(color: colors.accent)),
+            Text(l10n.sent, style: TextStyle(color: colors.accent)),
           ],
         ),
         _SendState.failed => TextButton(
           key: Key('forward_retry_${room.id}'),
           onPressed: onSend,
-          child: Text('Failed, retry', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.failedRetry, style: TextStyle(color: colors.danger)),
         ),
         null => TextButton(
           key: Key('forward_send_${room.id}'),
           onPressed: onSend,
-          child: Text('Send', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.send, style: TextStyle(color: colors.accent)),
         ),
       },
     );

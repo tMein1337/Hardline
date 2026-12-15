@@ -9,6 +9,7 @@ import '../../theme/theme_context.dart';
 import 'widgets/login_text_field.dart';
 import 'registration_controller.dart';
 import 'registration_flow.dart';
+import '../../l10n/l10n.dart';
 
 /// Makes a new account on a homeserver.
 ///
@@ -85,7 +86,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return Scaffold(
       backgroundColor: colors.timelineBackground,
       appBar: AppBar(
-        title: Text('Create an account', style: context.text.title),
+        title: Text(l10n.createAccount, style: context.text.title),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -96,14 +97,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'The homeserver is where the account lives, and it becomes '
-                  'part of your address. It cannot be changed later.',
+                  l10n.homeserverWhereAccountLives,
                   style: context.text.subtitle,
                 ),
                 const SizedBox(height: 20),
                 LoginTextField(
                   controller: _homeserver,
-                  label: 'Homeserver',
+                  label: l10n.homeserver,
                   hintText: 'matrix.org',
                   enabled: !state.busy,
                   autofocus: true,
@@ -111,21 +111,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: 12),
                 LoginTextField(
                   controller: _username,
-                  label: 'Username',
+                  label: l10n.username,
                   hintText: 'alice',
                   enabled: !state.busy,
                 ),
                 const SizedBox(height: 12),
                 LoginTextField(
                   controller: _password,
-                  label: 'Password',
+                  label: l10n.password,
                   obscureText: true,
                   enabled: !state.busy,
                 ),
                 const SizedBox(height: 12),
                 LoginTextField(
                   controller: _confirm,
-                  label: 'Password again',
+                  label: l10n.passwordAgain,
                   obscureText: true,
                   enabled: !state.busy,
                   onSubmitted: (_) => _submit(),
@@ -144,14 +144,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 if (state.needsToken) ...[
                   const SizedBox(height: 20),
                   Text(
-                    'This homeserver needs an invitation token. Whoever runs '
-                    'it issues them.',
+                    l10n.homeserverNeedsInvitationToken,
                     style: context.text.subtitle,
                   ),
                   const SizedBox(height: 8),
                   LoginTextField(
                     controller: _token,
-                    label: 'Registration token',
+                    label: l10n.registrationToken,
                     enabled: !state.busy,
                   ),
                 ],
@@ -169,7 +168,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   OutlinedButton.icon(
                     onPressed: () => openExternalUrl(context, url),
                     icon: const Icon(Icons.open_in_new, size: 18),
-                    label: const Text('Open the registration page'),
+                    label: Text(l10n.openRegistrationPage),
                   ),
                 ],
 
@@ -193,9 +192,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   String _primaryLabel(RegistrationState state) {
-    if (state.terms != null) return 'Accept and continue';
-    if (state.needsToken) return 'Continue';
-    return 'Create account';
+    if (state.terms != null) return l10n.acceptContinue;
+    if (state.needsToken) return l10n.continueLabel;
+    return l10n.createAccount2;
   }
 
   /// One button, three meanings — because at any moment there is exactly one
@@ -207,7 +206,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     if (state.terms != null) {
       if (!_termsAccepted) {
-        setState(() => _localError = 'Accept the terms to continue.');
+        setState(() => _localError = l10n.acceptTermsContinue);
         return;
       }
       setState(() => _localError = null);
@@ -217,7 +216,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     if (state.needsToken) {
       if (_token.text.trim().isEmpty) {
-        setState(() => _localError = 'Enter the token.');
+        setState(() => _localError = l10n.enterToken);
         return;
       }
       setState(() => _localError = null);
@@ -255,16 +254,13 @@ class _Terms extends StatelessWidget {
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  'I accept this homeserver\'s ',
-                  style: context.text.subtitle,
-                ),
+                Text(l10n.iAcceptHomeserverS, style: context.text.subtitle),
                 // A link rather than the text itself: a policy document is a
                 // web page, and paraphrasing somebody's terms inside a
                 // checkbox would be putting words in their mouth.
                 TextButton(
                   onPressed: () => openExternalUrl(context, url),
-                  child: const Text('terms and conditions'),
+                  child: Text(l10n.termsConditions),
                 ),
               ],
             ),

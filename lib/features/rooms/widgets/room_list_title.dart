@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
+import '../../../l10n/l10n.dart';
 
 /// The space's name, which doubles as the way back to it.
 class RoomListTitle extends ConsumerWidget {
@@ -36,7 +37,7 @@ class RoomListTitle extends ConsumerWidget {
     }
 
     return AppTooltip(
-      message: isHome ? 'Back to recent activity' : 'Show what is in $title',
+      message: isHome ? l10n.backRecentActivity : l10n.showWhatTitle(title),
       child: Hoverable(
         onTap: () => ref.read(selectedRoomIdsProvider.notifier).clear(spaceId),
         builder: (context, hovered) => Align(

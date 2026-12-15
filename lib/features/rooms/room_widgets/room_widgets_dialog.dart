@@ -8,6 +8,7 @@ import '../../../core/util/display_name.dart';
 import '../../../core/util/open_link.dart';
 import '../../../theme/theme_context.dart';
 import 'room_widgets.dart';
+import '../../../l10n/l10n.dart';
 
 /// The room's widgets: Jitsi conferences, pads and pages that somebody
 /// pinned to it, as Element shows them beside the chat.
@@ -56,7 +57,7 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
       avatarUrl: me.avatarUrl?.toString() ?? '',
     );
     if (uri == null) {
-      setState(() => _error = 'This widget has no web address Hardline opens.');
+      setState(() => _error = l10n.widgetHasNoWeb);
       return;
     }
     await openExternalUrl(context, uri);
@@ -64,12 +65,10 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
 
   Future<void> _addJitsi() async {
     final domain = await _ask(
-      title: 'Add a Jitsi conference',
-      label: 'Jitsi server',
+      title: l10n.addJitsiConference,
+      label: l10n.jitsiServer,
       initial: kDefaultJitsiDomain,
-      note:
-          'Everyone in the room can join it from here or from Element. '
-          'The server sees who joins.',
+      note: l10n.everyoneRoomCanJoin,
     );
     if (domain == null || domain.isEmpty) return;
     await _run(() => addJitsiWidget(widget.room, domain: domain));
@@ -77,15 +76,15 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
 
   Future<void> _addPage() async {
     final address = await _ask(
-      title: 'Add a website',
-      label: 'Address',
+      title: l10n.addWebsite,
+      label: l10n.address,
       initial: 'https://',
-      note: 'Shown to everyone in the room as an app to open.',
+      note: l10n.shownEveryoneRoomApp,
     );
     final url = address == null ? null : Uri.tryParse(address);
     if (url == null || !url.isScheme('https') || url.host.isEmpty) {
       if (address != null) {
-        setState(() => _error = 'Expected an https:// address.');
+        setState(() => _error = l10n.expectedHttpsAddress);
       }
       return;
     }
@@ -124,11 +123,11 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Add'),
+            child: Text(l10n.add),
           ),
         ],
       ),
@@ -142,7 +141,7 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
     final canEdit = canEditWidgets(widget.room);
 
     return AlertDialog(
-      title: const Text('Widgets'),
+      title: Text(l10n.widgets2),
       content: SizedBox(
         width: 460,
         child: FutureBuilder<List<RoomWidget>>(
@@ -160,9 +159,9 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (snapshot.hasError)
-                  Text('Could not load: ${snapshot.error}', style: muted)
+                  Text(l10n.couldNotLoadError(snapshot.error!), style: muted)
                 else if (items.isEmpty)
-                  Text('This room has no widgets.', style: muted)
+                  Text(l10n.roomHasNoWidgets, style: muted)
                 else
                   for (final item in items)
                     ListTile(
@@ -181,7 +180,13 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
                                   ?.host ??
                               item.url,
                           if (item.sender case final sender?)
-                            'added by ${displaySafeName(widget.room.unsafeGetUserFromMemoryOrFallback(sender).calcDisplayname())}',
+                            l10n.addedSender(
+                              displaySafeName(
+                                widget.room
+                                    .unsafeGetUserFromMemoryOrFallback(sender)
+                                    .calcDisplayname(),
+                              ),
+                            ),
                         ].join(' · '),
                         style: muted,
                         maxLines: 1,
@@ -193,11 +198,11 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
                         children: [
                           TextButton(
                             onPressed: () => _open(item),
-                            child: Text(item.isJitsi ? 'Join' : 'Open'),
+                            child: Text(item.isJitsi ? l10n.join : l10n.open),
                           ),
                           if (canEdit)
                             IconButton(
-                              tooltip: 'Remove from the room',
+                              tooltip: l10n.removeRoom,
                               icon: const Icon(Icons.close, size: 18),
                               color: colors.textMuted,
                               onPressed: () =>
@@ -207,12 +212,7 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
                       ),
                     ),
                 const SizedBox(height: 8),
-                Text(
-                  'Opens in your browser. A widget is a web page somebody in '
-                  'the room chose, and it can be given your name and user ID '
-                  'when you open it.',
-                  style: muted,
-                ),
+                Text(l10n.opensBrowserWidgetWeb, style: muted),
                 if (_error case final error?) ...[
                   const SizedBox(height: 8),
                   Text(error, style: muted.copyWith(color: colors.danger)),
@@ -228,18 +228,18 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
             key: const Key('room_widgets_add_jitsi'),
             onPressed: _addJitsi,
             icon: const Icon(Icons.videocam_outlined, size: 18),
-            label: const Text('Add Jitsi'),
+            label: Text(l10n.addJitsi),
           ),
           TextButton.icon(
             key: const Key('room_widgets_add_page'),
             onPressed: _addPage,
             icon: const Icon(Icons.add_link, size: 18),
-            label: const Text('Add website'),
+            label: Text(l10n.addWebsite2),
           ),
         ],
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(l10n.close),
         ),
       ],
     );

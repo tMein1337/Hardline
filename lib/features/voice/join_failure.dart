@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:livekit_client/livekit_client.dart' as lk;
+import '../../l10n/l10n.dart';
 
 /// Why a join failed, in terms somebody can act on.
 ///
@@ -56,48 +57,38 @@ JoinFailure describeJoinFailure(Object error) {
   // Order matters: MediaConnectException and ConnectException are both
   // LiveKitExceptions, so the general case has to come last.
   if (error is lk.MediaConnectException) {
-    return const JoinFailure(
-      'No media connection',
-      'The call server answered, but no audio could get through to it. That is '
-          'a network path problem between this machine and the server — a '
-          'firewall or a NAT — rather than anything about the call.',
-    );
+    return JoinFailure(l10n.noMediaConnection, l10n.callServerAnsweredBut);
   }
 
   if (error is lk.ConnectException) {
-    return const JoinFailure(
-      'Call server unreachable',
-      'The call server did not accept the connection. It may be down, or the '
-          'address this room advertises for it may be wrong.',
-    );
+    return JoinFailure(l10n.callServerUnreachable, l10n.callServerDidNot);
   }
 
   if (error is lk.TimeoutException) {
-    return const JoinFailure(
-      'Call server timed out',
-      'The call server accepted the connection and then stopped answering.',
+    return JoinFailure(
+      l10n.callServerTimedOut,
+      l10n.callServerAcceptedConnection,
     );
   }
 
   if (error is lk.LiveKitException) {
     return JoinFailure(
-      'Call server refused',
-      'The call server rejected the connection: ${error.runtimeType}.',
+      l10n.callServerRefused,
+      l10n.callServerRejectedConnection(error.runtimeType),
     );
   }
 
   // The homeserver or the JWT service, before LiveKit is reached at all. Both
   // arrive as ordinary HTTP failures because both are plain requests.
   if (error is SocketException || error is http.ClientException) {
-    return const JoinFailure(
-      'Server unreachable',
-      'Could not reach the homeserver or the call-token service. The call '
-          'itself was never contacted.',
+    return JoinFailure(
+      l10n.serverUnreachable,
+      l10n.couldNotReachHomeserverCall,
     );
   }
 
   return JoinFailure(
-    'Could not join the call',
-    'Unexpected failure: ${error.runtimeType}. The log has the whole of it.',
+    l10n.couldNotJoinCall,
+    l10n.unexpectedFailureRuntimeTypeLog(error.runtimeType),
   );
 }

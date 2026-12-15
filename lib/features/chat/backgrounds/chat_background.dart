@@ -13,17 +13,24 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/palettes.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
+import '../../../l10n/l10n.dart';
 
 enum ChatBackdrop {
-  none('None'),
-  aurora('Aurora'),
-  ember('Ember'),
-  dots('Dots'),
-  image('Image');
+  none,
+  aurora,
+  ember,
+  dots,
+  image;
 
-  const ChatBackdrop(this.label);
+  const ChatBackdrop();
 
-  final String label;
+  String get label => switch (this) {
+    ChatBackdrop.none => l10n.none,
+    ChatBackdrop.aurora => l10n.aurora,
+    ChatBackdrop.ember => l10n.ember,
+    ChatBackdrop.dots => l10n.dots,
+    ChatBackdrop.image => l10n.image,
+  };
 }
 
 /// What is drawn behind the messages in the floating layouts.

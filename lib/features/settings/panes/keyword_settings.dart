@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../notifications/notification_rules.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Chat › Notifications › Keywords: words that notify like a
 /// mention, kept as push rules on the homeserver.
@@ -50,12 +51,12 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
       final added = await ref.read(notificationRulesProvider).addKeyword(word);
       if (!mounted) return;
       if (!added) {
-        setState(() => _error = '"$word" is a keyword already.');
+        setState(() => _error = l10n.wordKeywordAlready(word));
       }
       _field.clear();
       _focus.requestFocus();
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not add "$word": $error');
+      if (mounted) setState(() => _error = l10n.couldNotAddWord(word, error));
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -69,7 +70,9 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
     try {
       await change();
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not change "$word": $error');
+      if (mounted) {
+        setState(() => _error = l10n.couldNotChangeWord(word, error));
+      }
     } finally {
       if (mounted) setState(() => _working.remove(word));
     }
@@ -91,16 +94,11 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Keywords',
+            l10n.keywords,
             style: context.text.messageBody.copyWith(color: colors.textHeader),
           ),
           const SizedBox(height: 2),
-          Text(
-            'A message containing one of these notifies you like a mention, '
-            'also in rooms set to mentions only. Saved on your homeserver, so '
-            'your other apps use them too.',
-            style: note,
-          ),
+          Text(l10n.messageContainingOneThese, style: note),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -113,9 +111,9 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
                     focusNode: _focus,
                     enabled: !_adding,
                     style: context.text.messageBody,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
-                      hintText: 'Add a keyword',
+                      hintText: l10n.addKeyword,
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 8,
@@ -129,7 +127,7 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
               TextButton(
                 key: const Key('keyword_add'),
                 onPressed: _adding ? null : _add,
-                child: Text('Add', style: TextStyle(color: colors.accent)),
+                child: Text(l10n.add, style: TextStyle(color: colors.accent)),
               ),
             ],
           ),
@@ -212,8 +210,8 @@ class _KeywordChip extends StatelessWidget {
             children: [
               AppTooltip(
                 message: paused
-                    ? 'Paused. Click to notify again.'
-                    : 'Click to pause without removing it.',
+                    ? l10n.pausedClickNotifyAgain
+                    : l10n.clickPauseWithoutRemoving,
                 child: Hoverable(
                   key: Key('keyword_toggle_${keyword.word}'),
                   onTap: onToggle,
@@ -233,7 +231,7 @@ class _KeywordChip extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               AppTooltip(
-                message: 'Remove',
+                message: l10n.remove,
                 child: Hoverable(
                   key: Key('keyword_remove_${keyword.word}'),
                   onTap: onRemove,

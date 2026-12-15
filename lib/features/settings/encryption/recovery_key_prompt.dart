@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import 'recovery_key_field.dart';
+import '../../../l10n/l10n.dart';
 
 /// Asks for the recovery key in a dialog, typed into [RecoveryKeyField]'s
 /// boxes. "Use a passphrase instead" swaps in a plain, hidden field for
@@ -17,13 +18,13 @@ Future<String?> promptForRecoveryKey(
   BuildContext context, {
   required String title,
   String? description,
-  String confirmLabel = 'Unlock',
+  String? confirmLabel,
 }) => showDialog<String>(
   context: context,
   builder: (_) => _RecoveryKeyPrompt(
     title: title,
     description: description,
-    confirmLabel: confirmLabel,
+    confirmLabel: confirmLabel ?? l10n.unlock,
   ),
 );
 
@@ -93,7 +94,7 @@ class _RecoveryKeyPromptState extends State<_RecoveryKeyPrompt> {
                 obscureText: true,
                 style: context.text.inputText,
                 decoration: InputDecoration(
-                  hintText: 'Passphrase',
+                  hintText: l10n.passphrase,
                   hintStyle: context.text.subtitle,
                   filled: true,
                   fillColor: colors.inputBackground,
@@ -118,8 +119,8 @@ class _RecoveryKeyPromptState extends State<_RecoveryKeyPrompt> {
                 }),
                 builder: (context, hovered) => Text(
                   _passphrase
-                      ? 'Use the recovery key instead'
-                      : 'Use a passphrase instead',
+                      ? l10n.useRecoveryKeyInstead
+                      : l10n.usePassphraseInstead,
                   style: context.text.timestamp.copyWith(
                     color: hovered ? colors.textHeader : colors.textMuted,
                     decoration: hovered ? TextDecoration.underline : null,
@@ -133,7 +134,7 @@ class _RecoveryKeyPromptState extends State<_RecoveryKeyPrompt> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         FilledButton(
           key: const Key('recovery_key_confirm'),

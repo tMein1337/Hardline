@@ -11,6 +11,7 @@ import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/create_room_dialog.dart';
 import '../directory/explore_rooms_card.dart';
 import 'room_list_title.dart';
+import '../../../l10n/l10n.dart';
 
 /// Title bar of the channel column, showing the selected space's name.
 ///
@@ -50,7 +51,7 @@ class RoomListHeader extends ConsumerWidget {
           ),
           IconButton(
             key: const Key('room_list_explore'),
-            tooltip: 'Explore public rooms',
+            tooltip: l10n.explorePublicRooms,
             iconSize: 18,
             visualDensity: VisualDensity.compact,
             color: colors.textMuted,
@@ -60,8 +61,8 @@ class RoomListHeader extends ConsumerWidget {
           if (_canCreateHere(ref))
             IconButton(
               tooltip: spaceId == kHomeSpaceId
-                  ? 'Create a room'
-                  : 'Create a room in this space',
+                  ? l10n.createRoom
+                  : l10n.createRoomSpace,
               iconSize: 18,
               visualDensity: VisualDensity.compact,
               color: colors.textMuted,

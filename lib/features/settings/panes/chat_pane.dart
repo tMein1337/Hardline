@@ -16,6 +16,7 @@ import 'keyword_settings.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
 import 'search_settings.dart';
+import '../../../l10n/l10n.dart';
 
 /// How the chat panel behaves, as distinct from what it looks like.
 ///
@@ -31,42 +32,39 @@ class ChatPane extends ConsumerWidget {
 
     final floating = ref.watch(layoutProvider).isFloating;
     return SettingsPane(
-      title: 'Chat',
+      title: l10n.chat,
       description: floating
-          ? 'How files, media and links show up in the timeline.'
-          : 'How messages are written, sent and announced.',
+          ? l10n.howFilesMediaLinks
+          : l10n.howMessagesWrittenSent,
       aside: floating ? const ChatPreviewAside() : null,
       children: [
         if (floating) ...[
-          const SettingsLabel('Media and files'),
+          SettingsLabel(l10n.mediaFiles),
           const MediaSettings(),
           const SizedBox(height: 22),
-          const SettingsLabel('Link previews'),
+          SettingsLabel(l10n.linkPreviews),
           const LinkPreviewSettings(),
           const SizedBox(height: 22),
-          const SettingsLabel('More'),
-          const SettingsMore(
+          SettingsLabel(l10n.more),
+          SettingsMore(
             key: Key('chat_more'),
-            label: 'Templates and which sites Hardline may contact itself',
+            label: l10n.templatesWhichSitesHardline,
             children: [ChatMore()],
           ),
           const SizedBox(height: 22),
-          const SettingsLabel('Search'),
+          SettingsLabel(l10n.search),
           const SearchSettings(),
           const SizedBox(height: 22),
         ],
-        const SettingsLabel('Drafts'),
+        SettingsLabel(l10n.drafts),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: SettingsSwitchTile(
             value: prefs.keepDrafts,
-            title: 'Keep what I have typed but not sent',
+            title: l10n.keepWhatIHave,
             subtitle: floating
-                ? 'Kept in memory until Hardline closes.'
-                : 'A half-written message stays in the box when you open '
-                      'settings, join a call, or switch to another channel and come '
-                      'back. Drafts are held in memory only and do not survive '
-                      'closing the app.',
+                ? l10n.keptMemoryUntilHardline
+                : l10n.halfWrittenMessageStays,
             onChanged: (value) async {
               await ref.read(chatPrefsProvider.notifier).setKeepDrafts(value);
               // Forgetting what was already kept, rather than leaving drafts
@@ -77,39 +75,35 @@ class ChatPane extends ConsumerWidget {
             },
           ),
         ),
-        const SettingsLabel('Deleted messages'),
+        SettingsLabel(l10n.deletedMessages),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: SettingsSwitchTile(
             key: const Key('settings_show_deleted'),
             value: prefs.showDeleted,
-            title: 'Show where a message was deleted',
+            title: l10n.showWhereMessageDeleted,
             subtitle: floating
-                ? 'Off: deleted messages disappear without a trace.'
-                : 'A line saying "Message deleted", or who removed it and '
-                      'why, stays where the message was. Off, deleted '
-                      'messages disappear from the timeline without a trace.',
+                ? l10n.offDeletedMessagesDisappear
+                : l10n.lineSayingMessageDeleted,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setShowDeleted(value),
           ),
         ),
-        const SettingsLabel('Pinned messages'),
+        SettingsLabel(l10n.pinnedMessages),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: SettingsSwitchTile(
             key: const Key('settings_pinned_banner'),
             value: prefs.pinnedBanner,
-            title: 'Show pinned messages under the room header',
+            title: l10n.showPinnedMessagesUnder,
             subtitle: floating
-                ? 'Off: a pin button in the header lists them.'
-                : 'One pinned message at a time; clicking it jumps there and '
-                      'moves on to the next. Off, a pin button in the header '
-                      'lists them instead.',
+                ? l10n.offPinButtonHeader
+                : l10n.onePinnedMessageTime,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setPinnedBanner(value),
           ),
         ),
-        const SettingsLabel('Notifications'),
+        SettingsLabel(l10n.notifications),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Column(
@@ -117,25 +111,20 @@ class ChatPane extends ConsumerWidget {
               SettingsSwitchTile(
                 key: const Key('settings_notify'),
                 value: prefs.notify,
-                title: 'Show desktop notifications',
+                title: l10n.showDesktopNotifications,
                 subtitle: floating
-                    ? 'Mentions, direct messages and rooms you have not muted.'
-                    : 'For the messages your notification settings on the '
-                          'server say should notify you: mentions, direct messages '
-                          'and rooms you have not muted. Not for the room you are '
-                          'reading while Hardline is in front.',
+                    ? l10n.mentionsDirectMessagesRooms
+                    : l10n.messagesNotificationSettingsServer,
                 onChanged: (value) =>
                     ref.read(chatPrefsProvider.notifier).setNotify(value),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_notification_preview'),
                 value: prefs.notificationPreview,
-                title: 'Show message text in notifications',
+                title: l10n.showMessageTextNotifications,
                 subtitle: floating
-                    ? 'Off: only who wrote and where.'
-                    : 'Off, a notification says only who wrote and where. '
-                          'Notifications are kept in the system\'s history, '
-                          'outside Hardline\'s encryption.',
+                    ? l10n.offOnlyWhoWrote
+                    : l10n.offNotificationSaysOnly,
                 onChanged: prefs.notify
                     ? (value) => ref
                           .read(chatPrefsProvider.notifier)
@@ -146,28 +135,25 @@ class ChatPane extends ConsumerWidget {
             ],
           ),
         ),
-        const SettingsLabel('Emoji and stickers'),
+        SettingsLabel(l10n.emojiStickers),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: SettingsRow(
-            title: 'Your own pack',
-            subtitle:
-                'Custom emoji and stickers that go with your account, in '
-                'every room and every app that reads them. A room\'s pack '
-                'is in its settings.',
+            title: l10n.ownPack,
+            subtitle: l10n.customEmojiStickersGo,
             trailing: OutlinedButton(
               key: const Key('settings_edit_user_pack'),
               onPressed: () => showPackEditor(
                 context,
                 pack: const PackRef.user(),
-                title: 'Your emoji and stickers',
+                title: l10n.emojiStickers2,
               ),
-              child: const Text('Edit…'),
+              child: Text(l10n.edit2),
             ),
           ),
         ),
         if (Speller.system != null) ...[
-          const SettingsLabel('Spelling'),
+          SettingsLabel(l10n.spelling),
           SettingsCard(
             key: const Key('settings_spelling'),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -176,10 +162,8 @@ class ChatPane extends ConsumerWidget {
                 SettingsSwitchTile(
                   key: const Key('settings_spell_check'),
                   value: prefs.spellCheck,
-                  title: 'Underline misspelt words',
-                  subtitle:
-                      'Uses your system’s dictionaries. Right-click a word '
-                      'for suggestions.',
+                  title: l10n.underlineMisspeltWords,
+                  subtitle: l10n.usesSystemSDictionaries,
                   onChanged: (value) =>
                       update((p) => p.copyWith(spellCheck: value)),
                 ),
@@ -193,7 +177,7 @@ class ChatPane extends ConsumerWidget {
             ),
           ),
         ],
-        const SettingsLabel('Timeline'),
+        SettingsLabel(l10n.timeline),
         SettingsCard(
           key: const Key('settings_timeline'),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -202,32 +186,30 @@ class ChatPane extends ConsumerWidget {
               SettingsSwitchTile(
                 key: const Key('settings_show_join_leave'),
                 value: prefs.showJoinLeave,
-                title: 'Show people joining and leaving',
-                subtitle: 'Invites, kicks and bans are always shown.',
+                title: l10n.showPeopleJoiningLeaving,
+                subtitle: l10n.invitesKicksBansAlways,
                 onChanged: (value) =>
                     update((p) => p.copyWith(showJoinLeave: value)),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_show_profile_changes'),
                 value: prefs.showProfileChanges,
-                title: 'Show name and picture changes',
+                title: l10n.showNamePictureChanges,
                 onChanged: (value) =>
                     update((p) => p.copyWith(showProfileChanges: value)),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_show_hidden_events'),
                 value: prefs.showHiddenEvents,
-                title: 'Show hidden events',
-                subtitle:
-                    'Everything the room holds, deleted messages and call '
-                    'bookkeeping included. For looking into a room.',
+                title: l10n.showHiddenEvents,
+                subtitle: l10n.everythingRoomHoldsDeleted,
                 onChanged: (value) =>
                     update((p) => p.copyWith(showHiddenEvents: value)),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_24_hour'),
                 value: prefs.use24HourClock,
-                title: 'Use the 24-hour clock',
+                title: l10n.useHourClock,
                 subtitle: prefs.use24HourClock ? '14:03' : '2:03 PM',
                 onChanged: (value) =>
                     update((p) => p.copyWith(use24HourClock: value)),
@@ -235,17 +217,17 @@ class ChatPane extends ConsumerWidget {
               SettingsSwitchTile(
                 key: const Key('settings_ctrl_enter'),
                 value: prefs.ctrlEnterSends,
-                title: 'Send with Ctrl+Enter',
+                title: l10n.sendCtrlEnter,
                 subtitle: prefs.ctrlEnterSends
-                    ? 'Enter starts a new line.'
-                    : 'Off: Enter sends, Shift+Enter starts a new line.',
+                    ? l10n.enterStartsNewLine
+                    : l10n.offEnterSendsShift,
                 onChanged: (value) =>
                     update((p) => p.copyWith(ctrlEnterSends: value)),
               ),
             ],
           ),
         ),
-        const SettingsLabel('Privacy'),
+        SettingsLabel(l10n.privacy),
         SettingsCard(
           key: const Key('settings_chat_privacy'),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -254,47 +236,39 @@ class ChatPane extends ConsumerWidget {
               SettingsSwitchTile(
                 key: const Key('settings_send_typing'),
                 value: prefs.sendTyping,
-                title: 'Let others see when I am typing',
+                title: l10n.letOthersSeeWhen,
                 onChanged: (value) =>
                     update((p) => p.copyWith(sendTyping: value)),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_public_receipts'),
                 value: prefs.publicReceipts,
-                title: 'Send read receipts',
-                subtitle:
-                    'Off: only your own devices learn what you have read. '
-                    'Unread counts still clear.',
+                title: l10n.sendReadReceipts,
+                subtitle: l10n.offOnlyOwnDevices,
                 onChanged: (value) =>
                     update((p) => p.copyWith(publicReceipts: value)),
               ),
               SettingsSwitchTile(
                 key: const Key('settings_share_presence'),
                 value: prefs.sharePresence,
-                title: 'Share when I am online',
-                subtitle:
-                    'Off: you always appear offline, and your status message '
-                    'is not sent.',
+                title: l10n.shareWhenIAm,
+                subtitle: l10n.offAlwaysAppearOffline,
                 onChanged: (value) =>
                     update((p) => p.copyWith(sharePresence: value)),
               ),
             ],
           ),
         ),
-        const SettingsLabel('Read receipts'),
+        SettingsLabel(l10n.readReceipts),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: SettingsSwitchTile(
             key: const Key('settings_show_read_receipts'),
             value: prefs.showReadReceipts,
-            title: "Show who has read what",
+            title: l10n.showWhoHasRead,
             subtitle: floating
-                ? 'Small avatars at the end of the last message each person '
-                      'has read.'
-                : 'Small avatars at the end of the newest message each person '
-                      'has read, with names and times when you point at them. '
-                      'This only changes what you see; it does not stop others '
-                      'from seeing what you have read.',
+                ? l10n.smallAvatarsEndLast
+                : l10n.smallAvatarsEndNewest,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setShowReadReceipts(value),
           ),
@@ -340,7 +314,7 @@ class _SpellingLanguageState extends State<_SpellingLanguage> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
           child: SettingsRow(
-            title: 'Language',
+            title: l10n.language,
             trailing: SizedBox(
               width: 200,
               child: DropdownButtonHideUnderline(
@@ -352,7 +326,9 @@ class _SpellingLanguageState extends State<_SpellingLanguage> {
                   items: [
                     DropdownMenuItem(
                       value: '',
-                      child: label('System (${systemLanguageTag()})'),
+                      child: label(
+                        l10n.systemSystemLanguageTag(systemLanguageTag()),
+                      ),
                     ),
                     for (final tag in tags)
                       DropdownMenuItem(value: tag, child: label(tag)),

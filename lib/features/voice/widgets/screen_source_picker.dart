@@ -8,6 +8,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
 import '../../../theme/theme_context.dart';
 import '../screen_sources.dart';
+import '../../../l10n/l10n.dart';
 
 /// What is being shared, chosen here rather than by livekit_client.
 ///
@@ -156,7 +157,7 @@ class _ScreenSourcePickerState extends State<ScreenSourcePicker> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Share your screen', style: context.text.title),
+      title: Text(l10n.shareScreen2, style: context.text.title),
       content: SizedBox(
         width: 640,
         height: 460,
@@ -178,13 +179,13 @@ class _ScreenSourcePickerState extends State<ScreenSourcePicker> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: selected == null
               ? null
               : () => Navigator.of(context).pop(_sources[selected]),
-          child: const Text('Share'),
+          child: Text(l10n.share),
         ),
       ],
     );
@@ -196,7 +197,7 @@ class _ScreenSourcePickerState extends State<ScreenSourcePicker> {
     if (_error case final error?) {
       return Center(
         child: Text(
-          'Could not read what is on screen.\n$error',
+          l10n.couldNotReadWhatScreen(error),
           style: context.text.subtitle,
           textAlign: TextAlign.center,
         ),
@@ -208,8 +209,8 @@ class _ScreenSourcePickerState extends State<ScreenSourcePicker> {
       return Center(
         child: Text(
           _tab == rtc.SourceType.Screen
-              ? 'No screen found.'
-              : 'No window is open that can be shared.',
+              ? l10n.noScreenFound
+              : l10n.noWindowOpenCan,
           style: context.text.subtitle,
         ),
       );
@@ -247,9 +248,9 @@ class _Tabs extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        for (final entry in const [
-          (rtc.SourceType.Screen, 'Screens'),
-          (rtc.SourceType.Window, 'Windows'),
+        for (final entry in [
+          (rtc.SourceType.Screen, l10n.screens),
+          (rtc.SourceType.Window, l10n.windows),
         ])
           Padding(
             padding: const EdgeInsets.only(right: 8),

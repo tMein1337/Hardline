@@ -13,6 +13,7 @@ import '../activity_entries.dart';
 import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
+import '../../../l10n/l10n.dart';
 
 /// A followed person sitting in a call, and the button that puts you in it.
 class VoiceActivityRow extends ConsumerWidget {
@@ -57,14 +58,13 @@ class VoiceActivityRow extends ConsumerWidget {
         listenable: controller,
         builder: (context, _) {
           if (controller.isInCallFor(activity.roomId)) {
-            return _Tag(label: 'You are here', color: colors.voiceConnected);
+            return _Tag(label: l10n.here, color: colors.voiceConnected);
           }
           if (!activity.canJoin) {
             return AppTooltip(
               message: switch (activity.joinability) {
-                VoiceJoinability.forbidden =>
-                  'Calls are not enabled here and you cannot enable them',
-                VoiceJoinability.notJoined => 'Join the room first',
+                VoiceJoinability.forbidden => l10n.callsNotEnabledHere,
+                VoiceJoinability.notJoined => l10n.joinRoomFirst,
                 _ => '',
               },
               child: Icon(Icons.block, size: 16, color: colors.textFaint),
@@ -83,8 +83,8 @@ class VoiceActivityRow extends ConsumerWidget {
               // the room's power levels changed first. Saying which is the only
               // way to know before pressing it.
               activity.joinability == VoiceJoinability.needsEnabling
-                  ? 'Enable & join'
-                  : 'Join',
+                  ? l10n.enableJoin
+                  : l10n.join,
               style: context.text.buttonLabel.copyWith(
                 color: colors.voiceConnected,
               ),

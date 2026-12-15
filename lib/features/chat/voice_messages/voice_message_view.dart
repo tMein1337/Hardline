@@ -12,6 +12,7 @@ import '../../common/app_tooltip.dart';
 import 'voice_message_content.dart';
 import 'voice_playback.dart';
 import 'waveform_bars.dart';
+import '../../../l10n/l10n.dart';
 
 /// The widest a voice message gets in the timeline.
 const kVoiceMessageMaxWidth = 360.0;
@@ -146,7 +147,7 @@ class _PlayButton extends StatelessWidget {
     final loading = phase == VoicePlaybackPhase.loading;
     final enabled = onPressed != null;
     return AppTooltip(
-      message: playing ? 'Pause' : 'Play',
+      message: playing ? l10n.pause : l10n.play,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -190,7 +191,7 @@ class _RateChip extends StatelessWidget {
     final colors = context.colors;
     final label = rate == rate.roundToDouble() ? '${rate.round()}×' : '$rate×';
     return AppTooltip(
-      message: 'Playback speed',
+      message: l10n.playbackSpeed,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

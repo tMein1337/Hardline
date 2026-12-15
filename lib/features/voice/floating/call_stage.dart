@@ -28,6 +28,7 @@ import '../widgets/voice_status_footer.dart' show shareScreenButton;
 import 'side_call.dart' show callInSideCardProvider;
 import 'stage_layout.dart';
 import 'tile_menu.dart';
+import '../../../l10n/l10n.dart';
 
 /// When each call started on this computer, for the clock in the top bar.
 final Map<String, DateTime> _callStarts = {};
@@ -449,7 +450,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                                 _TileButton(
                                   key: Key('tile_fullscreen_${entry.key}'),
                                   icon: Icons.fullscreen,
-                                  tooltip: 'Fullscreen (double-click)',
+                                  tooltip: l10n.fullscreenDoubleClick,
                                   onTap: _toggleFullscreen,
                                 ),
                                 const SizedBox(width: 4),
@@ -457,7 +458,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                               _TileButton(
                                 key: Key('tile_focus_${entry.key}'),
                                 icon: Icons.view_quilt_outlined,
-                                tooltip: 'Focus',
+                                tooltip: l10n.focus,
                                 onTap: () => ref
                                     .read(focusedTileProvider.notifier)
                                     .set(entry.key),
@@ -467,7 +468,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                                 builder: (context) => _TileButton(
                                   key: Key('tile_more_${entry.key}'),
                                   icon: Icons.more_horiz,
-                                  tooltip: 'More',
+                                  tooltip: l10n.more,
                                   onTap: () {
                                     final box =
                                         context.findRenderObject()!
@@ -603,7 +604,7 @@ class _HiddenBody extends ConsumerWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                "${entry.name}'s $what is hidden for you",
+                l10n.nameSWhatHidden(entry.name, what),
                 style: context.text.timestamp,
                 textAlign: TextAlign.center,
                 maxLines: 2,
@@ -619,7 +620,7 @@ class _HiddenBody extends ConsumerWidget {
                       screen: entry.isScreen,
                       hidden: false,
                     ),
-                child: const Text('Show'),
+                child: Text(l10n.showLabel),
               ),
             ],
           ),
@@ -665,7 +666,7 @@ class NameChip extends StatelessWidget {
             person.isLocal
                 ? '${person.displayName} (you)'
                 : screen
-                ? "${person.displayName}'s screen"
+                ? l10n.displaynameSScreen(person.displayName)
                 : person.displayName,
             style: text.timestamp.copyWith(
               fontSize: text.sized(12),
@@ -744,7 +745,7 @@ class _Fullscreen extends ConsumerStatefulWidget {
 }
 
 class _FullscreenState extends ConsumerState<_Fullscreen> {
-  final _focus = FocusNode(debugLabel: 'call fullscreen');
+  final _focus = FocusNode(debugLabel: l10n.callFullscreen);
   DateTime? _lastClick;
 
   @override
@@ -806,8 +807,11 @@ class _FullscreenState extends ConsumerState<_Fullscreen> {
                         vertical: 6,
                       ),
                       child: Text(
-                        '${tile.feed!.isScreenShare ? "${tile.person.displayName}'s screen" : tile.person.displayName}'
-                        '  ·  Esc or double-click to leave',
+                        l10n.fullscreenLeaveHint(
+                          tile.feed!.isScreenShare
+                              ? l10n.displaynameSScreen(tile.person.displayName)
+                              : tile.person.displayName,
+                        ),
                         style: context.text.timestamp.copyWith(
                           color: colors.textPrimary,
                         ),
@@ -882,7 +886,7 @@ class _TopBar extends ConsumerWidget {
                   ],
                   const SizedBox(width: 10),
                   Text(
-                    '$count in call · ${formatCallDuration(elapsed)}',
+                    l10n.countCallElapsed(count, formatCallDuration(elapsed)),
                     style: text.timestamp.copyWith(fontSize: text.sized(13)),
                   ),
                 ],
@@ -891,7 +895,7 @@ class _TopBar extends ConsumerWidget {
             _BarIcon(
               key: const Key('call_top_side_card'),
               icon: sideOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
-              tooltip: 'Side card',
+              tooltip: l10n.sideCard,
               selected: sideOpen,
               onTap: () =>
                   ref.read(shellPrefsProvider.notifier).toggleSideCard(),
@@ -901,7 +905,7 @@ class _TopBar extends ConsumerWidget {
               _BarIcon(
                 key: const Key('call_top_pin'),
                 icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-                tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
+                tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
                 selected: pinned!,
                 onTap: onPin,
               ),
@@ -1003,7 +1007,7 @@ class _ControlBar extends ConsumerWidget {
           _RoundButton(
             key: const Key('call_mic'),
             icon: micLive ? Icons.mic : Icons.mic_off,
-            tooltip: micLive ? 'Mute' : 'Unmute',
+            tooltip: micLive ? l10n.mute : l10n.unmute,
             active: !micLive,
             onTap: () => controller.setMicMuted(!controller.micMuted),
           ),
@@ -1011,7 +1015,7 @@ class _ControlBar extends ConsumerWidget {
           _RoundButton(
             key: const Key('call_deafen'),
             icon: controller.deafened ? Icons.headset_off : Icons.headset,
-            tooltip: controller.deafened ? 'Undeafen' : 'Deafen',
+            tooltip: controller.deafened ? l10n.undeafen : l10n.deafen,
             active: controller.deafened,
             onTap: () => controller.setDeafened(!controller.deafened),
           ),
@@ -1019,7 +1023,9 @@ class _ControlBar extends ConsumerWidget {
           _RoundButton(
             key: const Key('call_camera'),
             icon: controller.cameraOn ? Icons.videocam : Icons.videocam_off,
-            tooltip: controller.cameraOn ? 'Turn off camera' : 'Turn on camera',
+            tooltip: controller.cameraOn
+                ? l10n.turnOffCamera
+                : l10n.turnCamera2,
             onTap: () => controller.setCameraEnabled(!controller.cameraOn),
           ),
           gap(),
@@ -1028,14 +1034,14 @@ class _ControlBar extends ConsumerWidget {
             icon: controller.screenSharing
                 ? Icons.stop_screen_share
                 : Icons.screen_share,
-            tooltip: controller.screenSharing ? 'Sharing' : 'Share screen',
+            tooltip: controller.screenSharing ? l10n.sharing : l10n.shareScreen,
             onTap: () => shareScreenButton(context, ref),
           ),
           divider(),
           _RoundButton(
             key: const Key('call_layout'),
             icon: focus ? Icons.grid_view : Icons.view_quilt_outlined,
-            tooltip: focus ? 'Grid' : 'Focus',
+            tooltip: focus ? l10n.grid : l10n.focus,
             onTap: () {
               ref.read(focusedTileProvider.notifier).set(null);
               ref
@@ -1051,7 +1057,7 @@ class _ControlBar extends ConsumerWidget {
           _RoundButton(
             key: const Key('call_pip'),
             icon: Icons.picture_in_picture_alt,
-            tooltip: pip ? 'Hide floating video' : 'Show floating video',
+            tooltip: pip ? l10n.hideFloatingVideo : l10n.showFloatingVideo,
             active: pip,
             onTap: ref.read(pipShownProvider.notifier).toggle,
           ),
@@ -1059,14 +1065,14 @@ class _ControlBar extends ConsumerWidget {
           _RoundButton(
             key: const Key('call_to_side'),
             icon: Icons.view_sidebar_outlined,
-            tooltip: 'Move the call to the side card',
+            tooltip: l10n.moveCallSideCard,
             onTap: ref.read(callInSideCardProvider.notifier).move,
           ),
           gap(),
           _RoundButton(
             key: const Key('call_show_chat'),
             icon: Icons.chat_bubble_outline,
-            tooltip: 'Show chat',
+            tooltip: l10n.showChat,
             onTap: ref.read(timelinePreferredProvider.notifier).showTimeline,
           ),
           if (showPin && pinned != null) ...[
@@ -1074,7 +1080,7 @@ class _ControlBar extends ConsumerWidget {
             _RoundButton(
               key: const Key('call_controls_pin'),
               icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-              tooltip: pinned! ? 'Unpin bar' : 'Pin bar',
+              tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
               onTap: onPin,
             ),
           ],
@@ -1083,7 +1089,7 @@ class _ControlBar extends ConsumerWidget {
             key: const Key('call_leave'),
             width: 60,
             icon: Icons.call_end,
-            tooltip: 'Disconnect',
+            tooltip: l10n.disconnect,
             danger: true,
             onTap: controller.leave,
           ),

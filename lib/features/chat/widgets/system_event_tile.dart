@@ -13,8 +13,10 @@ import '../../voice/voice_participants_provider.dart';
 import '../../../core/util/display_name.dart';
 import '../../activity/activity_navigation.dart';
 import '../../rooms/room_upgrade.dart';
+import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// Muted one-liner for joins, leaves, topic changes and similar.
 class SystemEventTile extends ConsumerWidget {
@@ -39,11 +41,11 @@ class SystemEventTile extends ConsumerWidget {
         ? event.originServerTs.add(Duration(milliseconds: timeout))
         : null;
     if (!live || (until != null && until.isBefore(DateTime.now()))) {
-      return '$who shared their live location';
+      return l10n.whoSharedTheirLive(who);
     }
-    return '$who is sharing their live location'
-        '${until == null ? '' : ' until ${formatClockTime(until.toLocal())}'}'
-        ' (open it on a phone to follow it)';
+    return until == null
+        ? l10n.sharingLiveLocation(who)
+        : l10n.sharingLiveLocationUntil(who, formatClockTime(until.toLocal()));
   }
 
   @override
@@ -138,7 +140,7 @@ class SystemEventTile extends ConsumerWidget {
             TextButton(
               key: const Key('tombstone_follow'),
               onPressed: () => followTombstone(context, ref, event.room),
-              child: const Text('Go to the new room'),
+              child: Text(l10n.goNewRoom),
             ),
           // And the room it replaced, where the older messages are.
           if (_predecessorOf(event) case final old?
@@ -147,7 +149,7 @@ class SystemEventTile extends ConsumerWidget {
             TextButton(
               key: const Key('predecessor_open'),
               onPressed: () => openRoom(ref, old),
-              child: const Text('Older messages'),
+              child: Text(l10n.olderMessages),
             ),
         ],
       ),

@@ -13,6 +13,7 @@ import '../../../theme/theme_file_io.dart';
 import '../../../theme/theme_library.dart';
 import 'settings_layout.dart';
 import 'text_prompt.dart';
+import '../../../l10n/l10n.dart';
 
 /// The theme list: one row per theme, with everything that can be done to one.
 ///
@@ -35,17 +36,17 @@ class ThemeLibraryCard extends ConsumerWidget {
       children: [
         Row(
           children: [
-            const Expanded(child: SettingsLabel('Themes')),
+            Expanded(child: SettingsLabel(l10n.themes)),
             TextButton.icon(
               onPressed: () => _import(context, ref),
               icon: const Icon(Icons.file_open_outlined, size: 16),
-              label: const Text('Import…'),
+              label: Text(l10n.importLabel),
             ),
             const SizedBox(width: 4),
             TextButton.icon(
               onPressed: () => _create(context, ref),
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('New theme'),
+              label: Text(l10n.newTheme),
             ),
           ],
         ),
@@ -83,13 +84,11 @@ Future<void> createTheme(BuildContext context, WidgetRef ref) async {
 
   final name = await promptForText(
     context,
-    title: 'New theme',
-    description:
-        'Starts as a copy of "${source.name}". Every colour can be changed '
-        'afterwards, and the original is left alone.',
-    hint: 'Theme name',
+    title: l10n.newTheme,
+    description: l10n.startsCopyNameEvery(source.name),
+    hint: l10n.themeName,
     initial: '${source.name} (copy)',
-    confirmLabel: 'Create',
+    confirmLabel: l10n.create,
   );
   if (name == null || name.isEmpty || !context.mounted) return;
 
@@ -120,7 +119,7 @@ Future<void> importThemeFile(BuildContext context, WidgetRef ref) async {
   // collision, and the message must say what is actually in the list.
   final stored = ref.read(themeLibraryProvider).byId(id);
   messenger.showSnackBar(
-    SnackBar(content: Text('Imported "${stored?.name ?? imported.name}".')),
+    SnackBar(content: Text(l10n.importedName2(stored?.name ?? imported.name))),
   );
 }
 
@@ -178,7 +177,7 @@ class _ThemeRow extends ConsumerWidget {
                 const SizedBox(width: 10),
                 if (_builtIn) ...[
                   AppTooltip(
-                    message: 'Built-in. Duplicate it to make changes.',
+                    message: l10n.builtDuplicateMakeChanges,
                     child: Icon(
                       Icons.lock_outline,
                       size: 14,
@@ -214,23 +213,23 @@ class _ThemeRow extends ConsumerWidget {
                 if (!_builtIn)
                   _Action(
                     icon: Icons.drive_file_rename_outline,
-                    tooltip: 'Rename',
+                    tooltip: l10n.rename2,
                     onPressed: () => _rename(context, ref),
                   ),
                 _Action(
                   icon: Icons.content_copy_outlined,
-                  tooltip: 'Duplicate',
+                  tooltip: l10n.duplicate,
                   onPressed: () => _duplicate(ref),
                 ),
                 _Action(
                   icon: Icons.save_alt,
-                  tooltip: 'Export to a file',
+                  tooltip: l10n.exportFile,
                   onPressed: () => _export(context),
                 ),
                 if (!_builtIn)
                   _Action(
                     icon: Icons.delete_outline,
-                    tooltip: 'Delete',
+                    tooltip: l10n.delete,
                     color: colors.danger,
                     onPressed: () => _delete(context, ref),
                   ),
@@ -260,10 +259,10 @@ Future<void> renameTheme(
 ) async {
   final name = await promptForText(
     context,
-    title: 'Rename theme',
+    title: l10n.renameTheme,
     initial: entry.name,
-    hint: 'Theme name',
-    confirmLabel: 'Rename',
+    hint: l10n.themeName,
+    confirmLabel: l10n.rename2,
   );
   if (name == null || name.isEmpty) return;
   await ref.read(themeLibraryProvider.notifier).rename(entry.id, name);
@@ -284,7 +283,7 @@ Future<void> exportThemeFile(BuildContext context, ThemeEntry entry) async {
   try {
     final path = await exportTheme(entry);
     if (path == null) return;
-    messenger.showSnackBar(SnackBar(content: Text('Saved to $path')));
+    messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
   } catch (error) {
     messenger.showSnackBar(
       SnackBar(content: Text(describeThemeFileError(error))),
@@ -302,19 +301,16 @@ Future<void> deleteTheme(
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Delete "${entry.name}"?', style: context.text.title),
-      content: Text(
-        'Its colours are lost unless you have exported it to a file.',
-        style: context.text.subtitle,
-      ),
+      title: Text(l10n.deleteName2(entry.name), style: context.text.title),
+      content: Text(l10n.coloursLostUnlessHave, style: context.text.subtitle),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text('Delete', style: TextStyle(color: colors.danger)),
+          child: Text(l10n.delete, style: TextStyle(color: colors.danger)),
         ),
       ],
     ),

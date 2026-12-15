@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
 
 const _prefsKey = 'sas_display_v1';
 
@@ -14,13 +15,20 @@ const _prefsKey = 'sas_display_v1';
 /// this is purely about what is easier for a person to compare — not about
 /// security. See `sas_digits.dart` for why the digits are the way they are.
 enum SasDisplay {
-  numbers('Numbers', 'Twelve digits, in four groups of three.'),
-  emoji('Emoji', 'Seven pictures with their names, as Element shows them.');
+  numbers,
+  emoji;
 
-  const SasDisplay(this.label, this.description);
+  const SasDisplay();
 
-  final String label;
-  final String description;
+  String get label => switch (this) {
+    SasDisplay.numbers => l10n.numbers,
+    SasDisplay.emoji => l10n.emoji,
+  };
+
+  String get description => switch (this) {
+    SasDisplay.numbers => l10n.twelveDigitsFourGroups,
+    SasDisplay.emoji => l10n.sevenPicturesTheirNames,
+  };
 }
 
 /// What to show, given what the two sides actually agreed to.

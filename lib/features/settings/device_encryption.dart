@@ -9,6 +9,7 @@ import '../../core/storage/hardline_store.dart';
 import '../../core/storage/store_cipher.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
+import '../../l10n/l10n.dart';
 
 // Turning the encryption of this installation's stores on, off, and over to a
 // different passphrase.
@@ -87,20 +88,20 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
 
   /// Encrypts every store on this device with [passphrase].
   Future<bool> enable(String passphrase) =>
-      _move(from: null, to: passphrase, verb: 'Encrypting');
+      _move(from: null, to: passphrase, verb: l10n.encrypting2);
 
   /// Decrypts every store back to a plain SQLite file.
   Future<bool> disable() => _move(
     from: ref.read(devicePassphraseProvider),
     to: null,
-    verb: 'Decrypting',
+    verb: l10n.decrypting,
   );
 
   /// Re-keys every store from the current passphrase to [passphrase].
   Future<bool> changePassphrase(String passphrase) => _move(
     from: ref.read(devicePassphraseProvider),
     to: passphrase,
-    verb: 'Changing the passphrase for',
+    verb: l10n.changingPassphrase,
   );
 
   void dismissError() =>
@@ -128,9 +129,7 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     final active = ref.read(activeClientProvider);
     final store = active.client.database;
     if (store is! HardlineStore) {
-      state = const DeviceEncryptionState(
-        error: 'This account is not on a store Hardline can re-key.',
-      );
+      state = DeviceEncryptionState(error: l10n.accountNotStoreHardline);
       return false;
     }
 
@@ -145,7 +144,7 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     state = DeviceEncryptionState(
       busy: true,
       message: keys.length == 1
-          ? '$verb the store…'
+          ? l10n.verbStore(verb)
           : '$verb ${keys.length} stores…',
     );
 
@@ -205,13 +204,9 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
   }
 
   String _describe(Object error) => switch (error) {
-    StoreCipherUnavailable() =>
-      'This build of Hardline has no encryption in its SQLite library, so it '
-          'will not pretend to encrypt anything. Nothing was changed.',
-    WrongStorePassphrase() =>
-      'One of the accounts on this device is on a different passphrase, so '
-          'nothing was changed.',
-    _ => 'Could not change how the stores are encrypted: $error',
+    StoreCipherUnavailable() => l10n.buildHardlineHasNo,
+    WrongStorePassphrase() => l10n.oneAccountsDeviceDifferent,
+    _ => l10n.couldNotChangeHow(error),
   };
 }
 

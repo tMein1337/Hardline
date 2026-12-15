@@ -10,6 +10,7 @@ import '../../activity/activity_prefs_state.dart';
 import '../../activity/message_activity_log.dart';
 import '../../activity/widgets/following_manager.dart';
 import '../widgets/settings_layout.dart';
+import '../../../l10n/l10n.dart';
 
 /// What the Home screen's activity summary watches, and how far back it looks.
 class ActivityPane extends ConsumerWidget {
@@ -24,46 +25,37 @@ class ActivityPane extends ConsumerWidget {
     }
 
     return SettingsPane(
-      title: 'Activity',
-      description:
-          'The summary on the Home screen, showing where the people you follow '
-          'are. Nothing here is sent anywhere — following someone is a note to '
-          'yourself, and they are never told.',
+      title: l10n.activity,
+      description: l10n.summaryHomeScreenShowing,
       children: [
-        const SettingsLabel('What to show'),
+        SettingsLabel(l10n.whatShow),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Column(
             children: [
               SettingsSwitchTile(
                 value: prefs.showVoice,
-                title: 'People in voice channels',
-                hint:
-                    'Who is in a call right now, in any room — including rooms '
-                    'you have never opened.',
+                title: l10n.peopleVoiceChannels,
+                hint: l10n.whoCallRightNow,
                 onChanged: controller.setShowVoice,
               ),
               SettingsSwitchTile(
                 value: prefs.showActive,
-                title: 'People typing or recently active',
-                hint:
-                    'Shows a live "typing…" badge, and otherwise how long ago '
-                    'they last said something.',
+                title: l10n.peopleTypingRecentlyActive,
+                hint: l10n.showsLiveTypingBadge,
                 onChanged: controller.setShowActive,
               ),
               SettingsSwitchTile(
                 value: prefs.showMessages,
-                title: 'Recent messages',
-                hint:
-                    'The messages themselves, newest first. Clicking one opens '
-                    'its channel and scrolls to it.',
+                title: l10n.recentMessages,
+                hint: l10n.messagesThemselvesNewestFirst,
                 onChanged: controller.setShowMessages,
               ),
             ],
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('How far back "recent" reaches'),
+        SettingsLabel(l10n.howFarBackRecent),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -76,19 +68,17 @@ class ActivityPane extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'Applies to both the "recently active" list and the message '
-                'feed. Widening it takes effect immediately, up to the 24 '
-                'hours the app keeps.',
+                l10n.appliesBothRecentlyActive,
                 style: context.text.timestamp,
               ),
             ],
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('History'),
+        SettingsLabel(l10n.history),
         const _HistoryCard(),
         const SizedBox(height: 24),
-        SettingsLabel('Following · ${prefs.following.length}'),
+        SettingsLabel(l10n.followingFollowingCount(prefs.following.length)),
         const SettingsCard(child: FollowingManager(showHeader: false)),
       ],
     );
@@ -106,31 +96,29 @@ class ActivityPane extends ConsumerWidget {
       height: 1.6,
     );
     return SettingsPane(
-      title: 'Activity',
-      description: 'The summary on Home: where the people you follow are.',
+      title: l10n.activity,
+      description: l10n.summaryHomeWherePeople,
       aside: _ActivityPreview(
         prefs: prefs,
         window: _labelOf(prefs.recentWindow),
       ),
       children: [
-        const SettingsLabel('What to show'),
+        SettingsLabel(l10n.whatShow),
         SettingsToggleRow(
           value: prefs.showVoice,
-          title: 'People in voice channels',
-          hint:
-              'Who is in a call right now, in any room, including rooms you '
-              'have never opened.',
+          title: l10n.peopleVoiceChannels,
+          hint: l10n.whoCallRightNowAny,
           onChanged: controller.setShowVoice,
         ),
         SettingsToggleRow(
           value: prefs.showActive,
-          title: 'People typing or recently active',
+          title: l10n.peopleTypingRecentlyActive,
           onChanged: controller.setShowActive,
         ),
         SettingsToggleRow(
           value: prefs.showMessages,
-          title: 'Recent messages',
-          inline: 'newest first',
+          title: l10n.recentMessages,
+          inline: l10n.newestFirst,
           onChanged: controller.setShowMessages,
         ),
         const SizedBox(height: 6),
@@ -139,7 +127,7 @@ class ActivityPane extends ConsumerWidget {
             SizedBox(
               width: 170,
               child: Text(
-                'How far back',
+                l10n.howFarBack,
                 style: context.text.messageBody.copyWith(
                   color: context.colors.textHeader,
                 ),
@@ -158,18 +146,15 @@ class ActivityPane extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.only(left: 170, top: 6),
-          child: Text(
-            'Only changes what is shown. Hardline always keeps the last 24 h.',
-            style: note,
-          ),
+          child: Text(l10n.onlyChangesWhatShown, style: note),
         ),
         const SizedBox(height: 22),
-        SettingsLabel('Following · ${prefs.following.length}'),
+        SettingsLabel(l10n.followingFollowingCount(prefs.following.length)),
         const FollowingManager(showHeader: false),
         const SizedBox(height: 4),
-        Text('• Following is a note to yourself. Nobody is told.', style: note),
+        Text(l10n.followingNoteYourselfNobody, style: note),
         const SizedBox(height: 22),
-        const SettingsLabel('History'),
+        SettingsLabel(l10n.history),
         const _HistoryCard(),
       ],
     );
@@ -219,8 +204,8 @@ class _HistoryCard extends ConsumerWidget {
           SettingsToggleRow(
             key: const Key('activity_backfill_on_launch'),
             value: prefs.backfillOnLaunch,
-            title: 'Fetch history when the app starts',
-            subtitle: 'Might delay startup time.',
+            title: l10n.fetchHistoryWhenApp,
+            subtitle: l10n.mightDelayStartupTime,
             onChanged: toggle,
           ),
           const SizedBox(height: 4),
@@ -231,7 +216,7 @@ class _HistoryCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Fetch history now',
+                      l10n.fetchHistoryNow,
                       style: context.text.messageBody.copyWith(
                         color: context.colors.textHeader,
                       ),
@@ -247,7 +232,7 @@ class _HistoryCard extends ConsumerWidget {
                     : () => ref
                           .read(messageActivityLogProvider.notifier)
                           .backfillNow(),
-                child: const Text('Fetch history'),
+                child: Text(l10n.fetchHistory),
               ),
             ],
           ),
@@ -260,18 +245,12 @@ class _HistoryCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsHint(
-            message:
-                'Without this the summary only knows what has arrived since '
-                'the app opened, plus the newest message in each room, and '
-                'fills in as you use it. With it, the app asks the server for '
-                'each room\'s recent history on start-up — complete '
-                'immediately, at the cost of a few seconds and one request '
-                'per room.',
+            message: l10n.withoutSummaryOnlyKnows,
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: prefs.backfillOnLaunch,
               title: Text(
-                'Fetch history when the app starts',
+                l10n.fetchHistoryWhenApp,
                 style: context.text.messageBody,
               ),
               onChanged: (value) async {
@@ -301,7 +280,7 @@ class _HistoryCard extends ConsumerWidget {
                           .read(messageActivityLogProvider.notifier)
                           .backfillNow(),
                 icon: const Icon(Icons.history, size: 18),
-                label: const Text('Catch up now'),
+                label: Text(l10n.catchUpNow),
               ),
             ],
           ),
@@ -321,19 +300,17 @@ class _StatusLine extends StatelessWidget {
     final colors = context.colors;
 
     final (text, color) = switch (backfill.phase) {
-      BackfillPhase.idle => ('Not run yet this session.', colors.textMuted),
+      BackfillPhase.idle => (l10n.notRunYetSession, colors.textMuted),
       BackfillPhase.running => (
-        'Catching up… ${backfill.done} of ${backfill.total} rooms.',
+        l10n.catchingUpDoneTotalRooms(backfill.done, backfill.total),
         colors.textMuted,
       ),
       BackfillPhase.done => (
-        'Caught up on ${backfill.total} rooms, '
-            '${backfill.fetched} message${backfill.fetched == 1 ? '' : 's'} '
-            'added.',
+        l10n.caughtUpRooms(backfill.total, backfill.fetched),
         colors.success,
       ),
       BackfillPhase.failed => (
-        'Could not finish: ${backfill.error ?? 'unknown error'}',
+        l10n.couldNotFinishError(backfill.error ?? l10n.unknownError2),
         colors.voiceError,
       ),
     };
@@ -427,7 +404,7 @@ class _ActivityPreview extends StatelessWidget {
       key: const Key('activity_preview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsLabel('Home › Activity'),
+        SettingsLabel(l10n.homeActivity),
         SettingsAsideCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,23 +413,23 @@ class _ActivityPreview extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Activity',
+                      l10n.activity,
                       style: text.messageBody.copyWith(
                         fontWeight: FontWeight.w700,
                         color: colors.textHeader,
                       ),
                     ),
                   ),
-                  Text('Last $window', style: muted),
+                  Text(l10n.lastWindow(window), style: muted),
                 ],
               ),
               if (nothing)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Text('Nothing is shown.', style: muted),
+                  child: Text(l10n.nothingShown, style: muted),
                 ),
               if (prefs.showVoice) ...[
-                heading('In voice'),
+                heading(l10n.voice),
                 row(
                   Container(
                     width: 8,
@@ -469,27 +446,22 @@ class _ActivityPreview extends StatelessWidget {
                 ),
               ],
               if (prefs.showActive) ...[
-                heading('Recently active'),
+                heading(l10n.recentlyActive),
                 row(
                   avatar('Mara'),
                   'Mara',
-                  'typing… in #design-1-0',
+                  l10n.typingDesign,
                   'now',
                   whenColor: colors.success,
                 ),
                 row(avatar('Jonas'), 'Jonas', '#windows-builds', '12 min'),
               ],
               if (prefs.showMessages) ...[
-                heading('Recent messages'),
-                row(
-                  avatar('Lena'),
-                  'Lena: Calls tonight at 8?',
-                  '#general',
-                  '5 min',
-                ),
+                heading(l10n.recentMessages),
+                row(avatar('Lena'), l10n.lenaCallsTonight, '#general', '5 min'),
                 row(
                   avatar('Jonas'),
-                  'Jonas: Building the profile version now.',
+                  l10n.jonasBuildingProfileVersion,
                   '#windows-builds',
                   '38 min',
                 ),
@@ -498,10 +470,7 @@ class _ActivityPreview extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          '• Nothing here is sent anywhere. It is built from rooms you are in.',
-          style: muted.copyWith(height: 1.6),
-        ),
+        Text(l10n.nothingHereSentAnywhere, style: muted.copyWith(height: 1.6)),
       ],
     );
   }

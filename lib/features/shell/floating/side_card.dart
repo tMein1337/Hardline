@@ -22,6 +22,7 @@ import '../../voice/floating/side_call.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import 'user_card.dart';
+import '../../../l10n/l10n.dart';
 
 /// Width of the side card.
 /// The side card's default width; it can be dragged wider or narrower.
@@ -100,7 +101,7 @@ class SideCard extends ConsumerWidget {
                               padding: const EdgeInsets.only(right: 4),
                               child: _TabChip(
                                 key: const Key('side_tab_1_chat'),
-                                label: 'Chat',
+                                label: l10n.chat,
                                 selected: chat,
                                 onTap: () => ref
                                     .read(sideChatShownProvider.notifier)
@@ -135,7 +136,7 @@ class SideCard extends ConsumerWidget {
                   if (onClose case final close?)
                     CardIconButton(
                       icon: Icons.close,
-                      tooltip: 'Close the side card',
+                      tooltip: l10n.closeSideCard,
                       size: 26,
                       onTap: close,
                     ),
@@ -223,7 +224,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
   Widget build(BuildContext context) {
     final roomId = ref.watch(selectedRoomIdProvider);
     if (roomId == null) {
-      return const _TabHint('Open a room to see who is in it.');
+      return _TabHint(l10n.openRoomSeeWho);
     }
     // Asks the homeserver for everyone once; until it answers, the people
     // already known are shown.
@@ -251,16 +252,16 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             style: context.text.subtitle,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               isDense: true,
-              hintText: 'Find someone',
+              hintText: l10n.findSomeone,
               prefixIcon: Icon(Icons.search, size: 16),
             ),
           ),
         ),
         Expanded(
           child: rows.isEmpty
-              ? const _TabHint('Nobody matches.')
+              ? _TabHint(l10n.nobodyMatches)
               : ListView(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                   children: rows,
@@ -333,7 +334,7 @@ class _ThreadsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final roomId = ref.watch(selectedRoomIdProvider);
     if (roomId == null) {
-      return const _TabHint('Open a room to see its threads.');
+      return _TabHint(l10n.openRoomSeeThreads);
     }
     return ThreadsTab(key: ValueKey(roomId), roomId: roomId);
   }
@@ -348,10 +349,10 @@ class _ActivityTab extends ConsumerWidget {
     final voice = ref.watch(followedVoiceActivityProvider).items;
     final messages = ref.watch(followedMessagesProvider).items;
     if (voice.isEmpty && messages.isEmpty) {
-      return const Column(
+      return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _TabHint('Follow people to see here what they are up to.'),
+          _TabHint(l10n.followPeopleSeeHere),
           SizedBox(height: 8),
           AddPeopleButton(),
         ],
@@ -361,11 +362,11 @@ class _ActivityTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
       children: [
         if (voice.isNotEmpty) ...[
-          const CardSectionTitle('In calls'),
+          CardSectionTitle(l10n.calls2),
           for (final entry in voice) VoiceActivityRow(activity: entry),
         ],
         if (messages.isNotEmpty) ...[
-          const CardSectionTitle('Messages'),
+          CardSectionTitle(l10n.messages),
           for (final entry in messages) MessageActivityRow(activity: entry),
         ],
       ],
@@ -396,11 +397,11 @@ class _FollowingPanel extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
           child: Row(
             children: [
-              const Expanded(child: CardSectionTitle('Following')),
+              Expanded(child: CardSectionTitle(l10n.following)),
               if (onClose case final close?)
                 CardIconButton(
                   icon: Icons.close,
-                  tooltip: 'Close the side card',
+                  tooltip: l10n.closeSideCard,
                   size: 26,
                   onTap: close,
                 ),
@@ -409,11 +410,9 @@ class _FollowingPanel extends ConsumerWidget {
         ),
         Expanded(
           child: people.isEmpty
-              ? const Column(
+              ? Column(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _TabHint('Follow people to see here where they are.'),
-                  ],
+                  children: [_TabHint(l10n.followPeopleSeeHereWhere)],
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
@@ -473,7 +472,7 @@ class _FollowingPanel extends ConsumerWidget {
                                         Text(
                                           call == null
                                               ? person.userId
-                                              : 'In ${call.roomName}',
+                                              : l10n.roomname(call.roomName),
                                           style: context.text.timestamp
                                               .copyWith(
                                                 color: call == null

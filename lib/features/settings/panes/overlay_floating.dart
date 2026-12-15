@@ -30,34 +30,29 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
     );
 
     return SettingsPane(
-      title: 'Overlay',
-      description: 'Shows who is talking on top of a full-screen game.',
+      title: l10n.overlay,
+      description: l10n.showsWhoTalkingTop,
       aside: _OverlayPreview(layout: selected),
       children: [
-        const SettingsLabel('Call overlay'),
+        SettingsLabel(l10n.callOverlay),
         SettingsToggleRow(
           key: const Key('overlay_enabled'),
           value: prefs.enabled,
-          title: 'Show the overlay during calls',
-          subtitle: 'Who is talking, on top of a full-screen game.',
+          title: l10n.showOverlayDuringCalls,
+          subtitle: l10n.whoTalkingTopFull,
           onChanged: notifier.setEnabled,
         ),
         SettingsToggleRow(
           key: const Key('overlay_exclude_capture'),
           value: prefs.excludeFromCapture,
-          title: 'Hide it from screen shares',
-          subtitle: 'Others would see a copy of themselves.',
+          title: l10n.hideScreenShares,
+          subtitle: l10n.othersWouldSeeCopy,
           onChanged: notifier.setExcludeFromCapture,
         ),
         const SizedBox(height: 8),
-        Text(
-          '• Games in exclusive fullscreen bypass it. Use borderless or '
-          'windowed fullscreen.\n'
-          '• Windows only for now.',
-          style: note,
-        ),
+        Text(l10n.gamesExclusiveFullscreenBypass, style: note),
         const SizedBox(height: 22),
-        const SettingsLabel('Layouts'),
+        SettingsLabel(l10n.layouts),
         for (final layout in prefs.layouts)
           _LayoutRow(
             key: Key('overlay_layout_${layout.id}'),
@@ -69,7 +64,7 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
             onTap: () => setState(() => _selectedId = layout.id),
             onDuplicate: () {
               final copy = notifier.addLayout(
-                '${layout.name} copy',
+                l10n.layoutCopy(layout.label),
                 copyOf: layout,
               );
               setState(() => _selectedId = copy.id);
@@ -82,7 +77,7 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
         _NewLayoutRow(
           onNew: () {
             final created = notifier.addLayout(
-              'Layout ${prefs.layouts.length + 1}',
+              l10n.layoutLayoutsCount(prefs.layouts.length + 1),
               copyOf: prefs.layoutById(prefs.defaultLayoutId),
             );
             setState(() => _selectedId = created.id);
@@ -92,7 +87,7 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
         const SizedBox(height: 8),
         SettingsMore(
           key: const Key('overlay_more'),
-          label: 'Size, fading and placement of "${selected.name}"',
+          label: l10n.sizeFadingPlacementName(selected.label),
           children: [
             _SelectedLayout(
               key: ValueKey(selected.id),
@@ -158,10 +153,10 @@ class _LayoutRowState extends State<_LayoutRow> {
         ? 0.035
         : 0.0;
     final sub = widget.users.isNotEmpty
-        ? 'Used by ${widget.users.join(', ')}'
+        ? l10n.usedUsers(widget.users.join(', '))
         : widget.isDefault
-        ? 'Everything without its own layout'
-        : 'No game uses it yet';
+        ? l10n.everythingWithoutOwnLayout
+        : l10n.noGameUsesYet;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -191,7 +186,7 @@ class _LayoutRowState extends State<_LayoutRow> {
                   shape: context.shapes.rounded(10),
                 ),
                 child: Text(
-                  floatingInitialsOf(layout.name),
+                  floatingInitialsOf(layout.label),
                   style: text.buttonLabel.copyWith(
                     fontSize: text.sized(12),
                     fontWeight: FontWeight.w700,
@@ -211,14 +206,17 @@ class _LayoutRowState extends State<_LayoutRow> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          layout.name,
+                          layout.label,
                           style: text.messageBody.copyWith(
                             fontWeight: FontWeight.w600,
                             color: colors.textHeader,
                           ),
                         ),
                         if (widget.isDefault)
-                          _SmallTag(label: 'Default', color: colors.textLink),
+                          _SmallTag(
+                            label: l10n.defaultLabel,
+                            color: colors.textLink,
+                          ),
                       ],
                     ),
                     Text(
@@ -234,7 +232,7 @@ class _LayoutRowState extends State<_LayoutRow> {
               TextButton(
                 key: Key('overlay_duplicate_${layout.id}'),
                 onPressed: widget.onDuplicate,
-                child: const Text('Duplicate'),
+                child: Text(l10n.duplicate),
               ),
               if (!widget.isDefault && widget.canDelete) ...[
                 const SizedBox(width: 8),
@@ -242,7 +240,7 @@ class _LayoutRowState extends State<_LayoutRow> {
                   key: Key('overlay_delete_${layout.id}'),
                   style: TextButton.styleFrom(foregroundColor: colors.danger),
                   onPressed: widget.onDelete,
-                  child: const Text('Delete'),
+                  child: Text(l10n.delete),
                 ),
               ],
             ],
@@ -301,7 +299,7 @@ class _NewLayoutRow extends StatelessWidget {
                     key: const Key('overlay_new_layout'),
                     onTap: onNew,
                     child: Text(
-                      '+ New layout',
+                      l10n.newLayout,
                       style: text.messageBody.copyWith(
                         color: colors.textHeader,
                       ),
@@ -309,7 +307,7 @@ class _NewLayoutRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Assign it to a game by its .exe name.',
+                  l10n.assignGameExeName,
                   style: text.timestamp.copyWith(color: colors.textMuted),
                 ),
               ],
@@ -318,7 +316,7 @@ class _NewLayoutRow extends StatelessWidget {
           TextButton(
             key: const Key('overlay_add_game'),
             onPressed: onAddGame,
-            child: const Text('Add game…'),
+            child: Text(l10n.addGame),
           ),
         ],
       ),
@@ -351,7 +349,7 @@ class _AddGameDialogState extends State<_AddGameDialog> {
       color: context.colors.textMuted,
     );
     return AlertDialog(
-      title: const Text('Add game'),
+      title: Text(l10n.addGame2),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -366,21 +364,21 @@ class _AddGameDialogState extends State<_AddGameDialog> {
               onSubmitted: (value) => Navigator.of(context).pop(value),
             ),
             const SizedBox(height: 8),
-            Text('• Gets the layout "${widget.layout}"', style: muted),
+            Text(l10n.getsLayoutLayout(widget.layout), style: muted),
             if (widget.suggestion.isNotEmpty)
-              Text('• Filled in: the last program you were in', style: muted),
+              Text(l10n.filledLastProgramWere, style: muted),
           ],
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           key: const Key('overlay_add_game_confirm'),
           onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Add'),
+          child: Text(l10n.add),
         ),
       ],
     );
@@ -422,7 +420,7 @@ class _SelectedLayout extends ConsumerWidget {
             SizedBox(
               width: 150,
               child: Text(
-                'Name',
+                l10n.name,
                 style: context.text.subtitle.copyWith(
                   color: colors.textPrimary,
                 ),
@@ -454,13 +452,13 @@ class _SelectedLayout extends ConsumerWidget {
               TextButton(
                 key: const Key('overlay_make_default'),
                 onPressed: () => notifier.setDefaultLayout(layout.id),
-                child: const Text('Make default'),
+                child: Text(l10n.makeDefault),
               ),
           ],
         ),
         const SizedBox(height: 8),
         _Slider(
-          label: 'Avatar size',
+          label: l10n.avatarSize,
           value: layout.avatarSize,
           min: kMinOverlayAvatar,
           max: kMaxOverlayAvatar,
@@ -470,23 +468,23 @@ class _SelectedLayout extends ConsumerWidget {
           onCommit: (value) => change(layout.copyWith(avatarSize: value)),
         ),
         _Slider(
-          label: 'Visible when talking',
+          label: l10n.visibleWhenTalking,
           value: layout.activeOpacity,
           min: 0,
           max: 1,
           format: (value) =>
-              value == 0 ? 'Nothing at all' : '${(value * 100).round()}%',
+              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
           onChanged: (value) =>
               change(layout.copyWith(activeOpacity: value), write: false),
           onCommit: (value) => change(layout.copyWith(activeOpacity: value)),
         ),
         _Slider(
-          label: 'Visible when silent',
+          label: l10n.visibleWhenSilent,
           value: layout.idleOpacity,
           min: 0,
           max: 1,
           format: (value) =>
-              value == 0 ? 'Nothing at all' : '${(value * 100).round()}%',
+              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
           onChanged: (value) =>
               change(layout.copyWith(idleOpacity: value), write: false),
           onCommit: (value) => change(layout.copyWith(idleOpacity: value)),
@@ -496,33 +494,31 @@ class _SelectedLayout extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               layout.activeOpacity == 0 && layout.idleOpacity == 0
-                  ? 'Both at zero: the overlay never appears.'
+                  ? l10n.bothZeroOverlayNever
                   : layout.activeOpacity == 0
-                  ? 'At zero it stays hidden even while somebody talks.'
-                  : 'At zero it vanishes once "Stay up for" has passed.',
+                  ? l10n.zeroStaysHiddenEven
+                  : l10n.zeroVanishesOnceStay,
               style: context.text.timestamp.copyWith(color: colors.warning),
             ),
           ),
         SettingsToggleRow(
           key: const Key('overlay_show_names'),
           value: layout.showNames,
-          title: 'Show names',
+          title: l10n.showNames,
           onChanged: (value) => change(layout.copyWith(showNames: value)),
         ),
         SettingsToggleRow(
           key: const Key('overlay_horizontal'),
           value: layout.horizontal,
-          title: 'Side by side',
-          inline: 'instead of one below the other',
+          title: l10n.sideSide,
+          inline: l10n.insteadOneBelowOther,
           onChanged: (value) => change(layout.copyWith(horizontal: value)),
         ),
         const SizedBox(height: 18),
-        SettingsLabel('Games · ${games.length}'),
+        SettingsLabel(l10n.gamesGamesCount(games.length)),
         if (games.isEmpty)
           Text(
-            isDefault
-                ? '• Every game without its own layout uses this one.'
-                : '• No game uses this layout yet. Add one with "Add game…".',
+            isDefault ? l10n.everyGameWithoutOwn : l10n.noGameUsesLayout,
             style: note,
           ),
         for (final exe in games)
@@ -541,23 +537,21 @@ class _SelectedLayout extends ConsumerWidget {
                 TextButton(
                   key: Key('overlay_unassign_$exe'),
                   onPressed: () => notifier.unassign(exe),
-                  child: const Text('Remove'),
+                  child: Text(l10n.remove),
                 ),
               ],
             ),
           ),
         const SizedBox(height: 18),
-        const SettingsLabel('Fading · all layouts'),
+        SettingsLabel(l10n.fadingAllLayouts),
         _LingerCard(linger: prefs.linger),
         const SizedBox(height: 18),
-        const SettingsLabel('Placement · all layouts'),
+        SettingsLabel(l10n.placementAllLayouts),
         _MonitorPicker(prefs: prefs),
         const SizedBox(height: 6),
         Text(switch (ref.watch(hotkeysProvider)[HotkeyAction.overlayEdit]) {
-          final chord? => '• Drag the overlay itself: ${hotkeyLabel(chord)}',
-          _ =>
-            '• Drag the overlay itself. Bind '
-                '"${HotkeyAction.overlayEdit.label}" in Hotkeys first.',
+          final chord? => l10n.dragOverlayItselfChord(hotkeyLabel(chord)),
+          _ => l10n.dragOverlayItselfBind(HotkeyAction.overlayEdit.label),
         }, style: note),
       ],
     );
@@ -597,7 +591,7 @@ class _OverlayPreview extends ConsumerWidget {
       key: const Key('overlay_preview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsLabel('Preview · ${layout.name}'),
+        SettingsLabel(l10n.previewLayout(layout.label)),
         ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: AspectRatio(
@@ -643,7 +637,7 @@ class _OverlayPreview extends ConsumerWidget {
                     right: 12,
                     bottom: 8,
                     child: Text(
-                      'Game, borderless fullscreen',
+                      l10n.gameBorderlessFullscreen,
                       style: muted.copyWith(fontSize: context.text.sized(11)),
                     ),
                   ),
@@ -653,13 +647,7 @@ class _OverlayPreview extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          '• Jonas is talking (ring). The overlay fades as a whole once '
-          'nobody has spoken for a while.\n'
-          '• Mouse clicks always go to the game, except while moving the '
-          'overlay.',
-          style: muted,
-        ),
+        Text(l10n.jonasTalkingRingOverlay, style: muted),
       ],
     );
   }

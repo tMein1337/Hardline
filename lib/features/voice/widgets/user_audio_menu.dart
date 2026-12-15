@@ -12,6 +12,7 @@ import '../call_controller_provider.dart';
 import '../voice_participant.dart';
 import '../voice_prefs_controller.dart';
 import '../voice_prefs_state.dart';
+import '../../../l10n/l10n.dart';
 
 /// Per-user audio controls: how loud this person is, just for you.
 ///
@@ -80,12 +81,12 @@ class UserAudioMenu extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
-                    'Device $deviceId',
+                    l10n.deviceDeviceId(deviceId),
                     style: context.text.fieldLabel,
                   ),
                 ),
               _VolumeSlider(
-                label: 'Voice',
+                label: l10n.voice2,
                 icon: Icons.mic,
                 value: prefs.forDevice(deviceId).micVolume,
                 enabled: !prefs.locallyMuted,
@@ -106,13 +107,13 @@ class UserAudioMenu extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               _VolumeSlider(
-                label: 'Screen Share Audio',
+                label: l10n.screenShareAudio2,
                 icon: Icons.volume_up,
                 value: prefs.forDevice(deviceId).screenVolume,
                 enabled: !prefs.locallyMuted && hasScreenAudio,
                 disabledHint: hasScreenAudio
                     ? null
-                    : 'This person is not sharing audio right now.',
+                    : l10n.personNotSharingAudio,
                 onChanged: (value) => notifier.setUserScreenVolume(
                   participant.userId,
                   deviceId,
@@ -138,9 +139,9 @@ class UserAudioMenu extends ConsumerWidget {
                 value: ref
                     .watch(activityPrefsProvider)
                     .isFollowing(participant.userId),
-                title: Text('Follow', style: context.text.messageBody),
+                title: Text(l10n.follow, style: context.text.messageBody),
                 subtitle: Text(
-                  'Show their calls and messages on the Home screen.',
+                  l10n.showTheirCallsMessages,
                   style: context.text.timestamp,
                 ),
                 onChanged: (_) => ref
@@ -152,9 +153,9 @@ class UserAudioMenu extends ConsumerWidget {
               dense: true,
               value: prefs.locallyMuted,
               activeThumbColor: colors.voiceMutedIcon,
-              title: Text('Mute locally', style: context.text.messageBody),
+              title: Text(l10n.muteLocally, style: context.text.messageBody),
               subtitle: Text(
-                'Only affects what you hear.',
+                l10n.onlyAffectsWhatHear,
                 style: context.text.timestamp,
               ),
               onChanged: (muted) =>
@@ -178,15 +179,18 @@ class UserAudioMenu extends ConsumerWidget {
                 avatarMxc: participant.avatarMxc,
               );
             },
-            child: Text('Profile', style: TextStyle(color: colors.textMuted)),
+            child: Text(
+              l10n.profile,
+              style: TextStyle(color: colors.textMuted),
+            ),
           ),
         TextButton(
           onPressed: () => notifier.resetUser(participant.userId),
-          child: Text('Reset', style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.reset, style: TextStyle(color: colors.textMuted)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Done', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.done, style: TextStyle(color: colors.accent)),
         ),
       ],
     );

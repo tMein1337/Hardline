@@ -19,6 +19,7 @@ import '../selection_providers.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
+import '../../../l10n/l10n.dart';
 
 /// Width of the dock card.
 const kDockWidth = 64.0;
@@ -87,14 +88,14 @@ class SpaceDock extends ConsumerWidget {
             _DockTool(
               key: const Key('dock_pin'),
               icon: autoHide ? Icons.push_pin_outlined : Icons.push_pin,
-              label: autoHide ? 'Keep the spaces open' : 'Hide the spaces',
+              label: autoHide ? l10n.keepSpacesOpen : l10n.hideSpaces,
               active: !autoHide,
               onTap: () =>
                   ref.read(shellPrefsProvider.notifier).toggleDockPinned(),
             ),
             _DockTool(
               icon: Icons.add,
-              label: 'Add a space',
+              label: l10n.addSpace,
               onTap: () => AddSpaceDialog.show(context),
             ),
             const SizedBox(height: 10),

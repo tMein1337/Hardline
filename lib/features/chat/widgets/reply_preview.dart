@@ -12,8 +12,10 @@ import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../timeline_provider.dart';
+import '../../../l10n/l10n.dart';
+import '../../../l10n/matrix_localizations.dart';
 
-const _localizations = MatrixDefaultLocalizations();
+const _localizations = HardlineMatrixLocalizations();
 
 /// One line of what a message says, for a quote or a banner.
 ///
@@ -22,7 +24,7 @@ const _localizations = MatrixDefaultLocalizations();
 /// message, and must stay one line high.
 String messageSnippet(Event event) {
   final question = pollQuestion(event);
-  if (question != null) return 'Poll: $question';
+  if (question != null) return l10n.pollQuestion(question);
   return _bodySnippet(event);
 }
 
@@ -76,8 +78,8 @@ class ReplyPreview extends ConsumerWidget {
           onTap: null,
           child: Text(
             snapshot.connectionState == ConnectionState.done
-                ? 'Original message not available'
-                : 'Loading reply…',
+                ? l10n.originalMessageNotAvailable
+                : l10n.loadingReply,
             style: context.text.timestamp.copyWith(fontStyle: FontStyle.italic),
           ),
         );
@@ -111,7 +113,7 @@ class ReplyPreview extends ConsumerWidget {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              event.redacted ? 'Message deleted' : messageSnippet(event),
+              event.redacted ? l10n.messageDeleted : messageSnippet(event),
               style: context.text.timestamp.copyWith(color: colors.textMuted),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

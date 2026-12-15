@@ -152,6 +152,7 @@ class OverlaySnapshot {
     required this.layout,
     required this.palette,
     required this.editing,
+    this.language = 'en',
   });
 
   factory OverlaySnapshot.fromJson(Map<String, Object?> json) {
@@ -172,7 +173,7 @@ class OverlaySnapshot {
       people: people,
       layout: rawLayout is Map
           ? OverlayLayout.fromJson(rawLayout.cast<String, Object?>())
-          : const OverlayLayout(id: 'default', name: 'Default'),
+          : OverlayLayout(id: 'default', name: 'Default'),
       palette: rawPalette is Map
           ? OverlayPalette.fromJson(rawPalette.cast<String, Object?>())
           : const OverlayPalette(
@@ -181,6 +182,7 @@ class OverlaySnapshot {
               plate: 0xFF08080A,
             ),
       editing: json['editing'] is bool ? json['editing']! as bool : false,
+      language: json['language'] is String ? json['language']! as String : 'en',
     );
   }
 
@@ -192,12 +194,19 @@ class OverlaySnapshot {
   /// stand-ins when the call is empty so there is something to drag.
   final bool editing;
 
+  /// The app's language (`AppLocalizations.localeName`, e.g. `de`). The
+  /// overlay is a second engine with globals of its own, so the few words it
+  /// draws (the edit hint, the stand-ins) only come out in the app's language
+  /// if it is told which one that is.
+  final String language;
+
   Map<String, Object?> toJson() => {
     'kind': 'snapshot',
     'people': [for (final person in people) person.toJson()],
     'layout': layout.toJson(),
     'palette': palette.toJson(),
     'editing': editing,
+    'language': language,
   };
 
   /// [serial] numbers this particular *sending* of the snapshot, so the far
@@ -217,11 +226,12 @@ class OverlaySnapshot {
           listEquals(people, other.people) &&
           layout == other.layout &&
           palette == other.palette &&
-          editing == other.editing;
+          editing == other.editing &&
+          language == other.language;
 
   @override
   int get hashCode =>
-      Object.hash(Object.hashAll(people), layout, palette, editing);
+      Object.hash(Object.hashAll(people), layout, palette, editing, language);
 }
 
 /// The hot path: who is audible, and nothing else.

@@ -11,6 +11,7 @@ import '../activity_prefs_controller.dart';
 import '../activity_providers.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
+import '../../../l10n/l10n.dart';
 
 /// Who you follow, with a way to change it.
 ///
@@ -47,9 +48,9 @@ class FollowingManager extends ConsumerWidget {
     }
 
     return ActivitySection(
-      title: 'Following · ${following.length}',
+      title: l10n.followingFollowingCount(following.length),
       icon: Icons.person_add_alt,
-      emptyLabel: 'Nobody yet.',
+      emptyLabel: l10n.nobodyYet,
       trailing: const AddPeopleButton(),
       children: rows,
     );
@@ -65,7 +66,7 @@ class AddPeopleButton extends ConsumerWidget {
     return TextButton.icon(
       onPressed: () => FollowPickerDialog.show(context),
       icon: const Icon(Icons.add, size: 16),
-      label: const Text('Add people'),
+      label: Text(l10n.addPeople),
     );
   }
 }
@@ -95,7 +96,7 @@ class _FollowingRow extends ConsumerWidget {
       title: Text(person.displayName),
       subtitle: Text(person.userId),
       trailing: IconButton(
-        tooltip: 'Unfollow',
+        tooltip: l10n.unfollow,
         iconSize: 16,
         visualDensity: VisualDensity.compact,
         color: colors.textMuted,
@@ -168,7 +169,7 @@ class _FollowPickerDialogState extends ConsumerState<FollowPickerDialog> {
 
     return AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text('Follow someone', style: context.text.title),
+      title: Text(l10n.followSomeone, style: context.text.title),
       content: SizedBox(
         width: 420,
         height: 420,
@@ -179,8 +180,8 @@ class _FollowPickerDialogState extends ConsumerState<FollowPickerDialog> {
               controller: _controller,
               autofocus: true,
               style: context.text.inputText,
-              decoration: const InputDecoration(
-                hintText: 'Search a name, or type @user:server',
+              decoration: InputDecoration(
+                hintText: l10n.searchNameTypeUser,
                 prefixIcon: Icon(Icons.search, size: 18),
               ),
               onChanged: (value) => setState(() => _query = value),
@@ -191,9 +192,8 @@ class _FollowPickerDialogState extends ConsumerState<FollowPickerDialog> {
                   ? Center(
                       child: Text(
                         candidates.isEmpty
-                            ? 'Nobody left to follow in the rooms you have '
-                                  'open.'
-                            : 'No match.',
+                            ? l10n.nobodyLeftFollowRooms
+                            : l10n.noMatch,
                         textAlign: TextAlign.center,
                         style: context.text.subtitle,
                       ),
@@ -207,7 +207,7 @@ class _FollowPickerDialogState extends ConsumerState<FollowPickerDialog> {
                               displayName: literal,
                               avatarMxc: null,
                             ),
-                            subtitle: 'Follow this id directly',
+                            subtitle: l10n.followIdDirectly,
                             onTap: () => _follow(literal),
                           ),
                         for (final person in matches)
@@ -226,7 +226,7 @@ class _FollowPickerDialogState extends ConsumerState<FollowPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text('Done', style: TextStyle(color: colors.accent)),
+          child: Text(l10n.done, style: TextStyle(color: colors.accent)),
         ),
       ],
     );

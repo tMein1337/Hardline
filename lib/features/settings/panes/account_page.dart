@@ -25,6 +25,7 @@ import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
 import 'account_extras.dart';
+import '../../../l10n/l10n.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -123,7 +124,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SettingsLabel('Profile'),
+        SettingsLabel(l10n.profile),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,7 +134,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Tooltip(
-                    message: 'Change picture',
+                    message: l10n.changePicture,
                     child: InkWell(
                       key: const Key('account_avatar'),
                       customBorder: const CircleBorder(),
@@ -155,9 +156,9 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                         TextField(
                           key: const Key('account_name'),
                           controller: _name,
-                          decoration: const InputDecoration(
-                            hintText: 'Display name',
-                            suffixText: 'Display name',
+                          decoration: InputDecoration(
+                            hintText: l10n.displayName,
+                            suffixText: l10n.displayName,
                             isDense: true,
                           ),
                         ),
@@ -182,7 +183,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                                   if (mounted) setState(() => _copied = false);
                                 });
                               },
-                              child: Text(_copied ? 'Copied' : 'Copy'),
+                              child: Text(_copied ? l10n.copied : l10n.copy),
                             ),
                           ],
                         ),
@@ -191,7 +192,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           children: [
                             OutlinedButton(
                               onPressed: busy ? null : _pickAvatar,
-                              child: const Text('Upload picture…'),
+                              child: Text(l10n.uploadPicture),
                             ),
                             if (profile?.avatarUrl != null)
                               TextButton(
@@ -205,7 +206,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                                             profileControllerProvider.notifier,
                                           )
                                           .removeAvatar,
-                                child: const Text('Remove picture'),
+                                child: Text(l10n.removePicture),
                               ),
                           ],
                         ),
@@ -218,7 +219,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                 children: [
                   SizedBox(
                     width: 130,
-                    child: Text('Status', style: context.text.messageBody),
+                    child: Text(l10n.status, style: context.text.messageBody),
                   ),
                   Expanded(
                     child: SettingsChoice<StatusKind>(
@@ -245,7 +246,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                   SizedBox(
                     width: 130,
                     child: Text(
-                      'Status message',
+                      l10n.statusMessage,
                       style: context.text.messageBody,
                     ),
                   ),
@@ -254,8 +255,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                       key: const Key('account_status_message'),
                       controller: _message,
                       maxLength: 120,
-                      decoration: const InputDecoration(
-                        hintText: 'What are you up to?',
+                      decoration: InputDecoration(
+                        hintText: l10n.whatUp,
                         isDense: true,
                         counterText: '',
                       ),
@@ -271,7 +272,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Unsaved changes. Others still see the old profile.',
+                        l10n.unsavedChangesOthersStill,
                         style: context.text.timestamp.copyWith(
                           color: colors.warning,
                         ),
@@ -280,51 +281,51 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                     TextButton(
                       key: const Key('account_discard'),
                       onPressed: () => setState(_reset),
-                      child: const Text('Discard'),
+                      child: Text(l10n.discard),
                     ),
                     const SizedBox(width: 4),
                     FilledButton(
                       key: const Key('account_save'),
                       onPressed: _saving ? null : _save,
-                      child: const Text('Save'),
+                      child: Text(l10n.save),
                     ),
                   ],
                 )
               else if (_saved)
                 Text(
-                  '✓ Saved. Others see the new profile now.',
+                  l10n.savedOthersSeeNew,
                   style: context.text.timestamp.copyWith(color: colors.success),
                 ),
               if (ref.watch(profileControllerProvider) case AsyncError(
                 :final error,
               ))
                 Text(
-                  'Could not save that: $error',
+                  l10n.couldNotSaveError2(error),
                   style: context.text.timestamp.copyWith(color: colors.danger),
                 ),
             ],
           ),
         ),
         const SizedBox(height: 24),
-        const SettingsLabel('Accounts on this computer'),
+        SettingsLabel(l10n.accountsComputer),
         const _Accounts(),
         const SizedBox(height: 24),
-        const SettingsLabel('More'),
+        SettingsLabel(l10n.more),
         SettingsMoreHeader(
           tapKey: const Key('account_more'),
           open: _more,
-          label: 'Password, email, identity server, ignored people, deactivate',
+          label: l10n.passwordEmailIdentityServer,
           onTap: () => setState(() => _more = !_more),
         ),
         if (_more) ...[
           const SizedBox(height: 8),
           SettingsRow(
-            title: 'Password',
-            subtitle: 'You stay signed in here.',
+            title: l10n.password,
+            subtitle: l10n.staySignedHere,
             trailing: OutlinedButton(
               key: const Key('account_password'),
               onPressed: () => _changePassword(context),
-              child: const Text('Change…'),
+              child: Text(l10n.change),
             ),
           ),
           const SettingsDivider(),
@@ -352,8 +353,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     );
 
     return SettingsPane(
-      title: 'Account',
-      description: 'Your profile, status and the accounts on this computer.',
+      title: l10n.account,
+      description: l10n.profileStatusAccountsComputer,
       floatingDescription: false,
       aside: preview,
       children: [form],
@@ -376,12 +377,10 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final (old, next) = result;
     try {
       await ref.read(clientProvider).changePassword(next, oldPassword: old);
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('Password changed.')),
-      );
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.passwordChanged2)));
     } catch (error) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not change the password: $error')),
+        SnackBar(content: Text(l10n.couldNotChangePassword(error))),
       );
     }
   }
@@ -416,7 +415,7 @@ class _Accounts extends ConsumerWidget {
             child: OutlinedButton.icon(
               onPressed: () => LoginScreen.addAccount(context, ref),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add an account'),
+              label: Text(l10n.addAccount),
             ),
           ),
         ],
@@ -449,7 +448,7 @@ class _AccountRow extends ConsumerWidget {
               .signOutOther(entry.storageKey);
         }
       },
-      child: Text('Log out…', style: TextStyle(color: colors.danger)),
+      child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),
     );
     return SettingsRow(
       leading: MxAvatar(
@@ -472,7 +471,7 @@ class _AccountRow extends ConsumerWidget {
                 shape: context.shapes.rounded(6),
               ),
               child: Text(
-                'This window',
+                l10n.window,
                 style: context.text.timestamp.copyWith(color: colors.success),
               ),
             )
@@ -486,7 +485,7 @@ class _AccountRow extends ConsumerWidget {
                     .read(accountActionsProvider.notifier)
                     .switchTo(entry.storageKey);
               },
-              child: const Text('Switch'),
+              child: Text(l10n.switchLabel),
             ),
           logOut,
         ],
@@ -509,17 +508,16 @@ class _IgnoredPeople extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsRow(
-          title: 'Ignored people',
+          title: l10n.ignoredPeople,
           subtitle: ignored.isEmpty
-              ? 'Nobody. Ignore someone from their right-click menu.'
-              : 'Their messages and invites are hidden. '
-                    '${ignored.length} ignored.',
+              ? l10n.nobodyIgnoreSomeoneTheir
+              : l10n.theirMessagesInvitesHiddenIgnoredCount(ignored.length),
           trailing: ignored.isEmpty
               ? null
               : OutlinedButton(
                   key: const Key('account_ignored'),
                   onPressed: onToggle,
-                  child: Text(open ? 'Hide' : 'Show'),
+                  child: Text(open ? l10n.hideLabel : l10n.showLabel),
                 ),
         ),
         if (open)
@@ -531,7 +529,7 @@ class _IgnoredPeople extends ConsumerWidget {
                 trailing: TextButton(
                   key: Key('account_unignore_$userId'),
                   onPressed: () => unignorePerson(context, ref, userId),
-                  child: const Text('Stop ignoring'),
+                  child: Text(l10n.stopIgnoring),
                 ),
               ),
             ),
@@ -563,9 +561,9 @@ class _HowOthersSeeYou extends StatelessWidget {
     // What others see: do not disturb looks like away, appear offline like
     // offline.
     final (label, dot) = switch (kind) {
-      StatusKind.online => ('Online', colors.success),
-      StatusKind.away || StatusKind.doNotDisturb => ('Away', colors.warning),
-      StatusKind.invisible => ('Offline', colors.textFaint),
+      StatusKind.online => (l10n.online, colors.success),
+      StatusKind.away || StatusKind.doNotDisturb => (l10n.away, colors.warning),
+      StatusKind.invisible => (l10n.offline, colors.textFaint),
     };
     return Column(
       key: const Key('account_preview'),
@@ -574,11 +572,11 @@ class _HowOthersSeeYou extends StatelessWidget {
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const SettingsLabel('How others see you'),
+            SettingsLabel(l10n.howOthersSee),
             if (pending) ...[
               const SizedBox(width: 8),
               Text(
-                'after saving',
+                l10n.afterSaving,
                 style: context.text.timestamp.copyWith(color: colors.warning),
               ),
             ],
@@ -641,7 +639,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                 child: Row(
                   spacing: 8,
                   children: [
-                    for (final action in const ['Message', 'Call', 'More'])
+                    for (final action in [l10n.message, l10n.call, l10n.more])
                       Expanded(
                         child: Container(
                           height: 32,
@@ -668,10 +666,7 @@ class _HowOthersSeeYou extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '• Name and picture are public on your homeserver.\n'
-          '• Status is shared with people in your rooms. Appear offline '
-          'shares nothing.\n'
-          '• Do not disturb looks like Away to others.',
+          l10n.namePicturePublicHomeserver,
           style: context.text.timestamp.copyWith(height: 1.6),
         ),
       ],
@@ -709,7 +704,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     InputDecoration label(String text, {String? error}) =>
         InputDecoration(labelText: text, errorText: error, isDense: true);
     return AlertDialog(
-      title: const Text('Change password'),
+      title: Text(l10n.changePassword),
       content: SizedBox(
         width: 340,
         child: Column(
@@ -719,21 +714,21 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             TextField(
               controller: _old,
               obscureText: true,
-              decoration: label('Current password'),
+              decoration: label(l10n.currentPassword),
               onChanged: (_) => setState(() {}),
             ),
             TextField(
               controller: _new,
               obscureText: true,
-              decoration: label('New password (8 characters or more)'),
+              decoration: label(l10n.newPasswordCharactersMore),
               onChanged: (_) => setState(() {}),
             ),
             TextField(
               controller: _again,
               obscureText: true,
               decoration: label(
-                'New password again',
-                error: mismatch ? 'Does not match' : null,
+                l10n.newPasswordAgain,
+                error: mismatch ? l10n.doesNotMatch : null,
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -743,13 +738,13 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: ok
               ? () => Navigator.of(context).pop((_old.text, _new.text))
               : null,
-          child: const Text('Change'),
+          child: Text(l10n.change2),
         ),
       ],
     );

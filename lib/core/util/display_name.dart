@@ -29,6 +29,8 @@
 /// are removed. A Hebrew or Arabic name comes through unchanged.
 library;
 
+import '../../l10n/l10n.dart';
+
 /// The longest name that will be returned.
 ///
 /// Long enough for any real name including a long room title, short enough that
@@ -60,15 +62,15 @@ String _range(int from, int to) => '${_char(from)}-${_char(to)}';
 ///
 /// Returns [fallback] when nothing legible survives, so a caller never has to
 /// render an empty row.
-String displaySafeName(String? raw, {String fallback = 'Unknown'}) {
-  if (raw == null) return fallback;
+String displaySafeName(String? raw, {String? fallback}) {
+  if (raw == null) return fallback ?? l10n.unknown;
 
   var name = raw.replaceAll(_dangerous, '');
   // Any remaining whitespace — including the tab and newline deliberately left
   // above — becomes a single space, so a name is always one line.
   name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-  if (name.isEmpty) return fallback;
+  if (name.isEmpty) return fallback ?? l10n.unknown;
 
   if (name.length > kMaxDisplayNameLength) {
     // A trailing ellipsis rather than a hard cut, so a truncated name is
