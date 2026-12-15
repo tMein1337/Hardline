@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/storage/hardline_store.dart';
 import '../../core/storage/store_cipher.dart';
+import '../../core/storage/system_key.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../../l10n/l10n.dart';
+import 'store_key_boot.dart';
 
 // Turning the encryption of this installation's stores on, off, and over to a
 // different passphrase.
@@ -36,6 +38,26 @@ final bootPassphraseProvider = Provider<String?>(
   ),
 );
 
+/// The key the system keeps for this installation's stores (see
+/// `core/storage/system_key.dart`), as `main()` found or made it. Null where
+/// the platform has no key store or it could not be used.
+final bootSystemKeyProvider = Provider<String?>((ref) => null);
+
+/// The system key, once known. Turning the passphrase off can create it.
+class SystemKey extends Notifier<String?> {
+  @override
+  String? build() => ref.watch(bootSystemKeyProvider);
+
+  void hold(String key) => state = key;
+}
+
+final systemKeyProvider = NotifierProvider<SystemKey, String?>(SystemKey.new);
+
+/// Where the system key is kept. Overridden in tests.
+final systemKeyStoreProvider = Provider<Future<SystemKeyStore?> Function()>(
+  (ref) => deviceKeyStore,
+);
+
 /// The passphrase every store in this installation is currently keyed with.
 ///
 /// Null means they are not encrypted. Lives in memory only, and deliberately:
@@ -56,10 +78,20 @@ final devicePassphraseProvider = NotifierProvider<DevicePassphrase, String?>(
   DevicePassphrase.new,
 );
 
-/// Whether the stores on this device are encrypted.
-final deviceEncryptionEnabledProvider = Provider<bool>(
-  (ref) => ref.watch(devicePassphraseProvider) != null,
-);
+/// Whether the stores are protected by a passphrase the user chose.
+///
+/// The key held for the stores is either that passphrase, the system key, or
+/// null for plain files.
+final deviceEncryptionEnabledProvider = Provider<bool>((ref) {
+  final held = ref.watch(devicePassphraseProvider);
+  return held != null && held != ref.watch(systemKeyProvider);
+});
+
+/// Whether the stores are encrypted with the system key (and no passphrase).
+final storesUseSystemKeyProvider = Provider<bool>((ref) {
+  final held = ref.watch(devicePassphraseProvider);
+  return held != null && held == ref.watch(systemKeyProvider);
+});
 
 /// The shortest passphrase the settings pane will accept.
 ///
@@ -86,16 +118,29 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
   @override
   DeviceEncryptionState build() => const DeviceEncryptionState();
 
-  /// Encrypts every store on this device with [passphrase].
-  Future<bool> enable(String passphrase) =>
-      _move(from: null, to: passphrase, verb: l10n.encrypting2);
-
-  /// Decrypts every store back to a plain SQLite file.
-  Future<bool> disable() => _move(
+  /// Encrypts every store on this device with [passphrase], from the system
+  /// key or from plain files.
+  Future<bool> enable(String passphrase) => _move(
     from: ref.read(devicePassphraseProvider),
-    to: null,
-    verb: l10n.decrypting,
+    to: passphrase,
+    verb: l10n.encrypting2,
   );
+
+  /// Takes the passphrase off: the stores go back to the system key, or to
+  /// plain files where the system keeps no key.
+  Future<bool> disable() async {
+    var key = ref.read(systemKeyProvider);
+    if (key == null) {
+      final store = await ref.read(systemKeyStoreProvider)();
+      key = store == null ? null : await obtainSystemKey(store);
+      if (key != null) ref.read(systemKeyProvider.notifier).hold(key);
+    }
+    return _move(
+      from: ref.read(devicePassphraseProvider),
+      to: key,
+      verb: l10n.decrypting,
+    );
+  }
 
   /// Re-keys every store from the current passphrase to [passphrase].
   Future<bool> changePassphrase(String passphrase) => _move(

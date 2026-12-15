@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 189
-- Declared directly by this project: 41
+- Declared directly by this project: 42
 
 ## Platform and native components
 
@@ -1307,7 +1307,7 @@ SOFTWARE.
 ### dbus 0.7.13
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/dbus
 
 ```text

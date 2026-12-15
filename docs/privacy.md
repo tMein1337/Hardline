@@ -59,19 +59,22 @@ Megolm session keys needed to read encrypted history — are held in the same
 Matrix SDK database, managed by the Matrix Dart SDK and the `vodozemac`
 cryptographic library.
 
-**By default the database is not encrypted at rest.** It is then protected by
-your operating system's file permissions and by whatever full-disk encryption
-you have enabled. On a machine where another person has an administrator
-account, or on an unencrypted disk that is lost or stolen, treat these files as
-readable.
+**By default the database is encrypted with a key the system keeps for you.**
+On Windows the key is random and sealed with DPAPI for your Windows user
+(`device-key.dpapi` beside the databases); on Linux it is kept in the Secret
+Service (GNOME Keyring, KWallet), which unlocks when you log in. Nobody types
+anything at start. Programs running as you can still get the key. On macOS,
+and on Linux without a Secret Service, the database is not encrypted by
+default; it is then protected by the app sandbox (macOS), file permissions and
+whatever full-disk encryption you have enabled.
 
-**You can encrypt it** under `Settings → Security → Encrypt the data stored on
-this device`. Every account's database is then encrypted with a passphrase you
-choose (SQLite3MultipleCiphers, ChaCha20-Poly1305, with the key derived from the
-passphrase by PBKDF2-SHA256), and Hardline asks for it each time it starts. That
-covers the access token, the encryption keys, the messages and the cached
-attachments, since all of them live in that database. Hardline does not use the
-Windows credential store or DPAPI, so the passphrase is the only key.
+**You can set a passphrase** under `Settings → Security → Encrypt the data
+stored on this device`. Every account's database is then encrypted with a
+passphrase you choose instead (SQLite3MultipleCiphers, ChaCha20-Poly1305, with
+the key derived from the passphrase by PBKDF2-SHA256), and Hardline asks for it
+each time it starts. That covers the access token, the encryption keys, the
+messages and the cached attachments, since all of them live in that database.
+The passphrase is then the only key.
 
 What that protects against, and what it does not:
 
