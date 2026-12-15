@@ -94,8 +94,7 @@ What needs a game, a second monitor, or a call with somebody in it:
 1. **Over a game.** Minecraft in Borderless Fullscreen: the HUD is there. The
    same game in true Fullscreen: it is not, and the app does not crash or hang
    waiting for it. The second half is the documented limitation behaving as
-   documented — see "Exclusive fullscreen is out of reach" in
-   [notes.md](notes.md).
+   documented: exclusive fullscreen is out of reach for any overlay window.
 2. **Alt-tab, repeatedly.** Switch to the app and back to the game a few
    times. The overlay must still be on top; that is what the two-second
    `HWND_TOPMOST` timer is for. The test covers one activation of an ordinary
@@ -121,9 +120,9 @@ What needs a game, a second monitor, or a call with somebody in it:
    audio still works after the overlay has been shown and hidden a few times.
 
 **Not implemented, deliberately:** the overlay cannot show video streams. That
-is the architecture, not an omission — see "Which is also why the overlay cannot
-show video" in [notes.md](notes.md), which also records the one route to it
-(`DwmRegisterThumbnail`) if it is ever wanted.
+is the architecture, not an omission: a second Flutter engine cannot render the
+app engine's textures. The one route to it, if it is ever wanted, is
+`DwmRegisterThumbnail`.
 
 ## 5. The MatrixRTC ring is a revision behind the MSC
 
@@ -419,7 +418,6 @@ in `.github/workflows/nix.yml` to each new NixOS release.
 
 - Video streams inside the always-on-top overlay. Not possible as the overlay
   is built — a second Flutter engine cannot render the app engine's textures —
-  but `DwmRegisterThumbnail` could mirror the grid's tiles into it. See "Which
-  is also why the overlay cannot show video" in notes.md.
+  but `DwmRegisterThumbnail` could mirror the grid's tiles into it.
 - The overlay on Linux and macOS. The Dart half is platform-agnostic already;
   what does not exist is the equivalent of `windows/runner/overlay_window.cpp`.

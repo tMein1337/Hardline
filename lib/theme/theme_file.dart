@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// Reads and writes `.theme.json` files. The format is documented in
-/// notes.md, under "Custom themes".
+/// Reads and writes `.theme.json` files.
 ///
 /// Pure: no `dart:io`, no dialogs, no providers — those live in
 /// `theme_file_io.dart`. That split is what lets every rule below be tested by
