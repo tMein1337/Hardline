@@ -92,4 +92,3 @@ Konsolenausgabe und Fehler aus dem Lauf auswerten.
 - Jede Dart-Datei beginnt mit dem SPDX-Header (siehe vorhandene Dateien).
 - Lizenz: AGPL-3.0-or-later. Neue Abhängigkeiten mit `docs/development.md`,
   `THIRD_PARTY_NOTICES.md` und `docs/nix.md` abgleichen.
-- Der Plan und offene Punkte stehen in `docs/todos.md`.

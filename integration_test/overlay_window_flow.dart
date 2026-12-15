@@ -284,7 +284,7 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // docs/todos.md 4 — the parts of it one person and no game can check.
+  // The overlay in a call: the parts one person and no game can check.
   // ---------------------------------------------------------------------------
 
   /// Joins a two-person call and waits until the roster is on screen.

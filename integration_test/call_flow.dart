@@ -649,7 +649,8 @@ void main() {
     // this rig cannot judge: B's jitter buffer grows by about 100ms for every
     // second of audio, gate or no gate — it was seen climbing past a second
     // while A's gate never closed — so anything measured late in this test
-    // carries a delay that has nothing to do with A. See docs/todos.md item 2.
+    // carries a delay that has nothing to do with A. Two machines would settle
+    // it.
     expect(
       back! - const Duration(milliseconds: 1500),
       lessThan(const Duration(seconds: 2)),
