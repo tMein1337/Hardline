@@ -12,18 +12,23 @@ import 'bootstrap/matrix_bootstrap.dart';
 import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
+import 'core/storage/cross_process_prefs.dart';
 import 'core/storage/store_cipher.dart';
 import 'core/storage/system_key.dart';
 import 'core/util/app_log.dart';
+import 'features/accounts/account_entry.dart';
 import 'features/accounts/account_registry.dart';
+import 'features/accounts/account_window_notice.dart';
+import 'features/accounts/account_windows.dart';
 import 'features/accounts/active_client.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
 import 'features/settings/store_key_boot.dart';
 import 'features/settings/system/network_prefs.dart';
+import 'l10n/l10n.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // First, so a problem report has the whole start.
   AppLog.install();
@@ -37,6 +42,10 @@ Future<void> main() async {
   // Loaded before runApp so the theme and the account list can be read
   // synchronously and the first frame is already correctly colored, on the
   // right account.
+  //
+  // Through a store that re-reads the file before each write, because another
+  // Hardline window may be writing it too — see `cross_process_prefs.dart`.
+  installCrossProcessPrefs();
   final prefs = await SharedPreferences.getInstance();
 
   // Before any HTTP client exists: a client keeps the proxy it was made with.
@@ -51,9 +60,19 @@ Future<void> main() async {
         : 'End-to-end encryption is NOT available.',
   );
 
-  // Which account was last in use decides which database to open. Everything
-  // after this point goes through ActiveClientController.
-  var storageKey = bootStorageKey(readAccounts(prefs));
+  // Which account to open: the one this window was opened for with "Open in
+  // new window", or else the one last in use. Everything after this point
+  // goes through ActiveClientController.
+  //
+  // Either way the account's lock is taken here, before its store is read,
+  // because another window may already have it open (`account_lock.dart`).
+  final windowAccount = windowAccountFromArgs(args);
+  final opened = await _claimAccount(readAccounts(prefs), windowAccount);
+  if (opened case _Refused(:final title, :final message)) {
+    runAccountWindowNotice(prefs: prefs, title: title, message: message);
+    return;
+  }
+  var storageKey = (opened as _Claimed).storageKey;
 
   // Whether this device's data is encrypted is asked of the store itself, not
   // of a setting: an encrypted SQLite file does not begin with the words
@@ -79,19 +98,29 @@ Future<void> main() async {
       // Erasing deletes the stores *and* the account list, so which account
       // to open has to be asked again. It now answers "the default one",
       // which does not exist yet, and the launch continues as a first run.
-      if (outcome.erased) storageKey = bootStorageKey(readAccounts(prefs));
+      if (outcome.erased) {
+        await accountLocks.release(storageKey);
+        // A window that was opened for one account has nothing left to show.
+        if (windowAccount != null) return closeAccountWindow();
+        storageKey = bootStorageKey(readAccounts(prefs));
+      }
     }
   }
-  if (passphrase == null && keyStore != null) {
-    systemKey ??= await obtainSystemKey(keyStore);
-    if (systemKey != null) {
-      final paths = [
-        for (final key in {
-          storageKey,
-          ...readAccounts(prefs).entries.map((e) => e.storageKey),
-        })
-          await accountStorePath(key),
-      ];
+  // Every store moves to the system key at once or none does, and a store
+  // another window has open is not rewritten under it. So the move is left to
+  // a launch of the main window while no account is open anywhere else.
+  if (passphrase == null && keyStore != null && windowAccount == null) {
+    final keys = {
+      storageKey,
+      ...readAccounts(prefs).entries.map((e) => e.storageKey),
+    };
+    var openElsewhere = false;
+    for (final key in keys) {
+      if (await accountLocks.isOpenElsewhere(key)) openElsewhere = true;
+    }
+    if (!openElsewhere) systemKey ??= await obtainSystemKey(keyStore);
+    if (!openElsewhere && systemKey != null) {
+      final paths = [for (final key in keys) await accountStorePath(key)];
       if (await encryptPlainStores(paths, systemKey)) passphrase = systemKey;
     }
   }
@@ -109,7 +138,57 @@ Future<void> main() async {
       encryptionAvailable: encryptionAvailable,
       passphrase: passphrase,
       systemKey: systemKey,
+      windowAccount: windowAccount,
     ),
+  );
+}
+
+sealed class _Launch {}
+
+class _Claimed extends _Launch {
+  _Claimed(this.storageKey);
+  final String storageKey;
+}
+
+class _Refused extends _Launch {
+  _Refused(this.title, this.message);
+  final String Function() title;
+  final String Function() message;
+}
+
+/// Picks the account this launch opens and takes its lock.
+///
+/// A window opened for one account opens that one or nothing. The ordinary
+/// launch prefers the account last in use and, when another window has that
+/// one, the first remembered account nobody has open — rather than refusing to
+/// start because a second window was left open when the first was closed.
+Future<_Launch> _claimAccount(
+  AccountsState accounts,
+  String? windowAccount,
+) async {
+  if (windowAccount != null) {
+    if (accounts.byKey(windowAccount) == null) {
+      return _Refused(() => l10n.account, () => l10n.accountNoLongerHere);
+    }
+    if (!await accountLocks.tryAcquire(windowAccount)) {
+      return _Refused(
+        () => l10n.alreadyOpenTitle,
+        () => l10n.accountOpenInAnotherWindow,
+      );
+    }
+    return _Claimed(windowAccount);
+  }
+
+  final candidates = {
+    bootStorageKey(accounts),
+    for (final entry in accounts.entries) entry.storageKey,
+  };
+  for (final key in candidates) {
+    if (await accountLocks.tryAcquire(key)) return _Claimed(key);
+  }
+  return _Refused(
+    () => l10n.alreadyOpenTitle,
+    () => l10n.allAccountsOpenElsewhere,
   );
 }
 
@@ -141,6 +220,7 @@ Widget hardlineRoot({
   required bool encryptionAvailable,
   required String? passphrase,
   String? systemKey,
+  String? windowAccount,
   Widget child = const HardlineApp(),
 }) => ProviderScope(
   key: kAppScopeKey,
@@ -150,6 +230,7 @@ Widget hardlineRoot({
     encryptionAvailableProvider.overrideWithValue(encryptionAvailable),
     bootPassphraseProvider.overrideWithValue(passphrase),
     bootSystemKeyProvider.overrideWithValue(systemKey),
+    windowAccountProvider.overrideWithValue(windowAccount),
   ],
   child: child,
 );

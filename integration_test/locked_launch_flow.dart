@@ -92,9 +92,11 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LoginScreen)),
     );
-    final client = container.read(activeClientProvider).client;
+    final active = container.read(activeClientProvider);
     await tester.pumpWidget(const SizedBox.shrink());
-    await client.dispose();
+    // Also gives the account's lock back, which would otherwise stay held by
+    // this process for the suites that run after it.
+    await disposeAccountClient(active.client, active.storageKey);
   }
 
   tearDown(() {
@@ -111,7 +113,7 @@ void main() {
     tester,
   ) async {
     // Not awaited: `main` stops at the lock screen until it is answered.
-    final launched = app.main();
+    final launched = app.main(const []);
     await pumpUntil(
       tester,
       () => find.text('I have lost the passphrase').evaluate().isNotEmpty,

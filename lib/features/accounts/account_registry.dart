@@ -65,18 +65,18 @@ class AccountRegistry extends Notifier<AccountsState> {
   /// same account through "Add account" replaces the row instead of listing the
   /// person twice — the new session owns a different database, and the old one
   /// is dead the moment its token is gone.
-  Future<void> upsert(AccountEntry entry) {
-    final existing = state.entries.indexWhere(
+  Future<void> upsert(AccountEntry entry) => _mutate((current) {
+    final existing = current.entries.indexWhere(
       (e) => e.storageKey == entry.storageKey || e.userId == entry.userId,
     );
-    final entries = [...state.entries];
+    final entries = [...current.entries];
     if (existing == -1) {
       entries.add(entry);
     } else {
       entries[existing] = entry;
     }
-    return _persist(state.copyWith(entries: entries));
-  }
+    return current.copyWith(entries: entries);
+  });
 
   /// Updates the cached profile of an account already in the list.
   ///
@@ -87,43 +87,69 @@ class AccountRegistry extends Notifier<AccountsState> {
     String? displayName,
     String? avatarUrl,
   }) {
-    final entry = state.byKey(storageKey);
-    if (entry == null) return Future.value();
-
-    final next = entry.copyWith(displayName: displayName, avatarUrl: avatarUrl);
-    if (next == entry) return Future.value();
-
-    return _persist(
-      state.copyWith(
+    // Checked against what this window knows first, so that a profile listener
+    // firing with nothing new does not read the preferences file every time.
+    final known = state.byKey(storageKey);
+    if (known == null ||
+        known.copyWith(displayName: displayName, avatarUrl: avatarUrl) ==
+            known) {
+      return Future.value();
+    }
+    return _mutate((current) {
+      final entry = current.byKey(storageKey);
+      if (entry == null) return current;
+      final next = entry.copyWith(
+        displayName: displayName,
+        avatarUrl: avatarUrl,
+      );
+      return current.copyWith(
         entries: [
-          for (final e in state.entries) e.storageKey == storageKey ? next : e,
+          for (final e in current.entries)
+            e.storageKey == storageKey ? next : e,
         ],
-      ),
-    );
+      );
+    });
   }
 
-  Future<void> remove(String storageKey) {
+  Future<void> remove(String storageKey) => _mutate((current) {
     final entries = [
-      for (final e in state.entries)
+      for (final e in current.entries)
         if (e.storageKey != storageKey) e,
     ];
     // Never leave `active` pointing at a removed account: everything downstream
     // reads the active key to decide which database to open.
-    final active = state.activeStorageKey == storageKey
+    final active = current.activeStorageKey == storageKey
         ? entries.firstOrNull?.storageKey
-        : state.activeStorageKey;
+        : current.activeStorageKey;
 
-    return _persist(AccountsState(entries: entries, activeStorageKey: active));
-  }
+    return AccountsState(entries: entries, activeStorageKey: active);
+  });
 
   Future<void> setActive(String storageKey) =>
-      _persist(state.copyWith(activeStorageKey: storageKey));
+      _mutate((current) => current.copyWith(activeStorageKey: storageKey));
 
-  Future<void> _persist(AccountsState next) async {
-    state = next;
-    await ref
-        .read(prefsProvider)
-        .setString(_prefsKey, jsonEncode(next.toJson()));
+  /// The last write, so the next one starts after it.
+  Future<void> _pending = Future.value();
+
+  /// Applies [change] to the list as it is **on disk**, not as this window
+  /// last saw it.
+  ///
+  /// Another Hardline window (see `account_windows.dart`) may have added,
+  /// removed or renamed an account since this one started. Writing this
+  /// window's copy back would undo that; re-reading first means each change
+  /// touches only what it is about. Writes are chained because the re-read
+  /// and the write are two steps, and two changes from this window must not
+  /// both start from the same read.
+  Future<void> _mutate(AccountsState Function(AccountsState current) change) {
+    final run = _pending.then((_) async {
+      final prefs = ref.read(prefsProvider);
+      await prefs.reload();
+      final next = change(readAccounts(prefs));
+      state = next;
+      await prefs.setString(_prefsKey, jsonEncode(next.toJson()));
+    });
+    _pending = run.catchError((Object _) {});
+    return run;
   }
 }
 

@@ -61,6 +61,12 @@ dependencies:
   pointycastle: ^4.0.0
   path_provider: ^2.1.6
   shared_preferences: ^2.5.5
+  # Already resolved transitively via shared_preferences, but listed because
+  # core/storage/cross_process_prefs.dart builds the Windows and Linux stores
+  # itself, so that two Hardline windows can share the preferences file.
+  shared_preferences_linux: ^2.4.1
+  shared_preferences_platform_interface: ^2.4.2
+  shared_preferences_windows: ^2.4.1
   sqflite_common_ffi: ^2.4.2
   # Already resolved transitively via matrix, but listed explicitly because we
   # implement WebRTCDelegate and extend MediaDevices — both are its types, so

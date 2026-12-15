@@ -30,6 +30,10 @@ import 'color_slots.dart';
 /// Surfaces are near-black and separated by very little luminance, the way a
 /// bezel is separated from a display; structure comes from thin rules and from
 /// the accent, not from a staircase of greys.
+///
+/// The palettes after the first three swap the accent and the tint of the
+/// surfaces, but keep that vocabulary: green, amber and red mean the same in
+/// every one of them, and the link colour stays apart from the accent.
 abstract final class AppPalettes {
   /// The app default: a lit flight deck at night.
   static const dark = AppPalette(
@@ -268,6 +272,457 @@ abstract final class AppPalettes {
     avatarPalette: _avatarRampDay,
   );
 
+  /// Navy panels and a blue accent: the sky just after sunset.
+  static const blueHour = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFF0B0D13),
+      ColorSlot.roomSidebar: Color(0xFF0E1219),
+      ColorSlot.timelineBackground: Color(0xFF12161F),
+      ColorSlot.elevatedSurface: Color(0xFF1D212A),
+      ColorSlot.floatingSurface: Color(0xFF07090C),
+      ColorSlot.scrim: Color(0xCC000000),
+
+      ColorSlot.messageHover: Color(0xFF1A1E27),
+      ColorSlot.listItemHover: Color(0xFF21242D),
+      ColorSlot.listItemSelected: Color(0xFF19263C),
+      ColorSlot.railIdle: Color(0xFF191B21),
+      ColorSlot.railHover: Color(0xFF4A90FF),
+
+      ColorSlot.textPrimary: Color(0xFFD3D9E4),
+      ColorSlot.textHeader: Color(0xFFF2F5FA),
+      ColorSlot.textMuted: Color(0xFF8892A4),
+      ColorSlot.textFaint: Color(0xFF5F687A),
+      ColorSlot.textLink: Color(0xFF5CD0E6),
+      ColorSlot.textOnAccent: Color(0xFF0B0F17),
+
+      ColorSlot.accent: Color(0xFF4A90FF),
+      ColorSlot.accentHover: Color(0xFF69A3FF),
+      ColorSlot.accentPressed: Color(0xFF1C74FF),
+      ColorSlot.danger: Color(0xFFFF5A52),
+      ColorSlot.success: Color(0xFF34D17A),
+      ColorSlot.warning: Color(0xFFFFB84D),
+
+      ColorSlot.mentionBackground: Color(0xFF172133),
+      ColorSlot.mentionHoverBackground: Color(0xFF1A273E),
+      ColorSlot.mentionBar: Color(0xFF4A90FF),
+      ColorSlot.unreadBadge: Color(0xFFFF5A52),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFF4A90FF),
+
+      ColorSlot.divider: Color(0xFF242831),
+      ColorSlot.dividerStrong: Color(0xFF000000),
+      ColorSlot.scrollbarThumb: Color(0xFF363A42),
+      ColorSlot.scrollbarTrack: Color(0xFF0E1219),
+
+      ColorSlot.inputBackground: Color(0xFF191D26),
+      ColorSlot.inputBackgroundAlt: Color(0xFF0A0C11),
+      ColorSlot.inputBorder: Color(0xFF2B2F37),
+      ColorSlot.inputBorderFocused: Color(0xFF4A90FF),
+
+      ColorSlot.attachmentCard: Color(0xFF10141C),
+      ColorSlot.attachmentCardBorder: Color(0xFF262A33),
+      ColorSlot.attachmentPlaceholder: Color(0xFF1B1F28),
+      ColorSlot.attachmentTray: Color(0xFF0E1118),
+      ColorSlot.attachmentChip: Color(0xFF1D212A),
+      ColorSlot.dropOverlay: Color(0xE60B0D13),
+      ColorSlot.dropBorder: Color(0xFF4A90FF),
+
+      ColorSlot.voiceConnected: Color(0xFF34D17A),
+      ColorSlot.voiceConnecting: Color(0xFFFFB84D),
+      ColorSlot.voiceError: Color(0xFFFF5A52),
+      ColorSlot.voiceSpeakingRing: Color(0xFF4A90FF),
+      ColorSlot.voiceMutedIcon: Color(0xFFFF5A52),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFFF5A52),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFF21242D),
+      ColorSlot.voiceControlBar: Color(0xFF0A0C11),
+      ColorSlot.voiceControlIcon: Color(0xFF9BA4B4),
+      ColorSlot.voiceControlIconActive: Color(0xFF4A90FF),
+      ColorSlot.voiceControlDanger: Color(0xFFFF5A52),
+      ColorSlot.videoTileBackground: Color(0xFF000000),
+      ColorSlot.videoTilePlaceholder: Color(0xFF0E1118),
+      ColorSlot.volumeSliderTrack: Color(0xFF2B2F37),
+      ColorSlot.volumeSliderActive: Color(0xFF4A90FF),
+    },
+    avatarPalette: _avatarRamp,
+  );
+
+  /// Plum-grey panels and a violet accent.
+  static const twilight = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFF0E0C11),
+      ColorSlot.roomSidebar: Color(0xFF121017),
+      ColorSlot.timelineBackground: Color(0xFF17141D),
+      ColorSlot.elevatedSurface: Color(0xFF221F28),
+      ColorSlot.floatingSurface: Color(0xFF09080C),
+      ColorSlot.scrim: Color(0xCC000000),
+
+      ColorSlot.messageHover: Color(0xFF1F1C25),
+      ColorSlot.listItemHover: Color(0xFF25222B),
+      ColorSlot.listItemSelected: Color(0xFF2A233A),
+      ColorSlot.railIdle: Color(0xFF1C1A1F),
+      ColorSlot.railHover: Color(0xFFA784FF),
+
+      ColorSlot.textPrimary: Color(0xFFDAD4E3),
+      ColorSlot.textHeader: Color(0xFFF6F2FA),
+      ColorSlot.textMuted: Color(0xFF958EA2),
+      ColorSlot.textFaint: Color(0xFF655F71),
+      ColorSlot.textLink: Color(0xFF5CD0E6),
+      ColorSlot.textOnAccent: Color(0xFF120E18),
+
+      ColorSlot.accent: Color(0xFFA784FF),
+      ColorSlot.accentHover: Color(0xFFBDA3FF),
+      ColorSlot.accentPressed: Color(0xFF8656FF),
+      ColorSlot.danger: Color(0xFFFF5A6A),
+      ColorSlot.success: Color(0xFF3FCF8E),
+      ColorSlot.warning: Color(0xFFFFBF47),
+
+      ColorSlot.mentionBackground: Color(0xFF241E31),
+      ColorSlot.mentionHoverBackground: Color(0xFF2B243D),
+      ColorSlot.mentionBar: Color(0xFFA784FF),
+      ColorSlot.unreadBadge: Color(0xFFFF5A6A),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFFA784FF),
+
+      ColorSlot.divider: Color(0xFF29262F),
+      ColorSlot.dividerStrong: Color(0xFF000000),
+      ColorSlot.scrollbarThumb: Color(0xFF3B3840),
+      ColorSlot.scrollbarTrack: Color(0xFF121017),
+
+      ColorSlot.inputBackground: Color(0xFF1E1B24),
+      ColorSlot.inputBackgroundAlt: Color(0xFF0D0B10),
+      ColorSlot.inputBorder: Color(0xFF302C35),
+      ColorSlot.inputBorderFocused: Color(0xFFA784FF),
+
+      ColorSlot.attachmentCard: Color(0xFF15121A),
+      ColorSlot.attachmentCardBorder: Color(0xFF2B2831),
+      ColorSlot.attachmentPlaceholder: Color(0xFF201D26),
+      ColorSlot.attachmentTray: Color(0xFF121017),
+      ColorSlot.attachmentChip: Color(0xFF221F28),
+      ColorSlot.dropOverlay: Color(0xE60E0C11),
+      ColorSlot.dropBorder: Color(0xFFA784FF),
+
+      ColorSlot.voiceConnected: Color(0xFF3FCF8E),
+      ColorSlot.voiceConnecting: Color(0xFFFFBF47),
+      ColorSlot.voiceError: Color(0xFFFF5A6A),
+      ColorSlot.voiceSpeakingRing: Color(0xFFA784FF),
+      ColorSlot.voiceMutedIcon: Color(0xFFFF5A6A),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFFF5A6A),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFF25222B),
+      ColorSlot.voiceControlBar: Color(0xFF0D0B10),
+      ColorSlot.voiceControlIcon: Color(0xFFA6A0B2),
+      ColorSlot.voiceControlIconActive: Color(0xFFA784FF),
+      ColorSlot.voiceControlDanger: Color(0xFFFF5A6A),
+      ColorSlot.videoTileBackground: Color(0xFF000000),
+      ColorSlot.videoTilePlaceholder: Color(0xFF121017),
+      ColorSlot.volumeSliderTrack: Color(0xFF302C35),
+      ColorSlot.volumeSliderActive: Color(0xFFA784FF),
+    },
+    avatarPalette: _avatarRamp,
+  );
+
+  /// Deep teal panels and a teal accent; links turn blue so they stay apart from it.
+  static const seaLevel = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFF090E0E),
+      ColorSlot.roomSidebar: Color(0xFF0C1213),
+      ColorSlot.timelineBackground: Color(0xFF0F1718),
+      ColorSlot.elevatedSurface: Color(0xFF1A2223),
+      ColorSlot.floatingSurface: Color(0xFF06090A),
+      ColorSlot.scrim: Color(0xCC000000),
+
+      ColorSlot.messageHover: Color(0xFF171F20),
+      ColorSlot.listItemHover: Color(0xFF1E2626),
+      ColorSlot.listItemSelected: Color(0xFF112E2C),
+      ColorSlot.railIdle: Color(0xFF171C1C),
+      ColorSlot.railHover: Color(0xFF1FC8B4),
+
+      ColorSlot.textPrimary: Color(0xFFD0DCDC),
+      ColorSlot.textHeader: Color(0xFFF0F7F7),
+      ColorSlot.textMuted: Color(0xFF839595),
+      ColorSlot.textFaint: Color(0xFF586868),
+      ColorSlot.textLink: Color(0xFF7FB2FF),
+      ColorSlot.textOnAccent: Color(0xFF061211),
+
+      ColorSlot.accent: Color(0xFF1FC8B4),
+      ColorSlot.accentHover: Color(0xFF28DEC8),
+      ColorSlot.accentPressed: Color(0xFF19A090),
+      ColorSlot.danger: Color(0xFFFF5C55),
+      ColorSlot.success: Color(0xFF4ADB6E),
+      ColorSlot.warning: Color(0xFFFFB547),
+
+      ColorSlot.mentionBackground: Color(0xFF102726),
+      ColorSlot.mentionHoverBackground: Color(0xFF11302E),
+      ColorSlot.mentionBar: Color(0xFF1FC8B4),
+      ColorSlot.unreadBadge: Color(0xFFFF5C55),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFF1FC8B4),
+
+      ColorSlot.divider: Color(0xFF21292A),
+      ColorSlot.dividerStrong: Color(0xFF000000),
+      ColorSlot.scrollbarThumb: Color(0xFF333B3C),
+      ColorSlot.scrollbarTrack: Color(0xFF0C1213),
+
+      ColorSlot.inputBackground: Color(0xFF161E1F),
+      ColorSlot.inputBackgroundAlt: Color(0xFF080D0D),
+      ColorSlot.inputBorder: Color(0xFF283031),
+      ColorSlot.inputBorderFocused: Color(0xFF1FC8B4),
+
+      ColorSlot.attachmentCard: Color(0xFF0E1516),
+      ColorSlot.attachmentCardBorder: Color(0xFF232B2C),
+      ColorSlot.attachmentPlaceholder: Color(0xFF182021),
+      ColorSlot.attachmentTray: Color(0xFF0C1213),
+      ColorSlot.attachmentChip: Color(0xFF1A2223),
+      ColorSlot.dropOverlay: Color(0xE6090E0E),
+      ColorSlot.dropBorder: Color(0xFF1FC8B4),
+
+      ColorSlot.voiceConnected: Color(0xFF4ADB6E),
+      ColorSlot.voiceConnecting: Color(0xFFFFB547),
+      ColorSlot.voiceError: Color(0xFFFF5C55),
+      ColorSlot.voiceSpeakingRing: Color(0xFF1FC8B4),
+      ColorSlot.voiceMutedIcon: Color(0xFFFF5C55),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFFF5C55),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFF1E2626),
+      ColorSlot.voiceControlBar: Color(0xFF080D0D),
+      ColorSlot.voiceControlIcon: Color(0xFF96A7A7),
+      ColorSlot.voiceControlIconActive: Color(0xFF1FC8B4),
+      ColorSlot.voiceControlDanger: Color(0xFFFF5C55),
+      ColorSlot.videoTileBackground: Color(0xFF000000),
+      ColorSlot.videoTilePlaceholder: Color(0xFF0C1213),
+      ColorSlot.volumeSliderTrack: Color(0xFF283031),
+      ColorSlot.volumeSliderActive: Color(0xFF1FC8B4),
+    },
+    avatarPalette: _avatarRamp,
+  );
+
+  /// Black and white with a yellow accent, for the most legible text. Hovers, borders and
+  /// selection are drawn much stronger than in the other themes.
+  static const highContrast = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFF000000),
+      ColorSlot.roomSidebar: Color(0xFF000000),
+      ColorSlot.timelineBackground: Color(0xFF000000),
+      ColorSlot.elevatedSurface: Color(0xFF1F1F1F),
+      ColorSlot.floatingSurface: Color(0xFF000000),
+      ColorSlot.scrim: Color(0xCC000000),
+
+      ColorSlot.messageHover: Color(0xFF151515),
+      ColorSlot.listItemHover: Color(0xFF282828),
+      ColorSlot.listItemSelected: Color(0xFF3D3302),
+      ColorSlot.railIdle: Color(0xFF252525),
+      ColorSlot.railHover: Color(0xFFFFD60A),
+
+      ColorSlot.textPrimary: Color(0xFFFFFFFF),
+      ColorSlot.textHeader: Color(0xFFFFFFFF),
+      ColorSlot.textMuted: Color(0xFFC8C8CC),
+      ColorSlot.textFaint: Color(0xFF9E9EA4),
+      ColorSlot.textLink: Color(0xFF5CE1FF),
+      ColorSlot.textOnAccent: Color(0xFF000000),
+
+      ColorSlot.accent: Color(0xFFFFD60A),
+      ColorSlot.accentHover: Color(0xFFFFDB29),
+      ColorSlot.accentPressed: Color(0xFFDBB600),
+      ColorSlot.danger: Color(0xFFFF5C5C),
+      ColorSlot.success: Color(0xFF3DE67A),
+      ColorSlot.warning: Color(0xFFFF9F0A),
+
+      ColorSlot.mentionBackground: Color(0xFF171301),
+      ColorSlot.mentionHoverBackground: Color(0xFF241E01),
+      ColorSlot.mentionBar: Color(0xFFFFD60A),
+      ColorSlot.unreadBadge: Color(0xFFFF5C5C),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFFFFD60A),
+
+      ColorSlot.divider: Color(0xFF313131),
+      ColorSlot.dividerStrong: Color(0xFF000000),
+      ColorSlot.scrollbarThumb: Color(0xFF626262),
+      ColorSlot.scrollbarTrack: Color(0xFF000000),
+
+      ColorSlot.inputBackground: Color(0xFF121212),
+      ColorSlot.inputBackgroundAlt: Color(0xFF000000),
+      ColorSlot.inputBorder: Color(0xFF434343),
+      ColorSlot.inputBorderFocused: Color(0xFFFFD60A),
+
+      ColorSlot.attachmentCard: Color(0xFF000000),
+      ColorSlot.attachmentCardBorder: Color(0xFF373737),
+      ColorSlot.attachmentPlaceholder: Color(0xFF181818),
+      ColorSlot.attachmentTray: Color(0xFF000000),
+      ColorSlot.attachmentChip: Color(0xFF1F1F1F),
+      ColorSlot.dropOverlay: Color(0xE6000000),
+      ColorSlot.dropBorder: Color(0xFFFFD60A),
+
+      ColorSlot.voiceConnected: Color(0xFF3DE67A),
+      ColorSlot.voiceConnecting: Color(0xFFFF9F0A),
+      ColorSlot.voiceError: Color(0xFFFF5C5C),
+      ColorSlot.voiceSpeakingRing: Color(0xFFFFD60A),
+      ColorSlot.voiceMutedIcon: Color(0xFFFF5C5C),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFFF5C5C),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFF282828),
+      ColorSlot.voiceControlBar: Color(0xFF000000),
+      ColorSlot.voiceControlIcon: Color(0xFFD6D6D9),
+      ColorSlot.voiceControlIconActive: Color(0xFFFFD60A),
+      ColorSlot.voiceControlDanger: Color(0xFFFF5C5C),
+      ColorSlot.videoTileBackground: Color(0xFF000000),
+      ColorSlot.videoTilePlaceholder: Color(0xFF000000),
+      ColorSlot.volumeSliderTrack: Color(0xFF434343),
+      ColorSlot.volumeSliderActive: Color(0xFFFFD60A),
+    },
+    avatarPalette: _avatarRamp,
+  );
+
+  /// Cool grey and a blue accent, a light theme without the warm tint of Day Panel.
+  static const overcast = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFFDCDEE1),
+      ColorSlot.roomSidebar: Color(0xFFE7E9ED),
+      ColorSlot.timelineBackground: Color(0xFFF3F5F8),
+      ColorSlot.elevatedSurface: Color(0xFFFFFFFF),
+      ColorSlot.floatingSurface: Color(0xFFFFFFFF),
+      ColorSlot.scrim: Color(0x99000000),
+
+      ColorSlot.messageHover: Color(0xFFEBEDF0),
+      ColorSlot.listItemHover: Color(0xFFE4E6E9),
+      ColorSlot.listItemSelected: Color(0xFFCDDBF2),
+      ColorSlot.railIdle: Color(0xFFCFD1D5),
+      ColorSlot.railHover: Color(0xFF1E63D8),
+
+      ColorSlot.textPrimary: Color(0xFF1E232B),
+      ColorSlot.textHeader: Color(0xFF0A0D12),
+      ColorSlot.textMuted: Color(0xFF535D6C),
+      ColorSlot.textFaint: Color(0xFF747D8C),
+      ColorSlot.textLink: Color(0xFF0A6A84),
+      ColorSlot.textOnAccent: Color(0xFFFFFFFF),
+
+      ColorSlot.accent: Color(0xFF1E63D8),
+      ColorSlot.accentHover: Color(0xFF1A57BD),
+      ColorSlot.accentPressed: Color(0xFF1851B0),
+      ColorSlot.danger: Color(0xFFC42B23),
+      ColorSlot.success: Color(0xFF1B7A45),
+      ColorSlot.warning: Color(0xFF8F6000),
+
+      ColorSlot.mentionBackground: Color(0xFFDEE6F5),
+      ColorSlot.mentionHoverBackground: Color(0xFFD1DEF3),
+      ColorSlot.mentionBar: Color(0xFF1E63D8),
+      ColorSlot.unreadBadge: Color(0xFFC42B23),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFF1E63D8),
+
+      ColorSlot.divider: Color(0xFFD9DCDF),
+      ColorSlot.dividerStrong: Color(0xFFB7BABF),
+      ColorSlot.scrollbarThumb: Color(0xFFBEC0C5),
+      ColorSlot.scrollbarTrack: Color(0xFFE8EAEE),
+
+      ColorSlot.inputBackground: Color(0xFFFFFFFF),
+      ColorSlot.inputBackgroundAlt: Color(0xFFFFFFFF),
+      ColorSlot.inputBorder: Color(0xFFC8CBCF),
+      ColorSlot.inputBorderFocused: Color(0xFF1E63D8),
+
+      ColorSlot.attachmentCard: Color(0xFFFFFFFF),
+      ColorSlot.attachmentCardBorder: Color(0xFFD9DCDF),
+      ColorSlot.attachmentPlaceholder: Color(0xFFE7E9ED),
+      ColorSlot.attachmentTray: Color(0xFFECEEF1),
+      ColorSlot.attachmentChip: Color(0xFFFFFFFF),
+      ColorSlot.dropOverlay: Color(0xE6F3F5F8),
+      ColorSlot.dropBorder: Color(0xFF1E63D8),
+
+      ColorSlot.voiceConnected: Color(0xFF1B7A45),
+      ColorSlot.voiceConnecting: Color(0xFF8F6000),
+      ColorSlot.voiceError: Color(0xFFC42B23),
+      ColorSlot.voiceSpeakingRing: Color(0xFF1E63D8),
+      ColorSlot.voiceMutedIcon: Color(0xFFC42B23),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFC42B23),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFFE4E6E9),
+      ColorSlot.voiceControlBar: Color(0xFFE7E9ED),
+      ColorSlot.voiceControlIcon: Color(0xFF464E5C),
+      ColorSlot.voiceControlIconActive: Color(0xFF1E63D8),
+      ColorSlot.voiceControlDanger: Color(0xFFC42B23),
+      ColorSlot.videoTileBackground: Color(0xFF1A1A1A),
+      ColorSlot.videoTilePlaceholder: Color(0xFFDCDEE1),
+      ColorSlot.volumeSliderTrack: Color(0xFFC8CBCF),
+      ColorSlot.volumeSliderActive: Color(0xFF1E63D8),
+    },
+    avatarPalette: _avatarRampDay,
+  );
+
+  /// Warm paper and a teal accent; softer on the eyes than a white page.
+  static const logbook = AppPalette(
+    slots: {
+      ColorSlot.spaceRail: Color(0xFFDDD6C8),
+      ColorSlot.roomSidebar: Color(0xFFE7E0D3),
+      ColorSlot.timelineBackground: Color(0xFFF2EBDD),
+      ColorSlot.elevatedSurface: Color(0xFFFBF7EE),
+      ColorSlot.floatingSurface: Color(0xFFFBF7EE),
+      ColorSlot.scrim: Color(0x99000000),
+
+      ColorSlot.messageHover: Color(0xFFEAE4D6),
+      ColorSlot.listItemHover: Color(0xFFE4DDD0),
+      ColorSlot.listItemSelected: Color(0xFFC9D5CA),
+      ColorSlot.railIdle: Color(0xFFD1CABD),
+      ColorSlot.railHover: Color(0xFF0E7276),
+
+      ColorSlot.textPrimary: Color(0xFF2F2A22),
+      ColorSlot.textHeader: Color(0xFF1A160F),
+      ColorSlot.textMuted: Color(0xFF5F5648),
+      ColorSlot.textFaint: Color(0xFF847A68),
+      ColorSlot.textLink: Color(0xFF1F5E9E),
+      ColorSlot.textOnAccent: Color(0xFFFFFFFF),
+
+      ColorSlot.accent: Color(0xFF0E7276),
+      ColorSlot.accentHover: Color(0xFF0B585B),
+      ColorSlot.accentPressed: Color(0xFF094A4D),
+      ColorSlot.danger: Color(0xFFB3261E),
+      ColorSlot.success: Color(0xFF29733A),
+      ColorSlot.warning: Color(0xFF875E00),
+
+      ColorSlot.mentionBackground: Color(0xFFDBDFD3),
+      ColorSlot.mentionHoverBackground: Color(0xFFCED8CD),
+      ColorSlot.mentionBar: Color(0xFF0E7276),
+      ColorSlot.unreadBadge: Color(0xFFB3261E),
+      ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
+      ColorSlot.unreadDot: Color(0xFF0E7276),
+
+      ColorSlot.divider: Color(0xFFDBD4C7),
+      ColorSlot.dividerStrong: Color(0xFFBBB5A9),
+      ColorSlot.scrollbarThumb: Color(0xFFC1BBAE),
+      ColorSlot.scrollbarTrack: Color(0xFFE8E1D4),
+
+      ColorSlot.inputBackground: Color(0xFFFBF7EE),
+      ColorSlot.inputBackgroundAlt: Color(0xFFFBF7EE),
+      ColorSlot.inputBorder: Color(0xFFCBC4B8),
+      ColorSlot.inputBorderFocused: Color(0xFF0E7276),
+
+      ColorSlot.attachmentCard: Color(0xFFFBF7EE),
+      ColorSlot.attachmentCardBorder: Color(0xFFDBD4C7),
+      ColorSlot.attachmentPlaceholder: Color(0xFFE7E0D3),
+      ColorSlot.attachmentTray: Color(0xFFEBE4D6),
+      ColorSlot.attachmentChip: Color(0xFFFBF7EE),
+      ColorSlot.dropOverlay: Color(0xE6F2EBDD),
+      ColorSlot.dropBorder: Color(0xFF0E7276),
+
+      ColorSlot.voiceConnected: Color(0xFF29733A),
+      ColorSlot.voiceConnecting: Color(0xFF875E00),
+      ColorSlot.voiceError: Color(0xFFB3261E),
+      ColorSlot.voiceSpeakingRing: Color(0xFF0E7276),
+      ColorSlot.voiceMutedIcon: Color(0xFFB3261E),
+      ColorSlot.voiceDeafenedIcon: Color(0xFFB3261E),
+      ColorSlot.voiceParticipantRow: Color(0x00000000),
+      ColorSlot.voiceParticipantRowHover: Color(0xFFE4DDD0),
+      ColorSlot.voiceControlBar: Color(0xFFE7E0D3),
+      ColorSlot.voiceControlIcon: Color(0xFF534B3E),
+      ColorSlot.voiceControlIconActive: Color(0xFF0E7276),
+      ColorSlot.voiceControlDanger: Color(0xFFB3261E),
+      ColorSlot.videoTileBackground: Color(0xFF1A1A1A),
+      ColorSlot.videoTilePlaceholder: Color(0xFFDDD6C8),
+      ColorSlot.volumeSliderTrack: Color(0xFFCBC4B8),
+      ColorSlot.volumeSliderActive: Color(0xFF0E7276),
+    },
+    avatarPalette: _avatarRampDay,
+  );
+
   /// Instrument colours, used for people with no profile picture. Ordered so
   /// that adjacent entries are far apart in hue — two members of the same room
   /// should not both come out orange.
@@ -304,6 +759,12 @@ abstract final class AppPalettes {
     'hardline_dark': dark,
     'hardline_night': night,
     'hardline_day': day,
+    'hardline_blue_hour': blueHour,
+    'hardline_twilight': twilight,
+    'hardline_sea_level': seaLevel,
+    'hardline_high_contrast': highContrast,
+    'hardline_overcast': overcast,
+    'hardline_logbook': logbook,
   };
 
   /// Display names for the appearance pane.
@@ -311,6 +772,12 @@ abstract final class AppPalettes {
     'hardline_dark': 'Flight Deck',
     'hardline_night': 'Night Ops',
     'hardline_day': 'Day Panel',
+    'hardline_blue_hour': 'Blue Hour',
+    'hardline_twilight': 'Twilight',
+    'hardline_sea_level': 'Sea Level',
+    'hardline_high_contrast': 'High Contrast',
+    'hardline_overcast': 'Overcast',
+    'hardline_logbook': 'Logbook',
   };
 
   /// Falls back to [dark] so a stale or hand-edited preference id cannot

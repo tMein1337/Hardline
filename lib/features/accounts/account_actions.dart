@@ -12,6 +12,7 @@ import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
+import 'account_windows.dart';
 import 'active_client.dart';
 import '../../l10n/l10n.dart';
 
@@ -77,6 +78,9 @@ class AccountActions extends Notifier<AccountActionState> {
     final target = ref.read(accountRegistryProvider).byKey(storageKey);
     if (target == null) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) return;
+    // A window opened for one account stays on it: switching would leave that
+    // account without a window and might open one that another window has.
+    if (ref.read(isAccountWindowProvider)) return;
 
     state = AccountActionState(
       busy: true,
@@ -118,7 +122,7 @@ class AccountActions extends Notifier<AccountActionState> {
   /// Deleting the storage matters: an abandoned attempt otherwise leaves an
   /// orphan database behind on every cancelled "Add account".
   Future<void> cancelAddAccount(PendingLogin pending) async {
-    await pending.client.dispose();
+    await disposeAccountClient(pending.client, pending.storageKey);
     await deleteAccountStorage(pending.storageKey);
   }
 
@@ -225,6 +229,15 @@ class AccountActions extends Notifier<AccountActionState> {
           .read(accountRegistryProvider.notifier)
           .remove(active.storageKey);
 
+      // A window opened for this account alone closes with it, rather than
+      // moving onto an account the main window may well have open.
+      if (ref.read(isAccountWindowProvider)) {
+        await disposeAccountClient(active.client, active.storageKey);
+        await deleteAccountStorage(active.storageKey);
+        await closeAccountWindow();
+        return;
+      }
+
       if (remaining.isEmpty) {
         // Keep the client: `logout()` clears it but does not dispose it, and
         // the login screen needs something to sign in with. Its database is
@@ -279,7 +292,7 @@ class AccountActions extends Notifier<AccountActionState> {
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
       } finally {
-        await client.dispose();
+        await disposeAccountClient(client, storageKey);
       }
 
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
