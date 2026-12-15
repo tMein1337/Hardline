@@ -98,16 +98,27 @@ class AudioLevelSampler {
   /// How often the microphone is measured.
   ///
   /// The gate's responsiveness is bounded by this: a word cannot open the gate
-  /// faster than the next tick, so anything much slower clips the start of
-  /// speech. 100ms costs one statistics call per tick and is not perceptible.
-  static const _micInterval = Duration(milliseconds: 100);
-
-  /// Remote levels are sampled every other tick.
+  /// before the next tick, and the start of it is not sent until then. It was
+  /// 100ms, which could swallow most of a first syllable.
   ///
-  /// They only move a ring, so half the rate is plenty — and unlike the
-  /// microphone, this cost is paid once *per participant*, so it is the half
-  /// worth economising on in a busy call.
-  static const _remoteEvery = 2;
+  /// **10ms costs next to nothing**, because the tick does not measure
+  /// anything. The measuring — a 2048-point FFT on every 10ms audio frame, and
+  /// the event that carries it to Dart — is done by [MicTap] a hundred times a
+  /// second however often this looks. A tick only takes the loudest reading
+  /// that arrived since the last one and compares it with the breakpoint; the
+  /// sender is touched only when the gate actually changes state. What does
+  /// grow is the rate the meter is redrawn at, and only while somebody has it
+  /// on screen. Faster than 10ms would only read the same frame twice.
+  static const _micInterval = Duration(milliseconds: 10);
+
+  /// How often remote levels are read.
+  ///
+  /// Much slower than the microphone, on purpose. Remote levels only move a
+  /// ring, and unlike the microphone each one is a statistics call
+  /// across the platform channel, paid *per participant* — so this is the
+  /// half worth economising on, and the half that would actually cost
+  /// something at a hundred ticks a second.
+  static const _remoteInterval = Duration(milliseconds: 200);
 
   /// The level below which a received signal is treated as nothing.
   ///
@@ -119,8 +130,21 @@ class AudioLevelSampler {
 
   lk.Room? _room;
   Timer? _timer;
-  int _tick = 0;
+
+  /// When remote levels were last read.
+  DateTime? _lastRemoteAt;
+
+  /// When the statistics fallback was last asked. See [_statsInterval].
+  DateTime? _lastStatsAt;
   bool _sampling = false;
+  bool _samplingRemotes = false;
+
+  /// How often the statistics fallback is asked, when the tap is not live.
+  ///
+  /// Unlike a tick on the tap, it is a real measurement and a platform-channel
+  /// round trip, so it keeps the old rate. It never drives the gate anyway —
+  /// only the meter and the ring.
+  static const _statsInterval = Duration(milliseconds: 100);
 
   /// Decides whether the microphone is transmitting. Rebuilt whenever the
   /// breakpoint changes; null while the gate is switched off.
@@ -184,7 +208,8 @@ class AudioLevelSampler {
   Future<void> stop() async {
     _timer?.cancel();
     _timer = null;
-    _tick = 0;
+    _lastRemoteAt = null;
+    _lastStatsAt = null;
     _lastRemote.clear();
     _liveGate?.reset();
     _liveGate = null;
@@ -209,9 +234,17 @@ class AudioLevelSampler {
     if (_sampling) return;
     _sampling = true;
     try {
+      final now = DateTime.now();
+      final lastRemote = _lastRemoteAt;
+      if (!_samplingRemotes &&
+          (lastRemote == null ||
+              now.difference(lastRemote) >= _remoteInterval)) {
+        _lastRemoteAt = now;
+        // Not awaited: one statistics call per participant can take longer
+        // than a microphone tick, and the gate must not wait for it to open.
+        unawaited(_sampleRemotesGuarded());
+      }
       await _sampleMicrophone();
-      if (_tick % _remoteEvery == 0) await _sampleRemotes();
-      _tick++;
     } catch (error, stack) {
       debugPrint('[voice] audio level sampling failed: $error\n$stack');
     } finally {
@@ -251,6 +284,11 @@ class AudioLevelSampler {
     // keeps the meter alive on a build where the tap never starts, instead of
     // showing an empty bar with no explanation.
     final tapped = _tap.isLive;
+    if (!tapped) {
+      final last = _lastStatsAt;
+      if (last != null && now.difference(last) < _statsInterval) return;
+      _lastStatsAt = now;
+    }
     final raw = tapped ? _tap.takePeakDb() : await _statsDb(track);
 
     if (raw == null) {
@@ -354,6 +392,17 @@ class AudioLevelSampler {
     );
   }
 
+  Future<void> _sampleRemotesGuarded() async {
+    _samplingRemotes = true;
+    try {
+      await _sampleRemotes();
+    } catch (error, stack) {
+      debugPrint('[voice] remote level sampling failed: $error\n$stack');
+    } finally {
+      _samplingRemotes = false;
+    }
+  }
+
   Future<void> _sampleRemotes() async {
     final room = _room;
     if (room == null) return;
@@ -388,6 +437,11 @@ class AudioLevelSampler {
         if (rms > _audibleFloor) audible.add(participant.identity);
       }
     }
+
+    // Runs beside the microphone tick rather than inside it, so a `stop` can
+    // land during the awaits above. Reporting after it would light rings in a
+    // call that has already ended.
+    if (!identical(_room, room)) return;
 
     _lastRemote.removeWhere((key, _) => !seen.contains(key));
     onAudible(audible);

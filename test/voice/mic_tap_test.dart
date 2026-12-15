@@ -106,4 +106,44 @@ void main() {
       expect(tap.isLive, isFalse, reason: 'still nothing, not a reading');
     });
   });
+
+  // Polled every 10 or 20ms, many polls land between two readings. Silence
+  // there would flicker the meter and stutter the ring on a steady voice.
+  group('between two readings', () {
+    late DateTime now;
+    late MicTap tap;
+
+    setUp(() {
+      now = DateTime(2026);
+      tap = MicTap()..clock = () => now;
+    });
+
+    test('the latest reading is repeated while it is recent', () {
+      tap.deliver([MicTap.bandForDecibels(-50)]);
+      expect(tap.takePeakDb(), closeTo(-50, 1e-9));
+
+      now = now.add(const Duration(milliseconds: 20));
+      expect(tap.takePeakDb(), closeTo(-50, 1e-9));
+    });
+
+    test('a stale reading is not repeated', () {
+      tap.deliver([MicTap.bandForDecibels(-50)]);
+      expect(tap.takePeakDb(), closeTo(-50, 1e-9));
+
+      now = now.add(MicTap.staleAfter);
+      expect(tap.takePeakDb(), MicTap.silenceDb);
+    });
+
+    test('a fresh poll still reports the loudest since the last one', () {
+      tap
+        ..deliver([MicTap.bandForDecibels(-70)])
+        ..deliver([MicTap.bandForDecibels(-40)])
+        ..deliver([MicTap.bandForDecibels(-60)]);
+      expect(tap.takePeakDb(), closeTo(-40, 1e-9));
+
+      // The repeat is the latest reading, not the peak: the voice is at -60
+      // now, and holding -40 would keep the gate open on a level that is gone.
+      expect(tap.takePeakDb(), closeTo(-60, 1e-9));
+    });
+  });
 }

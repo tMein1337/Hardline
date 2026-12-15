@@ -14,8 +14,9 @@ import 'mic_tap.dart';
 /// a call with a 200ms hole between two of the words
 /// (`integration_test/call_flow.dart`).
 ///
-/// The reason is the measurement, not the speaker. The level is read every
-/// 100ms, as that interval's peak, and the end of a word is quieter than its
+/// The reason is the measurement, not the speaker. The level was read every
+/// 100ms then, as that interval's peak (it is read every 10ms now, which
+/// shortens the effect but does not remove it), and the end of a word is quieter than its
 /// middle — so a soft last syllable reads below the line before the pause has
 /// even begun. A soft syllable plus a short pause is already more than 400ms
 /// "below", in the middle of somebody's sentence.
