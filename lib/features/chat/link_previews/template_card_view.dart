@@ -7,6 +7,7 @@ import '../../../theme/palettes.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mxc_image.dart';
 import 'preview_templates.dart';
+import '../../common/bounded_image.dart';
 
 /// What a colour named in a template looks like in the current theme.
 Color templateColor(BuildContext context, TemplateColor color) {
@@ -170,8 +171,8 @@ class TemplateThumbnail extends StatelessWidget {
     final image = block.image;
     final picture = image.scheme == 'mxc'
         ? MxcThumbnail(mxc: image.toString(), size: block.wide ? 360 : 88)
-        : Image.network(
-            image.toString(),
+        : Image(
+            image: BoundedImage(NetworkImage(image.toString())),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => ColoredBox(color: colors.divider),
           );

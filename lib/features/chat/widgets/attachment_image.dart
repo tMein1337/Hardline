@@ -15,6 +15,7 @@ import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
 import 'image_viewer.dart';
 import '../viewer/attachment_viewer.dart';
+import '../../common/bounded_image.dart';
 
 /// The inline preview ceiling. Past this an image is scaled down rather than
 /// allowed to push the rest of the timeline off screen.
@@ -246,7 +247,7 @@ Future<ImageProvider?> resolveAttachmentImage(
 
     // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
     if (uri != null) {
-      return NetworkImage(uri.toString(), headers: headers);
+      return BoundedImage(NetworkImage(uri.toString(), headers: headers));
     }
 
     // Encrypted: getAttachmentUri returns null because the bytes on the
@@ -259,7 +260,7 @@ Future<ImageProvider?> resolveAttachmentImage(
       // back, so the presence check has to happen here.
       getThumbnail: event.hasThumbnail,
     );
-    return MemoryImage(file.bytes);
+    return BoundedImage(MemoryImage(file.bytes));
   } catch (error) {
     debugPrint('Could not load the attachment ${event.eventId}: $error');
     return null;
@@ -268,6 +269,8 @@ Future<ImageProvider?> resolveAttachmentImage(
 
 bool _canDecryptInline(Event event) {
   if (event.hasThumbnail) return true;
+  // The size is the sender's claim. Without one there is no telling how much
+  // a download would pull into memory, so the full file waits for a click.
   final size = event.infoMap.tryGet<int>('size');
-  return size == null || size <= _maxInlineDecryptBytes;
+  return size != null && size <= _maxInlineDecryptBytes;
 }
