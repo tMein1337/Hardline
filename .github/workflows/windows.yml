@@ -56,6 +56,9 @@ defaults:
   run:
     shell: pwsh
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -67,13 +70,16 @@ jobs:
       - name: Keep LF line endings
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # write_build_info.dart needs the tag to name it on the About screen.
           fetch-depth: 0
           fetch-tags: true
+          # Nothing after the checkout talks to GitHub through git, so the
+          # token does not stay in .git/config for the build's scripts.
+          persist-credentials: false
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           # Keep in step with the toolchain table in RELEASING.md.
           flutter-version: 3.44.8
@@ -136,16 +142,19 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hardline-windows
+          # Unsigned builds of pull requests are for trying a change out, not
+          # for passing around; only a tag's build is kept for the default 90 days.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
           path: |
             dist/*.zip
             dist/*-setup.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: build-changes-windows
@@ -159,9 +168,11 @@ jobs:
       - name: Keep LF line endings
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.44.8
           channel: stable
@@ -197,7 +208,7 @@ jobs:
             --dart-define=HARDLINE_TEST_SHOTS=${{ runner.temp }}\shots\profile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: integration-screenshots

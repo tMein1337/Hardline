@@ -385,11 +385,12 @@ the single biggest thing for anyone consuming the flake.
 
 The wiring is in place: `flake.nix` advertises the substituter via `nixConfig`
 and carries the cache's real public key, and `.github/workflows/nix.yml` builds
-`.#hardline` on every push to `main` and pushes it to Cachix. One manual step
-remains, which cannot be committed:
+`.#hardline` on every push to `main` and pushes it to Cachix (pull requests
+only build). One manual step remains, which cannot be committed:
 
-1. Add a write auth token as the `CACHIX_AUTH_TOKEN` repository secret so CI can
-   push.
+1. Add a write auth token for this cache alone as the `CACHIX_AUTH_TOKEN`
+   secret of the `cachix` environment, whose deployment branches and tags are
+   limited to `main` and `v*`, so CI can push (see the header of `nix.yml`).
 
 **Keep the pin on a recent `nixos-unstable`.** The input already tracks
 `nixos-unstable`; the *revision* is what is frozen in `flake.lock`. The closer

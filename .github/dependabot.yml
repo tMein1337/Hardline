@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The workflows pin every action to a commit, with its version in a comment.
+# Dependabot keeps those pins current: one pull request a week at most, with
+# all actions that have a new release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: [ '*' ]
