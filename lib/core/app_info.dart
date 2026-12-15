@@ -60,6 +60,7 @@ const kRepositoryUrl = 'https://github.com/tMein1337/hardline';
 const kIssuesUrl = '$kRepositoryUrl/issues';
 const kLicenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
 const kPrivacyUrl = '$kRepositoryUrl/blob/main/PRIVACY.md';
+const kPrivacyDetailsUrl = '$kRepositoryUrl/blob/main/docs/privacy.md';
 const kSecurityUrl = '$kRepositoryUrl/blob/main/SECURITY.md';
 
 /// How to write and share `.hlpreview.json` preview templates.

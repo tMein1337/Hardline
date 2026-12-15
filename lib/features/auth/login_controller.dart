@@ -63,7 +63,7 @@ String describeAuthError(Object error) {
   // an empty trusted-root store: Windows fetches roots on demand, so a freshly
   // imaged or sandboxed install can fail its very first HTTPS request and
   // succeed on the second. See "The clean machine can be Windows Sandbox" in
-  // RELEASING.md.
+  // docs/releasing.md.
   if (error is HandshakeException) {
     return l10n.reachedHomeserverButCould;
   }

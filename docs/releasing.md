@@ -163,7 +163,8 @@ Get-FileHash dist\hardline-0.1.0-windows.zip -Algorithm SHA256 |
   Format-List
 ```
 
-Publish the SHA-256 in the release notes, not only as an attached file.
+Publish the SHA-256 in the release notes, not only as an attached file. The
+notes follow [release-notes-template.md](release-notes-template.md).
 
 ### What the in-app updater expects
 

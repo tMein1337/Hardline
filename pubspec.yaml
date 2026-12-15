@@ -155,4 +155,4 @@ flutter:
   # online is not much of one.
   assets:
     - LICENSE
-    - PRIVACY.md
+    - docs/privacy.md

@@ -50,13 +50,13 @@ generally available unmodified system tools:
 - `analysis_options.yaml`, `.metadata`
 - `flake.nix`, `flake.lock` — reproducible development environment
 - `tool/` — build, packaging and notice-generation scripts
-- `RELEASING.md` — the exact procedure and toolchain versions this binary was
+- `docs/releasing.md` — the exact procedure and toolchain versions this binary was
   built with
 
 ## Building it
 
 The full procedure, including the pinned Flutter and Dart versions and the MSVC
-requirements, is in `RELEASING.md` inside the archive. In short:
+requirements, is in `docs/releasing.md` inside the archive. In short:
 
 ```sh
 flutter pub get

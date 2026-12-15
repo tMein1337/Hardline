@@ -17,7 +17,7 @@
 #                `flutter drive` lines as there.
 #
 # The Windows release itself is still built, signed and uploaded by hand on a
-# developer's PC (RELEASING.md, steps 4 to 7). The archive and installer this
+# developer's PC (docs/releasing.md, steps 4 to 7). The archive and installer this
 # workflow leaves on the run are unsigned and are for trying a pull request
 # out, not for the release page.
 name: windows
@@ -41,6 +41,7 @@ on:
       # packaging script.
       - 'LICENSE'
       - 'PRIVACY.md'
+      - 'docs/privacy.md'
       - 'SOURCE.md'
       - 'THIRD_PARTY_NOTICES.md'
       - '.github/workflows/windows.yml'
@@ -81,7 +82,7 @@ jobs:
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          # Keep in step with the toolchain table in RELEASING.md.
+          # Keep in step with the toolchain table in docs/releasing.md.
           flutter-version: 3.44.8
           channel: stable
           cache: true

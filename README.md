@@ -43,7 +43,7 @@ nix run github:tMein1337/Hardline
 ```
 
 More on the flake (overlay, binary cache, other distros):
-[`NIX-PACKAGING.md`](NIX-PACKAGING.md).
+[`docs/nix.md`](docs/nix.md).
 
 ## More
 

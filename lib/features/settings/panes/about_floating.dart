@@ -439,8 +439,8 @@ class _DocAside extends StatelessWidget {
           onPressed: () => DocumentViewer.open(
             context,
             title: l10n.privacyInformation,
-            assetPath: 'PRIVACY.md',
-            externalUrl: kPrivacyUrl,
+            assetPath: 'docs/privacy.md',
+            externalUrl: kPrivacyDetailsUrl,
           ),
           child: Text(l10n.readFull),
         ),

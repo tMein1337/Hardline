@@ -143,8 +143,8 @@ class AboutPane extends StatelessWidget {
                 onTap: () => DocumentViewer.open(
                   context,
                   title: l10n.privacyInformation,
-                  assetPath: 'PRIVACY.md',
-                  externalUrl: kPrivacyUrl,
+                  assetPath: 'docs/privacy.md',
+                  externalUrl: kPrivacyDetailsUrl,
                 ),
               ),
               const _RowDivider(),

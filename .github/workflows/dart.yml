@@ -34,6 +34,7 @@ on:
       # Bundled as assets; the app reads them at startup.
       - 'LICENSE'
       - 'PRIVACY.md'
+      - 'docs/privacy.md'
       - '.github/workflows/dart.yml'
   workflow_dispatch:
 
@@ -56,7 +57,7 @@ jobs:
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          # Keep in step with the toolchain table in RELEASING.md.
+          # Keep in step with the toolchain table in docs/releasing.md.
           flutter-version: 3.44.8
           channel: stable
           cache: true

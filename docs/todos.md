@@ -277,7 +277,7 @@ The Nix work builds and the process comes up, but "comes up" is all that has
 been checked. `nix develop` + `flutter run -d linux` shows a window and
 initialises E2EE; the hermetic `packages.default` is only verified as far as
 *loading every native lib and reaching GTK display init* (see
-`NIX-PACKAGING.md`) — not as a usable client. Nobody has run
+`nix.md`) — not as a usable client. Nobody has run
 `nix run github:tMein1337/Hardline` on a machine that is not this one, with no
 checkout and no dev shell, and actually driven it.
 
@@ -296,7 +296,7 @@ from that run:
   libwebrtc with the PipeWire/portal capturer switched on.
 - ~~**About → Tag shows `unknown`** on the Nix build.~~ Fixed: a flake cannot
   see git tags, so a Nix release tag points at a commit that sets
-  `nix/release.nix` and the flake stamps it (RELEASING.md, "Nix release").
+  `nix/release.nix` and the flake stamps it (releasing.md, "Nix release").
 
 What still needs proving:
 
@@ -343,7 +343,7 @@ What still needs proving:
    the app, start it again, unlock with the passphrase, and check that the
    store file no longer starts with `SQLite format 3`. The package now builds SQLite3
    Multiple Ciphers from source (see "The store cipher on Nix" in
-   [NIX-PACKAGING.md](NIX-PACKAGING.md)), and its build checks that a key
+   [nix.md](nix.md)), and its build checks that a key
    encrypts. What the build cannot check is the app: switch it on in
    `Settings → Security`, restart, unlock, and confirm the store's first bytes
    are no longer `SQLite format 3`. Then copy a store encrypted on Windows to

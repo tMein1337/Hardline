@@ -178,7 +178,7 @@ flutter.buildFlutterApplication {
   #     and the app crashes. NixOS ships the descriptors under
   #     /run/opengl-driver; a value the user set still wins.
   # NixOS-first by design; non-NixOS users launch via nixGL (see
-  # NIX-PACKAGING.md).
+  # docs/nix.md).
   #
   # Done in postFixup with our own wrapProgram call instead of through
   # buildFlutterApplication's extraWrapProgramArgs, whose meaning changed
