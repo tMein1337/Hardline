@@ -102,8 +102,11 @@ void main() {
   /// It also cannot use `pumpAndSettle` at the end: once unlocking succeeds the
   /// screen keeps its spinner turning, because in the real app the next thing
   /// that happens is `runApp` replacing this whole tree.
+  ///
+  /// Generous, because deriving the key is deliberately slow (see
+  /// `kStoreKdfIterations`), and a wrong passphrase is tried twice.
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
