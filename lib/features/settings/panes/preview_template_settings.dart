@@ -7,6 +7,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/app_info.dart';
+import '../../../core/util/open_link.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/preview_template_prefs.dart';
@@ -50,14 +52,30 @@ class PreviewTemplateSettings extends ConsumerWidget {
                   ? null
                   : () => controller.remove(template.id),
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('preview_templates_import'),
-              onPressed: () => _import(context, ref),
-              icon: const Icon(Icons.file_open_outlined, size: 16),
-              label: const Text('Import…'),
-            ),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                key: const Key('preview_templates_import'),
+                onPressed: () => _import(context, ref),
+                icon: const Icon(Icons.file_open_outlined, size: 16),
+                label: const Text('Import…'),
+              ),
+              Tooltip(
+                message:
+                    'The file format, examples and how to share '
+                    'templates, on GitHub',
+                child: TextButton.icon(
+                  key: const Key('preview_templates_docs'),
+                  onPressed: () => openExternalUrl(
+                    context,
+                    Uri.parse(kPreviewTemplatesDocUrl),
+                  ),
+                  icon: const Icon(Icons.menu_book_outlined, size: 16),
+                  label: const Text('How to write templates'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
