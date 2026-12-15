@@ -9,7 +9,7 @@ Flutter und Cargo (für die nativen Plugins) liegen nicht im globalen PATH. Vor
 Flutter-Befehlen in PowerShell:
 
 ```powershell
-$env:Path = "$env:USERPROFILE\.cargo\bin;C:\Users\Mein1337\Flutter\flutter\flutter\bin;$env:Path"
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\Flutter\flutter\flutter\bin;$env:Path"
 ```
 
 ## Prüfen — nach jeder Code-Änderung ausführen

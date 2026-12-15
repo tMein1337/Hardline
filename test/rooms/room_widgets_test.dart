@@ -25,15 +25,15 @@ void main() {
     expect(widget.isJitsi, isTrue);
     expect(widget.label, 'Jitsi conference');
     final uri = widget.launchUri(
-      userId: '@ole:example.org',
+      userId: '@alice:example.org',
       roomId: '!r:example.org',
-      displayName: 'Ole "O" M',
+      displayName: 'Alice "A" M',
     )!;
     expect(uri.host, 'meet.example.org');
     expect(uri.path, '/RoomAbc');
     expect(uri.fragment, contains('userInfo.displayName='));
     expect(uri.fragment, contains('config.startAudioOnly=true'));
-    expect(Uri.decodeComponent(uri.fragment), contains('"Ole O M"'));
+    expect(Uri.decodeComponent(uri.fragment), contains('"Alice A M"'));
   });
 
   test('a Jitsi domain with a path in it is not trusted', () {
@@ -54,9 +54,9 @@ void main() {
           r'&room=$matrix_room_id&bad=$weird key',
       'data': {'padName': 'a b', 'weird key': 'no', 'number': 3},
     })!;
-    final uri = widget.launchUri(userId: '@ole:x.org', roomId: '!r:x.org')!;
+    final uri = widget.launchUri(userId: '@alice:x.org', roomId: '!r:x.org')!;
     expect(uri.path, '/p/a%20b');
-    expect(uri.queryParameters['user'], '@ole:x.org');
+    expect(uri.queryParameters['user'], '@alice:x.org');
     expect(uri.queryParameters['room'], '!r:x.org');
     expect(uri.toString(), contains(r'$weird'));
     expect(widget.label, 'Pad');
@@ -83,11 +83,11 @@ void main() {
       type: 'jitsi',
       name: 'Call',
       url: 'https://meet.example.org/X',
-      creator: '@ole:x.org',
+      creator: '@alice:x.org',
       data: const {'domain': 'meet.example.org', 'conferenceId': 'X'},
     );
     final back = RoomWidget.fromState('jitsi_1', content)!;
     expect(back.jitsiConference, Uri.parse('https://meet.example.org/X'));
-    expect(back.creator, '@ole:x.org');
+    expect(back.creator, '@alice:x.org');
   });
 }
