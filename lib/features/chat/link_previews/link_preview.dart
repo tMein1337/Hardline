@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,6 +135,93 @@ final linkPreviewHttpProvider = Provider<http.Client>((ref) {
 
 const _maxPageBytes = 1024 * 1024;
 
+/// Redirects followed at most, as many as the `http` package would.
+const _maxRedirects = 5;
+
+/// Whether this computer may load [url] itself: https, and a site the lists
+/// allow.
+bool mayLoadItself(Uri url, LinkPreviewPrefs prefs) =>
+    url.scheme == 'https' &&
+    decideSite(
+      url.host,
+      prefs.groups,
+      allowUnlisted: prefs.allowUnlisted,
+    ).allowed;
+
+/// GETs [target] if it [mayLoadItself], and follows a redirect only to a
+/// place that may be loaded too. A site the lists allow could otherwise send
+/// this computer on to one they do not, and that one would see its address.
+///
+/// Null unless the answer is a 200 of the type [accept] names (`image/*`
+/// takes any picture).
+Future<http.StreamedResponse?> fetchAllowed(
+  http.Client client,
+  LinkPreviewPrefs prefs,
+  Uri target,
+  String accept,
+) async {
+  var url = target;
+  for (var hop = 0; hop <= _maxRedirects; hop++) {
+    if (!mayLoadItself(url, prefs)) return null;
+    final response = await client
+        .send(
+          http.Request('GET', url)
+            ..followRedirects = false
+            ..headers['user-agent'] = 'Hardline (link preview)'
+            ..headers['accept'] = accept,
+        )
+        .timeout(const Duration(seconds: 8));
+    if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+      unawaited(response.stream.drain<void>().catchError((_) {}));
+      final location = response.headers['location'];
+      if (location == null) return null;
+      url = url.resolve(location);
+      continue;
+    }
+    final type = response.headers['content-type'] ?? '';
+    final subtype = accept.split('/')[1];
+    final fits = subtype == '*'
+        ? type.startsWith(accept.split('/')[0])
+        : type.contains(subtype);
+    if (response.statusCode != 200 || !fits) {
+      unawaited(response.stream.drain<void>().catchError((_) {}));
+      return null;
+    }
+    return response;
+  }
+  return null;
+}
+
+/// Largest picture a preview loads from a site.
+const _maxImageBytes = 5 * 1024 * 1024;
+
+/// A preview's picture from a website, loaded by this computer under the
+/// same rules as the page: only from sites the lists allow, also after a
+/// redirect. Null when it may not be loaded or did not arrive.
+final previewImageProvider = FutureProvider.autoDispose.family<Uint8List?, Uri>(
+  (ref, url) async {
+    final prefs = ref.watch(linkPreviewPrefsProvider);
+    try {
+      final response = await fetchAllowed(
+        ref.read(linkPreviewHttpProvider),
+        prefs,
+        url,
+        'image/*',
+      );
+      if (response == null) return null;
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response.stream) {
+        bytes.add(chunk);
+        if (bytes.length > _maxImageBytes) return null;
+      }
+      return bytes.takeBytes();
+    } catch (error) {
+      debugPrint('Could not load a preview picture from ${url.host}: $error');
+      return null;
+    }
+  },
+);
+
 /// A preview for a link, following the settings: from the homeserver, loaded
 /// here (only for allowed sites), or none.
 final linkPreviewProvider =
@@ -146,28 +234,14 @@ final linkPreviewProvider =
       if (source == PreviewSource.off) return null;
 
       final url = request.url;
-      final site = decideSite(
-        url.host,
-        prefs.groups,
-        allowUnlisted: prefs.allowUnlisted,
-      );
 
-      Future<http.StreamedResponse?> get(Uri target, String accept) async {
-        final response = await ref
-            .read(linkPreviewHttpProvider)
-            .send(
-              http.Request('GET', target)
-                ..headers['user-agent'] = 'Hardline (link preview)'
-                ..headers['accept'] = accept,
-            )
-            .timeout(const Duration(seconds: 8));
-        final type = response.headers['content-type'] ?? '';
-        if (response.statusCode != 200 ||
-            !type.contains(accept.split('/')[1])) {
-          return null;
-        }
-        return response;
-      }
+      Future<http.StreamedResponse?> get(Uri target, String accept) =>
+          fetchAllowed(
+            ref.read(linkPreviewHttpProvider),
+            prefs,
+            target,
+            accept,
+          );
 
       Future<String?> read(http.StreamedResponse response) async {
         final bytes = <int>[];
@@ -179,7 +253,6 @@ final linkPreviewProvider =
       }
 
       Future<Map<String, String>?> loadPage() async {
-        if (!site.allowed || url.scheme != 'https') return null;
         try {
           final response = await get(url, 'text/html');
           if (response == null) return null;
@@ -240,12 +313,7 @@ final linkPreviewProvider =
         // Only when this computer loads previews anyway, and only for a
         // site the lists allow.
         final target = selfLoaded ? picked.template.fetchUrl(picked) : null;
-        if (target != null &&
-            decideSite(
-              target.host,
-              prefs.groups,
-              allowUnlisted: prefs.allowUnlisted,
-            ).allowed) {
+        if (target != null) {
           try {
             final response = await get(target, 'application/json');
             final text = response == null ? null : await read(response);

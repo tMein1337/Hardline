@@ -160,7 +160,10 @@ void main() {
   group('self-loaded previews', () {
     late List<Uri> fetched;
 
-    Future<ProviderContainer> container(LinkPreviewPrefs prefs) async {
+    Future<ProviderContainer> container(
+      LinkPreviewPrefs prefs, {
+      http.Response Function(http.Request request)? answer,
+    }) async {
       SharedPreferences.setMockInitialValues({
         'link_previews_v1': jsonEncode(prefs.toJson()),
       });
@@ -173,6 +176,7 @@ void main() {
           linkPreviewHttpProvider.overrideWithValue(
             MockClient((request) async {
               fetched.add(request.url);
+              if (answer != null) return answer(request);
               return http.Response(
                 '<title>Repo</title>'
                 '<meta property="og:description" content="Code">',
@@ -215,6 +219,58 @@ void main() {
         expect(none, isNull, reason: url);
       }
       expect(fetched, [Uri.parse('https://github.com/x')]);
+    });
+
+    test('redirects are followed only to allowed sites', () async {
+      final c = await container(
+        const LinkPreviewPrefs(normalRooms: PreviewSource.loadMyself),
+        answer: (request) => switch (request.url.path) {
+          '/away' => http.Response(
+            '',
+            302,
+            headers: {'location': 'https://unlisted.example/track'},
+          ),
+          '/moved' => http.Response('', 301, headers: {'location': '/x'}),
+          _ => http.Response(
+            '<title>Repo</title>',
+            200,
+            headers: {'content-type': 'text/html'},
+          ),
+        },
+      );
+      Future<LinkPreview?> load(String url) => c.read(
+        linkPreviewProvider(
+          LinkPreviewRequest(Uri.parse(url), encrypted: false),
+        ).future,
+      );
+
+      expect(await load('https://github.com/away'), isNull);
+      expect(fetched, [Uri.parse('https://github.com/away')]);
+
+      fetched.clear();
+      expect((await load('https://github.com/moved'))?.title, 'Repo');
+      expect(fetched, [
+        Uri.parse('https://github.com/moved'),
+        Uri.parse('https://github.com/x'),
+      ]);
+    });
+
+    test('preview pictures come only from allowed sites', () async {
+      final c = await container(
+        const LinkPreviewPrefs(normalRooms: PreviewSource.loadMyself),
+        answer: (request) => http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'image/png'},
+        ),
+      );
+      Future<List<int>?> picture(String url) =>
+          c.read(previewImageProvider(Uri.parse(url)).future);
+
+      expect(await picture('https://cdn.unlisted.example/a.png'), isNull);
+      expect(await picture('https://grabify.link/a.png'), isNull);
+      expect(fetched, isEmpty);
+      expect(await picture('https://github.com/a.png'), [1, 2, 3]);
     });
 
     test('encrypted rooms are off by default', () async {
