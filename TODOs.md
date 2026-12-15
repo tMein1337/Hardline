@@ -283,7 +283,7 @@ initialises E2EE; the hermetic `packages.default` is only verified as far as
 checkout and no dev shell, and actually driven it.
 
 **Checked on 2026-11-26** with `nix build` of PR #4 on a NixOS desktop (NVIDIA
-RTX 4070 Ti, niri on Wayland), app built and run without a dev shell: the
+GPU, Wayland), app built and run without a dev shell: the
 first frame paints, Settings → About shows 0.3.0 with the commit, login, sync
 and opening a room work, and a call connects with audio (the log says
 `microphone tap is delivering`). Getting there took two fixes in the package
