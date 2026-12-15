@@ -3006,6 +3006,12 @@
     }
   },
   "openMap": "Open map",
+  "openWidgetHost": "Open {host}?",
+  "@openWidgetHost": {
+    "placeholders": {
+      "host": {}
+    }
+  },
   "openRegistrationPage": "Open the registration page",
   "openReleasePage": "Open release page",
   "openRoomSeeThreads": "Open a room to see its threads.",
@@ -4556,6 +4562,9 @@
   "wideWindowAbove": "Wide window above",
   "widerThanChatStops": "Wider than this, the chat stops growing and the side card stays open.",
   "widget": "Widget",
+  "widgetGetsYourIdentity": "The page opens in your browser and is told your Matrix ID, display name and avatar.",
+  "widgetOpensInBrowser": "The page opens in your browser.",
+  "widgetGetsYourName": "The conference opens in your browser and is told your display name.",
   "widgetHasNoWeb": "This widget has no web address Hardline opens.",
   "widgets": "Widgets…",
   "widgets2": "Widgets",

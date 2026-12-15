@@ -93,6 +93,13 @@ class RoomWidget {
     return Uri.tryParse(url)?.host ?? l10n.widget;
   }
 
+  /// Whether opening it hands the page who you are: your Matrix ID, display
+  /// name or avatar in the address.
+  bool get sharesIdentity =>
+      url.contains(r'$matrix_user_id') ||
+      url.contains(r'$matrix_display_name') ||
+      url.contains(r'$matrix_avatar_url');
+
   /// The address to open for this account, with the `$matrix_…` and
   /// `$<data key>` placeholders filled in (as the widget spec has it).
   /// Null unless it ends up as an `http(s)` address.
