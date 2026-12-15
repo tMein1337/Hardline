@@ -4,7 +4,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
@@ -16,6 +15,7 @@ import '../code_highlight.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
+import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
@@ -341,11 +341,10 @@ class _Renderer {
   Widget _mathsBlock(String tex, dom.Element element, TextStyle style) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Math.tex(
+        child: mathsView(
           tex,
-          mathStyle: MathStyle.display,
-          textStyle: style,
-          onErrorFallback: (_) => Text(element.text, style: _mono),
+          style: style,
+          fallback: () => Text(element.text, style: _mono),
         ),
       );
 
@@ -497,10 +496,10 @@ class _Renderer {
           return [
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
-              child: Math.tex(
+              child: mathsView(
                 tex,
-                textStyle: style,
-                onErrorFallback: (_) => Text(node.text, style: _mono),
+                style: style,
+                fallback: () => Text(node.text, style: _mono),
               ),
             ),
           ];
