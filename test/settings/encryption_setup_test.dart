@@ -154,6 +154,8 @@ void main() {
       timeout: const Timeout(Duration(minutes: 2)),
     );
 
+    late String thirdKey;
+
     test('change falls back to the current key when the session lacks '
         'the master key', () async {
       await client.database.clearSSSSCache();
@@ -161,13 +163,55 @@ void main() {
       recoveryKeyAsked = 0;
       currentKeyForPrompt = secondKey;
 
-      final thirdKey = await setup().changeRecoveryKey();
+      thirdKey = await setup().changeRecoveryKey();
 
       expect(recoveryKeyAsked, 1);
       expect(thirdKey, isNot(secondKey));
       expect(masterPublicKey(), identity);
       expect(await openWith(thirdKey), secrets);
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    /// Puts [type] on the account encrypted only under a key id the account
+    /// does not describe, as other clients leave behind after a reset.
+    void leaveUnreadable(String type) {
+      client.accountData[type] = BasicEvent(
+        type: type,
+        content: {
+          'encrypted': {
+            'gone': {'iv': 'aXY=', 'ciphertext': 'Y3Q=', 'mac': 'bWFj'},
+          },
+        },
+      );
+    }
+
+    test(
+      'change goes past secrets no key can open',
+      () async {
+        leaveUnreadable('org.example.leftover');
+        await client.database.clearSSSSCache();
+        recoveryKeyAsked = 0;
+        currentKeyForPrompt = thirdKey;
+
+        final fourthKey = await setup().changeRecoveryKey();
+
+        expect(recoveryKeyAsked, 1);
+        expect(masterPublicKey(), identity);
+        expect(await openWith(fourthKey), secrets);
+        // Left exactly as it was.
+        expect(
+          client.accountData['org.example.leftover']?.content['encrypted'],
+          {
+            'gone': {'iv': 'aXY=', 'ciphertext': 'Y3Q=', 'mac': 'bWFj'},
+          },
+        );
+        expect(
+          describeUnreadableSecrets(client, ['org.example.leftover']),
+          'org.example.leftover: gone (key not on the account)',
+        );
+        thirdKey = fourthKey;
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
     test(
       'change without any way to the secrets is a clean cancel',
@@ -178,6 +222,27 @@ void main() {
         await expectLater(
           setup().changeRecoveryKey(),
           throwsA(isA<EncryptionSetupCancelled>()),
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'change stops when the backup key itself cannot be opened',
+      () async {
+        leaveUnreadable(EventTypes.MegolmBackup);
+        await client.database.clearSSSSCache();
+        currentKeyForPrompt = thirdKey;
+
+        await expectLater(
+          setup().changeRecoveryKey(),
+          throwsA(
+            isA<EncryptionSetupException>().having(
+              (e) => e.message,
+              'message',
+              contains('the message key backup'),
+            ),
+          ),
         );
       },
       timeout: const Timeout(Duration(minutes: 2)),

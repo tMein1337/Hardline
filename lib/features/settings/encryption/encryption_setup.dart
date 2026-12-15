@@ -150,11 +150,27 @@ class EncryptionSetup {
             final key = await askRecoveryKey();
             if (key == null) throw const EncryptionSetupCancelled();
             final oldKeys = bootstrap.oldSsssKeys?.values ?? const <OpenSSSS>[];
-            try {
-              for (final old in oldKeys) {
+            // An account can carry secrets under an older storage key as well
+            // as the current one. The recovery key only has to open whatever
+            // holds what this app depends on: the SDK moves what it can open
+            // and leaves the rest, still under its old key, untouched.
+            final unlocked = <String>{};
+            for (final old in oldKeys) {
+              try {
                 await old.unlock(keyOrPassphrase: key.trim());
+                unlocked.add(old.keyId);
+              } on InvalidPassphraseException {
+                // Judged below, once every key has been tried.
               }
-            } on InvalidPassphraseException {
+            }
+            final stranded = {
+              for (final entry
+                  in _encryption.ssss.analyzeEncryptedSecrets().entries)
+                if (_essentialSecrets.contains(entry.key) &&
+                    entry.value.intersection(unlocked).isEmpty)
+                  entry.key,
+            };
+            if (unlocked.isEmpty || stranded.isNotEmpty) {
               throw const EncryptionSetupException(
                 'That recovery key was not accepted. Check for a missing '
                 'character — the spaces do not matter.',
@@ -163,16 +179,34 @@ class EncryptionSetup {
             bootstrap.unlockedSsss();
           });
 
-        // Secrets exist that no key on the account can decrypt. Continuing
-        // means losing them, and that is not a decision to take on someone's
-        // behalf inside a setup wizard — only a reset, which says so, may.
+        // Some secrets are encrypted only under keys the account no longer
+        // describes (or describes in a way no client here understands), so
+        // no recovery key opens them. Going on leaves those entries exactly as
+        // they are and moves everything readable to the new key: nothing that
+        // could be read before becomes unreadable. Leftovers like that are
+        // common on accounts other clients have reset or re-keyed.
+        //
+        // The exception is a secret this app depends on. If verification or
+        // the message-key backup is among them, a new key would claim to
+        // protect something it does not hold, so stop and say what is broken.
         case BootstrapState.askBadSsss:
-          run(
-            () async => throw const EncryptionSetupException(
-              'Secret storage on this account is in a state this app will not '
-              'silently overwrite. Use "Reset encryption" to start again.',
-            ),
+          final bad = bootstrap.badSecrets();
+          Logs().w(
+            '[Hardline] Secrets no key on this account can decrypt: '
+            '${describeUnreadableSecrets(client, bad)}',
           );
+          final essential = bad.intersection(_essentialSecrets);
+          if (essential.isEmpty) {
+            bootstrap.ignoreBadSecrets(true);
+          } else {
+            run(
+              () async => throw EncryptionSetupException(
+                'No recovery key can open ${_describeEssential(essential)} on '
+                'this account any more, so a new key could not protect it. '
+                'Use "Reset encryption" to set it up again.',
+              ),
+            );
+          }
 
         case BootstrapState.askNewSsss:
           // No passphrase: a recovery key is a full-strength random secret,
@@ -239,6 +273,15 @@ class EncryptionSetup {
     EventTypes.CrossSigningUserSigning,
     EventTypes.MegolmBackup,
   };
+
+  static String _describeEssential(Set<String> types) {
+    final parts = [
+      if (types.any((t) => t.startsWith('m.cross_signing.')))
+        'the verification keys',
+      if (types.contains(EventTypes.MegolmBackup)) 'the message key backup',
+    ];
+    return parts.join(' and ');
+  }
 
   /// Re-encrypts every secret this session holds under a new storage key,
   /// without the old one. Null when an essential secret is not available
@@ -401,6 +444,39 @@ class EncryptionSetup {
 }
 
 enum _BootstrapMode { create, change, reset }
+
+/// Says, for the log, why each of [types] cannot be decrypted: which key ids
+/// it is encrypted under and what the account knows about each of them.
+///
+/// Only ids and algorithm names — never ciphertext.
+@visibleForTesting
+String describeUnreadableSecrets(Client client, Iterable<String> types) {
+  String describeKey(String keyId) {
+    final key = client.accountData['m.secret_storage.key.$keyId'];
+    if (key == null) return '$keyId (key not on the account)';
+    final algorithm = key.content.tryGet<String>('algorithm');
+    return '$keyId (${algorithm ?? 'no algorithm'})';
+  }
+
+  return [
+    for (final type in types)
+      () {
+        final encrypted = client.accountData[type]?.content
+            .tryGetMap<String, Object?>('encrypted');
+        final entries = encrypted?.entries ?? const [];
+        final keys = [
+          for (final entry in entries)
+            entry.value is Map &&
+                    (entry.value as Map)['ciphertext'] is String &&
+                    (entry.value as Map)['iv'] is String &&
+                    (entry.value as Map)['mac'] is String
+                ? describeKey(entry.key)
+                : '${entry.key} (malformed entry)',
+        ];
+        return '$type: ${keys.isEmpty ? 'no entries' : keys.join(', ')}';
+      }(),
+  ].join('; ');
+}
 
 /// A failure with a message worth putting in front of someone.
 @immutable
