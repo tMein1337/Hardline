@@ -60,6 +60,33 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
       setState(() => _error = l10n.widgetHasNoWeb);
       return;
     }
+    // Whoever may change the room's widgets chose this address. Ask before
+    // it goes to the browser, and say what it is told about you.
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.openWidgetHost(uri.host)),
+        content: Text(
+          item.jitsiConference != null
+              ? l10n.widgetGetsYourName
+              : item.sharesIdentity
+              ? l10n.widgetGetsYourIdentity
+              : l10n.widgetOpensInBrowser,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const Key('room_widget_open_confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(l10n.open),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
     await openExternalUrl(context, uri);
   }
 
