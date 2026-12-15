@@ -1623,6 +1623,7 @@
   "howMuchVoiceSent": "How much of your voice is sent. Higher sounds fuller, lower holds up better on a weak connection. Applies from the next call you join.",
   "howOtherPeopleSee": "How other people see you",
   "howOthersSee": "How others see you",
+  "howToWriteTemplates": "How to write templates",
   "httpProxyNamePassword": "An HTTP proxy. A name and password go in front: name:password@host:port.",
   "hue": "Hue",
   "iAcceptHomeserverS": "I accept this homeserver's ",
@@ -2760,6 +2761,14 @@
   "noOtherSessions": "No other sessions.",
   "noPermissionWriteThere": "No permission to write there. Pick another folder.",
   "noProxy": "No proxy",
+  "noRecoveryKeyOpensEssential": "{what, select, verification{No recovery key can open the verification keys on this account any more, so a new key could not protect them.} backup{No recovery key can open the message key backup on this account any more, so a new key could not protect it.} other{No recovery key can open the verification keys and the message key backup on this account any more, so a new key could not protect them.}} Use \"Reset encryption\" to set it up again.",
+  "@noRecoveryKeyOpensEssential": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      }
+    }
+  },
   "noRoomOpen": "No room open",
   "noRoomSelected": "No room selected",
   "noRoomsYetRooms": "No rooms yet.\nRooms that belong to no space appear here.",
@@ -3053,6 +3062,14 @@
   "passwordEmailIdentityServer": "Password, email, identity server, ignored people, deactivate",
   "pasteClipboard": "Paste from clipboard",
   "pasteCoordinatesLinkOpenStreetMap": "Paste coordinates or a link from OpenStreetMap, Google Maps or Apple Maps. Hardline does not know where this computer is.",
+  "patchCallsScreenSharing": "Voice and video calls with screen sharing, in encrypted rooms too",
+  "patchCleanWindows": "Starts on a clean Windows, without installing the Visual C++ runtime",
+  "patchEditableThemes": "Themes you can edit, with three built in",
+  "patchFirstPublicRelease": "First public release, for Windows",
+  "patchMacosFirstBuild": "The first build for macOS, one app for Apple silicon and Intel",
+  "patchMacosSameCode": "Same app code as 0.3.0",
+  "patchSpacesRoomsMessages": "Spaces, rooms, messages and file attachments",
+  "patchWindowsInstaller": "A Windows installer, next to the portable zip",
   "pathMustStartSource": "A path must start with “/”: {source}",
   "@pathMustStartSource": {
     "placeholders": {
@@ -4015,6 +4032,7 @@
   },
   "takesEffectNextTime": "Takes effect the next time Hardline starts.",
   "taskbarDockRatherThan": "In the taskbar or dock rather than in front.",
+  "templateDocsTooltip": "The file format, examples and how to share templates, on GitHub",
   "templateNeedsMatch": "A template needs a “match”.",
   "templateNeedsName": "A template needs a “name”.",
   "templatesWhichSitesHardline": "Templates and which sites Hardline may contact itself",

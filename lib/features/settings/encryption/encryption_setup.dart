@@ -197,9 +197,7 @@ class EncryptionSetup {
           } else {
             run(
               () async => throw EncryptionSetupException(
-                'No recovery key can open ${_describeEssential(essential)} on '
-                'this account any more, so a new key could not protect it. '
-                'Use "Reset encryption" to set it up again.',
+                l10n.noRecoveryKeyOpensEssential(_describeEssential(essential)),
               ),
             );
           }
@@ -268,13 +266,12 @@ class EncryptionSetup {
     EventTypes.MegolmBackup,
   };
 
+  /// Which of them, as the `what` of `noRecoveryKeyOpensEssential`.
   static String _describeEssential(Set<String> types) {
-    final parts = [
-      if (types.any((t) => t.startsWith('m.cross_signing.')))
-        'the verification keys',
-      if (types.contains(EventTypes.MegolmBackup)) 'the message key backup',
-    ];
-    return parts.join(' and ');
+    final verification = types.any((t) => t.startsWith('m.cross_signing.'));
+    final backup = types.contains(EventTypes.MegolmBackup);
+    if (verification && backup) return 'both';
+    return verification ? 'verification' : 'backup';
   }
 
   /// Re-encrypts every secret this session holds under a new storage key,

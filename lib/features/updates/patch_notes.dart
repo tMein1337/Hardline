@@ -71,24 +71,18 @@ Map<String, List<String>> get kBundledPatchNotes => <String, List<String>>{
     l10n.mentionsCompletion,
     l10n.imageViewerTextSize,
   ],
-  '0.3.0-macos': [
-    'The first build for macOS, one app for Apple silicon and Intel',
-    'Same app code as 0.3.0',
-  ],
+  '0.3.0-macos': [l10n.patchMacosFirstBuild, l10n.patchMacosSameCode],
   '0.2.0': [
     l10n.callInterface,
     l10n.severalScreenSharesOnce,
     l10n.alwaysTopCallOverlay,
   ],
-  '0.1.1': [
-    'Starts on a clean Windows, without installing the Visual C++ runtime',
-    'A Windows installer, next to the portable zip',
-  ],
+  '0.1.1': [l10n.patchCleanWindows, l10n.patchWindowsInstaller],
   '0.1.0': [
-    'First public release, for Windows',
-    'Spaces, rooms, messages and file attachments',
-    'Voice and video calls with screen sharing, in encrypted rooms too',
-    'Themes you can edit, with three built in',
+    l10n.patchFirstPublicRelease,
+    l10n.patchSpacesRoomsMessages,
+    l10n.patchCallsScreenSharing,
+    l10n.patchEditableThemes,
   ],
 };
 

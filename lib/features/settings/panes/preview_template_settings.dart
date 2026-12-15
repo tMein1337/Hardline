@@ -59,9 +59,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
                 label: Text(l10n.importLabel),
               ),
               Tooltip(
-                message:
-                    'The file format, examples and how to share '
-                    'templates, on GitHub',
+                message: l10n.templateDocsTooltip,
                 child: TextButton.icon(
                   key: const Key('preview_templates_docs'),
                   onPressed: () => openExternalUrl(
@@ -69,7 +67,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
                     Uri.parse(kPreviewTemplatesDocUrl),
                   ),
                   icon: const Icon(Icons.menu_book_outlined, size: 16),
-                  label: const Text('How to write templates'),
+                  label: Text(l10n.howToWriteTemplates),
                 ),
               ),
             ],
