@@ -268,6 +268,7 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.details,
     this.hint,
     this.trailing,
     this.leading,
@@ -275,6 +276,10 @@ class SettingsRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+
+  /// The long explanation, folded behind a "More" under [subtitle]. See
+  /// [SettingsDetails].
+  final String? details;
 
   /// Explanation shown on hover instead of under the title. See [SettingsHint].
   final String? hint;
@@ -317,6 +322,7 @@ class SettingsRow extends StatelessWidget {
                       : context.text.subtitle,
                 ),
               ],
+              if (details case final text?) SettingsDetails(text),
             ],
           ),
         ),
@@ -345,6 +351,7 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.title,
     required this.onChanged,
     this.subtitle,
+    this.details,
     this.hint,
     this.contentPadding = const EdgeInsets.symmetric(horizontal: 8),
   });
@@ -355,6 +362,9 @@ class SettingsSwitchTile extends StatelessWidget {
   /// Shown under the title, on the page. For text that has to be read *before*
   /// the switch is touched.
   final String? subtitle;
+
+  /// The long explanation, folded behind a "More" under [subtitle].
+  final String? details;
 
   /// Shown on hover. For text that explains rather than warns.
   final String? hint;
@@ -369,6 +379,7 @@ class SettingsSwitchTile extends StatelessWidget {
         value: value,
         title: title,
         subtitle: subtitle,
+        details: details,
         hint: hint,
         onChanged: onChanged,
       );
@@ -377,9 +388,16 @@ class SettingsSwitchTile extends StatelessWidget {
       contentPadding: contentPadding,
       value: value,
       title: Text(title, style: context.text.messageBody),
-      subtitle: subtitle == null
+      subtitle: subtitle == null && details == null
           ? null
-          : Text(subtitle!, style: context.text.timestamp),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (subtitle case final line?)
+                  Text(line, style: context.text.timestamp),
+                if (details case final text?) SettingsDetails(text),
+              ],
+            ),
       onChanged: onChanged,
     );
 
@@ -530,6 +548,73 @@ class SettingsHint extends StatelessWidget {
   }
 }
 
+/// A long explanation folded behind a small "More", for the text that used to
+/// sit on the page in full.
+///
+/// Where somebody lands, the page should say as little as it can: one short
+/// sentence per option, and the reasoning one click away for whoever wants
+/// it. Unlike a [SettingsHint] it is found without hovering and can be read
+/// at leisure, so it also suits warnings that are worth knowing but not
+/// needed before every click. A warning that *is* needed before the click
+/// belongs in the short sentence itself.
+class SettingsDetails extends StatefulWidget {
+  const SettingsDetails(this.text, {super.key, this.label});
+
+  final String text;
+
+  /// The link's text while closed; "More" by default.
+  final String? label;
+
+  @override
+  State<SettingsDetails> createState() => _SettingsDetailsState();
+}
+
+class _SettingsDetailsState extends State<SettingsDetails> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final style = context.shapes.floating
+        ? text.timestamp.copyWith(
+            fontSize: text.sized(12),
+            color: colors.textMuted,
+          )
+        : text.timestamp;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(widget.text, style: style.copyWith(height: 1.45)),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _HoverText(
+            onTap: () => setState(() => _open = !_open),
+            // Hovering brightens the link rather than dimming it, so it never
+            // loses contrast against the row's own hover fill.
+            builder: (hovered) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                _open ? l10n.showLess : widget.label ?? l10n.more,
+                style: style.copyWith(
+                  color: hovered ? colors.textHeader : colors.textLink,
+                  decoration: hovered ? TextDecoration.underline : null,
+                  decorationColor: colors.textHeader,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Separator inside a [SettingsCard].
 class SettingsDivider extends StatelessWidget {
   const SettingsDivider({super.key});
@@ -675,6 +760,7 @@ class SettingsToggleRow extends StatelessWidget {
     required this.title,
     required this.onChanged,
     this.subtitle,
+    this.details,
     this.hint,
     this.inline,
   });
@@ -682,6 +768,9 @@ class SettingsToggleRow extends StatelessWidget {
   final bool value;
   final String title;
   final String? subtitle;
+
+  /// The long explanation, folded behind a "More" under [subtitle].
+  final String? details;
   final String? hint;
 
   /// A few words right after the title, in grey ("newest first").
@@ -730,6 +819,7 @@ class SettingsToggleRow extends StatelessWidget {
                         color: colors.textMuted,
                       ),
                     ),
+                  if (details case final more?) SettingsDetails(more),
                 ],
               ),
             ),

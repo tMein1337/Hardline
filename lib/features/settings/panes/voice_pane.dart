@@ -91,11 +91,8 @@ class VoicePane extends ConsumerWidget {
                   },
                 ),
                 if (!floating) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.changingMicrophoneDuringCall,
-                    style: context.text.timestamp,
-                  ),
+                  const SizedBox(height: 8),
+                  SettingsDetails(l10n.changingMicrophoneDuringCall),
                 ],
               ],
             ),
@@ -145,11 +142,7 @@ class VoicePane extends ConsumerWidget {
                 ),
               ),
               if (!floating) ...[
-                const SizedBox(height: 4),
-                Text(
-                  l10n.gainMovesMeasurementOnly,
-                  style: context.text.timestamp,
-                ),
+                SettingsDetails(l10n.gainMovesMeasurementOnly),
               ],
               const SizedBox(height: 12),
               SettingsHint(
@@ -202,7 +195,8 @@ class VoicePane extends ConsumerWidget {
                 // else here explains a control; this one says what happens if
                 // you get it wrong, and being inaudible is the one failure you
                 // cannot notice from this end.
-                subtitle: l10n.keyboardNoiseFanBreathing,
+                subtitle: l10n.setTooHighPeopleStop,
+                details: l10n.keyboardNoiseFanBreathing,
                 onChanged: (value) =>
                     ref.read(voicePrefsProvider.notifier).setNoiseGate(value),
               ),
@@ -292,7 +286,8 @@ class VoicePane extends ConsumerWidget {
             child: SettingsSwitchTile(
               value: prefs.doubleClickToJoin,
               title: l10n.doubleClickChannelJoin,
-              subtitle: l10n.onlyWhenCallAlready,
+              subtitle: l10n.onlyWhenCallRunning,
+              details: l10n.onlyWhenCallAlready,
               onChanged: (value) => ref
                   .read(voicePrefsProvider.notifier)
                   .setDoubleClickToJoin(value),
@@ -312,7 +307,8 @@ class VoicePane extends ConsumerWidget {
               // On the page rather than behind a hover, because somebody reads
               // this while a call is already refusing to connect — which is
               // exactly when a control whose meaning is hidden is no use.
-              subtitle: l10n.printsWhatCallServer,
+              subtitle: l10n.forCallThatWillNotConnect,
+              details: l10n.printsWhatCallServer,
             ),
           ),
         ]),

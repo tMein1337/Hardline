@@ -35,23 +35,17 @@ class SecurityPane extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SettingsHint(
-                message: l10n.linkMessageWrittenSomebody,
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: prefs.confirmLinks,
-                  title: Text(
-                    l10n.askBeforeOpeningLink,
-                    style: context.text.messageBody,
-                  ),
-                  onChanged: (value) => ref
-                      .read(securityPrefsProvider.notifier)
-                      .setConfirmLinks(value),
-                ),
+              SettingsSwitchTile(
+                contentPadding: EdgeInsets.zero,
+                value: prefs.confirmLinks,
+                title: l10n.askBeforeOpeningLink,
+                subtitle: l10n.showsWhereLinkGoes,
+                details: l10n.linkRoomMessageAlreadyOpens,
+                onChanged: (value) => ref
+                    .read(securityPrefsProvider.notifier)
+                    .setConfirmLinks(value),
               ),
               if (prefs.confirmLinks) const _TrustedSites(),
-              const SettingsDivider(),
-              Text(l10n.linkRoomMessageAlready, style: context.text.timestamp),
             ],
           ),
         ),
@@ -88,7 +82,7 @@ class SecurityPane extends ConsumerWidget {
           value: prefs.confirmLinks,
           title: l10n.askBeforeOpeningLink,
           subtitle: l10n.showsWhereLinkGoes,
-          hint: l10n.linkRoomMessageAlreadyOpens,
+          details: l10n.linkRoomMessageAlreadyOpens,
           onChanged: (value) =>
               ref.read(securityPrefsProvider.notifier).setConfirmLinks(value),
         ),
@@ -291,20 +285,15 @@ class _DeviceEncryptionCard extends ConsumerWidget {
             ),
           ],
 
-          if (floating)
-            SettingsMore(
-              key: const Key('security_what_this_protects'),
-              label: l10n.whatProtects,
-              children: [_limits(context)],
-            )
-          else ...[
-            const SettingsDivider(),
-            // The honest limits, in the place somebody is deciding whether to
-            // trust it. A padlock that is not explained is read as protecting
-            // more than it does, and this one protects a specific and narrow
-            // thing: files at rest, read by somebody who is not this user.
-            Text(l10n.whatCoversAnotherAccount, style: context.text.timestamp),
-          ],
+          // The honest limits, in the place somebody is deciding whether to
+          // trust it: a padlock that is not explained is read as protecting
+          // more than it does. One click away rather than on the page.
+          if (!floating) const SizedBox(height: 8),
+          SettingsMore(
+            key: const Key('security_what_this_protects'),
+            label: l10n.whatProtects,
+            children: [_limits(context)],
+          ),
         ],
       ),
     );
