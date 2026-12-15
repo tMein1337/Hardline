@@ -248,8 +248,18 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
     working = working.copyWith(entries: [...working.entries, copy]);
   }
 
+  // A missing built-in goes right after the built-in before it, so one that
+  // shipped after the library was saved joins the others at the top rather
+  // than landing below the user's own themes.
+  String? previous;
   for (final id in AppPalettes.byIdMap.keys) {
-    if (!entries.any((e) => e.id == id)) entries.add(seeded.byId(id)!);
+    if (!entries.any((e) => e.id == id)) {
+      final after = previous == null
+          ? -1
+          : entries.indexWhere((e) => e.id == previous);
+      entries.insert(after + 1, seeded.byId(id)!);
+    }
+    previous = id;
   }
 
   return (library.copyWith(entries: entries), moved);
