@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/l10n.dart';
+import '../../core/util/web_address.dart';
 
 /// Signing in through the system browser: SSO (`m.login.sso`) and next-gen
 /// auth (OAuth 2.0, MSC3861 — the Matrix Authentication Service).
@@ -294,9 +295,15 @@ class LoopbackRedirect {
 
 /// Opens [uri] in the system browser. A provider, so tests can watch what
 /// would have been opened instead of opening it.
+///
+/// The address comes from the homeserver's metadata, so anything but a web
+/// page is refused rather than handed to whatever the system registered for
+/// its scheme.
 final openInBrowserProvider = Provider<Future<bool> Function(Uri)>(
   (ref) =>
-      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+      (uri) async =>
+          isWebAddress(uri) &&
+          await launchUrl(uri, mode: LaunchMode.externalApplication),
 );
 
 /// Looks up what a homeserver offers. A provider for the same reason.

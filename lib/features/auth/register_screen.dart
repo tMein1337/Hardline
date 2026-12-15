@@ -10,6 +10,7 @@ import 'widgets/login_text_field.dart';
 import 'registration_controller.dart';
 import 'registration_flow.dart';
 import '../../l10n/l10n.dart';
+import '../../core/util/web_address.dart';
 
 /// Makes a new account on a homeserver.
 ///
@@ -258,8 +259,11 @@ class _Terms extends StatelessWidget {
                 // A link rather than the text itself: a policy document is a
                 // web page, and paraphrasing somebody's terms inside a
                 // checkbox would be putting words in their mouth.
+                // From the homeserver: only a web page goes to the system.
                 TextButton(
-                  onPressed: () => openExternalUrl(context, url),
+                  onPressed: isWebAddress(url)
+                      ? () => openExternalUrl(context, url)
+                      : null,
                   child: Text(l10n.termsConditions),
                 ),
               ],
