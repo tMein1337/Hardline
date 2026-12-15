@@ -194,6 +194,7 @@
   "appearsWhileCallStays": "It appears while you are in a call and stays out of the way when nobody is speaking.",
   "appliesBothRecentlyActive": "For both \"recently active\" and the message feed, up to 24 hours.",
   "appliesEveryAccountComputer": "For every account here. Asks for the passphrase at every start.",
+  "appliesEveryAccountSystemKey": "For every account here. Already encrypted with a key the system keeps for you. A passphrase replaces it and is asked at every start.",
   "appliesEveryAccountComputerRight": "For every account here. Right now everything is stored readable.",
   "appliesEveryRoomRoom": "For every room; right-click a room or space to give it its own. Images stay on this computer.",
   "apply": "Apply",
@@ -1069,6 +1070,7 @@
   "defaultLabel": "Default",
   "defaultSpacesDockRoom": "Default. Full-height spaces dock and room card, one side card.",
   "delete": "Delete",
+  "deleteAll": "Delete all",
   "deleteDoesNotErase": "It will not erase the {kind, select, space{space} other{room}} from the servers that have seen it, and it will not delete the messages in it. Matrix has no way for any client to do either — what this does is make it unreachable and empty.",
   "@deleteDoesNotErase": {
     "placeholders": {
@@ -1867,7 +1869,10 @@
   "justNameServerComes": "Just the name — the server comes from the homeserver field.",
   "justNameWithoutWithout": "Just the name, without the @ and without the server.",
   "justNow": "just now",
+  "keepOpenedFiles": "Keep opened files",
+  "keepOpenedFilesInline": "“Open with default app” saves to a folder instead of a temporary copy",
   "keepRunningTrayWhen": "Keep running in the tray when I close the window",
+  "keepSettingsEncrypted": "Keep this account's settings here, encrypted",
   "keepSpacesOpen": "Keep the spaces open",
   "keepWhatIHave": "Keep what I have typed but not sent",
   "keptMemoryUntilHardline": "Kept in memory until Hardline closes.",
@@ -3001,6 +3006,12 @@
     }
   },
   "openMap": "Open map",
+  "openWidgetHost": "Open {host}?",
+  "@openWidgetHost": {
+    "placeholders": {
+      "host": {}
+    }
+  },
   "openRegistrationPage": "Open the registration page",
   "openReleasePage": "Open release page",
   "openRoomSeeThreads": "Open a room to see its threads.",
@@ -3063,6 +3074,7 @@
     }
   },
   "partThemeDuplicateBuilt": "Part of the theme. Duplicate a built-in theme to change it.",
+  "passphraseOffSystemKey": "Hardline stops asking for a passphrase and encrypts with a key the system keeps for you instead. Programs running as you can use that key.",
   "passphrase": "Passphrase",
   "passphraseAgain": "Passphrase again",
   "passphraseDoesNotOpen": "That passphrase does not open this store.",
@@ -3733,6 +3745,8 @@
   "settings": "Settings",
   "settings2": "Settings…",
   "settingsDataOnlyNewer": "Settings and data only newer versions know about may be ignored or lost. Your account and messages stay on the homeserver.",
+  "settingsKeptEncrypted": "Settings kept, encrypted",
+  "settingsLeftPlain": "Settings left behind, not encrypted",
   "setupFailed": "Setup failed",
   "setupFinishedWithoutProducing": "Setup finished without producing a recovery key.",
   "sevenPicturesTheirNames": "Seven pictures with their names, as Element shows them.",
@@ -3840,6 +3854,7 @@
   "signOutUnverified": "Sign out unverified…",
   "signedAccountBackingUp": "Signed by your account and backing up message keys.",
   "signedAccountMessageKey": "Signed by your account. Message key backup is off.",
+  "signedOutAccounts": "Signed-out accounts",
   "signing": "Signing in…",
   "signingHereDoesNot": "Signing in here does not sign you out of the account you are using now.",
   "signingLabelOutNeeds": "Signing \"{label}\" out needs your password.",
@@ -4559,6 +4574,9 @@
   "wideWindowAbove": "Wide window above",
   "widerThanChatStops": "Wider than this, the chat stops growing and the side card stays open.",
   "widget": "Widget",
+  "widgetGetsYourIdentity": "The page opens in your browser and is told your Matrix ID, display name and avatar.",
+  "widgetOpensInBrowser": "The page opens in your browser.",
+  "widgetGetsYourName": "The conference opens in your browser and is told your display name.",
   "widgetHasNoWeb": "This widget has no web address Hardline opens.",
   "widgets": "Widgets…",
   "widgets2": "Widgets",

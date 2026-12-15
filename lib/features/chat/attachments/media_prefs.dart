@@ -19,14 +19,20 @@ const kMaxAutoLoadMb = 100;
 /// to load on its own. The floating layouts only; legacy keeps its rules.
 @immutable
 class MediaPrefs {
-  const MediaPrefs({this.filePreviews = true, this.autoLoadMb = 10});
+  const MediaPrefs({
+    this.filePreviews = true,
+    this.autoLoadMb = 10,
+    this.keepOpenedIn,
+  });
 
   factory MediaPrefs.fromJson(Map<String, Object?> json) {
     final previews = json['filePreviews'];
     final limit = json['autoLoadMb'];
+    final keep = json['keepOpenedIn'];
     return MediaPrefs(
       filePreviews: previews is bool ? previews : true,
       autoLoadMb: limit is int ? limit.clamp(0, kMaxAutoLoadMb) : 10,
+      keepOpenedIn: keep is String && keep.isNotEmpty ? keep : null,
     );
   }
 
@@ -37,14 +43,24 @@ class MediaPrefs {
 
   int get autoLoadBytes => autoLoadMb * 1024 * 1024;
 
-  MediaPrefs copyWith({bool? filePreviews, int? autoLoadMb}) => MediaPrefs(
+  /// Where "Open with default app" puts its files to keep them, like a
+  /// download. Null: a temporary copy that is deleted again.
+  final String? keepOpenedIn;
+
+  MediaPrefs copyWith({
+    bool? filePreviews,
+    int? autoLoadMb,
+    String? Function()? keepOpenedIn,
+  }) => MediaPrefs(
     filePreviews: filePreviews ?? this.filePreviews,
     autoLoadMb: autoLoadMb ?? this.autoLoadMb,
+    keepOpenedIn: keepOpenedIn == null ? this.keepOpenedIn : keepOpenedIn(),
   );
 
   Map<String, Object?> toJson() => {
     'filePreviews': filePreviews,
     'autoLoadMb': autoLoadMb,
+    'keepOpenedIn': ?keepOpenedIn,
   };
 
   /// Whether [event]'s preview may load without a click: previews are on and
@@ -66,10 +82,11 @@ class MediaPrefs {
   bool operator ==(Object other) =>
       other is MediaPrefs &&
       other.filePreviews == filePreviews &&
-      other.autoLoadMb == autoLoadMb;
+      other.autoLoadMb == autoLoadMb &&
+      other.keepOpenedIn == keepOpenedIn;
 
   @override
-  int get hashCode => Object.hash(filePreviews, autoLoadMb);
+  int get hashCode => Object.hash(filePreviews, autoLoadMb, keepOpenedIn);
 }
 
 class MediaPrefsController extends Notifier<MediaPrefs> {

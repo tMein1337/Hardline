@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/core/storage/store_cipher.dart';
+import 'package:hardline/core/storage/system_key.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/settings/device_encryption.dart';
@@ -39,7 +40,11 @@ void main() {
   late Client client;
   late ProviderContainer container;
 
-  Future<void> start({String? passphrase}) async {
+  Future<void> start({
+    String? passphrase,
+    String? systemKey,
+    SystemKeyStore? keyStore,
+  }) async {
     dir = Directory.systemTemp.createTempSync('hardline_devenc');
     path = '${dir.path}/matrix_client.sqlite';
 
@@ -56,6 +61,8 @@ void main() {
       overrides: [
         prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
         bootPassphraseProvider.overrideWithValue(passphrase),
+        bootSystemKeyProvider.overrideWithValue(systemKey),
+        systemKeyStoreProvider.overrideWithValue(() async => keyStore),
         activeClientProvider.overrideWith(
           () => _FixedActiveClient(
             ActiveClient(client: client, storageKey: kDefaultStorageKey),
@@ -161,6 +168,45 @@ void main() {
     expect(container.read(deviceEncryptionEnabledProvider), isFalse);
   });
 
+  test('stores on the system key count as no passphrase', () async {
+    const key =
+        'aa11bb22cc33dd44ee55ff6600778899aa11bb22cc33dd44ee55ff6600778899';
+    await start(passphrase: key, systemKey: key);
+
+    expect(await storeIsEncrypted(path), isTrue);
+    expect(container.read(deviceEncryptionEnabledProvider), isFalse);
+    expect(container.read(storesUseSystemKeyProvider), isTrue);
+
+    final ok = await container
+        .read(deviceEncryptionProvider.notifier)
+        .enable('a good passphrase');
+    expect(ok, isTrue);
+    expect(container.read(deviceEncryptionEnabledProvider), isTrue);
+    expect(container.read(storesUseSystemKeyProvider), isFalse);
+
+    await container.read(deviceEncryptionProvider.notifier).disable();
+    expect(container.read(devicePassphraseProvider), key);
+    expect(await storeIsEncrypted(path), isTrue);
+    expect(container.read(storesUseSystemKeyProvider), isTrue);
+  });
+
+  test('turning the passphrase off creates the system key if needed', () async {
+    final keyStore = _MemoryKeyStore();
+    await start(passphrase: 'the first one!', keyStore: keyStore);
+
+    final ok = await container
+        .read(deviceEncryptionProvider.notifier)
+        .disable();
+
+    expect(ok, isTrue);
+    final key = await keyStore.read();
+    expect(key, hasLength(64));
+    expect(container.read(devicePassphraseProvider), key);
+    expect(container.read(systemKeyProvider), key);
+    expect(await storeIsEncrypted(path), isTrue);
+    expect(container.read(deviceEncryptionEnabledProvider), isFalse);
+  });
+
   // A passphrase the app is certain of but which opens nothing is the failure
   // this feature has to avoid above all others, so the flag and the file are
   // never allowed to be set independently.
@@ -180,4 +226,17 @@ void main() {
     );
     expect(store.connection.isOpen, isTrue);
   });
+}
+
+class _MemoryKeyStore implements SystemKeyStore {
+  String? _key;
+
+  @override
+  Future<String?> read() async => _key;
+
+  @override
+  Future<void> write(String key) async => _key = key;
+
+  @override
+  Future<void> delete() async => _key = null;
 }

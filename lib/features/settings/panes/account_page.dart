@@ -442,15 +442,21 @@ class _AccountRow extends ConsumerWidget {
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
         if (current) {
-          if (!await confirmSignOut(context)) return;
-          if (!context.mounted) return;
+          final choice = await confirmSignOut(context);
+          if (choice == null || !context.mounted) return;
           Navigator.of(context).pop();
-          await ref.read(accountActionsProvider.notifier).signOutActive();
-        } else {
-          if (!await confirmSignOut(context, account: entry.label)) return;
           await ref
               .read(accountActionsProvider.notifier)
-              .signOutOther(entry.storageKey);
+              .signOutActive(keepSettings: choice.keepSettings);
+        } else {
+          final choice = await confirmSignOut(context, account: entry.label);
+          if (choice == null) return;
+          await ref
+              .read(accountActionsProvider.notifier)
+              .signOutOther(
+                entry.storageKey,
+                keepSettings: choice.keepSettings,
+              );
         }
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),

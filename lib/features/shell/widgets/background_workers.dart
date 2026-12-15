@@ -18,6 +18,8 @@ import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
 import '../../home/for_you.dart';
+import '../../chat/viewer/open_copies.dart';
+import '../../accounts/account_settings_store.dart';
 import '../../accounts/account_windows.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
@@ -70,6 +72,10 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.listen(searchIndexerProvider, (_, _) {});
     // Home's "For you" notes replies, mentions and reactions as they arrive.
     ref.listen(forYouProvider, (_, _) {});
+    // Deletes decrypted copies handed to other programs once they are free.
+    ref.watch(openCopiesProvider);
+    // Puts back settings an account kept, encrypted, when it signed out.
+    ref.watch(keptSettingsRestorerProvider);
     // The share hotkey could not tell what to share: ask here.
     ref.listen(sharePickerRequestsProvider, (_, _) async {
       final source = await ScreenSourcePicker.show(context);

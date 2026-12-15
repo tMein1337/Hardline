@@ -4,7 +4,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
@@ -16,8 +15,10 @@ import '../code_highlight.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
+import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// A message's `formatted_body`, drawn.
 ///
@@ -45,8 +46,9 @@ class FormattedBody extends ConsumerStatefulWidget {
   final String html;
   final TextStyle style;
 
-  /// User id to display name, for the people `m.mentions` names. A link to
-  /// one of them is drawn as a mention under the name this client knows.
+  /// User id to display name, as this client knows them. A link to a user is
+  /// drawn as a mention under that name, or under the Matrix ID when the user
+  /// is not in here; never under the link's own text.
   final Map<String, String> mentions;
 
   final String? suffix;
@@ -340,11 +342,10 @@ class _Renderer {
   Widget _mathsBlock(String tex, dom.Element element, TextStyle style) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Math.tex(
+        child: mathsView(
           tex,
-          mathStyle: MathStyle.display,
-          textStyle: style,
-          onErrorFallback: (_) => Text(element.text, style: _mono),
+          style: style,
+          fallback: () => Text(element.text, style: _mono),
         ),
       );
 
@@ -496,10 +497,10 @@ class _Renderer {
           return [
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
-              child: Math.tex(
+              child: mathsView(
                 tex,
-                textStyle: style,
-                onErrorFallback: (_) => Text(node.text, style: _mono),
+                style: style,
+                fallback: () => Text(node.text, style: _mono),
               ),
             ),
           ];
@@ -580,7 +581,9 @@ class _Renderer {
     final target = parseMatrixTo(uri);
     if (target != null && target.identifier.startsWith('@')) {
       final userId = target.identifier;
-      final name = mentions[userId] ?? anchor.text.replaceFirst('@', '');
+      // Never the link text: the sender writes that, and `@Ole` over a link
+      // to someone else would read as a real mention of Ole.
+      final name = mentions[userId] ?? userId.substring(1);
       return [
         TextSpan(
           text: '@$name',
@@ -695,10 +698,14 @@ class _MxcImage extends ConsumerWidget {
       child: uri.maybeWhen(
         data: (resolved) => resolved == null
             ? fallback
-            : Image.network(
-                resolved.toString(),
+            : Image(
+                image: BoundedImage(
+                  NetworkImage(
+                    resolved.toString(),
+                    headers: ref.watch(mediaRequestHeaders),
+                  ),
+                ),
                 height: size,
-                headers: ref.watch(mediaRequestHeaders),
                 errorBuilder: (_, _, _) => fallback,
                 gaplessPlayback: true,
               ),

@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../accounts/account_settings_store.dart';
 import '../../chat/widgets/link_confirmation.dart';
 import '../device_encryption.dart';
 import '../security_prefs.dart';
@@ -52,6 +56,7 @@ class SecurityPane extends ConsumerWidget {
         const SizedBox(height: 32),
         SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
+        const _Leftovers(),
       ],
     );
   }
@@ -90,6 +95,68 @@ class SecurityPane extends ConsumerWidget {
         const SizedBox(height: 22),
         SettingsLabel(l10n.dataDevice),
         const _DeviceEncryptionCard(),
+        const _Leftovers(),
+      ],
+    );
+  }
+}
+
+/// Settings that signed-out accounts left on this computer: kept on purpose
+/// (encrypted), or plain from before signing out deleted them. Only shown
+/// when there are any.
+class _Leftovers extends ConsumerWidget {
+  const _Leftovers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(leftoversProvider);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final prefs = ref.read(prefsProvider);
+
+    Future<void> delete(Iterable<Leftover> which) async {
+      for (final item in which) {
+        await deleteAccountSettings(prefs, item.userId);
+      }
+      ref.invalidate(leftoversProvider);
+    }
+
+    return Column(
+      key: const Key('security_leftovers'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.signedOutAccounts),
+        SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in items)
+                SettingsRow(
+                  title: item.userId,
+                  subtitle: item.encrypted
+                      ? l10n.settingsKeptEncrypted
+                      : l10n.settingsLeftPlain,
+                  trailing: TextButton(
+                    key: Key('leftover_delete_${item.userId}'),
+                    onPressed: () => delete([item]),
+                    child: Text(l10n.delete),
+                  ),
+                ),
+              if (items.length > 1)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('leftovers_delete_all'),
+                    onPressed: () => delete(items),
+                    child: Text(
+                      l10n.deleteAll,
+                      style: TextStyle(color: context.colors.danger),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -178,6 +245,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(deviceEncryptionEnabledProvider);
+    final systemKey = ref.watch(storesUseSystemKeyProvider);
     final status = ref.watch(deviceEncryptionProvider);
     final controller = ref.read(deviceEncryptionProvider.notifier);
 
@@ -186,7 +254,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
         ? null
         : (bool value) => value
               ? _enable(context, controller)
-              : _disable(context, controller);
+              : _disable(context, ref, controller);
     return SettingsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -198,6 +266,8 @@ class _DeviceEncryptionCard extends ConsumerWidget {
               title: l10n.encryptDataStoredDevice,
               subtitle: enabled
                   ? l10n.appliesEveryAccountComputer
+                  : systemKey
+                  ? l10n.appliesEveryAccountSystemKey
                   : l10n.appliesEveryAccountComputerRight,
               onChanged: onToggle,
             )
@@ -214,6 +284,8 @@ class _DeviceEncryptionCard extends ConsumerWidget {
               subtitle: Text(
                 enabled
                     ? l10n.hardlineAsksPassphraseEach
+                    : systemKey
+                    ? l10n.appliesEveryAccountSystemKey
                     : l10n.messagesEncryptionKeysAccess,
                 style: context.text.timestamp,
               ),
@@ -221,7 +293,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
                   ? null
                   : (value) => value
                         ? _enable(context, controller)
-                        : _disable(context, controller),
+                        : _disable(context, ref, controller),
             ),
 
           if (enabled) ...[
@@ -335,8 +407,13 @@ class _DeviceEncryptionCard extends ConsumerWidget {
 
   Future<void> _disable(
     BuildContext context,
+    WidgetRef ref,
     DeviceEncryptionController controller,
   ) async {
+    // Where the system keeps a key, turning the passphrase off goes back to
+    // that key rather than to readable files.
+    final toSystemKey =
+        ref.read(systemKeyProvider) != null || Platform.isWindows;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -350,7 +427,9 @@ class _DeviceEncryptionCard extends ConsumerWidget {
           content: SizedBox(
             width: 420,
             child: Text(
-              l10n.messagesEncryptionKeysAccessToken,
+              toSystemKey
+                  ? l10n.passphraseOffSystemKey
+                  : l10n.messagesEncryptionKeysAccessToken,
               style: dialogContext.text.subtitle,
             ),
           ),

@@ -12,6 +12,7 @@ import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/bounded_image.dart';
 
 /// One image, full size, over the app.
 ///
@@ -67,9 +68,8 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
       final uri = await event.getAttachmentUri(getThumbnail: false);
       if (uri != null) {
         if (!mounted) return null;
-        return NetworkImage(
-          uri.toString(),
-          headers: ref.read(mediaRequestHeaders),
+        return BoundedImage(
+          NetworkImage(uri.toString(), headers: ref.read(mediaRequestHeaders)),
         );
       }
 
@@ -77,7 +77,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
       if (size != null && size > _maxDecryptBytes) return null;
 
       final file = await event.downloadAndDecryptAttachment();
-      return MemoryImage(file.bytes);
+      return BoundedImage(MemoryImage(file.bytes));
     } catch (error) {
       debugPrint('Could not load ${widget.event.eventId} full size: $error');
       return null;

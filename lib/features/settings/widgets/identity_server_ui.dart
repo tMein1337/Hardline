@@ -11,6 +11,7 @@ import '../identity_server.dart';
 import 'settings_layout.dart';
 import 'text_prompt.dart';
 import '../../../l10n/l10n.dart';
+import '../../../core/util/web_address.dart';
 
 /// Opens a session with the account's identity server, asking for its terms
 /// to be accepted first when it has any. Null when there is no identity
@@ -74,11 +75,13 @@ class _TermsDialog extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             for (final policy in terms)
-              TextButton.icon(
-                onPressed: () => launchUrl(Uri.parse(policy.url)),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: Text(policy.name),
-              ),
+              if (Uri.tryParse(policy.url) case final url?
+                  when isWebAddress(url))
+                TextButton.icon(
+                  onPressed: () => launchUrl(url),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(policy.name),
+                ),
           ],
         ),
       ),

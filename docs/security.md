@@ -48,16 +48,19 @@ Out of scope:
 
 Stated plainly, because they are design positions rather than oversights:
 
-- **The local database is not encrypted at rest by default.** Out of the box,
-  access tokens and encryption keys are protected only by operating-system file
-  permissions and by whatever full-disk encryption is enabled.
-  `Settings → Security` can turn on passphrase encryption of everything
-  Hardline stores — see [`docs/privacy.md`](privacy.md) for what that does
-  and does not cover. Three limits of it are worth stating here:
+- **The local database is encrypted with a key the system keeps for you.**
+  On Windows (DPAPI) and on Linux with a Secret Service (GNOME Keyring,
+  KWallet), every account's database is encrypted by default with a random
+  key that only your user on this machine can unlock, so a copied file is
+  useless on its own. Code running as you can still ask the system for that
+  key. On macOS, and on Linux without a Secret Service, the database is
+  protected by the app sandbox or file permissions and full-disk encryption.
+  `Settings → Security` can set a passphrase instead — see
+  [`docs/privacy.md`](privacy.md) for what that does and does not cover.
+  Three limits of it are worth stating here:
   - It protects the files **at rest**. It does nothing against code running as
     you while the app is unlocked, which holds the passphrase in memory.
-  - The passphrase is not recoverable. Hardline does not use the Windows
-    credential store or DPAPI, and does not escrow the passphrase anywhere; a
+  - The passphrase is not recoverable. Hardline does not escrow it anywhere; a
     forgotten one means erasing the stored data.
   - Turning it on **cannot erase plaintext already written**. The database is
     re-encrypted in place, and fragments of the previous contents may remain in

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/matrix/transfers.dart';
+import '../../../core/platform/mark_of_the_web.dart';
 
 import 'attachment_picker_source.dart';
 import 'safe_filename.dart';
@@ -50,6 +51,7 @@ Future<bool> saveAttachment(
       onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
     );
     await File(path).writeAsBytes(file.bytes, flush: true);
+    await markFromInternet(path);
     transfers.finish(transfer, TransferState.done);
   } catch (_) {
     transfers.finish(transfer, TransferState.failed);

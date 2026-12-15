@@ -19,6 +19,7 @@ import 'formatted_body.dart';
 import 'linkified_text.dart';
 import '../link_previews/link_preview_card.dart';
 import '../message_deletion.dart';
+import '../message_links.dart';
 import '../polls/poll_view.dart';
 import '../voice_messages/voice_message_content.dart';
 import '../voice_messages/voice_message_view.dart';
@@ -244,7 +245,10 @@ String? _formattedBody(Event event) {
 /// client calls that person, not what the sender's did. A user the room has
 /// never loaded resolves to their id, which is honest and still clickable.
 Map<String, String> _mentionNames(Event event) {
-  final ids = event.mentions.userIds;
+  final ids = {
+    ...event.mentions.userIds,
+    ...linkedUserIds(event.formattedText),
+  };
   if (ids.isEmpty) return const {};
 
   final room = event.room;
@@ -425,3 +429,21 @@ class _Deleted extends StatelessWidget {
     );
   }
 }
+
+/// The users a formatted body links to with `matrix.to`, whether or not
+/// `m.mentions` names them, so each pill shows a name this client knows.
+@visibleForTesting
+Set<String> linkedUserIds(String html) {
+  if (!html.contains('matrix.to')) return const {};
+  return {
+    for (final match in _userLink.allMatches(html))
+      if (Uri.tryParse(_unescape(match.group(1)!)) case final uri?)
+        if (parseMatrixTo(uri)?.identifier case final id?
+            when id.startsWith('@'))
+          id,
+  };
+}
+
+final _userLink = RegExp(r"""href\s*=\s*["']([^"']*matrix\.to/#/[^"']*)["']""");
+
+String _unescape(String attribute) => attribute.replaceAll('&amp;', '&');

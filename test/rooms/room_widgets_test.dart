@@ -62,6 +62,18 @@ void main() {
     expect(widget.label, 'Pad');
   });
 
+  test('a widget that is told who you are says so', () {
+    RoomWidget page(String url) =>
+        RoomWidget.fromState('w', {'type': 'm.custom', 'url': url})!;
+    expect(page(r'https://x.org/?u=$matrix_user_id').sharesIdentity, isTrue);
+    expect(
+      page(r'https://x.org/?n=$matrix_display_name').sharesIdentity,
+      isTrue,
+    );
+    expect(page(r'https://x.org/?r=$matrix_room_id').sharesIdentity, isFalse);
+    expect(page('https://x.org/').sharesIdentity, isFalse);
+  });
+
   test('only web addresses are opened', () {
     final widget = RoomWidget.fromState('w', {
       'type': 'm.custom',

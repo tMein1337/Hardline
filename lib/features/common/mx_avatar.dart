@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/matrix/avatar_uri_provider.dart';
 import '../../core/util/initials.dart';
 import '../../theme/theme_context.dart';
+import 'bounded_image.dart';
 
 /// Corner radius as a fraction of the avatar's edge, used when a caller does
 /// not name one. Rounded squares, not circles: it is the shape the space rail,
@@ -79,12 +80,16 @@ class MxAvatar extends ConsumerWidget {
         if (uri == null) return fallback;
         return ClipPath(
           clipper: ShapeBorderClipper(shape: shape),
-          child: Image.network(
-            uri.toString(),
+          child: Image(
+            image: BoundedImage(
+              NetworkImage(
+                uri.toString(),
+                headers: ref.watch(mediaRequestHeaders),
+              ),
+            ),
             width: size,
             height: size,
             fit: BoxFit.cover,
-            headers: ref.watch(mediaRequestHeaders),
             errorBuilder: (_, _, _) => fallback,
             // Avoids a flash of fallback on every rebuild once cached.
             gaplessPlayback: true,

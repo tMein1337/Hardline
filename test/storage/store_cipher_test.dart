@@ -188,4 +188,49 @@ void main() {
     expect((await reopened.query('t')).length, 2);
     await reopened.close();
   });
+
+  /// Opens [path] the way stores were keyed before the stronger derivation.
+  Future<Database> openLegacy(String key) => databaseFactoryFfi.openDatabase(
+    path,
+    options: OpenDatabaseOptions(
+      singleInstance: false,
+      onConfigure: (db) async {
+        await db.rawQuery("PRAGMA cipher = 'chacha20'");
+        await db.rawQuery('PRAGMA kdf_iter = 64007');
+        await db.rawQuery("PRAGMA key = '$key'");
+      },
+    ),
+  );
+
+  test('a store keyed with the old round count opens and is moved', () async {
+    final old = await openLegacy('an old passphrase');
+    await seed(old);
+    await old.close();
+
+    final opened = await openStore(path: path, passphrase: 'an old passphrase');
+    expect(await readBack(opened), 'hello');
+    await opened.close();
+
+    // Moved: the old derivation no longer opens it…
+    final stale = await openLegacy('an old passphrase');
+    await expectLater(
+      stale.rawQuery('SELECT count(*) FROM sqlite_master'),
+      throwsA(anything),
+    );
+    await stale.close();
+    // …and it still opens as usual, without the fallback.
+    final again = await openStore(path: path, passphrase: 'an old passphrase');
+    expect(await readBack(again), 'hello');
+    await again.close();
+  });
+
+  test('a wrong passphrase is still wrong under both round counts', () async {
+    final old = await openLegacy('right');
+    await seed(old);
+    await old.close();
+    await expectLater(
+      openStore(path: path, passphrase: 'wrong'),
+      throwsA(isA<WrongStorePassphrase>()),
+    );
+  });
 }
