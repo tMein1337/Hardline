@@ -43,7 +43,7 @@ class ThemeEntry {
 
   /// Local to this installation, and never written to an exported file.
   ///
-  /// The three seeded themes carry the built-in ids, and an id persisted by an
+  /// The seeded themes carry the built-in ids, and an id persisted by an
   /// older build is mapped forward by [migratePresetId], so an existing
   /// `presetId` keeps selecting the right theme across a rename.
   final String id;
@@ -61,7 +61,7 @@ class ThemeEntry {
   /// copies, the library and theme files.
   final ThemeShape shape;
 
-  /// Whether this is one of the three built-in themes, which are fixed.
+  /// Whether this is one of the built-in themes, which are fixed.
   ///
   /// False for a duplicate of a built-in: the copy gets a generated id and is
   /// freely editable, while the original stays as shipped.
@@ -212,7 +212,7 @@ class ThemeLibraryState {
 
   bool get isEmpty => entries.isEmpty;
 
-  /// Which of the three built-in themes are no longer in the library, in their
+  /// Which of the built-in themes are no longer in the library, in their
   /// original order. Built-ins can no longer be deleted, so after
   /// `lockBuiltIns` this is empty; kept for reading old libraries.
   List<String> get missingSeededIds => [
@@ -259,7 +259,7 @@ class ThemeLibraryState {
     );
   }
 
-  /// The three built-in palettes as ordinary entries.
+  /// The built-in palettes as ordinary entries.
   ///
   /// What a fresh installation starts with, and what `lockBuiltIns` compares
   /// against. They are fixed: `ThemeLibrary` refuses to rename, edit or

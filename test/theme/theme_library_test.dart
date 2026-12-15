@@ -60,10 +60,10 @@ void main() {
       expect(entry.toColors(), AppPalettes.day);
     });
 
-    test('a corrupt stored library degrades to the seeded three', () async {
+    test('a corrupt stored library degrades to the built-ins', () async {
       await open({'theme_library_v1': 'not json'});
 
-      expect(read().entries.length, 3);
+      expect(read().entries.length, AppPalettes.byIdMap.length);
     });
 
     // An empty list is as unusable as a corrupt one: nothing to select, edit,
@@ -73,7 +73,7 @@ void main() {
         'theme_library_v1': jsonEncode({'version': 1, 'entries': <Object>[]}),
       });
 
-      expect(read().entries.length, 3);
+      expect(read().entries.length, AppPalettes.byIdMap.length);
     });
 
     test('a stored library is used as-is', () async {
@@ -85,7 +85,7 @@ void main() {
 
       await open({'theme_library_v1': stored!});
 
-      expect(read().entries.length, 4);
+      expect(read().entries.length, AppPalettes.byIdMap.length + 1);
       expect(read().byId(id), isNotNull);
     });
   });
@@ -311,7 +311,7 @@ void main() {
       await notifier().remove(id);
 
       expect(read().byId(id), isNull);
-      expect(read().entries.length, 3);
+      expect(read().entries.length, AppPalettes.byIdMap.length);
     });
 
     // A library saved when built-ins were editable: the edit must survive as a
@@ -366,6 +366,20 @@ void main() {
 
       expect(read().byId('hardline_day')!.toColors(), AppPalettes.day);
       expect(notifier().movedOnLoad, isEmpty);
+    });
+
+    // A library saved before more built-ins shipped: the new ones join the
+    // built-ins at the top instead of landing below the user's own themes.
+    test('new built-ins join the old ones, ahead of the user’s', () async {
+      final seeded = ThemeLibraryState.seeded().entries;
+      final mine = seeded.first.copyAs(id: 'theme_mine', name: 'Mine');
+      final old = ThemeLibraryState(entries: [...seeded.take(3), mine]);
+      await open({'theme_library_v1': jsonEncode(old.toJson())});
+
+      expect(read().entries.map((e) => e.id), [
+        ...AppPalettes.byIdMap.keys,
+        'theme_mine',
+      ]);
     });
   });
 
