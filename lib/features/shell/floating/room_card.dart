@@ -138,7 +138,6 @@ class RoomCard extends ConsumerWidget {
                                       .isNotEmpty
                               ? () => joinVoiceCall(
                                   context,
-                                  ref,
                                   room.id,
                                   room.voiceJoinability,
                                 )

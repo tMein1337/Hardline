@@ -252,16 +252,46 @@ class _StatusMenu extends ConsumerWidget {
 /// A status message only takes effect with Save.
 Future<void> _editMessage(BuildContext context, WidgetRef ref) async {
   final current = ref.read(ownStatusProvider);
-  final field = TextEditingController(text: current.message);
+  // Taken now: [ref] belongs to the status card, which is gone by the time
+  // the dialog returns.
+  final controller = ref.read(ownStatusProvider.notifier);
   final saved = await showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (_) => _StatusMessageDialog(initial: current.message),
+  );
+  if (saved == null) return;
+  await controller.set(current.copyWith(message: saved.trim()));
+}
+
+/// Owns its text field's controller, so the field can still be drawn while
+/// the dialog fades out after Save.
+class _StatusMessageDialog extends StatefulWidget {
+  const _StatusMessageDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_StatusMessageDialog> createState() => _StatusMessageDialogState();
+}
+
+class _StatusMessageDialogState extends State<_StatusMessageDialog> {
+  late final _field = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
       title: Text('Status message', style: context.text.title),
       content: SizedBox(
         width: 360,
         child: TextField(
           key: const Key('status_message_field'),
-          controller: field,
+          controller: _field,
           autofocus: true,
           maxLength: 100,
           decoration: const InputDecoration(hintText: 'What are you up to?'),
@@ -275,17 +305,12 @@ Future<void> _editMessage(BuildContext context, WidgetRef ref) async {
         ),
         FilledButton(
           key: const Key('status_message_save'),
-          onPressed: () => Navigator.of(context).pop(field.text),
+          onPressed: () => Navigator.of(context).pop(_field.text),
           child: const Text('Save'),
         ),
       ],
-    ),
-  );
-  field.dispose();
-  if (saved == null) return;
-  await ref
-      .read(ownStatusProvider.notifier)
-      .set(current.copyWith(message: saved.trim()));
+    );
+  }
 }
 
 class _StatusRow extends StatelessWidget {
