@@ -59,4 +59,38 @@ void main() {
       );
     });
   });
+
+  group('SettingsDetails', () {
+    // The long explanation is folded away where somebody lands, and opening
+    // it must not flip the switch it sits under.
+    testWidgets('opens on "More" without toggling the switch', (tester) async {
+      var value = false;
+      await tester.pumpWidget(
+        host(
+          StatefulBuilder(
+            builder: (context, setState) => SettingsSwitchTile(
+              value: value,
+              title: 'Noise gate',
+              subtitle: 'Set too high, people stop hearing you.',
+              details: 'The long explanation.',
+              onChanged: (next) => setState(() => value = next),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('The long explanation.'), findsNothing);
+
+      await tester.tap(find.text('More'));
+      await tester.pump();
+
+      expect(find.text('The long explanation.'), findsOneWidget);
+      expect(value, isFalse);
+
+      await tester.tap(find.text('Show less'));
+      await tester.pump();
+
+      expect(find.text('The long explanation.'), findsNothing);
+    });
+  });
 }

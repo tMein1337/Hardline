@@ -206,6 +206,7 @@ class _HistoryCard extends ConsumerWidget {
             value: prefs.backfillOnLaunch,
             title: l10n.fetchHistoryWhenApp,
             subtitle: l10n.mightDelayStartupTime,
+            details: l10n.withoutSummaryOnlyKnows,
             onChanged: toggle,
           ),
           const SizedBox(height: 4),

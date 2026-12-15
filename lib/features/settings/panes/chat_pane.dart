@@ -62,9 +62,8 @@ class ChatPane extends ConsumerWidget {
           child: SettingsSwitchTile(
             value: prefs.keepDrafts,
             title: l10n.keepWhatIHave,
-            subtitle: floating
-                ? l10n.keptMemoryUntilHardline
-                : l10n.halfWrittenMessageStays,
+            subtitle: l10n.keptMemoryUntilHardline,
+            details: l10n.halfWrittenMessageStays,
             onChanged: (value) async {
               await ref.read(chatPrefsProvider.notifier).setKeepDrafts(value);
               // Forgetting what was already kept, rather than leaving drafts
@@ -82,9 +81,8 @@ class ChatPane extends ConsumerWidget {
             key: const Key('settings_show_deleted'),
             value: prefs.showDeleted,
             title: l10n.showWhereMessageDeleted,
-            subtitle: floating
-                ? l10n.offDeletedMessagesDisappear
-                : l10n.lineSayingMessageDeleted,
+            subtitle: l10n.offDeletedMessagesDisappear,
+            details: l10n.lineSayingMessageDeleted,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setShowDeleted(value),
           ),
@@ -96,9 +94,8 @@ class ChatPane extends ConsumerWidget {
             key: const Key('settings_pinned_banner'),
             value: prefs.pinnedBanner,
             title: l10n.showPinnedMessagesUnder,
-            subtitle: floating
-                ? l10n.offPinButtonHeader
-                : l10n.onePinnedMessageTime,
+            subtitle: l10n.offPinButtonHeader,
+            details: l10n.onePinnedMessageTime,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setPinnedBanner(value),
           ),
@@ -112,9 +109,8 @@ class ChatPane extends ConsumerWidget {
                 key: const Key('settings_notify'),
                 value: prefs.notify,
                 title: l10n.showDesktopNotifications,
-                subtitle: floating
-                    ? l10n.mentionsDirectMessagesRooms
-                    : l10n.messagesNotificationSettingsServer,
+                subtitle: l10n.mentionsDirectMessagesRooms,
+                details: l10n.messagesNotificationSettingsServer,
                 onChanged: (value) =>
                     ref.read(chatPrefsProvider.notifier).setNotify(value),
               ),
@@ -122,9 +118,8 @@ class ChatPane extends ConsumerWidget {
                 key: const Key('settings_notification_preview'),
                 value: prefs.notificationPreview,
                 title: l10n.showMessageTextNotifications,
-                subtitle: floating
-                    ? l10n.offOnlyWhoWrote
-                    : l10n.offNotificationSaysOnly,
+                subtitle: l10n.offOnlyWhoWrote,
+                details: l10n.offNotificationSaysOnly,
                 onChanged: prefs.notify
                     ? (value) => ref
                           .read(chatPrefsProvider.notifier)
@@ -266,9 +261,8 @@ class ChatPane extends ConsumerWidget {
             key: const Key('settings_show_read_receipts'),
             value: prefs.showReadReceipts,
             title: l10n.showWhoHasRead,
-            subtitle: floating
-                ? l10n.smallAvatarsEndLast
-                : l10n.smallAvatarsEndNewest,
+            subtitle: l10n.smallAvatarsEndLast,
+            details: l10n.smallAvatarsEndNewest,
             onChanged: (value) =>
                 ref.read(chatPrefsProvider.notifier).setShowReadReceipts(value),
           ),
