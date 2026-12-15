@@ -46,7 +46,24 @@ void main() {
       patchNotesFor(release('0.4.0', notes: '# Hardline 0.4.0')),
       kBundledPatchNotes['0.4.0'],
     );
-    expect(patchNotesFor(release('0.1.0')), isEmpty);
+    expect(patchNotesFor(release('0.0.9')), isEmpty);
+  });
+
+  test('every release from before Quick patch notes has a bundled list', () {
+    // The GitHub releases published without a "Quick patch notes" heading.
+    const tags = [
+      '0.5.0',
+      '0.4.0',
+      '0.3.0-macos',
+      '0.3.0',
+      '0.2.1',
+      '0.2.0',
+      '0.1.1',
+      '0.1.0',
+    ];
+    for (final tag in tags) {
+      expect(patchNotesFor(release(tag)), isNotEmpty, reason: tag);
+    }
   });
 
   test('compares versions both ways', () {
