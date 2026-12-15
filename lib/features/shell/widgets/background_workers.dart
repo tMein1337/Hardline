@@ -18,6 +18,7 @@ import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
 import '../../home/for_you.dart';
+import '../../accounts/account_windows.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -54,10 +55,15 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.listen(messageActivityLogProvider, (_, _) {});
     ref.watch(staleRingSweepProvider);
     ref.watch(staleMembershipSweepProvider);
-    ref.watch(overlayDriverProvider);
-    ref.watch(hotkeyDriverProvider);
     ref.watch(messageNotificationsProvider);
-    ref.watch(updateDriverProvider);
+    // The overlay, the global shortcuts and the updater exist once per
+    // computer, so they run in the main window only — not in one opened with
+    // "Open in new window" (see `account_windows.dart`).
+    if (!ref.watch(isAccountWindowProvider)) {
+      ref.watch(overlayDriverProvider);
+      ref.watch(hotkeyDriverProvider);
+      ref.watch(updateDriverProvider);
+    }
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
     // The search index collects while no search is open.

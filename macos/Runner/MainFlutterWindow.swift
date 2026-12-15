@@ -5,10 +5,16 @@ class MainFlutterWindow: NSWindow {
   /// Kept so the channel's handler lives as long as the window.
   private var soundChannel: FlutterMethodChannel?
   private var spellChannel: FlutterMethodChannel?
+  private var windowsChannel: FlutterMethodChannel?
   private let callSounds = CallSoundPlayer()
 
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    // The command line reaches Dart's `main(args)` as on Windows and Linux:
+    // `--account=…` is how "Open in new window" tells a second instance which
+    // account it is for (lib/features/accounts/account_windows.dart).
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = Array(CommandLine.arguments.dropFirst())
+    let flutterViewController = FlutterViewController(project: project)
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
@@ -78,6 +84,39 @@ class MainFlutterWindow: NSWindow {
       }
     }
     spellChannel = spell
+
+    // "Open in new window": a second instance of this app, started through
+    // LaunchServices. Running the executable directly would make it a child of
+    // this sandboxed process, which the sandbox does not allow for an app.
+    let windows = FlutterMethodChannel(
+      name: "hardline/windows",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    windows.setMethodCallHandler { call, result in
+      guard call.method == "openNewInstance",
+        let arguments = call.arguments as? [String]
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let configuration = NSWorkspace.OpenConfiguration()
+      configuration.createsNewApplicationInstance = true
+      configuration.arguments = arguments
+      NSWorkspace.shared.openApplication(
+        at: Bundle.main.bundleURL, configuration: configuration
+      ) { _, error in
+        DispatchQueue.main.async {
+          if let error = error {
+            result(
+              FlutterError(
+                code: "launch", message: error.localizedDescription,
+                details: nil))
+          } else {
+            result(nil)
+          }
+        }
+      }
+    }
+    windowsChannel = windows
 
     super.awakeFromNib()
   }

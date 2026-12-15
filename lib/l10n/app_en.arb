@@ -29,7 +29,10 @@
   "accountHasNoCross": "This account has no cross-signing identity yet, which is why other clients show your messages as coming from an unverified device.",
   "accountHasSecretStorage": "This account already has secret storage. Enter its recovery key so it can be reused instead of replaced.",
   "accountHasSigningKeys": "Your account has signing keys, but this session has never held them. Without them the verification is remembered here and nowhere else — other clients go on showing the session as unverified.",
+  "accountNoLongerHere": "This account is no longer signed in on this computer.",
   "accountNotStoreHardline": "This account is not on a store Hardline can re-key.",
+  "accountOpenInAnotherWindow": "This account is already open in another Hardline window.",
+  "accountWindowHint": "This window is only for this account. Shortcuts, the overlay and updates stay with the main window.",
   "accountsComputer": "Accounts on this computer",
   "activities": "Activities",
   "activity": "Activity",
@@ -125,6 +128,7 @@
   },
   "afterSaving": "after saving",
   "all": "All",
+  "allAccountsOpenElsewhere": "Every account on this computer is already open in another Hardline window.",
   "allCaughtUp": "All caught up",
   "allCaughtUp2": "All caught up.",
   "allFiles": "All files",
@@ -135,6 +139,7 @@
   "allTypes": "All types",
   "allow": "Allow",
   "alreadyHereAlreadyInvited": "already here, or already invited",
+  "alreadyOpenTitle": "Already open",
   "alreadyRoom": "already in the room",
   "also": "ALSO IN",
   "alsoBoundLabelOnly": "Also bound to \"{label}\". Only one of the two will fire.",
@@ -505,6 +510,7 @@
   "clickPauseWithoutRemoving": "Click to pause without removing it.",
   "close": "Close",
   "closeEsc": "Close (Esc)",
+  "closeOtherWindowsFirst": "Close Hardline's other windows first.",
   "closeReactionPicker": "Close the reaction picker",
   "closeRoomDirectory": "Close the room directory",
   "closeSearch": "Close search",
@@ -810,6 +816,12 @@
     }
   },
   "couldNotOpenRoom": "Could not open this room",
+  "couldNotOpenWindow": "Could not open a new window: {error}",
+  "@couldNotOpenWindow": {
+    "placeholders": {
+      "error": {}
+    }
+  },
   "couldNotPinMessage": "Could not pin the message: {error}",
   "@couldNotPinMessage": {
     "placeholders": {
@@ -2977,6 +2989,8 @@
   "openDefaultApp": "Open with default app",
   "openGitHub": "Open on GitHub ↗",
   "openGnuOrg": "Open on gnu.org ↗",
+  "openInAnotherWindow": "Open in another window",
+  "openInNewWindow": "Open in new window",
   "openIssueGitHub": "Open the issue on GitHub",
   "openLink": "Open this link?",
   "openLink2": "Open link",

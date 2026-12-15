@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
+import '../accounts/account_windows.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/widgets/shell_divider.dart';
 import '../../theme/app_layout.dart';
@@ -140,7 +141,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _paneFor(SettingsSection section) => switch (section) {
+  Widget _paneFor(SettingsSection section) {
+    // Once per computer, so set in the main window: see `account_windows.dart`.
+    if (ref.watch(isAccountWindowProvider) &&
+        (section == SettingsSection.overlay ||
+            section == SettingsSection.hotkeys ||
+            section == SettingsSection.updates)) {
+      return const _MainWindowOnly();
+    }
+    return _paneForSection(section);
+  }
+
+  Widget _paneForSection(SettingsSection section) => switch (section) {
     SettingsSection.account => const AccountPane(),
     SettingsSection.sessions => const SessionsPane(),
     SettingsSection.chat => const ChatPane(),
@@ -637,6 +649,30 @@ class FloatingSettingsTheme extends StatelessWidget {
         ),
       ),
       child: child,
+    );
+  }
+}
+
+/// What the overlay, shortcut and update pages show in a window opened with
+/// "Open in new window", which runs none of the three.
+class _MainWindowOnly extends StatelessWidget {
+  const _MainWindowOnly();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            l10n.accountWindowHint,
+            key: const Key('settings_main_window_only'),
+            style: context.text.subtitle,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
     );
   }
 }
