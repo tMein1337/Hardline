@@ -20,6 +20,7 @@ import '../../shell/floating/floating_card.dart';
 import '../attachments/attachment_download.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/file_types.dart';
+import '../attachments/open_policy.dart';
 import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
 import 'viewer_items.dart';
@@ -112,7 +113,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
     final colors = context.colors;
     final event = _event;
     final kind = attachmentKindOf(event);
-    final name = attachmentName(event);
+    final name = attachmentFileName(attachmentName(event));
     final isText = kind == AttachmentKind.file && canPreviewText(event);
     final isImage = kind == AttachmentKind.image;
     final count = widget.items.length;
@@ -597,7 +598,7 @@ class _FilePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final name = attachmentName(event);
+    final name = attachmentFileName(attachmentName(event));
     final size = event.infoMap.tryGet<int>('size');
     final mime = event.infoMap.tryGet<String>('mimetype');
     final type = fileTypeOf(name, mimeType: mime);

@@ -16,6 +16,7 @@ import '../attachments/attachment_download.dart';
 import '../attachments/attachment_errors.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/media_prefs.dart';
+import '../attachments/open_policy.dart';
 import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../viewer/attachment_viewer.dart';
@@ -90,7 +91,9 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
     }
     final colors = context.colors;
     final event = widget.event;
-    final name = event.content.tryGet<String>('filename') ?? event.body;
+    final name = attachmentFileName(
+      event.content.tryGet<String>('filename') ?? event.body,
+    );
     final size = event.infoMap.tryGet<int>('size');
     final error = _error;
 
@@ -183,7 +186,9 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
     final colors = context.colors;
     final shapes = context.shapes;
     final event = widget.event;
-    final name = event.content.tryGet<String>('filename') ?? event.body;
+    final name = attachmentFileName(
+      event.content.tryGet<String>('filename') ?? event.body,
+    );
     final mime = event.infoMap.tryGet<String>('mimetype');
     final size = event.infoMap.tryGet<int>('size');
     final type = fileTypeOf(name, mimeType: mime);

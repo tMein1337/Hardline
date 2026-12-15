@@ -8,7 +8,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/platform/mark_of_the_web.dart';
 import '../attachments/attachment_kind.dart';
+import '../attachments/open_policy.dart';
 import '../attachments/safe_filename.dart';
 import '../message_item.dart';
 
@@ -42,26 +44,11 @@ List<Event> viewerSiblings(List<TimelineItem> items, Event event) {
   ];
 }
 
-/// Endings that would run something when opened. The viewer offers to save
-/// them, never to open them.
-const _runnable = {
-  'exe', 'com', 'scr', 'bat', 'cmd', 'ps1', 'msi', 'msix', 'appx', 'vbs', //
-  'js', 'jse', 'wsf', 'hta', 'lnk', 'jar', 'sh', 'bash', 'zsh', 'fish',
-  'command', 'app', 'pkg', 'mpkg', 'dmg', 'appimage', 'run', 'bin', 'out',
-  'deb', 'rpm', 'apk', 'reg', 'url', 'desktop', 'py', 'pl', 'rb',
-};
-
 String attachmentName(Event event) =>
     event.content.tryGet<String>('filename') ?? event.body;
 
 /// Whether "Open with default app" is offered for [event].
-bool canOpenExternally(Event event) {
-  final extension = p
-      .extension(attachmentName(event))
-      .replaceFirst('.', '')
-      .toLowerCase();
-  return !_runnable.contains(extension);
-}
+bool canOpenExternally(Event event) => isSafeToOpen(attachmentName(event));
 
 /// Writes the attachment to a temporary folder and hands it to the system.
 Future<void> openExternally(Event event) async {
@@ -72,5 +59,6 @@ Future<void> openExternally(Event event) async {
   await folder.create(recursive: true);
   final path = p.join(folder.path, safeFilename(attachmentName(event)));
   await File(path).writeAsBytes(file.bytes, flush: true);
+  await markFromInternet(path);
   await launchUrl(Uri.file(path));
 }
