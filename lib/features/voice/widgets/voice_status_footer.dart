@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../call_controller_provider.dart';
@@ -47,6 +48,15 @@ class VoiceStatusFooter extends ConsumerWidget {
         };
 
         final roomName = _roomName(ref, controller.roomId);
+
+        if (context.shapes.floating) {
+          return _FloatingCallTile(
+            controller: controller,
+            label: label,
+            color: color,
+            roomName: roomName,
+          );
+        }
 
         return Container(
           color: colors.voiceControlBar,
@@ -110,6 +120,107 @@ class VoiceStatusFooter extends ConsumerWidget {
   }
 }
 
+/// How a call button looks, independent of the layout drawing it.
+enum _Tone {
+  /// Nothing switched on: the plain button.
+  idle,
+
+  /// Something of yours is going out (camera, screen).
+  active,
+
+  /// Muted or deafened: you cannot be heard, or cannot hear.
+  off,
+
+  /// Hang up.
+  danger,
+}
+
+class _CallButton {
+  const _CallButton({
+    required this.icon,
+    required this.tooltip,
+    required this.tone,
+    required this.onPressed,
+    this.color,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final _Tone tone;
+  final VoidCallback? onPressed;
+
+  /// The legacy bar's colour slot for this state, where it has its own.
+  final Color? color;
+}
+
+List<_CallButton> _callButtons(
+  BuildContext context,
+  WidgetRef ref,
+  LiveKitCallController controller,
+) {
+  final colors = context.colors;
+  final live = controller.isInCall;
+  return [
+    _CallButton(
+      icon: controller.cameraOn ? Icons.videocam : Icons.videocam_off,
+      tooltip: controller.cameraOn ? l10n.turnOffCamera : l10n.turnCamera2,
+      tone: controller.cameraOn ? _Tone.active : _Tone.idle,
+      color: controller.cameraOn
+          ? colors.voiceControlIconActive
+          : colors.voiceControlIcon,
+      onPressed: live
+          ? () => controller.setCameraEnabled(!controller.cameraOn)
+          : null,
+    ),
+    _CallButton(
+      icon: controller.screenSharing
+          ? Icons.stop_screen_share
+          : Icons.screen_share,
+      tooltip: switch (controller.shares.length) {
+        0 => l10n.shareScreen2,
+        1 => l10n.sharingScreen,
+        final count => l10n.sharingCountScreens(count),
+      },
+      tone: controller.screenSharing ? _Tone.active : _Tone.idle,
+      color: controller.screenSharing
+          ? colors.voiceControlIconActive
+          : colors.voiceControlIcon,
+      onPressed: live ? () => shareScreenButton(context, ref) : null,
+    ),
+    _CallButton(
+      icon: controller.micMuted ? Icons.mic_off : Icons.mic,
+      tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
+      tone: controller.micMuted ? _Tone.off : _Tone.idle,
+      color: controller.micMuted
+          ? colors.voiceMutedIcon
+          : colors.voiceControlIcon,
+      onPressed: live
+          ? () => controller.setMicMuted(!controller.micMuted)
+          : null,
+    ),
+    _CallButton(
+      icon: controller.deafened ? Icons.headset_off : Icons.headset,
+      tooltip: controller.deafened ? l10n.undeafen : l10n.deafen,
+      tone: controller.deafened ? _Tone.off : _Tone.idle,
+      color: controller.deafened
+          ? colors.voiceDeafenedIcon
+          : colors.voiceControlIcon,
+      onPressed: live
+          ? () => controller.setDeafened(!controller.deafened)
+          : null,
+    ),
+    _CallButton(
+      icon: Icons.call_end,
+      tooltip: l10n.disconnect,
+      tone: _Tone.danger,
+      color: colors.voiceControlDanger,
+      onPressed: controller.status == CallStatus.leaving
+          ? null
+          : () => controller.leave(),
+    ),
+  ];
+}
+
 class _Controls extends ConsumerWidget {
   const _Controls({required this.controller});
 
@@ -117,81 +228,20 @@ class _Controls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final live = controller.isInCall;
-
     return Row(
       children: [
-        Expanded(
-          child: _ControlButton(
-            icon: controller.cameraOn ? Icons.videocam : Icons.videocam_off,
-            tooltip: controller.cameraOn
-                ? l10n.turnOffCamera
-                : l10n.turnCamera2,
-            color: controller.cameraOn
-                ? colors.voiceControlIconActive
-                : colors.voiceControlIcon,
-            onPressed: live
-                ? () => controller.setCameraEnabled(!controller.cameraOn)
-                : null,
+        for (final button in _callButtons(context, ref, controller))
+          Expanded(
+            child: _ControlButton(
+              icon: button.icon,
+              tooltip: button.tooltip,
+              color: button.color!,
+              onPressed: button.onPressed,
+            ),
           ),
-        ),
-        Expanded(
-          child: _ControlButton(
-            icon: controller.screenSharing
-                ? Icons.stop_screen_share
-                : Icons.screen_share,
-            tooltip: switch (controller.shares.length) {
-              0 => l10n.shareScreen2,
-              1 => l10n.sharingScreen,
-              final count => l10n.sharingCountScreens(count),
-            },
-            color: controller.screenSharing
-                ? colors.voiceControlIconActive
-                : colors.voiceControlIcon,
-            onPressed: live ? () => _onScreenShare(context, ref) : null,
-          ),
-        ),
-        Expanded(
-          child: _ControlButton(
-            icon: controller.micMuted ? Icons.mic_off : Icons.mic,
-            tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
-            color: controller.micMuted
-                ? colors.voiceMutedIcon
-                : colors.voiceControlIcon,
-            onPressed: live
-                ? () => controller.setMicMuted(!controller.micMuted)
-                : null,
-          ),
-        ),
-        Expanded(
-          child: _ControlButton(
-            icon: controller.deafened ? Icons.headset_off : Icons.headset,
-            tooltip: controller.deafened ? l10n.undeafen : l10n.deafen,
-            color: controller.deafened
-                ? colors.voiceDeafenedIcon
-                : colors.voiceControlIcon,
-            onPressed: live
-                ? () => controller.setDeafened(!controller.deafened)
-                : null,
-          ),
-        ),
-        Expanded(
-          child: _ControlButton(
-            icon: Icons.call_end,
-            tooltip: l10n.disconnect,
-            color: colors.voiceControlDanger,
-            onPressed: controller.status == CallStatus.leaving
-                ? null
-                : () => controller.leave(),
-          ),
-        ),
       ],
     );
   }
-
-  Future<void> _onScreenShare(BuildContext context, WidgetRef ref) =>
-      shareScreenButton(context, ref);
 }
 
 class _ControlButton extends StatelessWidget {
@@ -220,6 +270,166 @@ class _ControlButton extends StatelessWidget {
         ),
         visualDensity: VisualDensity.compact,
         splashRadius: 18,
+      ),
+    );
+  }
+}
+
+/// The call status in the floating layouts: a tile in the room card like the
+/// account below it, rather than the legacy bar laid across the card.
+///
+/// Status and room on top, then round buttons as in the call's own control
+/// bar: soft when idle, tinted red while you are muted or deafened, and a
+/// solid red one to hang up, set apart by a thin divider.
+class _FloatingCallTile extends ConsumerWidget {
+  const _FloatingCallTile({
+    required this.controller,
+    required this.label,
+    required this.color,
+    required this.roomName,
+  });
+
+  final LiveKitCallController controller;
+  final String label;
+  final Color color;
+  final String? roomName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final buttons = _callButtons(context, ref, controller);
+    final failed = controller.status == CallStatus.failed;
+
+    return Container(
+      key: const Key('call_tile'),
+      // The account card below keeps its own 8 px all round, so this only
+      // needs its top and sides.
+      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      decoration: ShapeDecoration(
+        color: colors.listItemHover,
+        shape: context.shapes.row(),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (failed)
+                Icon(Icons.error_outline, size: 14, color: color)
+              else
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppTooltip(
+                  message: controller.errorDetail ?? label,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: label,
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (roomName != null)
+                          TextSpan(
+                            text: ' · $roomName',
+                            style: TextStyle(color: colors.textMuted),
+                          ),
+                      ],
+                    ),
+                    style: context.text.subtitle.copyWith(
+                      fontSize: context.text.sized(13),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final button in buttons.take(buttons.length - 1))
+                _RoundCallButton(button: button),
+              Container(width: 1, height: 22, color: colors.cardBorder),
+              _RoundCallButton(button: buttons.last),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundCallButton extends StatelessWidget {
+  const _RoundCallButton({required this.button});
+
+  final _CallButton button;
+
+  static const _size = 34.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = button.onPressed != null;
+    return AppTooltip(
+      message: button.tooltip,
+      child: Hoverable(
+        onTap: button.onPressed,
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        builder: (context, hovered) {
+          final lift = hovered && enabled;
+          final (Color background, Color foreground) = switch (button.tone) {
+            _Tone.idle => (
+              colors.textHeader.withValues(alpha: lift ? 0.16 : 0.08),
+              colors.textHeader,
+            ),
+            _Tone.active => (
+              colors.textHeader.withValues(alpha: lift ? 0.28 : 0.2),
+              colors.textHeader,
+            ),
+            _Tone.off => (
+              button.color!.withValues(alpha: lift ? 0.3 : 0.2),
+              button.color!,
+            ),
+            _Tone.danger => (
+              lift
+                  ? Color.lerp(button.color!, colors.textHeader, 0.12)!
+                  : button.color!,
+              Colors.white,
+            ),
+          };
+          return AnimatedScale(
+            scale: lift ? 1.06 : 1,
+            duration: const Duration(milliseconds: 160),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: _size,
+              height: _size,
+              decoration: ShapeDecoration(
+                color: background,
+                shape: context.shapes.rounded(_size / 2),
+              ),
+              child: Icon(
+                button.icon,
+                size: 18,
+                color: enabled ? foreground : colors.textFaint,
+              ),
+            ),
+          );
+        },
       ),
     );
   }
