@@ -5,9 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/updates/release_feed.dart';
 import 'package:hardline/features/updates/update_installer.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -182,5 +184,22 @@ void main() {
     ];
     expect(String.fromCharCodes(units), script);
     expect(arguments.last, matches(RegExp(r'^[A-Za-z0-9+/=]+$')));
+  });
+
+  // Protocol values are not text for people: PowerShell knows no
+  // `-WindowStyle Ausgeblendet`, and GitHub no `Annehmen` header.
+  test('protocol values stay English in every app language', () {
+    for (final locale in kSupportedLocales) {
+      setL10nLocale(locale);
+      final (_, arguments) = windowsSetupLaunchCommand('echo ok');
+      final style = arguments.indexOf('-WindowStyle');
+      expect(arguments[style + 1], 'Hidden', reason: '$locale');
+      expect(
+        updateRequestHeaders(api: true)['Accept'],
+        'application/vnd.github+json',
+        reason: '$locale',
+      );
+    }
+    setL10nLocale(const Locale('en'));
   });
 }
