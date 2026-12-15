@@ -13,7 +13,7 @@
   # for a caller in trusted-users; for anyone else it is ignored by design,
   # since a cache can serve arbitrary binaries. The NixOS module therefore
   # offers to add the cache to the system configuration (binaryCache.enable),
-  # and the README gives the nix.conf lines for other systems.
+  # and NIX-PACKAGING.md gives the nix.conf lines for other systems.
   nixConfig = {
     extra-substituters = [ "https://hardline.cachix.org" ];
     extra-trusted-public-keys = [ "hardline.cachix.org-1:uT6o7En8gf05Q8TDpkEQcNPxlNAy74koJkuLUX3/WAQ=" ];

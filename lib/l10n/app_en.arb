@@ -316,7 +316,7 @@
       "short": {}
     }
   },
-  "buildStepsREADMEMd": "Build steps: README.md in the repository.",
+  "buildStepsContributingMd": "Build steps: CONTRIBUTING.md in the repository.",
   "buildingProfileVersionNow": "Building the profile version now.",
   "built": "Built",
   "builtDuplicateMakeChanges": "Built-in. Duplicate it to make changes.",

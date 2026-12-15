@@ -338,7 +338,7 @@ class _DocAside extends StatelessWidget {
             l10n.buildDoesNotSay,
           'git clone $kRepositoryUrl',
           if (kHasExactSource) 'git checkout $kBuildCommit',
-          l10n.buildStepsREADMEMd,
+          l10n.buildStepsContributingMd,
         ],
       ),
       _AboutDoc.thirdParty => (
