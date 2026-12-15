@@ -37,41 +37,59 @@ const String kStreamsKey = 'io.hardline.streams';
 
 /// The timeline events a client sends to make everyone else's phone ring.
 ///
-/// Five spellings because the MSC has been renamed three times and clients in
-/// the wild still send all of them. This is **not** the membership: a ring is
+/// Four spellings because the MSC has been renamed twice and clients in the
+/// wild still send all of them. This is **not** the membership: a ring is
 /// an ordinary timeline event that says "a call is starting, now", and it is
 /// what actually produces the unread badge — Element sends it carrying
 /// `m.mentions: {room: true}`, so the homeserver's `@room` push rule gives it a
 /// highlight tweak and counts it against the room.
 ///
-/// `rtc.invite` is the current name, checked 2026-10-18: MSC4075 now calls the
-/// event `m.rtc.invite` and has dropped `notification_type` in favour of
-/// `slot_id` and `sticky_key`. Reading it is free and additive — every use of
-/// this set matches on the type alone, and `isRingExpired` reads `sender_ts`
-/// and `lifetime`, which the new shape still carries. **Sending** the new
-/// spelling is not done here: the MSC is still moving, and whether Element
-/// rings on it can only be checked against Element, so it waits for that test.
+/// MSC4075 calls the event `m.rtc.invite` now, but that is the *stable* name
+/// for when the MSC is merged. Its unstable name, the one to send until then,
+/// is still `org.matrix.msc4075.rtc.notification` — the MSC's own unstable
+/// prefix table says so, and Element Web, Element Call (matrix-js-sdk) and
+/// Element X (ruma) send and read exactly that, checked 2026-12-15. Reading
+/// the stable name already is free: every use of this set matches on the type
+/// alone.
 ///
-/// `m.rtc.decline` is deliberately absent. It is part of the same MSC and it is
-/// not a ring — rendering a decline as "started a call" would be worse than not
-/// rendering it at all.
-///
-/// Nothing here renders them, which is why a call can leave a room showing a
-/// red 1 with an apparently empty timeline.
+/// A decline is not in here: it is part of the same MSC but it is not a ring,
+/// and rendering one as "started a call" would be worse than not rendering it
+/// at all. See [kRtcDeclineEventTypes].
 const Set<String> kRtcRingEventTypes = {
-  'org.matrix.msc4075.rtc.invite',
-  'm.rtc.invite',
   'org.matrix.msc4075.rtc.notification',
+  'm.rtc.invite',
   'org.matrix.msc4075.call.notify',
   'm.call.notify',
 };
 
 /// The ring spelling this client sends.
 ///
-/// One of the three in [kRtcRingEventTypes], which is the read side and stays
-/// tolerant of all of them. Writing needs exactly one, and the newest name is
-/// the one current Element understands.
+/// One of [kRtcRingEventTypes], which is the read side and stays tolerant of
+/// all of them. Writing needs exactly one: the unstable name of `m.rtc.invite`,
+/// which is what every Element understands today.
 const String kRingEventType = 'org.matrix.msc4075.rtc.notification';
+
+/// The events that say "I am not coming" to a ring (MSC4075, which took
+/// them over from MSC4310 — hence the other number in the unstable name).
+///
+/// A decline is an `m.reference` to the ring it answers. Element draws it on
+/// the ring's row ("Bob declined") and, in a direct chat, stops ringing the
+/// caller.
+const Set<String> kRtcDeclineEventTypes = {
+  'org.matrix.msc4310.rtc.decline',
+  'm.rtc.decline',
+};
+
+/// The decline spelling this client sends. Unstable, like [kRingEventType].
+const String kDeclineEventType = 'org.matrix.msc4310.rtc.decline';
+
+/// The MatrixRTC slot an ordinary room call lives in: `<application>#<id>`.
+///
+/// `ROOM` is the id Element uses for "the room's one call", and what it maps
+/// the legacy empty `call_id` (which [kCallApplication] memberships here still
+/// publish) to. Rings and declines name the slot so a receiver can tell which
+/// call they are about.
+const String kCallSlotId = '$kCallApplication#ROOM';
 
 /// The body of a ring for a call starting now.
 ///
@@ -80,21 +98,51 @@ const String kRingEventType = 'org.matrix.msc4075.rtc.notification';
 /// somebody's client and badges the room. Without it the event arrives and
 /// nothing happens.
 ///
+/// [membershipEventId] is the caller's own call membership, which the ring
+/// references. Element Web drops a ring without that reference ("Could not get
+/// referenced membership for notification"), so without it a call started here
+/// never showed Element's incoming-call toast.
+///
+/// [ring] picks `notification_type`: `ring` asks the receiver to ring audibly,
+/// `notification` only to notify. The MSC has deprecated the field, but
+/// Element X cannot read a ring without it, and Element Call itself still
+/// rings in direct chats and only notifies in group rooms — which is what the
+/// caller passes here.
+///
+/// `slot_id` and `msc4354_sticky_key` are the current shape of the MSC.
+/// The sticky key would make the ring a sticky event (MSC4354); sent as an
+/// ordinary event, as here, the key is simply carried along, which is what
+/// matrix-js-sdk does too on a server without sticky events.
+///
 /// `sender_ts` rather than relying on `origin_server_ts` because that is what
 /// MSC4075 defines the lifetime against, and it is what [isRingExpired] reads
 /// first.
 Map<String, Object?> ringContent({
+  required String membershipEventId,
+  bool ring = false,
   String intent = 'audio',
   Duration lifetime = kDefaultRingLifetime,
   DateTime? now,
 }) => {
   'application': kCallApplication,
   'call_id': '',
+  'slot_id': kCallSlotId,
+  'msc4354_sticky_key': kCallSlotId,
+  'm.relates_to': {'rel_type': 'm.reference', 'event_id': membershipEventId},
   'm.mentions': {'room': true, 'user_ids': <String>[]},
-  'notification_type': 'notification',
+  'notification_type': ring ? 'ring' : 'notification',
   'm.call.intent': intent,
   'lifetime': lifetime.inMilliseconds,
   'sender_ts': (now ?? DateTime.now()).millisecondsSinceEpoch,
+};
+
+/// The body of a decline of the ring [ringEventId].
+///
+/// The sticky key is the ring's event id, as the MSC asks; like the ring's own
+/// it only matters once sticky events are sent, and is harmless before.
+Map<String, Object?> declineContent(String ringEventId) => {
+  'm.relates_to': {'rel_type': 'm.reference', 'event_id': ringEventId},
+  'msc4354_sticky_key': ringEventId,
 };
 
 /// How long a ring is meant to stand, absent an explicit `lifetime`.

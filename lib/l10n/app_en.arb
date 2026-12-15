@@ -4484,8 +4484,20 @@
   "whichRoomsSpaceLists": "Which rooms this space lists. It does not change the rooms themselves.",
   "whoCallRightNow": "Who is in a call right now, in any room — including rooms you have never opened.",
   "whoCallRightNowAny": "Who is in a call right now, in any room, including rooms you have never opened.",
+  "whoCalled": "{who} called",
+  "@whoCalled": {
+    "placeholders": {
+      "who": {}
+    }
+  },
   "whoCanJoin": "Who can join",
   "whoCanJoinWho": "Who can join, who can read the history, and anything else not listed here.",
+  "whoDeclined": "{who} declined",
+  "@whoDeclined": {
+    "placeholders": {
+      "who": {}
+    }
+  },
   "whoReactedKey": "{who} reacted with {key}",
   "@whoReactedKey": {
     "placeholders": {
@@ -4495,6 +4507,12 @@
   },
   "whoSharedTheirLive": "{who} shared their live location",
   "@whoSharedTheirLive": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "whoStartedCall": "{who} started a call",
+  "@whoStartedCall": {
     "placeholders": {
       "who": {}
     }

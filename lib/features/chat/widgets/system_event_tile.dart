@@ -8,7 +8,10 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/util/time_format.dart';
 import '../../../theme/theme_context.dart';
+import '../../voice/join_voice_action.dart';
 import '../../voice/matrix_rtc_membership.dart';
+import '../../voice/ring_declines.dart';
+import '../../voice/voice_joinability.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../../../core/util/display_name.dart';
 import '../../activity/activity_navigation.dart';
@@ -20,9 +23,16 @@ const _localizations = HardlineMatrixLocalizations();
 
 /// Muted one-liner for joins, leaves, topic changes and similar.
 class SystemEventTile extends ConsumerWidget {
-  const SystemEventTile({super.key, required this.event});
+  const SystemEventTile({
+    super.key,
+    required this.event,
+    this.declinedBy = const [],
+  });
 
   final Event event;
+
+  /// For a call ring: who declined it. See `SystemItem.declinedBy`.
+  final List<String> declinedBy;
 
   bool get _isRing => kRtcRingEventTypes.contains(event.type);
 
@@ -64,10 +74,25 @@ class SystemEventTile extends ConsumerWidget {
     //
     // Only asked for a ring, and only for the newest one: an old ring is
     // history whatever is happening now.
+    final participants = _isRing
+        ? ref.watch(voiceParticipantsProvider(event.roomId ?? ''))
+        : null;
     final live =
         _isRing &&
         !isRingExpired(event.content, originServerTs: event.originServerTs) &&
-        ref.watch(voiceParticipantsProvider(event.roomId ?? '')).isNotEmpty;
+        (participants?.isNotEmpty ?? false);
+
+    // Somebody else's ring, still ringing, for a call we are not in and have
+    // not already turned down: the row is where it can be answered. Declining
+    // tells the caller — Element shows it on the ring and, in a direct chat,
+    // stops ringing them.
+    final me = event.room.client.userID;
+    final answerable =
+        live &&
+        event.senderId != me &&
+        !declinedBy.contains(me) &&
+        !(participants?.items.any((participant) => participant.isSelf) ??
+            false);
 
     final text = _isBeacon
         ? _beaconText(event)
@@ -85,8 +110,7 @@ class SystemEventTile extends ConsumerWidget {
         // ago reads as though one is happening, which is the complaint that a
         // timeline says nothing about calls ending: it was not that the row
         // was missing, it was that the row never stopped being present tense.
-        ? '${displaySafeName(event.senderFromMemoryOrFallback.calcDisplayname())} '
-              '${live ? 'started a call' : 'called'}'
+        ? _ringText(event, live: live, declinedBy: declinedBy)
         // The SDK phrases the rest ("Alice joined the chat"), actor included.
         : event.calcLocalizedBodyFallback(
             _localizations,
@@ -134,6 +158,22 @@ class SystemEventTile extends ConsumerWidget {
           ),
           SizedBox(width: metrics.avatarGutter),
           Expanded(child: line),
+          if (answerable) ...[
+            TextButton(
+              key: const Key('ring_join'),
+              onPressed: () => joinVoiceCall(
+                context,
+                event.room.id,
+                joinabilityOf(event.room),
+              ),
+              child: Text(l10n.join),
+            ),
+            TextButton(
+              key: const Key('ring_decline'),
+              onPressed: () => _decline(event),
+              child: Text(l10n.decline, style: TextStyle(color: colors.danger)),
+            ),
+          ],
           // An upgraded room says where it went; the way there belongs on
           // the row that says so.
           if (event.type == EventTypes.RoomTombstone)
@@ -154,6 +194,35 @@ class SystemEventTile extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// "Alice started a call", "Alice called", and who declined it after.
+  ///
+  /// The tense matters. Scrolling past "started a call" from three hours ago
+  /// reads as though one is happening, which is the complaint that a timeline
+  /// says nothing about calls ending: it was not that the row was missing, it
+  /// was that the row never stopped being present tense.
+  static String _ringText(
+    Event event, {
+    required bool live,
+    required List<String> declinedBy,
+  }) {
+    String nameOf(String userId) => displaySafeName(
+      event.room.unsafeGetUserFromMemoryOrFallback(userId).calcDisplayname(),
+    );
+
+    final caller = nameOf(event.senderId);
+    final call = live ? l10n.whoStartedCall(caller) : l10n.whoCalled(caller);
+    if (declinedBy.isEmpty) return call;
+    return '$call · ${l10n.whoDeclined(declinedBy.map(nameOf).join(', '))}';
+  }
+
+  static Future<void> _decline(Event ring) async {
+    try {
+      await declineRing(ring);
+    } catch (error, stack) {
+      debugPrint('[voice] could not decline ${ring.eventId}: $error\n$stack');
+    }
   }
 
   static String? _predecessorOf(Event event) {
