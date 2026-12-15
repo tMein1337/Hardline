@@ -187,4 +187,18 @@ void main() {
     expect(await store.getFile(photo), bytes(2048));
     await store.close();
   });
+
+  test('values round-trip and go when the store is cleared', () async {
+    final store = await openAt();
+    await store.writeValue('home_for_you_v1', 'first');
+    await store.writeValue('home_for_you_v1', 'second');
+    expect(await store.readValue('home_for_you_v1'), 'second');
+
+    await store.clearCache();
+    expect(await store.readValue('home_for_you_v1'), 'second');
+
+    await store.clear();
+    expect(await store.readValue('home_for_you_v1'), isNull);
+    await store.close();
+  });
 }

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../core/storage/account_values.dart';
 import '../../l10n/l10n.dart';
 
 /// Most entries kept.
@@ -197,16 +198,30 @@ String _plain(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// Replies, mentions and reactions to you, as they arrive.
 ///
-/// Kept on this computer, so Home still lists them after a restart; what the
-/// homeserver's notification counts cannot say is who did what.
+/// Kept in the account's own database, so Home still lists them after a
+/// restart; what the homeserver's notification counts cannot say is who did
+/// what. The entries hold message text, also from encrypted rooms, so they
+/// live where the messages do: on-device encryption covers them and signing
+/// out removes them.
 class ForYouLog extends Notifier<ForYouState> {
   static const _key = 'home_for_you_v1';
 
   StreamSubscription<Event>? _subscription;
+  late AccountValues _values;
+  bool _loaded = false;
+  Future<void> _writes = Future.value();
+  Completer<void> _ready = Completer();
+
+  /// Completes once what was stored has been read back.
+  @visibleForTesting
+  Future<void> get ready => _ready.future;
 
   @override
   ForYouState build() {
     final client = ref.watch(clientProvider);
+    _values = ref.watch(accountValuesProvider);
+    _loaded = false;
+    _ready = Completer();
     _subscription = client.onTimelineEvent.stream.listen(
       (event) => unawaited(_consider(client, event)),
     );
@@ -219,7 +234,8 @@ class ForYouLog extends Notifier<ForYouState> {
       _subscription?.cancel();
       _syncSubscription?.cancel();
     });
-    return _load();
+    unawaited(_load(client, _values));
+    return const ForYouState();
   }
 
   StreamSubscription<SyncUpdate>? _syncSubscription;
@@ -253,9 +269,63 @@ class ForYouLog extends Notifier<ForYouState> {
     _save(ForYouState(entries: state.entries, read: {...state.read, ...ids}));
   }
 
-  ForYouState _load() {
-    final raw = ref.read(prefsProvider).getString(_key);
-    if (raw == null) return const ForYouState();
+  Future<void> _load(Client client, AccountValues values) async {
+    var stored = const ForYouState();
+    var changed = false;
+    try {
+      stored = _decode(await values.read(_key)) ?? stored;
+      // Before 1.0 the list sat in the preference store, as plain text and
+      // shared by every account. Take over what belongs to this account's
+      // rooms, then remove it from there.
+      final prefs = ref.read(prefsProvider);
+      final legacy = _decode(prefs.getString(_key));
+      if (prefs.containsKey(_key)) {
+        await prefs.remove(_key);
+        changed = true;
+      }
+      if (legacy != null) {
+        stored = _merge(
+          stored,
+          ForYouState(
+            entries: [
+              for (final e in legacy.entries)
+                if (client.getRoomById(e.roomId) != null) e,
+            ],
+            read: legacy.read,
+          ),
+        );
+      }
+    } catch (error) {
+      debugPrint('for you: could not read the stored list: $error');
+    }
+    if (!ref.mounted || !identical(values, _values)) return;
+    _loaded = true;
+    final merged = _merge(stored, state);
+    if (changed || merged.entries.length != stored.entries.length) {
+      _save(merged);
+    } else {
+      state = merged;
+    }
+    if (!_ready.isCompleted) _ready.complete();
+  }
+
+  static ForYouState _merge(ForYouState a, ForYouState b) {
+    final byId = {
+      for (final e in a.entries) e.eventId: e,
+      for (final e in b.entries) e.eventId: e,
+    };
+    final entries = byId.values.toList()
+      ..sort((x, y) => y.time.compareTo(x.time));
+    final kept = entries.take(kForYouKept).toList();
+    final ids = {for (final e in kept) e.eventId};
+    return ForYouState(
+      entries: kept,
+      read: {...a.read, ...b.read}..retainWhere(ids.contains),
+    );
+  }
+
+  static ForYouState? _decode(String? raw) {
+    if (raw == null) return null;
     try {
       final json = (jsonDecode(raw) as Map).cast<String, Object?>();
       return ForYouState(
@@ -266,22 +336,25 @@ class ForYouLog extends Notifier<ForYouState> {
         read: {...(json['read'] as List? ?? const []).cast<String>()},
       );
     } on FormatException {
-      return const ForYouState();
+      return null;
     } on TypeError {
-      return const ForYouState();
+      return null;
     }
   }
 
   void _save(ForYouState next) {
     state = next;
-    ref
-        .read(prefsProvider)
-        .setString(
-          _key,
-          jsonEncode({
-            'entries': [for (final e in next.entries) e.toJson()],
-            'read': next.read.toList(),
-          }),
+    // What arrives before the stored list is read is merged into it then.
+    if (!_loaded) return;
+    final values = _values;
+    final raw = jsonEncode({
+      'entries': [for (final e in next.entries) e.toJson()],
+      'read': next.read.toList(),
+    });
+    _writes = _writes
+        .then((_) => values.write(_key, raw))
+        .catchError(
+          (Object error) => debugPrint('for you: could not save: $error'),
         );
   }
 
