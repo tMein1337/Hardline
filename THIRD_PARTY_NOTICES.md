@@ -11,7 +11,7 @@ whenever `pubspec.lock` changes, and verify it with
 `--check` before tagging a release.
 
 - Packages listed: 189
-- Declared directly by this project: 38
+- Declared directly by this project: 41
 
 ## Platform and native components
 
@@ -7623,7 +7623,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### shared_preferences_linux 2.4.1
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/shared_preferences_linux
 
 ```text
@@ -7657,7 +7657,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### shared_preferences_platform_interface 2.4.2
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/shared_preferences_platform_interface
 
 ```text
@@ -7725,7 +7725,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### shared_preferences_windows 2.4.1
 
 - Source: hosted
-- Dependency: transitive
+- Dependency: direct main
 - https://pub.dev/packages/shared_preferences_windows
 
 ```text
