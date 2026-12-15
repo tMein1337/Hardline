@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../l10n/l10n.dart';
 
@@ -28,6 +29,16 @@ import '../../l10n/l10n.dart';
 /// becomes a one-line, greppable decision instead of an upgrade that eats
 /// people's message history.
 const _cipherScheme = 'chacha20';
+
+/// PBKDF2-SHA256 rounds for deriving the key from the passphrase, as OWASP
+/// recommends for that hash. SQLite3MultipleCiphers' default for `chacha20`
+/// is 64,007, which lets a stolen file be guessed at about ten times the rate.
+/// About a third of a second per open on an ordinary machine.
+const kStoreKdfIterations = 600000;
+
+/// What stores keyed before [kStoreKdfIterations] were derived with. They
+/// still open, and are moved to the new count the first time they do.
+const _legacyKdfIterations = 64007;
 
 /// The first bytes of every *unencrypted* SQLite file, per the file format
 /// spec. An encrypted database has ciphertext here instead, which makes the
@@ -114,13 +125,44 @@ Future<Database> openStore({
 }) async {
   if (passphrase != null) await requireCipherSupport();
 
+  if (passphrase == null) {
+    return await _openChecked(path, null, kStoreKdfIterations) ??
+        (throw const WrongStorePassphrase());
+  }
+
+  final current = await _openChecked(path, passphrase, kStoreKdfIterations);
+  if (current != null) return current;
+
+  // Keyed by an earlier version, with fewer rounds. Opened that way once and
+  // re-keyed in place to the current count; if that fails, the store still
+  // works and the move is tried again next time.
+  final legacy = await _openChecked(path, passphrase, _legacyKdfIterations);
+  if (legacy == null) throw const WrongStorePassphrase();
+  try {
+    await legacy.rawQuery('PRAGMA kdf_iter = $kStoreKdfIterations');
+    await legacy.rawQuery('PRAGMA rekey = ${_sqlLiteral(passphrase)}');
+  } catch (error) {
+    debugPrint(
+      'Could not move the store to the stronger key derivation: $error',
+    );
+  }
+  return legacy;
+}
+
+/// Opens [path] with [passphrase] derived over [iterations] rounds, or null if
+/// that does not open it.
+Future<Database?> _openChecked(
+  String path,
+  String? passphrase,
+  int iterations,
+) async {
   final database = await databaseFactoryFfi.openDatabase(
     path,
     options: OpenDatabaseOptions(
       singleInstance: false,
       onConfigure: passphrase == null
           ? null
-          : (db) => _applyKey(db, passphrase),
+          : (db) => _applyKey(db, passphrase, iterations),
     ),
   );
 
@@ -132,7 +174,7 @@ Future<Database> openStore({
     await database.rawQuery('SELECT count(*) FROM sqlite_master');
   } catch (_) {
     await database.close();
-    throw const WrongStorePassphrase();
+    return null;
   }
 
   return database;
@@ -151,7 +193,11 @@ Future<Database> openStore({
 /// find fragments of them. Full-disk encryption is what covers that, and the
 /// security pane says so rather than letting the padlock imply otherwise.
 Future<void> rekeyOpenStore(Database database, String? passphrase) async {
-  if (passphrase != null) await requireCipherSupport();
+  if (passphrase != null) {
+    await requireCipherSupport();
+    await database.rawQuery('PRAGMA cipher = ${_sqlLiteral(_cipherScheme)}');
+    await database.rawQuery('PRAGMA kdf_iter = $kStoreKdfIterations');
+  }
   await database.rawQuery('PRAGMA rekey = ${_sqlLiteral(passphrase ?? '')}');
 }
 
@@ -178,8 +224,13 @@ Future<void> rekeyStoreAt({
 /// Order matters: the scheme has to be chosen before the key is derived, and
 /// both have to happen before anything reads a page — which is why this belongs
 /// in `onConfigure` and nowhere else.
-Future<void> _applyKey(Database database, String passphrase) async {
+Future<void> _applyKey(
+  Database database,
+  String passphrase,
+  int iterations,
+) async {
   await database.rawQuery('PRAGMA cipher = ${_sqlLiteral(_cipherScheme)}');
+  await database.rawQuery('PRAGMA kdf_iter = $iterations');
   await database.rawQuery('PRAGMA key = ${_sqlLiteral(passphrase)}');
 }
 
