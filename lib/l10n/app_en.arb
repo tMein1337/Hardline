@@ -189,6 +189,7 @@
   "appearsWhileCallStays": "It appears while you are in a call and stays out of the way when nobody is speaking.",
   "appliesBothRecentlyActive": "For both \"recently active\" and the message feed, up to 24 hours.",
   "appliesEveryAccountComputer": "For every account here. Asks for the passphrase at every start.",
+  "appliesEveryAccountSystemKey": "For every account here. Already encrypted with a key the system keeps for you. A passphrase replaces it and is asked at every start.",
   "appliesEveryAccountComputerRight": "For every account here. Right now everything is stored readable.",
   "appliesEveryRoomRoom": "For every room; right-click a room or space to give it its own. Images stay on this computer.",
   "apply": "Apply",
@@ -3050,6 +3051,7 @@
     }
   },
   "partThemeDuplicateBuilt": "Part of the theme. Duplicate a built-in theme to change it.",
+  "passphraseOffSystemKey": "Hardline stops asking for a passphrase and encrypts with a key the system keeps for you instead. Programs running as you can use that key.",
   "passphrase": "Passphrase",
   "passphraseAgain": "Passphrase again",
   "passphraseDoesNotOpen": "That passphrase does not open this store.",

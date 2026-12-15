@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fakes.dart';
+import 'package:hardline/features/settings/store_key_boot.dart';
 
 // A launch with this device's data encrypted, from `main()` to the first
 // screen of the app — the real `main`, not a rehearsal of it.
@@ -135,9 +136,17 @@ void main() {
     // The account list went with the store…
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('accounts_v1'), isNull);
-    // …and what is at that path now is a fresh store with no passphrase on
-    // it, not the old one with the lock taken off.
-    expect(await storeIsEncrypted(storePath), isFalse);
+    // …and what is at that path now is a fresh store, not the old one with
+    // the lock taken off: the old passphrase does not open it. Where the
+    // system keeps a store key (Windows), the new store is encrypted with
+    // that key; elsewhere it is a plain file.
+    final systemKey = await readSystemKey(await deviceKeyStore());
+    if (systemKey != null) {
+      expect(await storeOpensWith(storePath, systemKey), isTrue);
+      expect(await storeOpensWith(storePath, _passphrase), isFalse);
+    } else {
+      expect(await storeIsEncrypted(storePath), isFalse);
+    }
     expect(tester.takeException(), isNull);
 
     await shutDown(tester);

@@ -49,6 +49,9 @@ Future<Directory> _storageRoot() async {
   return Directory(p.join(support.path, 'matrix'));
 }
 
+/// The folder the account stores live in.
+Future<String> storageRootPath() async => (await _storageRoot()).path;
+
 /// The sqlite file one account lives in.
 ///
 /// Public because two callers outside this file need to reason about the file

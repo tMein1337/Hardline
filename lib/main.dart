@@ -13,12 +13,14 @@ import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
 import 'core/storage/store_cipher.dart';
+import 'core/storage/system_key.dart';
 import 'core/util/app_log.dart';
 import 'features/accounts/account_registry.dart';
 import 'features/accounts/active_client.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
+import 'features/settings/store_key_boot.dart';
 import 'features/settings/system/network_prefs.dart';
 
 Future<void> main() async {
@@ -60,14 +62,38 @@ Future<void> main() async {
   //
   // When it is locked, the launch stops here and a lock screen runs in place of
   // the app until the passphrase opens the store — see `unlock_screen.dart`.
+  //
+  // Without a passphrase the stores are encrypted with a key the system keeps
+  // for this user (`core/storage/system_key.dart`), which opens them without
+  // asking anything. Plain stores from before are moved over to it here.
+  final keyStore = await deviceKeyStore();
+  var systemKey = await readSystemKey(keyStore);
   String? passphrase;
-  if (await storeIsEncrypted(await accountStorePath(storageKey))) {
-    final outcome = await runUnlockGate(prefs: prefs, storageKey: storageKey);
-    passphrase = outcome.passphrase;
-    // Erasing deletes the stores *and* the account list, so which account to
-    // open has to be asked again. It now answers "the default one", which does
-    // not exist yet, and the launch continues as a first run.
-    if (outcome.erased) storageKey = bootStorageKey(readAccounts(prefs));
+  final bootPath = await accountStorePath(storageKey);
+  if (await storeIsEncrypted(bootPath)) {
+    if (systemKey != null && await storeOpensWith(bootPath, systemKey)) {
+      passphrase = systemKey;
+    } else {
+      final outcome = await runUnlockGate(prefs: prefs, storageKey: storageKey);
+      passphrase = outcome.passphrase;
+      // Erasing deletes the stores *and* the account list, so which account
+      // to open has to be asked again. It now answers "the default one",
+      // which does not exist yet, and the launch continues as a first run.
+      if (outcome.erased) storageKey = bootStorageKey(readAccounts(prefs));
+    }
+  }
+  if (passphrase == null && keyStore != null) {
+    systemKey ??= await obtainSystemKey(keyStore);
+    if (systemKey != null) {
+      final paths = [
+        for (final key in {
+          storageKey,
+          ...readAccounts(prefs).entries.map((e) => e.storageKey),
+        })
+          await accountStorePath(key),
+      ];
+      if (await encryptPlainStores(paths, systemKey)) passphrase = systemKey;
+    }
   }
 
   final client = await buildMatrixClient(
@@ -82,6 +108,7 @@ Future<void> main() async {
       boot: ActiveClient(client: client, storageKey: storageKey),
       encryptionAvailable: encryptionAvailable,
       passphrase: passphrase,
+      systemKey: systemKey,
     ),
   );
 }
@@ -113,6 +140,7 @@ Widget hardlineRoot({
   required ActiveClient boot,
   required bool encryptionAvailable,
   required String? passphrase,
+  String? systemKey,
   Widget child = const HardlineApp(),
 }) => ProviderScope(
   key: kAppScopeKey,
@@ -121,6 +149,7 @@ Widget hardlineRoot({
     prefsProvider.overrideWithValue(prefs),
     encryptionAvailableProvider.overrideWithValue(encryptionAvailable),
     bootPassphraseProvider.overrideWithValue(passphrase),
+    bootSystemKeyProvider.overrideWithValue(systemKey),
   ],
   child: child,
 );
