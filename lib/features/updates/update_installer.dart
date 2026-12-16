@@ -146,6 +146,19 @@ class UpdateInstaller {
     String assetName, {
     void Function(double? progress)? onProgress,
     File? target,
+  }) async => (await _downloadVerified(
+    release,
+    assetName,
+    onProgress: onProgress,
+    target: target,
+  )).file;
+
+  /// [downloadVerified], also returning the file's SHA-256 as lowercase hex.
+  Future<({File file, String sha256})> _downloadVerified(
+    ReleaseInfo release,
+    String assetName, {
+    void Function(double? progress)? onProgress,
+    File? target,
   }) async {
     final asset = release.asset(assetName);
     if (asset == null) {
@@ -221,9 +234,11 @@ class UpdateInstaller {
       await partial.delete();
       throw UpdateException(l10n.downloadDoesNotMatch);
     }
-    if (partial.path == destination.path) return destination;
+    if (partial.path == destination.path) {
+      return (file: destination, sha256: expected);
+    }
     if (await destination.exists()) await destination.delete();
-    return partial.rename(destination.path);
+    return (file: await partial.rename(destination.path), sha256: expected);
   }
 
   Future<void> _verifySignature(ReleaseInfo release, List<int> sums) async {
@@ -263,12 +278,12 @@ class UpdateInstaller {
     }
     switch (method) {
       case InstallMethod.windowsSetup:
-        final file = await downloadVerified(
+        final setup = await _downloadVerified(
           release,
           name,
           onProgress: onProgress,
         );
-        await _runWindowsSetup(file);
+        await _runWindowsSetup(setup.file, setup.sha256);
       case InstallMethod.macosImage:
         // See [InstallMethod.macosImage] for why the user picks the place.
         final path = await _chooseSaveLocation(name);
@@ -289,7 +304,7 @@ class UpdateInstaller {
     }
   }
 
-  Future<void> _runWindowsSetup(File setup) async {
+  Future<void> _runWindowsSetup(File setup, String sha256) async {
     final exeDir = p.dirname(Platform.resolvedExecutable);
     final programFiles = Platform.environment['ProgramFiles'];
     // A machine-wide install lives under Program Files and needs elevation to
@@ -303,12 +318,14 @@ class UpdateInstaller {
     // Setup refuses to run while the app's mutex is held, and the app cannot
     // let go of it while it is still waiting for setup to start. A hidden
     // PowerShell bridges the two: it waits for this process to end, then
-    // starts setup.
+    // locks the file, checks it once more and starts setup.
     final (executable, launchArguments) = windowsSetupLaunchCommand(
       windowsSetupLauncherScript(
         processId: pid,
         setupPath: setup.path,
+        sha256: sha256,
         arguments: arguments,
+        appPath: Platform.resolvedExecutable,
       ),
     );
     await Process.start(
@@ -333,15 +350,51 @@ List<String> windowsSetupArguments({required bool allUsers}) => [
 /// The PowerShell command that waits for [processId] to exit and then starts
 /// setup. Every value is a single-quoted literal, so nothing in a path is
 /// interpreted.
+///
+/// The setup file sits in the user's temporary folder, which any program the
+/// user runs can write to, and for a machine-wide install it is started with
+/// elevation. So between the check in the app and the start, another program
+/// could put its own file in its place and receive the administrator rights
+/// the user grants for the update. The script closes that gap:
+///
+/// * It opens the file sharing only reading. From then on nobody can change,
+///   replace, rename or delete it.
+/// * It checks the SHA-256 again, from that same open file, against the value
+///   the app verified.
+/// * It keeps the file open until setup has exited. Setup restarts itself
+///   elevated for a machine-wide install, from the same path, and the
+///   unelevated instance waits for the elevated one.
+///
+/// If the file cannot be opened or does not match, setup is not started and
+/// the app at [appPath] is started again instead, so the user is not left
+/// without it.
 String windowsSetupLauncherScript({
   required int processId,
   required String setupPath,
+  required String sha256,
   required List<String> arguments,
+  required String appPath,
 }) {
   String quote(String value) => "'${value.replaceAll("'", "''")}'";
-  return 'Wait-Process -Id $processId -ErrorAction SilentlyContinue; '
-      'Start-Process -FilePath ${quote(setupPath)} '
-      '-ArgumentList ${arguments.map(quote).join(',')}';
+  final file = quote(setupPath);
+  return [
+    'Wait-Process -Id $processId -ErrorAction SilentlyContinue',
+    r"$ErrorActionPreference = 'Stop'",
+    r'$setup = $null',
+    'try {',
+    "  \$setup = [System.IO.File]::Open($file, 'Open', 'Read', 'Read')",
+    r'  $sha = [System.Security.Cryptography.SHA256]::Create()',
+    r"  $hash = -join ($sha.ComputeHash($setup) | ForEach-Object { $_.ToString('x2') })",
+    '  if (\$hash -ne ${quote(sha256.toLowerCase())}) { throw \'checksum\' }',
+    '  \$process = Start-Process -FilePath $file '
+        '-ArgumentList ${arguments.map(quote).join(',')} -PassThru',
+    r'  $process.WaitForExit()',
+    '} catch {',
+    '  Start-Process -FilePath ${quote(appPath)}',
+    '} finally {',
+    r'  if ($setup) { $setup.Dispose() }',
+    '}',
+  ].join('\n');
 }
 
 /// How to start [script] so that it outlives the app.

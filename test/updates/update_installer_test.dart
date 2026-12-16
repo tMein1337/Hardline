@@ -197,16 +197,73 @@ void main() {
     final script = windowsSetupLauncherScript(
       processId: 42,
       setupPath: r"C:\Users\O'Brien\Temp\setup.exe",
+      sha256: 'AB12',
       arguments: windowsSetupArguments(allUsers: false),
+      appPath: r"C:\Users\O'Brien\Hardline\hardline.exe",
+    );
+    expect(script, contains("Open('C:\\Users\\O''Brien\\Temp\\setup.exe', "));
+    expect(
+      script,
+      contains(
+        r"Start-Process -FilePath 'C:\Users\O''Brien\Temp\setup.exe' "
+        "-ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART',"
+        "'/RELAUNCH=1','/CURRENTUSER' -PassThru",
+      ),
     );
     expect(
       script,
-      "Wait-Process -Id 42 -ErrorAction SilentlyContinue; "
-      r"Start-Process -FilePath 'C:\Users\O''Brien\Temp\setup.exe' "
-      "-ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART',"
-      "'/RELAUNCH=1','/CURRENTUSER'",
+      contains(
+        r"Start-Process -FilePath 'C:\Users\O''Brien\Hardline\hardline.exe'",
+      ),
     );
     expect(windowsSetupArguments(allUsers: true).last, '/ALLUSERS');
+  });
+
+  // The setup file waits in %TEMP%, which every program of the user can
+  // write to. Between the app's check and the (elevated) start it must be
+  // locked and checked again, and stay locked while setup runs.
+  test('the launcher locks setup and checks it again before starting it', () {
+    final script = windowsSetupLauncherScript(
+      processId: 42,
+      setupPath: r'C:\Temp\setup.exe',
+      sha256: 'AB12',
+      arguments: windowsSetupArguments(allUsers: true),
+      appPath: r'C:\Hardline\hardline.exe',
+    );
+    final lines = script.split('\n');
+    int line(String part) => lines.indexWhere((l) => l.contains(part));
+
+    final waited = line('Wait-Process -Id 42');
+    // Share mode Read: nobody may write, rename or delete it while open.
+    final locked = line(r"::Open('C:\Temp\setup.exe', 'Open', 'Read', 'Read')");
+    final hashed = line(r'ComputeHash($setup)');
+    final compared = line(r"if ($hash -ne 'ab12') { throw");
+    final started = line(r"Start-Process -FilePath 'C:\Temp\setup.exe'");
+    final waitedForSetup = line(r'$process.WaitForExit()');
+    final released = line(r'$setup.Dispose()');
+    for (final index in [
+      waited,
+      locked,
+      hashed,
+      compared,
+      started,
+      waitedForSetup,
+      released,
+    ]) {
+      expect(index, isNonNegative, reason: script);
+    }
+    expect(
+      [waited, locked, hashed, compared, started, waitedForSetup, released],
+      orderedEquals(
+        [waited, locked, hashed, compared, started, waitedForSetup, released]
+          ..sort(),
+      ),
+    );
+    // A failed check restarts the app instead of leaving the user without it.
+    expect(
+      lines[line('} catch {') + 1].trim(),
+      r"Start-Process -FilePath 'C:\Hardline\hardline.exe'",
+    );
   });
 
   test('setup is launched through cmd start with an encoded command', () {
