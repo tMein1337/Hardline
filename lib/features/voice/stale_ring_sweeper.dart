@@ -82,11 +82,34 @@ String? staleRingReceiptTarget({
   return newest?.eventId;
 }
 
+/// Whether a room's unread count may be nothing but an encrypted ring.
+///
+/// An encrypted ring cannot highlight: the homeserver cannot read its
+/// `m.mentions`, so it counts through the encrypted-room push rules as an
+/// ordinary notification instead. Those rooms are only worth a
+/// `/notifications` request when the newest event, which the client has
+/// decrypted, is a ring — otherwise the sweep would run for every room with
+/// an unread message in it.
+@visibleForTesting
+bool mayEndInEncryptedRing({
+  required bool encrypted,
+  required int notificationCount,
+  required int highlightCount,
+  required String? lastEventType,
+}) =>
+    encrypted &&
+    notificationCount > 0 &&
+    highlightCount == 0 &&
+    lastEventType != null &&
+    kRtcRingEventTypes.contains(lastEventType);
+
 /// Clears unread badges left behind by calls that have ended.
 ///
 /// A MatrixRTC ring is a doorbell: an ordinary timeline event carrying
 /// `m.mentions: {room: true}`, so the homeserver's `@room` push rule gives it a
-/// highlight and counts it against the room. Nothing withdraws it. Leaving a
+/// highlight and counts it against the room. In an encrypted room the server
+/// cannot see the mention, and the ring counts as an ordinary notification
+/// instead — see [mayEndInEncryptedRing]. Nothing withdraws it. Leaving a
 /// call clears the *membership state event* — it does not touch the ring, which
 /// stays in the timeline for good. And since this app renders no ring, the room
 /// is left showing a red badge over an apparently empty conversation, for a
@@ -116,33 +139,41 @@ class StaleRingSweeper {
 
     // The cheap pre-check that keeps this off the network almost always: no
     // highlighted room means no badge to clear, and that is the normal state.
-    final highlighted = _client.rooms.where(
-      (room) =>
-          !room.isSpace &&
-          room.membership == Membership.join &&
-          room.highlightCount > 0,
+    final joined = _client.rooms.where(
+      (room) => !room.isSpace && room.membership == Membership.join,
     );
-    if (highlighted.isEmpty) return;
+    final highlighted = joined.any((room) => room.highlightCount > 0);
+    final encryptedRing = joined.any(
+      (room) => mayEndInEncryptedRing(
+        encrypted: room.encrypted,
+        notificationCount: room.notificationCount,
+        highlightCount: room.highlightCount,
+        lastEventType: room.lastEvent?.type,
+      ),
+    );
+    if (!highlighted && !encryptedRing) return;
 
     _lastSweep = DateTime.now();
-    unawaited(_sweep());
+    unawaited(_sweep(highlightsOnly: !encryptedRing));
   }
 
-  Future<void> _sweep() async {
+  Future<void> _sweep({required bool highlightsOnly}) async {
     _running = true;
     try {
       final response = await _client.getNotifications(
         limit: _notificationLimit,
-        // Only highlighting events. A room whose badge is a ring has exactly
-        // one kind of notification worth looking at, and asking for everything
-        // would make the "did we see all of it" check fail on busy accounts.
-        only: 'highlight',
+        // Only highlighting events where that is enough. A plain ring
+        // highlights, so a room whose badge is one has exactly one kind of
+        // notification worth looking at, and asking for everything would make
+        // the "did we see all of it" check fail on busy accounts. An encrypted
+        // ring only notifies, so finding one needs the full list.
+        only: highlightsOnly ? 'highlight' : null,
       );
 
       final byRoom = <String, List<NotificationSummary>>{};
       for (final notification in response.notifications) {
         if (notification.read) continue;
-        final event = notification.event;
+        final event = await _readable(notification);
         byRoom.putIfAbsent(notification.roomId, () => []).add((
           eventId: event.eventId,
           type: event.type,
@@ -161,10 +192,11 @@ class StaleRingSweeper {
               if (summary.eventId.isNotEmpty) summary,
           ],
           callIsLive: liveMembershipsOf(room).isNotEmpty,
-          // The highlight count, not the notification count: the request asked
-          // for highlights only, so that is the number the list has to account
-          // for.
-          notificationCount: room.highlightCount,
+          // The count the request was for: with highlights only, that is the
+          // number the list has to account for.
+          notificationCount: highlightsOnly
+              ? room.highlightCount
+              : room.notificationCount,
         );
         if (target == null) continue;
 
@@ -176,6 +208,31 @@ class StaleRingSweeper {
       debugPrint('[voice] stale ring sweep failed: $error');
     } finally {
       _running = false;
+    }
+  }
+
+  /// The notification's event, decrypted where it is encrypted and we can.
+  ///
+  /// `/notifications` returns events as the server stored them, so an
+  /// encrypted ring arrives as `m.room.encrypted`. One that stays encrypted —
+  /// no key — simply is not a ring to the rule, which then leaves the room
+  /// alone.
+  Future<MatrixEvent> _readable(Notification notification) async {
+    final event = notification.event;
+    final encryption = _client.encryption;
+    final room = _client.getRoomById(notification.roomId);
+    if (event.type != EventTypes.Encrypted ||
+        encryption == null ||
+        room == null) {
+      return event;
+    }
+    try {
+      return await encryption.decryptRoomEvent(
+        Event.fromMatrixEvent(event, room),
+      );
+    } catch (error) {
+      debugPrint('[voice] could not decrypt a notification: $error');
+      return event;
     }
   }
 

@@ -78,6 +78,31 @@ class AccountLocks {
     }
   }
 
+  /// Takes the lock of every account in [keys] that this process does not
+  /// hold yet, and returns the ones it took, for [releaseAll] once done.
+  ///
+  /// All or none: when another process has one of them, the locks taken so
+  /// far are given back and the result is null.
+  Future<List<String>?> tryAcquireAll(Iterable<String> keys) async {
+    final taken = <String>[];
+    for (final key in keys) {
+      if (holds(key)) continue;
+      if (!await tryAcquire(key)) {
+        await releaseAll(taken);
+        return null;
+      }
+      taken.add(key);
+    }
+    return taken;
+  }
+
+  /// Gives back every lock in [keys].
+  Future<void> releaseAll(Iterable<String> keys) async {
+    for (final key in keys) {
+      await release(key);
+    }
+  }
+
   /// Gives [storageKey]'s lock back. Nothing happens if it is not held.
   Future<void> release(String storageKey) async {
     final handle = _held.remove(storageKey);

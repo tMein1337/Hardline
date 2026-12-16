@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import 'matrix_rtc_membership.dart';
+import 'sticky_events.dart';
 
 /// The facts about one event pointing at a ring that [declinersFrom] needs.
 ///
@@ -46,13 +47,16 @@ List<String> declinersOf(Event ring, Timeline timeline) {
 
 /// Tells the caller that we are not coming.
 ///
-/// Through the room rather than the bare API, unlike the ring: the MSC asks
-/// for a decline to be encrypted in an encrypted room, and the room's send
-/// path does that and puts a local echo in the timeline, which is what hides
-/// the buttons straight away.
+/// Through the room's send path: the MSC asks for a decline to be encrypted in
+/// an encrypted room, and the room does that and puts a local echo in the
+/// timeline, which is what hides the buttons straight away. Sticky where the
+/// homeserver supports it, as Element sends it, so our other devices stop
+/// ringing too.
 Future<void> declineRing(Event ring) async {
-  await ring.room.sendEvent(
+  await sendMaybeSticky(
+    ring.room,
     declineContent(ring.eventId),
     type: kDeclineEventType,
+    stickyFor: kDeclineStickyFor,
   );
 }

@@ -26,6 +26,7 @@ import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
 import 'speaking_participants.dart';
+import 'sticky_events.dart';
 import 'voice_joinability.dart';
 import 'voice_prefs_state.dart';
 import 'wayland_screencast.dart';
@@ -1512,19 +1513,24 @@ class LiveKitCallController extends ChangeNotifier {
   /// Rings audibly only in a direct chat, like Element Call: in a group room
   /// a call starting is news, not a summons for everyone in it.
   ///
+  /// Through the room's send path, so it is encrypted in an encrypted room as
+  /// MSC4075 asks and as Element sends it; and sticky (MSC4354) where the
+  /// homeserver supports it, so a device that comes back online while the
+  /// ring is still live rings too.
+  ///
   /// Best effort. Failing to ring is not a reason to fail the join — the call
   /// itself is up and the membership is published, so anybody looking at the
   /// channel still sees it.
   Future<void> _sendRing(Room room, String membershipEventId) async {
     try {
-      await client.sendMessage(
-        room.id,
-        kRingEventType,
-        client.generateUniqueTransactionId(),
+      await sendMaybeSticky(
+        room,
         ringContent(
           membershipEventId: membershipEventId,
           ring: room.isDirectChat,
         ),
+        type: kRingEventType,
+        stickyFor: kRingStickyFor(kDefaultRingLifetime),
       );
     } catch (error, stack) {
       debugPrint('[voice] could not ring ${room.id}: $error\n$stack');
