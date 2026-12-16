@@ -135,6 +135,7 @@
   "allGlobalHotkeysGo": "All global hotkeys go through one registry",
   "allMessages": "All messages",
   "allPinnedMessages": "All pinned messages",
+  "allSettingsInOneFile": "All settings in one file",
   "allThreads": "All threads",
   "allTypes": "All types",
   "allow": "Allow",
@@ -1329,6 +1330,7 @@
   "explorePublicSpaces": "Explore public spaces",
   "exportChat": "Export chat",
   "exportChat2": "Export chat…",
+  "exportEllipsis": "Export…",
   "exportFile": "Export to a file",
   "exportLabel": "Export",
   "exportRoomKeys": "Export room keys",
@@ -1345,6 +1347,7 @@
     }
   },
   "exportedRoomKey": "Exported 1 room key",
+  "exportSettings": "Export settings",
   "extraMore": "and {extra} more",
   "@extraMore": {
     "placeholders": {
@@ -1652,6 +1655,23 @@
   "iAcceptHomeserverS": "I accept this homeserver's ",
   "iHaveLostPassphrase": "I have lost the passphrase",
   "iHaveSavedSomewhere": "I have saved it somewhere safe",
+  "importEllipsis": "Import…",
+  "importSettings": "Import",
+  "importSettingsOtherAccount": "Its account settings belong to {userId} and are left out.",
+  "@importSettingsOtherAccount": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
+  "importSettingsQuestion": "Import settings?",
+  "importSettingsReplaces": "The settings in the file replace yours. Accounts, keys and messages stay as they are.",
+  "includeAccountSettings": "Include this account's settings",
+  "includeAccountSettingsHint": "Volumes, pinned chats, who you follow and your status, for {userId}. Only imported into the same account.",
+  "@includeAccountSettingsHint": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
   "iUnderstandCannotUndone": "I understand that this cannot be undone",
   "iUnderstandPermanent": "I understand this is permanent",
   "identityServer": "Identity server",
@@ -2804,6 +2824,7 @@
   "noStickersFound": "No stickers found",
   "noSuchUserServer": "no such user on that server",
   "noSuggestions": "No suggestions",
+  "notASettingsFile": "This is not a Hardline settings file.",
   "noThreadsHereYet": "No threads here yet. Point at a message and choose \"Reply in thread\" to start one.",
   "noTokenIdentityServer": "No token from the identity server.",
   "noWarrantyFreeShare": "No warranty, free to share under the AGPL",
@@ -3750,6 +3771,11 @@
   "sessionVerified2": "Session verified",
   "sessions": "Sessions",
   "setStatusMessage": "Set a status message…",
+  "settingsFile": "Settings file",
+  "settingsFileContents": "Themes, layout, hotkeys, overlay, chat and call settings. No sign-in data, keys, messages or proxy, and nothing about this computer's screens.",
+  "settingsFileHint": "To take them to another computer or keep a copy.",
+  "settingsFileTooNew": "This file comes from a newer Hardline. Update Hardline first.",
+  "settingsImported": "Settings imported.",
   "setTooHighPeopleStop": "Set too high, people stop hearing you.",
   "setUp": "Set up",
   "setUpEncryption": "Set up encryption",
