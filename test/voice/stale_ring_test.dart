@@ -210,4 +210,38 @@ void main() {
       }
     });
   });
+
+  group('mayEndInEncryptedRing', () {
+    bool check({
+      bool encrypted = true,
+      int notificationCount = 1,
+      int highlightCount = 0,
+      String? lastEventType = 'org.matrix.msc4075.rtc.notification',
+    }) => mayEndInEncryptedRing(
+      encrypted: encrypted,
+      notificationCount: notificationCount,
+      highlightCount: highlightCount,
+      lastEventType: lastEventType,
+    );
+
+    test('an encrypted room whose newest event is a ring', () {
+      expect(check(), isTrue);
+      expect(check(lastEventType: 'm.rtc.invite'), isTrue);
+    });
+
+    test('not when the newest event is something else', () {
+      expect(check(lastEventType: 'm.room.message'), isFalse);
+      expect(check(lastEventType: 'm.room.encrypted'), isFalse);
+      expect(check(lastEventType: null), isFalse);
+    });
+
+    test('not in an unencrypted room, which the highlight pass covers', () {
+      expect(check(encrypted: false), isFalse);
+    });
+
+    test('not without an unread count, or with a highlight', () {
+      expect(check(notificationCount: 0), isFalse);
+      expect(check(highlightCount: 1), isFalse);
+    });
+  });
 }
