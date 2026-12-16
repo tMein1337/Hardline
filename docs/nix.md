@@ -155,7 +155,9 @@ Two network-fetching steps are replaced by builders of our own:
   pre-fetches the exact prebuilt release as a fixed-output derivation and drops
   both the zip and the pre-extracted `third_party/libwebrtc/` into the package
   source, so the plugin's CMake download guard is skipped and nothing is written
-  at build time.
+  at build time. The plugin is a patched copy in `third_party/` (a pub path
+  dependency), so the builder writes into the package's own directory inside
+  the repository copy pub2nix hands it (`passthru.packageRoot`).
 - **cargokit / rustup** — `flutter_vodozemac` 0.6.0 is not in
   nixpkgs' builder (its map stops at 0.5.0), so
   `nix/source-builders/flutter_vodozemac.nix` mirrors it and adds the 0.6.0

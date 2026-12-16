@@ -46,9 +46,11 @@ Future<void> main(List<String> args) async {
     exit(2);
   }
 
-  final packages = _parseLock(
-    lock.readAsStringSync(),
-  ).where((p) => p.source == 'hosted').toList();
+  final packages = _parseLock(lock.readAsStringSync())
+      // Path packages are the patched copies in third_party/: still the
+      // upstream release of that version, with its advisories.
+      .where((p) => p.source == 'hosted' || p.source == 'path')
+      .toList();
 
   if (packages.isEmpty) {
     stderr.writeln('No hosted packages found in pubspec.lock.');

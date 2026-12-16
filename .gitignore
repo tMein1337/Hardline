@@ -55,3 +55,8 @@ app.*.map.json
 RELEASE-LEGAL-ROADMAP.md
 # Generated from lib/l10n/*.arb by `flutter pub get` and every build
 /lib/l10n/generated/
+
+# flutter_webrtc's CMake downloads and unpacks the prebuilt libwebrtc next to
+# its own sources, which for the patched copy is inside this repository.
+/third_party/flutter_webrtc/third_party/downloads/
+/third_party/flutter_webrtc/third_party/libwebrtc/

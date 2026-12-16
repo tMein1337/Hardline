@@ -39,6 +39,8 @@ on:
       - 'tool/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      # Patched copies of flutter_webrtc and livekit_client.
+      - 'third_party/**'
       # Bundled into the app or the release archive, and checked by the
       # packaging script.
       - 'LICENSE'

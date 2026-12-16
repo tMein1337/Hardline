@@ -9,3 +9,6 @@ analyzer:
     # hang - and both CONTRIBUTING.md and docs/releasing.md tell people to run it.
     - dist/**
     - build/**
+    # Upstream packages carried with patches (third_party/README.md). They
+    # follow their own lint rules, not ours.
+    - third_party/**

@@ -3960,9 +3960,10 @@ Dart SDK note above.
 
 ### flutter_webrtc 1.6.3
 
-- Source: hosted
+- Source: path
 - Dependency: direct main
-- https://pub.dev/packages/flutter_webrtc
+- Patched copy in `third_party/flutter_webrtc` of
+  https://pub.dev/packages/flutter_webrtc
 
 ```text
 MIT License
@@ -4805,9 +4806,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### livekit_client 2.13.2
 
-- Source: hosted
+- Source: path
 - Dependency: direct main
-- https://pub.dev/packages/livekit_client
+- Patched copy in `third_party/livekit_client` of
+  https://pub.dev/packages/livekit_client
 
 ```text
 Apache License

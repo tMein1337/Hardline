@@ -29,6 +29,8 @@ on:
       - 'tool/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      # Patched copies of flutter_webrtc and livekit_client.
+      - 'third_party/**'
       - 'analysis_options.yaml'
       - 'THIRD_PARTY_NOTICES.md'
       # Bundled as assets; the app reads them at startup.

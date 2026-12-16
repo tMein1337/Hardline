@@ -41,6 +41,8 @@ on:
       - 'flake.lock'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      # Patched copies of flutter_webrtc and livekit_client.
+      - 'third_party/**'
       # Bundled into the app as assets, and the icon the package installs.
       - 'LICENSE'
       - 'PRIVACY.md'

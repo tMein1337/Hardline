@@ -69,7 +69,8 @@ Future<void> main(List<String> args) async {
   for (final package in packages) {
     final dir = _packageDir(cache, package);
     final license = dir == null ? null : _readLicense(dir);
-    if (license == null && package.source == 'hosted') {
+    if (license == null &&
+        (package.source == 'hosted' || package.source == 'path')) {
       missing.add('${package.name} ${package.version}');
     }
     entries.add(_Entry(package: package, licenseText: license));
@@ -124,6 +125,7 @@ class _Package {
     required this.version,
     required this.source,
     required this.dependency,
+    this.path,
   });
 
   final String name;
@@ -134,6 +136,9 @@ class _Package {
 
   /// `direct main`, `direct dev` or `transitive`.
   final String dependency;
+
+  /// For a `path` package, its directory relative to the repository root.
+  final String? path;
 
   bool get isDirect => dependency.startsWith('direct');
 }
@@ -152,7 +157,7 @@ class _Entry {
 /// looking at.
 List<_Package> _parseLock(String source) {
   final packages = <_Package>[];
-  String? name, version, dependency, packageSource;
+  String? name, version, dependency, packageSource, path;
 
   void flush() {
     if (name != null) {
@@ -162,10 +167,11 @@ List<_Package> _parseLock(String source) {
           version: version ?? 'unknown',
           source: packageSource ?? 'unknown',
           dependency: dependency ?? 'unknown',
+          path: path,
         ),
       );
     }
-    name = version = dependency = packageSource = null;
+    name = version = dependency = packageSource = path = null;
   }
 
   var inPackages = false;
@@ -190,6 +196,8 @@ List<_Package> _parseLock(String source) {
       dependency = _scalar(line.substring('dependency:'.length));
     } else if (indent == 4 && line.startsWith('source:')) {
       packageSource = _scalar(line.substring('source:'.length));
+    } else if (indent == 6 && line.startsWith('path:')) {
+      path = _scalar(line.substring('path:'.length));
     } else if (indent == 4 && line.startsWith('version:')) {
       version = _scalar(line.substring('version:'.length));
     }
@@ -232,6 +240,10 @@ Directory _pubCacheDir() {
 /// Where [package] unpacked in the cache, or null if it is not a hosted
 /// package or has not been fetched.
 Directory? _packageDir(Directory cache, _Package package) {
+  // The patched copies in third_party/ (see third_party/README.md).
+  if (package.source == 'path' && package.path != null) {
+    return Directory(package.path!);
+  }
   if (package.source != 'hosted') return null;
   final sep = Platform.pathSeparator;
   final hosted = Directory('${cache.path}${sep}hosted');
@@ -346,6 +358,10 @@ String _render(List<_Entry> entries) {
 
     if (p.source == 'hosted') {
       buffer.writeln('- https://pub.dev/packages/${p.name}');
+    } else if (p.source == 'path') {
+      buffer
+        ..writeln('- Patched copy in `${p.path}` of')
+        ..writeln('  https://pub.dev/packages/${p.name}');
     }
     buffer.writeln();
 

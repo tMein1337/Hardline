@@ -47,6 +47,7 @@ generally available unmodified system tools:
 - `lib/`, `test/` — application source and tests
 - `windows/`, `linux/`, `macos/`, `android/`, `ios/`, `web/` — platform runners
 - `pubspec.yaml`, `pubspec.lock` — dependencies, with exact resolved versions
+- `third_party/` — patched copies of `flutter_webrtc` and `livekit_client`
 - `analysis_options.yaml`, `.metadata`
 - `flake.nix`, `flake.lock` — reproducible development environment
 - `tool/` — build, packaging and notice-generation scripts

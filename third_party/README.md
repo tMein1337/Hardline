@@ -1,0 +1,47 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mein1337
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Patched third-party packages
+
+Copies of two pub packages, in the exact versions `pubspec.lock` would
+otherwise resolve, with small changes of Hardline's own. `pubspec.yaml` points
+at them through `dependency_overrides`. Each keeps its upstream license
+(`LICENSE`, and `NOTICE` for livekit_client); every changed spot is marked
+`Hardline patch`.
+
+| Package | Version | License | Upstream |
+| --- | --- | --- | --- |
+| `flutter_webrtc` | 1.6.3 | MIT | https://pub.dev/packages/flutter_webrtc |
+| `livekit_client` | 2.13.2 | Apache-2.0 | https://pub.dev/packages/livekit_client |
+
+Examples, tests and documentation are left out.
+
+## Why: stereo screen share audio
+
+A screen share's audio is music or a game more often than a voice, and neither
+package can send it in stereo:
+
+- **flutter_webrtc** captures the Windows system audio (WASAPI loopback) and
+  mixes left and right down to one channel before WebRTC sees it
+  (`windows/application_loopback_capturer.cc`). The patch keeps both channels.
+  The Linux capturer already delivers stereo.
+- **livekit_client** has no way to publish a stereo track. The patch adds
+  `AudioPublishOptions.stereo`, which announces the track as `TF_STEREO` and
+  writes `stereo=1; sprop-stereo=1` into the Opus parameters of its section in
+  the publisher's offer and in the server's answer (libwebrtc's encoder sends
+  two channels only when the *remote* description asks for them). On the
+  receiving side every subscriber answer asks for stereo Opus, so stereo from
+  anyone, Element Call included, is played in stereo
+  (`lib/src/support/stereo_sdp.dart`).
+
+Upstream had neither as of flutter_webrtc 1.8.0 and livekit_client 2.15.0.
+
+## Updating
+
+To move to a newer upstream version: replace the directory with the new
+release from pub.dev (without `example/`, `test/`, `doc/`), re-apply the
+`Hardline patch` changes, and update the version above. For flutter_webrtc
+also re-pin libwebrtc in `nix/source-builders/flutter_webrtc.nix`. Once
+upstream supports stereo itself, drop the copy and the override.

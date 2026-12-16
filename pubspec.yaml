@@ -121,6 +121,14 @@ dependency_overrides:
   # That branch is unreachable on desktop, and the API it touches is unchanged
   # between v11 and v12. Re-check this if the app ever ships on Android.
   device_info_plus: ^12.3.0
+  # Copies of the resolved versions with Hardline's patches for stereo screen
+  # share audio; see third_party/README.md. Overrides rather than path
+  # dependencies, because livekit_client depends on flutter_webrtc itself and
+  # pub only lets an override replace a package for every dependent.
+  flutter_webrtc:
+    path: third_party/flutter_webrtc
+  livekit_client:
+    path: third_party/livekit_client
 
 # Swaps the bundled SQLite for the SQLite3MultipleCiphers build, which is the
 # same SQLite plus a page-level cipher reachable through `PRAGMA key`. It is a
