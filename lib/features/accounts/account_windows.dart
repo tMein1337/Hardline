@@ -9,7 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/matrix_bootstrap.dart';
+import '../../core/app_info.dart';
+import 'account_entry.dart';
 import 'account_registry.dart';
+import 'active_client.dart';
 
 /// The command-line argument that opens one account in a window of its own.
 const kAccountArgument = '--account=';
@@ -107,3 +110,41 @@ Future<void> closeAccountWindow() async {
   // Desktop embedders do not all honour `SystemNavigator.pop`.
   exit(0);
 }
+
+/// The title of the window showing [storageKey]'s account.
+///
+/// Just the app's name while only one account is remembered: there is then
+/// only ever one window, and nothing to tell apart. With more than one, every
+/// window names its account, the main window included, so that two windows
+/// side by side, or two buttons on the taskbar, say which is which. The
+/// account comes first because that is the part a taskbar button still shows
+/// once it has cut the title short.
+///
+/// Two accounts can carry the same display name (one person on two
+/// homeservers, say); those are named by their Matrix ID instead, which is
+/// always different.
+String windowTitleFor(AccountsState accounts, String storageKey) {
+  final entry = accounts.byKey(storageKey);
+  if (entry == null || accounts.entries.length < 2) return kAppName;
+  final label = entry.label;
+  final shared = accounts.entries.where((e) => e.label == label).length > 1;
+  return '${shared ? entry.userId : label} - $kAppName';
+}
+
+/// Keeps the native window's title on [windowTitleFor], as the account and
+/// its display name change. Watched by the app's root.
+///
+/// The title is set through the runner, not `MaterialApp.title`: Flutter's
+/// desktop embedders do not pass that on to the window.
+final windowTitleEffectsProvider = Provider<void>((ref) {
+  if (kIsWeb) return;
+  final title = windowTitleFor(
+    ref.watch(accountRegistryProvider),
+    ref.watch(activeClientProvider.select((active) => active.storageKey)),
+  );
+  _windowsChannel.invokeMethod<void>('setTitle', title).catchError((
+    Object error,
+  ) {
+    debugPrint('[windows] title: $error');
+  });
+});

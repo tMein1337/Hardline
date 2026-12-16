@@ -88,10 +88,17 @@ class MainFlutterWindow: NSWindow {
     // "Open in new window": a second instance of this app, started through
     // LaunchServices. Running the executable directly would make it a child of
     // this sandboxed process, which the sandbox does not allow for an app.
+    // And the window's title, which names the account once there is more than
+    // one (lib/features/accounts/account_windows.dart).
     let windows = FlutterMethodChannel(
       name: "hardline/windows",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
-    windows.setMethodCallHandler { call, result in
+    windows.setMethodCallHandler { [weak self] call, result in
+      if call.method == "setTitle", let title = call.arguments as? String {
+        self?.title = title
+        result(nil)
+        return
+      }
       guard call.method == "openNewInstance",
         let arguments = call.arguments as? [String]
       else {
