@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Control Flow Guard for the Rust plugins on Windows (flutter_vodozemac,
+# super_native_extensions), to match the C++ side in windows/CMakeLists.txt.
+#
+# cargokit runs cargo from inside build/, so cargo finds this file by walking up
+# from there. Only the Windows MSVC target is named: macOS, Linux and the Nix
+# build are not affected. -C control-flow-guard instruments the crates and has
+# rustc pass /guard:cf to the linker, which sets the CFG bit on the DLL. The
+# prebuilt standard library is not instrumented; mixing the two is supported.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "control-flow-guard"]

@@ -32,6 +32,8 @@ on:
     paths:
       - 'lib/**'
       - 'windows/**'
+      # Rust flags for the plugins built by cargokit (Control Flow Guard).
+      - '.cargo/**'
       - 'integration_test/**'
       - 'test_driver/**'
       - 'tool/**'

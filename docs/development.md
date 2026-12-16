@@ -16,9 +16,12 @@ flutter pub get
 flutter run -d windows
 ```
 
-Needs the Rust toolchain on PATH - `flutter_vodozemac` builds vodozemac through
-cargokit - and MSVC for the Windows build. The first Windows build downloads a
-large prebuilt `libwebrtc`.
+Needs the Rust toolchain on PATH - `flutter_vodozemac` and, on Windows,
+`super_native_extensions` are built from source through cargokit - and MSVC for
+the Windows build. The first Windows build downloads a large prebuilt
+`libwebrtc`. Windows binaries are built with Control Flow Guard
+(`windows/CMakeLists.txt`, `.cargo/config.toml`); `tool/check_windows_cfg.ps1`
+checks a build directory for it.
 
 On Linux outside Nix, voice messages need the SDL2, libopus and libogg
 development packages (on Debian and Ubuntu: `libsdl2-dev libopus-dev

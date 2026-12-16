@@ -205,6 +205,14 @@ Copyright (C) 2026 Mein1337. AGPL-3.0-or-later, with ABSOLUTELY NO WARRANTY.
 "@
 [System.IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, $utf8NoBom)
 
+# ── Hardening ────────────────────────────────────────────────────────────
+# Every native binary Hardline builds must carry Control Flow Guard, ASLR and
+# DEP; only the prebuilt upstream files listed in the script may lack CFG.
+& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check_windows_cfg.ps1') -Path $stage
+if ($LASTEXITCODE -ne 0) {
+    Fail 'A binary in the release lacks Control Flow Guard, ASLR or DEP. Do not publish this package.'
+}
+
 # ── Archive ──────────────────────────────────────────────────────────────
 $zip = Join-Path $dist "$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

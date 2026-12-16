@@ -45,6 +45,23 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 
+# Control Flow Guard for every native binary built here: the runner, the
+# Flutter C++ wrapper and every plugin added below (FFI plugins included),
+# since all of them are subdirectories of this one and inherit these options.
+# CFG makes an indirect call check its target against the table of functions
+# whose address was taken, so a corrupted function pointer stops the process
+# instead of jumping wherever an attacker wants. /guard:cf is needed on both
+# sides: the compiler emits the checks, the linker writes the table and sets
+# the CFG bit in the PE header that Windows looks for. Without it the loader
+# ignores the checks altogether.
+#
+# The two Rust plugins (flutter_vodozemac, super_native_extensions) are built
+# by cargo, not by CMake; their flag is in .cargo/config.toml and the
+# cargokit_options.yaml beside this file. tool/check_windows_cfg.ps1 checks the
+# result when a release is packaged.
+add_compile_options(/guard:cf)
+add_link_options(/guard:cf)
+
 # Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
