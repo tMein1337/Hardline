@@ -3,9 +3,11 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/app_info.dart';
 import 'release_feed.dart';
@@ -85,6 +87,39 @@ class UpdateStatus {
   );
 }
 
+/// What a failed check tells the user: the actual reason, because "could not
+/// reach GitHub" alone sends them looking in the wrong place. A name lookup
+/// that fails points at DNS or a missing network, a refused or dropped
+/// connection at a VPN or firewall, a failed handshake at something that
+/// inspects HTTPS — the network itself works then.
+String updateCheckErrorMessage(Object error) {
+  if (error is UpdateException) return error.message;
+  if (error is TimeoutException) return l10n.updateCheckTimedOut;
+  if (error is TlsException) {
+    return l10n.updateCheckTlsFailed(_reason(error.osError, error.message));
+  }
+  if (error is SocketException) {
+    if (error.message.contains('host lookup')) return l10n.updateCheckDnsFailed;
+    return l10n.updateCheckConnectFailed(_reason(error.osError, error.message));
+  }
+  if (error is FormatException) return l10n.updateCheckUnreadable;
+  // After SocketException on purpose: package:http hands socket errors on as
+  // a ClientException that is a SocketException too.
+  if (error is http.ClientException) {
+    return l10n.updateCheckConnectFailed(_reason(null, error.message));
+  }
+  return l10n.updateCheckFailed(_reason(null, '$error'));
+}
+
+/// The operating system's own words when there are some, without the final
+/// full stop, so they fit inside a sentence.
+String _reason(OSError? osError, String fallback) {
+  final text = (osError?.message.trim().isNotEmpty ?? false)
+      ? osError!.message.trim()
+      : fallback.trim();
+  return text.endsWith('.') ? text.substring(0, text.length - 1) : text;
+}
+
 /// Looks for a newer release and installs it on request.
 class UpdateController extends Notifier<UpdateStatus> {
   @override
@@ -135,9 +170,7 @@ class UpdateController extends Notifier<UpdateStatus> {
           ? before
           : state.copyWith(
               phase: UpdatePhase.failed,
-              error: () => error is UpdateException
-                  ? error.message
-                  : l10n.couldNotReachGitHub,
+              error: () => updateCheckErrorMessage(error),
             );
     }
   }
