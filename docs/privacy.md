@@ -188,7 +188,7 @@ is a JSON file inside the same application data directory:
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
 | `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
-| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate settings, call sounds, per-person volumes and local mutes |
+| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate and microphone processing settings, call sounds, per-person volumes and local mutes |
 | `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
 | `kept_account_v1:<user id>` | Only after signing out with `Keep this account's settings here, encrypted`: the keys marked `<user id>`, encrypted (see below) |

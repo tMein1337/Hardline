@@ -1757,10 +1757,65 @@ class LiveKitCallController extends ChangeNotifier {
     // has not chosen a device yet.
     return lk.AudioCaptureOptions(
       deviceId: deviceId,
-      echoCancellation: debugMicAudioProcessing,
-      noiseSuppression: debugMicAudioProcessing,
-      autoGainControl: debugMicAudioProcessing,
+      echoCancellation: debugMicAudioProcessing && prefs.echoCancellation,
+      noiseSuppression: debugMicAudioProcessing && prefs.noiseSuppression,
+      autoGainControl: debugMicAudioProcessing && prefs.autoGainControl,
+      highPassFilter: debugMicAudioProcessing && prefs.highPassFilter,
     );
+  }
+
+  /// Applies the microphone processing switches to a running call.
+  ///
+  /// The switches are capture constraints: flutter_webrtc reads them when it
+  /// opens the microphone (`GetUserAudio` turns them into the source's
+  /// `RTCAudioOptions`), and the desktop plugins offer no way to change them
+  /// on a live source — livekit_client's `setAudioProcessingOptions` is
+  /// implemented for Apple and Android only. So the track is restarted with
+  /// the new options, the same in-place `replaceTrack` that switching the
+  /// microphone uses (see [applyAudioDevices]): the publication, its sid and
+  /// its frame cryptor survive, nothing renegotiates, and nobody else sees us
+  /// go muted.
+  ///
+  /// While muted the options are only recorded; unmuting opens the microphone
+  /// from them.
+  Future<void> applyMicProcessing() async {
+    final track = _room?.localParticipant
+        ?.getTrackPublicationBySource(lk.TrackSource.microphone)
+        ?.track;
+    // Not in a call: the next join reads the preferences itself.
+    if (track is! lk.LocalAudioTrack) return;
+
+    final wanted = await _micCaptureOptions();
+    final current = track.currentOptions;
+    final next = current.copyWith(
+      echoCancellation: wanted.echoCancellation,
+      noiseSuppression: wanted.noiseSuppression,
+      autoGainControl: wanted.autoGainControl,
+      highPassFilter: wanted.highPassFilter,
+    );
+    if (next.echoCancellation == current.echoCancellation &&
+        next.noiseSuppression == current.noiseSuppression &&
+        next.autoGainControl == current.autoGainControl &&
+        next.highPassFilter == current.highPassFilter) {
+      return;
+    }
+
+    try {
+      if (track.muted) {
+        track.currentOptions = next;
+      } else {
+        await track.restartTrack(next);
+      }
+      debugPrint(
+        '[voice] microphone processing -> '
+        'echo ${next.echoCancellation}, noise ${next.noiseSuppression}, '
+        'gain ${next.autoGainControl}, high-pass ${next.highPassFilter}',
+      );
+    } catch (error, stack) {
+      debugPrint(
+        '[voice] changing microphone processing failed: $error\n$stack',
+      );
+    }
   }
 
   /// Applies the remembered microphone and output device.

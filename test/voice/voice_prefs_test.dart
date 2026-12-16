@@ -223,6 +223,54 @@ void main() {
     });
   });
 
+  group('microphone processing', () {
+    test('is all on by default, also for settings saved before it', () {
+      for (final state in [
+        const VoicePrefsState(),
+        VoicePrefsState.fromJson({'version': 2}),
+      ]) {
+        expect(state.echoCancellation, isTrue);
+        expect(state.noiseSuppression, isTrue);
+        expect(state.autoGainControl, isTrue);
+        expect(state.highPassFilter, isTrue);
+      }
+    });
+
+    test('round-trips each switch on its own', () {
+      final states = [
+        const VoicePrefsState(echoCancellation: false),
+        const VoicePrefsState(noiseSuppression: false),
+        const VoicePrefsState(autoGainControl: false),
+        const VoicePrefsState(highPassFilter: false),
+      ];
+      for (final state in states) {
+        final back = VoicePrefsState.fromJson(
+          jsonDecode(jsonEncode(state.toJson())) as Map<String, Object?>,
+        );
+        expect(back, state);
+        expect(back.hashCode, state.hashCode);
+      }
+      // Each differs from the default, so none of them was dropped.
+      for (final state in states) {
+        expect(state, isNot(const VoicePrefsState()));
+      }
+    });
+
+    // Only an explicit false switches one off: garbage keeps the default.
+    test('reads anything but false as on', () {
+      final state = VoicePrefsState.fromJson(const {
+        'echoCancellation': 'no',
+        'noiseSuppression': 0,
+        'autoGainControl': null,
+        'highPassFilter': false,
+      });
+      expect(state.echoCancellation, isTrue);
+      expect(state.noiseSuppression, isTrue);
+      expect(state.autoGainControl, isTrue);
+      expect(state.highPassFilter, isFalse);
+    });
+  });
+
   group('resolveDevice', () {
     const tonor = AudioDeviceRef(deviceId: 'id-a', label: 'TONOR TD510');
     const cable = AudioDeviceRef(deviceId: 'id-b', label: 'CABLE Output');

@@ -26,6 +26,15 @@ import '../../../l10n/l10n.dart';
 class VoicePane extends ConsumerWidget {
   const VoicePane({super.key});
 
+  /// Stores a processing switch, then applies it to the call in progress.
+  static Future<void> _setProcessing(
+    WidgetRef ref,
+    Future<void> Function(VoicePrefsController prefs) change,
+  ) async {
+    await change(ref.read(voicePrefsProvider.notifier));
+    await ref.read(callControllerProvider).applyMicProcessing();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
@@ -220,6 +229,59 @@ class VoicePane extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               Text(l10n.howMuchVoiceSent, style: context.text.timestamp),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        SettingsLabel(l10n.microphoneProcessing),
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSwitchTile(
+                key: const Key('voice_echo_cancellation'),
+                value: prefs.echoCancellation,
+                title: l10n.echoCancellation,
+                // The one switch whose failure lands on everybody else: they
+                // hear themselves. Said on the page, not behind "more".
+                subtitle: l10n.keepOnWithSpeakers,
+                onChanged: (value) => _setProcessing(
+                  ref,
+                  (prefs) => prefs.setEchoCancellation(value),
+                ),
+              ),
+              SettingsSwitchTile(
+                key: const Key('voice_noise_suppression'),
+                value: prefs.noiseSuppression,
+                title: l10n.noiseSuppression,
+                onChanged: (value) => _setProcessing(
+                  ref,
+                  (prefs) => prefs.setNoiseSuppression(value),
+                ),
+              ),
+              SettingsSwitchTile(
+                key: const Key('voice_auto_gain'),
+                value: prefs.autoGainControl,
+                title: l10n.automaticVolume,
+                onChanged: (value) => _setProcessing(
+                  ref,
+                  (prefs) => prefs.setAutoGainControl(value),
+                ),
+              ),
+              SettingsSwitchTile(
+                key: const Key('voice_high_pass'),
+                value: prefs.highPassFilter,
+                title: l10n.filterOutRumble,
+                onChanged: (value) => _setProcessing(
+                  ref,
+                  (prefs) => prefs.setHighPassFilter(value),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: SettingsDetails(l10n.micProcessingDetails),
+              ),
             ],
           ),
         ),
