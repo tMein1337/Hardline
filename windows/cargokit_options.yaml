@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Build the Rust plugins from source instead of downloading the binaries their
+# authors publish. super_native_extensions otherwise fetches a prebuilt DLL
+# from its GitHub releases, which has no Control Flow Guard; built here it gets
+# the flag from .cargo/config.toml. cargokit looks for this file starting in
+# windows/, so the macOS build keeps its own default.
+use_precompiled_binaries: false
