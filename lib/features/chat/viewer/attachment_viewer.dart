@@ -28,6 +28,7 @@ import 'open_copies.dart';
 import 'viewer_items.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -380,7 +381,7 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
       }
       final size = event.infoMap.tryGet<int>('size');
       if (size != null && size > _maxDecryptBytes) return null;
-      final file = await event.downloadAndDecryptAttachment();
+      final file = await downloadAttachment(event, atMost: _maxDecryptBytes);
       return BoundedImage(MemoryImage(file.bytes));
     } catch (error) {
       debugPrint('Could not load ${event.eventId} full size: $error');

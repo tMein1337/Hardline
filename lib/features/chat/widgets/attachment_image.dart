@@ -16,6 +16,7 @@ import 'attachment_icons.dart';
 import 'image_viewer.dart';
 import '../viewer/attachment_viewer.dart';
 import '../../common/bounded_image.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// The inline preview ceiling. Past this an image is scaled down rather than
 /// allowed to push the rest of the timeline off screen.
@@ -255,10 +256,14 @@ Future<ImageProvider?> resolveAttachmentImage(
     // The SDK downloads, decrypts and caches instead.
     if (!_canDecryptInline(event)) return null;
 
-    final file = await event.downloadAndDecryptAttachment(
+    final file = await downloadAttachment(
+      event,
       // Passing true without a thumbnail present throws rather than falling
       // back, so the presence check has to happen here.
       getThumbnail: event.hasThumbnail,
+      // Loaded without a click: no more than a full picture shown inline may
+      // have, whatever the event claims.
+      atMost: _maxInlineDecryptBytes,
     );
     return BoundedImage(MemoryImage(file.bytes));
   } catch (error) {

@@ -11,6 +11,7 @@ import '../../../core/platform/mark_of_the_web.dart';
 
 import 'attachment_picker_source.dart';
 import 'safe_filename.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// Saves an attachment to a location the user chooses.
 ///
@@ -47,7 +48,8 @@ Future<bool> saveAttachment(
   );
   onStarted?.call(transfer);
   try {
-    final file = await event.downloadAndDecryptAttachment(
+    final file = await downloadAttachment(
+      event,
       onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
     );
     await File(path).writeAsBytes(file.bytes, flush: true);

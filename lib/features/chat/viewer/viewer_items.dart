@@ -14,6 +14,7 @@ import '../attachments/open_policy.dart';
 import '../attachments/safe_filename.dart';
 import '../message_item.dart';
 import 'open_copies.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// What the viewer can page through from [event]: the attachments of the
 /// messages its sender sent in a row around it, oldest first. Not the whole
@@ -61,7 +62,7 @@ Future<void> openExternally(
   OpenCopies? copies,
 }) async {
   if (!canOpenExternally(event)) return;
-  final file = await event.downloadAndDecryptAttachment();
+  final file = await downloadAttachment(event);
   final folder = keepIn != null ? Directory(keepIn) : await openCopiesFolder();
   await folder.create(recursive: true);
   final name = safeFilename(attachmentName(event));

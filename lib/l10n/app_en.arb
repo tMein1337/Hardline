@@ -1389,6 +1389,12 @@
       "maxFileSize": {}
     }
   },
+  "fileTooLargeToDownload": "Download stopped: the file is larger than {limit}.",
+  "@fileTooLargeToDownload": {
+    "placeholders": {
+      "limit": {}
+    }
+  },
   "files": "Files",
   "filesPicturesNotIncluded": "Files and pictures are not included.",
   "filesSendEncryptedRooms": "Files sent to encrypted rooms are encrypted before upload, thumbnails too.",

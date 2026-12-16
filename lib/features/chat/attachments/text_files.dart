@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
+import '../../../core/matrix/media_limit.dart';
 
 /// Endings that are plain text whatever MIME type the sender's client chose.
 const _textExtensions = {
@@ -35,6 +36,9 @@ bool isTextFile(String name, {String? mimeType}) {
 /// The most of a text file that is ever read: past this the viewer says it
 /// shows the start only.
 const kMaxTextBytes = 1024 * 1024;
+
+/// The download limit for a text file shown inline.
+const _maxUnknownTextBytes = 8 * kMaxTextBytes;
 
 /// The lines of a text file as far as it was read.
 @immutable
@@ -71,7 +75,8 @@ bool canPreviewText(Event event) {
 
 /// Downloads (or takes from the cache) and decodes a text attachment.
 Future<TextFileLines> loadTextFile(Event event) async {
-  final file = await event.downloadAndDecryptAttachment();
+  // Shown without a click, so it gets a small limit whatever it claims.
+  final file = await downloadAttachment(event, atMost: _maxUnknownTextBytes);
   return TextFileLines.decode(
     file.bytes,
     size: event.infoMap.tryGet<int>('size'),
