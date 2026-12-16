@@ -13,6 +13,11 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // `hardline/windows`, and what its `setTitle` changes: the window, and the
+  // header bar where there is one (it shows its own title, not the window's).
+  FlMethodChannel* windows_channel;
+  GtkWindow* window;
+  GtkHeaderBar* header_bar;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -27,6 +32,28 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
     gtk_window_iconify(GTK_WINDOW(window));
   }
   gtk_widget_show(window);
+}
+
+// The window's title, which names the account once there is more than one
+// (lib/features/accounts/account_windows.dart).
+static void windows_method_call_cb(FlMethodChannel* channel,
+                                   FlMethodCall* method_call,
+                                   gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  FlValue* args = fl_method_call_get_args(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(method_call), "setTitle") == 0 &&
+      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+    const gchar* title = fl_value_get_string(args);
+    if (self->window != nullptr) gtk_window_set_title(self->window, title);
+    if (self->header_bar != nullptr) {
+      gtk_header_bar_set_title(self->header_bar, title);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(method_call, response, nullptr);
 }
 
 // Implements GApplication::activate.
@@ -85,10 +112,12 @@ static void my_application_activate(GApplication* application) {
     gtk_header_bar_set_title(header_bar, "Hardline");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+    self->header_bar = header_bar;
   } else {
     gtk_window_set_title(window, "Hardline");
   }
 
+  self->window = window;
   gtk_window_set_default_size(window, 1280, 720);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -112,6 +141,13 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   hardline_screencast_register(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->windows_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "hardline/windows", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->windows_channel, windows_method_call_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -159,6 +195,9 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->windows_channel);
+  self->window = nullptr;
+  self->header_bar = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <string>
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -15,6 +16,19 @@ constexpr UINT kTrayMessage = WM_APP + 0x51;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayMenuOpen = 1;
 constexpr UINT kTrayMenuQuit = 2;
+
+std::wstring Utf16FromUtf8(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                           utf8.data(),
+                                           static_cast<int>(utf8.size()),
+                                           nullptr, 0);
+  if (length <= 0) return {};
+  std::wstring utf16(static_cast<size_t>(length), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+                        static_cast<int>(utf8.size()), utf16.data(), length);
+  return utf16;
+}
 
 }  // namespace
 
@@ -59,6 +73,24 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+
+  // The window's title, which names the account once there is more than one
+  // (lib/features/accounts/account_windows.dart).
+  windows_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "hardline/windows",
+          &flutter::StandardMethodCodec::GetInstance());
+  windows_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const auto* args = call.arguments();
+    if (call.method_name() == "setTitle" && args != nullptr &&
+        std::holds_alternative<std::string>(*args)) {
+      const std::wstring title = Utf16FromUtf8(std::get<std::string>(*args));
+      if (!title.empty()) ::SetWindowTextW(GetHandle(), title.c_str());
+      result->Success();
+    } else {
+      result->NotImplemented();
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -76,6 +108,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
+  windows_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

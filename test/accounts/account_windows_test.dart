@@ -54,6 +54,49 @@ void main() {
     });
   });
 
+  group('windowTitleFor', () {
+    const alice = AccountEntry(
+      storageKey: 'a1',
+      userId: '@alice:example.org',
+      homeserver: 'example.org',
+      displayName: 'Alice',
+    );
+
+    test('is just the app name while there is one account', () {
+      expect(
+        windowTitleFor(const AccountsState(entries: [alice]), 'a1'),
+        'Hardline',
+      );
+    });
+
+    test('names the account once there are two', () {
+      const accounts = AccountsState(entries: [alice, _bob]);
+      expect(windowTitleFor(accounts, 'a1'), 'Alice - Hardline');
+      // No display name: the localpart, as everywhere else.
+      expect(windowTitleFor(accounts, 'k2x9'), 'bob - Hardline');
+    });
+
+    test('uses the Matrix ID where two accounts share a name', () {
+      const twin = AccountEntry(
+        storageKey: 'a2',
+        userId: '@alice:other.org',
+        homeserver: 'other.org',
+        displayName: 'Alice',
+      );
+      const accounts = AccountsState(entries: [alice, twin, _bob]);
+      expect(windowTitleFor(accounts, 'a1'), '@alice:example.org - Hardline');
+      expect(windowTitleFor(accounts, 'a2'), '@alice:other.org - Hardline');
+      expect(windowTitleFor(accounts, 'k2x9'), 'bob - Hardline');
+    });
+
+    test('is just the app name for an account not in the list', () {
+      expect(
+        windowTitleFor(const AccountsState(entries: [alice, _bob]), 'gone'),
+        'Hardline',
+      );
+    });
+  });
+
   // Another window writes the account list while this one runs. A change made
   // here must start from what is on disk, or it undoes the other window's.
   test(

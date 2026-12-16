@@ -39,6 +39,7 @@ class HardlineApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // One tray icon per computer: the main window's.
     if (!ref.watch(isAccountWindowProvider)) ref.watch(trayEffectsProvider);
+    ref.watch(windowTitleEffectsProvider);
     return MaterialApp(
       title: 'Hardline',
       debugShowCheckedModeBanner: false,
