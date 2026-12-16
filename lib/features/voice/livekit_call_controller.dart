@@ -406,9 +406,8 @@ class LiveKitCallController extends ChangeNotifier {
             ],
           ),
           // Without this livekit_client sends the microphone at 48 kbit/s
-          // (`AudioEncoding.presetMusic`). Also reaches a screen share's
-          // audio, which is published without options of its own and is
-          // music or a game more often than not, so it is no worse off.
+          // (`AudioEncoding.presetMusic`). A screen share's audio has options
+          // of its own, [kScreenAudioPublishOptions].
           defaultAudioPublishOptions: lk.AudioPublishOptions(
             encoding: lk.AudioEncoding(
               maxBitrate: readPrefs().micBitrateKbps * 1000,
@@ -860,7 +859,10 @@ class LiveKitCallController extends ChangeNotifier {
             publishOptions: _screenPublishOptions,
           );
         } else if (track is lk.LocalAudioTrack) {
-          audio = await participant.publishAudioTrack(track);
+          audio = await participant.publishAudioTrack(
+            track,
+            publishOptions: kScreenAudioPublishOptions,
+          );
         }
       }
 
@@ -2019,4 +2021,24 @@ const kScreenShareLayer360 = lk.VideoParameters(
 const kScreenShareLayer720 = lk.VideoParameters(
   dimensions: lk.VideoDimensions(1280, 720),
   encoding: lk.VideoEncoding(maxBitrate: 1500 * 1000, maxFramerate: 15),
+);
+
+/// How a screen share's audio is sent: stereo Opus at 128 kbit/s, without
+/// DTX.
+///
+/// It is music or a game far more often than a voice, so it gets what music
+/// needs. Stereo keeps the left/right image the Windows loopback captures
+/// (`stereo` is a Hardline patch to livekit_client, and the capturer's
+/// downmix to mono is patched out of flutter_webrtc; see
+/// third_party/README.md). 128 kbit/s is LiveKit's own "high quality stereo"
+/// preset and, for two channels, the same as the microphone's default for
+/// one. DTX stops sending during silence, which suits speech and cuts the
+/// fade-out of a song; there is no silence worth saving here.
+///
+/// Independent of the microphone bitrate setting, which is about a voice.
+@visibleForTesting
+const kScreenAudioPublishOptions = lk.AudioPublishOptions(
+  encoding: lk.AudioEncoding(maxBitrate: 128 * 1000),
+  dtx: false,
+  stereo: true,
 );

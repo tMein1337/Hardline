@@ -138,6 +138,12 @@ A new dependency is a licensing decision, not just a technical one.
   ```
 
 
+## Patched packages
+
+`flutter_webrtc` and `livekit_client` are not fetched from pub.dev but used
+from patched copies in `third_party/`; [third_party/README.md](../third_party/README.md)
+says what was changed and how to update them.
+
 ## Licensing of contributions, in full
 
 "Contribution" means anything you submit for inclusion: code, tests,

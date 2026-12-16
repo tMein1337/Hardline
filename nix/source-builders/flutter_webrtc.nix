@@ -26,6 +26,11 @@
 { version, src, ... }:
 
 let
+  # Hardline carries a patched copy of the plugin in third_party/ (see
+  # third_party/README.md), a pub `path` dependency. pub2nix hands a path
+  # dependency's builder the whole repository as `src`, with the package's
+  # directory in `passthru.packageRoot`; a hosted package's root is ".".
+  root = "$out/${src.passthru.packageRoot or "."}";
   libwebrtcZip = fetchurl {
     url = "https://github.com/webrtc-sdk/libwebrtc/releases/download/libwebrtc.m150.7871.07/libwebrtc-linux-x64-release.zip";
     hash = "sha256-7zgFJs+WFoSLwLl7JJkMvyrYUcIJ1dzpPMPrudN4n7w=";
@@ -45,8 +50,8 @@ stdenv.mkDerivation {
     chmod -R u+w "$out"
 
     # 1. Place the release zip where the CMake download guard looks for it.
-    mkdir -p "$out/third_party/downloads"
-    cp "${libwebrtcZip}" "$out/third_party/downloads/libwebrtc-linux-x64-release.zip"
+    mkdir -p "${root}/third_party/downloads"
+    cp "${libwebrtcZip}" "${root}/third_party/downloads/libwebrtc-linux-x64-release.zip"
 
     # 2. Pre-extract it exactly the way third_party/CMakeLists.txt would: a
     #    single top-level directory (whatever it is called) becomes
@@ -54,16 +59,16 @@ stdenv.mkDerivation {
     #    in one instead.
     tmp=$(mktemp -d)
     unzip -q "${libwebrtcZip}" -d "$tmp"
-    rm -rf "$out/third_party/libwebrtc"
+    rm -rf "${root}/third_party/libwebrtc"
     entries=("$tmp"/*)
     if [ "''${#entries[@]}" -eq 1 ] && [ -d "''${entries[0]}" ]; then
-      mv "''${entries[0]}" "$out/third_party/libwebrtc"
+      mv "''${entries[0]}" "${root}/third_party/libwebrtc"
     else
-      mkdir "$out/third_party/libwebrtc"
-      mv "$tmp"/* "$out/third_party/libwebrtc/"
+      mkdir "${root}/third_party/libwebrtc"
+      mv "$tmp"/* "${root}/third_party/libwebrtc/"
     fi
     rm -rf "$tmp"
-    test -f "$out/third_party/libwebrtc/lib/libwebrtc.so"
+    test -f "${root}/third_party/libwebrtc/lib/libwebrtc.so"
 
     runHook postInstall
   '';
