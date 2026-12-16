@@ -61,7 +61,7 @@ void main() {
   });
 
   tearDown(() async {
-    for (final key in ['a', 'b']) {
+    for (final key in ['a', 'b', 'c']) {
       await locks.release(key);
     }
     dir.deleteSync(recursive: true);
@@ -108,6 +108,39 @@ void main() {
       await other.stdin.close();
       await other.exitCode;
       expect(await locks.tryAcquire('a'), isTrue);
+    },
+    skip: _dartExecutable() == null
+        ? 'needs FLUTTER_ROOT to start a second process'
+        : false,
+  );
+  test('taking several locks returns only the ones it took', () async {
+    expect(await locks.tryAcquire('a'), isTrue);
+
+    final taken = await locks.tryAcquireAll(['a', 'b', 'c']);
+    expect(taken, ['b', 'c']);
+    expect(locks.holds('b') && locks.holds('c'), isTrue);
+
+    // Giving them back leaves the lock this process had before.
+    await locks.releaseAll(taken!);
+    expect(locks.holds('a'), isTrue);
+    expect(locks.holds('b') || locks.holds('c'), isFalse);
+  });
+
+  test(
+    'taking several locks takes none when another process has one',
+    () async {
+      final other = await _holdInAnotherProcess(
+        dir,
+        p.join(dir.path, 'c.lock'),
+      );
+      addTearDown(other.kill);
+
+      expect(await locks.tryAcquireAll(['a', 'b', 'c']), isNull);
+      expect(locks.holds('a') || locks.holds('b'), isFalse);
+
+      await other.stdin.close();
+      await other.exitCode;
+      expect(await locks.tryAcquireAll(['a', 'b', 'c']), ['a', 'b', 'c']);
     },
     skip: _dartExecutable() == null
         ? 'needs FLUTTER_ROOT to start a second process'

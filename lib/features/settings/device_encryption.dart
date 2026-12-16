@@ -197,17 +197,10 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     // must not happen under a window that has it open. Holding the locks for
     // the whole run also keeps a new window from opening one half-way.
     final others = keys.where((k) => k != active.storageKey).toList();
-    final locked = <String>[];
-    for (final key in others) {
-      if (accountLocks.holds(key)) continue;
-      if (!await accountLocks.tryAcquire(key)) {
-        for (final held in locked) {
-          await accountLocks.release(held);
-        }
-        state = DeviceEncryptionState(error: l10n.closeOtherWindowsFirst);
-        return false;
-      }
-      locked.add(key);
+    final locked = await accountLocks.tryAcquireAll(others);
+    if (locked == null) {
+      state = DeviceEncryptionState(error: l10n.closeOtherWindowsFirst);
+      return false;
     }
 
     final moved = <String>[];
@@ -233,9 +226,7 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       state = DeviceEncryptionState(error: _describe(error));
       return false;
     } finally {
-      for (final key in locked) {
-        await accountLocks.release(key);
-      }
+      await accountLocks.releaseAll(locked);
     }
   }
 
