@@ -1657,6 +1657,8 @@
   "releaseChildRooms": "{count, plural, =1{Seinen Raum} other{Seine {count} Räume}} freigeben. Sie werden nicht gelöscht — wer in einem ist, behält ihn in seiner Home-Liste.",
   "releaseNotes": "Versionshinweise ↗",
   "releaseTagHasNo": "Release {tag} hat kein {assetName}.",
+  "releaseNotSigned": "Release {tag} ist nicht vom Maintainer signiert, deshalb installiert Hardline es nicht selbst. Lade es von der Release-Seite.",
+  "releaseSignatureInvalid": "Die Signatur von Release {tag} stimmt nicht, es wurde nichts installiert. Lade es von der Release-Seite und prüfe es von Hand.",
   "releaseTagHasNoChecksumsAssetName": "Release {tag} hat kein {checksumsAssetName}, daher kann der Download nicht geprüft werden.",
   "remove": "Entfernen",
   "removeAccount": "Aus deinem Konto entfernen.",

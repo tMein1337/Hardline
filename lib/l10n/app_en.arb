@@ -3308,6 +3308,18 @@
       "assetName": {}
     }
   },
+  "releaseNotSigned": "Release {tag} is not signed by the maintainer, so Hardline does not install it itself. Download it from the release page.",
+  "@releaseNotSigned": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "releaseSignatureInvalid": "The signature on release {tag} does not check out, so nothing was installed. Download it from the release page and verify it by hand.",
+  "@releaseSignatureInvalid": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
   "releaseTagHasNoChecksumsAssetName": "Release {tag} has no {checksumsAssetName}, so the download cannot be verified.",
   "@releaseTagHasNoChecksumsAssetName": {
     "placeholders": {

@@ -73,10 +73,11 @@ Stated plainly, because they are design positions rather than oversights:
 - **The update check trusts GitHub.** Hardline asks the GitHub Releases API of
   this repository for newer versions (it can be turned off under Settings →
   Updates). Before installing, it checks the downloaded file against the
-  release's `SHA256SUMS.txt`. Both files come from the same GitHub release, so
-  the checksum guards against a corrupted or truncated download, not against a
-  compromised GitHub account or release. Windows setups are not
-  Authenticode-signed, and nothing is installed without a click. The Nix
+  release's `SHA256SUMS.txt`, and that file against `SHA256SUMS.txt.sig`, an
+  SSH signature made with the maintainer's key outside GitHub. A release
+  whose files and checksums were replaced together fails the signature and is
+  not installed. Windows setups are not Authenticode-signed, and nothing is
+  installed without a click. The Nix
   package and the zip archives are never updated by the app. See
   `lib/features/updates/`.
 - **Release signing:** see [`docs/releasing.md`](releasing.md) for the signing and

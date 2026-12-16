@@ -418,8 +418,9 @@ checked.
 
 When you choose to install an update — or an older version, if you go back to
 one — Hardline downloads the installer
-(Windows) or disk image (macOS) and the release's `SHA256SUMS.txt` from the
-same GitHub release, and refuses the file unless its SHA-256 matches. On
+(Windows) or disk image (macOS) and the release's `SHA256SUMS.txt` and its
+signature from the same GitHub release, and refuses the file unless the
+signature is the maintainer's and its SHA-256 matches. On
 Windows the download is kept in your temporary directory; on macOS it goes
 wherever you choose in the save dialog. A copy running from the Nix store only shows that
 a new version exists; your own system configuration updates it.

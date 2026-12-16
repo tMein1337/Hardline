@@ -13,36 +13,57 @@ import 'package:hardline/l10n/l10n.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'sshsig.dart';
+
 const _base = 'https://github.com/tMein1337/Hardline/releases/download/v0.5.0';
 const _setup = 'hardline-0.5.0-windows-setup.exe';
 
-ReleaseInfo _release({bool withSums = true}) => parseReleases([
-  {
-    'tag_name': 'v0.5.0',
-    'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v0.5.0',
-    'assets': [
-      {'name': _setup, 'browser_download_url': '$_base/$_setup'},
-      if (withSums)
-        {
-          'name': 'SHA256SUMS.txt',
-          'browser_download_url': '$_base/SHA256SUMS.txt',
-        },
-    ],
-  },
-]).single;
+ReleaseInfo _release({bool withSums = true, bool signed = true}) =>
+    parseReleases([
+      {
+        'tag_name': 'v0.5.0',
+        'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v0.5.0',
+        'assets': [
+          {'name': _setup, 'browser_download_url': '$_base/$_setup'},
+          if (withSums)
+            {
+              'name': 'SHA256SUMS.txt',
+              'browser_download_url': '$_base/SHA256SUMS.txt',
+            },
+          if (withSums && signed)
+            {
+              'name': 'SHA256SUMS.txt.sig',
+              'browser_download_url': '$_base/SHA256SUMS.txt.sig',
+            },
+        ],
+      },
+    ]).single;
 
 void main() {
   late Directory dir;
+  late TestSigner signer;
   final payload = utf8.encode('pretend this is an installer');
 
+  setUpAll(() async => signer = await TestSigner.create());
   setUp(() => dir = Directory.systemTemp.createTempSync('hardline_update'));
   tearDown(() => dir.deleteSync(recursive: true));
 
-  UpdateInstaller installer(String sums, {List<int>? body}) => UpdateInstaller(
+  UpdateInstaller installer(
+    String sums, {
+    List<int>? body,
+    String? signature,
+  }) => UpdateInstaller(
+    trustedKeys: [signer.publicKey],
     client: MockClient((request) async {
       expect(request.headers['User-Agent'], startsWith('Hardline/'));
       final name = request.url.pathSegments.last;
       if (name == 'SHA256SUMS.txt') return http.Response(sums, 200);
+      if (name == 'SHA256SUMS.txt.sig') {
+        return http.Response(
+          signature ?? await signer.sign(utf8.encode(sums)),
+          200,
+        );
+      }
       if (name == _setup) return http.Response.bytes(body ?? payload, 200);
       return http.Response('', 404);
     }),
@@ -88,6 +109,24 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  test('refuses checksums without the maintainer signature', () async {
+    final sums = '${sha256.convert(payload)}  $_setup\n';
+    await expectLater(
+      installer(sums).downloadVerified(_release(signed: false), _setup),
+      throwsA(isA<UpdateException>()),
+    );
+    // Checksums and setup swapped together, signed by someone else.
+    final stranger = await TestSigner.create();
+    await expectLater(
+      installer(
+        sums,
+        signature: await stranger.sign(utf8.encode(sums)),
+      ).downloadVerified(_release(), _setup),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(dir.listSync(), isEmpty);
+  });
+
   test('writes to the chosen target instead of the download folder', () async {
     final sums = '${sha256.convert(payload)}  $_setup\n';
     final target = File('${dir.path}/chosen/$_setup')..parent.createSync();
@@ -128,7 +167,11 @@ void main() {
         'tag_name': 'v0.5.0',
         'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v0.5.0',
         'assets': [
-          for (final name in ['hardline-0.5.0-macos.dmg', 'SHA256SUMS.txt'])
+          for (final name in [
+            'hardline-0.5.0-macos.dmg',
+            'SHA256SUMS.txt',
+            'SHA256SUMS.txt.sig',
+          ])
             {'name': name, 'browser_download_url': '$_base/$name'},
         ],
       },
@@ -142,6 +185,7 @@ void main() {
     final windows = installer('');
     expect(windows.canInstall(_release()), isTrue);
     expect(windows.canInstall(_release(withSums: false)), isFalse);
+    expect(windows.canInstall(_release(signed: false)), isFalse);
     final nix = UpdateInstaller(
       client: MockClient((_) async => http.Response('', 404)),
       method: InstallMethod.nix,

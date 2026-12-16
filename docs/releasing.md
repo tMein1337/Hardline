@@ -178,6 +178,16 @@ only trust what this checklist already produces, so the names matter:
   Drafts are never offered.
 - One combined `SHA256SUMS.txt` is attached, with a line for every file below.
   Without it, or without the file's line, the update is refused.
+- `SHA256SUMS.txt.sig` is attached: the maintainer's SSH signature over
+  `SHA256SUMS.txt`, made on the maintainer's own machine with a key listed in
+  `lib/features/updates/release_signature.dart` (the tag-signing keys):
+
+  ```sh
+  ssh-keygen -Y sign -f ~/.ssh/<key> -n hardline-release SHA256SUMS.txt
+  ```
+
+  Without a valid signature the app does not install the release itself and
+  only offers its release page.
 - Windows: `hardline-<version>-windows-setup.exe` (the Inno Setup installer).
   The updater runs it with `/SILENT /RELAUNCH=1` after the app has exited.
 - macOS: `hardline-<version>-macos.dmg`. The updater saves it where the user
