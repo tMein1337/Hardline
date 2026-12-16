@@ -15,13 +15,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
 import '../features/accounts/account_lock.dart';
 import '../features/voice/matrix_rtc_membership.dart';
-import '../core/matrix/media_limit.dart';
 
 /// Base name used for both the SDK client identity and the database file.
 const _baseName = 'matrix_client';
