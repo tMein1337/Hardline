@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../l10n/l10n.dart';
+import 'timed_mute.dart';
 
 /// How much of a room reaches this account as a notification.
 ///
@@ -159,9 +160,18 @@ class NotificationRules {
   static const _syncTimeout = Duration(seconds: 10);
 
   /// Sets [roomId] to [level]. Throws what the homeserver said if it refused.
-  Future<void> setRoomLevel(String roomId, RoomNotifyLevel level) async {
+  ///
+  /// A level picked by hand ends a timed mute of the room for good, so it is
+  /// not undone when the mute runs out; [keepTimedMute] is for the timed mute
+  /// itself.
+  Future<void> setRoomLevel(
+    String roomId,
+    RoomNotifyLevel level, {
+    bool keepTimedMute = false,
+  }) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError(l10n.roomNoLongerHere);
+    if (!keepTimedMute) await _ref.read(timedMutesProvider).forget(roomId);
     if (RoomNotifyLevel.of(room.pushRuleState) == level) return;
     final pending = _ref.read(_pendingLevelsProvider.notifier);
     pending.set(roomId, level);

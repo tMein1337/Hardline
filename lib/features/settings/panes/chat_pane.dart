@@ -13,6 +13,7 @@ import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
 import 'keyword_settings.dart';
+import 'quiet_hours_settings.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
 import 'search_settings.dart';
@@ -127,6 +128,7 @@ class ChatPane extends ConsumerWidget {
                     : null,
               ),
               const KeywordSettings(),
+              const QuietHoursSettings(),
             ],
           ),
         ),

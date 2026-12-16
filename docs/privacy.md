@@ -180,6 +180,8 @@ is a JSON file inside the same application data directory:
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
 | `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
 | `own_status_v1:<user id>` | The status and status message you last set |
+| `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
+| `quiet_hours_v1` | Whether quiet hours are on, their times and days |
 | `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
 | `emoji_skin_tone_v1` | The skin tone chosen in the emoji picker |
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
@@ -285,7 +287,10 @@ traffic. Also, when you use the matching feature:
   and the keywords you add, stored as push rules in your account on the
   homeserver (the standard Matrix place, which your other Matrix apps read
   too). Keywords are plain text there, readable by the homeserver operator,
-  also when the messages they match are encrypted.
+  also when the messages they match are encrypted. When you mute a room for a
+  while, also the time the mute ends and the level to go back to, as room
+  account data of type `org.hardline.timed_mute`, so any Hardline signed in to
+  the account can end it on time.
 - **Room directory:** in "Explore public rooms", the words you search for and,
   when you browse another server, that server's name. Your homeserver then asks
   that server for its directory itself, from its own address.

@@ -12,6 +12,7 @@ import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/own_status.dart';
 import 'package:hardline/features/people/person_cards.dart';
 import 'package:hardline/features/notifications/notification_rules.dart';
+import 'package:hardline/features/notifications/timed_mute.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/widgets/room_menu.dart';
 import 'package:hardline/features/shell/floating/user_card.dart';
@@ -248,6 +249,30 @@ void main() {
       container.read(roomNotifyLevelProvider(_room)),
       RoomNotifyLevel.mentions,
     );
+  });
+
+  testWidgets('a room menu mutes for a while and unmutes again', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+      overrides: [
+        clockProvider.overrideWithValue(() => DateTime(2026, 12, 16, 14)),
+      ],
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('timed_mute_oneHour')));
+    await tester.pumpAndSettle();
+    expect(container.read(roomNotifyLevelProvider(_room)), RoomNotifyLevel.off);
+    expect(find.text('Muted until 15:00'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('timed_mute_end')));
+    await tester.pumpAndSettle();
+    expect(container.read(roomNotifyLevelProvider(_room)), RoomNotifyLevel.all);
+    expect(find.text('Mute for'), findsOneWidget);
   });
 
   group('own status', () {
