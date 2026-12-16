@@ -59,7 +59,12 @@ class HotkeyRow extends StatefulWidget {
     this.hint,
     this.inline,
     this.problem,
+    this.inApp = false,
   });
+
+  /// A chord Hardline reads itself rather than one registered with Windows:
+  /// the arrow keys and the slash may be part of it too.
+  final bool inApp;
 
   /// A few grey words left of the chord. Floating layouts only.
   final String? inline;
@@ -112,7 +117,9 @@ class HotkeyRowState extends State<HotkeyRow> {
       return KeyEventResult.handled;
     }
 
-    final key = virtualKeyFor(event.logicalKey);
+    final key = widget.inApp
+        ? appVirtualKeyFor(event.logicalKey)
+        : virtualKeyFor(event.logicalKey);
     // Modifiers arrive as key presses of their own while the chord is being
     // built. Ignoring them is what lets somebody hold Ctrl+Shift and then reach
     // for the letter.
