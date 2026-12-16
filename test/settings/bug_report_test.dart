@@ -7,6 +7,8 @@ import 'package:hardline/features/settings/bug_report/bug_report_dialog.dart';
 
 void main() {
   group('AppLog.redact', () {
+    setUp(AppLog.clear);
+
     test('takes out bearer and access tokens', () {
       expect(
         AppLog.redact('Authorization: Bearer syt_abc.def-123'),
@@ -29,10 +31,27 @@ void main() {
       );
     });
 
+    test('replaces Matrix IDs by stand-ins', () {
+      expect(
+        AppLog.redact('Joined !room:example.org as @ole:example.org'),
+        'Joined !room-1:server-1 as @user-1:server-1',
+      );
+    });
+
     test('leaves ordinary lines alone', () {
-      const line = 'Joined !room:example.org as @ole:example.org';
+      const line = '[voice] join: token took 120 ms (at 340 ms)';
       expect(AppLog.redact(line), line);
     });
+  });
+
+  test('the kept log is cleaned', () {
+    AppLog.clear();
+    AppLog.add('Could not send message to !room:example.org: Bearer abc');
+    expect(
+      AppLog.text,
+      endsWith('Could not send message to !room-1:server-1: Bearer <redacted>'),
+    );
+    AppLog.clear();
   });
 
   test('the log keeps only the newest lines', () {
