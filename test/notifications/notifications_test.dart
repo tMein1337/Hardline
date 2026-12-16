@@ -140,7 +140,7 @@ void main() {
           roomId: _room,
           prefs: on,
           appFocused: true,
-          openRoomId: _room,
+          openRoomIds: {_room},
         ),
         isFalse,
       );
@@ -152,7 +152,7 @@ void main() {
           roomId: _room,
           prefs: on,
           appFocused: false,
-          openRoomId: _room,
+          openRoomIds: {_room},
         ),
         isTrue,
       );
@@ -164,7 +164,7 @@ void main() {
           roomId: _room,
           prefs: on,
           appFocused: false,
-          openRoomId: null,
+          openRoomIds: const {},
           doNotDisturb: true,
         ),
         isFalse,
@@ -177,7 +177,7 @@ void main() {
           roomId: _room,
           prefs: on,
           appFocused: true,
-          openRoomId: '!other:example.org',
+          openRoomIds: {'!other:example.org'},
         ),
         isTrue,
       );
@@ -189,7 +189,7 @@ void main() {
           roomId: _room,
           prefs: const ChatPrefsState(notify: false),
           appFocused: false,
-          openRoomId: null,
+          openRoomIds: const {},
         ),
         isFalse,
       );

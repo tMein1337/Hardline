@@ -17,6 +17,7 @@ import '../../rooms/room_members.dart';
 import '../../search/media_tab.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
+import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
 import 'floating_card.dart';
@@ -222,7 +223,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
 
   @override
   Widget build(BuildContext context) {
-    final roomId = ref.watch(selectedRoomIdProvider);
+    final roomId = ref.watch(activeRoomIdProvider);
     if (roomId == null) {
       return _TabHint(l10n.openRoomSeeWho);
     }
@@ -332,7 +333,7 @@ class _ThreadsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final roomId = ref.watch(selectedRoomIdProvider);
+    final roomId = ref.watch(activeRoomIdProvider);
     if (roomId == null) {
       return _TabHint(l10n.openRoomSeeThreads);
     }

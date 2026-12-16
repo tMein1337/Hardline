@@ -15,6 +15,7 @@ import '../../common/context_card.dart';
 import '../../notifications/notification_rules.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
 import '../../../core/matrix/room_capabilities.dart';
@@ -220,7 +221,16 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
   final unread =
       room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
   final placement = placementOf(room);
+  final providers = ProviderScope.containerOf(host, listen: false);
   return [
+    // A second chat beside the open one; Ctrl-click on the row does the same.
+    CardAction(
+      key: const Key('room_menu_open_beside'),
+      label: l10n.openBeside,
+      icon: Icons.vertical_split_outlined,
+      onTap: () =>
+          providers.read(splitViewProvider.notifier).openBeside(room.id),
+    ),
     if (unread)
       CardAction(
         key: const Key('room_menu_read'),

@@ -11,7 +11,7 @@ import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/widgets/attachment_image.dart';
 import '../common/hoverable.dart';
-import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import 'search_engine.dart';
 import 'search_index.dart';
 import 'search_indexer.dart';
@@ -55,7 +55,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
 
   @override
   Widget build(BuildContext context) {
-    final roomId = ref.watch(selectedRoomIdProvider);
+    final roomId = ref.watch(activeRoomIdProvider);
     final index = ref.watch(searchIndexProvider).value;
     // Rebuilt as the index grows, so a photo sent a moment ago shows up.
     ref.watch(searchIndexerProvider.select((s) => s.messages));

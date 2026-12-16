@@ -1,0 +1,301 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/shell/split_view.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _a = '!a:example.org';
+const _b = '!b:example.org';
+const _c = '!c:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_a, name: 'Alpha');
+    client.addRoom(_b, name: 'Bravo');
+    client.addRoom(_c, name: 'Charlie');
+  });
+
+  group('SplitView', () {
+    Future<ProviderContainer> container() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final c = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      c
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kOtherRoomsId, roomId: _a);
+      return c;
+    }
+
+    test('opens a second room beside the first and focuses it', () async {
+      final c = await container();
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      expect(c.read(splitViewProvider).roomId, _b);
+      expect(c.read(activeRoomIdProvider), _b);
+      expect(c.read(visibleRoomIdsProvider), {_a, _b});
+    });
+
+    test('the room the first pane shows is not opened twice', () async {
+      final c = await container();
+      c.read(splitViewProvider.notifier).openBeside(_a);
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+    });
+
+    test('the list opens rooms in the pane that has the focus', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _c);
+      expect(c.read(splitViewProvider).roomId, _c);
+      expect(c.read(selectedRoomIdProvider), _a);
+
+      split.focus(second: false);
+      expect(c.read(activeRoomIdProvider), _a);
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _b);
+      expect(c.read(selectedRoomIdProvider), _b);
+      expect(c.read(splitViewProvider).roomId, _c);
+    });
+
+    test('picking a room already on screen only moves the focus', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _a);
+      expect(c.read(splitViewProvider).secondFocused, isFalse);
+      expect(c.read(visibleRoomIdsProvider), {_a, _b});
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _b);
+      expect(c.read(splitViewProvider).secondFocused, isTrue);
+      expect(c.read(visibleRoomIdsProvider), {_a, _b});
+    });
+
+    test(
+      'the second pane gives way when the first moves onto its room',
+      () async {
+        final c = await container();
+        c.read(splitViewProvider.notifier).openBeside(_b);
+        c
+            .read(selectedRoomIdsProvider.notifier)
+            .select(spaceId: kOtherRoomsId, roomId: _b);
+        expect(c.read(splitViewProvider).isOpen, isFalse);
+        expect(c.read(activeRoomIdProvider), _b);
+      },
+    );
+
+    test('swapping trades the rooms and keeps the focus on its room', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+      split.swap(spaceId: kOtherRoomsId);
+      expect(c.read(selectedRoomIdProvider), _b);
+      expect(c.read(splitViewProvider).roomId, _a);
+      expect(c.read(activeRoomIdProvider), _b);
+    });
+
+    test('closing leaves the first pane as it was', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+      split.close();
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+      expect(c.read(activeRoomIdProvider), _a);
+      expect(c.read(visibleRoomIdsProvider), {_a});
+    });
+
+    test('the split fraction is kept and kept within limits', () {
+      expect(
+        ShellPrefs.fromJson({'splitFraction': 0.3}).splitFraction,
+        closeTo(0.3, 1e-9),
+      );
+      expect(ShellPrefs.fromJson({'splitFraction': 5}).splitFraction, 0.8);
+      expect(
+        ShellPrefs.fromJson({'splitFraction': 'x'}).splitFraction,
+        kDefaultSplitFraction,
+      );
+    });
+  });
+
+  group('two chats side by side', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester, {
+      Size size = const Size(1600, 900),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({
+        'shell_prefs_v1': jsonEncode({'sideCardOpen': false}),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        floating: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            home: const Scaffold(body: FloatingShell(layout: AppLayout.simple)),
+          ),
+        ),
+      );
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('room_tile_$_a')));
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    Future<void> ctrlTap(WidgetTester tester, Finder finder) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(finder);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Ctrl-click opens a room beside the chat, the X closes it', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      expect(find.byKey(const Key('split_chat_area')), findsNothing);
+
+      await ctrlTap(tester, find.byKey(const Key('room_tile_$_b')));
+      expect(find.byKey(const Key('split_chat_area')), findsOneWidget);
+      expect(c.read(selectedRoomIdProvider), _a);
+      expect(c.read(splitViewProvider).roomId, _b);
+      // Each pane has its own header and composer.
+      expect(find.byKey(const Key('chat_header_card')), findsNWidgets(2));
+
+      await tester.tap(find.byKey(const Key('split_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('split_chat_area')), findsNothing);
+      expect(c.read(selectedRoomIdProvider), _a);
+    });
+
+    testWidgets('the first chat keeps what is typed when the second opens', (
+      tester,
+    ) async {
+      await pump(tester);
+      Finder composerIn(Key key) => find.descendant(
+        of: find.byKey(key),
+        matching: find.byWidgetPredicate(
+          (w) => w is EditableText && !w.readOnly,
+        ),
+      );
+      final composer = composerIn(const Key('floating_chat_area'));
+      expect(composer, findsOneWidget);
+      await tester.enterText(composer, 'half a thought');
+      await tester.pump();
+
+      await ctrlTap(tester, find.byKey(const Key('room_tile_$_b')));
+      final first = composerIn(const Key('split_pane_first'));
+      expect(
+        tester.widget<EditableText>(first).controller.text,
+        'half a thought',
+      );
+
+      await tester.tap(find.byKey(const Key('split_close')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(composer).controller.text,
+        'half a thought',
+      );
+    });
+
+    testWidgets('the room menu offers to open a room beside the chat', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      await tester.tap(
+        find.byKey(const Key('room_tile_$_c')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('room_menu_open_beside')));
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).roomId, _c);
+      expect(find.byKey(const Key('split_chat_area')), findsOneWidget);
+    });
+
+    testWidgets('a click in a pane focuses it, and the list follows', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      await ctrlTap(tester, find.byKey(const Key('room_tile_$_b')));
+      expect(c.read(activeRoomIdProvider), _b);
+
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const Key('split_pane_first'))),
+      );
+      await tester.pumpAndSettle();
+      expect(c.read(activeRoomIdProvider), _a);
+
+      await tester.tap(find.byKey(const Key('room_tile_$_c')));
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), _c);
+      expect(c.read(splitViewProvider).roomId, _b);
+    });
+
+    testWidgets('the edge between the chats drags and resets', (tester) async {
+      final c = await pump(tester);
+      await ctrlTap(tester, find.byKey(const Key('room_tile_$_b')));
+
+      final edge = tester.getCenter(find.byKey(const Key('split_edge')));
+      final drag = await tester.startGesture(edge);
+      await drag.moveBy(const Offset(40, 0));
+      await drag.moveBy(const Offset(60, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      final moved = c.read(shellPrefsProvider).splitFraction;
+      expect(moved, greaterThan(kDefaultSplitFraction));
+      expect(
+        c.read(prefsProvider).getString('shell_prefs_v1'),
+        contains('"splitFraction"'),
+      );
+
+      final at = tester.getCenter(find.byKey(const Key('split_edge')));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(c.read(shellPrefsProvider).splitFraction, kDefaultSplitFraction);
+    });
+  });
+}

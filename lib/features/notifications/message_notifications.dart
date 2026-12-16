@@ -12,6 +12,7 @@ import '../chat/chat_prefs.dart';
 import '../../theme/app_layout.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
 
@@ -58,13 +59,13 @@ bool shouldNotify({
   required String roomId,
   required ChatPrefsState prefs,
   required bool appFocused,
-  required String? openRoomId,
+  required Set<String> openRoomIds,
   bool doNotDisturb = false,
 }) {
   if (!prefs.notify) return false;
   // Matrix has no "do not disturb"; this is the part of it that is ours.
   if (doNotDisturb) return false;
-  if (appFocused && openRoomId == roomId) return false;
+  if (appFocused && openRoomIds.contains(roomId)) return false;
   return true;
 }
 
@@ -91,7 +92,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
       roomId: roomId,
       prefs: prefs,
       appFocused: focused(),
-      openRoomId: ref.read(selectedRoomIdProvider),
+      openRoomIds: ref.read(visibleRoomIdsProvider),
       doNotDisturb: ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb,
     )) {
       return;
@@ -123,8 +124,8 @@ final messageNotificationsProvider = Provider<void>((ref) {
   });
 
   // Opening the room is reading it.
-  ref.listen(selectedRoomIdProvider, (_, roomId) {
-    if (roomId != null) withdraw(roomId);
+  ref.listen(visibleRoomIdsProvider, (_, roomIds) {
+    roomIds.forEach(withdraw);
   });
 
   ref.onDispose(() {

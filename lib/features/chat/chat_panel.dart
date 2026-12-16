@@ -28,12 +28,24 @@ import 'widgets/message_list.dart';
 import 'widgets/pinned_banner.dart';
 
 /// The right-hand column: header, messages, composer.
+///
+/// Shows the room selected in the room list, or, as the second of two chats
+/// side by side (`split_view.dart`), the fixed [roomId] with a way to close it.
 class ChatPanel extends ConsumerWidget {
-  const ChatPanel({super.key});
+  const ChatPanel({super.key, this.roomId, this.onClose, this.onSwap});
+
+  /// The room of the second pane. Null: the one selected in the room list.
+  final String? roomId;
+
+  /// Closes the pane; shown in its header.
+  final VoidCallback? onClose;
+
+  /// Trades places with the other pane; shown in its header.
+  final VoidCallback? onSwap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final roomId = ref.watch(selectedRoomIdProvider);
+    final roomId = this.roomId ?? ref.watch(selectedRoomIdProvider);
     if (roomId == null) return const _NoRoomView();
 
     // A room *is* selected; we just cannot read it yet — it was left, or the
@@ -53,7 +65,12 @@ class ChatPanel extends ConsumerWidget {
     final timeline = ref.watch(timelinePreferredProvider);
 
     if (context.shapes.floating) {
-      return _FloatingChat(roomId: roomId, header: header);
+      return _FloatingChat(
+        roomId: roomId,
+        header: header,
+        onClose: onClose,
+        onSwap: onSwap,
+      );
     }
 
     // The timeline subtree is built once and captured, not built inside the
@@ -95,7 +112,7 @@ class ChatPanel extends ConsumerWidget {
       color: context.colors.timelineBackground,
       child: Column(
         children: [
-          ChatHeader(header: header),
+          ChatHeader(header: header, onClose: onClose, onSwap: onSwap),
           PinnedBanner(roomId: roomId),
           Expanded(
             // `isInCallFor` lives on a `ChangeNotifier`, not in provider state,
@@ -124,10 +141,17 @@ class ChatPanel extends ConsumerWidget {
 /// newest message sits just above the composer and the oldest can scroll out
 /// under the header — behind the blur, rather than being cut off at an edge.
 class _FloatingChat extends ConsumerStatefulWidget {
-  const _FloatingChat({required this.roomId, required this.header});
+  const _FloatingChat({
+    required this.roomId,
+    required this.header,
+    this.onClose,
+    this.onSwap,
+  });
 
   final String roomId;
   final RoomHeader header;
+  final VoidCallback? onClose;
+  final VoidCallback? onSwap;
 
   @override
   ConsumerState<_FloatingChat> createState() => _FloatingChatState();
@@ -223,7 +247,11 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ChatHeader(header: header),
+                      ChatHeader(
+                        header: header,
+                        onClose: widget.onClose,
+                        onSwap: widget.onSwap,
+                      ),
                       PinnedBanner(roomId: roomId),
                     ],
                   ),

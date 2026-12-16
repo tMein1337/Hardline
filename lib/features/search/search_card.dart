@@ -15,7 +15,7 @@ import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/floating/floating_card.dart';
-import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import 'search_engine.dart';
 import 'search_indexer.dart';
 import 'search_preview.dart';
@@ -33,7 +33,7 @@ Future<void> showSearchCard(
   WidgetRef hostRef, {
   SearchScope scope = SearchScope.everywhere,
 }) {
-  final roomId = hostRef.read(selectedRoomIdProvider);
+  final roomId = hostRef.read(activeRoomIdProvider);
   final effective = scope == SearchScope.room && roomId == null
       ? SearchScope.everywhere
       : scope;
