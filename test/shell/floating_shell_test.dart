@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
@@ -185,7 +187,9 @@ void main() {
           ],
           child: MaterialApp(
             theme: theme,
-            home: Scaffold(body: FloatingShell(layout: layout)),
+            home: Scaffold(
+              body: AppShortcuts(child: FloatingShell(layout: layout)),
+            ),
           ),
         ),
       );
@@ -291,6 +295,101 @@ void main() {
       await tester.tap(find.byKey(const Key('room_card_search')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('search_card')), findsOneWidget);
+    });
+
+    Future<void> chord(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      bool alt = false,
+      bool shift = false,
+      bool control = false,
+    }) async {
+      final held = [
+        if (control) LogicalKeyboardKey.controlLeft,
+        if (alt) LogicalKeyboardKey.altLeft,
+        if (shift) LogicalKeyboardKey.shiftLeft,
+      ];
+      for (final k in held) {
+        await tester.sendKeyDownEvent(k);
+      }
+      await tester.sendKeyEvent(key);
+      for (final k in held.reversed) {
+        await tester.sendKeyUpEvent(k);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Alt+arrows walk the room list', (tester) async {
+      client.addRoom('!second:example.org', name: 'Second');
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final order = [
+        for (final room
+            in container.read(floatingRoomListProvider(kOtherRoomsId)).items)
+          room.id,
+      ];
+      expect(order, hasLength(2));
+
+      await chord(tester, LogicalKeyboardKey.arrowDown, alt: true);
+      expect(container.read(selectedRoomIdProvider), order.first);
+      await chord(tester, LogicalKeyboardKey.arrowDown, alt: true);
+      expect(container.read(selectedRoomIdProvider), order.last);
+      // The end of the list stays put.
+      await chord(tester, LogicalKeyboardKey.arrowDown, alt: true);
+      expect(container.read(selectedRoomIdProvider), order.last);
+      await chord(tester, LogicalKeyboardKey.arrowUp, alt: true);
+      expect(container.read(selectedRoomIdProvider), order.first);
+    });
+
+    testWidgets('Alt+Shift+Down jumps to an unread room in another space', (
+      tester,
+    ) async {
+      client.getRoomById(_inSpace)!.notificationCount = 3;
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      await chord(tester, LogicalKeyboardKey.arrowDown, alt: true, shift: true);
+      expect(container.read(selectedSpaceIdProvider), _space);
+      expect(container.read(selectedRoomIdProvider), _inSpace);
+    });
+
+    testWidgets('Ctrl+/ shows the shortcuts', (tester) async {
+      await pump(tester);
+      await chord(tester, LogicalKeyboardKey.slash, control: true);
+      expect(find.byKey(const Key('shortcuts_overview')), findsOneWidget);
+      expect(find.text('Next unread room'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shortcuts_overview')), findsNothing);
+    });
+
+    testWidgets('Ctrl+K with nothing typed offers the room before', (
+      tester,
+    ) async {
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      openRoomIn(container, _loose);
+      await tester.pumpAndSettle();
+      openRoomIn(container, _inSpace);
+      await tester.pumpAndSettle();
+
+      await chord(tester, LogicalKeyboardKey.keyK, control: true);
+      expect(find.byKey(const Key('search_card')), findsOneWidget);
+      expect(find.byKey(const Key('search_result_room:$_loose')), findsOne);
+      // The open room is not offered.
+      expect(
+        find.byKey(const Key('search_result_room:$_inSpace')),
+        findsNothing,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), _loose);
     });
 
     testWidgets('clicking the space name pins the dock, again unpins it', (

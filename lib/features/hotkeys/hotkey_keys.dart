@@ -38,6 +38,26 @@ int? virtualKeyFor(LogicalKeyboardKey key) {
   return index < 0 ? null : 0x70 + index;
 }
 
+/// [virtualKeyFor], plus the keys that only make sense for a chord Hardline
+/// reads itself while it is in front: the arrow keys and the slash.
+///
+/// Kept apart from [virtualKeyFor] on purpose. These chords are never
+/// registered with Windows, so they take nothing from other programs, and an
+/// arrow key is exactly what moving through the room list wants.
+int? appVirtualKeyFor(LogicalKeyboardKey key) {
+  final base = virtualKeyFor(key);
+  if (base != null) return base;
+  if (key == LogicalKeyboardKey.arrowUp) return kVkUp;
+  if (key == LogicalKeyboardKey.arrowDown) return kVkDown;
+  if (key == LogicalKeyboardKey.slash) return kVkSlash;
+  return null;
+}
+
+/// `VK_UP`, `VK_DOWN` and `VK_OEM_2` (the slash on a US keyboard).
+const kVkUp = 0x26;
+const kVkDown = 0x28;
+const kVkSlash = 0xBF;
+
 /// A chord, spelled the way it would be written down.
 String hotkeyLabel(Hotkey hotkey) {
   if (!hotkey.isBound) return l10n.notSet;
@@ -92,6 +112,9 @@ String _keyName(int virtualKey) {
   if (virtualKey >= 0x70 && virtualKey <= 0x7B) {
     return 'F${virtualKey - 0x6F}';
   }
+  if (virtualKey == kVkUp) return '↑';
+  if (virtualKey == kVkDown) return '↓';
+  if (virtualKey == kVkSlash) return '/';
   return l10n.keyVirtualKey(virtualKey);
 }
 
