@@ -97,6 +97,18 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
     await _persist(state.copyWith(micBitrateKbps: kbps));
   }
 
+  Future<void> setEchoCancellation(bool enabled) =>
+      _persist(state.copyWith(echoCancellation: enabled));
+
+  Future<void> setNoiseSuppression(bool enabled) =>
+      _persist(state.copyWith(noiseSuppression: enabled));
+
+  Future<void> setAutoGainControl(bool enabled) =>
+      _persist(state.copyWith(autoGainControl: enabled));
+
+  Future<void> setHighPassFilter(bool enabled) =>
+      _persist(state.copyWith(highPassFilter: enabled));
+
   /// [commit] false while a slider is being dragged: state updates so audio
   /// follows the thumb, but the write is deferred to `onChangeEnd`.
   ///

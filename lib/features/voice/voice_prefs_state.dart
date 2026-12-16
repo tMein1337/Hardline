@@ -256,6 +256,10 @@ class VoicePrefsState {
     this.micGainDb = 0,
     this.noiseGate = false,
     this.micBitrateKbps = kDefaultMicBitrateKbps,
+    this.echoCancellation = true,
+    this.noiseSuppression = true,
+    this.autoGainControl = true,
+    this.highPassFilter = true,
     this.doubleClickToJoin = false,
     this.callSounds = true,
     this.participantSounds = true,
@@ -323,6 +327,31 @@ class VoicePrefsState {
   /// call is joined, so a change applies from the next call.
   final int micBitrateKbps;
 
+  /// WebRTC's echo cancellation on the microphone.
+  ///
+  /// The four processing switches below are on by default, and that is the
+  /// right default for a laptop with speakers. They are switches because they
+  /// are not free: noise suppression makes a voice slightly muffled or
+  /// metallic, automatic gain "pumps" the level between words, and with a good
+  /// microphone and headphones none of them has anything to fix. Echo
+  /// cancellation is the one to leave on whenever the call comes out of
+  /// speakers — without it the others hear themselves.
+  ///
+  /// Applied to a running call by restarting the microphone in place (see
+  /// `LiveKitCallController.applyMicProcessing`), not only from the next one.
+  final bool echoCancellation;
+
+  /// WebRTC's noise suppression on the microphone. See [echoCancellation].
+  final bool noiseSuppression;
+
+  /// WebRTC's automatic gain control on the microphone. See [echoCancellation].
+  final bool autoGainControl;
+
+  /// WebRTC's high-pass filter on the microphone: removes rumble below the
+  /// voice (desk knocks, footsteps, mains hum). On by default, as in browsers;
+  /// livekit_client's own default is off. See [echoCancellation].
+  final bool highPassFilter;
+
   /// Whether double-clicking a channel joins the call running in it.
   ///
   /// **Off by default, and not only out of caution.** A `GestureDetector`
@@ -385,6 +414,10 @@ class VoicePrefsState {
     double? micGainDb,
     bool? noiseGate,
     int? micBitrateKbps,
+    bool? echoCancellation,
+    bool? noiseSuppression,
+    bool? autoGainControl,
+    bool? highPassFilter,
     bool? doubleClickToJoin,
     bool? callSounds,
     bool? participantSounds,
@@ -401,6 +434,10 @@ class VoicePrefsState {
     micGainDb: micGainDb ?? this.micGainDb,
     noiseGate: noiseGate ?? this.noiseGate,
     micBitrateKbps: micBitrateKbps ?? this.micBitrateKbps,
+    echoCancellation: echoCancellation ?? this.echoCancellation,
+    noiseSuppression: noiseSuppression ?? this.noiseSuppression,
+    autoGainControl: autoGainControl ?? this.autoGainControl,
+    highPassFilter: highPassFilter ?? this.highPassFilter,
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
     callSounds: callSounds ?? this.callSounds,
     participantSounds: participantSounds ?? this.participantSounds,
@@ -421,6 +458,10 @@ class VoicePrefsState {
     'micGainDb': micGainDb,
     'noiseGate': noiseGate,
     'micBitrateKbps': micBitrateKbps,
+    'echoCancellation': echoCancellation,
+    'noiseSuppression': noiseSuppression,
+    'autoGainControl': autoGainControl,
+    'highPassFilter': highPassFilter,
     'doubleClickToJoin': doubleClickToJoin,
     'callSounds': callSounds,
     'participantSounds': participantSounds,
@@ -467,6 +508,12 @@ class VoicePrefsState {
         final int value when kMicBitrateChoicesKbps.contains(value) => value,
         _ => kDefaultMicBitrateKbps,
       },
+      // On unless explicitly switched off, including for settings saved
+      // before these existed.
+      echoCancellation: json['echoCancellation'] != false,
+      noiseSuppression: json['noiseSuppression'] != false,
+      autoGainControl: json['autoGainControl'] != false,
+      highPassFilter: json['highPassFilter'] != false,
       doubleClickToJoin: json['doubleClickToJoin'] == true,
       // `!= false`, not `== true`: on by default, including for settings saved
       // before these existed.
@@ -497,6 +544,10 @@ class VoicePrefsState {
           micGainDb == other.micGainDb &&
           noiseGate == other.noiseGate &&
           micBitrateKbps == other.micBitrateKbps &&
+          echoCancellation == other.echoCancellation &&
+          noiseSuppression == other.noiseSuppression &&
+          autoGainControl == other.autoGainControl &&
+          highPassFilter == other.highPassFilter &&
           doubleClickToJoin == other.doubleClickToJoin &&
           callSounds == other.callSounds &&
           participantSounds == other.participantSounds &&
@@ -515,6 +566,10 @@ class VoicePrefsState {
     micGainDb,
     noiseGate,
     micBitrateKbps,
+    echoCancellation,
+    noiseSuppression,
+    autoGainControl,
+    highPassFilter,
     doubleClickToJoin,
     callSounds,
     participantSounds,
