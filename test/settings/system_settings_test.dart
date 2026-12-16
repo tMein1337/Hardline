@@ -141,4 +141,38 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('the settings file card asks before exporting', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    tester.view.physicalSize = const Size(1400, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, ref, _) => MaterialApp(
+            theme: ref.watch(themeDataProvider),
+            home: const Scaffold(body: SystemPane()),
+          ),
+        ),
+      ),
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('settings_export')));
+    expect(find.byKey(const Key('settings_import')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_export')));
+    await tester.pumpAndSettle();
+    expect(find.text('Export settings'), findsOneWidget);
+    // Nobody is signed in here, so there is no account to include.
+    expect(find.byKey(const Key('settings_export_account')), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export settings'), findsNothing);
+  });
 }
