@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +92,68 @@ void main() {
     expect(c.read(updateControllerProvider).phase, UpdatePhase.failed);
     expect(c.read(updateControllerProvider).error, contains('403'));
     expect(requests, 2);
+  });
+
+  test('a failed check names the actual reason', () {
+    expect(
+      updateCheckErrorMessage(
+        const SocketException(
+          "Failed host lookup: 'api.github.com'",
+          osError: OSError('No such host is known.', 11001),
+        ),
+      ),
+      contains('DNS'),
+    );
+    final refused = updateCheckErrorMessage(
+      const SocketException(
+        'Connection refused',
+        osError: OSError('Connection refused', 111),
+      ),
+    );
+    expect(refused, contains('Connection refused.'));
+    expect(refused, contains('firewall'));
+    final handshake = updateCheckErrorMessage(
+      const HandshakeException(
+        'Handshake error in client',
+        OSError('CERTIFICATE_VERIFY_FAILED: unable to get local issuer'),
+      ),
+    );
+    expect(handshake, contains('CERTIFICATE_VERIFY_FAILED'));
+    expect(handshake, contains('HTTPS'));
+    expect(
+      updateCheckErrorMessage(TimeoutException('slow')),
+      contains('30 seconds'),
+    );
+    expect(
+      updateCheckErrorMessage(const FormatException('bad json')),
+      contains('could not be read'),
+    );
+    expect(
+      updateCheckErrorMessage(http.ClientException('Connection reset')),
+      contains('Connection reset'),
+    );
+    expect(updateCheckErrorMessage(StateError('odd')), contains('odd'));
+  });
+
+  test('a manual check that cannot connect says why', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+        updateHttpClientProvider.overrideWithValue(
+          MockClient(
+            (_) => throw const SocketException(
+              "Failed host lookup: 'api.github.com'",
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(updateControllerProvider.notifier).check();
+    final status = c.read(updateControllerProvider);
+    expect(status.phase, UpdatePhase.failed);
+    expect(status.error, contains('DNS'));
   });
 
   test('prefs survive a round trip and default sensibly', () async {

@@ -831,7 +831,6 @@
     }
   },
   "couldNotPlayVoice": "Could not play this voice message",
-  "couldNotReachGitHub": "Could not reach GitHub. Check the connection and try again.",
   "couldNotReachHomeserver": "Could not reach your homeserver.",
   "couldNotReachHomeserverCall": "Could not reach the homeserver or the call-token service. The call itself was never contacted.",
   "couldNotReachServer": "Could not reach that server.",
@@ -4268,6 +4267,33 @@
   },
   "updateChannel": "Update channel",
   "updateChannelPreReleases": "Pre-releases",
+  "updateCheckDnsFailed": "Could not look up GitHub's address (DNS). Check the connection and try again.",
+  "updateCheckConnectFailed": "Could not connect to GitHub: {reason}. Check the connection, VPN or firewall.",
+  "@updateCheckConnectFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckTlsFailed": "Reached GitHub, but the secure connection failed: {reason}. A VPN, antivirus or proxy that inspects HTTPS can cause this.",
+  "@updateCheckTlsFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckTimedOut": "GitHub did not answer within 30 seconds. Try again later.",
+  "updateCheckUnreadable": "GitHub's answer could not be read. Try again later.",
+  "updateCheckFailed": "The update check failed: {reason}.",
+  "@updateCheckFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "updateCouldNotDownloaded": "The update could not be downloaded or opened ({error}). Try again, or get it from the release page.",
   "@updateCouldNotDownloaded": {
     "placeholders": {
