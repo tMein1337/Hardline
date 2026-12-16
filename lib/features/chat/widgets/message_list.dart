@@ -111,6 +111,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // "the newest event" can have moved.
     _controller.addListener(_onTimelineChanged);
     _markReadIfLooking();
+    _scheduleFill();
     // Every change counts, not only coming back: losing focus or hiding
     // means this room is no longer being looked at.
     _lifecycle = AppLifecycleListener(
@@ -146,7 +147,37 @@ class _MessageListState extends ConsumerState<MessageList> {
   }
 
   void _onTimelineChanged() {
-    if (mounted) _markReadIfLooking();
+    if (!mounted) return;
+    _markReadIfLooking();
+    _scheduleFill();
+  }
+
+  bool _fillScheduled = false;
+
+  /// Pulls older messages while the rows do not reach the top of the list.
+  ///
+  /// Pagination otherwise only follows scrolling. A page that draws few or no
+  /// rows — call signalling, reactions, messages that cannot be decrypted —
+  /// leaves nothing to scroll, and the list would sit under a spinner that
+  /// nothing ever ends. Checked after layout, when the extent is known; each
+  /// page that lands notifies, which checks again.
+  void _scheduleFill() {
+    if (_fillScheduled) return;
+    _fillScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fillScheduled = false;
+      if (!mounted) return;
+      final controller = _controller;
+      if (controller.status != TimelineStatus.ready ||
+          controller.isLoadingMore ||
+          !controller.canLoadMore ||
+          controller.historyStalled) {
+        return;
+      }
+      _maybePaginate();
+    });
+    // Nothing else may be drawing, and a post-frame callback waits for a frame.
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Tells the receipt sender what is newest, and whether it is being looked at.
@@ -330,9 +361,15 @@ class _MessageListState extends ConsumerState<MessageList> {
             itemCount: items.length + 1,
             itemBuilder: (context, index) {
               if (index == items.length) {
-                return controller.canLoadMore
-                    ? const HistoryLoader()
-                    : ChannelWelcome(roomName: widget.roomName);
+                if (!controller.canLoadMore) {
+                  return ChannelWelcome(roomName: widget.roomName);
+                }
+                return controller.historyStalled && !controller.isLoadingMore
+                    ? HistoryResume(
+                        onPressed: () =>
+                            unawaited(controller.loadMore(resume: true)),
+                      )
+                    : const HistoryLoader();
               }
 
               final item = items[index];

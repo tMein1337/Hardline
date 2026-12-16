@@ -1097,6 +1097,7 @@
   "loadedEventsRead": "{loaded} Ereignisse gelesen…",
   "loading": "Lade…",
   "loadingReply": "Lade Antwort…",
+  "loadOlderMessages": "Ältere Nachrichten laden",
   "location": "Standort",
   "lockfile": "Lockfile",
   "log": "Anmelden",
