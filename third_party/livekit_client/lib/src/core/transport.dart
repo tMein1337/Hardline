@@ -26,6 +26,7 @@ import '../logger.dart';
 import '../options.dart';
 import '../support/disposable.dart';
 import '../support/platform.dart';
+import '../support/stereo_sdp.dart';
 import '../types/other.dart';
 import '../utils.dart';
 
@@ -215,6 +216,11 @@ class Transport extends Disposable {
   final List<rtc.RTCIceCandidate> _pendingCandidates = [];
   final List<TrackBitrateInfo> _bitrateTrackers = [];
 
+  /// Hardline patch: cids of local audio tracks published in stereo, and the
+  /// mids their sections ended up with. See [setStereoTrack].
+  final Set<String> _stereoCids = {};
+  final Set<String> _stereoMids = {};
+
   /// Whether an offer carrying the connection-level `x-google-start-bitrate` has been
   /// accepted locally. The hint is written once per peer connection: libwebrtc retains
   /// `start_bitrate_bps` in `RtpBitrateConfigurator` and re-applies it on network route
@@ -314,6 +320,14 @@ class Transport extends Disposable {
     if (isDisposed) {
       logger.warning('[$objectId] setRemoteDescription() already disposed');
       return;
+    }
+
+    // Hardline patch: the encoder follows the *remote* stereo=1, so the
+    // server's answer is what decides whether a stereo track is sent in
+    // stereo. Asserted here rather than trusted to the server.
+    if (sd.type == 'answer' && _stereoMids.isNotEmpty && sd.sdp != null) {
+      final munged = mungePublisherForStereo(sd.sdp!, const {}, mids: _stereoMids);
+      sd = rtc.RTCSessionDescription(munged.sdp, sd.type);
     }
 
     try {
@@ -424,7 +438,13 @@ class Transport extends Disposable {
       }
     });
 
-    final mungedSdp = sdp_transform.write(sdpParsed, null);
+    var mungedSdp = sdp_transform.write(sdpParsed, null);
+    // Hardline patch: mark stereo audio tracks (see [setStereoTrack]).
+    if (_stereoCids.isNotEmpty) {
+      final stereo = mungePublisherForStereo(mungedSdp, _stereoCids);
+      mungedSdp = stereo.sdp;
+      _stereoMids.addAll(stereo.mids);
+    }
     try {
       await setMungedSDP(sd: offer, munged: mungedSdp);
     } catch (e) {
@@ -484,6 +504,9 @@ class Transport extends Disposable {
     _bitrateTrackers.removeWhere((e) => e.cid != null && e.cid == info.cid);
     _bitrateTrackers.add(info);
   }
+
+  /// Hardline patch: publish the local audio track [cid] in stereo Opus.
+  void setStereoTrack(String cid) => _stereoCids.add(cid);
 
   bool ensureVideoDDExtensionForSVC(
     Map<String, dynamic> media,

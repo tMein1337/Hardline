@@ -45,6 +45,7 @@ import '../support/websocket.dart';
 import '../track/local/local.dart';
 import '../track/local/video.dart';
 import '../types/internal.dart';
+import '../support/stereo_sdp.dart';
 import '../types/other.dart';
 import '../utils/data_packet_buffer.dart';
 import '../utils/ttl_map.dart';
@@ -1551,7 +1552,13 @@ class Engine extends Disposable with EventsEmittable<EngineEvent> {
         final answer = await subscriber!.pc.createAnswer();
         logger.fine('Created answer');
         logger.finer('sdp: ${answer.sdp}');
-        await subscriber!.pc.setLocalDescription(answer);
+        // Hardline patch: receive stereo Opus wherever it is sent.
+        // setMungedSDP falls back to the answer as created if libwebrtc
+        // refuses the change, and leaves [answer] holding what was set.
+        await subscriber!.setMungedSDP(
+          sd: answer,
+          munged: answer.sdp == null ? null : mungeAnswerForStereoReceive(answer.sdp!),
+        );
         signalClient.sendAnswer(answer);
       } catch (_) {
         logger.severe('[$objectId] Failed to createAnswer()');

@@ -191,13 +191,25 @@ class LocalParticipant extends Participant<LocalTrackPublication> {
         disableDtx: !publishOptions.dtx,
         disableRed: room.e2eeManager != null ? true : publishOptions.red ?? true,
         encryption: room.roomOptions.lkEncryptionType,
+        // Hardline patch: older servers read the deprecated flag, newer ones
+        // TF_STEREO below.
+        // ignore: deprecated_member_use_from_same_package
+        stereo: publishOptions.stereo ? true : null,
       );
 
       // Populate audio features (e.g., TF_NO_DTX, TF_PRECONNECT_BUFFER)
       req.audioFeatures.addAll([
         if (!publishOptions.dtx) lk_models.AudioTrackFeature.TF_NO_DTX,
         if (publishOptions.preConnect) lk_models.AudioTrackFeature.TF_PRECONNECT_BUFFER,
+        if (publishOptions.stereo) lk_models.AudioTrackFeature.TF_STEREO,
       ]);
+
+      // Hardline patch: before negotiating, so the first offer already marks
+      // the track's section as stereo.
+      if (publishOptions.stereo) {
+        final cid = track.getCid();
+        room.engine.publisher?.setStereoTrack(cid);
+      }
 
       Future<lk_models.TrackInfo> negotiate(AudioPublishOptions options) async {
         track.transceiver = await room.engine.createTransceiverRTCRtpSender(track, options, encodings);

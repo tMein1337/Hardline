@@ -519,6 +519,11 @@ class AudioPublishOptions extends PublishOptions {
   /// Used to populate protobuf audioFeatures (TF_PRECONNECT_BUFFER).
   final bool preConnect;
 
+  /// Hardline patch: send this track as stereo Opus (two channels), for
+  /// music or a game rather than a voice. Announced to the server as
+  /// `TF_STEREO`. Defaults to false.
+  final bool stereo;
+
   const AudioPublishOptions({
     super.name,
     super.stream,
@@ -526,6 +531,7 @@ class AudioPublishOptions extends PublishOptions {
     this.dtx = true,
     this.red = true,
     this.preConnect = false,
+    this.stereo = false,
   });
 
   AudioPublishOptions copyWith({
@@ -535,6 +541,7 @@ class AudioPublishOptions extends PublishOptions {
     String? stream,
     bool? red,
     bool? preConnect,
+    bool? stereo,
   }) => AudioPublishOptions(
     encoding: encoding ?? this.encoding,
     dtx: dtx ?? this.dtx,
@@ -542,10 +549,11 @@ class AudioPublishOptions extends PublishOptions {
     stream: stream ?? this.stream,
     red: red ?? this.red,
     preConnect: preConnect ?? this.preConnect,
+    stereo: stereo ?? this.stereo,
   );
 
   @override
-  String toString() => '${runtimeType}(encoding: ${encoding}, dtx: ${dtx}, red: ${red}, preConnect: ${preConnect})';
+  String toString() => '${runtimeType}(encoding: ${encoding}, dtx: ${dtx}, red: ${red}, preConnect: ${preConnect}, stereo: ${stereo})';
 }
 
 final backupCodecs = ['vp8', 'h264'];
