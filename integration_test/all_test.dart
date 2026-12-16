@@ -11,6 +11,7 @@ import 'hotkeys_flow.dart' as hotkeys;
 import 'locked_launch_flow.dart' as locked;
 import 'login_flow.dart' as login;
 import 'overlay_window_flow.dart' as overlay;
+import 'push_to_talk_flow.dart' as push_to_talk;
 import 'room_admin_flow.dart' as rooms;
 import 'two_users_flow.dart' as two_users;
 
@@ -63,6 +64,7 @@ void main() {
   group('overlay', overlay.main);
   group('login', login.main);
   group('hotkeys', hotkeys.main);
+  group('push to talk', push_to_talk.main);
   group('rooms', rooms.main);
   group('floating shell', floating.main);
   // Skipped unless given an accounts file; see the suite.

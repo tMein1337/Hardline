@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/settings/widgets/hotkey_row.dart';
+import 'package:hardline/features/voice/push_to_talk.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -61,5 +63,76 @@ void main() {
 
     expect(changes, isEmpty);
     expect(find.text('Press a chord…'), findsNothing);
+  });
+
+  group('single key, for push to talk', () {
+    Future<List<Hotkey>> pumpSingle(WidgetTester tester) async {
+      final changes = <Hotkey>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: HotkeyRow(
+              label: 'Key',
+              hotkey: const Hotkey.none(),
+              keyOf: (key) => switch (pushToTalkKeyFor(key)) {
+                final int vk => Hotkey(modifiers: 0, key: vk),
+                null => null,
+              },
+              buttonOf: (buttons) => switch (pushToTalkButtonFor(buttons)) {
+                final int vk => Hotkey(modifiers: 0, key: vk),
+                null => null,
+              },
+              labelOf: (hotkey) => pushToTalkKeyLabel(hotkey.key),
+              prompt: 'Press a key or mouse button…',
+              onChanged: changes.add,
+            ),
+          ),
+        ),
+      );
+      return changes;
+    }
+
+    testWidgets('a bare letter is a whole binding', (tester) async {
+      final changes = await pumpSingle(tester);
+
+      await tester.tap(find.byType(OutlinedButton));
+      await tester.pump();
+      expect(find.text('Press a key or mouse button…'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.pump();
+
+      expect(changes, [const Hotkey(modifiers: 0, key: 0x56)]);
+    });
+
+    testWidgets('a side mouse button pressed on the field', (tester) async {
+      final changes = await pumpSingle(tester);
+
+      await tester.tap(find.byType(OutlinedButton));
+      await tester.pump();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(OutlinedButton)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kBackMouseButton,
+      );
+      await gesture.up();
+      await tester.pump();
+
+      expect(changes, [const Hotkey(modifiers: 0, key: PushToTalkMouse.back)]);
+    });
+
+    testWidgets('a mouse button does nothing unless recording', (tester) async {
+      final changes = await pumpSingle(tester);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(OutlinedButton)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kBackMouseButton,
+      );
+      await gesture.up();
+      await tester.pump();
+
+      expect(changes, isEmpty);
+    });
   });
 }

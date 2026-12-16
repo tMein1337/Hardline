@@ -127,6 +127,7 @@ class MicLevel {
     required this.gateOpen,
     required this.gateActive,
     this.gateAvailable = true,
+    this.pushToTalk = false,
   }) : measured = true;
 
   /// Nothing measured: not in a call, or the microphone is muted.
@@ -136,6 +137,7 @@ class MicLevel {
       gateOpen = false,
       gateActive = false,
       gateAvailable = true,
+      pushToTalk = false,
       measured = false;
 
   /// Decibels, on [MicTap]'s scale.
@@ -177,6 +179,9 @@ class MicLevel {
   /// offered rather than offered and quietly broken.
   final bool gateAvailable;
 
+  /// Whether push to talk, rather than the level, decides [gateOpen].
+  final bool pushToTalk;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -186,9 +191,17 @@ class MicLevel {
           gateOpen == other.gateOpen &&
           gateActive == other.gateActive &&
           gateAvailable == other.gateAvailable &&
+          pushToTalk == other.pushToTalk &&
           measured == other.measured;
 
   @override
-  int get hashCode =>
-      Object.hash(db, speaking, gateOpen, gateActive, gateAvailable, measured);
+  int get hashCode => Object.hash(
+    db,
+    speaking,
+    gateOpen,
+    gateActive,
+    gateAvailable,
+    pushToTalk,
+    measured,
+  );
 }

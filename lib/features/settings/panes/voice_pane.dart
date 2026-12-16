@@ -7,10 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../voice/audio_devices_provider.dart';
+import '../../hotkeys/hotkey.dart';
+import '../../overlay/overlay_channel.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/push_to_talk.dart';
+import '../../voice/push_to_talk_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/widgets/mic_level_meter.dart';
+import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
 import 'call_view_settings.dart';
 import '../../../l10n/l10n.dart';
@@ -212,6 +217,9 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 24),
+        SettingsLabel(l10n.pushToTalk),
+        const _PushToTalkSettings(),
         const SizedBox(height: 24),
         SettingsLabel(l10n.microphoneQuality),
         SettingsCard(
@@ -472,6 +480,99 @@ class _DeviceSection extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Push to talk: the switch, the key, and how long the microphone stays open
+/// after it.
+///
+/// The key row is the same field the hotkeys use, told to take one key or a
+/// mouse button instead of a chord. Push to talk takes nothing from other
+/// programs, so the chord rules — a modifier required, no bare letters — have
+/// no reason to apply.
+class _PushToTalkSettings extends ConsumerWidget {
+  const _PushToTalkSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(voicePrefsProvider);
+    final binder = ref.watch(pushToTalkBinderProvider);
+    final notifier = ref.read(voicePrefsProvider.notifier);
+
+    return SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSwitchTile(
+            key: const Key('voice_push_to_talk'),
+            contentPadding: EdgeInsets.zero,
+            value: prefs.pushToTalk,
+            title: l10n.pushToTalkOnlyWhileHeld,
+            // Where the key is heard is the one thing that differs between
+            // systems, and the one thing somebody needs before relying on it
+            // inside a game.
+            subtitle: OverlayChannel.isSupported
+                ? l10n.pushToTalkEverywhere
+                : l10n.pushToTalkInAppOnly,
+            details: l10n.pushToTalkDetails,
+            onChanged: notifier.setPushToTalk,
+          ),
+          if (prefs.pushToTalk) ...[
+            const SettingsDivider(),
+            ValueListenableBuilder(
+              // Listened to: the platform answers after the rebuild that
+              // choosing the key causes.
+              valueListenable: binder.failed,
+              builder: (context, failed, _) => HotkeyRow(
+                key: const Key('voice_push_to_talk_key'),
+                label: l10n.pushToTalkKey,
+                hotkey: Hotkey(modifiers: 0, key: prefs.pushToTalkKey),
+                keyOf: (key) => switch (pushToTalkKeyFor(key)) {
+                  final int vk => Hotkey(modifiers: 0, key: vk),
+                  null => null,
+                },
+                buttonOf: (buttons) => switch (pushToTalkButtonFor(buttons)) {
+                  final int vk => Hotkey(modifiers: 0, key: vk),
+                  null => null,
+                },
+                labelOf: (hotkey) => pushToTalkKeyLabel(hotkey.key),
+                prompt: l10n.pushToTalkPressKey,
+                problem: prefs.pushToTalkKey == 0
+                    ? l10n.pushToTalkNoKey
+                    : failed
+                    ? l10n.pushToTalkWatchFailed
+                    : null,
+                onChanged: (hotkey) => notifier.setPushToTalkKey(hotkey.key),
+              ),
+            ),
+            const SettingsDivider(),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                SizedBox(
+                  width: 160,
+                  child: Text(
+                    l10n.pushToTalkReleaseDelay,
+                    style: context.text.messageBody,
+                  ),
+                ),
+                Expanded(
+                  child: SettingsChoice<int>(
+                    key: const Key('voice_push_to_talk_release'),
+                    values: kPushToTalkReleaseChoicesMs,
+                    selected: prefs.pushToTalkReleaseMs,
+                    labelOf: (ms) => '$ms ms',
+                    onChanged: notifier.setPushToTalkReleaseMs,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(l10n.pushToTalkReleaseHint, style: context.text.timestamp),
+          ],
+        ],
+      ),
     );
   }
 }

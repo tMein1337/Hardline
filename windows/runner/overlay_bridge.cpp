@@ -22,6 +22,50 @@ constexpr char kOverlayChannel[] = "hardline/overlay_state";
 
 constexpr wchar_t kMessageWindowClass[] = L"HARDLINE_OVERLAY_BRIDGE";
 
+// While the push-to-talk key is held, how often Windows is asked whether it
+// still is. See `CheckPushToTalkStillHeld`.
+constexpr UINT_PTR kPushToTalkCheckTimer = 1;
+constexpr UINT kPushToTalkCheckMs = 250;
+
+// HID usage page and usages for raw input: generic desktop, mouse, keyboard.
+constexpr USHORT kUsagePageGeneric = 0x01;
+constexpr USHORT kUsageMouse = 0x02;
+constexpr USHORT kUsageKeyboard = 0x06;
+
+bool IsMouseKey(int key) {
+  return key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2;
+}
+
+// Raw input reports the generic Shift, Ctrl and Alt. Push to talk stores the
+// left and right ones apart, which is what Dart's capture records.
+int SidedVirtualKey(const RAWKEYBOARD& keyboard) {
+  const bool e0 = (keyboard.Flags & RI_KEY_E0) != 0;
+  switch (keyboard.VKey) {
+    case VK_SHIFT:
+      // 0x36 is the right Shift's scan code; the left one is 0x2A.
+      return keyboard.MakeCode == 0x36 ? VK_RSHIFT : VK_LSHIFT;
+    case VK_CONTROL:
+      return e0 ? VK_RCONTROL : VK_LCONTROL;
+    case VK_MENU:
+      return e0 ? VK_RMENU : VK_LMENU;
+    default:
+      return keyboard.VKey;
+  }
+}
+
+// Registers or removes one raw-input device class for `target`.
+bool RegisterRawDevice(USHORT usage, HWND target, bool on) {
+  RAWINPUTDEVICE device = {};
+  device.usUsagePage = kUsagePageGeneric;
+  device.usUsage = usage;
+  // INPUTSINK: delivered while another application is in front, which is the
+  // whole point -- the key is pressed inside a game. Not NOLEGACY: the
+  // ordinary key messages every window relies on stay exactly as they were.
+  device.dwFlags = on ? RIDEV_INPUTSINK : RIDEV_REMOVE;
+  device.hwndTarget = on ? target : nullptr;
+  return ::RegisterRawInputDevices(&device, 1, sizeof(device)) != FALSE;
+}
+
 // The one bridge. A WinEvent hook and a window procedure are both C callbacks
 // with no user pointer worth the name, and there is exactly one bridge per
 // process, so a file-scope pointer is honest about the situation rather than
@@ -146,6 +190,11 @@ OverlayBridge::OverlayBridge(flutter::BinaryMessenger* app_messenger,
 
 OverlayBridge::~OverlayBridge() {
   if (foreground_hook_) ::UnhookWinEvent(foreground_hook_);
+  // Before the window goes: raw input registered to a destroyed window is not
+  // removed with it. Directly rather than through `SetPushToTalkKey`, which
+  // would tell an engine that is shutting down that the key came up.
+  if (raw_keyboard_) RegisterRawDevice(kUsageKeyboard, nullptr, false);
+  if (raw_mouse_) RegisterRawDevice(kUsageMouse, nullptr, false);
   if (message_window_) {
     // Any hotkey still registered dies with the window it was registered on.
     ::DestroyWindow(message_window_);
@@ -358,6 +407,11 @@ void OverlayBridge::HandleCall(const MethodCall& call,
     return;
   }
 
+  if (method == "setPushToTalkKey") {
+    result->Success(EncodableValue(SetPushToTalkKey(IntArg(map, "key", 0))));
+    return;
+  }
+
   if (method == "foregroundApp") {
     HWND foreground = ::GetForegroundWindow();
     result->Success(EncodableValue(EncodableMap{
@@ -387,6 +441,119 @@ void OverlayBridge::ReportForeground(HWND foreground) {
                         }));
 }
 
+bool OverlayBridge::SetPushToTalkKey(int key) {
+  if (key < 0 || key > 0xFF) key = 0;
+  if (key != 0 && !message_window_) return false;
+
+  // A different key, or none: whatever was held no longer is.
+  if (push_to_talk_held_) SetPushToTalkHeld(false);
+
+  // Only the device class the key belongs to. A mouse registered for raw
+  // input reports every movement, a thousand times a second on a gaming
+  // mouse, and none of that is wanted for a key on the keyboard.
+  const bool want_keyboard = key != 0 && !IsMouseKey(key);
+  const bool want_mouse = key != 0 && IsMouseKey(key);
+
+  bool ok = true;
+  if (want_keyboard != raw_keyboard_) {
+    if (RegisterRawDevice(kUsageKeyboard, message_window_, want_keyboard)) {
+      raw_keyboard_ = want_keyboard;
+    } else {
+      ok = !want_keyboard;
+    }
+  }
+  if (want_mouse != raw_mouse_) {
+    if (RegisterRawDevice(kUsageMouse, message_window_, want_mouse)) {
+      raw_mouse_ = want_mouse;
+    } else {
+      ok = ok && !want_mouse;
+    }
+  }
+
+  push_to_talk_key_ = ok ? key : 0;
+  return ok;
+}
+
+void OverlayBridge::OnRawInput(HRAWINPUT handle) {
+  if (push_to_talk_key_ == 0) return;
+
+  // Keyboard and mouse reports both fit in a RAWINPUT; nothing else is
+  // registered. Anything larger fails the call and is ignored.
+  RAWINPUT input = {};
+  UINT size = sizeof(input);
+  if (::GetRawInputData(handle, RID_INPUT, &input, &size,
+                        sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) {
+    return;
+  }
+
+  // Every key on the keyboard arrives here while push to talk is armed. All
+  // but the one chosen are dropped on the spot: nothing about them is kept,
+  // and nothing about them crosses to Dart.
+  if (input.header.dwType == RIM_TYPEKEYBOARD) {
+    const RAWKEYBOARD& keyboard = input.data.keyboard;
+    // 0xFF is a fake key, part of an escape sequence.
+    if (keyboard.VKey == 0xFF) return;
+    // Windows injects a fake Shift with E0 around some navigation keys while
+    // Num Lock is on. It is not somebody pressing Shift.
+    if (keyboard.VKey == VK_SHIFT && (keyboard.Flags & RI_KEY_E0) != 0) return;
+    if (SidedVirtualKey(keyboard) != push_to_talk_key_) return;
+    SetPushToTalkHeld((keyboard.Flags & RI_KEY_BREAK) == 0);
+    return;
+  }
+
+  if (input.header.dwType == RIM_TYPEMOUSE) {
+    const USHORT flags = input.data.mouse.usButtonFlags;
+    USHORT down = 0;
+    USHORT up = 0;
+    switch (push_to_talk_key_) {
+      case VK_MBUTTON:
+        down = RI_MOUSE_MIDDLE_BUTTON_DOWN;
+        up = RI_MOUSE_MIDDLE_BUTTON_UP;
+        break;
+      case VK_XBUTTON1:
+        down = RI_MOUSE_BUTTON_4_DOWN;
+        up = RI_MOUSE_BUTTON_4_UP;
+        break;
+      case VK_XBUTTON2:
+        down = RI_MOUSE_BUTTON_5_DOWN;
+        up = RI_MOUSE_BUTTON_5_UP;
+        break;
+      default:
+        return;
+    }
+    if (flags & down) SetPushToTalkHeld(true);
+    if (flags & up) SetPushToTalkHeld(false);
+  }
+}
+
+void OverlayBridge::SetPushToTalkHeld(bool held) {
+  // Key repeat sends the press again and again; only changes are news.
+  if (held == push_to_talk_held_) return;
+  push_to_talk_held_ = held;
+  if (message_window_) {
+    if (held) {
+      ::SetTimer(message_window_, kPushToTalkCheckTimer, kPushToTalkCheckMs,
+                 nullptr);
+    } else {
+      ::KillTimer(message_window_, kPushToTalkCheckTimer);
+    }
+  }
+  Emit("pushToTalk", EncodableValue(held));
+}
+
+// The release can be missed: the key let go on the secure desktop (Ctrl+Alt+
+// Del, a UAC prompt), or while an elevated window was in front, whose input
+// Windows does not show a normal process. Missing it would leave somebody's
+// microphone open with nobody knowing, so while the key is held Windows is
+// asked a few times a second whether it still is -- and a "no" counts as the
+// release that never came.
+void OverlayBridge::CheckPushToTalkStillHeld() {
+  if (!push_to_talk_held_ || push_to_talk_key_ == 0) return;
+  if ((::GetAsyncKeyState(push_to_talk_key_) & 0x8000) == 0) {
+    SetPushToTalkHeld(false);
+  }
+}
+
 void CALLBACK OverlayBridge::ForegroundHook(HWINEVENTHOOK, DWORD event,
                                             HWND window, LONG object_id, LONG,
                                             DWORD, DWORD) {
@@ -405,6 +572,15 @@ LRESULT CALLBACK OverlayBridge::MessageWindowProc(HWND window, UINT message,
   if (message == WM_HOTKEY && g_bridge) {
     g_bridge->Emit("hotkey",
                    EncodableValue(static_cast<int32_t>(wparam)));
+    return 0;
+  }
+  if (message == WM_INPUT && g_bridge) {
+    g_bridge->OnRawInput(reinterpret_cast<HRAWINPUT>(lparam));
+    // Not returned early: DefWindowProc is what frees the input's buffer.
+    return ::DefWindowProc(window, message, wparam, lparam);
+  }
+  if (message == WM_TIMER && wparam == kPushToTalkCheckTimer && g_bridge) {
+    g_bridge->CheckPushToTalkStillHeld();
     return 0;
   }
   return ::DefWindowProc(window, message, wparam, lparam);

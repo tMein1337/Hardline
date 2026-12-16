@@ -180,6 +180,11 @@ class _MicLevelMeterState extends ConsumerState<MicLevelMeter> {
     }
 
     final now = '${_level.db.round()} dB';
+    if (_level.pushToTalk) {
+      return _level.gateOpen
+          ? l10n.pushToTalkSending(now)
+          : l10n.pushToTalkWaiting;
+    }
     if (!_level.gateAvailable) {
       return l10n.nowBuildCannotGate(now);
     }
