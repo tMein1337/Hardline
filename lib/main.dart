@@ -108,20 +108,24 @@ Future<void> main(List<String> args) async {
   }
   // Every store moves to the system key at once or none does, and a store
   // another window has open is not rewritten under it. So the move is left to
-  // a launch of the main window while no account is open anywhere else.
+  // a launch of the main window that can take every account's lock, and the
+  // locks are held until it is done, so no window opens a store half-way.
   if (passphrase == null && keyStore != null && windowAccount == null) {
     final keys = {
       storageKey,
       ...readAccounts(prefs).entries.map((e) => e.storageKey),
     };
-    var openElsewhere = false;
-    for (final key in keys) {
-      if (await accountLocks.isOpenElsewhere(key)) openElsewhere = true;
-    }
-    if (!openElsewhere) systemKey ??= await obtainSystemKey(keyStore);
-    if (!openElsewhere && systemKey != null) {
-      final paths = [for (final key in keys) await accountStorePath(key)];
-      if (await encryptPlainStores(paths, systemKey)) passphrase = systemKey;
+    final locked = await accountLocks.tryAcquireAll(
+      keys.where((k) => k != storageKey),
+    );
+    try {
+      if (locked != null) systemKey ??= await obtainSystemKey(keyStore);
+      if (locked != null && systemKey != null) {
+        final paths = [for (final key in keys) await accountStorePath(key)];
+        if (await encryptPlainStores(paths, systemKey)) passphrase = systemKey;
+      }
+    } finally {
+      await accountLocks.releaseAll(locked ?? const []);
     }
   }
 
