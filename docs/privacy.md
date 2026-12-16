@@ -444,8 +444,12 @@ identity server, with the room, so that it can email the invitation.
 **Report a problem** sends nothing by itself. It opens a new GitHub issue in
 your browser, filled in with what you wrote, the Hardline version and your
 operating system, for you to read and submit. The app log is never put in the
-issue; you can save it to a file and attach it yourself. Tokens and passwords
-are taken out of it, but room names, user IDs and server addresses stay in.
+issue; you can save it to a file and attach it yourself. Tokens, keys,
+passwords and message text are taken out of it. User, room and event IDs,
+e-mail addresses, public IP addresses and the user name in file paths are
+replaced by stand-ins such as `@user-1:server-1`, the same one each time.
+Server addresses in web addresses stay in. Outside debug builds, the console
+output gets the same treatment.
 
 ### Proxy
 
