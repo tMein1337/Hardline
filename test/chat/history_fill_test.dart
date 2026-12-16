@@ -96,11 +96,11 @@ class _PagedTimeline extends Timeline {
 
 var _ids = 0;
 
-/// A message nobody can read yet: what the SDK leaves behind when the key is
-/// missing. Hardline draws no row for it.
-Event _undecryptable(Room room) => Event(
-  type: EventTypes.Encrypted,
-  content: {'msgtype': MessageTypes.BadEncrypted, 'body': 'missing key'},
+/// Call signalling: an event Hardline draws no row for. (Undecryptable
+/// messages used to serve here, but they have a row of their own since #112.)
+Event _rowless(Room room) => Event(
+  type: EventTypes.CallCandidates,
+  content: {'call_id': 'c1', 'version': '1', 'candidates': <Object?>[]},
   eventId: '\$e${++_ids}',
   senderId: '@bob:example.org',
   originServerTs: DateTime(2026, 12, 1),
@@ -158,7 +158,7 @@ void main() {
       tester,
       (room) => room.pages = [
         for (var page = 0; page < 5; page++)
-          [for (var i = 0; i < 50; i++) _undecryptable(room)],
+          [for (var i = 0; i < 50; i++) _rowless(room)],
         [_created(room)],
       ],
     );
@@ -177,7 +177,7 @@ void main() {
       (room) => room
         ..pages = [
           for (var page = 0; page < 30; page++)
-            [for (var i = 0; i < 50; i++) _undecryptable(room)],
+            [for (var i = 0; i < 50; i++) _rowless(room)],
           [_created(room)],
         ]
         ..endless = true,
