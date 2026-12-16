@@ -25,7 +25,7 @@ import 'package:matrix/matrix.dart' as mx show Visibility;
 /// homeserver set that throws — which is the right answer for a test that
 /// reaches for a request nobody expected.
 class FakeMatrixClient extends Client {
-  FakeMatrixClient({this.me = '@me:example.org'})
+  FakeMatrixClient({this.me = '@me:example.org', super.httpClient})
     : super('fake', database: _NoDatabase());
 
   /// Who this client is signed in as.
@@ -560,6 +560,10 @@ class FakeMatrixClient extends Client {
 /// the server said back afterwards. Neither needs to remember anything here:
 /// the rooms hold their own state for the length of a test.
 class _NoDatabase extends Fake implements DatabaseApi {
+  /// Nothing is cached: every attachment is downloaded.
+  @override
+  int get maxFileSize => 0;
+
   @override
   Future<List<User>> getUsers(Room room) async => const [];
 

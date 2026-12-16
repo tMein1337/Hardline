@@ -734,6 +734,7 @@
   "fileNotValidJSON": "Diese Datei ist kein gültiges JSON.",
   "fileNotValidJSONSo": "Diese Datei ist kein gültiges JSON und lässt sich daher nicht als Design lesen.",
   "fileTooLargeServer": "Diese Datei ist zu groß. Dieser Server nimmt bis zu {maxFileSize} an.",
+  "fileTooLargeToDownload": "Download abgebrochen: Die Datei ist größer als {limit}.",
   "files": "Dateien",
   "filesPicturesNotIncluded": "Dateien und Bilder sind nicht enthalten.",
   "filesSendEncryptedRooms": "Dateien in verschlüsselten Räumen werden vor dem Hochladen verschlüsselt, Vorschaubilder auch.",

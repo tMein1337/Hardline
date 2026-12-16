@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'voice_backends.dart';
 import '../../../l10n/l10n.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// Where one voice message stands in the player.
 enum VoicePlaybackPhase { idle, loading, playing, paused, failed }
@@ -197,7 +198,7 @@ class VoicePlayback extends ChangeNotifier {
 }
 
 Future<Uint8List> _downloadEvent(Event event) async {
-  final file = await event.downloadAndDecryptAttachment();
+  final file = await downloadAttachment(event);
   return file.bytes;
 }
 

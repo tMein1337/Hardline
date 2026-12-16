@@ -13,6 +13,7 @@ import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
+import '../../../core/matrix/media_limit.dart';
 
 /// One image, full size, over the app.
 ///
@@ -76,7 +77,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
       final size = event.infoMap.tryGet<int>('size');
       if (size != null && size > _maxDecryptBytes) return null;
 
-      final file = await event.downloadAndDecryptAttachment();
+      final file = await downloadAttachment(event, atMost: _maxDecryptBytes);
       return BoundedImage(MemoryImage(file.bytes));
     } catch (error) {
       debugPrint('Could not load ${widget.event.eventId} full size: $error');
