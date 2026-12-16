@@ -109,10 +109,11 @@ const String kCallSlotId = '$kCallApplication#ROOM';
 /// rings in direct chats and only notifies in group rooms — which is what the
 /// caller passes here.
 ///
-/// `slot_id` and `msc4354_sticky_key` are the current shape of the MSC.
-/// The sticky key would make the ring a sticky event (MSC4354); sent as an
-/// ordinary event, as here, the key is simply carried along, which is what
-/// matrix-js-sdk does too on a server without sticky events.
+/// `slot_id` and `msc4354_sticky_key` are the current shape of the MSC. The
+/// ring goes out as a sticky event (MSC4354) where the homeserver supports it,
+/// keyed on the slot — see [kRingStickyFor]. On a server without sticky events
+/// it is an ordinary event and the key is simply carried along, as
+/// matrix-js-sdk does too.
 ///
 /// `sender_ts` rather than relying on `origin_server_ts` because that is what
 /// MSC4075 defines the lifetime against, and it is what [isRingExpired] reads
@@ -138,8 +139,10 @@ Map<String, Object?> ringContent({
 
 /// The body of a decline of the ring [ringEventId].
 ///
-/// The sticky key is the ring's event id, as the MSC asks; like the ring's own
-/// it only matters once sticky events are sent, and is harmless before.
+/// The sticky key is the ring's event id, as the MSC asks: the decline is sent
+/// sticky where the server supports it (see [kDeclineStickyFor]), so the
+/// decliner's other devices stop ringing even if they were offline when it was
+/// sent.
 Map<String, Object?> declineContent(String ringEventId) => {
   'm.relates_to': {'rel_type': 'm.reference', 'event_id': ringEventId},
   'msc4354_sticky_key': ringEventId,
@@ -151,6 +154,27 @@ Map<String, Object?> declineContent(String ringEventId) => {
 /// not a message — past its lifetime it is describing an event that has already
 /// happened, and there is nothing left to answer.
 const Duration kDefaultRingLifetime = Duration(seconds: 30);
+
+/// The longest lifetime a receiver honours for a ring (MSC4075, as
+/// matrix-js-sdk reads it): two minutes.
+const Duration kMaxRingLifetime = Duration(minutes: 2);
+
+/// How far a ring's `sender_ts` may run ahead of its `origin_server_ts` before
+/// receivers distrust it (MSC4075, as matrix-js-sdk reads it).
+const Duration kMaxRingSenderTsAhead = Duration(seconds: 20);
+
+/// How long a ring with [lifetime] stays sticky (MSC4354).
+///
+/// A little longer than the lifetime, as Element Call does: the server counts
+/// the sticky duration from `origin_server_ts`, receivers count the lifetime
+/// from `sender_ts`, and the two may differ by up to [kMaxRingSenderTsAhead].
+Duration kRingStickyFor(Duration lifetime) => lifetime + kMaxRingSenderTsAhead;
+
+/// How long a decline stays sticky (MSC4354).
+///
+/// At least as long as any ring can live, so a decline never runs out while
+/// the ring it answers could still ring again. matrix-js-sdk uses the same.
+const Duration kDeclineStickyFor = kMaxRingLifetime;
 
 /// Whether a ring has stopped meaning anything.
 ///

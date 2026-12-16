@@ -21,6 +21,7 @@ import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
 import '../features/accounts/account_lock.dart';
 import '../features/voice/matrix_rtc_membership.dart';
+import '../features/voice/sticky_events.dart';
 
 /// Base name used for both the SDK client identity and the database file.
 const _baseName = 'matrix_client';
@@ -130,8 +131,9 @@ Future<Client> buildMatrixClient({
       AuthenticationTypes.sso,
       AuthenticationTypes.token,
     },
-    // Counts the bytes of media uploads, for the progress on messages.
-    httpClient: ProgressHttpClient(http.Client()),
+    // Counts upload bytes, and adds the sticky duration (MSC4354) to the
+    // sends registered for it: call rings and declines. See sticky_events.dart.
+    httpClient: ProgressHttpClient(StickySendHttpClient(http.Client())),
     logLevel: kDebugMode ? Level.warning : Level.error,
     // Rooms start out `partial` and stay that way until their timeline is
     // opened. While partial, the SDK drops every state event that is not on
