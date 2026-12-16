@@ -177,8 +177,12 @@ bool ApplicationLoopbackCapturer::Start(
 
   // Cache audio format for FeederThread (mix_format_ lives on this thread).
   cached_sample_rate_  = static_cast<int>(mix_format_->nSamplesPerSec);
-  cached_out_channels_ = 1;
-  // Initialise ring buffer: 500 ms of mono int16 samples.
+  // Hardline patch: stereo. Upstream mixes the loopback down to mono here,
+  // which throws away the left/right image of music and games. WebRTC's send
+  // stream remixes whatever the source delivers to the channels the Opus
+  // encoder negotiated, so a stereo feed costs nothing when the call is mono.
+  cached_out_channels_ = 2;
+  // Initialise ring buffer: 500 ms of interleaved stereo int16 samples.
   {
     const size_t frames_per_20ms =
         static_cast<size_t>(cached_sample_rate_) / 50;
@@ -498,8 +502,10 @@ void ApplicationLoopbackCapturer::CaptureThread() {
                 ? extractor(frame_ptr + bytes_per_sample) 
                 : left;
                 
-            // Write to our stereo output buffer
-            conv[f] = static_cast<int16_t>((static_cast<int32_t>(left) + right) / 2);
+            // Write to our stereo output buffer (Hardline patch: interleaved
+            // left/right instead of their average).
+            conv[f * out_channels] = left;
+            conv[f * out_channels + 1] = right;
           }
         }
         {
@@ -555,7 +561,8 @@ void ApplicationLoopbackCapturer::FeederThread() {
   HANDLE task = AvSetMmThreadCharacteristicsW(L"Audio", &task_index);
 
   const int    sample_rate     = cached_sample_rate_;
-  const size_t out_channels    = 1;
+  // Hardline patch: whatever CaptureThread writes into the ring (stereo).
+  const size_t out_channels    = cached_out_channels_;
 
   // 480 samples = one 10 ms frame at 48 kHz.
   const size_t frames_per_10ms = static_cast<size_t>(sample_rate) / 100;
