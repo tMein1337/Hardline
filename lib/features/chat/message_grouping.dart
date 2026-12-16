@@ -289,10 +289,17 @@ MemberChange memberChangeOf(
 /// changes on every join, leave and two-minute heartbeat, and rendering it
 /// would bury the conversation under call bookkeeping — the room list already
 /// shows who is in a call.
+///
+/// An event still typed `m.room.encrypted` is one the SDK could not decrypt
+/// (it replaces the event once a key turns up). It gets a row saying so, as
+/// in Element: leaving it out made the message vanish without a trace, and a
+/// history made only of such events looked like a chat that never finished
+/// loading.
 bool isRenderableType(String type) =>
     isMessageType(type) ||
     _systemEventTypes.contains(type) ||
-    kRtcRingEventTypes.contains(type);
+    kRtcRingEventTypes.contains(type) ||
+    type == EventTypes.Encrypted;
 
 /// Events drawn as messages: with a sender line, grouping with the sender's
 /// other messages, open to replies and reactions. Text and files, stickers,

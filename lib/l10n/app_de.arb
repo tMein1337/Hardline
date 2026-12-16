@@ -2126,6 +2126,7 @@
   "unbind": "Belegung entfernen",
   "undeafen": "Ton wieder an",
   "underlineMisspeltWords": "Falsch geschriebene Wörter unterstreichen",
+  "undecryptableMessageFrom": "Nachricht von {who} lässt sich nicht entschlüsseln",
   "unencryptedRoomsSearchedServer": "Unverschlüsselte Räume werden auf dem Server durchsucht",
   "unexpectedFailureRuntimeTypeLog": "Unerwarteter Fehler: {runtimeType}. Das Protokoll enthält alles.",
   "unfollow": "Nicht mehr folgen",

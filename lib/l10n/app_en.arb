@@ -4213,6 +4213,12 @@
   "unbind": "Unbind",
   "undeafen": "Undeafen",
   "underlineMisspeltWords": "Underline misspelt words",
+  "undecryptableMessageFrom": "Message from {who} can't be decrypted",
+  "@undecryptableMessageFrom": {
+    "placeholders": {
+      "who": {}
+    }
+  },
   "unencryptedRoomsSearchedServer": "Unencrypted rooms are searched on the server",
   "unexpectedFailureRuntimeTypeLog": "Unexpected failure: {runtimeType}. The log has the whole of it.",
   "@unexpectedFailureRuntimeTypeLog": {
