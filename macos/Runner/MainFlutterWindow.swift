@@ -21,6 +21,12 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // Back where it was last time, before the window is on screen
+    // (lib/features/settings/system/window_geometry.dart).
+    if Self.rememberWindowSetting() {
+      setRememberFrame(true)
+    }
+
     // Join and leave cues for calls (lib/features/voice/call_sounds.dart).
     // The Dart side synthesises a WAV file; this only plays it.
     let channel = FlutterMethodChannel(
@@ -99,6 +105,11 @@ class MainFlutterWindow: NSWindow {
         result(nil)
         return
       }
+      if call.method == "setRememberGeometry", let on = call.arguments as? Bool {
+        self?.setRememberFrame(on)
+        result(nil)
+        return
+      }
       guard call.method == "openNewInstance",
         let arguments = call.arguments as? [String]
       else {
@@ -126,6 +137,44 @@ class MainFlutterWindow: NSWindow {
     windowsChannel = windows
 
     super.awakeFromNib()
+  }
+
+  /// Where AppKit keeps this window's frame in the app's defaults: one name
+  /// for the main window, one per account for the windows "Open in new
+  /// window" opened, so each comes back where it was.
+  private lazy var frameName: String = {
+    let prefix = "--account="
+    if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }) {
+      let account = argument.dropFirst(prefix.count)
+      if !account.isEmpty { return "HardlineWindow-\(account)" }
+    }
+    return "HardlineWindow"
+  }()
+
+  /// Settings › System › "Remember window size and position", read from the
+  /// JSON Dart's preferences keep under `system_prefs_v1` (system_prefs.dart),
+  /// which shared_preferences stores in the standard defaults with a
+  /// `flutter.` prefix. On unless it says otherwise.
+  private static func rememberWindowSetting() -> Bool {
+    guard let raw = UserDefaults.standard.string(forKey: "flutter.system_prefs_v1"),
+      let data = raw.data(using: .utf8),
+      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return true }
+    return (json["rememberWindow"] as? Bool) ?? true
+  }
+
+  /// With [on], puts the window back at the frame last saved under
+  /// [frameName], if any (AppKit moves it onto a screen if that one is gone),
+  /// and keeps saving it there as it moves. Without, forgets it.
+  private func setRememberFrame(_ on: Bool) {
+    if on {
+      if frameAutosaveName == frameName { return }
+      setFrameUsingName(frameName)
+      setFrameAutosaveName(frameName)
+    } else {
+      setFrameAutosaveName("")
+      NSWindow.removeFrame(usingName: frameName)
+    }
   }
 }
 

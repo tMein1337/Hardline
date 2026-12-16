@@ -3333,6 +3333,7 @@
       "checksumsAssetName": {}
     }
   },
+  "rememberWindowSizePosition": "Remember window size and position",
   "remove": "Remove",
   "removeAccount": "Remove it from your account.",
   "removeAddress": "Remove this address?",

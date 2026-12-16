@@ -18,6 +18,16 @@ struct _MyApplication {
   FlMethodChannel* windows_channel;
   GtkWindow* window;
   GtkHeaderBar* header_bar;
+  // Where the window is, for lib/features/settings/system/window_geometry.dart:
+  // its last frame when neither maximised, tiled nor fullscreen, and a
+  // pending report to Dart once it has stopped moving.
+  GdkWindowState window_state;
+  gint normal_width;
+  gint normal_height;
+  gint normal_x;
+  gint normal_y;
+  gboolean has_normal_position;
+  guint geometry_timer;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -34,8 +44,160 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(window);
 }
 
+// The window states in which its size is not one the person chose.
+static constexpr GdkWindowState kNotNormal = static_cast<GdkWindowState>(
+    GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN |
+    GDK_WINDOW_STATE_ICONIFIED | GDK_WINDOW_STATE_TILED |
+    GDK_WINDOW_STATE_TOP_TILED | GDK_WINDOW_STATE_RIGHT_TILED |
+    GDK_WINDOW_STATE_BOTTOM_TILED | GDK_WINDOW_STATE_LEFT_TILED);
+
+// Only X11 lets an app ask where its window is, or put it somewhere.
+static gboolean window_can_be_placed(GtkWindow* window) {
+#ifdef GDK_WINDOWING_X11
+  return GDK_IS_X11_DISPLAY(gtk_widget_get_display(GTK_WIDGET(window)));
+#else
+  return FALSE;
+#endif
+}
+
+// Whether enough of a window at (x, y) would be on some monitor's work area to
+// grab it: not the case after that monitor was unplugged.
+static gboolean frame_is_reachable(GtkWindow* window, gint x, gint y,
+                                   gint width, gint height) {
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  const int monitors = gdk_display_get_n_monitors(display);
+  for (int i = 0; i < monitors; i++) {
+    GdkMonitor* monitor = gdk_display_get_monitor(display, i);
+    GdkRectangle work;
+    gdk_monitor_get_workarea(monitor, &work);
+    const GdkRectangle frame = {x, y, width, height};
+    GdkRectangle visible;
+    if (gdk_rectangle_intersect(&frame, &work, &visible) &&
+        visible.width >= 120 && visible.height >= 60) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+// The window's frame as Dart stores it, or null while it is not on screen.
+static FlValue* current_geometry(MyApplication* self) {
+  GtkWindow* window = self->window;
+  if (window == nullptr || !gtk_widget_get_mapped(GTK_WIDGET(window)) ||
+      (self->window_state & GDK_WINDOW_STATE_ICONIFIED) != 0) {
+    return fl_value_new_null();
+  }
+  if ((self->window_state & kNotNormal) == 0) {
+    gtk_window_get_size(window, &self->normal_width, &self->normal_height);
+    if (window_can_be_placed(window)) {
+      gtk_window_get_position(window, &self->normal_x, &self->normal_y);
+      self->has_normal_position = TRUE;
+    }
+  }
+  FlValue* geometry = fl_value_new_map();
+  fl_value_set_string_take(geometry, "width",
+                           fl_value_new_int(self->normal_width));
+  fl_value_set_string_take(geometry, "height",
+                           fl_value_new_int(self->normal_height));
+  if (self->has_normal_position) {
+    fl_value_set_string_take(geometry, "x", fl_value_new_int(self->normal_x));
+    fl_value_set_string_take(geometry, "y", fl_value_new_int(self->normal_y));
+  }
+  fl_value_set_string_take(
+      geometry, "maximized",
+      fl_value_new_bool((self->window_state & GDK_WINDOW_STATE_MAXIMIZED) !=
+                        0));
+  return geometry;
+}
+
+static gboolean report_geometry_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  self->geometry_timer = 0;
+  g_autoptr(FlValue) geometry = current_geometry(self);
+  if (self->windows_channel != nullptr &&
+      fl_value_get_type(geometry) == FL_VALUE_TYPE_MAP) {
+    fl_method_channel_invoke_method(self->windows_channel, "geometryChanged",
+                                    geometry, nullptr, nullptr, nullptr);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+// Moving or resizing sends a stream of events; Dart hears about the frame
+// once it has stayed put for half a second.
+static void schedule_geometry_report(MyApplication* self) {
+  if (self->geometry_timer != 0) g_source_remove(self->geometry_timer);
+  self->geometry_timer = g_timeout_add(500, report_geometry_cb, self);
+}
+
+static gboolean window_configure_cb(GtkWidget* widget, GdkEventConfigure* event,
+                                    gpointer user_data) {
+  schedule_geometry_report(MY_APPLICATION(user_data));
+  return FALSE;
+}
+
+static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
+                                gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  self->window_state = event->new_window_state;
+  schedule_geometry_report(self);
+  return FALSE;
+}
+
+static void window_destroy_cb(GtkWidget* widget, gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->geometry_timer != 0) {
+    g_source_remove(self->geometry_timer);
+    self->geometry_timer = 0;
+  }
+  self->window = nullptr;
+  self->header_bar = nullptr;
+}
+
+// Puts the window back as Dart stored it, before it is first shown. Without a
+// position (Wayland, or a monitor that is gone) the system places it.
+static gboolean restore_geometry(MyApplication* self, FlValue* args) {
+  GtkWindow* window = self->window;
+  if (window == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+    return FALSE;
+  }
+  FlValue* width = fl_value_lookup_string(args, "width");
+  FlValue* height = fl_value_lookup_string(args, "height");
+  if (width == nullptr || height == nullptr ||
+      fl_value_get_type(width) != FL_VALUE_TYPE_INT ||
+      fl_value_get_type(height) != FL_VALUE_TYPE_INT ||
+      fl_value_get_int(width) <= 0 || fl_value_get_int(height) <= 0) {
+    return FALSE;
+  }
+  self->normal_width = static_cast<gint>(fl_value_get_int(width));
+  self->normal_height = static_cast<gint>(fl_value_get_int(height));
+  gtk_window_resize(window, self->normal_width, self->normal_height);
+
+  FlValue* x = fl_value_lookup_string(args, "x");
+  FlValue* y = fl_value_lookup_string(args, "y");
+  if (x != nullptr && y != nullptr && fl_value_get_type(x) == FL_VALUE_TYPE_INT &&
+      fl_value_get_type(y) == FL_VALUE_TYPE_INT &&
+      window_can_be_placed(window)) {
+    const gint left = static_cast<gint>(fl_value_get_int(x));
+    const gint top = static_cast<gint>(fl_value_get_int(y));
+    if (frame_is_reachable(window, left, top, self->normal_width,
+                           self->normal_height)) {
+      gtk_window_move(window, left, top);
+      self->normal_x = left;
+      self->normal_y = top;
+      self->has_normal_position = TRUE;
+    }
+  }
+
+  FlValue* maximized = fl_value_lookup_string(args, "maximized");
+  if (maximized != nullptr && fl_value_get_type(maximized) == FL_VALUE_TYPE_BOOL &&
+      fl_value_get_bool(maximized)) {
+    gtk_window_maximize(window);
+  }
+  return TRUE;
+}
+
 // The window's title, which names the account once there is more than one
-// (lib/features/accounts/account_windows.dart).
+// (lib/features/accounts/account_windows.dart), and where the window was.
 static void windows_method_call_cb(FlMethodChannel* channel,
                                    FlMethodCall* method_call,
                                    gpointer user_data) {
@@ -50,6 +212,16 @@ static void windows_method_call_cb(FlMethodChannel* channel,
       gtk_header_bar_set_title(self->header_bar, title);
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(fl_method_call_get_name(method_call),
+                       "restoreGeometry") == 0 &&
+             args != nullptr) {
+    g_autoptr(FlValue) restored =
+        fl_value_new_bool(restore_geometry(self, args));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(restored));
+  } else if (g_strcmp0(fl_method_call_get_name(method_call), "getGeometry") ==
+             0) {
+    g_autoptr(FlValue) geometry = current_geometry(self);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(geometry));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -118,7 +290,16 @@ static void my_application_activate(GApplication* application) {
   }
 
   self->window = window;
-  gtk_window_set_default_size(window, 1280, 720);
+  // Until Dart puts the window back where it was last time
+  // (window_geometry.dart), before it is shown.
+  self->normal_width = 1280;
+  self->normal_height = 720;
+  gtk_window_set_default_size(window, self->normal_width, self->normal_height);
+  g_signal_connect(window, "configure-event", G_CALLBACK(window_configure_cb),
+                   self);
+  g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb),
+                   self);
+  g_signal_connect(window, "destroy", G_CALLBACK(window_destroy_cb), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -195,6 +376,10 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  if (self->geometry_timer != 0) {
+    g_source_remove(self->geometry_timer);
+    self->geometry_timer = 0;
+  }
   g_clear_object(&self->windows_channel);
   self->window = nullptr;
   self->header_bar = nullptr;

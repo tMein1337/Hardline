@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../system/autostart.dart';
 import '../system/network_prefs.dart';
 import '../system/system_prefs.dart';
+import '../system/window_geometry.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 
@@ -29,7 +30,9 @@ class SystemPane extends ConsumerWidget {
           child: _LanguageSettings(),
         ),
         const SizedBox(height: 22),
-        if (Autostart.supported || trayAvailable) ...[
+        if (Autostart.supported ||
+            trayAvailable ||
+            windowGeometrySupported) ...[
           SettingsLabel(l10n.startingClosing),
           const SettingsCard(
             key: Key('settings_system_start'),
@@ -181,6 +184,13 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
             title: l10n.keepRunningTrayWhen,
             subtitle: l10n.callsNotificationsGoQuit,
             onChanged: (on) => update((p) => p.copyWith(closeToTray: on)),
+          ),
+        if (windowGeometrySupported)
+          SettingsSwitchTile(
+            key: const Key('settings_remember_window'),
+            value: prefs.rememberWindow,
+            title: l10n.rememberWindowSizePosition,
+            onChanged: (on) => update((p) => p.copyWith(rememberWindow: on)),
           ),
       ],
     );

@@ -56,6 +56,17 @@ class Win32Window {
   // start with `--minimized` (autostart).
   void SetStartMinimized(bool start_minimized);
 
+  // Puts the window back at |normal|, its frame when neither maximised nor
+  // minimised, in the workspace coordinates GetWindowPlacement uses, and
+  // maximised if |maximized|. Before the first Show() the window stays hidden
+  // and Show() maximises it. Refused, leaving the window where it is, when
+  // too little of |normal| would be on any monitor's work area.
+  bool RestorePlacement(const RECT& normal, bool maximized);
+
+  // The window's normal frame and whether it is maximised, as
+  // RestorePlacement takes them.
+  bool GetPlacement(RECT* normal, bool* maximized);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -97,6 +108,13 @@ class Win32Window {
   bool quit_on_close_ = false;
 
   bool start_minimized_ = false;
+
+  // Set by RestorePlacement before the first Show().
+  bool start_maximized_ = false;
+
+  // While RestorePlacement moves the window: the saved frame is already in
+  // the target monitor's pixels, so WM_DPICHANGED must not scale it again.
+  bool restoring_placement_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;
