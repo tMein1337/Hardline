@@ -26,6 +26,27 @@ class HistoryLoader extends StatelessWidget {
   );
 }
 
+/// Shown at the top of the list instead of [HistoryLoader] once fetching older
+/// messages stopped by itself: after an error, or after many pages with
+/// nothing to draw.
+class HistoryResume extends StatelessWidget {
+  const HistoryResume({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Center(
+      child: TextButton(
+        key: const Key('history_resume'),
+        onPressed: onPressed,
+        child: Text(l10n.loadOlderMessages),
+      ),
+    ),
+  );
+}
+
 /// The block at the very start of a room's history.
 class ChannelWelcome extends StatelessWidget {
   const ChannelWelcome({super.key, required this.roomName});

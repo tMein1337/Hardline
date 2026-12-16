@@ -2069,6 +2069,7 @@
   },
   "loading": "Loading…",
   "loadingReply": "Loading reply…",
+  "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",
   "log": "Log In",

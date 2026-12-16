@@ -29,6 +29,12 @@ const _pageSize = 50;
 /// and pagination can never trigger.
 const _minEventsForViewport = 20;
 
+/// How many pages in a row may come back without a single new row before the
+/// list stops fetching on its own. A run of call signalling, reactions or
+/// messages that cannot be decrypted can fill several pages with nothing to
+/// draw; past this many the list asks instead of fetching forever.
+const _maxPagesWithoutRows = 20;
+
 /// Owns a room's [Timeline] and exposes it as display rows.
 ///
 /// This is deliberately a `ChangeNotifier` rather than provider state. The
@@ -60,6 +66,8 @@ class TimelineController extends ChangeNotifier {
   Timeline? _timeline;
   bool _disposed = false;
   bool _loadingMore = false;
+  bool _lastLoadFailed = false;
+  int _pagesWithoutRows = 0;
   Object? _error;
   TimelineStatus _status = TimelineStatus.loading;
   List<TimelineItem> _items = const [];
@@ -87,6 +95,12 @@ class TimelineController extends ChangeNotifier {
   List<TimelineItem> get items => _items;
   bool get isLoadingMore => _loadingMore;
   bool get canLoadMore => _timeline?.canRequestHistory ?? false;
+
+  /// Whether fetching older messages stopped by itself: the last page failed,
+  /// or many pages in a row brought nothing that is drawn. The list then
+  /// offers a button instead of a spinner nothing would ever end.
+  bool get historyStalled =>
+      _lastLoadFailed || _pagesWithoutRows >= _maxPagesWithoutRows;
 
   /// Who else has read up to each message row, by row key. A row nobody's
   /// receipt lands on is absent.
@@ -361,7 +375,10 @@ class TimelineController extends ChangeNotifier {
 
   /// Loads an older page. Safe to call repeatedly; overlapping calls are
   /// ignored.
-  Future<void> loadMore() async {
+  ///
+  /// [resume] is for the user asking for more after the history stalled
+  /// ([historyStalled]); without it a stalled history is left alone.
+  Future<void> loadMore({bool resume = false}) async {
     final timeline = _timeline;
     if (timeline == null ||
         _loadingMore ||
@@ -369,17 +386,31 @@ class TimelineController extends ChangeNotifier {
         !timeline.canRequestHistory) {
       return;
     }
+    if (resume) {
+      _lastLoadFailed = false;
+      _pagesWithoutRows = 0;
+    } else if (historyStalled) {
+      return;
+    }
 
+    final rowsBefore = _items.length;
     _loadingMore = true;
     notifyListeners();
     try {
       await timeline.requestHistory(historyCount: _pageSize);
+      _lastLoadFailed = false;
     } catch (error) {
       debugPrint('Could not load more history for $roomId: $error');
+      _lastLoadFailed = true;
     } finally {
       if (!_disposed) {
         _loadingMore = false;
         _rebuildItems();
+        if (!_lastLoadFailed) {
+          _pagesWithoutRows = _items.length > rowsBefore
+              ? 0
+              : _pagesWithoutRows + 1;
+        }
         notifyListeners();
       }
     }
