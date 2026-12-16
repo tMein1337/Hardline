@@ -41,7 +41,16 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       tray_channel_;
 
-  // `hardline/windows`: sets the window's title.
+  // Tells Dart, on `hardline/windows`, where the window now is, once it has
+  // stopped moving (lib/features/settings/system/window_geometry.dart).
+  void ScheduleGeometryReport();
+  void ReportGeometry();
+  // The window's frame as Dart stores it, or null while it is hidden or
+  // minimised, when there is nothing worth remembering.
+  flutter::EncodableValue CurrentGeometry();
+
+  // `hardline/windows`: sets the window's title, and puts it back where it
+  // was last time.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       windows_channel_;
 

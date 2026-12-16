@@ -150,12 +150,71 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  // Only the first time: a later Show() is somebody asking for the window.
+  const bool maximized = start_maximized_;
+  start_maximized_ = false;
   if (start_minimized_) {
-    // Only the first time: a later Show() is somebody asking for the window.
     start_minimized_ = false;
+    if (maximized) {
+      // Minimised, but un-minimising brings it back maximised.
+      WINDOWPLACEMENT placement{};
+      placement.length = sizeof(placement);
+      if (GetWindowPlacement(window_handle_, &placement)) {
+        placement.showCmd = SW_SHOWMINNOACTIVE;
+        placement.flags |= WPF_RESTORETOMAXIMIZED;
+        return SetWindowPlacement(window_handle_, &placement);
+      }
+    }
     return ShowWindow(window_handle_, SW_SHOWMINNOACTIVE);
   }
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, maximized ? SW_SHOWMAXIMIZED
+                                              : SW_SHOWNORMAL);
+}
+
+bool Win32Window::RestorePlacement(const RECT& normal, bool maximized) {
+  if (window_handle_ == nullptr) return false;
+  if (normal.right - normal.left <= 0 || normal.bottom - normal.top <= 0) {
+    return false;
+  }
+  // A monitor that has been unplugged, or rearranged, since: the window would
+  // open where nobody can reach it. Enough of it has to be on a work area to
+  // grab the title bar.
+  HMONITOR monitor = MonitorFromRect(&normal, MONITOR_DEFAULTTONULL);
+  if (monitor == nullptr) return false;
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfo(monitor, &info)) return false;
+  RECT visible;
+  if (!IntersectRect(&visible, &normal, &info.rcWork) ||
+      visible.right - visible.left < 120 || visible.bottom - visible.top < 60) {
+    return false;
+  }
+
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (!GetWindowPlacement(window_handle_, &placement)) return false;
+  const bool shown = IsWindowVisible(window_handle_) != FALSE;
+  placement.flags = 0;
+  placement.rcNormalPosition = normal;
+  placement.showCmd =
+      !shown ? SW_HIDE : (maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  restoring_placement_ = true;
+  const bool ok = SetWindowPlacement(window_handle_, &placement) != FALSE;
+  restoring_placement_ = false;
+  if (ok && !shown) start_maximized_ = maximized;
+  return ok;
+}
+
+bool Win32Window::GetPlacement(RECT* normal, bool* maximized) {
+  if (window_handle_ == nullptr) return false;
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (!GetWindowPlacement(window_handle_, &placement)) return false;
+  *normal = placement.rcNormalPosition;
+  *maximized = placement.showCmd == SW_SHOWMAXIMIZED ||
+               (placement.showCmd == SW_SHOWMINIMIZED &&
+                (placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
+  return true;
 }
 
 // static
@@ -204,6 +263,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_DPICHANGED: {
+      if (restoring_placement_) return 0;
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;

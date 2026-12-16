@@ -2,8 +2,10 @@
 
 #include <flutter/standard_method_codec.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -16,6 +18,21 @@ constexpr UINT kTrayMessage = WM_APP + 0x51;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayMenuOpen = 1;
 constexpr UINT kTrayMenuQuit = 2;
+
+// Moving or resizing sends a stream of messages; Dart hears about the frame
+// once it has stayed put this long.
+constexpr UINT_PTR kGeometryTimerId = 0x4C;
+constexpr UINT kGeometryReportDelayMs = 500;
+
+// An int from Dart, which arrives as 32 or 64 bits depending on its size.
+std::optional<int64_t> IntFrom(const flutter::EncodableMap& map,
+                               const char* key) {
+  const auto it = map.find(flutter::EncodableValue(std::string(key)));
+  if (it == map.end()) return std::nullopt;
+  if (const auto* value = std::get_if<int32_t>(&it->second)) return *value;
+  if (const auto* value = std::get_if<int64_t>(&it->second)) return *value;
+  return std::nullopt;
+}
 
 std::wstring Utf16FromUtf8(const std::string& utf8) {
   if (utf8.empty()) return {};
@@ -87,6 +104,29 @@ bool FlutterWindow::OnCreate() {
       const std::wstring title = Utf16FromUtf8(std::get<std::string>(*args));
       if (!title.empty()) ::SetWindowTextW(GetHandle(), title.c_str());
       result->Success();
+    } else if (call.method_name() == "restoreGeometry" && args != nullptr &&
+               std::holds_alternative<flutter::EncodableMap>(*args)) {
+      const auto& map = std::get<flutter::EncodableMap>(*args);
+      const auto x = IntFrom(map, "x");
+      const auto y = IntFrom(map, "y");
+      const auto width = IntFrom(map, "width");
+      const auto height = IntFrom(map, "height");
+      const auto maximized_it =
+          map.find(flutter::EncodableValue(std::string("maximized")));
+      const bool maximized =
+          maximized_it != map.end() &&
+          std::holds_alternative<bool>(maximized_it->second) &&
+          std::get<bool>(maximized_it->second);
+      bool restored = false;
+      if (x && y && width && height) {
+        RECT normal{static_cast<LONG>(*x), static_cast<LONG>(*y),
+                    static_cast<LONG>(*x + *width),
+                    static_cast<LONG>(*y + *height)};
+        restored = RestorePlacement(normal, maximized);
+      }
+      result->Success(flutter::EncodableValue(restored));
+    } else if (call.method_name() == "getGeometry") {
+      result->Success(CurrentGeometry());
     } else {
       result->NotImplemented();
     }
@@ -106,6 +146,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (HWND hwnd = GetHandle()) ::KillTimer(hwnd, kGeometryTimerId);
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
   windows_channel_ = nullptr;
@@ -142,6 +183,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
 
+    case WM_MOVE:
+    case WM_SIZE:
+      ScheduleGeometryReport();
+      break;
+
+    case WM_TIMER:
+      if (wparam == kGeometryTimerId) {
+        ::KillTimer(hwnd, kGeometryTimerId);
+        ReportGeometry();
+        return 0;
+      }
+      break;
+
     case kTrayMessage:
       switch (LOWORD(lparam)) {
         case WM_LBUTTONUP:
@@ -156,6 +210,46 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+void FlutterWindow::ScheduleGeometryReport() {
+  HWND hwnd = GetHandle();
+  // Restarts the timer if it is already running.
+  if (hwnd != nullptr) {
+    ::SetTimer(hwnd, kGeometryTimerId, kGeometryReportDelayMs, nullptr);
+  }
+}
+
+flutter::EncodableValue FlutterWindow::CurrentGeometry() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) {
+    return flutter::EncodableValue();
+  }
+  RECT normal;
+  bool maximized = false;
+  if (!GetPlacement(&normal, &maximized)) return flutter::EncodableValue();
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("x"),
+       flutter::EncodableValue(static_cast<int32_t>(normal.left))},
+      {flutter::EncodableValue("y"),
+       flutter::EncodableValue(static_cast<int32_t>(normal.top))},
+      {flutter::EncodableValue("width"),
+       flutter::EncodableValue(
+           static_cast<int32_t>(normal.right - normal.left))},
+      {flutter::EncodableValue("height"),
+       flutter::EncodableValue(
+           static_cast<int32_t>(normal.bottom - normal.top))},
+      {flutter::EncodableValue("maximized"), flutter::EncodableValue(maximized)},
+  });
+}
+
+void FlutterWindow::ReportGeometry() {
+  if (!windows_channel_) return;
+  auto geometry = CurrentGeometry();
+  if (geometry.IsNull()) return;
+  windows_channel_->InvokeMethod(
+      "geometryChanged",
+      std::make_unique<flutter::EncodableValue>(std::move(geometry)));
 }
 
 void FlutterWindow::SetTrayEnabled(bool enabled) {

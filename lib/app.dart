@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bootstrap/app_router.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/settings/system/system_prefs.dart';
+import 'features/settings/system/window_geometry.dart';
 import 'l10n/l10n.dart';
 import 'theme/theme_controller.dart';
 
@@ -40,6 +41,7 @@ class HardlineApp extends ConsumerWidget {
     // One tray icon per computer: the main window's.
     if (!ref.watch(isAccountWindowProvider)) ref.watch(trayEffectsProvider);
     ref.watch(windowTitleEffectsProvider);
+    ref.watch(windowGeometryEffectsProvider);
     return MaterialApp(
       title: 'Hardline',
       debugShowCheckedModeBanner: false,

@@ -8,25 +8,43 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/providers/injected_providers.dart';
 
 /// Flat: how the app sits on this computer is not a matter of account.
-const _prefsKey = 'system_prefs_v1';
+///
+/// The macOS runner reads `rememberWindow` from it too, as
+/// `flutter.system_prefs_v1` in the app's defaults (MainFlutterWindow.swift).
+const kSystemPrefsKey = 'system_prefs_v1';
 
 @immutable
 class SystemPrefs {
   const SystemPrefs({
     this.closeToTray = false,
     this.startMinimized = true,
+    this.rememberWindow = true,
     this.language,
   });
 
   factory SystemPrefs.fromJson(Map<String, Object?> json) => SystemPrefs(
     closeToTray: json['closeToTray'] == true,
     startMinimized: json['startMinimized'] != false,
+    rememberWindow: json['rememberWindow'] != false,
     language: json['language'] as String?,
   );
+
+  /// What [prefs] holds, for code that runs before there is a
+  /// [ProviderContainer] (`main()`, the macOS runner reads the same JSON).
+  factory SystemPrefs.read(SharedPreferences prefs) {
+    final raw = prefs.getString(kSystemPrefsKey);
+    if (raw == null) return const SystemPrefs();
+    try {
+      return SystemPrefs.fromJson(jsonDecode(raw) as Map<String, Object?>);
+    } catch (_) {
+      return const SystemPrefs();
+    }
+  }
 
   /// Windows: an icon in the notification area, and closing the window
   /// hides it there instead of quitting.
@@ -36,6 +54,10 @@ class SystemPrefs {
   /// into that entry, so it has no effect while autostart is off.
   final bool startMinimized;
 
+  /// Whether each window opens again at the size and place it was left at.
+  /// See `window_geometry.dart`.
+  final bool rememberWindow;
+
   /// The language the app is shown in, as a locale tag (`de`, `pt-BR`), or
   /// null to follow the system.
   final String? language;
@@ -43,16 +65,19 @@ class SystemPrefs {
   SystemPrefs copyWith({
     bool? closeToTray,
     bool? startMinimized,
+    bool? rememberWindow,
     String? Function()? language,
   }) => SystemPrefs(
     closeToTray: closeToTray ?? this.closeToTray,
     startMinimized: startMinimized ?? this.startMinimized,
+    rememberWindow: rememberWindow ?? this.rememberWindow,
     language: language == null ? this.language : language(),
   );
 
   Map<String, Object?> toJson() => {
     'closeToTray': closeToTray,
     'startMinimized': startMinimized,
+    'rememberWindow': rememberWindow,
     if (language != null) 'language': language,
   };
 
@@ -61,10 +86,12 @@ class SystemPrefs {
       other is SystemPrefs &&
       other.closeToTray == closeToTray &&
       other.startMinimized == startMinimized &&
+      other.rememberWindow == rememberWindow &&
       other.language == language;
 
   @override
-  int get hashCode => Object.hash(closeToTray, startMinimized, language);
+  int get hashCode =>
+      Object.hash(closeToTray, startMinimized, rememberWindow, language);
 }
 
 /// The language picked in Settings › System, or null to follow the system.
@@ -89,21 +116,13 @@ Locale localeFromTag(String tag) {
 
 class SystemPrefsController extends Notifier<SystemPrefs> {
   @override
-  SystemPrefs build() {
-    final raw = ref.watch(prefsProvider).getString(_prefsKey);
-    if (raw == null) return const SystemPrefs();
-    try {
-      return SystemPrefs.fromJson(jsonDecode(raw) as Map<String, Object?>);
-    } catch (_) {
-      return const SystemPrefs();
-    }
-  }
+  SystemPrefs build() => SystemPrefs.read(ref.watch(prefsProvider));
 
   Future<void> update(SystemPrefs Function(SystemPrefs) change) async {
     state = change(state);
     await ref
         .read(prefsProvider)
-        .setString(_prefsKey, jsonEncode(state.toJson()));
+        .setString(kSystemPrefsKey, jsonEncode(state.toJson()));
   }
 }
 

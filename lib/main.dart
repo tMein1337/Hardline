@@ -26,6 +26,7 @@ import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
 import 'features/settings/store_key_boot.dart';
 import 'features/settings/system/network_prefs.dart';
+import 'features/settings/system/window_geometry.dart';
 import 'l10n/l10n.dart';
 
 Future<void> main(List<String> args) async {
@@ -67,6 +68,9 @@ Future<void> main(List<String> args) async {
   // Either way the account's lock is taken here, before its store is read,
   // because another window may already have it open (`account_lock.dart`).
   final windowAccount = windowAccountFromArgs(args);
+  // While the window is still hidden: it shows with the first frame, which is
+  // the lock screen's when the store is locked.
+  await restoreWindowGeometry(prefs, windowAccount);
   final opened = await _claimAccount(readAccounts(prefs), windowAccount);
   if (opened case _Refused(:final title, :final message)) {
     runAccountWindowNotice(prefs: prefs, title: title, message: message);
