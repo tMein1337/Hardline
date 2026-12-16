@@ -36,6 +36,9 @@ class SystemEventTile extends ConsumerWidget {
 
   bool get _isRing => kRtcRingEventTypes.contains(event.type);
 
+  /// A message the SDK could not decrypt. See `isRenderableType`.
+  bool get _isUndecryptable => event.type == EventTypes.Encrypted;
+
   bool get _isBeacon =>
       event.type == kBeaconInfoType || event.type == kBeaconInfoStableType;
 
@@ -94,7 +97,14 @@ class SystemEventTile extends ConsumerWidget {
         !(participants?.items.any((participant) => participant.isSelf) ??
             false);
 
-    final text = _isBeacon
+    final text = _isUndecryptable
+        // The SDK's own phrasing is "Could not decrypt message: " plus the
+        // exception, which names neither the sender nor anything a reader
+        // can act on.
+        ? l10n.undecryptableMessageFrom(
+            displaySafeName(event.senderFromMemoryOrFallback.calcDisplayname()),
+          )
+        : _isBeacon
         ? _beaconText(event)
         : _isRing
         // The SDK has no phrasing for this — it would render "Unknown event
@@ -236,6 +246,7 @@ class SystemEventTile extends ConsumerWidget {
     EventTypes.RoomName || EventTypes.RoomAvatar => Icons.edit_outlined,
     EventTypes.RoomTopic => Icons.subject,
     EventTypes.Encryption => Icons.lock_outline,
+    EventTypes.Encrypted => Icons.key_off_outlined,
     EventTypes.RoomCreate => Icons.auto_awesome,
     kBeaconInfoType || kBeaconInfoStableType => Icons.my_location,
     _ => Icons.info_outline,

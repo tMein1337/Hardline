@@ -163,6 +163,13 @@ void main() {
       }
     });
 
+    // An event the SDK could not decrypt keeps its `m.room.encrypted` type.
+    // Hidden, the message vanished without a trace, and a page made only of
+    // them left the chat loading forever.
+    test('a message that cannot be decrypted gets a row', () {
+      expect(isRenderableType(EventTypes.Encrypted), isTrue);
+    });
+
     test('ordinary room noise stays out', () {
       expect(isRenderableType(EventTypes.RoomPowerLevels), isFalse);
       expect(isRenderableType('m.reaction'), isFalse);
