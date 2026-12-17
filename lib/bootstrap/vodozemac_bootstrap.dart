@@ -3,6 +3,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
+import 'package:http/http.dart' as http;
 
 /// Initialises the vodozemac (Olm/Megolm) native library used for E2EE.
 ///
@@ -29,18 +30,33 @@ Future<bool>? _initialised;
 
 Future<bool> _load() async {
   try {
-    final loading = vod.init();
     // In a browser the library is a script and a wasm file beside the app
     // (`web/pkg/`, see docs/web.md). When the server lacks them the loader
     // waits forever for a script that never runs, and the app would stay a
-    // blank page; without encryption it can at least say what is wrong.
-    await (kIsWeb ? loading.timeout(const Duration(seconds: 20)) : loading);
+    // blank page. So it is asked first whether the script is there; a slow
+    // download is then simply waited for.
+    if (kIsWeb && !await _webLibraryServed()) {
+      throw StateError('web/pkg/ is missing on the server');
+    }
+    await vod.init();
     return true;
   } catch (error, stack) {
     debugPrint(
       'vodozemac failed to initialise; continuing without end-to-end '
       'encryption. Encrypted rooms will not be readable.\n$error\n$stack',
     );
+    return false;
+  }
+}
+
+/// Whether the server has the browser build of vodozemac next to the app.
+Future<bool> _webLibraryServed() async {
+  try {
+    final response = await http.head(
+      Uri.base.resolve('pkg/vodozemac_bindings_dart.js'),
+    );
+    return response.statusCode == 200;
+  } catch (_) {
     return false;
   }
 }

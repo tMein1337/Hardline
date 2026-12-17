@@ -31,9 +31,22 @@ Future<void> copySecret(String secret) async {
     await Clipboard.setData(ClipboardData(text: secret));
   }
   Timer(kSecretClipboardLifetime, () async {
-    final current = await Clipboard.getData(Clipboard.kTextPlain);
-    if (current?.text == secret) {
-      await Clipboard.setData(const ClipboardData(text: ''));
+    try {
+      String? current;
+      try {
+        current = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      } catch (_) {
+        // A browser may refuse to read the clipboard (no permission, tab in
+        // the background). Then it cannot be told whether the secret is still
+        // there, and it is cleared anyway: an emptied clipboard costs less
+        // than a recovery key left on it.
+        current = secret;
+      }
+      if (current == secret) {
+        await Clipboard.setData(const ClipboardData(text: ''));
+      }
+    } catch (error) {
+      debugPrint('Could not clear the copied secret: $error');
     }
   });
 }

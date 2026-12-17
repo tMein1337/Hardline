@@ -9,14 +9,16 @@ The same app, built for a browser, served from your own server. On an iPhone
 or iPad, open it in Safari and add it to the home screen: it then runs as a
 web app in its own window, with no App Store and no Apple developer account.
 
-This is an early stage. Signing in, syncing, and reading and sending
-end-to-end encrypted messages work. Not yet:
+This is an early stage. Signing in with a password, syncing, and reading and
+sending end-to-end encrypted messages work. Not yet:
 
 - a layout for phone screens (it is the desktop layout)
+- signing in through the browser (SSO, next-gen auth): password only
 - notifications while the app is closed (Web Push)
-- voice messages, local search, the key export's speed (it works, slowly)
+- voice messages, local search, exporting and importing room keys
 - calls (not tried in a browser yet)
-- keeping two tabs of one account apart: use one tab per account
+
+An account is open in one tab at a time; a second tab says so.
 
 ## Building
 

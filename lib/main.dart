@@ -160,7 +160,14 @@ Future<void> main(List<String> args) async {
 /// What the store holds there is IndexedDB's, protected by the browser and,
 /// for a web app on an iPhone's home screen, by the phone's own encryption.
 Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
-  final storageKey = bootStorageKey(readAccounts(prefs));
+  // Tabs take the place of windows: one with every account open refuses, as
+  // a window would.
+  final opened = await _claimAccount(readAccounts(prefs), null);
+  if (opened case _Refused(:final title, :final message)) {
+    runAccountWindowNotice(prefs: prefs, title: title, message: message);
+    return;
+  }
+  final storageKey = (opened as _Claimed).storageKey;
   final client = await buildMatrixClient(
     encryptionAvailable: encryptionAvailable,
     storageKey: storageKey,

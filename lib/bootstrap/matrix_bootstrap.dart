@@ -17,6 +17,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
+import '../core/storage/browser_storage.dart'
+    if (dart.library.js_interop) '../core/storage/browser_storage_web.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -152,10 +154,18 @@ Future<Client> buildMatrixClient({
 /// the same work on the same thread with extra copying.
 Future<Client> _buildWebClient(String storageKey) async {
   final clientName = _clientNameFor(storageKey);
-  final database = await MatrixSdkDatabase.init(
-    clientName,
-    maxFileSize: _maxCachedFileSize,
-  );
+  // Another tab of the site may have this account open.
+  await accountLocks.acquire(storageKey);
+  final MatrixSdkDatabase database;
+  try {
+    database = await MatrixSdkDatabase.init(
+      clientName,
+      maxFileSize: _maxCachedFileSize,
+    );
+  } catch (_) {
+    await accountLocks.release(storageKey);
+    rethrow;
+  }
   return _client(
     clientName,
     database: database,
@@ -288,9 +298,14 @@ Future<void> _retireFileCache(Directory root, String storageKey) async {
 /// Failures are logged rather than thrown; leftover files are untidy, not
 /// broken, and this always runs during a teardown that has to complete.
 Future<void> deleteAccountStorage(String storageKey) async {
-  // In a browser `Client.logout()` has already emptied the IndexedDB store,
-  // and there are no files beside it.
-  if (kIsWeb) return;
+  if (kIsWeb) {
+    // The account's IndexedDB database, which holds all of it. Deleted even
+    // when `Client.logout()` has emptied it: a sign-out that could not reach
+    // the server, or an account that was never signed in, leaves it full.
+    if (await accountLocks.isOpenElsewhere(storageKey)) return;
+    await deleteBrowserDatabase(_clientNameFor(storageKey));
+    return;
+  }
   // Another window is using it. Deleting its lock file would let a third
   // window open the account beside it, and on Windows the database could not
   // be deleted anyway.

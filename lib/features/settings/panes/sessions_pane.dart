@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import '../../common/app_tooltip.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -71,8 +72,9 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           const SizedBox(height: 32),
           const _SasDisplayCard(),
           const SizedBox(height: 32),
-          const RoomKeysCard(),
-          const SizedBox(height: 32),
+          // Exporting keys needs a file and an isolate, neither of which the
+          // web build has yet.
+          if (!kIsWeb) ...[const RoomKeysCard(), const SizedBox(height: 32)],
           SettingsLabel(l10n.sessions),
         ],
         sessions.when(
@@ -208,8 +210,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
                 _EncryptionCard(),
                 SizedBox(height: 14),
                 _SasDisplayCard(),
-                SizedBox(height: 14),
-                RoomKeysCard(),
+                if (!kIsWeb) ...[SizedBox(height: 14), RoomKeysCard()],
               ],
             )
           : null,

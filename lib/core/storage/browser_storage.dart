@@ -1,0 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The desktop side of `browser_storage_web.dart`: nothing to do, since the
+// callers only reach these in a browser.
+
+Future<bool> tryBrowserLock(String name) async => true;
+
+Future<void> releaseBrowserLock(String name) async {}
+
+Future<void> deleteBrowserDatabase(String name) async {}
