@@ -244,8 +244,10 @@ class NiriFocusWatcher {
         ? _names.putIfAbsent(window.pid, () => resolve(window.pid))
         : '';
     // An X11 program shows up as the bridge that hosts it. Its class, which
-    // niri reports as the app id, names the program instead — for a Wine game
-    // that is the `.exe` again.
+    // niri reports as the app id, names the program instead: for plain Wine
+    // that is the `.exe` again, for a Proton game Steam's `steam_app_<id>`.
+    // Not the name Windows reports for the same game, but a name, and one
+    // that stays the same, so a layout can still be assigned to it.
     if (executable.isEmpty || _x11Bridges.contains(executable)) {
       executable = window.appId.toLowerCase();
     }

@@ -411,6 +411,21 @@ void main() {
       expect(find.byType(Opacity), findsNothing);
     });
 
+    // The Linux runner unmaps the window on hide only once the overlay says
+    // it has drawn itself empty, and it asks with an opacity of zero —
+    // whether or not the overlay was at zero already.
+    testWidgets('an opacity of zero is confirmed once drawn', (tester) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      for (var i = 0; i < 2; i++) {
+        said.clear();
+        overlay.receive(const OverlayOpacity(0).encode());
+        expect(said, isEmpty);
+        await tester.pump();
+        expect(decoded().single, isA<OverlayFaded>());
+      }
+    });
+
     // The app's second sending after `ready` is the same roster. Nothing is
     // dirtied by it, so no frame would happen on its own — and the app would
     // wait for ever for a confirmation of the serial it is watching for.

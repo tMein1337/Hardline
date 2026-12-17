@@ -51,6 +51,12 @@ class OverlayBridge {
   void PushOpacity(int alpha);
   void Emit(const gchar* method, FlValue* arguments);
 
+  // A hide in two steps: the overlay fades itself out, then the window is
+  // unmapped (on its `OverlayFaded`, or after a timeout).
+  void FinishHide();
+  void CancelHide();
+  static gboolean OnHideTimeout(gpointer self);
+
   // X11 only; false (and nothing done) anywhere else.
   bool RegisterHotkey(int id, int modifiers, int key);
   void UnregisterHotkey(int id);
@@ -65,6 +71,8 @@ class OverlayBridge {
   FlMethodChannel* events_ = nullptr;
   FlMethodChannel* to_overlay_ = nullptr;
   std::unique_ptr<OverlayWindow> overlay_;
+  bool hiding_ = false;
+  guint hide_timer_ = 0;
 
   // X11: the root window's events are watched (focus changes, hotkeys).
   bool x11_ = false;

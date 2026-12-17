@@ -73,12 +73,15 @@ class OverlayWindow {
   void Hide();
   bool visible() const { return visible_; }
 
-  // Whether the HUD may be seen at all: false while Dart holds it at zero
-  // opacity, which it does from `show` until the overlay has drawn the call
-  // it was shown for. The window stays unmapped until then, so neither the
-  // previous call's last frame nor a frame drawn before the fade arrived is
-  // ever on screen.
+  // Whether the window may be mapped. The bridge holds it back on the first
+  // show of a session, until the overlay has drawn the call it was shown
+  // for, so nothing drawn before the first fade arrived is on screen. Later
+  // shows map it at once; see OverlayBridge::FinishHide for why that is
+  // safe and why it has to be.
   void SetRevealed(bool revealed);
+
+  // Whether the window has been on screen at least once.
+  bool mapped_before() const { return mapped_before_; }
 
   // Whether the mouse falls through to whatever is underneath. Off while the
   // HUD is being dragged into place.
@@ -118,6 +121,7 @@ class OverlayWindow {
   // again, without Dart knowing either happened.
   bool wanted_ = false;
   bool revealed_ = false;
+  bool mapped_before_ = false;
   bool click_through_ = true;
   std::string monitor_id_;
   guint raise_timer_ = 0;

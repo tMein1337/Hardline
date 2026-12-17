@@ -246,6 +246,7 @@ void OverlayWindow::Update() {
     return;
   }
   gtk_widget_show(GTK_WIDGET(window_));
+  mapped_before_ = true;
   ApplyInputRegion();
   if (!layer_shell_) {
     GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window_));

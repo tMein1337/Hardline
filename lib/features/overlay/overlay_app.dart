@@ -143,9 +143,12 @@ class OverlayModel extends ChangeNotifier {
       _confirmAfterFrame();
     } else if (message is OverlayOpacity) {
       final alpha = message.alpha.clamp(0, 255);
-      if (alpha == _opacity) return;
-      _opacity = alpha;
-      notifyListeners();
+      if (alpha != _opacity) {
+        _opacity = alpha;
+        notifyListeners();
+      }
+      // Confirmed even when nothing changed: the runner is waiting for it.
+      if (alpha == 0) _confirmFadedAfterFrame();
     } else if (message is OverlaySpeaking) {
       // The hot path. A set of ids, several times a second, and nothing else —
       // avatars are kilobytes and do not belong in a message sent at that rate.
@@ -172,6 +175,12 @@ class OverlayModel extends ChangeNotifier {
     });
     // A post-frame callback does not ask for a frame, and a snapshot equal to
     // the last one would not have dirtied anything.
+    binding.scheduleFrame();
+  }
+
+  void _confirmFadedAfterFrame() {
+    final binding = SchedulerBinding.instance;
+    binding.addPostFrameCallback((_) => _send(const OverlayFaded().encode()));
     binding.scheduleFrame();
   }
 

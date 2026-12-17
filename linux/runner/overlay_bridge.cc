@@ -23,6 +23,13 @@ constexpr char kControlChannel[] = "hardline/overlay";
 constexpr char kEventChannel[] = "hardline/overlay_events";
 constexpr char kOverlayChannel[] = "hardline/overlay_state";
 
+// `OverlayFaded.encode()` in lib/features/overlay/overlay_wire.dart.
+constexpr char kFadedEvent[] = "{\"kind\":\"faded\"}";
+
+// How long a hide waits for the overlay to report it has faded before the
+// window is unmapped anyway.
+constexpr guint kHideTimeoutMs = 500;
+
 // The Win32 modifier bits Dart sends (`HotkeyModifier`), whatever the system.
 constexpr int kModAlt = 1;
 constexpr int kModControl = 2;
@@ -227,6 +234,7 @@ OverlayBridge::~OverlayBridge() {
                              this);
   }
 #endif
+  CancelHide();
   overlay_ = nullptr;
   g_clear_object(&to_overlay_);
   g_clear_object(&events_);
@@ -245,10 +253,17 @@ void OverlayBridge::OnControlCall(FlMethodChannel* channel,
 // and drawn. Forwarded verbatim, as on Windows.
 void OverlayBridge::OnOverlayCall(FlMethodChannel* channel, FlMethodCall* call,
                                   gpointer self) {
+  auto* bridge = static_cast<OverlayBridge*>(self);
   FlValue* args = fl_method_call_get_args(call);
   if (g_strcmp0(fl_method_call_get_name(call), "event") == 0 &&
       args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
-    static_cast<OverlayBridge*>(self)->Emit("overlayEvent", args);
+    // `OverlayFaded`, the overlay's answer to a hide, is this file's own
+    // business; see FinishHide.
+    if (g_strcmp0(fl_value_get_string(args), kFadedEvent) == 0) {
+      if (bridge->hiding_) bridge->FinishHide();
+    } else {
+      bridge->Emit("overlayEvent", args);
+    }
   }
   g_autoptr(FlMethodResponse) response = Respond();
   fl_method_call_respond(call, response, nullptr);
@@ -331,13 +346,19 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
       return FL_METHOD_RESPONSE(fl_method_error_response_new(
           "overlay_unavailable", failure.c_str(), nullptr));
     }
+    CancelHide();
     overlay_->SetMonitor(StringArg(args, "monitor"));
     overlay_->SetClickThrough(BoolArg(args, "clickThrough", true));
     // Before the state, so the frame that draws it is already at this
     // opacity. The overlay engine may not be listening yet on the first
     // show; it then announces itself and the app sends everything again.
     const int opacity = IntArg(args, "opacity", 255);
-    overlay_->SetRevealed(opacity > 0);
+    // Unmapped until revealed only before the window has ever been on
+    // screen. After that it holds an empty frame (see FinishHide), and it has
+    // to be mapped for the engine to draw at all: GTK stops its frames while
+    // the window is unmapped, so the call would never be drawn and never
+    // revealed.
+    overlay_->SetRevealed(opacity > 0 || overlay_->mapped_before());
     PushOpacity(opacity);
     if (!overlay_->Show()) {
       return FL_METHOD_RESPONSE(fl_method_error_response_new(
@@ -348,7 +369,18 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
   }
 
   if (g_strcmp0(method, "hide") == 0) {
-    if (overlay_) overlay_->Hide();
+    if (overlay_ && overlay_->visible()) {
+      // Not unmapped yet: first the overlay draws itself empty, so that the
+      // frame the window holds when it is mapped for the next call is not
+      // this call's roster. See FinishHide.
+      hiding_ = true;
+      overlay_->SetClickThrough(true);
+      PushOpacity(0);
+      if (hide_timer_ != 0) g_source_remove(hide_timer_);
+      hide_timer_ = g_timeout_add(kHideTimeoutMs, OnHideTimeout, this);
+    } else if (overlay_) {
+      overlay_->Hide();
+    }
     return Respond();
   }
 
@@ -402,6 +434,27 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
   }
 
   return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+}
+
+void OverlayBridge::FinishHide() {
+  CancelHide();
+  if (overlay_) overlay_->Hide();
+}
+
+void OverlayBridge::CancelHide() {
+  hiding_ = false;
+  if (hide_timer_ != 0) {
+    g_source_remove(hide_timer_);
+    hide_timer_ = 0;
+  }
+}
+
+gboolean OverlayBridge::OnHideTimeout(gpointer self) {
+  auto* bridge = static_cast<OverlayBridge*>(self);
+  // Removed by returning; FinishHide must not remove it again.
+  bridge->hide_timer_ = 0;
+  bridge->FinishHide();
+  return G_SOURCE_REMOVE;
 }
 
 bool OverlayBridge::RegisterHotkey(int id, int modifiers, int key) {

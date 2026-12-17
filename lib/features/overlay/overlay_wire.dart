@@ -308,6 +308,21 @@ class OverlayOpacity {
   String encode() => jsonEncode({'kind': 'opacity', 'alpha': alpha});
 }
 
+/// The overlay isolate saying it has drawn itself invisible.
+///
+/// The answer to an [OverlayOpacity] of zero, once the frame is finished. The
+/// Linux runner waits for it before it unmaps the window on `hide`, so that
+/// what the window holds when it is mapped again for the next call is an
+/// empty frame, not the last call's roster. It cannot simply keep the window
+/// unmapped until the next call has drawn: GTK stops the engine's frames
+/// while the window is unmapped, so that call would never draw.
+@immutable
+class OverlayFaded {
+  const OverlayFaded();
+
+  String encode() => jsonEncode({'kind': 'faded'});
+}
+
 /// The overlay isolate saying it is listening.
 ///
 /// Sent once, the moment its handler is installed. **Anything pushed before
@@ -377,6 +392,7 @@ Object? decodeOverlayMessage(String? payload) {
       'edit' => OverlayEdit.fromJson(json),
       'editDone' => const OverlayEditDone(),
       'opacity' => OverlayOpacity.fromJson(json),
+      'faded' => const OverlayFaded(),
       'ready' => const OverlayReady(),
       'drawn' => OverlayDrawn.fromJson(json),
       _ => null,
