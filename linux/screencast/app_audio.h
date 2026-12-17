@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "rtc_audio_source.h"
@@ -63,6 +64,10 @@ class AppAudioCapture {
     bool primed = false;
     // 10 ms ticks in a row with nothing to mix.
     int starved = 0;
+    // 10 ms ticks since samples last arrived.
+    int idle_ticks = 0;
+    // Its program's stream has ended: played to the end, then dropped.
+    bool draining = false;
   };
 
   // pulse callbacks, all on the pulse mainloop thread.
@@ -100,7 +105,7 @@ class AppAudioCapture {
   // Sink inputs waiting for their sink's info.
   std::map<uint32_t, uint32_t> waiting_for_sink_;
   // Sink inputs whose recording failed, to drop outside its callback.
-  std::vector<pa_stream*> failed_;
+  std::vector<std::pair<pa_stream*, uint32_t>> failed_;
 
   std::mutex mutex_;
   std::map<uint32_t, Pending> pending_;

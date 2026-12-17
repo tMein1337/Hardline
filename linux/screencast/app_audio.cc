@@ -36,6 +36,9 @@ constexpr size_t kTrimToSamples = 8 * kFrameSamples;
 // primed; only after this many 10 ms ticks with nothing at all has it
 // stopped, and refills before it is heard again.
 constexpr int kStarvedTicks = 10;
+// An unprimed input with less than that is played anyway once nothing more
+// has arrived for this many ticks: a click shorter than 60 ms.
+constexpr int kQuietTicks = 3;
 
 std::string OwnBinary() {
   char path[PATH_MAX];
@@ -67,7 +70,7 @@ AppAudioCapture::~AppAudioCapture() {
     pa_stream_unref(entry.second.stream);
   }
   inputs_.clear();
-  for (pa_stream* failed : failed_) pa_stream_unref(failed);
+  for (const auto& entry : failed_) pa_stream_unref(entry.first);
   failed_.clear();
   if (context_ != nullptr) {
     pa_context_set_state_callback(context_, nullptr, nullptr);
@@ -286,23 +289,28 @@ void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
 void AppAudioCapture::OnStreamState(pa_stream* stream, void* data) {
   if (pa_stream_get_state(stream) != PA_STREAM_FAILED) return;
   auto* self = static_cast<AppAudioCapture*>(data);
-  const uint32_t index = pa_stream_get_monitor_stream(stream);
+  uint32_t index = PA_INVALID_INDEX;
+  for (const auto& entry : self->inputs_) {
+    if (entry.second.stream == stream) index = entry.first;
+  }
+  if (index == PA_INVALID_INDEX) return;
   fprintf(stderr, "[screencast] recording sink input %u failed: %s\n", index,
           pa_strerror(pa_context_errno(self->context_)));
   // Held until then, so the pointer stays valid even if it is replaced.
   pa_stream_ref(stream);
   // Dropped, so that the next change to the program's stream (it moving,
   // say) tries again. Not here: this runs inside the stream's own callback.
-  self->failed_.push_back(stream);
+  // The index is kept beside it: a failed stream is soon cut off from its
+  // context, and then cannot be asked any more.
+  self->failed_.push_back({stream, index});
   pa_mainloop_api* api = pa_threaded_mainloop_get_api(self->mainloop_);
   api->defer_new(
       api,
       [](pa_mainloop_api* api, pa_defer_event* event, void* data) {
         api->defer_free(event);
         auto* self = static_cast<AppAudioCapture*>(data);
-        for (pa_stream* failed : self->failed_) {
+        for (const auto& [failed, index] : self->failed_) {
           // Only if it is still the recording of its index, not a newer one.
-          const uint32_t index = pa_stream_get_monitor_stream(failed);
           auto it = self->inputs_.find(index);
           if (it != self->inputs_.end() && it->second.stream == failed) {
             self->RemoveInput(index);
@@ -323,8 +331,16 @@ void AppAudioCapture::RemoveInput(uint32_t index) {
   pa_stream_unref(it->second.stream);
   inputs_.erase(it);
 
+  // What it already played still goes out: a short sound may be all there
+  // was, and the end of a longer one should not be cut off.
   std::lock_guard<std::mutex> lock(mutex_);
-  pending_.erase(index);
+  auto pending = pending_.find(index);
+  if (pending == pending_.end()) return;
+  if (pending->second.samples.empty()) {
+    pending_.erase(pending);
+  } else {
+    pending->second.draining = true;
+  }
 }
 
 void AppAudioCapture::OnRead(pa_stream* stream, size_t, void* data) {
@@ -341,7 +357,11 @@ void AppAudioCapture::OnRead(pa_stream* stream, size_t, void* data) {
       const auto* samples = static_cast<const int16_t*>(bytes);
       const size_t count = length / sizeof(int16_t);
       std::lock_guard<std::mutex> lock(self->mutex_);
-      auto& pending = self->pending_[index].samples;
+      Pending& input = self->pending_[index];
+      input.idle_ticks = 0;
+      // A recording of the same stream again (it moved): carry on.
+      input.draining = false;
+      auto& pending = input.samples;
       pending.insert(pending.end(), samples, samples + count);
       if (pending.size() > kMaxSamples) {
         pending.erase(pending.begin(),
@@ -364,10 +384,22 @@ void AppAudioCapture::MixLoop() {
     std::fill(sum.begin(), sum.end(), 0);
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      for (auto& entry : pending_) {
-        Pending& input = entry.second;
+      for (auto it = pending_.begin(); it != pending_.end();) {
+        Pending& input = it->second;
+        if (input.draining && input.samples.empty()) {
+          it = pending_.erase(it);
+          continue;
+        }
+        ++it;
         if (!input.primed) {
-          if (input.samples.size() < kPrimeSamples) continue;
+          // Waits for enough to bridge PipeWire's blocks, but not for a
+          // sound shorter than that: once nothing more has come for a few
+          // ticks, or the stream has ended, what is there is all there is.
+          ++input.idle_ticks;
+          if (input.samples.size() < kPrimeSamples && !input.draining &&
+              (input.samples.empty() || input.idle_ticks < kQuietTicks)) {
+            continue;
+          }
           input.primed = true;
         }
         const size_t take = std::min(kFrameSamples, input.samples.size());
