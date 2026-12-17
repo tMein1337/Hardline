@@ -91,9 +91,40 @@ void set_title(GtkWindow* window, const gchar* title) {
   gtk_window_set_title(window, title);
 }
 
-// Returns the new view's id, or -1.
+// The smallest a chat window gets: header, a few messages, the composer.
+constexpr gint kMinWidth = 360;
+constexpr gint kMinHeight = 420;
+
+// A frame from Dart: {x, y, width, height}, as get_frame gives it.
+struct Frame {
+  gint x, y, width, height;
+};
+
+bool frame_of(FlValue* args, Frame* frame) {
+  FlValue* value = fl_value_lookup_string(args, "frame");
+  if (value == nullptr || fl_value_get_type(value) != FL_VALUE_TYPE_MAP) {
+    return false;
+  }
+  gint64 numbers[4];
+  const gchar* keys[] = {"x", "y", "width", "height"};
+  for (int i = 0; i < 4; i++) {
+    FlValue* number = fl_value_lookup_string(value, keys[i]);
+    if (number == nullptr || fl_value_get_type(number) != FL_VALUE_TYPE_INT) {
+      return false;
+    }
+    numbers[i] = fl_value_get_int(number);
+  }
+  if (numbers[2] <= 0 || numbers[3] <= 0) return false;
+  *frame = {static_cast<gint>(numbers[0]), static_cast<gint>(numbers[1]),
+            static_cast<gint>(numbers[2]), static_cast<gint>(numbers[3])};
+  return true;
+}
+
+// Returns the new view's id, or -1. At |frame| when there is one: its size
+// everywhere, its position only where the desktop lets a window choose
+// (X11; Wayland places windows itself).
 int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
-                    gint height) {
+                    gint height, const Frame* frame) {
   GtkWindow* window = GTK_WINDOW(gtk_window_new(GTK_WINDOW_TOPLEVEL));
   switch (host->frame) {
     case WindowFrame::kNone:
@@ -110,7 +141,17 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
       break;
   }
   set_title(window, title != nullptr && *title != '\0' ? title : "Hardline");
-  gtk_window_set_default_size(window, width, height);
+  GdkGeometry hints{};
+  hints.min_width = kMinWidth;
+  hints.min_height = kMinHeight;
+  gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
+  if (frame != nullptr) {
+    gtk_window_set_default_size(window, MAX(frame->width, kMinWidth),
+                                MAX(frame->height, kMinHeight));
+    gtk_window_move(window, frame->x, frame->y);
+  } else {
+    gtk_window_set_default_size(window, width, height);
+  }
 
   FlView* view = fl_view_new_for_engine(host->engine);
   GdkRGBA background_color;
@@ -168,10 +209,13 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
       response = FL_METHOD_RESPONSE(fl_method_error_response_new(
           "bad-args", "open needs width and height.", nullptr));
     } else {
+      Frame frame;
+      const bool has_frame = frame_of(args, &frame);
       const int64_t view_id = open_window(
           host, string_of(args, "title"),
           static_cast<gint>(fl_value_get_int(width)),
-          static_cast<gint>(fl_value_get_int(height)));
+          static_cast<gint>(fl_value_get_int(height)),
+          has_frame ? &frame : nullptr);
       g_autoptr(FlValue) result =
           view_id < 0 ? fl_value_new_null() : fl_value_new_int(view_id);
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
@@ -185,6 +229,23 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
       // in the meantime, is not an error worth reporting.
     } else if (g_strcmp0(method, "show") == 0) {
       gtk_window_present(it->second);
+    } else if (g_strcmp0(method, "setAlwaysOnTop") == 0) {
+      FlValue* on_top = fl_value_lookup_string(args, "onTop");
+      gtk_window_set_keep_above(
+          it->second, on_top != nullptr &&
+                          fl_value_get_type(on_top) == FL_VALUE_TYPE_BOOL &&
+                          fl_value_get_bool(on_top));
+    } else if (g_strcmp0(method, "getFrame") == 0) {
+      gint x = 0, y = 0, frame_width = 0, frame_height = 0;
+      gtk_window_get_position(it->second, &x, &y);
+      gtk_window_get_size(it->second, &frame_width, &frame_height);
+      g_autoptr(FlValue) result = fl_value_new_map();
+      fl_value_set_string_take(result, "x", fl_value_new_int(x));
+      fl_value_set_string_take(result, "y", fl_value_new_int(y));
+      fl_value_set_string_take(result, "width", fl_value_new_int(frame_width));
+      fl_value_set_string_take(result, "height",
+                               fl_value_new_int(frame_height));
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
     } else if (g_strcmp0(method, "setTitle") == 0) {
       const gchar* title = string_of(args, "title");
       if (title != nullptr && *title != '\0') set_title(it->second, title);

@@ -44,6 +44,9 @@ class ChatWindow : public Win32Window {
   // Shows the window and gives it the keyboard.
   void Activate();
 
+  // Keeps the window above all others, or stops doing so.
+  void SetAlwaysOnTop(bool on_top);
+
  protected:
   bool OnCreate() override;
   void OnDestroy() override;
@@ -71,10 +74,21 @@ class ChatWindowHost {
   ChatWindowHost(const ChatWindowHost&) = delete;
   ChatWindowHost& operator=(const ChatWindowHost&) = delete;
 
+  bool HasWindows() const { return !windows_.empty(); }
+
+  // Asks Dart to close every window, which takes their views out of its
+  // tree first, and runs |done| once it has, or once it cannot. Before the
+  // main window closes: the engine only asks the app whether it may quit
+  // when the last window closes.
+  void CloseAll(std::function<void()> done);
+
  private:
-  // Returns the new view's id, or -1 if the window could not be made.
+  // Returns the new view's id, or -1 if the window could not be made. At
+  // |frame| (physical pixels, as GetFrame gives it) when there is one and it
+  // is still on a screen, else |width| x |height| logical pixels beside the
+  // main window.
   int64_t Open(FlutterDesktopEngineRef engine, const std::wstring& title,
-               int width, int height);
+               int width, int height, const RECT* frame);
   ChatWindow* Find(int64_t view_id);
 
   HWND main_window_;

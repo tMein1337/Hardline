@@ -58,6 +58,21 @@ std::optional<int64_t> IntFrom(const EncodableValue* value) {
   return std::nullopt;
 }
 
+// A frame from Dart: {x, y, width, height}.
+std::optional<RECT> RectFrom(const EncodableValue* value) {
+  const auto* map = value ? std::get_if<EncodableMap>(value) : nullptr;
+  if (map == nullptr) return std::nullopt;
+  const auto x = IntFrom(Lookup(*map, "x"));
+  const auto y = IntFrom(Lookup(*map, "y"));
+  const auto width = IntFrom(Lookup(*map, "width"));
+  const auto height = IntFrom(Lookup(*map, "height"));
+  if (!x || !y || !width || !height || *width <= 0 || *height <= 0) {
+    return std::nullopt;
+  }
+  return RECT{static_cast<LONG>(*x), static_cast<LONG>(*y),
+              static_cast<LONG>(*x + *width), static_cast<LONG>(*y + *height)};
+}
+
 std::string StringFrom(const EncodableValue* value) {
   if (value == nullptr) return {};
   if (const auto* v = std::get_if<std::string>(value)) return *v;
@@ -78,6 +93,13 @@ ChatWindow::~ChatWindow() {
   // OnDestroy is no longer this class's, and the view would outlive its
   // window.
   Destroy();
+}
+
+void ChatWindow::SetAlwaysOnTop(bool on_top) {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  ::SetWindowPos(hwnd, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 void ChatWindow::Activate() {
@@ -117,9 +139,8 @@ void ChatWindow::OnDestroy() {
 }
 
 Win32Window::Size ChatWindow::MinimumSize() const {
-  // One chat, not the three columns: as narrow as a chat pane may get
-  // (kMinSplitPaneWidth in split_chat_area.dart).
-  return Size(320, 320);
+  // One chat, not the three columns: header, a few messages, the composer.
+  return Size(360, 420);
 }
 
 const wchar_t* ChatWindow::WindowClassName() const {
@@ -129,6 +150,13 @@ const wchar_t* ChatWindow::WindowClassName() const {
 LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
                                    WPARAM const wparam,
                                    LPARAM const lparam) noexcept {
+  // Before the engine sees it: its lifecycle handling takes the close of
+  // what it thinks is the last window for the app quitting.
+  if (message == WM_CLOSE && on_close_requested_ && view_id_ >= 0) {
+    on_close_requested_(view_id_);
+    return 0;
+  }
+
   // Plugins that watch top-level windows see this one too, as they do the
   // windows of Flutter's own windowing API.
   if (controller_ != nullptr) {
@@ -145,13 +173,6 @@ LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
         LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0;
     on_active_changed_(view_id_, active);
     // On to Win32Window, which gives the view the keyboard.
-  }
-
-  if (message == WM_CLOSE) {
-    if (on_close_requested_ && view_id_ >= 0) {
-      on_close_requested_(view_id_);
-      return 0;
-    }
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
@@ -179,12 +200,17 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
         result->Error("bad-args", "open needs engineId, width and height.");
         return;
       }
+      std::optional<RECT> frame;
+      if (const auto* value = Lookup(*args, "frame")) {
+        frame = RectFrom(value);
+      }
       FlutterDesktopEngineRef engine = FlutterDesktopEngineForId(*engine_id);
       const int64_t view_id =
           engine == nullptr
               ? -1
               : Open(engine, Utf16FromUtf8(StringFrom(Lookup(*args, "title"))),
-                     static_cast<int>(*width), static_cast<int>(*height));
+                     static_cast<int>(*width), static_cast<int>(*height),
+                     frame ? &*frame : nullptr);
       result->Success(view_id < 0 ? EncodableValue()
                                   : EncodableValue(view_id));
       return;
@@ -200,6 +226,26 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
     }
     if (method == "show") {
       window->Activate();
+    } else if (method == "setAlwaysOnTop") {
+      const auto* on_top = Lookup(*args, "onTop");
+      const bool* value = on_top ? std::get_if<bool>(on_top) : nullptr;
+      window->SetAlwaysOnTop(value != nullptr && *value);
+    } else if (method == "getFrame") {
+      RECT normal;
+      bool maximized;
+      if (!window->GetPlacement(&normal, &maximized)) {
+        result->Success();
+        return;
+      }
+      result->Success(EncodableValue(EncodableMap{
+          {EncodableValue("x"), EncodableValue(static_cast<int>(normal.left))},
+          {EncodableValue("y"), EncodableValue(static_cast<int>(normal.top))},
+          {EncodableValue("width"),
+           EncodableValue(static_cast<int>(normal.right - normal.left))},
+          {EncodableValue("height"),
+           EncodableValue(static_cast<int>(normal.bottom - normal.top))},
+      }));
+      return;
     } else if (method == "setTitle") {
       const std::wstring title =
           Utf16FromUtf8(StringFrom(Lookup(*args, "title")));
@@ -226,9 +272,28 @@ ChatWindow* ChatWindowHost::Find(int64_t view_id) {
   return it == windows_.end() ? nullptr : it->second.get();
 }
 
+void ChatWindowHost::CloseAll(std::function<void()> done) {
+  // Whatever Dart answers, or if it never can, the windows go and the main
+  // window closes: a close nobody can finish would leave it stuck open.
+  std::weak_ptr<bool> alive = alive_;
+  auto finish = [this, alive, done]() {
+    // The host gone means the main window is gone too: nothing to close.
+    if (alive.expired()) return;
+    windows_.clear();
+    done();
+  };
+  auto reply = std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+      [finish](const EncodableValue*) { finish(); },
+      [finish](const std::string&, const std::string&, const EncodableValue*) {
+        finish();
+      },
+      finish);
+  channel_->InvokeMethod("closeAll", nullptr, std::move(reply));
+}
+
 int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
-                             const std::wstring& title, int width,
-                             int height) {
+                             const std::wstring& title, int width, int height,
+                             const RECT* frame) {
   auto window = std::make_unique<ChatWindow>(engine, [this](int64_t view_id) {
     // Dart takes the view out of its tree first, then calls `close`. If
     // nobody on the Dart side answers, the window goes anyway.
@@ -259,22 +324,27 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
                       Win32Window::Size(width, height))) {
     return -1;
   }
-  // Then moved beside the main window, on its monitor, at that monitor's
-  // scale. In physical pixels throughout: Win32Window::Create takes a logical
-  // origin, which cannot be left of or above the primary monitor, and finds
-  // the monitor to scale for from a point that is not where it ends up.
+  // Then moved where it was last time, or else beside the main window, on
+  // its monitor, at that monitor's scale. In physical pixels throughout, and
+  // through RestorePlacement, which keeps WM_DPICHANGED from scaling a frame
+  // that is already in the target monitor's pixels a second time:
+  // Win32Window::Create takes a logical origin, which cannot be left of or
+  // above the primary monitor, and finds the monitor to scale for from a
+  // point that is not where the window ends up.
+  bool placed = frame != nullptr && window->RestorePlacement(*frame, false);
   RECT main_frame;
-  // Not while the main window is minimised or in the tray, whose frame is
-  // then nowhere anyone can see.
-  if (main_window_ != nullptr && ::IsWindowVisible(main_window_) &&
+  // Not beside a main window that is minimised or in the tray, whose frame
+  // is then nowhere anyone can see.
+  if (!placed && main_window_ != nullptr && ::IsWindowVisible(main_window_) &&
       !::IsIconic(main_window_) &&
       ::GetWindowRect(main_window_, &main_frame)) {
     const double scale = FlutterDesktopGetDpiForHWND(main_window_) / 96.0;
     const int offset = static_cast<int>(kCascadeOffset * scale);
-    ::SetWindowPos(window->GetHandle(), nullptr, main_frame.left + offset,
-                   main_frame.top + offset, static_cast<int>(width * scale),
-                   static_cast<int>(height * scale),
-                   SWP_NOZORDER | SWP_NOACTIVATE);
+    const RECT beside{
+        main_frame.left + offset, main_frame.top + offset,
+        main_frame.left + offset + static_cast<LONG>(width * scale),
+        main_frame.top + offset + static_cast<LONG>(height * scale)};
+    window->RestorePlacement(beside, false);
   }
   const int64_t view_id = window->view_id();
   windows_[view_id] = std::move(window);

@@ -22,7 +22,7 @@ import 'selection_providers.dart';
 /// it through [activeRoomIdProvider].
 ///
 /// A chat can also go into a window of its own (`chat_windows.dart`); that is
-/// a separate list, and a room moved there leaves the second pane.
+/// a separate list, and a pane showing that room shows a note instead.
 @immutable
 class SplitViewState {
   const SplitViewState({this.roomId, this.secondFocused = false});
@@ -137,8 +137,8 @@ bool opensBeside() {
       : keyboard.isControlPressed;
 }
 
-/// What a click on a room in a list does: in a window of its own with Shift
-/// ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in
+/// What a click on a room in a list does: brings its window forward when it
+/// has one, in a window of its own with Shift ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in
 /// the pane that has the focus.
 void pickRoomFromList(
   WidgetRef ref, {
@@ -146,6 +146,11 @@ void pickRoomFromList(
   required String roomId,
 }) {
   final windows = ref.read(chatWindowsProvider.notifier);
+  // A room in a window of its own: that window comes forward.
+  if (windows.entryFor(roomId) case final entry?) {
+    windows.show(entry.viewId);
+    return;
+  }
   if (opensInWindow() && windows.supported) {
     final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
     windows.open(roomId, roomName: name);

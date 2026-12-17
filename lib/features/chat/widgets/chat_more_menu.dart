@@ -11,8 +11,6 @@ import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
 import '../../../core/util/display_name.dart';
 import '../../rooms/room_widgets/room_widgets_dialog.dart';
-import '../../shell/chat_window_scope.dart';
-import '../../shell/chat_windows.dart';
 import '../../voice/direct_calls/direct_calls.dart';
 import '../devtools/devtools_dialog.dart';
 import '../export/export_dialog.dart';
@@ -78,21 +76,6 @@ List<CardAction> chatMoreActions(
         label: l10n.ringPartnerVideo(_firstName(room, partner)),
         icon: Icons.videocam_outlined,
         onTap: () => _ring(host, ref, room, partner, video: true),
-      ),
-      kContextDivider,
-    ],
-    if (ref.read(chatWindowsProvider.notifier).supported &&
-        !ChatWindowScope.of(host)) ...[
-      CardAction(
-        key: const Key('chat_more_open_window'),
-        label: l10n.openInNewWindow,
-        icon: Icons.open_in_new,
-        onTap: () => ref
-            .read(chatWindowsProvider.notifier)
-            .open(
-              roomId,
-              roomName: displaySafeName(room.getLocalizedDisplayname()),
-            ),
       ),
       kContextDivider,
     ],

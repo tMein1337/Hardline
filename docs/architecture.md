@@ -144,6 +144,13 @@ windowing API is still experimental; this uses only the multi-view support of
 the embedders, which is stable. macOS is left out because its embedder enables
 several views only through an internal call.
 
+The room stays selected in the main window, which shows a note in its place
+(`chat_in_window_note.dart`). Closing the window brings the chat back there.
+Each room's window frame is kept in the account's own store, so it opens
+where it was left. Before the main window closes on Windows, the runner asks
+the app to close every chat window first, so that the engine's own quit
+request still runs.
+
 ## Theme
 
 Widgets never name a colour or size. They read roles through `context.colors`,

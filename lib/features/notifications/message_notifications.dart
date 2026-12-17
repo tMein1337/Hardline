@@ -23,6 +23,12 @@ final notificationSinkProvider = Provider<NotificationSink>((ref) {
     onOpen: (payload) {
       final target = parseNotificationPayload(payload);
       if (target == null) return;
+      // A room in a window of its own is read there.
+      final windows = ref.read(chatWindowsProvider.notifier);
+      if (windows.entryFor(target.roomId) case final entry?) {
+        windows.show(entry.viewId);
+        return;
+      }
       _openRoom(ref, target.roomId);
     },
   );

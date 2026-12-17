@@ -67,6 +67,10 @@ class _ChatWindowAppState extends ConsumerState<ChatWindowApp> {
   void _close() =>
       ref.read(chatWindowsProvider.notifier).close(widget.entry.viewId);
 
+  /// Closing the window by hand puts the chat back in the main window.
+  void _bringBack() =>
+      ref.read(chatWindowsProvider.notifier).bringBack(widget.entry.viewId);
+
   @override
   Widget build(BuildContext context) {
     final roomId = widget.entry.roomId;
@@ -93,10 +97,13 @@ class _ChatWindowAppState extends ConsumerState<ChatWindowApp> {
       home: CallbackShortcuts(
         bindings: {
           // As in a browser tab or an editor window.
-          const SingleActivator(LogicalKeyboardKey.keyW, control: true): _close,
-          const SingleActivator(LogicalKeyboardKey.keyW, meta: true): _close,
+          const SingleActivator(LogicalKeyboardKey.keyW, control: true):
+              _bringBack,
+          const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
+              _bringBack,
         },
         child: ChatWindowScope(
+          viewId: widget.entry.viewId,
           child: Builder(
             builder: (context) => Scaffold(
               key: Key('chat_window_$roomId'),

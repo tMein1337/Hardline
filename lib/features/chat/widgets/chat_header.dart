@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../shell/chat_window_scope.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
@@ -153,6 +154,7 @@ class ChatHeader extends ConsumerWidget {
                 section: RoomManageSection.members,
               ),
             ),
+          ..._windowButtons(context, ref),
           if (onSwap case final swap?)
             IconButton(
               key: const Key('split_swap'),
@@ -174,5 +176,51 @@ class ChatHeader extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// In the main window, the way to a window of its own; in that window,
+  /// keeping it on top and the way back.
+  List<Widget> _windowButtons(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final windows = ref.read(chatWindowsProvider.notifier);
+    final viewId = ChatWindowScope.viewIdOf(context);
+    if (viewId == null) {
+      if (!windows.supported) return const [];
+      return [
+        IconButton(
+          key: const Key('chat_header_open_window'),
+          tooltip: l10n.openInNewWindow,
+          iconSize: 18,
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.open_in_new, color: colors.textMuted),
+          onPressed: () => windows.open(header.id, roomName: header.name),
+        ),
+      ];
+    }
+    final onTop = ref.watch(
+      chatWindowsProvider.select(
+        (entries) => entries.any((e) => e.viewId == viewId && e.onTop),
+      ),
+    );
+    return [
+      IconButton(
+        key: const Key('chat_window_on_top'),
+        tooltip: l10n.alwaysOnTop,
+        iconSize: 18,
+        visualDensity: VisualDensity.compact,
+        isSelected: onTop,
+        icon: Icon(Icons.push_pin_outlined, color: colors.textMuted),
+        selectedIcon: Icon(Icons.push_pin, color: colors.accent),
+        onPressed: () => windows.setAlwaysOnTop(viewId, !onTop),
+      ),
+      IconButton(
+        key: const Key('chat_window_back'),
+        tooltip: l10n.backToMainWindow,
+        iconSize: 18,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.close_fullscreen, color: colors.textMuted),
+        onPressed: () => windows.bringBack(viewId),
+      ),
+    ];
   }
 }

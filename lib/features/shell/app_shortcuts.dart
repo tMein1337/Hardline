@@ -60,6 +60,12 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       HardwareKeyboard.instance.logicalKeysPressed,
     );
     if (action == null) return false;
+    // The keyboard is the whole engine's, and a chat window is another view
+    // of it: a key typed there is not for this window.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused != null && View.maybeOf(focused) != View.maybeOf(context)) {
+      return false;
+    }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     switch (action) {
       case AppHotkey.searchEverywhere:

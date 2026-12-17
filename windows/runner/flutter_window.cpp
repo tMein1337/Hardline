@@ -152,6 +152,22 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Closing (not to the tray) while chat windows are open: they go first,
+  // then this window closes again as the only one. Before the engine sees
+  // it, since the engine asks the app whether it may quit only when the last
+  // window closes, and with chat windows open this is not it.
+  if (message == WM_CLOSE && !tray_enabled_ && chat_windows_ &&
+      chat_windows_->HasWindows()) {
+    if (!closing_chat_windows_) {
+      closing_chat_windows_ = true;
+      chat_windows_->CloseAll([this, hwnd]() {
+        closing_chat_windows_ = false;
+        ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+      });
+    }
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

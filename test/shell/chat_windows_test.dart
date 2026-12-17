@@ -1,11 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/storage/account_values.dart';
+import 'package:hardline/features/chat/chat_panel.dart';
+import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/features/shell/chat_window_views.dart';
 import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -31,8 +37,11 @@ class _FakePlatform implements ChatWindowPlatform {
 
   var _nextView = 1;
   final calls = <String>[];
+  final framesAsked = <ChatWindowFrame?>[];
+  ChatWindowFrame? currentFrame = (x: 10, y: 20, width: 500, height: 600);
   void Function(int viewId)? closeHandler;
   void Function(int viewId, bool active)? activeHandler;
+  Future<void> Function()? closeAllHandler;
 
   @override
   set onCloseRequested(void Function(int viewId)? handler) =>
@@ -43,8 +52,16 @@ class _FakePlatform implements ChatWindowPlatform {
       activeHandler = handler;
 
   @override
-  Future<int?> open({required String title, required Size size}) async {
+  set onCloseAll(Future<void> Function()? handler) => closeAllHandler = handler;
+
+  @override
+  Future<int?> open({
+    required String title,
+    required Size size,
+    ChatWindowFrame? frame,
+  }) async {
     calls.add('open $title');
+    framesAsked.add(frame);
     if (refuse) return null;
     return _nextView++;
   }
@@ -57,12 +74,20 @@ class _FakePlatform implements ChatWindowPlatform {
       calls.add('title $viewId $title');
 
   @override
+  Future<void> setAlwaysOnTop(int viewId, bool onTop) async =>
+      calls.add('onTop $viewId $onTop');
+
+  @override
+  Future<ChatWindowFrame?> frameOf(int viewId) async => currentFrame;
+
+  @override
   Future<void> close(int viewId) async => calls.add('close $viewId');
 }
 
 void main() {
   late FakeMatrixClient client;
   late List<VoidCallback> frames;
+  late MemoryAccountValues values;
 
   setUp(() {
     client = FakeMatrixClient();
@@ -70,6 +95,7 @@ void main() {
     client.addRoom(_b, name: 'Bravo');
     client.addRoom(_c, name: 'Charlie');
     frames = [];
+    values = MemoryAccountValues();
   });
 
   /// Runs what was waiting for the next frame.
@@ -81,29 +107,39 @@ void main() {
     }
   }
 
+  /// Lets a close ask the runner where the window was, then runs the frame
+  /// it waits for.
+  Future<void> settleClose() async {
+    await pumpEventQueue();
+    frame();
+    await pumpEventQueue();
+  }
+
+  List<Override> overrides(
+    SharedPreferences prefs,
+    _FakePlatform platform, {
+    bool viewArrives = true,
+    FakeMatrixClient? account,
+  }) => [
+    prefsProvider.overrideWithValue(prefs),
+    clientProvider.overrideWithValue(account ?? client),
+    accountValuesProvider.overrideWithValue(values),
+    chatWindowPlatformProvider.overrideWithValue(platform),
+    chatWindowViewLookupProvider.overrideWithValue((_) async => viewArrives),
+    chatWindowAfterFrameProvider.overrideWithValue(frames.add),
+    mainWindowTitleProvider.overrideWithValue('Hardline'),
+  ];
+
   Future<ProviderContainer> container(
     _FakePlatform platform, {
     bool viewArrives = true,
-    bool listen = true,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final c = ProviderContainer(
-      overrides: [
-        prefsProvider.overrideWithValue(prefs),
-        clientProvider.overrideWithValue(client),
-        chatWindowPlatformProvider.overrideWithValue(platform),
-        chatWindowViewLookupProvider.overrideWithValue(
-          (_) async => viewArrives,
-        ),
-        chatWindowAfterFrameProvider.overrideWithValue(frames.add),
-        mainWindowTitleProvider.overrideWithValue('Hardline'),
-      ],
+      overrides: overrides(prefs, platform, viewArrives: viewArrives),
     );
     addTearDown(c.dispose);
-    // Watched in the app, by the chat windows' views: Riverpod pauses a
-    // provider nobody listens to, its own listeners included.
-    if (listen) c.listen(chatWindowsProvider, (_, _) {});
     c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
     c
         .read(selectedRoomIdsProvider.notifier)
@@ -111,7 +147,7 @@ void main() {
     return c;
   }
 
-  test('opens a room in a window, which counts as on screen', () async {
+  test('opens a room in a window, in front once the runner says so', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
     final windows = c.read(chatWindowsProvider.notifier);
@@ -119,61 +155,26 @@ void main() {
     expect(await windows.open(_b, roomName: 'Bravo'), isTrue);
     expect(platform.calls, ['open Bravo - Hardline']);
     expect(c.read(chatWindowsProvider), [
-      const ChatWindowEntry(viewId: 1, roomId: _b, active: true),
+      const ChatWindowEntry(viewId: 1, roomId: _b),
     ]);
-    expect(c.read(roomsInFrontProvider), {_b});
-    expect(c.read(visibleRoomIdsProvider), {_a});
-  });
-
-  test('a window behind others does not count as being read', () async {
-    final platform = _FakePlatform();
-    final c = await container(platform);
-    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
-
-    platform.activeHandler!(1, false);
+    // Still hidden: the main window's room is the one being read.
     expect(c.read(roomsInFrontProvider), {_a});
+
     platform.activeHandler!(1, true);
     expect(c.read(roomsInFrontProvider), {_b});
+    platform.activeHandler!(1, false);
+    expect(c.read(roomsInFrontProvider), {_a});
   });
 
-  test('the room the main window shows moves into its window', () async {
+  test('the main window keeps the room, which is not read there', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
 
     await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
-    expect(c.read(selectedRoomIdProvider), isNull);
-  });
-
-  test(
-    'with two chats beside, the second takes the first one\'s place',
-    () async {
-      final platform = _FakePlatform();
-      final c = await container(platform);
-      c.read(splitViewProvider.notifier).openBeside(_b);
-
-      await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
-      expect(c.read(selectedRoomIdProvider), _b);
-      expect(c.read(splitViewProvider).isOpen, isFalse);
-    },
-  );
-
-  test('picking a room that has a window brings the window forward', () async {
-    final platform = _FakePlatform();
-    final c = await container(platform);
-    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
-
-    c
-        .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: kOtherRoomsId, roomId: _b);
-    await c.pump();
-    await Future<void>.delayed(Duration.zero);
-    expect(platform.calls.last, 'show 1');
     expect(c.read(selectedRoomIdProvider), _a);
-
-    c.read(splitViewProvider.notifier).openBeside(_b);
-    await c.pump();
-    expect(platform.calls.last, 'show 1');
-    expect(c.read(splitViewProvider).isOpen, isFalse);
+    expect(c.read(roomsInWindowsProvider), {_a});
+    // Only a note shows it in the main window.
+    expect(c.read(roomsInFrontProvider), isEmpty);
   });
 
   test(
@@ -206,35 +207,97 @@ void main() {
     expect(c.read(chatWindowsProvider), hasLength(1));
   });
 
-  test('the room moves out of the second pane into its window', () async {
+  test('closing by hand takes the view out, closes the window after a frame '
+      'and brings the chat back', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
-    c.read(splitViewProvider.notifier).openBeside(_b);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    await windows.open(_c, roomName: 'Charlie');
 
-    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
-    expect(c.read(splitViewProvider).isOpen, isFalse);
-    expect(c.read(visibleRoomIdsProvider), {_a});
+    // The person closes Bravo's window with its close button.
+    platform.closeHandler!(1);
+    expect(c.read(chatWindowsProvider), [
+      const ChatWindowEntry(viewId: 2, roomId: _c),
+    ]);
+    expect(c.read(selectedRoomIdProvider), _b);
+    expect(platform.calls, isNot(contains('close 1')));
+    await settleClose();
+    expect(platform.calls.last, 'close 1');
   });
 
-  test(
-    'closing takes the view out first, then the window, after a frame',
-    () async {
-      final platform = _FakePlatform();
-      final c = await container(platform);
-      final windows = c.read(chatWindowsProvider.notifier);
-      await windows.open(_b, roomName: 'Bravo');
-      await windows.open(_c, roomName: 'Charlie');
+  test('the chat comes back into the pane that has the focus', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    c.read(splitViewProvider.notifier).openBeside(_c);
+    await windows.open(_b, roomName: 'Bravo');
 
-      // The person closes Bravo's window with its close button.
-      platform.closeHandler!(1);
-      expect(c.read(chatWindowsProvider), [
-        const ChatWindowEntry(viewId: 2, roomId: _c, active: true),
-      ]);
-      expect(platform.calls, isNot(contains('close 1')));
-      frame();
-      expect(platform.calls.last, 'close 1');
-    },
-  );
+    windows.bringBack(1);
+    expect(c.read(splitViewProvider).roomId, _b);
+    expect(c.read(selectedRoomIdProvider), _a);
+  });
+
+  test('a window opens where its room\'s window was last', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    windows.close(1);
+    await settleClose();
+    expect(values.values.keys, contains('chat_window_frames_v1'));
+
+    platform.currentFrame = null;
+    await windows.open(_b, roomName: 'Bravo');
+    await windows.open(_c, roomName: 'Charlie');
+    expect(platform.framesAsked, [
+      null,
+      (x: 10, y: 20, width: 500, height: 600),
+      null,
+    ]);
+  });
+
+  test('a frame kept by an earlier run is used', () async {
+    values.values['chat_window_frames_v1'] =
+        '{"$_b":{"x":1,"y":2,"width":400,"height":500}}';
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    expect(platform.framesAsked.single, (x: 1, y: 2, width: 400, height: 500));
+  });
+
+  test('always on top is passed on and remembered on the entry', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+
+    windows.setAlwaysOnTop(1, true);
+    windows.setAlwaysOnTop(1, true);
+    expect(platform.calls.where((call) => call.startsWith('onTop')), [
+      'onTop 1 true',
+    ]);
+    expect(c.read(chatWindowsProvider).single.onTop, isTrue);
+  });
+
+  test('the main window closing closes every window first', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    await windows.open(_c, roomName: 'Charlie');
+
+    var done = false;
+    unawaited(platform.closeAllHandler!().then((_) => done = true));
+    expect(c.read(chatWindowsProvider), isEmpty);
+    await pumpEventQueue();
+    expect(done, isFalse);
+    await settleClose();
+    expect(done, isTrue);
+    expect(platform.calls, containsAll(['close 1', 'close 2']));
+    // Not brought back: the main window is on its way out.
+    expect(c.read(selectedRoomIdProvider), _a);
+  });
 
   test('a runner that cannot make the window opens the room beside', () async {
     final platform = _FakePlatform(refuse: true);
@@ -272,16 +335,16 @@ void main() {
   test('another account closes every window', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
+    c.listen(chatWindowsProvider, (_, _) {});
     await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
 
-    c.updateOverrides([
-      prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
-      clientProvider.overrideWithValue(FakeMatrixClient()),
-      chatWindowPlatformProvider.overrideWithValue(platform),
-      chatWindowViewLookupProvider.overrideWithValue((_) async => true),
-      chatWindowAfterFrameProvider.overrideWithValue(frames.add),
-      mainWindowTitleProvider.overrideWithValue('Hardline'),
-    ]);
+    c.updateOverrides(
+      overrides(
+        await SharedPreferences.getInstance(),
+        platform,
+        account: FakeMatrixClient(),
+      ),
+    );
     expect(c.read(chatWindowsProvider), isEmpty);
     frame();
     expect(platform.calls.last, 'close 1');
@@ -305,7 +368,7 @@ void main() {
       tester.view.physicalSize = const Size(720, 820);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final c = await container(platform, listen: false);
+      final c = await container(platform);
       await tester.runAsync(
         () => c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo'),
       );
@@ -330,10 +393,11 @@ void main() {
       expect(find.byKey(const Key('chat_window_$_b')), findsOneWidget);
       expect(find.text('Bravo'), findsWidgets);
       expect(find.byKey(const Key('chat_header_side_card')), findsNothing);
+      expect(find.byKey(const Key('chat_header_open_window')), findsNothing);
       expect(platform.calls, contains('show 1'));
     });
 
-    testWidgets('Ctrl+W closes it', (tester) async {
+    testWidgets('Ctrl+W brings the chat back', (tester) async {
       final platform = _FakePlatform();
       final c = await pumpWindow(tester, platform);
       await tester.tap(find.byKey(const Key('chat_window_$_b')));
@@ -341,19 +405,61 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       expect(c.read(chatWindowsProvider), isEmpty);
+      expect(c.read(selectedRoomIdProvider), _b);
+      await tester.pump();
       frame();
+      await tester.pump();
       expect(platform.calls.last, 'close 1');
     });
 
-    testWidgets('the "…" menu offers no window inside a window', (
+    testWidgets('its header keeps it on top and brings the chat back', (
       tester,
     ) async {
       final platform = _FakePlatform();
-      await pumpWindow(tester, platform);
-      await tester.tap(find.byKey(const Key('chat_header_more')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('chat_more_jump_date')), findsOneWidget);
-      expect(find.byKey(const Key('chat_more_open_window')), findsNothing);
+      final c = await pumpWindow(tester, platform);
+      await tester.tap(find.byKey(const Key('chat_window_on_top')));
+      await tester.pump();
+      expect(platform.calls, contains('onTop 1 true'));
+
+      await tester.tap(find.byKey(const Key('chat_window_back')));
+      await tester.pump();
+      expect(c.read(chatWindowsProvider), isEmpty);
+      expect(c.read(selectedRoomIdProvider), _b);
     });
+  });
+
+  testWidgets('the main window shows a note where the chat was', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await tester.runAsync(
+      () => c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha'),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: Consumer(
+          builder: (context, ref, _) => MaterialApp(
+            theme: ref.watch(themeDataProvider),
+            home: const Scaffold(body: ChatPanel()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('chat_in_window_$_a')), findsOneWidget);
+    expect(find.byKey(const Key('composer_field')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('chat_window_note_show')));
+    expect(platform.calls.last, 'show 1');
+
+    await tester.tap(find.byKey(const Key('chat_window_note_back')));
+    await tester.pump();
+    expect(c.read(chatWindowsProvider), isEmpty);
+    expect(find.byKey(const Key('chat_in_window_$_a')), findsNothing);
   });
 }

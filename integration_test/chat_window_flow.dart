@@ -72,6 +72,14 @@ void main() {
     await platform.setTitle(id, 'Renamed');
     expect(window.title, 'Renamed');
 
+    // Where it is, to open there next time; and kept on top on request.
+    final frame = await platform.frameOf(id);
+    expect(frame, isNotNull);
+    expect(frame!.width, greaterThan(0));
+    expect(frame.height, greaterThan(0));
+    await platform.setAlwaysOnTop(id, true);
+    await platform.setAlwaysOnTop(id, false);
+
     await platform.close(id);
     await pumpUntil(
       tester,
