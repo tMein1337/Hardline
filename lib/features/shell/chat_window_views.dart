@@ -86,24 +86,25 @@ class _ChatWindowAppState extends ConsumerState<ChatWindowApp> {
       }
     });
 
-    return MaterialApp(
-      title: name ?? 'Hardline',
-      debugShowCheckedModeBanner: false,
-      theme: ref.watch(themeDataProvider),
-      locale: ref.watch(appLocaleProvider),
-      supportedLocales: kSupportedLocales,
-      localizationsDelegates: kLocalizationsDelegates,
-      builder: (context, child) => L10nScope(child: child),
-      home: CallbackShortcuts(
-        bindings: {
-          // As in a browser tab or an editor window.
-          const SingleActivator(LogicalKeyboardKey.keyW, control: true):
-              _bringBack,
-          const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
-              _bringBack,
-        },
-        child: ChatWindowScope(
-          viewId: widget.entry.viewId,
+    // Above the app, so its dialogs and cards know where they are too.
+    return ChatWindowScope(
+      viewId: widget.entry.viewId,
+      child: MaterialApp(
+        title: name ?? 'Hardline',
+        debugShowCheckedModeBanner: false,
+        theme: ref.watch(themeDataProvider),
+        locale: ref.watch(appLocaleProvider),
+        supportedLocales: kSupportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        builder: (context, child) => L10nScope(child: child),
+        home: CallbackShortcuts(
+          bindings: {
+            // As in a browser tab or an editor window.
+            const SingleActivator(LogicalKeyboardKey.keyW, control: true):
+                _bringBack,
+            const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
+                _bringBack,
+          },
           child: Builder(
             builder: (context) => Scaffold(
               key: Key('chat_window_$roomId'),

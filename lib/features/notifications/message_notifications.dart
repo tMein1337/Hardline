@@ -30,6 +30,9 @@ final notificationSinkProvider = Provider<NotificationSink>((ref) {
         return;
       }
       _openRoom(ref, target.roomId);
+      // A chat window may be over the main window, and by the time the
+      // notification is clicked it is no longer the one in front.
+      if (ref.read(chatWindowsProvider).isNotEmpty) windows.showMain();
     },
   );
 });

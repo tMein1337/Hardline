@@ -9,7 +9,7 @@ import 'dart:ui' show FlutterView, PlatformDispatcher, Size;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show BuildContext, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -18,6 +18,7 @@ import '../../theme/app_layout.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
 import '../accounts/active_client.dart';
+import 'chat_window_scope.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
 
@@ -479,6 +480,9 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// Brings the window to the front.
   void show(int viewId) => unawaited(_platform.show(viewId));
 
+  /// Brings the main window to the front.
+  void showMain() => unawaited(_platform.showMain());
+
   /// Brings the main window to the front if a chat window is in front of
   /// it: for something done in a chat window whose result shows in the main
   /// window, such as following a link to another room.
@@ -687,6 +691,20 @@ final roomsInFrontProvider = Provider<Set<String>>((ref) {
   }
   return ref.watch(visibleRoomIdsProvider).difference(windowed);
 });
+
+/// The room [context] is about: a chat window's own room, or in the main
+/// window the room in the pane that has the focus ([activeRoomIdProvider]).
+/// For what is opened from a chat and acts on "this room" (a mention).
+String? roomIdHere(BuildContext context, WidgetRef ref) {
+  final viewId = ChatWindowScope.viewIdOf(context);
+  if (viewId == null) return ref.watch(activeRoomIdProvider);
+  return ref.watch(
+    chatWindowsProvider.select(
+      (entries) =>
+          entries.where((entry) => entry.viewId == viewId).firstOrNull?.roomId,
+    ),
+  );
+}
 
 /// Whether a click on a room should open it in a window of its own:
 /// Shift-click, as in a browser.

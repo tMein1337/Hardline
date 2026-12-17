@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/account_values.dart';
 import 'package:hardline/features/chat/chat_panel.dart';
 import 'package:hardline/theme/theme_controller.dart';
+import 'package:hardline/features/shell/chat_window_scope.dart';
 import 'package:hardline/features/shell/chat_window_views.dart';
 import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -453,6 +454,41 @@ void main() {
       expect(c.read(chatWindowsProvider), isEmpty);
       expect(c.read(selectedRoomIdProvider), _b);
     });
+  });
+
+  testWidgets('"this room" in a chat window is its own room', (tester) async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await tester.runAsync(
+      () => c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo'),
+    );
+    String? inWindow, inMain;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: Column(
+          children: [
+            ChatWindowScope(
+              viewId: 1,
+              child: Consumer(
+                builder: (context, ref, _) {
+                  inWindow = roomIdHere(context, ref);
+                  return const SizedBox();
+                },
+              ),
+            ),
+            Consumer(
+              builder: (context, ref, _) {
+                inMain = roomIdHere(context, ref);
+                return const SizedBox();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(inWindow, _b);
+    expect(inMain, _a);
   });
 
   testWidgets('the main window shows a note where the chat was', (
