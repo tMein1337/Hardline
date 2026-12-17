@@ -40,8 +40,10 @@ Future<void> copySecret(String secret) async {
         // A browser may refuse to read the clipboard (no permission, tab in
         // the background). Then it cannot be told whether the secret is still
         // there, and it is cleared anyway: an emptied clipboard costs less
-        // than a recovery key left on it.
-        current = secret;
+        // than a recovery key left on it. On the desktop a failed read is
+        // brief (another program has the clipboard open for a moment), and
+        // what is there is left alone, as before.
+        current = kIsWeb ? secret : null;
       }
       if (current == secret) {
         await Clipboard.setData(const ClipboardData(text: ''));

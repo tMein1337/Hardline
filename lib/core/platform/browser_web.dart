@@ -188,13 +188,20 @@ String? readBrowserValue(String key) {
 }
 
 /// Stores [value] at [key] in localStorage; null removes it.
+///
+/// Storage that is full or blocked (private browsing, site data turned off)
+/// loses the value, which is logged; the app goes on without it.
 void writeBrowserValue(String key, String? value) {
-  final storage = _localStorage;
-  if (storage == null) return;
-  if (value == null) {
-    storage.removeItem(key);
-  } else {
-    storage.setItem(key, value);
+  try {
+    final storage = _localStorage;
+    if (storage == null) return;
+    if (value == null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+    }
+  } catch (error) {
+    debugPrint('Could not store $key: $error');
   }
 }
 
