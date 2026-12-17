@@ -146,6 +146,17 @@ static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
   return FALSE;
 }
 
+// Closing the main window while chat windows are open: they close first,
+// through Dart, then this window closes again. Connected before the view is
+// realized, so it runs before the engine's own handler, which asks the app
+// whether it may quit.
+static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
+                                 gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  return self->chat_windows != nullptr &&
+         chat_window_host_close_all_first(self->chat_windows);
+}
+
 static void window_destroy_cb(GtkWidget* widget, gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
   if (self->geometry_timer != 0) {
@@ -303,6 +314,7 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb),
                    self);
   g_signal_connect(window, "destroy", G_CALLBACK(window_destroy_cb), self);
+  g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

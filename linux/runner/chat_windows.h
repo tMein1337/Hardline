@@ -30,6 +30,12 @@ typedef struct _ChatWindowHost ChatWindowHost;
 ChatWindowHost* chat_window_host_new(FlEngine* engine, GtkWindow* main_window,
                                      WindowFrame frame);
 
+// For the main window's delete-event: while chat windows are open, asks Dart
+// to close them (which keeps their frames for next time), closes the main
+// window again once that is done or after a few seconds, and returns TRUE
+// so that this close stops here. FALSE when there is nothing to close first.
+gboolean chat_window_host_close_all_first(ChatWindowHost* host);
+
 // Closes every chat window and stops answering on the channel.
 void chat_window_host_free(ChatWindowHost* host);
 

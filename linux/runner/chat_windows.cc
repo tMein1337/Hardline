@@ -6,6 +6,10 @@
 #include <cstdint>
 #include <map>
 
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
+
 struct _ChatWindowHost {
   FlEngine* engine;
   // Weak: cleared when the main window goes.
@@ -13,6 +17,9 @@ struct _ChatWindowHost {
   gulong main_state_handler;
   // Set while the host goes, when the engine is told nothing more.
   bool freeing;
+  // While the chat windows close before the main window: the timeout that
+  // closes them without waiting for Dart any longer, or 0.
+  guint close_all_timeout;
   WindowFrame frame;
   FlMethodChannel* channel;
   // Cancels the closeRequested calls still out when the host goes.
@@ -227,27 +234,33 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
   hints.min_width = kMinWidth;
   hints.min_height = kMinHeight;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
+  // On the work area of the monitor the frame is on, or nearest to (one
+  // unplugged since), else of the main window's: a window taller than the
+  // screen would hide its composer below the edge.
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = nullptr;
   if (frame != nullptr) {
     width = frame->width;
     height = frame->height;
-    gtk_window_move(window, frame->x, frame->y);
+    monitor = gdk_display_get_monitor_at_point(
+        display, frame->x + frame->width / 2, frame->y + frame->height / 2);
+  } else if (host->main_window != nullptr &&
+             gtk_widget_get_window(GTK_WIDGET(host->main_window)) != nullptr) {
+    monitor = gdk_display_get_monitor_at_window(
+        display, gtk_widget_get_window(GTK_WIDGET(host->main_window)));
   }
-  // No taller or wider than the screen the main window is on, or the
-  // composer could open below its edge.
-  GdkWindow* main_gdk = host->main_window == nullptr
-                            ? nullptr
-                            : gtk_widget_get_window(
-                                  GTK_WIDGET(host->main_window));
-  if (main_gdk != nullptr) {
-    GdkMonitor* monitor = gdk_display_get_monitor_at_window(
-        gdk_window_get_display(main_gdk), main_gdk);
-    if (monitor != nullptr) {
-      GdkRectangle work;
-      gdk_monitor_get_workarea(monitor, &work);
-      width = MIN(width, work.width);
-      height = MIN(height, work.height);
-    }
+  GdkRectangle work = {0, 0, G_MAXINT / 2, G_MAXINT / 2};
+  if (monitor != nullptr) gdk_monitor_get_workarea(monitor, &work);
+  width = MIN(width, work.width);
+  height = MIN(height, work.height);
+#ifdef GDK_WINDOWING_X11
+  // Only X11 lets an app put its window somewhere; Wayland places it.
+  if (frame != nullptr && monitor != nullptr && GDK_IS_X11_DISPLAY(display)) {
+    gtk_window_move(
+        window, CLAMP(frame->x, work.x, work.x + work.width - width),
+        CLAMP(frame->y, work.y, work.y + work.height - height));
   }
+#endif
   gtk_window_set_default_size(window, MAX(width, kMinWidth),
                               MAX(height, kMinHeight));
 
@@ -381,6 +394,53 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
 
 }  // namespace
 
+namespace {
+
+// Ends what chat_window_host_close_all_first started: the chat windows go,
+// and the main window closes again, now on its own.
+void finish_close_all(ChatWindowHost* host) {
+  if (host->close_all_timeout != 0) {
+    g_source_remove(host->close_all_timeout);
+    host->close_all_timeout = 0;
+  }
+  while (!host->windows.empty()) {
+    destroy_window(host, host->windows.begin()->first);
+  }
+  if (host->main_window != nullptr) gtk_window_close(host->main_window);
+}
+
+gboolean close_all_timeout_cb(gpointer user_data) {
+  ChatWindowHost* host = static_cast<ChatWindowHost*>(user_data);
+  host->close_all_timeout = 0;
+  finish_close_all(host);
+  return G_SOURCE_REMOVE;
+}
+
+void close_all_cb(GObject* object, GAsyncResult* result, gpointer user_data) {
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(FlMethodResponse) response = fl_method_channel_invoke_method_finish(
+      FL_METHOD_CHANNEL(object), result, &error);
+  // Cancelled: the host is gone.
+  if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) return;
+  ChatWindowHost* host = static_cast<ChatWindowHost*>(user_data);
+  // Timed out already: the main window has been closed again.
+  if (host->close_all_timeout == 0) return;
+  finish_close_all(host);
+}
+
+}  // namespace
+
+gboolean chat_window_host_close_all_first(ChatWindowHost* host) {
+  if (host->windows.empty()) return FALSE;
+  // Asked already: this close waits for that one.
+  if (host->close_all_timeout != 0) return TRUE;
+  host->close_all_timeout =
+      g_timeout_add_seconds(4, close_all_timeout_cb, host);
+  fl_method_channel_invoke_method(host->channel, "closeAll", nullptr,
+                                  host->cancellable, close_all_cb, host);
+  return TRUE;
+}
+
 ChatWindowHost* chat_window_host_new(FlEngine* engine, GtkWindow* main_window,
                                      WindowFrame frame) {
   ChatWindowHost* host = new ChatWindowHost();
@@ -407,6 +467,10 @@ ChatWindowHost* chat_window_host_new(FlEngine* engine, GtkWindow* main_window,
 void chat_window_host_free(ChatWindowHost* host) {
   if (host == nullptr) return;
   host->freeing = true;
+  if (host->close_all_timeout != 0) {
+    g_source_remove(host->close_all_timeout);
+    host->close_all_timeout = 0;
+  }
   fl_method_channel_set_method_call_handler(host->channel, nullptr, nullptr,
                                             nullptr);
   g_cancellable_cancel(host->cancellable);
