@@ -30,6 +30,7 @@ import '../../chat/widgets/emoji_picker.dart';
 import '../../home/home_prefs.dart';
 import '../../hotkeys/hotkeys_controller.dart';
 import '../../hotkeys/share_hotkey.dart';
+import '../../notifications/quiet_hours.dart';
 import '../../overlay/overlay_prefs_controller.dart';
 import '../../people/own_status.dart';
 import '../../rooms/directory/room_directory.dart';
@@ -62,6 +63,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'emoji_skin_tone_v1': [skinToneProvider],
   'search_index_v1': [searchIndexEnabledProvider],
   'room_directory_v1': [directoryServersProvider],
+  'quiet_hours_v1': [quietHoursProvider],
   'call_view_v1': [callViewPrefsProvider],
   'overlay_prefs_v1': [overlayPrefsProvider],
   'call_hotkeys_v1': [hotkeysProvider],
@@ -74,6 +76,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'activity_prefs_v1': [activityPrefsProvider],
   'own_status_v1': [ownStatusProvider],
   'pinned_dms_v1': [pinnedDmsProvider],
+  'quiet_hours_claim_v1': [quietHoursSwitchProvider],
   'voice_prefs_v1': [voicePrefsProvider],
 };
 

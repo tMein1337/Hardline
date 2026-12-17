@@ -25,6 +25,7 @@ const kPerAccountPrefixes = [
   'activity_prefs_v1',
   'own_status_v1',
   'pinned_dms_v1',
+  'quiet_hours_claim_v1',
   'voice_prefs_v1',
 ];
 

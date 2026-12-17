@@ -10,6 +10,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/timed_mute.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
@@ -196,11 +197,18 @@ class _NotifyLevelIcon extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final level = ref.watch(roomNotifyLevelProvider(roomId));
     if (level == RoomNotifyLevel.all) return const SizedBox.shrink();
+    final mute = level == RoomNotifyLevel.off
+        ? ref.watch(timedMuteProvider(roomId))
+        : null;
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: AppTooltip(
-        message: level == RoomNotifyLevel.off
+        message: mute != null
+            ? l10n.mutedUntil(
+                formatMuteEnd(mute.until, ref.read(clockProvider)()),
+              )
+            : level == RoomNotifyLevel.off
             ? l10n.notificationsOff
             : l10n.mentionsKeywordsOnly,
         child: Icon(
