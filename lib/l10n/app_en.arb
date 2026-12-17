@@ -2237,10 +2237,20 @@
   "movesReadingNotVoice": "Moves the reading, not your voice: raise it until talking fills about two thirds of the bar.",
   "movingKeysNewRecovery": "Moving your keys to the new recovery key. This can take a few seconds, longer if another session is asked for a key.",
   "mute": "Mute",
+  "mutedUntil": "Muted until {time}",
+  "@mutedUntil": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "muteEightHours": "8 h",
+  "muteFor": "Mute for",
   "muteLocally": "Mute locally",
   "muteMe": "Mute for me",
+  "muteOneHour": "1 h",
   "muteUnmuteYourself": "Mute or unmute yourself",
   "mutedOnly": "Muted for you only",
+  "muteUntilTomorrow": "Until tomorrow",
   "mxAcceptedKeyVerification": "{senderName} accepted key verification request",
   "@mxAcceptedKeyVerification": {
     "placeholders": {
@@ -3284,6 +3294,11 @@
   "pullRequest": "Pull request #27",
   "pushedNewRoomList": "Pushed the new room list.",
   "quieterOneNeverWhile": "A quieter one, and never while you are deafened.",
+  "quietHours": "Quiet hours",
+  "quietHoursDetails": "At the start your status becomes Do not disturb and Hardline stops showing notifications; at the end your old status comes back. A status you pick in between is kept. Appear offline stays as it is, but notifications are quiet then too. Days are the days a span starts on.",
+  "quietHoursFrom": "From",
+  "quietHoursSubtitle": "Switches to Do not disturb on a schedule.",
+  "quietHoursTo": "to",
   "quote": "Quote",
   "reachedHomeserverButCould": "Reached that homeserver but could not verify its certificate. On a new or sandboxed Windows install this usually means the trusted certificate store is still empty — open any website once, then try again.",
   "reactCustom": "React with “{custom}”",
@@ -4182,11 +4197,18 @@
   "thread": "Thread",
   "threadCouldNotLoaded": "This thread could not be loaded.",
   "threads": "Threads",
+  "timedMuteEnd": "Unmute",
   "timeline": "Timeline",
   "tipHoldShiftWhile": "Tip: hold Shift while clicking Delete to skip this question.",
   "today": "Today",
   "todayClock": "Today at {clock}",
   "@todayClock": {
+    "placeholders": {
+      "clock": {}
+    }
+  },
+  "tomorrowClock": "tomorrow {clock}",
+  "@tomorrowClock": {
     "placeholders": {
       "clock": {}
     }
@@ -4565,6 +4587,13 @@
       "email": {}
     }
   },
+  "weekdayShortFri": "Fri",
+  "weekdayShortMon": "Mon",
+  "weekdayShortSat": "Sat",
+  "weekdayShortSun": "Sun",
+  "weekdayShortThu": "Thu",
+  "weekdayShortTue": "Tue",
+  "weekdayShortWed": "Wed",
   "weReSoExcited": "We're so excited to see you again",
   "websiteSeesIP": "the website sees your IP.\n",
   "welcomeBack": "Welcome back!",
