@@ -31,6 +31,14 @@ final overlayChannelProvider = Provider<OverlayChannel>((ref) {
   return channel;
 });
 
+/// Why this desktop cannot show the overlay at all, or null when it can.
+///
+/// Asked once: whether the compositor has a layer shell, or the X server a
+/// compositing manager, does not change while the app runs.
+final overlayUnavailableProvider = FutureProvider<OverlayUnavailable?>(
+  (ref) => ref.watch(overlayChannelProvider).unavailableReason(),
+);
+
 /// Owns the one [OverlayController].
 ///
 /// App-scoped and never auto-disposed, like `callControllerProvider` and for

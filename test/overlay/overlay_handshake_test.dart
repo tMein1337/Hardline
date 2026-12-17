@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/overlay/overlay_app.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
@@ -330,6 +331,49 @@ void main() {
       // And only once.
       await tester.pump();
       expect(said, hasLength(1));
+    });
+
+    testWidgets('the Done button asks the app to leave edit mode', (
+      tester,
+    ) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      final editing = OverlaySnapshot(
+        people: const [],
+        layout: const OverlayLayout(
+          id: kDefaultOverlayLayoutId,
+          name: 'Default',
+        ),
+        palette: _palette,
+        editing: true,
+      );
+      overlay.receive(editing.encode(serial: 3));
+      await tester.pump();
+      said.clear();
+
+      await tester.tap(find.byKey(const Key('overlay_edit_done')));
+      expect(decoded().single, isA<OverlayEditDone>());
+    });
+
+    // Linux fades the HUD's pixels, not the window: GTK cannot fade a window
+    // on Wayland.
+    testWidgets('an opacity message fades what the overlay paints', (
+      tester,
+    ) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      overlay.receive(_snapshot(['Alice']).encode(serial: 1));
+      await tester.pump();
+      expect(find.byType(Opacity), findsNothing);
+
+      overlay.receive(const OverlayOpacity(51).encode());
+      await tester.pump();
+      final faded = tester.widget<Opacity>(find.byType(Opacity).first);
+      expect(faded.opacity, closeTo(0.2, 0.001));
+
+      overlay.receive(const OverlayOpacity(255).encode());
+      await tester.pump();
+      expect(find.byType(Opacity), findsNothing);
     });
 
     // The app's second sending after `ready` is the same roster. Nothing is

@@ -3,6 +3,7 @@
 
 import '../../l10n/l10n.dart';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,19 @@ const _channel = MethodChannel('hardline/overlay_state');
 /// That frame is never seen: the app holds the window at zero opacity until
 /// [OverlayDrawn] tells it a real snapshot is on screen.
 const kDefaultChromaKey = Color(0xFF09090B);
+
+/// What the Linux runner passes `main` to make an engine the overlay's.
+///
+/// Must match `kOverlayEngineFlag` in `linux/runner/overlay_window.cc`.
+const kOverlayEngineFlag = '--hardline-overlay';
+
+/// Whether this platform's overlay window is colour-keyed.
+///
+/// Windows only. The engine there renders its view opaque, so the window
+/// keys on a colour (see [kDefaultChromaKey]). The GTK and AppKit views can
+/// be given a clear background, so on Linux and macOS the overlay paints
+/// nothing where the game should show and has real per-pixel alpha.
+final bool kOverlayColorKeyed = !kIsWeb && Platform.isWindows;
 
 /// The overlay engine's entry point.
 ///
@@ -90,6 +104,11 @@ class OverlayModel extends ChangeNotifier {
   Set<String> get speaking => _speaking;
   Set<String> _speaking = const {};
 
+  /// How opaque the HUD paints itself, 0..255; see [OverlayOpacity]. Stays
+  /// at full where the window does the fading.
+  int get opacity => _opacity;
+  int _opacity = 255;
+
   /// The layout as the user is dragging it, before the app has written it back.
   ///
   /// Held locally so a drag follows the mouse at frame rate: the round trip out
@@ -122,6 +141,11 @@ class OverlayModel extends ChangeNotifier {
       _undrawn.add(overlaySerialOf(payload));
       notifyListeners();
       _confirmAfterFrame();
+    } else if (message is OverlayOpacity) {
+      final alpha = message.alpha.clamp(0, 255);
+      if (alpha == _opacity) return;
+      _opacity = alpha;
+      notifyListeners();
     } else if (message is OverlaySpeaking) {
       // The hot path. A set of ids, several times a second, and nothing else —
       // avatars are kilobytes and do not belong in a message sent at that rate.
@@ -169,6 +193,9 @@ class OverlayModel extends ChangeNotifier {
     _send(OverlayEdit(layout).encode());
   }
 
+  /// Leaves edit mode; the app decides, so this only asks.
+  void finishEditing() => _send(const OverlayEditDone().encode());
+
   void _send(String payload) => unawaited(
     send(payload).catchError((Object error) {
       // The runner is not there to hear it: a widget test, or the window
@@ -192,10 +219,34 @@ class OverlayRoot extends StatelessWidget {
         final dragging = model.dragging;
 
         // What the window is currently keying on: the palette's once one has
-        // arrived, and the compiled-in default until then.
-        final chromaKey = snapshot == null
+        // arrived, and the compiled-in default until then. Nothing at all
+        // where the window is not keyed — see [kOverlayColorKeyed].
+        final chromaKey = !kOverlayColorKeyed
+            ? const Color(0x00000000)
+            : snapshot == null
             ? kDefaultChromaKey
             : Color(snapshot.palette.chromaKey);
+
+        Widget hud = snapshot == null
+            ? const SizedBox.shrink()
+            : OverlayHud(
+                snapshot: dragging == null
+                    ? snapshot
+                    : OverlaySnapshot(
+                        people: snapshot.people,
+                        layout: dragging,
+                        palette: snapshot.palette,
+                        editing: snapshot.editing,
+                      ),
+                speaking: model.speaking,
+                onDrag: snapshot.editing ? model.drag : null,
+                onDragEnd: snapshot.editing ? model.commitDrag : null,
+                onEditDone: snapshot.editing ? model.finishEditing : null,
+                keyed: kOverlayColorKeyed,
+              );
+        if (model.opacity < 255) {
+          hud = Opacity(opacity: model.opacity / 255, child: hud);
+        }
 
         return MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -228,24 +279,7 @@ class OverlayRoot extends StatelessWidget {
           // The `Material` is what supplies one — this used to be a
           // `MaterialType.transparency` and painted nothing, which was correct
           // then and is exactly wrong now, since the key has to be painted.
-          home: Material(
-            color: chromaKey,
-            child: snapshot == null
-                ? const SizedBox.shrink()
-                : OverlayHud(
-                    snapshot: dragging == null
-                        ? snapshot
-                        : OverlaySnapshot(
-                            people: snapshot.people,
-                            layout: dragging,
-                            palette: snapshot.palette,
-                            editing: snapshot.editing,
-                          ),
-                    speaking: model.speaking,
-                    onDrag: snapshot.editing ? model.drag : null,
-                    onDragEnd: snapshot.editing ? model.commitDrag : null,
-                  ),
-          ),
+          home: Material(color: chromaKey, child: hud),
         );
       },
     );

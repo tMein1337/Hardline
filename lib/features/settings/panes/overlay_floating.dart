@@ -34,6 +34,7 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
       description: l10n.showsWhoTalkingTop,
       aside: _OverlayPreview(layout: selected),
       children: [
+        const _UnavailableNotice(),
         SettingsLabel(l10n.callOverlay),
         SettingsToggleRow(
           key: const Key('overlay_enabled'),
@@ -42,13 +43,14 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
           subtitle: l10n.whoTalkingTopFull,
           onChanged: notifier.setEnabled,
         ),
-        SettingsToggleRow(
-          key: const Key('overlay_exclude_capture'),
-          value: prefs.excludeFromCapture,
-          title: l10n.hideScreenShares,
-          subtitle: l10n.othersWouldSeeCopy,
-          onChanged: notifier.setExcludeFromCapture,
-        ),
+        if (OverlayChannel.canExcludeFromCapture)
+          SettingsToggleRow(
+            key: const Key('overlay_exclude_capture'),
+            value: prefs.excludeFromCapture,
+            title: l10n.hideScreenShares,
+            subtitle: l10n.othersWouldSeeCopy,
+            onChanged: notifier.setExcludeFromCapture,
+          ),
         const SizedBox(height: 8),
         Text(l10n.gamesExclusiveFullscreenBypass, style: note),
         const SizedBox(height: 22),
@@ -553,6 +555,10 @@ class _SelectedLayout extends ConsumerWidget {
           final chord? => l10n.dragOverlayItselfChord(hotkeyLabel(chord)),
           _ => l10n.dragOverlayItselfBind(HotkeyAction.overlayEdit.label),
         }, style: note),
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _MoveOverlayButton(),
+        ),
       ],
     );
   }

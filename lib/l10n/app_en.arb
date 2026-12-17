@@ -1205,7 +1205,7 @@
       "chord": {}
     }
   },
-  "dragPlaceOverlayPress": "Drag to place the overlay. Press the edit chord again when you are done.",
+  "dragPlaceOverlayPress": "Drag to place the overlay, then click Done.",
   "duplicate": "Duplicate",
   "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
   "@durationHours": {
@@ -3110,6 +3110,8 @@
   "output": "Output",
   "overlay": "Overlay",
   "overlayCanOnlyDrawn": "Not shown over games in exclusive fullscreen. Set the game to borderless or windowed fullscreen.",
+  "overlayNeedsCompositing": "This desktop cannot show it. It needs a compositing window manager, so that windows can be see-through.",
+  "overlayNeedsLayerShell": "This desktop cannot show it. It needs a Wayland compositor with layer shell, such as KDE Plasma, niri, sway or Hyprland. GNOME has none.",
   "overlayExistsSoCan": "Otherwise others see themselves in what you share.",
   "overlayFadesWholeRather": "The overlay fades as a whole rather than per person — a layered window has no per-pixel transparency to give the individual entries. Holding it up for a moment is what stops an ordinary back-and-forth conversation reading as flicker.",
   "overlaySystemWide": "Overlay · system-wide",
@@ -4749,6 +4751,8 @@
   "windowsOnlyNow": "• Windows only for now.",
   "windowsProgram": "Windows program",
   "windowsRefusedChordAnother": "Windows refused this chord. Another program is almost certainly holding it — pick a different one.",
+  "systemRefusedChordAnother": "The system refused this chord. Another program is almost certainly holding it — pick a different one.",
+  "globalChordsUnavailable": "Not available on Wayland: programs there cannot claim chords for the whole system.",
   "windowsSetupRunsRestarts": "• Windows: the setup runs and restarts Hardline.",
   "withdrawInvitation": "Withdraw invitation",
   "withoutSummaryOnlyKnows": "Without this, the summary fills in as you use the app. With it, each room's recent history is fetched at start-up: complete at once, at the cost of a few seconds and one request per room.",

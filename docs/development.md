@@ -26,7 +26,9 @@ checks a build directory for it.
 
 On Linux outside Nix, voice messages need the SDL2, libopus and libogg
 development packages (on Debian and Ubuntu: `libsdl2-dev libopus-dev
-libogg-dev`).
+libogg-dev`), and the call overlay on Wayland needs gtk-layer-shell
+(`libgtk-layer-shell-dev`). Without it the app still builds, and the overlay
+then works on X11 only.
 
 There is a Nix flake for a reproducible Linux dev shell — see
 [`docs/nix.md`](nix.md).

@@ -554,6 +554,8 @@ class OverlayController {
         // layout is edited in settings, where there is room for labelled
         // controls.
         persistLayout(activeLayout.copyWith(x: layout.x, y: layout.y));
+      case OverlayEditDone():
+        setEditing(false);
     }
   }
 

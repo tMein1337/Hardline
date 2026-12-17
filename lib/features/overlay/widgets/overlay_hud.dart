@@ -35,6 +35,8 @@ class OverlayHud extends StatelessWidget {
     required this.speaking,
     this.onDrag,
     this.onDragEnd,
+    this.onEditDone,
+    this.keyed = true,
   });
 
   final OverlaySnapshot snapshot;
@@ -45,6 +47,17 @@ class OverlayHud extends StatelessWidget {
   /// and no gesture could arrive anyway.
   final void Function(double x, double y)? onDrag;
   final VoidCallback? onDragEnd;
+
+  /// Leaves edit mode: the Done button on the backdrop. Null hides it.
+  final VoidCallback? onEditDone;
+
+  /// Whether the window under this is colour-keyed rather than transparent.
+  ///
+  /// Only on Windows, where the engine renders opaque — see `kDefaultChromaKey`
+  /// in `overlay_app.dart`. Everywhere else the window has real alpha, so
+  /// the edit backdrop can let the game show through while the HUD is placed
+  /// over it.
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +82,12 @@ class OverlayHud extends StatelessWidget {
 
         return Stack(
           children: [
-            if (editing) _EditBackdrop(palette: snapshot.palette),
+            if (editing)
+              _EditBackdrop(
+                palette: snapshot.palette,
+                keyed: keyed,
+                onDone: onEditDone,
+              ),
             Positioned(
               // Rounded to whole pixels. A rectangle only escapes
               // antialiasing when its edges land on pixel boundaries — at
@@ -114,9 +132,15 @@ class OverlayHud extends StatelessWidget {
 /// fullscreen; saying so is better than leaving somebody to wonder whether the
 /// overlay is stuck.
 class _EditBackdrop extends StatelessWidget {
-  const _EditBackdrop({required this.palette});
+  const _EditBackdrop({
+    required this.palette,
+    required this.keyed,
+    required this.onDone,
+  });
 
   final OverlayPalette palette;
+  final bool keyed;
+  final VoidCallback? onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -126,8 +150,13 @@ class _EditBackdrop extends StatelessWidget {
       // whole monitor into a tinted sheet rather than a wash over the game.
       // Edit mode has the foreground anyway, so a solid backdrop costs nothing
       // and is what makes "you are arranging, not watching" obvious.
+      //
+      // Where the window has real alpha there is no key to stop being, and a
+      // wash is what lets somebody place the HUD against the game under it.
       child: ColoredBox(
-        color: Color(palette.plate),
+        color: keyed
+            ? Color(palette.plate)
+            : Color(palette.plate).withAlpha(0x99),
         child: Align(
           alignment: Alignment.topCenter,
           child: Padding(
@@ -142,13 +171,35 @@ class _EditBackdrop extends StatelessWidget {
                   horizontal: 14,
                   vertical: 8,
                 ),
-                child: Text(
-                  l10n.dragPlaceOverlayPress,
-                  style: TextStyle(
-                    color: Color(palette.text),
-                    fontSize: 13,
-                    fontFamily: 'Segoe UI',
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l10n.dragPlaceOverlayPress,
+                      style: TextStyle(
+                        color: Color(palette.text),
+                        fontSize: 13,
+                        fontFamily: 'Segoe UI',
+                      ),
+                    ),
+                    if (onDone != null) ...[
+                      const SizedBox(width: 12),
+                      TextButton(
+                        key: const Key('overlay_edit_done'),
+                        onPressed: onDone,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Color(palette.text),
+                          backgroundColor: Color(palette.text).withAlpha(0x22),
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'Segoe UI',
+                          ),
+                        ),
+                        child: Text(l10n.done),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

@@ -280,6 +280,34 @@ class OverlayEdit {
   String encode() => jsonEncode({'kind': 'edit', 'layout': layout.toJson()});
 }
 
+/// What the overlay sends back: the Done button in edit mode was pressed.
+///
+/// The way out of edit mode where there is no chord to press again — Wayland
+/// has none — and the obvious one everywhere else.
+@immutable
+class OverlayEditDone {
+  const OverlayEditDone();
+
+  String encode() => jsonEncode({'kind': 'editDone'});
+}
+
+/// How opaque the HUD is, 0..255, for a window that cannot fade itself.
+///
+/// Sent by the Linux runner, not by the app: GTK cannot change a whole
+/// window's opacity on Wayland, so `setOpacity` arrives here and the HUD fades
+/// its own pixels instead. Windows and macOS fade the window and never send it.
+@immutable
+class OverlayOpacity {
+  const OverlayOpacity(this.alpha);
+
+  factory OverlayOpacity.fromJson(Map<String, Object?> json) =>
+      OverlayOpacity(json['alpha'] is int ? json['alpha']! as int : 255);
+
+  final int alpha;
+
+  String encode() => jsonEncode({'kind': 'opacity', 'alpha': alpha});
+}
+
 /// The overlay isolate saying it is listening.
 ///
 /// Sent once, the moment its handler is installed. **Anything pushed before
@@ -347,6 +375,8 @@ Object? decodeOverlayMessage(String? payload) {
       'snapshot' => OverlaySnapshot.fromJson(json),
       'speaking' => OverlaySpeaking.fromJson(json),
       'edit' => OverlayEdit.fromJson(json),
+      'editDone' => const OverlayEditDone(),
+      'opacity' => OverlayOpacity.fromJson(json),
       'ready' => const OverlayReady(),
       'drawn' => OverlayDrawn.fromJson(json),
       _ => null,
