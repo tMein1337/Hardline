@@ -18,8 +18,8 @@ import FlutterMacOS
 ///  * Fading is the panel's `alphaValue`, the same window-wide fade as
 ///    Windows' layered-window alpha.
 ///  * Keeping it out of captures is `sharingType = .none`. ScreenCaptureKit
-///    on macOS 15 and later ignores that, so a capture made through it shows
-///    the overlay anyway; older capture paths respect it.
+///    on macOS 15 and later ignores that, so there the settings do not offer
+///    it (`OverlayChannel.canExcludeFromCapture`).
 ///  * Push to talk outside the app would need the Input Monitoring
 ///    permission, and is not done: `setPushToTalkKey` answers false.
 final class OverlayBridge: NSObject {

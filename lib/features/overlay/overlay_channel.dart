@@ -98,11 +98,26 @@ class OverlayChannel {
 
   /// Whether the overlay can be kept out of screen captures.
   ///
-  /// Windows and macOS have a window flag for it. Linux has nothing: on X11
+  /// Windows has a window flag for it, and macOS had one. From macOS 15 on,
+  /// ScreenCaptureKit — what screen sharing uses there — ignores it, so the
+  /// switch would promise something it cannot keep. Linux has nothing: on X11
   /// every capture sees every window, and on Wayland what a capture contains
   /// is the compositor's decision.
-  static bool get canExcludeFromCapture =>
-      !kIsWeb && (Platform.isWindows || Platform.isMacOS);
+  static bool get canExcludeFromCapture {
+    if (kIsWeb) return false;
+    if (Platform.isWindows) return true;
+    if (!Platform.isMacOS) return false;
+    final major = macOSMajorVersion(Platform.operatingSystemVersion);
+    return major != null && major < 15;
+  }
+
+  /// The major version in `Platform.operatingSystemVersion` on macOS, such as
+  /// 14 in "Version 14.6.1 (Build 23G93)".
+  @visibleForTesting
+  static int? macOSMajorVersion(String version) {
+    final match = RegExp(r'Version (\d+)').firstMatch(version);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
 
   /// Whether a chord can be registered for the whole system.
   ///

@@ -278,8 +278,11 @@ void OverlayBridge::PushState(const gchar* payload) {
 // `OverlayOpacity` in lib/features/overlay/overlay_wire.dart.
 void OverlayBridge::PushOpacity(int alpha) {
   alpha = alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha);
-  // Zero is not a fade but "not yet": see OverlayWindow::SetRevealed.
-  if (overlay_) overlay_->SetRevealed(alpha > 0);
+  // The first value above zero after `show` is the app's reveal: see
+  // OverlayWindow::SetRevealed. Zero after that is only a fade (an idle
+  // opacity of 0), and the window stays mapped through it — mapping it
+  // again would make a new layer surface each time somebody spoke.
+  if (overlay_ && alpha > 0) overlay_->SetRevealed(true);
   char payload[48];
   std::snprintf(payload, sizeof(payload), "{\"kind\":\"opacity\",\"alpha\":%d}",
                 alpha);
@@ -333,7 +336,9 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
     // Before the state, so the frame that draws it is already at this
     // opacity. The overlay engine may not be listening yet on the first
     // show; it then announces itself and the app sends everything again.
-    PushOpacity(IntArg(args, "opacity", 255));
+    const int opacity = IntArg(args, "opacity", 255);
+    overlay_->SetRevealed(opacity > 0);
+    PushOpacity(opacity);
     if (!overlay_->Show()) {
       return FL_METHOD_RESPONSE(fl_method_error_response_new(
           "overlay_unavailable", "There is no compositing manager.", nullptr));

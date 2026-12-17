@@ -213,4 +213,13 @@ void main() {
       expect(watcher.current, const ForegroundApp.none());
     });
   });
+
+  test('reads the macOS major version', () {
+    expect(
+      OverlayChannel.macOSMajorVersion('Version 14.6.1 (Build 23G93)'),
+      14,
+    );
+    expect(OverlayChannel.macOSMajorVersion('Version 15.0 (Build 24A335)'), 15);
+    expect(OverlayChannel.macOSMajorVersion('Linux 6.8.0'), isNull);
+  });
 }
