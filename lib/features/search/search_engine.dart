@@ -167,11 +167,16 @@ Set<String>? sendersOf(Client client, SearchQuery query) {
 ///
 /// Only with words and without filters, and not when searching one room:
 /// a filter says the person is looking for a message.
+///
+/// Best matches first: a name that starts with what was typed, then one with
+/// a word that does, then the rest; among equals, the room opened most
+/// recently ([recent], newest first) wins.
 SearchOutcome searchJumpTargets(
   Client client,
   SearchQuery query,
-  SearchScope scope,
-) {
+  SearchScope scope, {
+  List<String> recent = const [],
+}) {
   final needle = query.text.trim().toLowerCase();
   if (needle.isEmpty || query.filters.isNotEmpty) return SearchOutcome.empty;
   if (scope == SearchScope.room || scope == SearchScope.dms) {
@@ -181,11 +186,17 @@ SearchOutcome searchJumpTargets(
 
   final joined = joinedRoomsById(client).values.where((r) => !r.isSpace);
 
-  final rooms = <RoomResult>[
-    for (final room in joined)
-      if (!room.isDirectChat && matches(_nameOf(room)))
-        RoomResult(RoomListItem.from(room)),
-  ].take(kSearchJumpMax).toList();
+  final rooms = rankedByMatch(
+    [
+      for (final room in joined)
+        if (!room.isDirectChat && matches(_nameOf(room)))
+          RoomResult(RoomListItem.from(room)),
+    ],
+    needle,
+    recent,
+    nameOf: (r) => r.room.name,
+    roomOf: (r) => r.room.id,
+  ).take(kSearchJumpMax).toList();
 
   final calls = <CallResult>[];
   final callOf = <String, RoomListItem>{};
@@ -228,8 +239,81 @@ SearchOutcome searchJumpTargets(
   return SearchOutcome(
     rooms: rooms,
     calls: calls.take(kSearchJumpMax).toList(),
-    people: people.values.take(kSearchJumpMax).toList(),
+    people: rankedByMatch(
+      people.values.toList(),
+      needle,
+      recent,
+      nameOf: (p) => p.displayName,
+      roomOf: (p) => p.directRoomId,
+    ).take(kSearchJumpMax).toList(),
   );
+}
+
+/// [items] sorted for a jump: names starting with [needle] first, then names
+/// with a word starting with it, then the rest; within each, the ones whose
+/// room comes earliest in [recent]. Otherwise in the order given.
+List<T> rankedByMatch<T>(
+  List<T> items,
+  String needle,
+  List<String> recent, {
+  required String Function(T) nameOf,
+  required String? Function(T) roomOf,
+}) {
+  int match(T item) {
+    final name = nameOf(item).toLowerCase();
+    if (name.startsWith(needle)) return 0;
+    if (name.split(RegExp(r'[\s\-_.#:]+')).any((w) => w.startsWith(needle))) {
+      return 1;
+    }
+    return 2;
+  }
+
+  int recency(T item) {
+    final at = recent.indexOf(roomOf(item) ?? '');
+    return at < 0 ? recent.length : at;
+  }
+
+  final keyed =
+      [
+        for (final (i, item) in items.indexed)
+          (match(item), recency(item), i, item),
+      ]..sort((a, b) {
+        final byMatch = a.$1.compareTo(b.$1);
+        if (byMatch != 0) return byMatch;
+        final byRecency = a.$2.compareTo(b.$2);
+        return byRecency != 0 ? byRecency : a.$3.compareTo(b.$3);
+      });
+  return [for (final entry in keyed) entry.$4];
+}
+
+/// How many rooms the search card lists before anything is typed.
+const kRecentRoomsShown = 8;
+
+/// The rooms opened most recently, for the search card with nothing typed in
+/// it: Ctrl+K then Enter goes back to the room before this one.
+///
+/// [recent] is newest first. The open room is left out, and so is anything
+/// [scope] does not cover.
+List<RoomResult> recentRoomResults(
+  Client client,
+  List<String> recent,
+  SearchScope scope,
+  String? currentRoomId,
+) {
+  if (scope == SearchScope.room) return const [];
+  return [
+    for (final id in recent)
+      if (id != currentRoomId)
+        if (client.getRoomById(id) case final room?
+            when room.membership == Membership.join &&
+                !room.isSpace &&
+                switch (scope) {
+                  SearchScope.rooms => !room.isDirectChat,
+                  SearchScope.dms => room.isDirectChat,
+                  _ => true,
+                })
+          RoomResult(RoomListItem.from(room)),
+  ].take(kRecentRoomsShown).toList();
 }
 
 /// The index's hits as rows, newest first.

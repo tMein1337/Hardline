@@ -235,6 +235,17 @@ the ciphertext but not the key. `Settings → Security → Signed-out accounts`
 lists what signed-out accounts left here, kept or from before signing out
 deleted them, with `Delete` and `Delete all`.
 
+`Settings → System → Settings file → Export…` writes the preferences above into
+one unencrypted JSON file, only where you save it; nothing is uploaded. It holds
+every key above except `accounts_v1`, `last_homeserver`, `kept_account_v1`,
+`network_prefs_v1` (so no proxy password), `home_for_you_v1` (so no message
+text) and the window position. The keys marked `<user id>` (per-person volumes,
+followed people, pinned chats, your status) go in only if you turn on
+`Include this account's settings`, and `Import…` takes them only into the same
+account. Like the preference store, the file holds no keys or tokens, but it
+does hold the overlay's program names, the sites you trust and the paths of a
+chat background picture and of `Keep opened files`.
+
 ### What is *not* stored
 
 - Your password. It is sent to your homeserver to obtain a token and is not

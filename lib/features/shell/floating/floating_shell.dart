@@ -5,16 +5,12 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/chat_panel.dart';
-import '../../search/search_card.dart';
 import '../../voice/floating/pip_card.dart';
-import '../../search/search_prefs.dart';
-import '../../search/search_query.dart';
 import 'fill_cards.dart';
 import '../../chat/backgrounds/chat_background.dart';
 import '../selection_providers.dart';
@@ -73,40 +69,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   Timer? _closeTimer;
 
   @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
-  }
-
-  @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
     _openTimer?.cancel();
     _closeTimer?.cancel();
     super.dispose();
-  }
-
-  /// Ctrl+K and Ctrl+F, wherever the focus is — but only while nothing is
-  /// open on top of the shell, so a dialog or the viewer keeps its own keys.
-  bool _onKey(KeyEvent event) {
-    if (!mounted) return false;
-    final action = appHotkeyFor(
-      event,
-      ref.read(appHotkeysProvider),
-      HardwareKeyboard.instance.logicalKeysPressed,
-    );
-    if (action == null) return false;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
-    unawaited(
-      showSearchCard(
-        context,
-        ref,
-        scope: action == AppHotkey.searchRoom
-            ? SearchScope.room
-            : SearchScope.everywhere,
-      ),
-    );
-    return true;
   }
 
   /// Follows the pointer and decides from where it is, not from which

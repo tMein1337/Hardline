@@ -135,6 +135,7 @@
   "allGlobalHotkeysGo": "All global hotkeys go through one registry",
   "allMessages": "All messages",
   "allPinnedMessages": "All pinned messages",
+  "allSettingsInOneFile": "All settings in one file",
   "allThreads": "All threads",
   "allTypes": "All types",
   "allow": "Allow",
@@ -380,6 +381,7 @@
   "callsSystemWide": "Calls · system-wide",
   "callsTonight": "Calls tonight at 8?",
   "camera": "Camera on",
+  "cancelReplyOrEdit": "Cancel reply or edit",
   "canOnlyReachedAddress": "It can only be reached by address, or by invitation.",
   "canUseHardlineNormal": "You can use Hardline as normal.",
   "cancel": "Cancel",
@@ -444,6 +446,7 @@
   "change": "Change…",
   "change2": "Change",
   "changeAvatar": "Change avatar",
+  "changeInSettingsHotkeys": "Change them in Settings › Hotkeys.",
   "changeKey": "Change key",
   "changeNameTopicPicture": "Change the name, topic and picture",
   "changeOtherSettings": "Change other settings",
@@ -1218,6 +1221,7 @@
     }
   },
   "duringCallsWhileOverlay": "During calls and while the overlay is up",
+  "editLastMessage": "Edit your last message",
   "eGWorkLaptop": "e.g. Work laptop",
   "eachKeepsOwnLicence": "Each keeps its own licence.",
   "echoCancellation": "Echo cancellation",
@@ -1329,6 +1333,7 @@
   "explorePublicSpaces": "Explore public spaces",
   "exportChat": "Export chat",
   "exportChat2": "Export chat…",
+  "exportEllipsis": "Export…",
   "exportFile": "Export to a file",
   "exportLabel": "Export",
   "exportRoomKeys": "Export room keys",
@@ -1345,6 +1350,7 @@
     }
   },
   "exportedRoomKey": "Exported 1 room key",
+  "exportSettings": "Export settings",
   "extraMore": "and {extra} more",
   "@extraMore": {
     "placeholders": {
@@ -1652,6 +1658,23 @@
   "iAcceptHomeserverS": "I accept this homeserver's ",
   "iHaveLostPassphrase": "I have lost the passphrase",
   "iHaveSavedSomewhere": "I have saved it somewhere safe",
+  "importEllipsis": "Import…",
+  "importSettings": "Import",
+  "importSettingsOtherAccount": "Its account settings belong to {userId} and are left out.",
+  "@importSettingsOtherAccount": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
+  "importSettingsQuestion": "Import settings?",
+  "importSettingsReplaces": "The settings in the file replace yours. Accounts, keys and messages stay as they are.",
+  "includeAccountSettings": "Include this account's settings",
+  "includeAccountSettingsHint": "Volumes, pinned chats, who you follow and your status, for {userId}. Only imported into the same account.",
+  "@includeAccountSettingsHint": {
+    "placeholders": {
+      "userId": {}
+    }
+  },
   "iUnderstandCannotUndone": "I understand that this cannot be undone",
   "iUnderstandPermanent": "I understand this is permanent",
   "identityServer": "Identity server",
@@ -1885,6 +1908,7 @@
   "keepSpacesOpen": "Keep the spaces open",
   "keepWhatIHave": "Keep what I have typed but not sent",
   "keptMemoryUntilHardline": "Kept in memory until Hardline closes.",
+  "keyboardShortcuts": "Keyboard shortcuts",
   "keyCertificate": "Key / certificate",
   "keyFileCutOff": "This key file is cut off: its last line is missing.",
   "keyFileDamaged": "This key file is damaged.",
@@ -2738,6 +2762,7 @@
   "newKeyStoredBut": "The new key was stored but could not be shown.",
   "newLayout": "+ New layout",
   "newLayout2": "New layout",
+  "newLine": "New line",
   "newMembersCanRead": "New members can read what was said before they arrived.",
   "newMembersSeeNothing": "New members see nothing from before their invitation.",
   "newMembersSeeNothingBefore": "New members see nothing from before the moment they joined.",
@@ -2755,6 +2780,8 @@
   "newestFirst": "newest first",
   "news": "News",
   "next": "Next (→)",
+  "nextRoom": "Next room",
+  "nextUnreadRoom": "Next unread room",
   "nixPackageBuildsAgainst": "The Nix package builds against your own nixpkgs",
   "nixSystemConfigurationUpdates": "• Nix: your system configuration updates Hardline (nix flake update hardline).",
   "noAccountHomeserverUses": "No account on this homeserver uses that email address.",
@@ -2814,6 +2841,7 @@
   "noStickersFound": "No stickers found",
   "noSuchUserServer": "no such user on that server",
   "noSuggestions": "No suggestions",
+  "notASettingsFile": "This is not a Hardline settings file.",
   "noThreadsHereYet": "No threads here yet. Point at a message and choose \"Reply in thread\" to start one.",
   "noTokenIdentityServer": "No token from the identity server.",
   "noWarrantyFreeShare": "No warranty, free to share under the AGPL",
@@ -3237,6 +3265,8 @@
   "previewTemplate": "Preview template",
   "previewTemplates": "Preview templates",
   "previous": "Previous (←)",
+  "previousRoom": "Previous room",
+  "previousUnreadRoom": "Previous unread room",
   "primaryMonitor": "Primary monitor",
   "printsWhatCallServer": "Prints what the call server offers and whether the media connection is made, several lines a second. The error alone cannot say whether the server, the network or a firewall is at fault.",
   "privacy": "Privacy",
@@ -3765,6 +3795,11 @@
   "sessionVerified2": "Session verified",
   "sessions": "Sessions",
   "setStatusMessage": "Set a status message…",
+  "settingsFile": "Settings file",
+  "settingsFileContents": "Themes, layout, hotkeys, overlay, chat and call settings. No sign-in data, keys, messages or proxy, and nothing about this computer's screens.",
+  "settingsFileHint": "To take them to another computer or keep a copy.",
+  "settingsFileTooNew": "This file comes from a newer Hardline. Update Hardline first.",
+  "settingsImported": "Settings imported.",
   "setTooHighPeopleStop": "Set too high, people stop hearing you.",
   "setUp": "Set up",
   "setUpEncryption": "Set up encryption",
@@ -4675,6 +4710,7 @@
   "workWhileAnotherProgram": "• Work while another program is in front\n• Do nothing outside a call",
   "working": "Working…",
   "wrapLines": "Wrap lines",
+  "writingMessages": "Writing",
   "yesDoes": "Yes, it does",
   "yesterday": "Yesterday",
   "yesterdayClock": "Yesterday at {clock}",
