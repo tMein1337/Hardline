@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// What the web build needs of the browser for an account's store: a lock
-/// across tabs, and deleting the IndexedDB database.
+/// What the web build asks of the browser directly: a lock across tabs and
+/// deleting the IndexedDB database for an account's store, and the page's
+/// base address.
 library;
 
 import 'dart:async';
@@ -62,10 +63,22 @@ Future<bool> tryBrowserLock(String name) async {
     return release.future.toJS;
   }
 
-  final released = locks
-      .request(name, _LockOptions(ifAvailable: true), onLock.toJS)
-      .toDart
-      .then((_) {}, onError: (_) {});
+  final Future<void> released;
+  try {
+    released = locks
+        .request(name, _LockOptions(ifAvailable: true), onLock.toJS)
+        .toDart
+        .then(
+          (_) {},
+          // Refused outright (an opaque origin, a document no longer active):
+          // then there is no lock to have, as without Web Locks at all.
+          onError: (_) {
+            if (!granted.isCompleted) granted.complete(true);
+          },
+        );
+  } catch (_) {
+    return true;
+  }
   final ok = await granted.future;
   if (ok) _held[name] = (release: release, released: released);
   return ok;
@@ -97,3 +110,10 @@ Future<void> deleteBrowserDatabase(String name) {
   request.onblocked = ((JSAny? _) => finish()).toJS;
   return done.future;
 }
+
+@JS('document.baseURI')
+external String get _baseUri;
+
+/// The address relative paths of the page resolve against: its `<base href>`,
+/// which is where the page's own scripts load `pkg/` and the rest from.
+Uri browserBaseUri() => Uri.parse(_baseUri);

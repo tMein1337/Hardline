@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:http/http.dart' as http;
 
+import '../core/platform/browser.dart'
+    if (dart.library.js_interop) '../core/platform/browser_web.dart';
+
 /// Initialises the vodozemac (Olm/Megolm) native library used for E2EE.
 ///
 /// Must be called before constructing the `Client`: the SDK only builds its
@@ -53,9 +56,12 @@ Future<bool> _load() async {
 Future<bool> _webLibraryServed() async {
   try {
     final response = await http.head(
-      Uri.base.resolve('pkg/vodozemac_bindings_dart.js'),
+      browserBaseUri().resolve('pkg/vodozemac_bindings_dart.js'),
     );
-    return response.statusCode == 200;
+    // A server that answers every path with the app's own page says 200 to
+    // a missing script too; only a script counts.
+    return response.statusCode == 200 &&
+        (response.headers['content-type'] ?? '').contains('javascript');
   } catch (_) {
     return false;
   }

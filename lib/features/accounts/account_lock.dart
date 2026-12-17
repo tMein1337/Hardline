@@ -7,8 +7,8 @@ import 'package:flutter/foundation.dart';
 
 // The web build's lock is a Web Lock: one per account, across the tabs of the
 // site.
-import '../../core/storage/browser_storage.dart'
-    if (dart.library.js_interop) '../../core/storage/browser_storage_web.dart';
+import '../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_web.dart';
 
 /// Thrown when an account's database is already open in another Hardline
 /// window.

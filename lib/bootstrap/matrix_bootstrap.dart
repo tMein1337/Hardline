@@ -17,8 +17,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
-import '../core/storage/browser_storage.dart'
-    if (dart.library.js_interop) '../core/storage/browser_storage_web.dart';
+import '../core/platform/browser.dart'
+    if (dart.library.js_interop) '../core/platform/browser_web.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
