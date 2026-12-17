@@ -33,6 +33,7 @@ Flutter engine draws an always-on-top call overlay in its own native window.
 | `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) |
 | `linux/screencast/` | Screen sharing on Wayland through PipeWire and the desktop portal |
 | `macos/` | macOS runner and entitlements |
+| `web/` | Web build: page, manifest, loader; see [`web.md`](web.md) |
 | `third_party/` | Patched `flutter_webrtc` and `livekit_client`, see [its README](../third_party/README.md) |
 | `nix/`, `flake.nix` | Nix package and NixOS module, see [`nix.md`](nix.md) |
 | `tool/` | Packaging, notices, advisories, icons, CFG check |
@@ -156,6 +157,7 @@ GitHub Actions in `.github/workflows/`:
 - `windows.yml`: build, installer and zip, and the integration tests on a real
   Windows desktop
 - `macos.yml`: build and `.dmg`
+- `web.yml`: the web build, see [`web.md`](web.md)
 - `nix.yml`: Nix build with the locked inputs and against current nixpkgs
 - `retry-unassigned.yml`: restarts macOS runs that never got a runner
 
