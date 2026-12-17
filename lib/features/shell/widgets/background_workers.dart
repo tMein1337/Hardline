@@ -15,6 +15,7 @@ import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
 import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/push_to_talk_provider.dart';
 import '../../voice/stale_ring_sweeper.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
@@ -50,7 +51,8 @@ import '../../accounts/account_windows.dart';
 /// has ever been visited. **Desktop notifications** too: a message has to be
 /// announced whether or not its room, or any room, is on screen. The
 /// **update check** runs from here so a new release is noticed without anybody
-/// opening Settings → Updates.
+/// opening Settings → Updates. The **push-to-talk watch** too: the key has to
+/// open the microphone in a call joined before Settings was ever opened.
 class BackgroundWorkers extends ConsumerWidget {
   const BackgroundWorkers({super.key});
 
@@ -68,6 +70,9 @@ class BackgroundWorkers extends ConsumerWidget {
       ref.watch(hotkeyDriverProvider);
       ref.watch(updateDriverProvider);
     }
+    // Push to talk belongs to the call, and each window has its own, so it
+    // runs in every window. It watches nothing outside a call.
+    ref.watch(pushToTalkBinderProvider);
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
     // Ends rooms muted for a while, and switches "Do not disturb" on and off

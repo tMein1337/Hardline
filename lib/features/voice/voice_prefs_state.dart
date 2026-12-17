@@ -3,6 +3,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'push_to_talk.dart';
+
 /// Upper bound for any stored or applied gain.
 const double kMaxVolume = 2.0;
 
@@ -255,6 +257,9 @@ class VoicePrefsState {
     this.micThresholdDb = kDefaultThresholdDb,
     this.micGainDb = 0,
     this.noiseGate = false,
+    this.pushToTalk = false,
+    this.pushToTalkKey = 0,
+    this.pushToTalkReleaseMs = kDefaultPushToTalkReleaseMs,
     this.micBitrateKbps = kDefaultMicBitrateKbps,
     this.echoCancellation = true,
     this.noiseSuppression = true,
@@ -318,6 +323,28 @@ class VoicePrefsState {
   /// is a failure you cannot notice yourself. Turning it on is a decision made
   /// while watching the meter, which is where the setting lives.
   final bool noiseGate;
+
+  /// Whether the microphone only sends while [pushToTalkKey] is held.
+  ///
+  /// Off by default: somebody who joins a call expects to be heard. While on
+  /// and a key is chosen it replaces [noiseGate] — the two would otherwise
+  /// fight over one microphone, and the gate's reading is of a track push to
+  /// talk keeps silent.
+  final bool pushToTalk;
+
+  /// The key push to talk listens for, as a Win32 virtual-key code; zero for
+  /// none. See `pushToTalkKeyFor`.
+  final int pushToTalkKey;
+
+  /// How long the microphone stays open after the key comes up. One of
+  /// [kPushToTalkReleaseChoicesMs].
+  final int pushToTalkReleaseMs;
+
+  /// Whether push to talk is in force: switched on and given a key.
+  ///
+  /// Switched on with no key is not in force. Taking that literally would be a
+  /// microphone that can never open, chosen by nobody.
+  bool get pushToTalkActive => pushToTalk && pushToTalkKey != 0;
 
   /// The most the microphone may send, in kbit/s. One of
   /// [kMicBitrateChoicesKbps].
@@ -413,6 +440,9 @@ class VoicePrefsState {
     double? micThresholdDb,
     double? micGainDb,
     bool? noiseGate,
+    bool? pushToTalk,
+    int? pushToTalkKey,
+    int? pushToTalkReleaseMs,
     int? micBitrateKbps,
     bool? echoCancellation,
     bool? noiseSuppression,
@@ -433,6 +463,9 @@ class VoicePrefsState {
     micThresholdDb: micThresholdDb ?? this.micThresholdDb,
     micGainDb: micGainDb ?? this.micGainDb,
     noiseGate: noiseGate ?? this.noiseGate,
+    pushToTalk: pushToTalk ?? this.pushToTalk,
+    pushToTalkKey: pushToTalkKey ?? this.pushToTalkKey,
+    pushToTalkReleaseMs: pushToTalkReleaseMs ?? this.pushToTalkReleaseMs,
     micBitrateKbps: micBitrateKbps ?? this.micBitrateKbps,
     echoCancellation: echoCancellation ?? this.echoCancellation,
     noiseSuppression: noiseSuppression ?? this.noiseSuppression,
@@ -457,6 +490,9 @@ class VoicePrefsState {
     'micThresholdDb': micThresholdDb,
     'micGainDb': micGainDb,
     'noiseGate': noiseGate,
+    'pushToTalk': pushToTalk,
+    'pushToTalkKey': pushToTalkKey,
+    'pushToTalkReleaseMs': pushToTalkReleaseMs,
     'micBitrateKbps': micBitrateKbps,
     'echoCancellation': echoCancellation,
     'noiseSuppression': noiseSuppression,
@@ -501,6 +537,15 @@ class VoicePrefsState {
         _ => 0.0,
       },
       noiseGate: json['noiseGate'] == true,
+      pushToTalk: json['pushToTalk'] == true,
+      pushToTalkKey: switch (json['pushToTalkKey']) {
+        final int key when key > 0 && key < 0x100 => key,
+        _ => 0,
+      },
+      pushToTalkReleaseMs: switch (json['pushToTalkReleaseMs']) {
+        final int ms when kPushToTalkReleaseChoicesMs.contains(ms) => ms,
+        _ => kDefaultPushToTalkReleaseMs,
+      },
       // Only a value the settings offer: anything else could not be shown as
       // selected, and a hand-edited 5 or 500 would not be a choice anybody
       // made.
@@ -543,6 +588,9 @@ class VoicePrefsState {
           micThresholdDb == other.micThresholdDb &&
           micGainDb == other.micGainDb &&
           noiseGate == other.noiseGate &&
+          pushToTalk == other.pushToTalk &&
+          pushToTalkKey == other.pushToTalkKey &&
+          pushToTalkReleaseMs == other.pushToTalkReleaseMs &&
           micBitrateKbps == other.micBitrateKbps &&
           echoCancellation == other.echoCancellation &&
           noiseSuppression == other.noiseSuppression &&
@@ -557,7 +605,7 @@ class VoicePrefsState {
           mapEquals(users, other.users);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     selfMuted,
     deafened,
     shareSystemAudio,
@@ -565,6 +613,9 @@ class VoicePrefsState {
     micThresholdDb,
     micGainDb,
     noiseGate,
+    pushToTalk,
+    pushToTalkKey,
+    pushToTalkReleaseMs,
     micBitrateKbps,
     echoCancellation,
     noiseSuppression,
@@ -579,5 +630,5 @@ class VoicePrefsState {
     Object.hashAllUnordered(
       users.entries.map((e) => Object.hash(e.key, e.value)),
     ),
-  );
+  ]);
 }

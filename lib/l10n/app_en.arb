@@ -3066,7 +3066,7 @@
     }
   },
   "openRegistrationPage": "Open the registration page",
-  "openReleasePage": "Open release page",
+  "openReleasePage": "Release on GitHub",
   "openRoomSeeThreads": "Open a room to see its threads.",
   "openRoomSeeWho": "Open a room to see who is in it.",
   "openSourceThirdParty": "Open-source / third-party licenses",
@@ -3279,6 +3279,39 @@
   "programComesABSOLUTELYNO": "This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law. It is free software, and you are welcome to redistribute it under the conditions of the GNU AGPL version 3 or later.",
   "proxy": "Proxy",
   "proxy2": "This proxy",
+  "pttKeyCannotBind": "That key cannot be used for push to talk.",
+  "pttKeyCapsLock": "Caps Lock",
+  "pttKeyDelete": "Delete",
+  "pttKeyEnd": "End",
+  "pttKeyHome": "Home",
+  "pttKeyInsert": "Insert",
+  "pttKeyLeft": "Left {key}",
+  "@pttKeyLeft": {
+    "placeholders": {
+      "key": {}
+    }
+  },
+  "pttKeyNumpad": "Num {key}",
+  "@pttKeyNumpad": {
+    "placeholders": {
+      "key": {}
+    }
+  },
+  "pttKeyPageDown": "Page Down",
+  "pttKeyPageUp": "Page Up",
+  "pttKeyPause": "Pause",
+  "pttKeyRight": "Right {key}",
+  "@pttKeyRight": {
+    "placeholders": {
+      "key": {}
+    }
+  },
+  "pttKeyScrollLock": "Scroll Lock",
+  "pttKeySpace": "Space",
+  "pttKeyTab": "Tab",
+  "pttMouseBack": "Mouse button 4",
+  "pttMouseForward": "Mouse button 5",
+  "pttMouseMiddle": "Middle mouse button",
   "publicRoomsWhere": "Public rooms on {where}",
   "@publicRoomsWhere": {
     "placeholders": {
@@ -3294,6 +3327,24 @@
     }
   },
   "pullRequest": "Pull request #27",
+  "pushToTalk": "Push to talk",
+  "pushToTalkDetails": "Replaces the breakpoint while on. The key keeps doing what it does in the game; Hardline only notices it, and only during a call. A game run as administrator may hide its keys from Hardline unless Hardline runs as administrator too.",
+  "pushToTalkEverywhere": "Works in every program, games included.",
+  "pushToTalkInAppOnly": "Only while Hardline is in front: this system does not show apps keys pressed elsewhere.",
+  "pushToTalkKey": "Key",
+  "pushToTalkNoKey": "No key chosen yet, so your microphone sends as usual.",
+  "pushToTalkOnlyWhileHeld": "Send my microphone only while I hold a key",
+  "pushToTalkPressKey": "Press a key or mouse button…",
+  "pushToTalkReleaseDelay": "Open after letting go",
+  "pushToTalkReleaseHint": "So the end of your last word still goes out.",
+  "pushToTalkSending": "{now} — key held, sending.",
+  "@pushToTalkSending": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "pushToTalkWaiting": "Push to talk: nothing is sent until you hold the key.",
+  "pushToTalkWatchFailed": "Windows would not report this key. Nobody hears you until it does.",
   "pushedNewRoomList": "Pushed the new room list.",
   "quieterOneNeverWhile": "A quieter one, and never while you are deafened.",
   "quietHours": "Quiet hours",
@@ -4368,6 +4419,7 @@
     }
   },
   "updateFailed": "The update failed.",
+  "updateDetails": "Update details",
   "updateRestart": "Update and restart",
   "updates": "Updates",
   "updatesDownloadedCheckedAgainst": "Updates are downloaded, checked against the published SHA-256 checksums and installed by the Hardline installer. Hardline closes for a moment and starts again by itself.",
@@ -4614,7 +4666,6 @@
       "current": {}
     }
   },
-  "whatSNew": "What's new",
   "whatSNewCompared": "What’s new compared to {current}",
   "@whatSNewCompared": {
     "placeholders": {

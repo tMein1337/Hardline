@@ -354,11 +354,13 @@ class _ReleaseCard extends ConsumerWidget {
                 ],
               ),
             ),
-            TextButton(
-              onPressed: () => openReleasePage(release),
-              child: Text(l10n.whatSNew),
-            ),
-            const SizedBox(width: 8),
+            if (!action.opensReleasePage) ...[
+              TextButton(
+                onPressed: () => openReleasePage(release),
+                child: Text(l10n.releaseNotes),
+              ),
+              const SizedBox(width: 8),
+            ],
             FilledButton.icon(
               key: const Key('updates_install'),
               onPressed: status.busy ? null : action.run,

@@ -28,9 +28,9 @@
 //    this process, so this is a pointer hop rather than IPC -- but they are
 //    different isolates and cannot see each other's memory, so it still has to
 //    be a message.
-//  * **The watches.** Which application is in the foreground, and the global
-//    hotkeys. Both arrive as Win32 messages on the main thread and have nowhere
-//    else to be handled.
+//  * **The watches.** Which application is in the foreground, the global
+//    hotkeys, and the push-to-talk key. All arrive as Win32 messages on the
+//    main thread and have nowhere else to be handled.
 //
 // The overlay engine is created lazily, on the first `show`. Somebody who never
 // turns the overlay on never pays for a second Flutter engine.
@@ -66,6 +66,15 @@ class OverlayBridge {
 
   void ReportForeground(HWND foreground);
 
+  // Push to talk. Watches one key system-wide through raw input on the
+  // message window, and reports it going down and up. Zero stops watching.
+  // Returns false when Windows refused the registration.
+  bool SetPushToTalkKey(int key);
+  void OnRawInput(HRAWINPUT input);
+  void SetPushToTalkHeld(bool held);
+  // Called on a timer while the key is held; see `kPushToTalkCheckTimer`.
+  void CheckPushToTalkStillHeld();
+
   // A hidden window, purely to have somewhere for WM_HOTKEY to be delivered.
   // The overlay window would do, except that it does not exist until the
   // overlay is first shown, and a hotkey has to work before then.
@@ -93,6 +102,13 @@ class OverlayBridge {
 
   HWND message_window_ = nullptr;
   HWINEVENTHOOK foreground_hook_ = nullptr;
+
+  // The push-to-talk key, as a virtual-key code; zero while nothing is watched.
+  int push_to_talk_key_ = 0;
+  bool push_to_talk_held_ = false;
+  // Which raw-input device classes are registered to the message window.
+  bool raw_keyboard_ = false;
+  bool raw_mouse_ = false;
 
   // The last executable reported, so a window change within one application
   // does not re-push a layout that has not changed.
