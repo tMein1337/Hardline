@@ -929,9 +929,11 @@ class LiveKitCallController extends ChangeNotifier {
   ///
   /// The portal's capture is published like flutter_webrtc's own, so
   /// everything [startScreenShare] says about publishing directly and about
-  /// encryption holds here too. System audio is not offered: the portal
-  /// shares pictures only.
-  Future<void> startWaylandScreenShare() async {
+  /// encryption holds here too. The portal shares pictures only; with
+  /// [withSystemAudio] the sound of every other program is recorded beside
+  /// it (see [WaylandScreencast.start]) and published as the share's
+  /// `screenShareAudio` track, as on Windows.
+  Future<void> startWaylandScreenShare({bool withSystemAudio = false}) async {
     final participant = _room?.localParticipant;
     if (participant == null) return;
 
@@ -939,7 +941,7 @@ class LiveKitCallController extends ChangeNotifier {
 
     WaylandShare? share;
     try {
-      share = await WaylandScreencast.start();
+      share = await WaylandScreencast.start(withAudio: withSystemAudio);
       if (share == null) return;
       // The picker can stay open for as long as the user likes; the call may
       // have ended, or become a different one, in the meantime.
@@ -964,6 +966,27 @@ class LiveKitCallController extends ChangeNotifier {
         publishOptions: _screenPublishOptions,
       );
 
+      lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
+      final audioTracks = share.stream.getAudioTracks();
+      if (audioTracks.isNotEmpty) {
+        try {
+          // ignore: invalid_use_of_internal_member
+          final sound = lk.LocalAudioTrack(
+            lk.TrackSource.screenShareAudio,
+            share.stream,
+            audioTracks.first,
+            const lk.AudioCaptureOptions(),
+          );
+          audio = await participant.publishAudioTrack(
+            sound,
+            publishOptions: kScreenAudioPublishOptions,
+          );
+        } catch (error, stack) {
+          // The picture is up already; a share without sound beats none.
+          debugPrint('[voice] Wayland share audio failed: $error\n$stack');
+        }
+      }
+
       // The portal does not say what was picked, so there is no window title
       // to show, only a number.
       _shares.add(
@@ -971,7 +994,7 @@ class LiveKitCallController extends ChangeNotifier {
           sourceId: share.sessionId,
           label: l10n.screenSharesCount(_shares.length + 1),
           videoSid: video.sid,
-          audioSid: null,
+          audioSid: audio?.sid,
         ),
       );
       _cue(CallSound.streamStart);

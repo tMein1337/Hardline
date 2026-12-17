@@ -6,6 +6,7 @@
 
 #include <string>
 
+#include "rtc_audio_source.h"
 #include "rtc_video_frame.h"
 #include "rtc_video_source.h"
 
@@ -20,6 +21,10 @@ struct InjectedTrack {
   std::string stream_id;
   std::string track_id;
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source;
+
+  // Set by AddInjectedAudio: a second, audio track in the same stream.
+  std::string audio_track_id;
+  libwebrtc::scoped_refptr<libwebrtc::RTCAudioSource> audio_source;
 };
 
 // Creates the track inside flutter_webrtc's own peer connection factory, so it
@@ -27,6 +32,13 @@ struct InjectedTrack {
 // Returns false with `error` set when flutter_webrtc has no factory yet (no
 // call has been joined) or is not loaded at all.
 bool CreateInjectedTrack(InjectedTrack* out, std::string* error);
+
+// Adds an audio track, fed through `audio_source`, to the stream of a track
+// made by CreateInjectedTrack. Its sound goes out as it is: no echo
+// cancellation, gain control or noise suppression, which are made for a
+// microphone and would treat music or a film as noise. Call on the platform
+// thread.
+bool AddInjectedAudio(InjectedTrack* track, std::string* error);
 
 }  // namespace hardline_screencast
 

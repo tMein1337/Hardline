@@ -36,7 +36,9 @@ final hotkeyBinderProvider = Provider<HotkeyBinder>((ref) {
       // Listing sources would crash on Wayland; the portal asks instead.
       if (WaylandScreencast.applies) {
         if (await WaylandScreencast.isAvailable()) {
-          await controller.startWaylandScreenShare();
+          await controller.startWaylandScreenShare(
+            withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+          );
         }
         return;
       }

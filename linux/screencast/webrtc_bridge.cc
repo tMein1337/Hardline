@@ -7,6 +7,7 @@
 
 #include "flutter_webrtc.h"
 #include "flutter_webrtc/flutter_web_r_t_c_plugin.h"
+#include "rtc_audio_track.h"
 #include "rtc_mediaconstraints.h"
 #include "rtc_peerconnection_factory.h"
 
@@ -84,6 +85,47 @@ bool CreateInjectedTrack(InjectedTrack* out, std::string* error) {
   out->stream_id = stream_id;
   out->track_id = track_id;
   out->source = source;
+  return true;
+}
+
+bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
+  flutter_webrtc_plugin::FlutterWebRTC* webrtc =
+      flutter_webrtc_plugin_get_shared_instance();
+  if (webrtc == nullptr) {
+    *error = "flutter_webrtc is not loaded";
+    return false;
+  }
+  FlutterWebRTCBase* base = webrtc;
+  auto& factory = base->*Access::factory;
+  auto& streams = base->*Access::local_streams;
+  auto stream = streams.find(track->stream_id);
+  if (factory.get() == nullptr || stream == streams.end()) {
+    *error = "the share's stream is gone";
+    return false;
+  }
+
+  libwebrtc::RTCAudioOptions options;
+  options.echo_cancellation = false;
+  options.auto_gain_control = false;
+  options.noise_suppression = false;
+  const std::string track_id = NewUuid();
+  auto source = factory->CreateAudioSource(
+      ("hardline_wayland_screencast_audio_" + track_id).c_str(),
+      libwebrtc::RTCAudioSource::SourceType::kCustom, options);
+  if (source.get() == nullptr) {
+    *error = "could not create an audio source";
+    return false;
+  }
+  auto audio = factory->CreateAudioTrack(source, track_id.c_str());
+  if (audio.get() == nullptr) {
+    *error = "could not create the audio track";
+    return false;
+  }
+  stream->second->AddTrack(audio);
+  (base->*Access::local_tracks)[track_id] = audio;
+
+  track->audio_track_id = track_id;
+  track->audio_source = source;
   return true;
 }
 

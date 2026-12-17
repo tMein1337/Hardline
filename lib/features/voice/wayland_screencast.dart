@@ -23,7 +23,9 @@ class WaylandShare {
   /// Opaque, unique per share. Also the share's `sourceId` in the call.
   final String sessionId;
 
-  /// A local stream with one video track, fed by the portal's PipeWire stream.
+  /// A local stream with one video track, fed by the portal's PipeWire stream,
+  /// and, when asked for and the sound server answered, one audio track with
+  /// the sound of every program but Hardline.
   final MediaStream stream;
 }
 
@@ -62,22 +64,42 @@ class WaylandScreencast {
 
   /// Shows the desktop's picker and starts sharing what was picked.
   ///
+  /// With [withAudio], the sound of every other program goes along, as on
+  /// Windows when a whole screen is shared: the portal does not say what was
+  /// picked, so there is no one window to take the sound of. Hardline's own
+  /// sound, the call itself, is left out. A share whose sound could not be
+  /// started still starts, silent, as one on Windows with nothing playing.
+  ///
   /// Null when the user cancelled the picker. Throws [PlatformException] when
   /// the portal or PipeWire failed.
-  static Future<WaylandShare?> start() async {
-    final answer = await _methods.invokeMapMethod<String, dynamic>('start');
+  static Future<WaylandShare?> start({bool withAudio = false}) async {
+    final answer = await _methods.invokeMapMethod<String, dynamic>('start', {
+      'audio': withAudio,
+    });
     if (answer == null) return null;
     final sessionId = answer['sessionId'] as String;
     final trackId = answer['trackId'] as String;
+    final audioTrackId = answer['audioTrackId'] as String?;
     final stream = MediaStreamNative(answer['streamId'] as String, 'local')
-      ..setMediaTracks(const <dynamic>[], <dynamic>[
-        <String, dynamic>{
-          'id': trackId,
-          'label': trackId,
-          'kind': 'video',
-          'enabled': true,
-        },
-      ]);
+      ..setMediaTracks(
+        <dynamic>[
+          if (audioTrackId != null)
+            <String, dynamic>{
+              'id': audioTrackId,
+              'label': audioTrackId,
+              'kind': 'audio',
+              'enabled': true,
+            },
+        ],
+        <dynamic>[
+          <String, dynamic>{
+            'id': trackId,
+            'label': trackId,
+            'kind': 'video',
+            'enabled': true,
+          },
+        ],
+      );
     return WaylandShare(sessionId: sessionId, stream: stream);
   }
 

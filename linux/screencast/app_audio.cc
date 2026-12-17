@@ -1,0 +1,340 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include "app_audio.h"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace hardline_screencast {
+
+namespace {
+
+// What the WebRTC audio source is fed, as flutter_webrtc's own loopback
+// capturers do: 16-bit, 48 kHz, stereo, 10 ms at a time.
+constexpr int kSampleRate = 48000;
+constexpr int kChannels = 2;
+constexpr size_t kFrames = kSampleRate / 100;
+constexpr size_t kFrameSamples = kFrames * kChannels;
+
+// An input is mixed once 20 ms are waiting, and never holds more than
+// 100 ms: a program whose clock runs a little fast loses the surplus in
+// one small skip rather than drifting ever further behind its picture.
+constexpr size_t kPrimeSamples = 2 * kFrameSamples;
+constexpr size_t kMaxSamples = 10 * kFrameSamples;
+constexpr size_t kTrimToSamples = 4 * kFrameSamples;
+
+std::string OwnBinary() {
+  char path[PATH_MAX];
+  const ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+  if (length <= 0) return std::string();
+  path[length] = '\0';
+  const char* slash = strrchr(path, '/');
+  return slash != nullptr ? std::string(slash + 1) : std::string(path);
+}
+
+}  // namespace
+
+AppAudioCapture::AppAudioCapture(
+    libwebrtc::scoped_refptr<libwebrtc::RTCAudioSource> source)
+    : source_(source),
+      own_pid_(static_cast<uint32_t>(getpid())),
+      own_binary_(OwnBinary()) {}
+
+AppAudioCapture::~AppAudioCapture() {
+  running_ = false;
+  if (mixer_.joinable()) mixer_.join();
+  if (mainloop_ == nullptr) return;
+
+  pa_threaded_mainloop_lock(mainloop_);
+  for (auto& entry : inputs_) {
+    pa_stream_set_read_callback(entry.second.stream, nullptr, nullptr);
+    pa_stream_disconnect(entry.second.stream);
+    pa_stream_unref(entry.second.stream);
+  }
+  inputs_.clear();
+  if (context_ != nullptr) {
+    pa_context_set_state_callback(context_, nullptr, nullptr);
+    pa_context_set_subscribe_callback(context_, nullptr, nullptr);
+    pa_context_disconnect(context_);
+    pa_context_unref(context_);
+    context_ = nullptr;
+  }
+  pa_threaded_mainloop_unlock(mainloop_);
+  pa_threaded_mainloop_stop(mainloop_);
+  pa_threaded_mainloop_free(mainloop_);
+}
+
+bool AppAudioCapture::Start(std::string* error) {
+  mainloop_ = pa_threaded_mainloop_new();
+  if (mainloop_ == nullptr) {
+    *error = "could not create the sound server loop";
+    return false;
+  }
+  context_ = pa_context_new(pa_threaded_mainloop_get_api(mainloop_),
+                            "Hardline screen share");
+  if (context_ == nullptr) {
+    *error = "could not create a sound server context";
+    return false;
+  }
+  pa_context_set_state_callback(context_, OnContextState, this);
+  if (pa_context_connect(context_, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0 ||
+      pa_threaded_mainloop_start(mainloop_) < 0) {
+    *error = std::string("no sound server: ") +
+             pa_strerror(pa_context_errno(context_));
+    return false;
+  }
+
+  // Wait for the connection to settle either way. The state callback
+  // signals on every change.
+  pa_threaded_mainloop_lock(mainloop_);
+  pa_context_state_t state;
+  while ((state = pa_context_get_state(context_)) != PA_CONTEXT_READY &&
+         PA_CONTEXT_IS_GOOD(state)) {
+    pa_threaded_mainloop_wait(mainloop_);
+  }
+  if (state != PA_CONTEXT_READY) {
+    *error = std::string("no sound server: ") +
+             pa_strerror(pa_context_errno(context_));
+    pa_threaded_mainloop_unlock(mainloop_);
+    return false;
+  }
+
+  pa_context_set_subscribe_callback(context_, OnSubscription, this);
+  pa_operation_unref(pa_context_subscribe(
+      context_,
+      static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK |
+                                          PA_SUBSCRIPTION_MASK_SINK_INPUT),
+      nullptr, nullptr));
+  // Sinks first: every input needs its sink's monitor. Requests are
+  // answered in order, so the inputs that follow find them.
+  pa_operation_unref(pa_context_get_sink_info_list(context_, OnSinkInfo, this));
+  pa_operation_unref(
+      pa_context_get_sink_input_info_list(context_, OnSinkInputInfo, this));
+  pa_threaded_mainloop_unlock(mainloop_);
+
+  running_ = true;
+  mixer_ = std::thread(&AppAudioCapture::MixLoop, this);
+  return true;
+}
+
+void AppAudioCapture::OnContextState(pa_context* context, void* data) {
+  auto* self = static_cast<AppAudioCapture*>(data);
+  if (pa_context_get_state(context) == PA_CONTEXT_FAILED) {
+    fprintf(stderr, "[screencast] sound server connection lost: %s\n",
+            pa_strerror(pa_context_errno(context)));
+  }
+  pa_threaded_mainloop_signal(self->mainloop_, 0);
+}
+
+void AppAudioCapture::OnSubscription(pa_context* context,
+                                     pa_subscription_event_type_t type,
+                                     uint32_t index, void* data) {
+  auto* self = static_cast<AppAudioCapture*>(data);
+  const auto facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+  const auto kind = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
+
+  if (facility == PA_SUBSCRIPTION_EVENT_SINK) {
+    if (kind == PA_SUBSCRIPTION_EVENT_REMOVE) {
+      self->monitors_.erase(index);
+    } else {
+      pa_operation_unref(
+          pa_context_get_sink_info_by_index(context, index, OnSinkInfo, self));
+    }
+  } else if (facility == PA_SUBSCRIPTION_EVENT_SINK_INPUT) {
+    if (kind == PA_SUBSCRIPTION_EVENT_REMOVE) {
+      self->waiting_for_sink_.erase(index);
+      self->RemoveInput(index);
+    } else {
+      // New, or changed: a stream moved to another sink is recorded from
+      // that sink's monitor from then on.
+      pa_operation_unref(pa_context_get_sink_input_info(context, index,
+                                                        OnSinkInputInfo, self));
+    }
+  }
+}
+
+void AppAudioCapture::OnSinkInfo(pa_context*, const pa_sink_info* info, int eol,
+                                 void* data) {
+  if (eol != 0 || info == nullptr) return;
+  auto* self = static_cast<AppAudioCapture*>(data);
+  self->monitors_[info->index] = info->monitor_source;
+
+  // Inputs that turned up before their sink was known.
+  for (auto it = self->waiting_for_sink_.begin();
+       it != self->waiting_for_sink_.end();) {
+    if (it->second == info->index) {
+      self->AddInput(it->first, info->index, info->monitor_source);
+      it = self->waiting_for_sink_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void AppAudioCapture::OnSinkInputInfo(pa_context*,
+                                      const pa_sink_input_info* info, int eol,
+                                      void* data) {
+  if (eol != 0 || info == nullptr) return;
+  static_cast<AppAudioCapture*>(data)->HandleSinkInput(*info);
+}
+
+void AppAudioCapture::HandleSinkInput(const pa_sink_input_info& info) {
+  if (IsOwn(info.proplist)) return;
+  if (info.sink == PA_INVALID_INDEX) {
+    // Not playing anywhere yet (PipeWire links new streams a moment after
+    // announcing them). The change that links it comes as its own event.
+    RemoveInput(info.index);
+    return;
+  }
+
+  auto existing = inputs_.find(info.index);
+  if (existing != inputs_.end()) {
+    if (existing->second.sink == info.sink) return;
+    RemoveInput(info.index);
+  }
+
+  auto monitor = monitors_.find(info.sink);
+  if (monitor == monitors_.end()) {
+    waiting_for_sink_[info.index] = info.sink;
+    pa_operation_unref(pa_context_get_sink_info_by_index(context_, info.sink,
+                                                         OnSinkInfo, this));
+    return;
+  }
+  AddInput(info.index, info.sink, monitor->second);
+}
+
+bool AppAudioCapture::IsOwn(const pa_proplist* properties) const {
+  const char* pid =
+      pa_proplist_gets(properties, PA_PROP_APPLICATION_PROCESS_ID);
+  if (pid != nullptr && strtoul(pid, nullptr, 10) == own_pid_) return true;
+  // Another Hardline: a second account runs in a process of its own, and
+  // may be in a call of its own whose sound must not go out either.
+  const char* binary =
+      pa_proplist_gets(properties, PA_PROP_APPLICATION_PROCESS_BINARY);
+  return binary != nullptr && !own_binary_.empty() && own_binary_ == binary;
+}
+
+void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
+                               uint32_t monitor) {
+  if (monitor == PA_INVALID_INDEX) return;
+
+  static const pa_sample_spec spec = {PA_SAMPLE_S16LE, kSampleRate, kChannels};
+  pa_stream* stream =
+      pa_stream_new(context_, "Hardline screen share", &spec, nullptr);
+  if (stream == nullptr) return;
+  // Only this program's sound, not all that goes to the sink.
+  pa_stream_set_monitor_stream(stream, index);
+  pa_stream_set_read_callback(stream, OnRead, this);
+
+  // Small fragments: the mixer takes 10 ms at a time and the share should
+  // not lag behind the picture.
+  pa_buffer_attr attributes;
+  attributes.maxlength = static_cast<uint32_t>(-1);
+  attributes.tlength = static_cast<uint32_t>(-1);
+  attributes.prebuf = static_cast<uint32_t>(-1);
+  attributes.minreq = static_cast<uint32_t>(-1);
+  attributes.fragsize = kFrameSamples * sizeof(int16_t);
+
+  const std::string device = std::to_string(monitor);
+  if (pa_stream_connect_record(
+          stream, device.c_str(), &attributes,
+          static_cast<pa_stream_flags_t>(PA_STREAM_DONT_MOVE |
+                                         PA_STREAM_ADJUST_LATENCY)) < 0) {
+    fprintf(stderr, "[screencast] could not record sink input %u: %s\n", index,
+            pa_strerror(pa_context_errno(context_)));
+    pa_stream_unref(stream);
+    return;
+  }
+  inputs_[index] = Input{stream, sink};
+}
+
+void AppAudioCapture::RemoveInput(uint32_t index) {
+  auto it = inputs_.find(index);
+  if (it == inputs_.end()) return;
+  pa_stream_set_read_callback(it->second.stream, nullptr, nullptr);
+  pa_stream_disconnect(it->second.stream);
+  pa_stream_unref(it->second.stream);
+  inputs_.erase(it);
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  pending_.erase(index);
+}
+
+void AppAudioCapture::OnRead(pa_stream* stream, size_t, void* data) {
+  auto* self = static_cast<AppAudioCapture*>(data);
+  const uint32_t index = pa_stream_get_monitor_stream(stream);
+
+  const void* bytes = nullptr;
+  size_t length = 0;
+  while (pa_stream_readable_size(stream) > 0) {
+    if (pa_stream_peek(stream, &bytes, &length) < 0 || length == 0) return;
+    // A hole (no data, only a length) is a gap the server could not fill;
+    // it is skipped rather than played as silence, the mixer pads instead.
+    if (bytes != nullptr) {
+      const auto* samples = static_cast<const int16_t*>(bytes);
+      const size_t count = length / sizeof(int16_t);
+      std::lock_guard<std::mutex> lock(self->mutex_);
+      auto& pending = self->pending_[index].samples;
+      pending.insert(pending.end(), samples, samples + count);
+      if (pending.size() > kMaxSamples) {
+        pending.erase(pending.begin(),
+                      pending.end() - static_cast<long>(kTrimToSamples));
+      }
+    }
+    pa_stream_drop(stream);
+  }
+}
+
+void AppAudioCapture::MixLoop() {
+  using Clock = std::chrono::steady_clock;
+  constexpr auto kPeriod = std::chrono::milliseconds(10);
+
+  std::vector<int32_t> sum(kFrameSamples);
+  std::vector<int16_t> frame(kFrameSamples);
+  auto next = Clock::now();
+
+  while (running_) {
+    std::fill(sum.begin(), sum.end(), 0);
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      for (auto& entry : pending_) {
+        Pending& input = entry.second;
+        if (!input.primed) {
+          if (input.samples.size() < kPrimeSamples) continue;
+          input.primed = true;
+        }
+        const size_t take = std::min(kFrameSamples, input.samples.size());
+        for (size_t i = 0; i < take; ++i) sum[i] += input.samples[i];
+        input.samples.erase(input.samples.begin(),
+                            input.samples.begin() + static_cast<long>(take));
+        if (input.samples.empty()) input.primed = false;
+      }
+    }
+    for (size_t i = 0; i < kFrameSamples; ++i) {
+      frame[i] = static_cast<int16_t>(
+          std::clamp<int32_t>(sum[i], INT16_MIN, INT16_MAX));
+    }
+    // Silence too, while nothing plays: the track keeps a steady clock and
+    // the first sound after a pause is not held back.
+    source_->CaptureFrame(frame.data(), 16, kSampleRate, kChannels, kFrames);
+
+    next += kPeriod;
+    const auto now = Clock::now();
+    if (now - next > 10 * kPeriod) {
+      // Fell far behind (the machine was suspended, say): start over
+      // instead of catching up in a burst.
+      next = now;
+    } else {
+      std::this_thread::sleep_until(next);
+    }
+  }
+}
+
+}  // namespace hardline_screencast
