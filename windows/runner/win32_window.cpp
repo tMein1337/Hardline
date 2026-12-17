@@ -318,6 +318,11 @@ HWND Win32Window::DetachChildContent() {
   HWND content = child_content_;
   child_content_ = nullptr;
   if (content != nullptr) {
+    // The keyboard stays with this window, not with content on its way out.
+    HWND focus = GetFocus();
+    if (focus != nullptr && (focus == content || IsChild(content, focus))) {
+      SetFocus(window_handle_);
+    }
     // Hidden first: a visible child without a parent shows on the desktop.
     ShowWindow(content, SW_HIDE);
     SetParent(content, nullptr);
