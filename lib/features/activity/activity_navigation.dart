@@ -41,6 +41,9 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
     windows.show(entry.viewId);
     return;
   }
+  // Asked for from a chat window (a link in it, say): the main window, which
+  // shows the room, comes forward.
+  windows.showMainIfBehind();
   final spaceId = placeOfRoom(
     read(clientProvider),
     roomId,

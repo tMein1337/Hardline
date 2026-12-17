@@ -156,6 +156,8 @@ gboolean main_window_state_cb(GtkWidget* widget, GdkEvent* event,
   bool visible, focused;
   state_of(GTK_WINDOW(widget), &visible, &focused);
   g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "active",
+                           fl_value_new_bool(visible && focused));
   fl_value_set_string_take(args, "visible", fl_value_new_bool(visible));
   fl_method_channel_invoke_method(host->channel, "mainStateChanged", args,
                                   nullptr, nullptr, nullptr);
@@ -227,12 +229,28 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
   hints.min_height = kMinHeight;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
   if (frame != nullptr) {
-    gtk_window_set_default_size(window, MAX(frame->width, kMinWidth),
-                                MAX(frame->height, kMinHeight));
+    width = frame->width;
+    height = frame->height;
     gtk_window_move(window, frame->x, frame->y);
-  } else {
-    gtk_window_set_default_size(window, width, height);
   }
+  // No taller or wider than the screen the main window is on, or the
+  // composer could open below its edge.
+  GdkWindow* main_gdk = host->main_window == nullptr
+                            ? nullptr
+                            : gtk_widget_get_window(
+                                  GTK_WIDGET(host->main_window));
+  if (main_gdk != nullptr) {
+    GdkMonitor* monitor = gdk_display_get_monitor_at_window(
+        gdk_window_get_display(main_gdk), main_gdk);
+    if (monitor != nullptr) {
+      GdkRectangle work;
+      gdk_monitor_get_workarea(monitor, &work);
+      width = MIN(width, work.width);
+      height = MIN(height, work.height);
+    }
+  }
+  gtk_window_set_default_size(window, MAX(width, kMinWidth),
+                              MAX(height, kMinHeight));
 
   FlView* view = fl_view_new_for_engine(host->engine);
   GdkRGBA background_color;
@@ -303,6 +321,10 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
           view_id < 0 ? fl_value_new_null() : fl_value_new_int(view_id);
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
     }
+  } else if (g_strcmp0(method, "showMain") == 0) {
+    if (host->main_window != nullptr) gtk_window_present(host->main_window);
+    g_autoptr(FlValue) result = fl_value_new_bool(host->main_window != nullptr);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
   } else {
     const int64_t view_id = view_id_of(args);
     auto it = host->windows.find(view_id);

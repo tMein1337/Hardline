@@ -6,6 +6,7 @@
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -71,6 +72,42 @@ std::optional<RECT> RectFrom(const EncodableValue* value) {
   }
   return RECT{static_cast<LONG>(*x), static_cast<LONG>(*y),
               static_cast<LONG>(*x + *width), static_cast<LONG>(*y + *height)};
+}
+
+// GetWindowPlacement's workspace coordinates are screen coordinates moved by
+// where the primary monitor's work area starts (a taskbar at the top or left).
+POINT WorkspaceOrigin() {
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  HMONITOR primary = ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  if (!::GetMonitorInfo(primary, &info)) return POINT{0, 0};
+  return POINT{info.rcWork.left - info.rcMonitor.left,
+               info.rcWork.top - info.rcMonitor.top};
+}
+
+// |frame| (workspace coordinates) moved, and shrunk where it has to be, onto
+// the work area of the monitor it is most on: a window taller than a laptop
+// screen would hide its composer below the edge, and one saved on a monitor
+// since unplugged would be nowhere.
+RECT FitToWorkArea(const RECT& frame) {
+  const POINT origin = WorkspaceOrigin();
+  RECT screen{frame.left + origin.x, frame.top + origin.y,
+              frame.right + origin.x, frame.bottom + origin.y};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!::GetMonitorInfo(::MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST),
+                        &info)) {
+    return frame;
+  }
+  const RECT& work = info.rcWork;
+  const LONG width =
+      std::min(screen.right - screen.left, work.right - work.left);
+  const LONG height =
+      std::min(screen.bottom - screen.top, work.bottom - work.top);
+  const LONG left = std::clamp(screen.left, work.left, work.right - width);
+  const LONG top = std::clamp(screen.top, work.top, work.bottom - height);
+  return RECT{left - origin.x, top - origin.y, left - origin.x + width,
+              top - origin.y + height};
 }
 
 std::string StringFrom(const EncodableValue* value) {
@@ -188,7 +225,10 @@ LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
     // front either.
     const LRESULT result =
         Win32Window::MessageHandler(hwnd, message, wparam, lparam);
-    ReportState(active_ && ::IsIconic(hwnd) == FALSE);
+    // Not the last WM_ACTIVATE's answer: restoring from the taskbar
+    // activates the window while it is still minimised, and no second
+    // WM_ACTIVATE follows.
+    ReportState(::GetActiveWindow() == hwnd && ::IsIconic(hwnd) == FALSE);
     return result;
   }
 
@@ -230,6 +270,12 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
                      frame ? &*frame : nullptr);
       result->Success(view_id < 0 ? EncodableValue()
                                   : EncodableValue(view_id));
+      return;
+    }
+
+    if (method == "showMain") {
+      ShowMain();
+      result->Success(EncodableValue(true));
       return;
     }
 
@@ -289,14 +335,29 @@ ChatWindow* ChatWindowHost::Find(int64_t view_id) {
   return it == windows_.end() ? nullptr : it->second.get();
 }
 
-void ChatWindowHost::ReportMainVisible(bool visible) {
-  if (visible == main_visible_ || !channel_) return;
+void ChatWindowHost::ReportMainState(bool active, bool visible) {
+  if ((active == main_active_ && visible == main_visible_) || !channel_) {
+    return;
+  }
+  main_active_ = active;
   main_visible_ = visible;
   channel_->InvokeMethod(
       "mainStateChanged",
       std::make_unique<EncodableValue>(EncodableMap{
+          {EncodableValue("active"), EncodableValue(active)},
           {EncodableValue("visible"), EncodableValue(visible)},
       }));
+}
+
+void ChatWindowHost::ShowMain() {
+  if (main_window_ == nullptr) return;
+  if (::IsIconic(main_window_)) {
+    ::ShowWindow(main_window_, SW_RESTORE);
+  } else if (!::IsWindowVisible(main_window_)) {
+    // In the tray.
+    ::ShowWindow(main_window_, SW_SHOW);
+  }
+  ::SetForegroundWindow(main_window_);
 }
 
 void ChatWindowHost::CloseAll(std::function<void()> done) {
@@ -359,7 +420,8 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
   // Win32Window::Create takes a logical origin, which cannot be left of or
   // above the primary monitor, and finds the monitor to scale for from a
   // point that is not where the window ends up.
-  bool placed = frame != nullptr && window->RestorePlacement(*frame, false);
+  bool placed =
+      frame != nullptr && window->RestorePlacement(FitToWorkArea(*frame), false);
   RECT main_frame;
   // Not beside a main window that is minimised or in the tray, whose frame
   // is then nowhere anyone can see.
@@ -368,11 +430,13 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
       ::GetWindowRect(main_window_, &main_frame)) {
     const double scale = FlutterDesktopGetDpiForHWND(main_window_) / 96.0;
     const int offset = static_cast<int>(kCascadeOffset * scale);
-    const RECT beside{
-        main_frame.left + offset, main_frame.top + offset,
-        main_frame.left + offset + static_cast<LONG>(width * scale),
-        main_frame.top + offset + static_cast<LONG>(height * scale)};
-    window->RestorePlacement(beside, false);
+    // GetWindowRect is in screen coordinates; placement in workspace ones.
+    const POINT origin = WorkspaceOrigin();
+    const LONG left = main_frame.left - origin.x + offset;
+    const LONG top = main_frame.top - origin.y + offset;
+    const RECT beside{left, top, left + static_cast<LONG>(width * scale),
+                      top + static_cast<LONG>(height * scale)};
+    placed = window->RestorePlacement(FitToWorkArea(beside), false);
   }
   const int64_t view_id = window->view_id();
   windows_[view_id] = std::move(window);

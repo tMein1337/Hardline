@@ -81,9 +81,13 @@ class ChatWindowHost {
 
   bool HasWindows() const { return !windows_.empty(); }
 
-  // Tells Dart whether the main window is on screen. While a chat window has
-  // the focus the app counts as in front either way.
-  void ReportMainVisible(bool visible);
+  // Tells Dart whether the main window is in front and whether it is on
+  // screen. While a chat window has the focus the app counts as in front
+  // whatever the main window does.
+  void ReportMainState(bool active, bool visible);
+
+  // Brings the main window to the front.
+  void ShowMain();
 
   // Asks Dart to close every window, which takes their views out of its
   // tree first, and runs |done| once it has, or once it cannot. Before the
@@ -105,7 +109,8 @@ class ChatWindowHost {
   std::map<int64_t, std::unique_ptr<ChatWindow>> windows_;
   // Cleared when the host goes, for answers from Dart that arrive after.
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-  // Last reported by ReportMainVisible.
+  // Last reported by ReportMainState.
+  bool main_active_ = true;
   bool main_visible_ = true;
 };
 

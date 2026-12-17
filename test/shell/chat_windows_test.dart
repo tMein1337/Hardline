@@ -41,7 +41,7 @@ class _FakePlatform implements ChatWindowPlatform {
   ChatWindowFrame? currentFrame = (x: 10, y: 20, width: 500, height: 600);
   void Function(int viewId)? closeHandler;
   WindowStateHandler? stateHandler;
-  void Function(bool visible)? mainHandler;
+  WindowStateHandler? mainHandler;
   Future<void> Function()? closeAllHandler;
 
   @override
@@ -52,8 +52,10 @@ class _FakePlatform implements ChatWindowPlatform {
   set onStateChanged(WindowStateHandler? handler) => stateHandler = handler;
 
   @override
-  set onMainVisibleChanged(void Function(bool visible)? handler) =>
-      mainHandler = handler;
+  set onMainStateChanged(WindowStateHandler? handler) => mainHandler = handler;
+
+  @override
+  Future<void> showMain() async => calls.add('showMain');
 
   /// The runner reporting that [viewId] came to the front or left it.
   void activate(int viewId, bool active) =>
@@ -183,10 +185,12 @@ void main() {
     expect(c.read(chatWindowsProvider).single.visible, isFalse);
     expect(c.read(roomsInFrontProvider), {_a});
 
-    platform.mainHandler!(false);
-    expect(c.read(mainWindowShownProvider), isFalse);
-    platform.mainHandler!(true);
-    expect(c.read(mainWindowShownProvider), isTrue);
+    platform.mainHandler!(-1, active: false, visible: false);
+    expect(c.read(mainWindowStateProvider), (active: false, visible: false));
+    // Neither window in front (another app is): nothing is being read.
+    expect(c.read(roomsInFrontProvider), isEmpty);
+    platform.mainHandler!(-1, active: true, visible: true);
+    expect(c.read(roomsInFrontProvider), {_a});
   });
 
   test('the main window keeps the room, which is not read there', () async {

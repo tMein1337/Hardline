@@ -105,14 +105,19 @@ class _MessageListState extends ConsumerState<MessageList> {
   bool get _windowInFront {
     final entries = ref.read(chatWindowsProvider);
     final viewId = _windowViewId;
-    if (viewId == null) return !entries.any((entry) => entry.active);
+    if (viewId == null) {
+      return entries.isEmpty || ref.read(mainWindowStateProvider).active;
+    }
     return entries.any((entry) => entry.viewId == viewId && entry.active);
   }
 
   /// Whether the window this list is in is on screen (not minimised).
   bool _windowShown() {
     final viewId = _windowViewId;
-    if (viewId == null) return ref.read(mainWindowShownProvider);
+    if (viewId == null) {
+      return ref.read(chatWindowsProvider).isEmpty ||
+          ref.read(mainWindowStateProvider).visible;
+    }
     return ref
         .read(chatWindowsProvider)
         .any((entry) => entry.viewId == viewId && entry.visible);
@@ -352,7 +357,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // A chat window coming to the front, or going behind, moves "looking" as
     // the app's lifecycle does for the app as a whole.
     ref.listen(chatWindowsProvider, (_, _) => _markReadIfLooking());
-    ref.listen(mainWindowShownProvider, (_, _) => _markReadIfLooking());
+    ref.listen(mainWindowStateProvider, (_, _) => _markReadIfLooking());
 
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.

@@ -168,6 +168,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
 
+  // Whether this window is in front and on screen, for the chat windows'
+  // sake (ChatWindowHost::ReportMainState). Only reported, never handled.
+  if (chat_windows_) {
+    switch (message) {
+      case WM_ACTIVATE:
+        // Activated while minimised (HIWORD) is not in front.
+        chat_windows_->ReportMainState(
+            LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0,
+            ::IsWindowVisible(hwnd) && !::IsIconic(hwnd));
+        break;
+      case WM_SIZE:
+        chat_windows_->ReportMainState(
+            ::GetActiveWindow() == hwnd && wparam != SIZE_MINIMIZED,
+            ::IsWindowVisible(hwnd) && wparam != SIZE_MINIMIZED);
+        break;
+      case WM_SHOWWINDOW:
+        // Into the tray and back: no WM_SIZE for those.
+        chat_windows_->ReportMainState(
+            wparam != FALSE && ::GetActiveWindow() == hwnd,
+            wparam != FALSE && !::IsIconic(hwnd));
+        break;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
@@ -193,18 +217,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_MOVE:
     case WM_SIZE:
       ScheduleGeometryReport();
-      if (message == WM_SIZE && chat_windows_) {
-        chat_windows_->ReportMainVisible(wparam != SIZE_MINIMIZED &&
-                                         ::IsWindowVisible(hwnd));
-      }
-      break;
-
-    case WM_SHOWWINDOW:
-      // Into the tray and back: no WM_SIZE for those.
-      if (chat_windows_) {
-        chat_windows_->ReportMainVisible(wparam != FALSE &&
-                                         !::IsIconic(hwnd));
-      }
       break;
 
     case WM_TIMER:
