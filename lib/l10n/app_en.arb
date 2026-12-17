@@ -3054,7 +3054,7 @@
     }
   },
   "openRegistrationPage": "Open the registration page",
-  "openReleasePage": "Open release page",
+  "openReleasePage": "Release on GitHub",
   "openRoomSeeThreads": "Open a room to see its threads.",
   "openRoomSeeWho": "Open a room to see who is in it.",
   "openSourceThirdParty": "Open-source / third-party licenses",
@@ -4343,6 +4343,7 @@
     }
   },
   "updateFailed": "The update failed.",
+  "updateDetails": "Update details",
   "updateRestart": "Update and restart",
   "updates": "Updates",
   "updatesDownloadedCheckedAgainst": "Updates are downloaded, checked against the published SHA-256 checksums and installed by the Hardline installer. Hardline closes for a moment and starts again by itself.",
@@ -4582,7 +4583,6 @@
       "current": {}
     }
   },
-  "whatSNew": "What's new",
   "whatSNewCompared": "What’s new compared to {current}",
   "@whatSNewCompared": {
     "placeholders": {

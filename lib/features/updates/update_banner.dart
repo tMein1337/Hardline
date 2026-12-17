@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
+import '../settings/settings_screen.dart';
+import '../settings/settings_section.dart';
 import 'update_actions.dart';
 import 'update_controller.dart';
 import 'update_prefs.dart';
@@ -66,8 +68,12 @@ class UpdateBanner extends ConsumerWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => openReleasePage(release),
-                  child: Text(l10n.whatSNew),
+                  key: const Key('update_banner_details'),
+                  onPressed: () => SettingsScreen.open(
+                    context,
+                    section: SettingsSection.updates,
+                  ),
+                  child: Text(l10n.updateDetails),
                 ),
                 if (status.phase != UpdatePhase.handedOver) ...[
                   const SizedBox(width: 4),
