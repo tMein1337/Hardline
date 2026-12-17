@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../rooms/room_list_provider.dart';
+import 'chat_windows.dart';
 import 'selection_providers.dart';
 
 /// A second chat beside the first, in the same window.
@@ -19,10 +21,8 @@ import 'selection_providers.dart';
 /// about a particular pane (the side card, room search, the media tab) follows
 /// it through [activeRoomIdProvider].
 ///
-/// Not a second window: Flutter's stable channel has no way yet for one
-/// process to show its widgets in two windows, and a second process cannot
-/// open an account another one has open (`account_lock.dart`). Once Flutter
-/// can, a window of its own is this second pane put somewhere else.
+/// A chat can also go into a window of its own (`chat_windows.dart`); that is
+/// a separate list, and a room moved there leaves the second pane.
 @immutable
 class SplitViewState {
   const SplitViewState({this.roomId, this.secondFocused = false});
@@ -120,11 +120,16 @@ final activeRoomIdProvider = Provider<String?>((ref) {
   return ref.watch(selectedRoomIdProvider);
 });
 
-/// Every room on screen right now: one or two.
+/// Every room on screen right now: one or two in the main window, and those
+/// in windows of their own (`chat_windows.dart`).
 final visibleRoomIdsProvider = Provider<Set<String>>((ref) {
   final first = ref.watch(selectedRoomIdProvider);
   final second = ref.watch(splitViewProvider).roomId;
-  return {?first, ?second};
+  return {
+    ?first,
+    ?second,
+    for (final entry in ref.watch(chatWindowsProvider)) entry.roomId,
+  };
 });
 
 /// Whether a click on a room should open it beside the current chat rather
@@ -136,13 +141,20 @@ bool opensBeside() {
       : keyboard.isControlPressed;
 }
 
-/// What a click on a room in a list does: beside the chat with Ctrl
-/// ([opensBeside]), otherwise in the pane that has the focus.
+/// What a click on a room in a list does: in a window of its own with Shift
+/// ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in
+/// the pane that has the focus.
 void pickRoomFromList(
   WidgetRef ref, {
   required String spaceId,
   required String roomId,
 }) {
+  final windows = ref.read(chatWindowsProvider.notifier);
+  if (opensInWindow() && windows.supported) {
+    final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
+    windows.open(roomId, roomName: name);
+    return;
+  }
   final split = ref.read(splitViewProvider.notifier);
   if (opensBeside()) return split.openBeside(roomId);
   split.openFromList(spaceId: spaceId, roomId: roomId);

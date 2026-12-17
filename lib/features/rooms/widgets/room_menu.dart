@@ -16,6 +16,7 @@ import '../../notifications/notification_rules.dart';
 import '../../notifications/widgets/timed_mute_row.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
@@ -233,6 +234,19 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
       onTap: () =>
           providers.read(splitViewProvider.notifier).openBeside(room.id),
     ),
+    // A window of its own; Shift-click on the row does the same.
+    if (providers.read(chatWindowsProvider.notifier).supported)
+      CardAction(
+        key: const Key('room_menu_open_window'),
+        label: l10n.openInNewWindow,
+        icon: Icons.open_in_new,
+        onTap: () => providers
+            .read(chatWindowsProvider.notifier)
+            .open(
+              room.id,
+              roomName: displaySafeName(room.getLocalizedDisplayname()),
+            ),
+      ),
     if (unread)
       CardAction(
         key: const Key('room_menu_read'),

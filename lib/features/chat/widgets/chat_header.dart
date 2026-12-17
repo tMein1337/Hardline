@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../shell/chat_window_views.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
@@ -136,7 +137,8 @@ class ChatHeader extends ConsumerWidget {
             ),
           if (floating) const TransfersButton(),
           ChatMoreButton(roomId: header.id),
-          if (floating)
+          // The side card is the main window's; a chat window has none.
+          if (floating && !ChatWindowScope.of(context))
             const SideCardButton(key: Key('chat_header_side_card'))
           else if (!header.isDirect)
             IconButton(

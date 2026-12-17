@@ -30,7 +30,7 @@ Flutter engine draws an always-on-top call overlay in its own native window.
 | `lib/features/<name>/` | One folder per feature (see below) |
 | `lib/theme/` | Palettes, colour roles, metrics, typography, theme files |
 | `lib/l10n/` | Translations (`app_en.arb`, `app_de.arb`), see [`translating.md`](translating.md) |
-| `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) |
+| `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) and chat windows (`chat_windows.cpp`) |
 | `linux/screencast/` | Screen sharing on Wayland through PipeWire and the desktop portal |
 | `macos/` | macOS runner and entitlements |
 | `third_party/` | Patched `flutter_webrtc` and `livekit_client`, see [its README](../third_party/README.md) |
@@ -101,7 +101,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `rooms` | Room list, members, room admin, tags, upgrades, directory |
 | `search` | Local full-text search over messages |
 | `settings` | All settings panes, encryption setup, verification, sessions, bug reports, settings export/import |
-| `shell` | Main window layout, two chats side by side, Ctrl+K switcher, shortcuts |
+| `shell` | Main window layout, two chats side by side, chats in windows of their own, Ctrl+K switcher, shortcuts |
 | `spaces` | Space rail, hierarchy, summaries |
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
@@ -131,6 +131,18 @@ draws them. Why that is forced rather than chosen is explained at the top of
 
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
+
+## Chat windows (Windows, Linux)
+
+A chat can open in a window of its own (`features/shell/chat_windows.dart`).
+Unlike the overlay, that window has no engine of its own: the runner
+(`windows/runner/chat_windows.cpp`, `linux/runner/chat_windows.cc`) adds a
+second *view* to the app's engine, and the app draws into it through a `View`
+anchored beside the main window's tree (`chat_window_views.dart`). So both
+windows share one isolate, one client and one set of providers. Flutter's own
+windowing API is still experimental; this uses only the multi-view support of
+the embedders, which is stable. macOS is left out because its embedder enables
+several views only through an internal call.
 
 ## Theme
 
