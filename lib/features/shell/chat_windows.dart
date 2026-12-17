@@ -472,25 +472,31 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     }
     if (!_opening.add(roomId)) return true;
     final session = _session;
+    // Still the account the room is from, and not being swapped: after a
+    // switch the notifier lives on with a new session.
+    bool current() =>
+        ref.mounted &&
+        identical(_session, session) &&
+        !ref.read(accountActionsProvider).busy;
     try {
       final platform = _platform;
       final frame = (await session.frames())[roomId];
-      if (!ref.mounted) return false;
+      if (!current()) return false;
       final viewId = await platform.open(
         title: _titleFor(roomName),
         size: kChatWindowSize,
         frame: frame,
       );
-      if (!ref.mounted) {
+      if (!current()) {
         if (viewId != null) unawaited(platform.close(viewId));
         return false;
       }
       final arrived =
           viewId != null &&
           await ref.read(chatWindowViewLookupProvider)(viewId);
-      if (!ref.mounted || viewId == null || !arrived) {
+      if (!current() || viewId == null || !arrived) {
         if (viewId != null) unawaited(platform.close(viewId));
-        if (ref.mounted) {
+        if (current()) {
           ref.read(splitViewProvider.notifier).openBeside(roomId);
         }
         return false;
@@ -581,6 +587,8 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     ref
         .read(splitViewProvider.notifier)
         .openFromList(spaceId: spaceId, roomId: roomId);
+    // Where the chat now is: the main window may be minimised or in the tray.
+    unawaited(_platform.showMain());
   }
 
   void closeRoom(String roomId) {
@@ -589,8 +597,14 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   }
 
   /// Every window, before the main window closes.
+  ///
+  /// The runner waits for this before the main window closes, so it does
+  /// not wait for long: a frame that never comes, or a store that does not
+  /// answer, is no reason to keep the app open.
   Future<void> closeAll() async {
-    await Future.wait([for (final entry in state) _close(entry.viewId)]);
+    await Future.wait([
+      for (final entry in state) _close(entry.viewId),
+    ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
   }
 
   /// The window's title follows the room's name.

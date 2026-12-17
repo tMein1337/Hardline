@@ -95,6 +95,10 @@ class ChatWindowHost {
   // when the last window closes.
   void CloseAll(std::function<void()> done);
 
+  // Closes every window without waiting for Dart any longer, and runs the
+  // |done| CloseAll was given, if it has not run yet.
+  void FinishCloseAll();
+
  private:
   // Returns the new view's id, or -1 if the window could not be made. At
   // |frame| (physical pixels, as GetFrame gives it) when there is one and it
@@ -109,6 +113,8 @@ class ChatWindowHost {
   std::map<int64_t, std::unique_ptr<ChatWindow>> windows_;
   // Cleared when the host goes, for answers from Dart that arrive after.
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  // What CloseAll runs once the windows are gone.
+  std::function<void()> close_all_done_;
   // Last reported by ReportMainState.
   bool main_active_ = true;
   bool main_visible_ = true;

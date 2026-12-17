@@ -23,6 +23,10 @@ constexpr UINT kTrayMenuQuit = 2;
 // Moving or resizing sends a stream of messages; Dart hears about the frame
 // once it has stayed put this long.
 constexpr UINT_PTR kGeometryTimerId = 0x4C;
+// How long closing waits for Dart to close the chat windows: past it, they
+// close without, rather than the app staying open.
+constexpr UINT_PTR kCloseChatWindowsTimerId = 0x4D;
+constexpr UINT kCloseChatWindowsTimeoutMs = 4000;
 constexpr UINT kGeometryReportDelayMs = 500;
 
 // An int from Dart, which arrives as 32 or 64 bits depending on its size.
@@ -136,7 +140,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  if (HWND hwnd = GetHandle()) ::KillTimer(hwnd, kGeometryTimerId);
+  if (HWND hwnd = GetHandle()) {
+    ::KillTimer(hwnd, kGeometryTimerId);
+    ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+  }
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
   windows_channel_ = nullptr;
@@ -160,7 +167,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       chat_windows_->HasWindows()) {
     if (!closing_chat_windows_) {
       closing_chat_windows_ = true;
+      ::SetTimer(hwnd, kCloseChatWindowsTimerId, kCloseChatWindowsTimeoutMs,
+                 nullptr);
       chat_windows_->CloseAll([this, hwnd]() {
+        ::KillTimer(hwnd, kCloseChatWindowsTimerId);
         closing_chat_windows_ = false;
         ::PostMessage(hwnd, WM_CLOSE, 0, 0);
       });
@@ -220,6 +230,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
 
     case WM_TIMER:
+      if (wparam == kCloseChatWindowsTimerId) {
+        ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+        if (chat_windows_) chat_windows_->FinishCloseAll();
+        return 0;
+      }
       if (wparam == kGeometryTimerId) {
         ::KillTimer(hwnd, kGeometryTimerId);
         ReportGeometry();

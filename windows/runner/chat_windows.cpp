@@ -373,14 +373,14 @@ void ChatWindowHost::ShowMain() {
 }
 
 void ChatWindowHost::CloseAll(std::function<void()> done) {
-  // Whatever Dart answers, or if it never can, the windows go and the main
-  // window closes: a close nobody can finish would leave it stuck open.
+  // Whatever Dart answers, the windows go and the main window closes: a
+  // close nobody can finish would leave it stuck open. If Dart never
+  // answers, the caller ends it with FinishCloseAll.
+  close_all_done_ = std::move(done);
   std::weak_ptr<bool> alive = alive_;
-  auto finish = [this, alive, done]() {
+  auto finish = [this, alive]() {
     // The host gone means the main window is gone too: nothing to close.
-    if (alive.expired()) return;
-    windows_.clear();
-    done();
+    if (!alive.expired()) FinishCloseAll();
   };
   auto reply = std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
       [finish](const EncodableValue*) { finish(); },
@@ -389,6 +389,14 @@ void ChatWindowHost::CloseAll(std::function<void()> done) {
       },
       finish);
   channel_->InvokeMethod("closeAll", nullptr, std::move(reply));
+}
+
+void ChatWindowHost::FinishCloseAll() {
+  windows_.clear();
+  // Once: a late answer from Dart after a timeout finds nothing to do.
+  auto done = std::move(close_all_done_);
+  close_all_done_ = nullptr;
+  if (done) done();
 }
 
 int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,

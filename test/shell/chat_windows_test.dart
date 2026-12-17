@@ -37,6 +37,9 @@ class _FakePlatform implements ChatWindowPlatform {
   /// Every `open` fails, as when the runner could not make the window.
   final bool refuse;
 
+  /// While set, `open` waits for it, as the runner takes its time.
+  Completer<void>? holdOpen;
+
   var _nextView = 1;
   final calls = <String>[];
   final framesAsked = <ChatWindowFrame?>[];
@@ -80,6 +83,7 @@ class _FakePlatform implements ChatWindowPlatform {
   }) async {
     calls.add('open $title');
     framesAsked.add(frame);
+    await holdOpen?.future;
     if (refuse) return null;
     return _nextView++;
   }
@@ -387,6 +391,38 @@ void main() {
     expect(c.read(chatWindowsProvider), isEmpty);
     await settleClose();
     expect(platform.calls.last, 'close 1');
+  });
+
+  test('a window still opening when the account changes is closed', () async {
+    final platform = _FakePlatform()..holdOpen = Completer<void>();
+    final c = await container(platform);
+    c.listen(chatWindowsProvider, (_, _) {});
+    final opened = c
+        .read(chatWindowsProvider.notifier)
+        .open(_b, roomName: 'Bravo');
+    await pumpEventQueue();
+
+    c.updateOverrides(
+      overrides(
+        await SharedPreferences.getInstance(),
+        platform,
+        account: FakeMatrixClient(),
+      ),
+    );
+    c.read(chatWindowsProvider);
+    platform.holdOpen!.complete();
+    expect(await opened, isFalse);
+    expect(c.read(chatWindowsProvider), isEmpty);
+    expect(platform.calls.last, 'close 1');
+  });
+
+  test('bringing a chat back shows the main window', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    windows.bringBack(1);
+    expect(platform.calls, contains('showMain'));
   });
 
   test('another account closes every window', () async {
