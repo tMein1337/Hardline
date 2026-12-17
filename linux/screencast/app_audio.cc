@@ -94,53 +94,47 @@ bool AppAudioCapture::Start(std::string* error) {
     return false;
   }
   pa_context_set_state_callback(context_, OnContextState, this);
-  if (pa_context_connect(context_, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0 ||
+  if (pa_context_connect(context_, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) <
+          0 ||
       pa_threaded_mainloop_start(mainloop_) < 0) {
     *error = std::string("no sound server: ") +
              pa_strerror(pa_context_errno(context_));
     return false;
   }
 
-  // Wait for the connection to settle either way. The state callback
-  // signals on every change.
-  pa_threaded_mainloop_lock(mainloop_);
-  pa_context_state_t state;
-  while ((state = pa_context_get_state(context_)) != PA_CONTEXT_READY &&
-         PA_CONTEXT_IS_GOOD(state)) {
-    pa_threaded_mainloop_wait(mainloop_);
-  }
-  if (state != PA_CONTEXT_READY) {
-    *error = std::string("no sound server: ") +
-             pa_strerror(pa_context_errno(context_));
-    pa_threaded_mainloop_unlock(mainloop_);
-    return false;
-  }
-
-  pa_context_set_subscribe_callback(context_, OnSubscription, this);
-  pa_operation_unref(pa_context_subscribe(
-      context_,
-      static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK |
-                                          PA_SUBSCRIPTION_MASK_SINK_INPUT),
-      nullptr, nullptr));
-  // Sinks first: every input needs its sink's monitor. Requests are
-  // answered in order, so the inputs that follow find them.
-  pa_operation_unref(pa_context_get_sink_info_list(context_, OnSinkInfo, this));
-  pa_operation_unref(
-      pa_context_get_sink_input_info_list(context_, OnSinkInputInfo, this));
-  pa_threaded_mainloop_unlock(mainloop_);
-
   running_ = true;
   mixer_ = std::thread(&AppAudioCapture::MixLoop, this);
   return true;
 }
 
+// The connection settles on the pulse thread, not in Start: Start runs on
+// the platform thread, and a sound server that is slow to answer must not
+// freeze the window. Until it is ready, and if it never is, the share's
+// track carries silence.
 void AppAudioCapture::OnContextState(pa_context* context, void* data) {
   auto* self = static_cast<AppAudioCapture*>(data);
-  if (pa_context_get_state(context) == PA_CONTEXT_FAILED) {
-    fprintf(stderr, "[screencast] sound server connection lost: %s\n",
-            pa_strerror(pa_context_errno(context)));
+  switch (pa_context_get_state(context)) {
+    case PA_CONTEXT_READY:
+      pa_context_set_subscribe_callback(context, OnSubscription, self);
+      pa_operation_unref(pa_context_subscribe(
+          context,
+          static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK |
+                                              PA_SUBSCRIPTION_MASK_SINK_INPUT),
+          nullptr, nullptr));
+      // Sinks first: every input needs its sink's monitor. Requests are
+      // answered in order, so the inputs that follow find them.
+      pa_operation_unref(
+          pa_context_get_sink_info_list(context, OnSinkInfo, self));
+      pa_operation_unref(
+          pa_context_get_sink_input_info_list(context, OnSinkInputInfo, self));
+      break;
+    case PA_CONTEXT_FAILED:
+      fprintf(stderr, "[screencast] no sound server for the share: %s\n",
+              pa_strerror(pa_context_errno(context)));
+      break;
+    default:
+      break;
   }
-  pa_threaded_mainloop_signal(self->mainloop_, 0);
 }
 
 void AppAudioCapture::OnSubscription(pa_context* context,

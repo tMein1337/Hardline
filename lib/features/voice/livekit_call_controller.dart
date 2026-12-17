@@ -993,7 +993,9 @@ class LiveKitCallController extends ChangeNotifier {
           );
         } catch (error, stack) {
           // The picture is up already; a share without sound beats none.
+          // Its recording stops, so the next share may take the sound.
           debugPrint('[voice] Wayland share audio failed: $error\n$stack');
+          await WaylandScreencast.stopAudio(share.sessionId);
         }
       }
 

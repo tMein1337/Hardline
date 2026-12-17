@@ -42,8 +42,9 @@ class AppAudioCapture {
   AppAudioCapture(const AppAudioCapture&) = delete;
   AppAudioCapture& operator=(const AppAudioCapture&) = delete;
 
-  // Connects to the sound server and starts mixing. False with `error` set
-  // when there is no sound server to talk to.
+  // Starts connecting to the sound server, without waiting for it, and
+  // starts mixing. False with `error` set when there is no sound server to
+  // talk to at all.
   bool Start(std::string* error);
 
  private:

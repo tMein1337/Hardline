@@ -126,6 +126,17 @@ class WaylandScreencast {
     }
   }
 
+  /// Stops the sound of [sessionId] and keeps its picture, for when the
+  /// sound could not be sent. Unknown ids are ignored.
+  static Future<void> stopAudio(String sessionId) async {
+    if (!isPortalSource(sessionId)) return;
+    try {
+      await _methods.invokeMethod<void>('stopAudio', {'sessionId': sessionId});
+    } on MissingPluginException {
+      // Not built with the channel: nothing was ever started.
+    }
+  }
+
   /// Whether [sourceId] names a portal share rather than a flutter_webrtc
   /// capture source.
   static bool isPortalSource(String sourceId) => sourceId.startsWith('portal:');

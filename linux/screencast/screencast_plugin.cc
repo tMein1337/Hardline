@@ -235,6 +235,24 @@ void HandleStop(FlMethodCall* call) {
   Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr)));
 }
 
+// Stops a share's sound and keeps its picture: the sound could not be sent,
+// and recording every program for nothing would only cost.
+void HandleStopAudio(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* id = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                    ? fl_value_lookup_string(args, "sessionId")
+                    : nullptr;
+#ifdef HARDLINE_SCREENCAST_AUDIO
+  if (id != nullptr && fl_value_get_type(id) == FL_VALUE_TYPE_STRING) {
+    auto it = Shares().find(fl_value_get_string(id));
+    if (it != Shares().end()) it->second->audio.reset();
+  }
+#else
+  (void)id;
+#endif
+  Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr)));
+}
+
 #endif  // HARDLINE_SCREENCAST
 
 void HandleMethodCall(FlMethodChannel*, FlMethodCall* call, gpointer) {
@@ -256,6 +274,10 @@ void HandleMethodCall(FlMethodChannel*, FlMethodCall* call, gpointer) {
   }
   if (strcmp(method, "stop") == 0) {
     HandleStop(call);
+    return;
+  }
+  if (strcmp(method, "stopAudio") == 0) {
+    HandleStopAudio(call);
     return;
   }
 #endif
