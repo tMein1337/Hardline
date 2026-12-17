@@ -40,6 +40,12 @@ constexpr int kStarvedTicks = 10;
 // has arrived for this many ticks: a click shorter than 60 ms.
 constexpr int kQuietTicks = 3;
 
+// Requests fail with no operation (null) when the connection has just gone;
+// unreferencing null would abort the whole app.
+void Unref(pa_operation* operation) {
+  if (operation != nullptr) pa_operation_unref(operation);
+}
+
 std::string OwnBinary() {
   char path[PATH_MAX];
   const ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
@@ -119,16 +125,15 @@ void AppAudioCapture::OnContextState(pa_context* context, void* data) {
   switch (pa_context_get_state(context)) {
     case PA_CONTEXT_READY:
       pa_context_set_subscribe_callback(context, OnSubscription, self);
-      pa_operation_unref(pa_context_subscribe(
+      Unref(pa_context_subscribe(
           context,
           static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK |
                                               PA_SUBSCRIPTION_MASK_SINK_INPUT),
           nullptr, nullptr));
       // Sinks first: every input needs its sink's monitor. Requests are
       // answered in order, so the inputs that follow find them.
-      pa_operation_unref(
-          pa_context_get_sink_info_list(context, OnSinkInfo, self));
-      pa_operation_unref(
+      Unref(pa_context_get_sink_info_list(context, OnSinkInfo, self));
+      Unref(
           pa_context_get_sink_input_info_list(context, OnSinkInputInfo, self));
       break;
     case PA_CONTEXT_FAILED:
@@ -151,7 +156,7 @@ void AppAudioCapture::OnSubscription(pa_context* context,
     if (kind == PA_SUBSCRIPTION_EVENT_REMOVE) {
       self->monitors_.erase(index);
     } else {
-      pa_operation_unref(
+      Unref(
           pa_context_get_sink_info_by_index(context, index, OnSinkInfo, self));
     }
   } else if (facility == PA_SUBSCRIPTION_EVENT_SINK_INPUT) {
@@ -161,8 +166,8 @@ void AppAudioCapture::OnSubscription(pa_context* context,
     } else {
       // New, or changed: a stream moved to another sink is recorded from
       // that sink's monitor from then on.
-      pa_operation_unref(pa_context_get_sink_input_info(context, index,
-                                                        OnSinkInputInfo, self));
+      Unref(pa_context_get_sink_input_info(context, index, OnSinkInputInfo,
+                                           self));
     }
   }
 }
@@ -212,8 +217,8 @@ void AppAudioCapture::HandleSinkInput(const pa_sink_input_info& info) {
   auto monitor = monitors_.find(info.sink);
   if (monitor == monitors_.end()) {
     waiting_for_sink_[info.index] = info.sink;
-    pa_operation_unref(pa_context_get_sink_info_by_index(context_, info.sink,
-                                                         OnSinkInfo, this));
+    Unref(pa_context_get_sink_info_by_index(context_, info.sink, OnSinkInfo,
+                                            this));
     return;
   }
   AddInput(info.index, info.sink, monitor->second);

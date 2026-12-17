@@ -133,4 +133,18 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
   return true;
 }
 
+void RemoveInjectedAudio(InjectedTrack* track) {
+  if (track->audio_track_id.empty()) return;
+  flutter_webrtc_plugin::FlutterWebRTC* webrtc =
+      flutter_webrtc_plugin_get_shared_instance();
+  if (webrtc != nullptr) {
+    FlutterWebRTCBase* base = webrtc;
+    (base->*Access::local_tracks).erase(track->audio_track_id);
+    (base->*Access::local_streams).erase(track->audio_stream_id);
+  }
+  track->audio_stream_id.clear();
+  track->audio_track_id.clear();
+  track->audio_source = nullptr;
+}
+
 }  // namespace hardline_screencast

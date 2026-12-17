@@ -138,6 +138,7 @@ void StartAudio(Share* share) {
   if (!share->audio->Start(&error)) {
     g_warning("[screencast] no audio: %s", error.c_str());
     share->audio.reset();
+    hardline_screencast::RemoveInjectedAudio(&share->track);
   }
 #else
   (void)share;

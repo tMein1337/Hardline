@@ -941,6 +941,7 @@ class LiveKitCallController extends ChangeNotifier {
 
     WaylandShare? share;
     var withAudio = false;
+    var audioHandedOver = false;
     try {
       // Every share's sound would be the same mix of every program, so only
       // one share carries it; a second would play everything twice. Taken
@@ -957,6 +958,9 @@ class LiveKitCallController extends ChangeNotifier {
       // have ended, or become a different one, in the meantime.
       if (_disposed || _room?.localParticipant != participant) {
         await WaylandScreencast.stop(share.sessionId);
+        // flutter_webrtc keeps the streams until Dart lets them go.
+        await _disposeQuietly(share.stream);
+        await _disposeQuietly(share.audioStream);
         return;
       }
 
@@ -978,6 +982,9 @@ class LiveKitCallController extends ChangeNotifier {
 
       lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
       final audioStream = share.audioStream;
+      // From here on LiveKit owns the sound's stream, and disposes it itself
+      // if the publish fails.
+      audioHandedOver = true;
       if (audioStream != null) {
         try {
           // ignore: invalid_use_of_internal_member
@@ -1011,10 +1018,19 @@ class LiveKitCallController extends ChangeNotifier {
       );
       _cue(CallSound.streamStart);
       notifyListeners();
+
+      // Ended by the desktop while it was being published, before it was in
+      // the list to be found: take it down now.
+      if (_portalEndedEarly.remove(share.sessionId)) {
+        await stopScreenShare(video.sid);
+      }
     } catch (error, stack) {
       debugPrint('[voice] Wayland screen share failed: $error\n$stack');
       final started = share;
-      if (started != null) await WaylandScreencast.stop(started.sessionId);
+      if (started != null) {
+        await WaylandScreencast.stop(started.sessionId);
+        if (!audioHandedOver) await _disposeQuietly(started.audioStream);
+      }
       _error = l10n.couldNotStartSharing;
       _errorDetail = null;
       notifyListeners();
@@ -1022,6 +1038,20 @@ class LiveKitCallController extends ChangeNotifier {
       // Once published, the share's audioSid says so; if it was not, the
       // sound is free for the next share.
       if (withAudio) _waylandAudioTaken = false;
+      final started = share;
+      if (started != null) _portalEndedEarly.remove(started.sessionId);
+    }
+  }
+
+  /// Portal shares that ended before they were in [_shares].
+  final Set<String> _portalEndedEarly = {};
+
+  static Future<void> _disposeQuietly(rtc.MediaStream? stream) async {
+    if (stream == null) return;
+    try {
+      await stream.dispose();
+    } catch (error) {
+      debugPrint('[voice] disposing a share stream failed: $error');
     }
   }
 
@@ -1034,8 +1064,11 @@ class LiveKitCallController extends ChangeNotifier {
 
   void _onPortalShareEnded(String sessionId) {
     // A copy: stopScreenShare takes the share out of the list.
-    for (final share
-        in _shares.where((s) => s.sourceId == sessionId).toList()) {
+    final ended = _shares.where((s) => s.sourceId == sessionId).toList();
+    // Not in the list yet: still being published. It is taken down once
+    // it is (see startWaylandScreenShare).
+    if (ended.isEmpty) _portalEndedEarly.add(sessionId);
+    for (final share in ended) {
       unawaited(stopScreenShare(share.videoSid));
     }
   }

@@ -41,6 +41,11 @@ bool CreateInjectedTrack(InjectedTrack* out, std::string* error);
 // platform thread.
 bool AddInjectedAudio(InjectedTrack* track, std::string* error);
 
+// Takes back what AddInjectedAudio added, when its sound never reached Dart
+// (which would otherwise be the one to dispose it). Call on the platform
+// thread.
+void RemoveInjectedAudio(InjectedTrack* track);
+
 }  // namespace hardline_screencast
 
 #endif  // HARDLINE_SCREENCAST_WEBRTC_BRIDGE_H_
