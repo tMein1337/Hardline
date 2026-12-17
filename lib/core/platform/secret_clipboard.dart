@@ -52,21 +52,35 @@ Future<void> copySecret(String secret) async {
       debugPrint('Could not clear the copied secret: $error');
       // A browser also refuses to write to the clipboard while the tab is in
       // the background. Then it is cleared when the person comes back.
-      if (kIsWeb) _clearOnResume();
+      if (kIsWeb) _clearOnResume(secret);
     }
   });
 }
 
-void _clearOnResume() {
+/// The listener waiting to clear a secret once the tab is back in front, if
+/// any. One at a time: a newer secret replaces the older one's.
+AppLifecycleListener? _pendingClear;
+
+void _clearOnResume(String secret) {
+  _pendingClear?.dispose();
   late final AppLifecycleListener listener;
-  listener = AppLifecycleListener(
-    onResume: () {
+  listener = _pendingClear = AppLifecycleListener(
+    onResume: () async {
       listener.dispose();
-      Clipboard.setData(const ClipboardData(text: '')).catchError((
-        Object error,
-      ) {
+      if (identical(_pendingClear, listener)) _pendingClear = null;
+      try {
+        String? current;
+        try {
+          current = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        } catch (_) {
+          current = secret; // As above: unreadable counts as still there.
+        }
+        if (current == secret) {
+          await Clipboard.setData(const ClipboardData(text: ''));
+        }
+      } catch (error) {
         debugPrint('Could not clear the copied secret: $error');
-      });
+      }
     },
   );
 }

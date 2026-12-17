@@ -61,14 +61,16 @@ Future<bool> _webLibraryServed() async {
     // browser caches the script for the loader that follows.
     final response = await http
         .get(browserBaseUri().resolve('pkg/vodozemac_bindings_dart.js'))
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 60));
     // A server that answers every path with the app's own page says 200 to
     // a missing script too, so an HTML page does not count.
     return response.statusCode == 200 &&
         !response.body.trimLeft().startsWith('<');
   } on TimeoutException {
-    // Too slow to tell. Trying is better than starting without encryption.
-    return true;
+    // A minute for 80 KB: the wasm file, fifteen times larger, would not
+    // arrive either, and the loader would wait for it forever. Starting
+    // without encryption at least shows the app, and a reload tries again.
+    return false;
   } catch (_) {
     return false;
   }
