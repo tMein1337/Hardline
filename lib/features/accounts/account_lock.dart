@@ -51,6 +51,9 @@ class AccountLocks {
   /// Taking a lock this process already holds succeeds and changes nothing.
   Future<bool> tryAcquire(String storageKey) async {
     if (_held.containsKey(storageKey)) return true;
+    // A browser has no files to lock. Two tabs on one account are not kept
+    // apart yet; a web app on the home screen runs in one window anyway.
+    if (kIsWeb) return true;
     final file = File(await _lockPathFor(storageKey));
     await file.parent.create(recursive: true);
     final handle = await file.open(mode: FileMode.append);

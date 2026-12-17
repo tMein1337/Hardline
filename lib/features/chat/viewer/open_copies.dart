@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -34,7 +35,7 @@ class OpenCopies {
     this.interval = const Duration(minutes: 1),
     bool? whileRunning,
     DateTime Function()? now,
-  }) : _whileRunning = whileRunning ?? Platform.isWindows,
+  }) : _whileRunning = whileRunning ?? (!kIsWeb && Platform.isWindows),
        _now = now ?? DateTime.now;
 
   final Duration interval;
@@ -104,6 +105,8 @@ class OpenCopies {
 final openCopiesProvider = Provider<OpenCopies>((ref) {
   final copies = OpenCopies();
   Future<void> clearFolder() async {
+    // The web build has no temporary folder and writes no copies there.
+    if (kIsWeb) return;
     try {
       await OpenCopies.clear(await openCopiesFolder());
     } catch (error) {

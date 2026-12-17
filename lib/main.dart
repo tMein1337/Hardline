@@ -61,6 +61,10 @@ Future<void> main(List<String> args) async {
         : 'End-to-end encryption is NOT available.',
   );
 
+  // A browser has one window, no account locks, no files and no system key
+  // store, so everything from here to building the client is desktop-only.
+  if (kIsWeb) return _runWeb(prefs, encryptionAvailable);
+
   // Which account to open: the one this window was opened for with "Open in
   // new window", or else the one last in use. Everything after this point
   // goes through ActiveClientController.
@@ -147,6 +151,26 @@ Future<void> main(List<String> args) async {
       passphrase: passphrase,
       systemKey: systemKey,
       windowAccount: windowAccount,
+    ),
+  );
+}
+
+/// The rest of [main] in a browser: open the account last in use and run.
+///
+/// What the store holds there is IndexedDB's, protected by the browser and,
+/// for a web app on an iPhone's home screen, by the phone's own encryption.
+Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
+  final storageKey = bootStorageKey(readAccounts(prefs));
+  final client = await buildMatrixClient(
+    encryptionAvailable: encryptionAvailable,
+    storageKey: storageKey,
+  );
+  runApp(
+    hardlineRoot(
+      prefs: prefs,
+      boot: ActiveClient(client: client, storageKey: storageKey),
+      encryptionAvailable: encryptionAvailable,
+      passphrase: null,
     ),
   );
 }

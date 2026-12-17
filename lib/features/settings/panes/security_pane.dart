@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -413,7 +414,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
     // Where the system keeps a key, turning the passphrase off goes back to
     // that key rather than to readable files.
     final toSystemKey =
-        ref.read(systemKeyProvider) != null || Platform.isWindows;
+        ref.read(systemKeyProvider) != null || (!kIsWeb && Platform.isWindows);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {

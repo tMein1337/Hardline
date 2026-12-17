@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 
@@ -25,6 +26,21 @@ enum SettingsSection {
   about(Icons.info_outline, group: SettingsGroup.about);
 
   const SettingsSection(this.icon, {required this.group});
+
+  /// The panes this build shows. The web build leaves out the ones that only
+  /// configure the computer: the call overlay, global hotkeys, the system pane
+  /// (start with the computer, tray, window, proxy) and the updater, since the
+  /// server that serves the web app is what updates it.
+  static List<SettingsSection> get shown => kIsWeb
+      ? [
+          for (final section in values)
+            if (section != overlay &&
+                section != hotkeys &&
+                section != system &&
+                section != updates)
+              section,
+        ]
+      : values;
 
   String get label => switch (this) {
     SettingsSection.account => l10n.account,

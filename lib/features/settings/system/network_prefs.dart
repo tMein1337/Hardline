@@ -97,6 +97,9 @@ class NetworkPrefs {
 /// restart. Calls and screen shares go over WebRTC, which this does not
 /// reach.
 void applyNetworkPrefs(NetworkPrefs prefs) {
+  // In a browser the browser's own proxy settings apply; there is no
+  // HttpOverrides to set.
+  if (kIsWeb) return;
   HttpOverrides.global = _overridesFor(prefs);
 }
 

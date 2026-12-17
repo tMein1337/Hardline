@@ -29,7 +29,12 @@ Future<bool>? _initialised;
 
 Future<bool> _load() async {
   try {
-    await vod.init();
+    final loading = vod.init();
+    // In a browser the library is a script and a wasm file beside the app
+    // (`web/pkg/`, see docs/web.md). When the server lacks them the loader
+    // waits forever for a script that never runs, and the app would stay a
+    // blank page; without encryption it can at least say what is wrong.
+    await (kIsWeb ? loading.timeout(const Duration(seconds: 20)) : loading);
     return true;
   } catch (error, stack) {
     debugPrint(

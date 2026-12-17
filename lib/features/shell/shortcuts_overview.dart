@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,7 +33,7 @@ class ShortcutsOverview extends ConsumerWidget {
     final colors = context.colors;
     final app = ref.watch(appHotkeysProvider);
     final system = ref.watch(hotkeysProvider);
-    final mod = Platform.isMacOS ? '⌘' : l10n.ctrl;
+    final mod = !kIsWeb && Platform.isMacOS ? '⌘' : l10n.ctrl;
 
     final sections = <(String, List<(String, String)>)>[
       (
@@ -118,7 +119,7 @@ class ShortcutsOverview extends ConsumerWidget {
   /// way too.
   static String _chordLabel(Hotkey chord) {
     final label = hotkeyLabel(chord);
-    if (!Platform.isMacOS) return label;
+    if (kIsWeb || !Platform.isMacOS) return label;
     return label.replaceFirst(l10n.ctrl, '⌘');
   }
 }
