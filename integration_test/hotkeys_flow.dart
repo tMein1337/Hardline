@@ -61,7 +61,7 @@ class _RecordingOverlay extends OverlayController {
   void toggleHidden() => toggles++;
 
   @override
-  void setEditing(bool editing) => _editing = editing;
+  void setEditing(bool editing, {String? layoutId}) => _editing = editing;
 }
 
 void main() {

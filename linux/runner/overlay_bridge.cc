@@ -145,11 +145,21 @@ std::string TitleOf(Window window) {
   unsigned char* data = nullptr;
   unsigned long count = 0;
   if (GetProperty(window, "_NET_WM_NAME",
-                  XInternAtom(display, "UTF8_STRING", False), &data, &count) ||
-      GetProperty(window, "WM_NAME", XA_STRING, &data, &count)) {
-    std::string title(reinterpret_cast<char*>(data), count);
+                  XInternAtom(display, "UTF8_STRING", False), &data, &count)) {
+    // Said to be UTF-8, which is not the same as being it. Dart's codec
+    // refuses invalid UTF-8 outright, and with it the whole event.
+    g_autofree gchar* valid =
+        g_utf8_make_valid(reinterpret_cast<const gchar*>(data), count);
     XFree(data);
-    return title;
+    return valid;
+  }
+  if (GetProperty(window, "WM_NAME", XA_STRING, &data, &count)) {
+    // The old property is Latin-1.
+    g_autofree gchar* converted =
+        g_convert(reinterpret_cast<const gchar*>(data), count, "UTF-8",
+                  "ISO-8859-1", nullptr, nullptr, nullptr);
+    XFree(data);
+    return converted != nullptr ? converted : "";
   }
   return std::string();
 }
@@ -294,7 +304,10 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
     // opacity. The overlay engine may not be listening yet on the first
     // show; it then announces itself and the app sends everything again.
     PushOpacity(IntArg(args, "opacity", 255));
-    overlay_->Show();
+    if (!overlay_->Show()) {
+      return FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "overlay_unavailable", "There is no compositing manager.", nullptr));
+    }
     PushState(StringArg(args, "state"));
     return Respond();
   }

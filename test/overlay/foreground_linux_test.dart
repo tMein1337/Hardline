@@ -45,7 +45,9 @@ void main() {
       expect(executableForPid(99, procRoot: proc.path), '');
       expect(executableForPid(0, procRoot: proc.path), '');
     });
-  });
+    // Symlinks need Developer Mode or an administrator on Windows, and /proc
+    // is a Linux thing anyway.
+  }, skip: Platform.isLinux ? false : 'Linux only');
 
   test('basenameOfCommand splits on both slashes and lowercases', () {
     expect(basenameOfCommand('/usr/bin/Steam'), 'steam');

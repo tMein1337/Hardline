@@ -465,9 +465,9 @@ class _LayoutEditor extends ConsumerWidget {
           },
           style: context.text.timestamp,
         ),
-        const Align(
+        Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _MoveOverlayButton(),
+          child: _MoveOverlayButton(layoutId: layout.id),
         ),
       ],
     );
@@ -478,15 +478,22 @@ class _LayoutEditor extends ConsumerWidget {
 ///
 /// The chord does the same from inside a game. This is the way in where there
 /// is no chord: none bound yet, or Wayland, which has no global chords.
+///
+/// Moves the layout it sits under, not whichever the program in front uses —
+/// with the settings open, that would be Hardline's own.
 class _MoveOverlayButton extends ConsumerWidget {
-  const _MoveOverlayButton();
+  const _MoveOverlayButton({required this.layoutId});
+
+  final String layoutId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return TextButton.icon(
       key: const Key('overlay_move'),
       onPressed: ref.watch(overlayPrefsProvider).enabled
-          ? () => ref.read(overlayControllerProvider).setEditing(true)
+          ? () => ref
+                .read(overlayControllerProvider)
+                .setEditing(true, layoutId: layoutId)
           : null,
       icon: const Icon(Icons.open_with, size: 16),
       label: Text(l10n.moveOverlay),

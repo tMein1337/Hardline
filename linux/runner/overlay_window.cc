@@ -205,10 +205,12 @@ FlBinaryMessenger* OverlayWindow::messenger() const {
                           : nullptr;
 }
 
-void OverlayWindow::Show() {
-  if (window_ == nullptr || visible_) return;
+bool OverlayWindow::Show() {
+  if (window_ == nullptr) return false;
+  wanted_ = true;
+  if (visible_) return true;
   // Not while there is no compositor to make it see-through.
-  if (!gdk_screen_is_composited(screen_)) return;
+  if (!gdk_screen_is_composited(screen_)) return false;
   visible_ = true;
   gtk_widget_show(GTK_WIDGET(window_));
   ApplyInputRegion();
@@ -219,9 +221,11 @@ void OverlayWindow::Show() {
       raise_timer_ = g_timeout_add(kRaiseInterval, OnRaiseTick, this);
     }
   }
+  return true;
 }
 
 void OverlayWindow::Hide() {
+  wanted_ = false;
   if (window_ == nullptr || !visible_) return;
   visible_ = false;
   if (raise_timer_ != 0) {
@@ -310,8 +314,8 @@ gboolean OverlayWindow::OnDraw(GtkWidget* widget, cairo_t* cr, gpointer) {
   return FALSE;
 }
 
-gboolean OverlayWindow::OnDelete(GtkWidget*, GdkEvent*, gpointer self) {
-  static_cast<OverlayWindow*>(self)->Hide();
+gboolean OverlayWindow::OnDelete(GtkWidget*, GdkEvent*, gpointer) {
+  // The overlay is never closed. Dart decides when it is hidden.
   return TRUE;
 }
 
@@ -320,8 +324,14 @@ void OverlayWindow::OnRealize(GtkWidget*, gpointer self) {
 }
 
 void OverlayWindow::OnCompositedChanged(GdkScreen* screen, gpointer self) {
+  auto* overlay = static_cast<OverlayWindow*>(self);
   if (!gdk_screen_is_composited(screen)) {
-    static_cast<OverlayWindow*>(self)->Hide();
+    // Down for now, but still wanted: see `wanted_`.
+    const bool wanted = overlay->wanted_;
+    overlay->Hide();
+    overlay->wanted_ = wanted;
+  } else if (overlay->wanted_) {
+    overlay->Show();
   }
 }
 

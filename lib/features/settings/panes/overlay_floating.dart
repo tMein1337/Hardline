@@ -555,9 +555,9 @@ class _SelectedLayout extends ConsumerWidget {
           final chord? => l10n.dragOverlayItselfChord(hotkeyLabel(chord)),
           _ => l10n.dragOverlayItselfBind(HotkeyAction.overlayEdit.label),
         }, style: note),
-        const Align(
+        Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _MoveOverlayButton(),
+          child: _MoveOverlayButton(layoutId: layout.id),
         ),
       ],
     );

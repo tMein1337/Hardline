@@ -129,7 +129,16 @@ class OverlayController {
   bool get editing => _editing;
 
   /// The layout in force for whatever is in front right now.
-  OverlayLayout get activeLayout => _prefs.layoutFor(_foregroundExecutable);
+  OverlayLayout get activeLayout {
+    final editing = _editingLayoutId;
+    if (_editing && editing != null) return _prefs.layoutById(editing);
+    return _prefs.layoutFor(_foregroundExecutable);
+  }
+
+  /// The layout being arranged when edit mode was entered for a particular
+  /// one — from the settings, where the button sits under that layout. Null
+  /// for the chord, which arranges whatever the program in front uses.
+  String? _editingLayoutId;
 
   /// The application the next "use this layout here too" would apply to.
   String get foregroundExecutable => _foregroundExecutable;
@@ -446,6 +455,9 @@ class OverlayController {
     );
     _lastSnapshot = null;
     _resendSpeaking = true;
+    // The opacity too: on Linux it travels on the same channel and may have
+    // been the message that was dropped (`OverlayOpacity`).
+    _sentOpacity = null;
     unawaited(_reconcile());
   }
 
@@ -535,9 +547,12 @@ class OverlayController {
   /// reach it, and because "what happens on the way out" is worth a test —
   /// leaving edit mode used to leave the window pinned at full opacity for
   /// the rest of the session.
-  void setEditing(bool editing) {
-    if (_editing == editing) return;
+  void setEditing(bool editing, {String? layoutId}) {
+    if (_editing == editing && (!editing || layoutId == _editingLayoutId)) {
+      return;
+    }
     _editing = editing;
+    _editingLayoutId = editing ? layoutId : null;
     // Editing something that is hidden is not a state worth having.
     if (_editing) _hidden = false;
     unawaited(_reconcile());

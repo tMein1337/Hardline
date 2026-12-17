@@ -227,7 +227,16 @@ final class OverlayBridge: NSObject {
     // Being arranged: the panel takes clicks (and the keyboard, which a
     // non-activating panel can have without making Hardline the active app,
     // so the game stays in front).
-    if !clickThrough && panel.isVisible { panel.makeKey() }
+    if !clickThrough && panel.isVisible {
+      panel.makeKey()
+    } else if clickThrough && panel.isKeyWindow {
+      // Done: the keyboard goes back to whatever is in front, or a game would
+      // keep typing into an overlay nobody can see. Taking the panel off the
+      // screen is what gives up key status; it comes straight back without
+      // it, since it can no longer be key once it ignores the mouse.
+      panel.orderOut(nil)
+      panel.orderFrontRegardless()
+    }
   }
 
   private func pushState(_ payload: String?) {

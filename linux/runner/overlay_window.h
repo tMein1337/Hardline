@@ -67,7 +67,9 @@ class OverlayWindow {
 
   FlBinaryMessenger* messenger() const;
 
-  void Show();
+  // False when there is no compositor to make the window see-through; it is
+  // then not shown, rather than shown as an opaque sheet.
+  bool Show();
   void Hide();
   bool visible() const { return visible_; }
 
@@ -99,6 +101,10 @@ class OverlayWindow {
   gulong composited_handler_ = 0;
   bool layer_shell_ = false;
   bool visible_ = false;
+  // Whether Dart wants it shown. Apart from `visible_` because a compositor
+  // that quits takes the window down, and one that comes back puts it up
+  // again, without Dart knowing either happened.
+  bool wanted_ = false;
   bool click_through_ = true;
   std::string monitor_id_;
   guint raise_timer_ = 0;

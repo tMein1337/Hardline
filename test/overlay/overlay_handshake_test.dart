@@ -275,6 +275,41 @@ void main() {
       }, skip: !onWindows);
     });
 
+    // "Move the overlay" sits under one layout in the settings. With the
+    // settings open, the program in front is Hardline, whose layout is the
+    // default — which is not the one the button was pressed for.
+    test('edit mode for a named layout drags that layout', () async {
+      OverlayLayout? persisted;
+      final editor = OverlayController(
+        channel: channel,
+        persistLayout: (layout) => persisted = layout,
+        fetchAvatar: (_, _) async => null,
+      );
+      addTearDown(editor.dispose);
+      await editor.setPrefs(
+        const OverlayPrefsState(
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+            OverlayLayout(id: 'game', name: 'Game'),
+          ],
+        ),
+      );
+
+      editor.setEditing(true, layoutId: 'game');
+      expect(editor.activeLayout.id, 'game');
+      channel.say(
+        const OverlayEdit(
+          OverlayLayout(id: 'ignored', name: 'ignored', x: 0.3, y: 0.6),
+        ).encode(),
+      );
+      expect(persisted?.id, 'game');
+
+      // Done hands the HUD back to whatever the program in front uses.
+      channel.say(const OverlayEditDone().encode());
+      expect(editor.editing, isFalse);
+      expect(editor.activeLayout.id, kDefaultOverlayLayoutId);
+    });
+
     test('a dragged layout still comes back over the same wire', () async {
       OverlayLayout? persisted;
       final dragging = OverlayController(
