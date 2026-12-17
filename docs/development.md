@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Development
 
-The short version is in [`CONTRIBUTING.md`](../CONTRIBUTING.md). The details:
+The short version is in [`CONTRIBUTING.md`](../CONTRIBUTING.md). How the code is
+organised: [`architecture.md`](architecture.md). The details:
 
 ## Getting set up
 

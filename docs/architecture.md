@@ -1,0 +1,168 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mein1337
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# How Hardline is built
+
+A map of the code: what runs where, how the parts connect, and where to look
+first. For setting up and the checks before a pull request, see
+[`development.md`](development.md). The source files explain the *why* of each
+decision in their own comments; this page only points at them.
+
+## In one paragraph
+
+Hardline is a Flutter desktop app on top of the
+[Matrix Dart SDK](https://pub.dev/packages/matrix). One SDK `Client` per open
+account, stored in an encrypted SQLite file. State lives in Riverpod providers;
+widgets watch them. Calls go through a LiveKit server (MatrixRTC, like Element
+Call), one-to-one calls also peer to peer over WebRTC. On Windows a second
+Flutter engine draws an always-on-top call overlay in its own native window.
+
+## Repository layout
+
+| Path | What is there |
+| --- | --- |
+| `lib/main.dart` | Start-up sequence, and `overlayMain`, the overlay engine's entry point |
+| `lib/app.dart` | Root widget, `MaterialApp`, theme |
+| `lib/bootstrap/` | Building the Matrix client, vodozemac, the router (splash → login → shell) |
+| `lib/core/` | Shared, feature-free code: storage, Matrix helpers, providers, utilities |
+| `lib/features/<name>/` | One folder per feature (see below) |
+| `lib/theme/` | Palettes, colour roles, metrics, typography, theme files |
+| `lib/l10n/` | Translations (`app_en.arb`, `app_de.arb`), see [`translating.md`](translating.md) |
+| `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) |
+| `linux/screencast/` | Screen sharing on Wayland through PipeWire and the desktop portal |
+| `macos/` | macOS runner and entitlements |
+| `third_party/` | Patched `flutter_webrtc` and `livekit_client`, see [its README](../third_party/README.md) |
+| `nix/`, `flake.nix` | Nix package and NixOS module, see [`nix.md`](nix.md) |
+| `tool/` | Packaging, notices, advisories, icons, CFG check |
+| `test/` | Unit and widget tests, one folder per feature |
+| `integration_test/` | Tests that drive the real Windows app, see [`development.md`](development.md) |
+
+## Start-up
+
+`main()` in `lib/main.dart` does things in a fixed order, because each step
+needs the one before it:
+
+1. Install the log (`AppLog`), so a problem report has the whole start.
+2. Load preferences through a store that two Hardline windows can share
+   (`core/storage/cross_process_prefs.dart`).
+3. Apply the proxy setting, before any HTTP client exists.
+4. Initialise vodozemac. Without it the client still works, but cannot decrypt.
+5. Pick the account and take its lock (`features/accounts/account_lock.dart`),
+   since another window may have it open.
+6. Open the store: with the system key, or with a passphrase from the lock
+   screen (`features/auth/unlock_screen.dart`).
+7. Build the client (`bootstrap/matrix_bootstrap.dart`) and call `runApp`.
+
+`bootstrap/app_router.dart` then shows the splash while the session is
+restored, and afterwards either the login screen or the main shell.
+
+## State
+
+- **Riverpod** throughout. Providers sit next to the feature that owns them
+  (`*_provider.dart`, `*_controller.dart`).
+- **The client** is owned by `ActiveClientController`
+  (`features/accounts/active_client.dart`). It is the only place that creates or
+  disposes a `Client`, so no two clients ever open the same database.
+- **Preferences** are read once in `main()` and injected, so the first frame
+  already has the right theme and account.
+
+## Storage
+
+Everything an account keeps is in one SQLite file per account, under the app's
+support directory (`matrix/`).
+
+- **Encryption at rest:** SQLite3 Multiple Ciphers, ChaCha20-Poly1305
+  (`core/storage/store_cipher.dart`). The key is either a passphrase or a random
+  key kept by the system: DPAPI on Windows, Keychain on macOS, Secret Service on
+  Linux (`core/storage/system_key.dart`).
+- **Attachments** are cached inside the same database, not as files
+  (`core/storage/hardline_store.dart`), so they are protected the same way.
+- **Search index:** an FTS5 table in the same file
+  (`features/search/search_index.dart`).
+
+What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
+
+## Features
+
+| Folder | Responsible for |
+| --- | --- |
+| `accounts` | Several accounts, account locks, "Open in new window" |
+| `activity` | The Activity view: who is where right now (calls, recent messages) |
+| `auth` | Login, registration, password reset, browser (SSO) login, lock screen |
+| `chat` | Timeline, composer, Markdown/HTML, reactions, threads, polls, voice messages, attachments, link previews, export |
+| `common` | Small shared widgets (avatars, images, tooltips, badges) |
+| `home` | Home view and "For you" |
+| `hotkeys` | Global shortcuts, registered with Windows |
+| `notifications` | Desktop notifications, push rules, timed mute, quiet hours |
+| `overlay` | The call overlay (second engine, see below) |
+| `people` | Presence, own status, profile cards |
+| `rooms` | Room list, members, room admin, tags, upgrades, directory |
+| `search` | Local full-text search over messages |
+| `settings` | All settings panes, encryption setup, verification, sessions, bug reports, settings export/import |
+| `shell` | Main window layout, two chats side by side, Ctrl+K switcher, shortcuts |
+| `spaces` | Space rail, hierarchy, summaries |
+| `updates` | Update check and install from GitHub Releases |
+| `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
+
+## Calls
+
+- **Group and room calls** use MatrixRTC. `livekit_token_service.dart` trades a
+  Matrix OpenID token for a LiveKit token at the homeserver's `lk-jwt-service`;
+  `livekit_call_controller.dart` then runs the call. Membership is published as
+  room state (`matrix_rtc_membership.dart`) and renewed before it expires.
+- **One-to-one calls** the classic way (`m.call.invite`, peer to peer) live in
+  `voice/direct_calls/`.
+- **Microphone:** WebRTC echo cancellation, noise suppression and gain control,
+  plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
+- **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
+  app's audio, on Wayland through `linux/screencast/`.
+
+## The call overlay (Windows)
+
+The overlay is a separate, layered, always-on-top window
+(`windows/runner/overlay_window.cpp`) with its own Flutter engine, which starts
+at `overlayMain` in `lib/main.dart`. It shares nothing with the app: no client,
+no providers, no preferences. The app sends it snapshots over a message channel
+(`features/overlay/overlay_channel.dart`, `overlay_wire.dart`), and it only
+draws them. Why that is forced rather than chosen is explained at the top of
+`features/overlay/overlay_app.dart`.
+
+Because the engine finds `overlayMain` by name in the library with `main`, the
+integration tests must be run with `flutter drive`, not `flutter test`.
+
+## Theme
+
+Widgets never name a colour or size. They read roles through `context.colors`,
+`context.metrics` and `context.text` (`theme/theme_context.dart`). Palettes are
+in `theme/palettes.dart`, the only file with hex values. A theme is a file that
+can be edited, exported and imported (`theme/theme_file.dart`); changing it
+recolours the whole app on the next frame.
+
+## Updates
+
+On Windows and macOS the app checks this repository's GitHub Releases
+(`features/updates/update_controller.dart`). A download is installed only if
+its hash is in `SHA256SUMS.txt` and that file carries a valid SSH signature
+from the maintainer (`release_signature.dart`). How releases are made:
+[`releasing.md`](releasing.md).
+
+## CI
+
+GitHub Actions in `.github/workflows/`:
+
+- `dart.yml`: analyze, format, third-party notices check, unit tests
+- `windows.yml`: build, installer and zip, and the integration tests on a real
+  Windows desktop
+- `macos.yml`: build and `.dmg`
+- `nix.yml`: Nix build with the locked inputs and against current nixpkgs
+- `retry-unassigned.yml`: restarts macOS runs that never got a runner
+
+## Further reading
+
+- [`development.md`](development.md): setup, checks, house style, dependencies
+- [`nix.md`](nix.md): the flake, the binary cache, how the package is built
+- [`privacy.md`](privacy.md) and [`security.md`](security.md)
+- [`releasing.md`](releasing.md) and [`releases.md`](releases.md)
+- [`translating.md`](translating.md), [`preview-templates.md`](preview-templates.md)
