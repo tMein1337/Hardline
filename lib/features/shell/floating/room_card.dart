@@ -25,6 +25,7 @@ import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/voice_channel_participants.dart';
 import '../../voice/widgets/voice_status_footer.dart';
 import '../selection_providers.dart';
+import '../split_view.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import '../../home/home_prefs.dart';
@@ -70,6 +71,8 @@ class RoomCard extends ConsumerWidget {
     // Favourites above, low priority below, each under its own heading.
     final entries = RoomSections.of(rooms).entries(roomsTitle: roomsTitle);
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
+    // With two chats side by side, both rows are marked.
+    final visible = ref.watch(visibleRoomIdsProvider);
     final doubleClickToJoin = ref.watch(
       voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
     );
@@ -122,16 +125,18 @@ class RoomCard extends ConsumerWidget {
                       children: [
                         RoomListTile(
                           room: room,
-                          selected: room.id == selectedRoomId,
+                          selected: visible.contains(room.id),
                           pinned: pinned.contains(room.id),
                           onTogglePin: room.isDirect
                               ? () => ref
                                     .read(pinnedDmsProvider.notifier)
                                     .toggle(room.id)
                               : null,
-                          onTap: () => ref
-                              .read(selectedRoomIdsProvider.notifier)
-                              .select(spaceId: spaceId, roomId: room.id),
+                          onTap: () => pickRoomFromList(
+                            ref,
+                            spaceId: spaceId,
+                            roomId: room.id,
+                          ),
                           // As in the legacy column: only bound when it does
                           // something, or every tap waits for it.
                           onDoubleTap:

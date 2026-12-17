@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
-import '../../chat/chat_panel.dart';
+import '../split_chat_area.dart';
 import '../../voice/floating/pip_card.dart';
 import 'fill_cards.dart';
 import '../../chat/backgrounds/chat_background.dart';
@@ -183,15 +183,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         // the gaps either side of the chat's cards stay the same.
         final rightReserve = sideBeside ? sideWidth + kCardMargin : 0.0;
 
-        Widget chat = const ChatPanel();
-        if (shape == WindowShape.ultrawide) {
-          chat = Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: prefs.maxChatWidth),
-              child: chat,
-            ),
-          );
-        }
+        final chat = SplitChatArea(
+          maxPaneWidth: shape == WindowShape.ultrawide
+              ? prefs.maxChatWidth
+              : null,
+        );
 
         final groupWidth = kDockWidth + kCardMargin + roomWidth;
 

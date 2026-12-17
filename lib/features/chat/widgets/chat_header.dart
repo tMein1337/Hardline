@@ -22,9 +22,21 @@ import '../../../l10n/l10n.dart';
 /// to the member list, and — in a room whose call we have joined — the switch
 /// between the call and the conversation.
 class ChatHeader extends ConsumerWidget {
-  const ChatHeader({super.key, required this.header});
+  const ChatHeader({
+    super.key,
+    required this.header,
+    this.onClose,
+    this.onSwap,
+  });
 
   final RoomHeader header;
+
+  /// Set on the second of two chats side by side: closes it.
+  final VoidCallback? onClose;
+
+  /// Set on the second of two chats side by side: trades places with the
+  /// first.
+  final VoidCallback? onSwap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -138,6 +150,24 @@ class ChatHeader extends ConsumerWidget {
                 header.id,
                 section: RoomManageSection.members,
               ),
+            ),
+          if (onSwap case final swap?)
+            IconButton(
+              key: const Key('split_swap'),
+              tooltip: l10n.swapChats,
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.swap_horiz, color: colors.textMuted),
+              onPressed: swap,
+            ),
+          if (onClose case final close?)
+            IconButton(
+              key: const Key('split_close'),
+              tooltip: l10n.closeSplitChat,
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.close, color: colors.textMuted),
+              onPressed: close,
             ),
         ],
       ),

@@ -50,6 +50,7 @@ class ShellPrefs {
     this.maxChatWidth = kDefaultMaxChatWidth,
     this.roomCardWidth = kDefaultRoomCardWidth,
     this.sideCardWidth = kDefaultSideCardWidth,
+    this.splitFraction = kDefaultSplitFraction,
   });
 
   /// The spaces dock slides away until the pointer reaches the left edge.
@@ -101,6 +102,10 @@ class ShellPrefs {
   /// How wide the side card is: its inner edge can be dragged.
   final double sideCardWidth;
 
+  /// With two chats side by side, how much of the width the first one takes.
+  /// Their shared edge can be dragged.
+  final double splitFraction;
+
   ShellPrefs copyWith({
     bool? dockAutoHide,
     bool? dockAutoHideWide,
@@ -118,6 +123,7 @@ class ShellPrefs {
     double? maxChatWidth,
     double? roomCardWidth,
     double? sideCardWidth,
+    double? splitFraction,
   }) => ShellPrefs(
     dockAutoHide: dockAutoHide ?? this.dockAutoHide,
     dockAutoHideWide: dockAutoHideWide ?? this.dockAutoHideWide,
@@ -135,6 +141,7 @@ class ShellPrefs {
     maxChatWidth: maxChatWidth ?? this.maxChatWidth,
     roomCardWidth: roomCardWidth ?? this.roomCardWidth,
     sideCardWidth: sideCardWidth ?? this.sideCardWidth,
+    splitFraction: splitFraction ?? this.splitFraction,
   );
 
   Map<String, Object?> toJson() => {
@@ -154,6 +161,7 @@ class ShellPrefs {
     'maxChatWidth': maxChatWidth,
     'roomCardWidth': roomCardWidth,
     'sideCardWidth': sideCardWidth,
+    'splitFraction': splitFraction,
   };
 
   /// Reads what [toJson] wrote. Anything missing or of the wrong type falls
@@ -209,6 +217,9 @@ class ShellPrefs {
       sideCardWidth: (n('sideCardWidth') ?? d.sideCardWidth)
           .clamp(kSideCardRange.$1, kSideCardRange.$2)
           .toDouble(),
+      splitFraction: (n('splitFraction') ?? d.splitFraction)
+          .clamp(kSplitRange.$1, kSplitRange.$2)
+          .toDouble(),
     );
   }
 
@@ -231,6 +242,8 @@ const kDefaultRoomCardWidth = 272.0;
 const kDefaultSideCardWidth = 300.0;
 const kRoomCardRange = (220.0, 480.0);
 const kSideCardRange = (240.0, 600.0);
+const kDefaultSplitFraction = 0.5;
+const kSplitRange = (0.2, 0.8);
 
 /// The narrowest the conversation gets from dragging a card wider.
 const kMinChatWidthWhenDragging = 360.0;

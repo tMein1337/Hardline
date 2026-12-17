@@ -21,7 +21,7 @@ import '../common/mx_avatar.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
 import '../rooms/widgets/room_menu.dart';
 import '../settings/settings_screen.dart';
-import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
@@ -91,7 +91,7 @@ class _PersonMenu extends ConsumerWidget {
         .watch(activityPrefsProvider)
         .isFollowing(person.userId);
     final client = ref.watch(clientProvider);
-    final openRoom = ref.watch(selectedRoomIdProvider);
+    final openRoom = ref.watch(activeRoomIdProvider);
 
     return ContextMenuCard(
       header: Padding(
@@ -218,7 +218,7 @@ class _ProfileCard extends ConsumerWidget {
         ? 0
         : ref.watch(sharedRoomsProvider(person.userId)).length;
     final client = ref.watch(clientProvider);
-    final openRoomId = ref.watch(selectedRoomIdProvider);
+    final openRoomId = ref.watch(activeRoomIdProvider);
     ref.watch(matrixTickProvider);
     final Room? room = openRoomId == null
         ? null

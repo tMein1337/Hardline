@@ -10,7 +10,7 @@ import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
-import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../call_view_provider.dart';
@@ -28,9 +28,10 @@ final callOffScreenProvider = Provider<bool>((ref) {
   final controller = ref.watch(callControllerProvider);
   ref.watch(callStatusTickProvider);
   if (!controller.isInCall) return false;
-  final room = ref.watch(selectedRoomIdProvider);
+  // With two chats side by side, the call may be in either.
+  final visible = ref.watch(visibleRoomIdsProvider);
   final timeline = ref.watch(timelinePreferredProvider);
-  return timeline || room == null || !controller.isInCallFor(room);
+  return timeline || !visible.any(controller.isInCallFor);
 });
 
 /// Rebuilds what depends on the call whenever the controller changes.

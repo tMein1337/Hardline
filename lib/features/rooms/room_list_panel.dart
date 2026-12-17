@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../spaces/space_list_provider.dart';
 import '../spaces/space_summary.dart';
 import '../voice/join_voice_action.dart';
@@ -39,7 +40,8 @@ class RoomListPanel extends ConsumerWidget {
     final entries = sections.entries(
       roomsTitle: sections.isSplit ? l10n.rooms : null,
     );
-    final selectedRoomId = ref.watch(selectedRoomIdProvider);
+    // With two chats side by side, both rows are marked.
+    final visible = ref.watch(visibleRoomIdsProvider);
     final doubleClickToJoin = ref.watch(
       voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
     );
@@ -90,10 +92,12 @@ class RoomListPanel extends ConsumerWidget {
                         children: [
                           RoomListTile(
                             room: room,
-                            selected: room.id == selectedRoomId,
-                            onTap: () => ref
-                                .read(selectedRoomIdsProvider.notifier)
-                                .select(spaceId: spaceId, roomId: room.id),
+                            selected: visible.contains(room.id),
+                            onTap: () => pickRoomFromList(
+                              ref,
+                              spaceId: spaceId,
+                              roomId: room.id,
+                            ),
                             // Only when asked for, and only when there is a
                             // call to join: binding this on every row would
                             // put the double-tap delay on every room switch,

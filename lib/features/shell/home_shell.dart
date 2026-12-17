@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
-import '../chat/chat_panel.dart';
 import '../common/context_card.dart';
 import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
@@ -17,6 +16,7 @@ import '../spaces/space_summary.dart';
 import 'app_shortcuts.dart';
 import 'floating/floating_shell.dart';
 import 'selection_providers.dart';
+import 'split_chat_area.dart';
 import 'widgets/background_workers.dart';
 import 'widgets/shell_divider.dart';
 
@@ -68,7 +68,7 @@ class HomeShell extends ConsumerWidget {
                             ShellDivider(),
                             RoomListPanel(),
                             ShellDivider(),
-                            Expanded(child: ChatPanel()),
+                            Expanded(child: SplitChatArea()),
                           ],
                         ),
                 ),
