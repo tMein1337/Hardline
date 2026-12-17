@@ -11,3 +11,11 @@ Future<void> releaseBrowserLock(String name) async {}
 Future<void> deleteBrowserDatabase(String name) async {}
 
 Uri browserBaseUri() => Uri.base;
+
+Future<bool> browserLockHeld(String name) async => false;
+
+String? readBrowserValue(String key) => null;
+
+void writeBrowserValue(String key, String? value) {}
+
+void removeBrowserValues(String prefix) {}

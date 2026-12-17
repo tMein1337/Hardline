@@ -19,6 +19,7 @@ import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
 import '../core/platform/browser.dart'
     if (dart.library.js_interop) '../core/platform/browser_web.dart';
+import '../core/storage/account_values.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -303,7 +304,9 @@ Future<void> deleteAccountStorage(String storageKey) async {
     // when `Client.logout()` has emptied it: a sign-out that could not reach
     // the server, or an account that was never signed in, leaves it full.
     if (await accountLocks.isOpenElsewhere(storageKey)) return;
-    await deleteBrowserDatabase(_clientNameFor(storageKey));
+    final clientName = _clientNameFor(storageKey);
+    await deleteBrowserDatabase(clientName);
+    removeBrowserValues(browserValuesPrefix(clientName));
     return;
   }
   // Another window is using it. Deleting its lock file would let a third

@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/// What the web build asks of the browser directly: a lock across tabs and
-/// deleting the IndexedDB database for an account's store, and the page's
-/// base address.
+/// What the web build asks of the browser directly: a lock across tabs,
+/// deleting the IndexedDB database of an account's store, small per-account
+/// values in localStorage, and the page's base address.
 library;
 
 import 'dart:async';
 import 'dart:js_interop';
+
+import 'package:flutter/foundation.dart';
 
 @JS('navigator.locks')
 external _LockManager? get _locks;
@@ -18,6 +20,15 @@ extension type _LockManager._(JSObject _) implements JSObject {
     _LockOptions options,
     JSFunction callback,
   );
+  external JSPromise<_LockSnapshot> query();
+}
+
+extension type _LockSnapshot._(JSObject _) implements JSObject {
+  external JSArray<_LockInfo> get held;
+}
+
+extension type _LockInfo._(JSObject _) implements JSObject {
+  external String get name;
 }
 
 extension type _LockOptions._(JSObject _) implements JSObject {
@@ -25,7 +36,7 @@ extension type _LockOptions._(JSObject _) implements JSObject {
 }
 
 @JS('indexedDB')
-external _IdbFactory get _indexedDb;
+external _IdbFactory? get _indexedDb;
 
 extension type _IdbFactory._(JSObject _) implements JSObject {
   external _IdbRequest deleteDatabase(String name);
@@ -50,6 +61,8 @@ final _held = <String, ({Completer<void> release, Future<void> released})>{};
 /// still runs there, unguarded, as before.
 Future<bool> tryBrowserLock(String name) async {
   if (_held.containsKey(name)) return true;
+  // Given back a moment ago, and the browser may not have let go yet.
+  await _releasing[name];
   // A second call while the first is still waiting for the browser would send
   // a second request, which the first one's lock refuses. It waits for the
   // first one's answer instead.
@@ -103,7 +116,24 @@ Future<void> releaseBrowserLock(String name) async {
   final held = _held.remove(name);
   if (held == null) return;
   if (!held.release.isCompleted) held.release.complete();
-  await held.released;
+  final released = _releasing[name] = held.released;
+  await released;
+  if (identical(_releasing[name], released)) _releasing.remove(name);
+}
+
+final _releasing = <String, Future<void>>{};
+
+/// Whether some tab of this site, this one included, holds the Web Lock
+/// [name]. Asks without taking it, so a look never stands in anyone's way.
+Future<bool> browserLockHeld(String name) async {
+  final locks = _locks;
+  if (locks == null) return false;
+  try {
+    final snapshot = await locks.query().toDart;
+    return snapshot.held.toDart.any((lock) => lock.name == name);
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Deletes the IndexedDB database [name], and everything in it.
@@ -111,17 +141,78 @@ Future<void> releaseBrowserLock(String name) async {
 /// Waits for the deletion, but not forever: while another tab still has the
 /// database open, the browser holds the request back ("blocked") and deletes
 /// it once that tab lets go.
+///
+/// Never throws: it runs in the middle of signing out, which has to finish.
+/// What goes wrong is logged.
 Future<void> deleteBrowserDatabase(String name) {
   final done = Completer<void>();
-  void finish() {
+  void finish([String? problem]) {
+    if (problem != null) debugPrint('Could not delete $name: $problem');
     if (!done.isCompleted) done.complete();
   }
 
-  final request = _indexedDb.deleteDatabase(name);
-  request.onsuccess = ((JSAny? _) => finish()).toJS;
-  request.onerror = ((JSAny? _) => finish()).toJS;
-  request.onblocked = ((JSAny? _) => finish()).toJS;
+  try {
+    final factory = _indexedDb;
+    if (factory == null) {
+      finish('this browser has no IndexedDB');
+    } else {
+      final request = factory.deleteDatabase(name);
+      request.onsuccess = ((JSAny? _) => finish()).toJS;
+      request.onerror = ((JSAny? _) => finish('the browser refused')).toJS;
+      request.onblocked = ((JSAny? _) => finish()).toJS;
+    }
+  } catch (error) {
+    finish('$error');
+  }
   return done.future;
+}
+
+@JS('localStorage')
+external _Storage? get _localStorage;
+
+extension type _Storage._(JSObject _) implements JSObject {
+  external int get length;
+  external String? key(int index);
+  external String? getItem(String key);
+  external void setItem(String key, String value);
+  external void removeItem(String key);
+}
+
+/// The value at [key] in localStorage, or null.
+String? readBrowserValue(String key) {
+  try {
+    return _localStorage?.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Stores [value] at [key] in localStorage; null removes it.
+void writeBrowserValue(String key, String? value) {
+  final storage = _localStorage;
+  if (storage == null) return;
+  if (value == null) {
+    storage.removeItem(key);
+  } else {
+    storage.setItem(key, value);
+  }
+}
+
+/// Removes every localStorage entry whose key starts with [prefix].
+void removeBrowserValues(String prefix) {
+  try {
+    final storage = _localStorage;
+    if (storage == null) return;
+    final keys = [
+      for (var i = 0; i < storage.length; i++)
+        if (storage.key(i) case final key? when key.startsWith(prefix)) key,
+    ];
+    for (final key in keys) {
+      storage.removeItem(key);
+    }
+  } catch (error) {
+    debugPrint('Could not remove $prefix*: $error');
+  }
 }
 
 @JS('document.baseURI')

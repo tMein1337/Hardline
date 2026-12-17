@@ -139,6 +139,10 @@ class AccountLocks {
   /// False for an account this process has open: that one is open *here*.
   Future<bool> isOpenElsewhere(String storageKey) async {
     if (holds(storageKey)) return false;
+    // In a browser this is asked every few seconds while the accounts are on
+    // screen. Taking the lock to find out would, for that moment, refuse it
+    // to a tab that is just starting on the account.
+    if (kIsWeb) return browserLockHeld(_browserLockName(storageKey));
     if (!await tryAcquire(storageKey)) return true;
     await release(storageKey);
     return false;

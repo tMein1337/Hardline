@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
 import 'package:http/http.dart' as http;
@@ -55,13 +57,18 @@ Future<bool> _load() async {
 /// Whether the server has the browser build of vodozemac next to the app.
 Future<bool> _webLibraryServed() async {
   try {
-    final response = await http.head(
-      browserBaseUri().resolve('pkg/vodozemac_bindings_dart.js'),
-    );
+    // GET rather than HEAD, which not every static host answers; the
+    // browser caches the script for the loader that follows.
+    final response = await http
+        .get(browserBaseUri().resolve('pkg/vodozemac_bindings_dart.js'))
+        .timeout(const Duration(seconds: 30));
     // A server that answers every path with the app's own page says 200 to
-    // a missing script too; only a script counts.
+    // a missing script too, so an HTML page does not count.
     return response.statusCode == 200 &&
-        (response.headers['content-type'] ?? '').contains('javascript');
+        !response.body.trimLeft().startsWith('<');
+  } on TimeoutException {
+    // Too slow to tell. Trying is better than starting without encryption.
+    return true;
   } catch (_) {
     return false;
   }
