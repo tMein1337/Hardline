@@ -37,8 +37,10 @@ flutter build web --release
 
 ## Serving
 
-Any web server will do. It must serve over HTTPS (browsers give the
-microphone, camera and notifications only to secure pages) and serve `.wasm`
+Any web server will do. It must serve over HTTPS: over plain HTTP the
+app refuses to start, because browsers give the locks that keep one account to
+one tab (and the microphone, camera and notifications) only to secure pages.
+`localhost` counts as secure. It must also serve `.wasm`
 as `application/wasm`, which Caddy and current nginx do on their own.
 
 Recommended headers, here for Caddy:

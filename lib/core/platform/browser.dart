@@ -19,3 +19,5 @@ String? readBrowserValue(String key) => null;
 void writeBrowserValue(String key, String? value) {}
 
 void removeBrowserValues(String prefix) {}
+
+bool browserHasLocks() => true;

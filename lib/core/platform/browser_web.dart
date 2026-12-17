@@ -56,9 +56,9 @@ final _held = <String, ({Completer<void> release, Future<void> released})>{};
 ///
 /// A Web Lock is held until the promise its callback returned settles, and
 /// the browser lets go of it when the tab closes or crashes, the way the
-/// operating system does for the desktop's lock files. Browsers without Web
-/// Locks (older ones, or a page not served over HTTPS) get no lock: the app
-/// still runs there, unguarded, as before.
+/// operating system does for the desktop's lock files. Without Web Locks
+/// (a page not served over HTTPS, or a browser from before 2022) there is no
+/// lock: `main` checks [browserHasLocks] first and does not start there.
 Future<bool> tryBrowserLock(String name) async {
   if (_held.containsKey(name)) return true;
   // Given back a moment ago, and the browser may not have let go yet.
@@ -77,7 +77,7 @@ final _pending = <String, Future<bool>>{};
 
 Future<bool> _request(String name) async {
   final locks = _locks;
-  if (locks == null) return true;
+  if (locks == null) return false;
   final granted = Completer<bool>();
   final release = Completer<void>();
   JSAny? onLock(JSAny? lock) {
@@ -96,14 +96,14 @@ Future<bool> _request(String name) async {
         .toDart
         .then(
           (_) {},
-          // Refused outright (an opaque origin, a document no longer active):
-          // then there is no lock to have, as without Web Locks at all.
+          // Refused outright (an opaque origin, a document no longer
+          // active): no lock, so no account.
           onError: (_) {
-            if (!granted.isCompleted) granted.complete(true);
+            if (!granted.isCompleted) granted.complete(false);
           },
         );
   } catch (_) {
-    return true;
+    return false;
   }
   final ok = await granted.future;
   if (ok) _held[name] = (release: release, released: released);
@@ -125,16 +125,22 @@ final _releasing = <String, Future<void>>{};
 
 /// Whether some tab of this site, this one included, holds the Web Lock
 /// [name]. Asks without taking it, so a look never stands in anyone's way.
+/// When the browser cannot say, the answer is yes: it is the safe one for the
+/// callers, which then leave the account alone.
 Future<bool> browserLockHeld(String name) async {
   final locks = _locks;
-  if (locks == null) return false;
+  if (locks == null) return true;
   try {
     final snapshot = await locks.query().toDart;
     return snapshot.held.toDart.any((lock) => lock.name == name);
   } catch (_) {
-    return false;
+    return true;
   }
 }
+
+/// Whether this page can keep tabs apart at all: Web Locks exist only on
+/// pages served over HTTPS (or from this computer).
+bool browserHasLocks() => _locks != null;
 
 /// Deletes the IndexedDB database [name], and everything in it.
 ///

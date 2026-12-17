@@ -12,6 +12,8 @@ import 'bootstrap/matrix_bootstrap.dart';
 import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
+import 'core/platform/browser.dart'
+    if (dart.library.js_interop) 'core/platform/browser_web.dart';
 import 'core/storage/cross_process_prefs.dart';
 import 'core/storage/store_cipher.dart';
 import 'core/storage/system_key.dart';
@@ -160,6 +162,17 @@ Future<void> main(List<String> args) async {
 /// What the store holds there is IndexedDB's, protected by the browser and,
 /// for a web app on an iPhone's home screen, by the phone's own encryption.
 Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
+  // Two tabs on one account would both advance its encryption state and
+  // spoil it, and only Web Locks keep them apart. A page without them (plain
+  // HTTP) does not start.
+  if (!browserHasLocks()) {
+    runAccountWindowNotice(
+      prefs: prefs,
+      title: () => l10n.webNeedsHttpsTitle,
+      message: () => l10n.webNeedsHttps,
+    );
+    return;
+  }
   // Tabs take the place of windows: one with every account open refuses, as
   // a window would.
   final opened = await _claimAccount(readAccounts(prefs), null);
