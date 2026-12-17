@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 // The Windows clipboard is reached over FFI, which a web build cannot compile.
 import 'windows_clipboard.dart'
     if (dart.library.js_interop) 'windows_clipboard_web.dart';
@@ -47,6 +48,23 @@ Future<void> copySecret(String secret) async {
       }
     } catch (error) {
       debugPrint('Could not clear the copied secret: $error');
+      // A browser also refuses to write to the clipboard while the tab is in
+      // the background. Then it is cleared when the person comes back.
+      if (kIsWeb) _clearOnResume();
     }
   });
+}
+
+void _clearOnResume() {
+  late final AppLifecycleListener listener;
+  listener = AppLifecycleListener(
+    onResume: () {
+      listener.dispose();
+      Clipboard.setData(const ClipboardData(text: '')).catchError((
+        Object error,
+      ) {
+        debugPrint('Could not clear the copied secret: $error');
+      });
+    },
+  );
 }
