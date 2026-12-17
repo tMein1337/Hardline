@@ -21,6 +21,7 @@ import '../attachments/attachment_download.dart';
 import '../attachments/media_prefs.dart';
 import '../attachments/attachment_kind.dart';
 import '../attachments/file_types.dart';
+import '../attachments/image_copy.dart';
 import '../attachments/open_policy.dart';
 import '../attachments/text_files.dart';
 import '../timeline_provider.dart';
@@ -112,6 +113,15 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
     }
   }
 
+  /// Puts the picture on show on the clipboard and says so.
+  Future<void> _copyImage(Event event) => _run(() async {
+    await copyImageToClipboard(event);
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(l10n.imageCopied)));
+  }, l10n.couldNotCopyImage);
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -134,6 +144,12 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
             Navigator.of(context).maybePop(),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _go(1),
+        if (isImage) ...{
+          const SingleActivator(LogicalKeyboardKey.keyC, control: true): () =>
+              unawaited(_copyImage(event)),
+          const SingleActivator(LogicalKeyboardKey.keyC, meta: true): () =>
+              unawaited(_copyImage(event)),
+        },
       },
       child: Focus(
         autofocus: true,
@@ -291,6 +307,13 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                                 ),
                               );
                             },
+                          ),
+                        if (isImage)
+                          _BarButton(
+                            key: const Key('viewer_copy_image'),
+                            icon: Icons.copy_outlined,
+                            tooltip: l10n.copyImage,
+                            onTap: () => unawaited(_copyImage(event)),
                           ),
                         _BarButton(
                           key: const Key('viewer_download'),
