@@ -211,6 +211,9 @@ void HandleStart(FlMethodCall* call) {
 #ifdef HARDLINE_SCREENCAST_AUDIO
     if (share->audio) {
       fl_value_set_string_take(
+          value, "audioStreamId",
+          fl_value_new_string(share->track.audio_stream_id.c_str()));
+      fl_value_set_string_take(
           value, "audioTrackId",
           fl_value_new_string(share->track.audio_track_id.c_str()));
     }

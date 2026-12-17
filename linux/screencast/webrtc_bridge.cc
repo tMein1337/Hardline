@@ -97,10 +97,8 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
   }
   FlutterWebRTCBase* base = webrtc;
   auto& factory = base->*Access::factory;
-  auto& streams = base->*Access::local_streams;
-  auto stream = streams.find(track->stream_id);
-  if (factory.get() == nullptr || stream == streams.end()) {
-    *error = "the share's stream is gone";
+  if (factory.get() == nullptr) {
+    *error = "WebRTC is not initialised yet";
     return false;
   }
 
@@ -116,14 +114,20 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
     *error = "could not create an audio source";
     return false;
   }
+  // A stream of its own: LiveKit disposes a track's whole stream when the
+  // track goes, and the picture must not go with the sound.
+  const std::string stream_id = NewUuid();
   auto audio = factory->CreateAudioTrack(source, track_id.c_str());
-  if (audio.get() == nullptr) {
+  auto stream = factory->CreateStream(stream_id.c_str());
+  if (audio.get() == nullptr || stream.get() == nullptr) {
     *error = "could not create the audio track";
     return false;
   }
-  stream->second->AddTrack(audio);
+  stream->AddTrack(audio);
   (base->*Access::local_tracks)[track_id] = audio;
+  (base->*Access::local_streams)[stream_id] = stream;
 
+  track->audio_stream_id = stream_id;
   track->audio_track_id = track_id;
   track->audio_source = source;
   return true;

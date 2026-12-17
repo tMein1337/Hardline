@@ -253,6 +253,7 @@ class VoicePrefsState {
     this.selfMuted = false,
     this.deafened = false,
     this.shareSystemAudio = false,
+    this.shareAllProgramsAudio = false,
     this.verboseCallLog = false,
     this.micThresholdDb = kDefaultThresholdDb,
     this.micGainDb = 0,
@@ -286,6 +287,16 @@ class VoicePrefsState {
   /// other participants' voices back to them, and that is a nasty surprise to
   /// spring on someone mid-call — better a choice made once, deliberately.
   final bool shareSystemAudio;
+
+  /// Whether a screen share on Linux Wayland carries the sound of every
+  /// program but Hardline.
+  ///
+  /// Its own setting rather than [shareSystemAudio]: on Wayland the desktop
+  /// does not say what was picked, so there is no one program to take the
+  /// sound of, and everything goes out, other calls and notifications too.
+  /// Someone who chose the narrower sharing, or restored settings from
+  /// Windows, has not agreed to that. Off by default, like the other.
+  final bool shareAllProgramsAudio;
 
   /// Pipe livekit_client's own log to the console.
   ///
@@ -436,6 +447,7 @@ class VoicePrefsState {
     bool? selfMuted,
     bool? deafened,
     bool? shareSystemAudio,
+    bool? shareAllProgramsAudio,
     bool? verboseCallLog,
     double? micThresholdDb,
     double? micGainDb,
@@ -459,6 +471,7 @@ class VoicePrefsState {
     selfMuted: selfMuted ?? this.selfMuted,
     deafened: deafened ?? this.deafened,
     shareSystemAudio: shareSystemAudio ?? this.shareSystemAudio,
+    shareAllProgramsAudio: shareAllProgramsAudio ?? this.shareAllProgramsAudio,
     verboseCallLog: verboseCallLog ?? this.verboseCallLog,
     micThresholdDb: micThresholdDb ?? this.micThresholdDb,
     micGainDb: micGainDb ?? this.micGainDb,
@@ -485,6 +498,7 @@ class VoicePrefsState {
     'selfMuted': selfMuted,
     'deafened': deafened,
     'shareSystemAudio': shareSystemAudio,
+    'shareAllProgramsAudio': shareAllProgramsAudio,
     'verboseCallLog': verboseCallLog,
     'meterScale': kMeterScale,
     'micThresholdDb': micThresholdDb,
@@ -519,6 +533,7 @@ class VoicePrefsState {
       selfMuted: json['selfMuted'] == true,
       deafened: json['deafened'] == true,
       shareSystemAudio: json['shareSystemAudio'] == true,
+      shareAllProgramsAudio: json['shareAllProgramsAudio'] == true,
       verboseCallLog: json['verboseCallLog'] == true,
       // A stored threshold outside the slider's range would be a gate nobody
       // could reopen from the settings screen.
@@ -584,6 +599,7 @@ class VoicePrefsState {
           selfMuted == other.selfMuted &&
           deafened == other.deafened &&
           shareSystemAudio == other.shareSystemAudio &&
+          shareAllProgramsAudio == other.shareAllProgramsAudio &&
           verboseCallLog == other.verboseCallLog &&
           micThresholdDb == other.micThresholdDb &&
           micGainDb == other.micGainDb &&
@@ -609,6 +625,7 @@ class VoicePrefsState {
     selfMuted,
     deafened,
     shareSystemAudio,
+    shareAllProgramsAudio,
     verboseCallLog,
     micThresholdDb,
     micGainDb,

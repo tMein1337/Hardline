@@ -469,7 +469,7 @@ Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (await WaylandScreencast.isAvailable()) {
       await controller.startWaylandScreenShare(
-        withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+        withSystemAudio: ref.read(voicePrefsProvider).shareAllProgramsAudio,
       );
     } else {
       messenger?.showSnackBar(

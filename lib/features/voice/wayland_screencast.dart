@@ -18,15 +18,23 @@ import 'package:webrtc_interface/webrtc_interface.dart';
 /// One running screen share from the xdg-desktop-portal.
 @immutable
 class WaylandShare {
-  const WaylandShare({required this.sessionId, required this.stream});
+  const WaylandShare({
+    required this.sessionId,
+    required this.stream,
+    this.audioStream,
+  });
 
   /// Opaque, unique per share. Also the share's `sourceId` in the call.
   final String sessionId;
 
-  /// A local stream with one video track, fed by the portal's PipeWire stream,
-  /// and, when asked for and the sound server answered, one audio track with
-  /// the sound of every program but Hardline.
+  /// A local stream with one video track, fed by the portal's PipeWire stream.
   final MediaStream stream;
+
+  /// When asked for and the sound server answered: a local stream with one
+  /// audio track, the sound of every program but Hardline. A stream of its
+  /// own, because LiveKit disposes a track's whole stream when a publish
+  /// fails, and a failed sound must not take the picture with it.
+  final MediaStream? audioStream;
 }
 
 /// Screen sharing on Linux Wayland, through `linux/screencast/`.
@@ -79,28 +87,32 @@ class WaylandScreencast {
     if (answer == null) return null;
     final sessionId = answer['sessionId'] as String;
     final trackId = answer['trackId'] as String;
-    final audioTrackId = answer['audioTrackId'] as String?;
     final stream = MediaStreamNative(answer['streamId'] as String, 'local')
-      ..setMediaTracks(
-        <dynamic>[
-          if (audioTrackId != null)
+      ..setMediaTracks(const <dynamic>[], <dynamic>[
+        <String, dynamic>{
+          'id': trackId,
+          'label': trackId,
+          'kind': 'video',
+          'enabled': true,
+        },
+      ]);
+    final audioStreamId = answer['audioStreamId'] as String?;
+    final audioTrackId = answer['audioTrackId'] as String?;
+    final audioStream = audioStreamId == null || audioTrackId == null
+        ? null
+        : (MediaStreamNative(audioStreamId, 'local')..setMediaTracks(<dynamic>[
             <String, dynamic>{
               'id': audioTrackId,
               'label': audioTrackId,
               'kind': 'audio',
               'enabled': true,
             },
-        ],
-        <dynamic>[
-          <String, dynamic>{
-            'id': trackId,
-            'label': trackId,
-            'kind': 'video',
-            'enabled': true,
-          },
-        ],
-      );
-    return WaylandShare(sessionId: sessionId, stream: stream);
+          ], const <dynamic>[]));
+    return WaylandShare(
+      sessionId: sessionId,
+      stream: stream,
+      audioStream: audioStream,
+    );
   }
 
   /// Stops the capture of [sessionId]. Unknown ids are ignored, so this is

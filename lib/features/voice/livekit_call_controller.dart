@@ -977,14 +977,14 @@ class LiveKitCallController extends ChangeNotifier {
       );
 
       lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
-      final audioTracks = share.stream.getAudioTracks();
-      if (audioTracks.isNotEmpty) {
+      final audioStream = share.audioStream;
+      if (audioStream != null) {
         try {
           // ignore: invalid_use_of_internal_member
           final sound = lk.LocalAudioTrack(
             lk.TrackSource.screenShareAudio,
-            share.stream,
-            audioTracks.first,
+            audioStream,
+            audioStream.getAudioTracks().first,
             const lk.AudioCaptureOptions(),
           );
           audio = await participant.publishAudioTrack(

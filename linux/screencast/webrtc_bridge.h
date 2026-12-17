@@ -22,7 +22,8 @@ struct InjectedTrack {
   std::string track_id;
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source;
 
-  // Set by AddInjectedAudio: a second, audio track in the same stream.
+  // Set by AddInjectedAudio: an audio track, in a stream of its own.
+  std::string audio_stream_id;
   std::string audio_track_id;
   libwebrtc::scoped_refptr<libwebrtc::RTCAudioSource> audio_source;
 };
@@ -33,11 +34,11 @@ struct InjectedTrack {
 // call has been joined) or is not loaded at all.
 bool CreateInjectedTrack(InjectedTrack* out, std::string* error);
 
-// Adds an audio track, fed through `audio_source`, to the stream of a track
-// made by CreateInjectedTrack. Its sound goes out as it is: no echo
-// cancellation, gain control or noise suppression, which are made for a
-// microphone and would treat music or a film as noise. Call on the platform
-// thread.
+// Adds an audio track, fed through `audio_source`, to a track made by
+// CreateInjectedTrack, in a stream of its own. Its sound goes out as it is:
+// no echo cancellation, gain control or noise suppression, which are made
+// for a microphone and would treat music or a film as noise. Call on the
+// platform thread.
 bool AddInjectedAudio(InjectedTrack* track, std::string* error);
 
 }  // namespace hardline_screencast

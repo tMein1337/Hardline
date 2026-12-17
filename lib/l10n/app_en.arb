@@ -3881,6 +3881,7 @@
     }
   },
   "share": "Share",
+  "shareAllProgramsAudioWhen": "Share the sound of all programs when sharing a screen",
   "shareAnother": "Share another…",
   "shareLocation": "Share a location",
   "shareScreen": "Share screen",

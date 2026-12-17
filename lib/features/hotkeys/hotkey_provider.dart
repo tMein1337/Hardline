@@ -37,7 +37,7 @@ final hotkeyBinderProvider = Provider<HotkeyBinder>((ref) {
       if (WaylandScreencast.applies) {
         if (await WaylandScreencast.isAvailable()) {
           await controller.startWaylandScreenShare(
-            withSystemAudio: ref.read(voicePrefsProvider).shareSystemAudio,
+            withSystemAudio: ref.read(voicePrefsProvider).shareAllProgramsAudio,
           );
         }
         return;
