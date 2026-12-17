@@ -100,6 +100,17 @@ void pressChord(int modifiers, int key) {
   }
 }
 
+/// Puts one key down on the real keyboard, as far as Windows can tell, and
+/// leaves it there until [keyUp].
+///
+/// For push to talk, which reads raw input: injected input travels the same
+/// path as a key somebody pressed, so it arrives as `WM_INPUT` at the runner's
+/// message window exactly as it would from inside a game.
+void keyDown(int key) => _keybdEvent(key, 0, 0, 0);
+
+/// Lets go of a key put down with [keyDown].
+void keyUp(int key) => _keybdEvent(key, 0, _keyUp, 0);
+
 // ---------------------------------------------------------------------------
 // Memory
 //

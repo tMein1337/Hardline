@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'capture_keeper.dart';
@@ -19,9 +20,21 @@ class GateSettings {
     required this.enabled,
     required this.thresholdDb,
     required this.gainDb,
+    this.pushToTalk = false,
+    this.talking = false,
   });
 
   final bool enabled;
+
+  /// Whether push to talk decides instead of the level.
+  ///
+  /// The caller switches [enabled] off whenever this is on: a level gate
+  /// reading a track that push to talk holds silent would only ever close.
+  final bool pushToTalk;
+
+  /// Whether the push-to-talk key is held, tail included. Meaningless unless
+  /// [pushToTalk].
+  final bool talking;
 
   /// On [MicTap]'s scale, so the number here is the number on the slider.
   final double thresholdDb;
@@ -183,6 +196,13 @@ class AudioLevelSampler {
   /// those should be drawn as silence on the meter.
   bool _gateEffective = true;
 
+  /// The track push to talk has switched off, so it can be switched back on.
+  ///
+  /// Kept as the track rather than a flag: a device change or a restart hands
+  /// out a fresh track, which starts enabled, and the old one is the one that
+  /// still needs putting back if anything does.
+  rtc.MediaStreamTrack? _talkShut;
+
   /// Reads the microphone upstream of the gate. See [MicTap].
   final _tap = MicTap();
 
@@ -220,6 +240,7 @@ class AudioLevelSampler {
     // running. The track outlives this object's interest in it.
     await _openMicrophone();
     await _keeper.release();
+    _openTalk();
 
     _room = null;
     onMicLevel(const MicLevel.none());
@@ -275,6 +296,8 @@ class AudioLevelSampler {
       return;
     }
 
+    _applyTalk(track, settings);
+
     await _tap.attach(track);
 
     // The tap is preferred, but it is native code we do not control and it can
@@ -318,6 +341,25 @@ class AudioLevelSampler {
     // Answered on every tick, gate or no gate: it is what lights the avatar,
     // and the avatar is not a report on whether audio is being withheld.
     final speaking = _indicatorFor(settings.thresholdDb).update(db, now);
+
+    if (settings.pushToTalk) {
+      // The level gate stands down, and lets go of the sender if it held it:
+      // push to talk works on the track, one step upstream of the encoding.
+      _liveGate = null;
+      _gateEffective = true;
+      await _openMicrophone();
+      await _keeper.release();
+      onMicLevel(
+        MicLevel(
+          db: db,
+          speaking: speaking && settings.talking,
+          gateOpen: settings.talking,
+          gateActive: true,
+          pushToTalk: true,
+        ),
+      );
+      return;
+    }
 
     if (!settings.enabled || !tapped) {
       _liveGate = null;
@@ -585,4 +627,44 @@ class AudioLevelSampler {
   }
 
   Future<void> _openMicrophone() => _setMicrophoneOpen(true);
+
+  /// Applies the push-to-talk key at once, without waiting for the next tick.
+  ///
+  /// The tick would get there within ten milliseconds, but that is ten
+  /// milliseconds of the first syllable — and a tick can be held up behind a
+  /// slow platform call. A key press is a deliberate act and should be heard
+  /// from its first instant.
+  void applyPushToTalk() {
+    final track = _localTrack();
+    // Never against a muted track: unmuting is LiveKit's to do, and switching
+    // the track back on here would undo somebody's mute.
+    if (track == null || track.muted) return;
+    _applyTalk(track, readGateSettings());
+  }
+
+  /// Switches the capture track on or off for push to talk.
+  ///
+  /// `mediaStreamTrack.enabled`, which the level gate cannot use — it blinds
+  /// the tap, and the gate needs the tap to know when to reopen. Push to talk
+  /// does not: the key decides, not the level. And it is the right lever here
+  /// for the reason the gate avoids LiveKit's mute too: a disabled track sends
+  /// silence and tells nobody, so other people's lists do not flicker a muted
+  /// microphone in time with somebody's key.
+  void _applyTalk(lk.LocalAudioTrack track, GateSettings settings) {
+    final open = !settings.pushToTalk || settings.talking;
+    if (open) {
+      _openTalk();
+      return;
+    }
+    final media = track.mediaStreamTrack;
+    if (!identical(_talkShut, media)) _openTalk();
+    if (media.enabled) media.enabled = false;
+    _talkShut = media;
+  }
+
+  void _openTalk() {
+    final shut = _talkShut;
+    _talkShut = null;
+    if (shut != null && !shut.enabled) shut.enabled = true;
+  }
 }

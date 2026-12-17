@@ -60,7 +60,28 @@ class HotkeyRow extends StatefulWidget {
     this.inline,
     this.problem,
     this.inApp = false,
+    this.keyOf,
+    this.buttonOf,
+    this.labelOf = hotkeyLabel,
+    this.prompt,
   });
+
+  /// Reads a single key as the whole binding, instead of building a chord.
+  ///
+  /// For push to talk, which binds one key and takes nothing away from other
+  /// programs — so a bare letter or a lone Shift is fine there, and the chord
+  /// rules below do not apply. Null for anything it cannot bind.
+  final Hotkey? Function(LogicalKeyboardKey key)? keyOf;
+
+  /// Reads a mouse button as the binding, while capturing. Null when the row
+  /// takes keys only, or for a button it cannot bind.
+  final Hotkey? Function(int buttons)? buttonOf;
+
+  /// How the binding is spelled on the button.
+  final String Function(Hotkey hotkey) labelOf;
+
+  /// What the button says while waiting. Defaults to asking for a chord.
+  final String? prompt;
 
   /// A chord Hardline reads itself rather than one registered with Windows:
   /// the arrow keys and the slash may be part of it too.
@@ -117,6 +138,16 @@ class HotkeyRowState extends State<HotkeyRow> {
       return KeyEventResult.handled;
     }
 
+    if (widget.keyOf case final read?) {
+      final hotkey = read(event.logicalKey);
+      if (hotkey == null) {
+        setState(() => _refused = l10n.pttKeyCannotBind);
+      } else {
+        _bind(hotkey);
+      }
+      return KeyEventResult.handled;
+    }
+
     final key = widget.inApp
         ? appVirtualKeyFor(event.logicalKey)
         : virtualKeyFor(event.logicalKey);
@@ -135,14 +166,32 @@ class HotkeyRowState extends State<HotkeyRow> {
       return KeyEventResult.handled;
     }
 
+    _bind(hotkey);
+    return KeyEventResult.handled;
+  }
+
+  void _bind(Hotkey hotkey) {
     setState(() {
       _capturing = false;
       _refused = null;
     });
     _focus.unfocus();
     widget.onChanged(hotkey);
-    return KeyEventResult.handled;
   }
+
+  /// A mouse button pressed on the field while it is waiting.
+  void _onPointerDown(PointerDownEvent event) {
+    final read = widget.buttonOf;
+    if (!_capturing || read == null) return;
+    final hotkey = read(event.buttons);
+    if (hotkey != null) _bind(hotkey);
+  }
+
+  /// The capture field, listening for mouse buttons when [HotkeyRow.buttonOf]
+  /// asks it to.
+  Widget _listening(Widget child) => widget.buttonOf == null
+      ? child
+      : Listener(onPointerDown: _onPointerDown, child: child);
 
   void _startCapture() {
     setState(() {
@@ -180,47 +229,51 @@ class HotkeyRowState extends State<HotkeyRow> {
                 ),
                 const SizedBox(width: 12),
               ],
-              Focus(
-                focusNode: _focus,
-                onKeyEvent: _onKey,
-                onFocusChange: (focused) {
-                  if (!focused && _capturing) {
-                    setState(() => _capturing = false);
-                  }
-                },
-                child: SizedBox(
-                  width: 120,
-                  height: 30,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      minimumSize: const Size(120, 30),
-                      side: BorderSide(
-                        color: _capturing
-                            ? colors.accent
-                            : warning != null
-                            ? colors.warning
-                            : colors.textHeader.withValues(alpha: 0.14),
+              _listening(
+                Focus(
+                  focusNode: _focus,
+                  onKeyEvent: _onKey,
+                  onFocusChange: (focused) {
+                    if (!focused && _capturing) {
+                      setState(() => _capturing = false);
+                    }
+                  },
+                  child: SizedBox(
+                    width: 120,
+                    height: 30,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size(120, 30),
+                        side: BorderSide(
+                          color: _capturing
+                              ? colors.accent
+                              : warning != null
+                              ? colors.warning
+                              : colors.textHeader.withValues(alpha: 0.14),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(7),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                    ),
-                    onPressed: _startCapture,
-                    child: Text(
-                      _capturing
-                          ? l10n.pressChord
-                          : hotkeyLabel(widget.hotkey).replaceAll(' + ', '+'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.timestamp.copyWith(
-                        fontSize: text.sized(12.5),
-                        fontWeight: bound ? FontWeight.w600 : FontWeight.w400,
-                        color: _capturing
-                            ? colors.accent
-                            : bound
-                            ? colors.textHeader
-                            : colors.textMuted,
+                      onPressed: _startCapture,
+                      child: Text(
+                        _capturing
+                            ? widget.prompt ?? l10n.pressChord
+                            : widget
+                                  .labelOf(widget.hotkey)
+                                  .replaceAll(' + ', '+'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.timestamp.copyWith(
+                          fontSize: text.sized(12.5),
+                          fontWeight: bound ? FontWeight.w600 : FontWeight.w400,
+                          color: _capturing
+                              ? colors.accent
+                              : bound
+                              ? colors.textHeader
+                              : colors.textMuted,
+                        ),
                       ),
                     ),
                   ),
@@ -269,26 +322,30 @@ class HotkeyRowState extends State<HotkeyRow> {
                   ),
                 ),
               ),
-              Focus(
-                focusNode: _focus,
-                onKeyEvent: _onKey,
-                onFocusChange: (focused) {
-                  if (!focused && _capturing) {
-                    setState(() => _capturing = false);
-                  }
-                },
-                child: OutlinedButton(
-                  onPressed: () {
-                    setState(() {
-                      _capturing = true;
-                      _refused = null;
-                    });
-                    _focus.requestFocus();
+              _listening(
+                Focus(
+                  focusNode: _focus,
+                  onKeyEvent: _onKey,
+                  onFocusChange: (focused) {
+                    if (!focused && _capturing) {
+                      setState(() => _capturing = false);
+                    }
                   },
-                  child: Text(
-                    _capturing ? l10n.pressChord : hotkeyLabel(widget.hotkey),
-                    style: TextStyle(
-                      color: _capturing ? colors.accent : colors.textPrimary,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      setState(() {
+                        _capturing = true;
+                        _refused = null;
+                      });
+                      _focus.requestFocus();
+                    },
+                    child: Text(
+                      _capturing
+                          ? widget.prompt ?? l10n.pressChord
+                          : widget.labelOf(widget.hotkey),
+                      style: TextStyle(
+                        color: _capturing ? colors.accent : colors.textPrimary,
+                      ),
                     ),
                   ),
                 ),

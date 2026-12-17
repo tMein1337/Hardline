@@ -69,6 +69,7 @@ class OverlayChannel {
 
   final _foreground = StreamController<ForegroundApp>.broadcast();
   final _hotkeys = StreamController<int>.broadcast();
+  final _pushToTalk = StreamController<bool>.broadcast();
   final _edits = StreamController<String>.broadcast();
 
   /// Fires when a different *application* comes to the front.
@@ -81,6 +82,10 @@ class OverlayChannel {
   /// The id of a chord that fired; see [registerHotkey].
   Stream<int> get hotkeys => _hotkeys.stream;
 
+  /// The push-to-talk key going down (true) and up (false); see
+  /// [setPushToTalkKey].
+  Stream<bool> get pushToTalk => _pushToTalk.stream;
+
   /// Raw payloads the overlay isolate sent back, for `overlay_wire.dart` to
   /// decode. Kept opaque here so this file knows nothing about the format.
   ///
@@ -91,6 +96,7 @@ class OverlayChannel {
   Future<void> dispose() async {
     await _foreground.close();
     await _hotkeys.close();
+    await _pushToTalk.close();
     await _edits.close();
   }
 
@@ -198,6 +204,20 @@ class OverlayChannel {
   Future<void> unregisterHotkey(int id) =>
       _invoke<void>('unregisterHotkey', {'id': id});
 
+  /// Watches [key] system-wide for push to talk; zero stops watching.
+  ///
+  /// [key] is a Win32 virtual-key code, or one of the three mouse buttons in
+  /// `PushToTalkMouse`. **Not a hotkey**: nothing is registered or taken away
+  /// from anybody. The runner reads raw input — the key still reaches the
+  /// game — and reports only this one key's presses; every other key is
+  /// dropped in the runner and never reaches Dart. False when Windows refused
+  /// the registration.
+  Future<bool> setPushToTalkKey(int key) async {
+    if (!isSupported) return false;
+    final ok = await _invoke<bool>('setPushToTalkKey', {'key': key});
+    return ok ?? false;
+  }
+
   /// Asks once, for the case where the overlay is switched on while a game is
   /// already in front and no foreground event is coming.
   Future<ForegroundApp> currentForegroundApp() async {
@@ -241,6 +261,8 @@ class OverlayChannel {
         }
       case 'hotkey':
         if (call.arguments is int) _hotkeys.add(call.arguments as int);
+      case 'pushToTalk':
+        if (call.arguments is bool) _pushToTalk.add(call.arguments as bool);
       case 'overlayEvent':
         if (call.arguments is String) _edits.add(call.arguments as String);
     }

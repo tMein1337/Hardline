@@ -190,7 +190,7 @@ is a JSON file inside the same application data directory:
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
 | `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
-| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate and microphone processing settings, call sounds, per-person volumes and local mutes |
+| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate, push to talk (on or off, its key and release delay) and microphone processing settings, call sounds, per-person volumes and local mutes |
 | `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
 | `kept_account_v1:<user id>` | Only after signing out with `Keep this account's settings here, encrypted`: the keys marked `<user id>`, encrypted (see below) |
@@ -487,6 +487,7 @@ feature:
 | Capability | When | Notes |
 |---|---|---|
 | **Microphone** | When you join a call, change input device in settings, or record a voice message. Enumerating devices may require permission. | Captured audio goes only to the call server for that call, or, for a voice message, into the message you send. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
+| **Keyboard and mouse (push to talk)** | Only while you are in a call with push to talk switched on and a key chosen. | On Windows, Hardline registers for raw keyboard input (or mouse input, for a mouse button) so the key works inside other programs. Windows then shows Hardline every key press; all but the chosen key are dropped immediately in the native part of the app and never stored, logged or sent anywhere. The key is not taken away from other programs. On macOS and Linux, the key only works while Hardline is in front, and nothing is read outside its window. |
 | **Camera** | Only when you turn your camera on in a call. | Off by default; never enabled without an explicit action. |
 | **Screen sharing** | Only when you start a screen share and pick a source, or press the screen-share hotkey. | You choose the specific screen or window. The hotkey, by default, shares the window that is in front when you press it (or its screen, if you chose that); to find it, Hardline asks Windows which window is in front. |
 | **System audio** | Only as part of a screen share, when you enable it. | Uses Windows loopback capture; captures the shared application's audio. |

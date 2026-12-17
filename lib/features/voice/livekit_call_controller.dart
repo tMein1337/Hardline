@@ -25,6 +25,7 @@ import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
+import 'push_to_talk.dart';
 import 'speaking_participants.dart';
 import 'sticky_events.dart';
 import 'voice_joinability.dart';
@@ -169,6 +170,7 @@ class LiveKitCallController extends ChangeNotifier {
     required this.readPrefs,
     this.playSound = playCallSound,
   }) {
+    pushToTalk.addListener(_onPushToTalk);
     assert(() {
       liveInstanceCount++;
       return true;
@@ -224,14 +226,32 @@ class LiveKitCallController extends ChangeNotifier {
   /// pane, which is usually not on screen.
   final ValueNotifier<MicLevel> micLevel = ValueNotifier(const MicLevel.none());
 
+  /// Whether the push-to-talk key is held, tail included.
+  ///
+  /// Fed by `PushToTalkBinder`, which watches the key; consulted only while
+  /// [VoicePrefsState.pushToTalkActive]. Owned here because the microphone it
+  /// opens is.
+  late final PushToTalkLatch pushToTalk = PushToTalkLatch(
+    releaseDelay: () => Duration(milliseconds: readPrefs().pushToTalkReleaseMs),
+  );
+
+  void _onPushToTalk() {
+    if (_disposed) return;
+    _levels.applyPushToTalk();
+  }
+
   /// Measures levels on this machine, and gates the microphone.
   late final _levels = AudioLevelSampler(
     readGateSettings: () {
       final prefs = readPrefs();
+      final talk = prefs.pushToTalkActive;
       return GateSettings(
-        enabled: prefs.noiseGate,
+        // Push to talk replaces the level gate while it is in force.
+        enabled: prefs.noiseGate && !talk,
         thresholdDb: prefs.micThresholdDb,
         gainDb: prefs.micGainDb,
+        pushToTalk: talk,
+        talking: pushToTalk.value,
       );
     },
     onMicLevel: (level) {
@@ -504,10 +524,7 @@ class LiveKitCallController extends ChangeNotifier {
       // Microphone only. Camera and screenshare are opt-in later; grabbing the
       // camera to join a voice channel would light the hardware indicator for
       // no reason.
-      final publication = await lkRoom.localParticipant?.setMicrophoneEnabled(
-        true,
-        audioCaptureOptions: captureOptions,
-      );
+      final publication = await _publishMicrophone(lkRoom, captureOptions);
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
         // hear us, and silence is otherwise indistinguishable from everyone
@@ -707,6 +724,8 @@ class LiveKitCallController extends ChangeNotifier {
       // it pinned the device and did nothing. `applyAudioDevices` is what
       // keeps those options current, including while muted.
       await participant.setMicrophoneEnabled(!muted);
+      // Unmuting switches the track on; push to talk may want it off again.
+      if (!muted) _levels.applyPushToTalk();
       final changed = _micMuted != muted;
       _micMuted = muted;
       // Only for a toggle the user made. `persist: false` is the app moving
@@ -1807,6 +1826,8 @@ class LiveKitCallController extends ChangeNotifier {
         track.currentOptions = next;
       } else {
         await track.restartTrack(next);
+        // A restarted track is a new one, and starts switched on.
+        _levels.applyPushToTalk();
       }
       debugPrint(
         '[voice] microphone processing -> '
@@ -1898,8 +1919,39 @@ class LiveKitCallController extends ChangeNotifier {
       // no-ops when the device is unchanged, and while muted it records the
       // choice without reopening the hardware — unmuting restarts from it.
       await track.setDeviceId(deviceId);
+      _levels.applyPushToTalk();
     } catch (error, stack) {
       debugPrint('[voice] switching microphone failed: $error\n$stack');
+    }
+  }
+
+  /// Publishes the microphone on joining.
+  ///
+  /// With push to talk in force and the key not held, the track is switched
+  /// off **before** it is published, so not even the first packets of the
+  /// call carry the room. `setMicrophoneEnabled` creates and publishes in one
+  /// step and leaves no moment to do that in; this is the same two steps it
+  /// takes, with the switch between them. Without push to talk it is left to
+  /// LiveKit exactly as before.
+  Future<lk.LocalTrackPublication?> _publishMicrophone(
+    lk.Room room,
+    lk.AudioCaptureOptions captureOptions,
+  ) async {
+    final participant = room.localParticipant;
+    if (participant == null) return null;
+    if (!readPrefs().pushToTalkActive || pushToTalk.value) {
+      return participant.setMicrophoneEnabled(
+        true,
+        audioCaptureOptions: captureOptions,
+      );
+    }
+    final track = await lk.LocalAudioTrack.create(captureOptions);
+    track.mediaStreamTrack.enabled = false;
+    try {
+      return await participant.publishAudioTrack(track);
+    } catch (_) {
+      await track.stop();
+      rethrow;
     }
   }
 
@@ -2033,6 +2085,7 @@ class LiveKitCallController extends ChangeNotifier {
     unawaited(_teardown(_roomId));
     speaking.dispose();
     micLevel.dispose();
+    pushToTalk.dispose();
     assert(() {
       liveInstanceCount--;
       return true;

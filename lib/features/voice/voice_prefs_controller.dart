@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
+import 'push_to_talk.dart';
 import 'voice_prefs_state.dart';
 
 /// Namespaced by Matrix user id.
@@ -90,6 +91,19 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
 
   Future<void> setNoiseGate(bool gate) =>
       _persist(state.copyWith(noiseGate: gate));
+
+  Future<void> setPushToTalk(bool enabled) =>
+      _persist(state.copyWith(pushToTalk: enabled));
+
+  /// Zero unbinds.
+  Future<void> setPushToTalkKey(int key) =>
+      _persist(state.copyWith(pushToTalkKey: key));
+
+  /// Ignores anything [kPushToTalkReleaseChoicesMs] does not offer.
+  Future<void> setPushToTalkReleaseMs(int ms) async {
+    if (!kPushToTalkReleaseChoicesMs.contains(ms)) return;
+    await _persist(state.copyWith(pushToTalkReleaseMs: ms));
+  }
 
   /// Ignores anything [kMicBitrateChoicesKbps] does not offer.
   Future<void> setMicBitrateKbps(int kbps) async {
