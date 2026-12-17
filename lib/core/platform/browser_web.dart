@@ -50,6 +50,19 @@ final _held = <String, ({Completer<void> release, Future<void> released})>{};
 /// still runs there, unguarded, as before.
 Future<bool> tryBrowserLock(String name) async {
   if (_held.containsKey(name)) return true;
+  // A second call while the first is still waiting for the browser would send
+  // a second request, which the first one's lock refuses. It waits for the
+  // first one's answer instead.
+  // (A block, not an arrow: `remove` returns this very future, and
+  // `whenComplete` would wait for it, that is for itself.)
+  return _pending[name] ??= _request(name).whenComplete(() {
+    _pending.remove(name);
+  });
+}
+
+final _pending = <String, Future<bool>>{};
+
+Future<bool> _request(String name) async {
   final locks = _locks;
   if (locks == null) return true;
   final granted = Completer<bool>();

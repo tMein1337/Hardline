@@ -27,18 +27,13 @@ enum SettingsSection {
 
   const SettingsSection(this.icon, {required this.group});
 
-  /// The panes this build shows. The web build leaves out the ones that only
-  /// configure the computer: the call overlay, global hotkeys, the system pane
-  /// (start with the computer, tray, window, proxy) and the updater, since the
+  /// The panes this build shows. The web build leaves out the call overlay,
+  /// which is a window of its own on the desktop, and the updater, since the
   /// server that serves the web app is what updates it.
   static List<SettingsSection> get shown => kIsWeb
       ? [
           for (final section in values)
-            if (section != overlay &&
-                section != hotkeys &&
-                section != system &&
-                section != updates)
-              section,
+            if (section != overlay && section != updates) section,
         ]
       : values;
 

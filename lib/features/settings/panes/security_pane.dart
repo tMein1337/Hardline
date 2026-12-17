@@ -54,10 +54,13 @@ class SecurityPane extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 32),
-        SettingsLabel(l10n.dataDevice),
-        const _DeviceEncryptionCard(),
-        const _Leftovers(),
+        // A browser's store is IndexedDB, which this cannot encrypt.
+        if (!kIsWeb) ...[
+          const SizedBox(height: 32),
+          SettingsLabel(l10n.dataDevice),
+          const _DeviceEncryptionCard(),
+          const _Leftovers(),
+        ],
       ],
     );
   }
@@ -93,10 +96,12 @@ class SecurityPane extends ConsumerWidget {
               ref.read(securityPrefsProvider.notifier).setConfirmLinks(value),
         ),
         if (prefs.confirmLinks) const _TrustedSites(),
-        const SizedBox(height: 22),
-        SettingsLabel(l10n.dataDevice),
-        const _DeviceEncryptionCard(),
-        const _Leftovers(),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 22),
+          SettingsLabel(l10n.dataDevice),
+          const _DeviceEncryptionCard(),
+          const _Leftovers(),
+        ],
       ],
     );
   }

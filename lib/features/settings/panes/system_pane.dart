@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,17 +43,21 @@ class SystemPane extends ConsumerWidget {
           ),
           const SizedBox(height: 22),
         ],
-        SettingsLabel(l10n.proxy),
-        const SettingsCard(
-          key: Key('settings_system_proxy'),
-          child: _ProxySettings(),
-        ),
-        const SizedBox(height: 22),
-        SettingsLabel(l10n.settingsFile),
-        const SettingsCard(
-          key: Key('settings_system_transfer'),
-          child: SettingsTransferCard(),
-        ),
+        // In a browser the browser's own proxy applies, and the settings
+        // file is read and written through dart:io, which it does not have.
+        if (!kIsWeb) ...[
+          SettingsLabel(l10n.proxy),
+          const SettingsCard(
+            key: Key('settings_system_proxy'),
+            child: _ProxySettings(),
+          ),
+          const SizedBox(height: 22),
+          SettingsLabel(l10n.settingsFile),
+          const SettingsCard(
+            key: Key('settings_system_transfer'),
+            child: SettingsTransferCard(),
+          ),
+        ],
       ],
     );
   }

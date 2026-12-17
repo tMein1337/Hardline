@@ -54,14 +54,16 @@ class ShortcutsOverview extends ConsumerWidget {
           (l10n.cancelReplyOrEdit, 'Esc'),
         ],
       ),
-      (
-        l10n.callsSystemWide,
-        [
-          for (final action in HotkeyAction.values)
-            if (system[action] case final chord? when chord.isBound)
-              (action.label, hotkeyLabel(chord)),
-        ],
-      ),
+      // No system-wide chords in a browser: see the hotkeys pane.
+      if (!kIsWeb)
+        (
+          l10n.callsSystemWide,
+          [
+            for (final action in HotkeyAction.values)
+              if (system[action] case final chord? when chord.isBound)
+                (action.label, hotkeyLabel(chord)),
+          ],
+        ),
     ];
 
     return AlertDialog(

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,6 +27,20 @@ class HotkeysPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A web page gets keys only while it has focus, so the system-wide
+    // chords (calls, overlay) have nothing to bind to there.
+    if (kIsWeb) {
+      return SettingsPane(
+        title: l10n.hotkeys,
+        description: l10n.clickHotkeyRecordNew,
+        children: [
+          SettingsLabel(l10n.app),
+          context.shapes.floating
+              ? const _AppChords()
+              : const SettingsCard(child: _AppChords()),
+        ],
+      );
+    }
     final overlayOn = ref.watch(overlayPrefsProvider).enabled;
     final target = ref.watch(shareHotkeyTargetProvider);
     if (context.shapes.floating) return _floating(context, ref, target);
