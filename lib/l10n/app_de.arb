@@ -2352,6 +2352,8 @@
   "websiteSeesIP": "die Website sieht deine IP.\n",
   "webNeedsHttps": "Hardline muss hier über HTTPS geöffnet werden: Nur dann kann es sicherstellen, dass immer nur ein Tab ein Konto benutzt. Frag, wer diesen Server betreibt.",
   "webNeedsHttpsTitle": "Keine sichere Seite",
+  "webNoStorage": "Hardline kann in diesem Browser nichts speichern. Erlaube dieser Seite, Daten zu speichern (kein privates Fenster), und lade neu.",
+  "webNoStorageTitle": "Speichern nicht möglich",
   "welcomeBack": "Willkommen zurück!",
   "welcomeRoomName": "Willkommen in #{roomName}",
   "whatHappenedWhatExpected": "Was passiert ist, und was du erwartet hast",

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
@@ -181,10 +182,23 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
     return;
   }
   final storageKey = (opened as _Claimed).storageKey;
-  final client = await buildMatrixClient(
-    encryptionAvailable: encryptionAvailable,
-    storageKey: storageKey,
-  );
+  final Client client;
+  try {
+    client = await buildMatrixClient(
+      encryptionAvailable: encryptionAvailable,
+      storageKey: storageKey,
+    );
+  } catch (e, s) {
+    // A browser that keeps no site data (blocked, some private modes, full)
+    // refuses IndexedDB; say so rather than leave a blank page.
+    debugPrint('Opening the browser database failed: $e\n$s');
+    runAccountWindowNotice(
+      prefs: prefs,
+      title: () => l10n.webNoStorageTitle,
+      message: () => l10n.webNoStorage,
+    );
+    return;
+  }
   runApp(
     hardlineRoot(
       prefs: prefs,

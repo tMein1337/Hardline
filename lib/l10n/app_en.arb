@@ -4655,6 +4655,8 @@
   "websiteSeesIP": "the website sees your IP.\n",
   "webNeedsHttps": "Hardline has to be opened over HTTPS here: only then can it make sure that one tab at a time uses an account. Ask whoever runs this server.",
   "webNeedsHttpsTitle": "Not a secure page",
+  "webNoStorage": "Hardline can't store anything in this browser. Allow this site to keep data (not in a private window) and reload.",
+  "webNoStorageTitle": "Can't store data",
   "welcomeBack": "Welcome back!",
   "welcomeRoomName": "Welcome to #{roomName}",
   "@welcomeRoomName": {
