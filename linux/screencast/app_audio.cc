@@ -23,12 +23,19 @@ constexpr int kChannels = 2;
 constexpr size_t kFrames = kSampleRate / 100;
 constexpr size_t kFrameSamples = kFrames * kChannels;
 
-// An input is mixed once 20 ms are waiting, and never holds more than
-// 100 ms: a program whose clock runs a little fast loses the surplus in
-// one small skip rather than drifting ever further behind its picture.
-constexpr size_t kPrimeSamples = 2 * kFrameSamples;
-constexpr size_t kMaxSamples = 10 * kFrameSamples;
-constexpr size_t kTrimToSamples = 4 * kFrameSamples;
+// An input is mixed once 60 ms are waiting: PipeWire hands audio over in
+// blocks of its graph quantum, 21 ms by default and more on Bluetooth or
+// when saving power, and the buffer has to bridge the time between two
+// blocks. It never holds more than 200 ms: a program whose clock runs a
+// little fast loses the surplus in one small skip rather than drifting
+// ever further behind its picture.
+constexpr size_t kPrimeSamples = 6 * kFrameSamples;
+constexpr size_t kMaxSamples = 20 * kFrameSamples;
+constexpr size_t kTrimToSamples = 8 * kFrameSamples;
+// A primed input that comes up short is padded with silence and stays
+// primed; only after this many 10 ms ticks with nothing at all has it
+// stopped, and refills before it is heard again.
+constexpr int kStarvedTicks = 10;
 
 std::string OwnBinary() {
   char path[PATH_MAX];
@@ -189,7 +196,7 @@ void AppAudioCapture::OnSinkInputInfo(pa_context*,
 }
 
 void AppAudioCapture::HandleSinkInput(const pa_sink_input_info& info) {
-  if (IsOwn(info.proplist)) return;
+  if (IsOwn(info.proplist) || IsRelay(info)) return;
   // Whatever it waited for before, this is where it plays now.
   waiting_for_sink_.erase(info.index);
   if (info.sink == PA_INVALID_INDEX) {
@@ -224,6 +231,25 @@ bool AppAudioCapture::IsOwn(const pa_proplist* properties) const {
   const char* binary =
       pa_proplist_gets(properties, PA_PROP_APPLICATION_PROCESS_BINARY);
   return binary != nullptr && !own_binary_.empty() && own_binary_ == binary;
+}
+
+bool AppAudioCapture::IsRelay(const pa_sink_input_info& info) {
+  // PulseAudio's loopback, combine or tunnel sinks: a stream that no client
+  // opened, made by a module, plays what other streams played into it, the
+  // call included. (Every client's stream has an owner module too, the
+  // protocol's, so that says nothing.)
+  if (info.client == PA_INVALID_INDEX) return true;
+  // PipeWire's loopbacks and filter chains (and what is built on them, such
+  // as EasyEffects) link their capture and playback halves into a group.
+  // The playback half is such a relay; the programs behind it are recorded
+  // on their own.
+  if (pa_proplist_gets(info.proplist, "node.link-group") != nullptr) {
+    return true;
+  }
+  const char* is_virtual = pa_proplist_gets(info.proplist, "node.virtual");
+  if (is_virtual != nullptr && strcmp(is_virtual, "true") == 0) return true;
+  const char* id = pa_proplist_gets(info.proplist, PA_PROP_APPLICATION_ID);
+  return id != nullptr && strcmp(id, "com.github.wwmm.easyeffects") == 0;
 }
 
 void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
@@ -354,7 +380,11 @@ void AppAudioCapture::MixLoop() {
         for (size_t i = 0; i < take; ++i) sum[i] += input.samples[i];
         input.samples.erase(input.samples.begin(),
                             input.samples.begin() + static_cast<long>(take));
-        if (input.samples.empty()) input.primed = false;
+        input.starved = take == 0 ? input.starved + 1 : 0;
+        if (input.starved >= kStarvedTicks) {
+          input.primed = false;
+          input.starved = 0;
+        }
       }
     }
     for (size_t i = 0; i < kFrameSamples; ++i) {

@@ -57,9 +57,11 @@ class AppAudioCapture {
   struct Pending {
     std::vector<int16_t> samples;
     // Set once enough has arrived to mix without running dry at once;
-    // cleared when it runs dry, so a stalled stream refills before it is
-    // heard again instead of crackling.
+    // cleared once it has stopped, so it refills before it is heard again
+    // instead of crackling.
     bool primed = false;
+    // 10 ms ticks in a row with nothing to mix.
+    int starved = 0;
   };
 
   // pulse callbacks, all on the pulse mainloop thread.
@@ -79,6 +81,9 @@ class AppAudioCapture {
   void AddInput(uint32_t index, uint32_t sink, uint32_t monitor);
   void RemoveInput(uint32_t index);
   bool IsOwn(const pa_proplist* properties) const;
+  // Whether a stream only passes on what others played (a loopback, a
+  // filter), which would send them, and the call, a second time.
+  static bool IsRelay(const pa_sink_input_info& info);
 
   void MixLoop();
 

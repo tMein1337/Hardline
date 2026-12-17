@@ -940,12 +940,18 @@ class LiveKitCallController extends ChangeNotifier {
     _portalEnded ??= WaylandScreencast.ended.listen(_onPortalShareEnded);
 
     WaylandShare? share;
+    var withAudio = false;
     try {
       // Every share's sound would be the same mix of every program, so only
-      // one share carries it; a second would play everything twice.
-      share = await WaylandScreencast.start(
-        withAudio: withSystemAudio && !_shares.any((s) => s.audioSid != null),
-      );
+      // one share carries it; a second would play everything twice. Taken
+      // before the picker opens, since a second share can be started while
+      // it is still open.
+      withAudio =
+          withSystemAudio &&
+          !_waylandAudioTaken &&
+          !_shares.any((s) => s.audioSid != null);
+      if (withAudio) _waylandAudioTaken = true;
+      share = await WaylandScreencast.start(withAudio: withAudio);
       if (share == null) return;
       // The picker can stay open for as long as the user likes; the call may
       // have ended, or become a different one, in the meantime.
@@ -1010,8 +1016,15 @@ class LiveKitCallController extends ChangeNotifier {
       _error = l10n.couldNotStartSharing;
       _errorDetail = null;
       notifyListeners();
+    } finally {
+      // Once published, the share's audioSid says so; if it was not, the
+      // sound is free for the next share.
+      if (withAudio) _waylandAudioTaken = false;
     }
   }
+
+  /// Whether a Wayland share that will carry sound is being started.
+  bool _waylandAudioTaken = false;
 
   /// Portal shares that ended outside the app: the desktop's own "stop
   /// sharing" control, or the window being shared closing.
