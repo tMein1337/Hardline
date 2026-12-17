@@ -3803,6 +3803,7 @@
   "sendReadReceipts": "Send read receipts",
   "sendVoiceMessage": "Send voice message",
   "sending": "Sending…",
+  "sendsAudioAllPrograms": "Sends the sound of every program except Hardline, whatever you share: the desktop does not say what was picked. Headphones avoid an echo.",
   "sendsAudioWhatShare": "Sends the sound of what you share. Headphones avoid an echo.",
   "sendsExactlyWhatWritten": "Sends exactly what is written here, to everybody in the room. Use with care: a wrong state event can lock people out.",
   "sendsStickerPack": "Sends as a sticker · {pack}",

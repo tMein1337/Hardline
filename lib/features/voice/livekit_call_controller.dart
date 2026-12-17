@@ -941,7 +941,11 @@ class LiveKitCallController extends ChangeNotifier {
 
     WaylandShare? share;
     try {
-      share = await WaylandScreencast.start(withAudio: withSystemAudio);
+      // Every share's sound would be the same mix of every program, so only
+      // one share carries it; a second would play everything twice.
+      share = await WaylandScreencast.start(
+        withAudio: withSystemAudio && !_shares.any((s) => s.audioSid != null),
+      );
       if (share == null) return;
       // The picker can stay open for as long as the user likes; the call may
       // have ended, or become a different one, in the meantime.

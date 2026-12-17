@@ -73,6 +73,7 @@ class AppAudioCapture {
                               const pa_sink_input_info* info, int eol,
                               void* data);
   static void OnRead(pa_stream* stream, size_t bytes, void* data);
+  static void OnStreamState(pa_stream* stream, void* data);
 
   void HandleSinkInput(const pa_sink_input_info& info);
   void AddInput(uint32_t index, uint32_t sink, uint32_t monitor);
@@ -92,6 +93,8 @@ class AppAudioCapture {
   std::map<uint32_t, uint32_t> monitors_;
   // Sink inputs waiting for their sink's info.
   std::map<uint32_t, uint32_t> waiting_for_sink_;
+  // Sink inputs whose recording failed, to drop outside its callback.
+  std::vector<pa_stream*> failed_;
 
   std::mutex mutex_;
   std::map<uint32_t, Pending> pending_;

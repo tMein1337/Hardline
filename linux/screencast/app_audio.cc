@@ -54,11 +54,14 @@ AppAudioCapture::~AppAudioCapture() {
 
   pa_threaded_mainloop_lock(mainloop_);
   for (auto& entry : inputs_) {
+    pa_stream_set_state_callback(entry.second.stream, nullptr, nullptr);
     pa_stream_set_read_callback(entry.second.stream, nullptr, nullptr);
     pa_stream_disconnect(entry.second.stream);
     pa_stream_unref(entry.second.stream);
   }
   inputs_.clear();
+  for (pa_stream* failed : failed_) pa_stream_unref(failed);
+  failed_.clear();
   if (context_ != nullptr) {
     pa_context_set_state_callback(context_, nullptr, nullptr);
     pa_context_set_subscribe_callback(context_, nullptr, nullptr);
@@ -187,6 +190,8 @@ void AppAudioCapture::OnSinkInputInfo(pa_context*,
 
 void AppAudioCapture::HandleSinkInput(const pa_sink_input_info& info) {
   if (IsOwn(info.proplist)) return;
+  // Whatever it waited for before, this is where it plays now.
+  waiting_for_sink_.erase(info.index);
   if (info.sink == PA_INVALID_INDEX) {
     // Not playing anywhere yet (PipeWire links new streams a moment after
     // announcing them). The change that links it comes as its own event.
@@ -223,6 +228,8 @@ bool AppAudioCapture::IsOwn(const pa_proplist* properties) const {
 
 void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
                                uint32_t monitor) {
+  // Never two recordings of one stream.
+  RemoveInput(index);
   if (monitor == PA_INVALID_INDEX) return;
 
   static const pa_sample_spec spec = {PA_SAMPLE_S16LE, kSampleRate, kChannels};
@@ -232,6 +239,7 @@ void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
   // Only this program's sound, not all that goes to the sink.
   pa_stream_set_monitor_stream(stream, index);
   pa_stream_set_read_callback(stream, OnRead, this);
+  pa_stream_set_state_callback(stream, OnStreamState, this);
 
   // Small fragments: the mixer takes 10 ms at a time and the share should
   // not lag behind the picture.
@@ -255,9 +263,41 @@ void AppAudioCapture::AddInput(uint32_t index, uint32_t sink,
   inputs_[index] = Input{stream, sink};
 }
 
+void AppAudioCapture::OnStreamState(pa_stream* stream, void* data) {
+  if (pa_stream_get_state(stream) != PA_STREAM_FAILED) return;
+  auto* self = static_cast<AppAudioCapture*>(data);
+  const uint32_t index = pa_stream_get_monitor_stream(stream);
+  fprintf(stderr, "[screencast] recording sink input %u failed: %s\n", index,
+          pa_strerror(pa_context_errno(self->context_)));
+  // Held until then, so the pointer stays valid even if it is replaced.
+  pa_stream_ref(stream);
+  // Dropped, so that the next change to the program's stream (it moving,
+  // say) tries again. Not here: this runs inside the stream's own callback.
+  self->failed_.push_back(stream);
+  pa_mainloop_api* api = pa_threaded_mainloop_get_api(self->mainloop_);
+  api->defer_new(
+      api,
+      [](pa_mainloop_api* api, pa_defer_event* event, void* data) {
+        api->defer_free(event);
+        auto* self = static_cast<AppAudioCapture*>(data);
+        for (pa_stream* failed : self->failed_) {
+          // Only if it is still the recording of its index, not a newer one.
+          const uint32_t index = pa_stream_get_monitor_stream(failed);
+          auto it = self->inputs_.find(index);
+          if (it != self->inputs_.end() && it->second.stream == failed) {
+            self->RemoveInput(index);
+          }
+          pa_stream_unref(failed);
+        }
+        self->failed_.clear();
+      },
+      self);
+}
+
 void AppAudioCapture::RemoveInput(uint32_t index) {
   auto it = inputs_.find(index);
   if (it == inputs_.end()) return;
+  pa_stream_set_state_callback(it->second.stream, nullptr, nullptr);
   pa_stream_set_read_callback(it->second.stream, nullptr, nullptr);
   pa_stream_disconnect(it->second.stream);
   pa_stream_unref(it->second.stream);
