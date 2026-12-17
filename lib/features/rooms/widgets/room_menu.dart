@@ -13,6 +13,7 @@ import '../../../theme/theme_context.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../common/context_card.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/widgets/timed_mute_row.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../shell/split_view.dart';
@@ -197,6 +198,7 @@ class _NotifyChoice extends ConsumerWidget {
               }
             },
           ),
+          TimedMuteRow(roomId: roomId, host: host),
         ],
       ),
     );

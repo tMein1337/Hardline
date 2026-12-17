@@ -52,6 +52,7 @@ const kTransferableSettings = <String, PrefType>{
   'emoji_skin_tone_v1': PrefType.integer,
   'search_index_v1': PrefType.boolean,
   'room_directory_v1': PrefType.string,
+  'quiet_hours_v1': PrefType.string,
   // Calls, overlay, hotkeys
   'call_view_v1': PrefType.string,
   'overlay_prefs_v1': PrefType.string,
@@ -73,6 +74,7 @@ const kAccountSettings = <String, PrefType>{
   'activity_prefs_v1': PrefType.string,
   'own_status_v1': PrefType.string,
   'pinned_dms_v1': PrefType.stringList,
+  'quiet_hours_claim_v1': PrefType.string,
   'voice_prefs_v1': PrefType.string,
 };
 

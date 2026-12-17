@@ -23,6 +23,7 @@ import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/widgets/timed_mute_row.dart';
 import '../room_admin.dart';
 import '../room_tags.dart';
 import 'room_members_section.dart';
@@ -1157,7 +1158,7 @@ class _NotifySetting extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final level = ref.watch(roomNotifyLevelProvider(roomId));
-    return _ChoiceSetting<RoomNotifyLevel>(
+    final choice = _ChoiceSetting<RoomNotifyLevel>(
       key: const Key('room_manage_notify'),
       heading: l10n.notifyMeAbout,
       current: level.longLabel,
@@ -1172,6 +1173,13 @@ class _NotifySetting extends ConsumerWidget {
                   .read(notificationRulesProvider)
                   .setRoomLevel(roomId, value),
             ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        choice,
+        TimedMuteRow(roomId: roomId, host: context),
+      ],
     );
   }
 }

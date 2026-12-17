@@ -8,6 +8,8 @@ import '../../activity/message_activity_log.dart';
 import '../../hotkeys/hotkey_provider.dart';
 import '../../hotkeys/share_hotkey.dart';
 import '../../notifications/message_notifications.dart';
+import '../../notifications/quiet_hours.dart';
+import '../../notifications/timed_mute.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
@@ -68,6 +70,10 @@ class BackgroundWorkers extends ConsumerWidget {
     }
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
+    // Ends rooms muted for a while, and switches "Do not disturb" on and off
+    // on the quiet-hours schedule.
+    ref.watch(timedMuteDriverProvider);
+    ref.watch(quietHoursDriverProvider);
     // The search index collects while no search is open.
     ref.listen(searchIndexerProvider, (_, _) {});
     // Home's "For you" notes replies, mentions and reactions as they arrive.

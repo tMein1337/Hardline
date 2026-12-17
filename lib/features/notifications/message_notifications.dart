@@ -15,6 +15,7 @@ import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
+import 'quiet_hours.dart';
 
 /// Where notifications are shown. Overridden in tests.
 final notificationSinkProvider = Provider<NotificationSink>((ref) {
@@ -93,7 +94,11 @@ final messageNotificationsProvider = Provider<void>((ref) {
       prefs: prefs,
       appFocused: focused(),
       openRoomIds: ref.read(visibleRoomIdsProvider),
-      doNotDisturb: ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb,
+      // Quiet hours count even where they left the status alone ("Appear
+      // offline").
+      doNotDisturb:
+          ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb ||
+          quietHoursActive(ref),
     )) {
       return;
     }
