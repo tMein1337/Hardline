@@ -317,7 +317,11 @@ void Win32Window::Destroy() {
 HWND Win32Window::DetachChildContent() {
   HWND content = child_content_;
   child_content_ = nullptr;
-  if (content != nullptr) SetParent(content, nullptr);
+  if (content != nullptr) {
+    // Hidden first: a visible child without a parent shows on the desktop.
+    ShowWindow(content, SW_HIDE);
+    SetParent(content, nullptr);
+  }
   return content;
 }
 

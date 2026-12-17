@@ -45,9 +45,9 @@ class Win32Window {
   // Inserts |content| into the window tree.
   void SetChildContent(HWND content);
 
-  // Takes the hosted content out of the window tree (it becomes a window
-  // without a parent) and forgets it, so that this window no longer sizes or
-  // focuses it. Returns it, or nullptr if there was none.
+  // Hides the hosted content, takes it out of the window tree (it becomes a
+  // window without a parent) and forgets it, so that this window no longer
+  // sizes or focuses it. Returns it, or nullptr if there was none.
   HWND DetachChildContent();
 
   // Returns the backing Window handle to enable clients to set icon and other

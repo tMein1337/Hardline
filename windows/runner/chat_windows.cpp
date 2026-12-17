@@ -186,11 +186,12 @@ void ChatWindow::OnDestroy() {
   controller_ = nullptr;
   view_id_ = -1;
   if (controller != nullptr) {
-    // As Flutter's own windowing does: out of sight, and the view out of
-    // this window, so that nothing destroys the view's window before the
-    // engine has stopped drawing into it.
-    if (HWND hwnd = GetHandle()) ::ShowWindow(hwnd, SW_HIDE);
+    // As Flutter's own windowing does: the view out of this window, so that
+    // nothing destroys the view's window before the engine has stopped
+    // drawing into it. Before the hide, which moves the focus, so that this
+    // window no longer hands it to the view.
     DetachChildContent();
+    if (HWND hwnd = GetHandle()) ::ShowWindow(hwnd, SW_HIDE);
     // Removes the view from the engine (the engine itself stays) and
     // destroys the view's window.
     FlutterDesktopViewControllerDestroy(controller);
