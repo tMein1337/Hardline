@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'windows_speller.dart';
+// ISpellChecker is reached over FFI, which a web build cannot compile.
+import 'windows_speller.dart'
+    if (dart.library.js_interop) 'windows_speller_web.dart';
 import '../../../l10n/l10n.dart';
 
 /// Spell checking in the composer, by asking the system's own checker:
