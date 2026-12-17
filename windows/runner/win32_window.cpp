@@ -314,6 +314,13 @@ void Win32Window::Destroy() {
   }
 }
 
+HWND Win32Window::DetachChildContent() {
+  HWND content = child_content_;
+  child_content_ = nullptr;
+  if (content != nullptr) SetParent(content, nullptr);
+  return content;
+}
+
 Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
   return reinterpret_cast<Win32Window*>(
       GetWindowLongPtr(window, GWLP_USERDATA));
