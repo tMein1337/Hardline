@@ -278,6 +278,8 @@ void OverlayBridge::PushState(const gchar* payload) {
 // `OverlayOpacity` in lib/features/overlay/overlay_wire.dart.
 void OverlayBridge::PushOpacity(int alpha) {
   alpha = alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha);
+  // Zero is not a fade but "not yet": see OverlayWindow::SetRevealed.
+  if (overlay_) overlay_->SetRevealed(alpha > 0);
   char payload[48];
   std::snprintf(payload, sizeof(payload), "{\"kind\":\"opacity\",\"alpha\":%d}",
                 alpha);

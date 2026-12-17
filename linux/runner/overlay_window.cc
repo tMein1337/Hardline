@@ -55,6 +55,9 @@ OverlayWindow::~OverlayWindow() {
   if (screen_ != nullptr && composited_handler_ != 0) {
     g_signal_handler_disconnect(screen_, composited_handler_);
   }
+  if (screen_ != nullptr && monitors_handler_ != 0) {
+    g_signal_handler_disconnect(screen_, monitors_handler_);
+  }
   // Takes the view, and with it the engine, along.
   if (window_ != nullptr) gtk_widget_destroy(GTK_WIDGET(window_));
 }
@@ -154,6 +157,8 @@ bool OverlayWindow::Create(std::string* failure) {
   // then, rather than left as an opaque sheet; see OnCompositedChanged.
   composited_handler_ = g_signal_connect(
       screen_, "composited-changed", G_CALLBACK(OnCompositedChanged), this);
+  monitors_handler_ = g_signal_connect(
+      screen_, "monitors-changed", G_CALLBACK(OnMonitorsChanged), this);
 
 #ifdef HARDLINE_LAYER_SHELL
   if (!x11) {
@@ -207,13 +212,39 @@ FlBinaryMessenger* OverlayWindow::messenger() const {
 
 bool OverlayWindow::Show() {
   if (window_ == nullptr) return false;
-  if (visible_) return true;
   // Not while there is no compositor to make it see-through. Not wanted
   // either, then: Dart was told it failed and will not hide it, so a
   // compositor starting later must not bring it up.
-  if (!gdk_screen_is_composited(screen_)) return false;
+  if (!wanted_ && !gdk_screen_is_composited(screen_)) return false;
   wanted_ = true;
-  visible_ = true;
+  Update();
+  return true;
+}
+
+void OverlayWindow::Hide() {
+  wanted_ = false;
+  Update();
+}
+
+void OverlayWindow::SetRevealed(bool revealed) {
+  revealed_ = revealed;
+  Update();
+}
+
+void OverlayWindow::Update() {
+  if (window_ == nullptr) return;
+  const bool show =
+      wanted_ && revealed_ && gdk_screen_is_composited(screen_);
+  if (show == visible_) return;
+  visible_ = show;
+  if (!show) {
+    if (raise_timer_ != 0) {
+      g_source_remove(raise_timer_);
+      raise_timer_ = 0;
+    }
+    gtk_widget_hide(GTK_WIDGET(window_));
+    return;
+  }
   gtk_widget_show(GTK_WIDGET(window_));
   ApplyInputRegion();
   if (!layer_shell_) {
@@ -223,18 +254,6 @@ bool OverlayWindow::Show() {
       raise_timer_ = g_timeout_add(kRaiseInterval, OnRaiseTick, this);
     }
   }
-  return true;
-}
-
-void OverlayWindow::Hide() {
-  wanted_ = false;
-  if (window_ == nullptr || !visible_) return;
-  visible_ = false;
-  if (raise_timer_ != 0) {
-    g_source_remove(raise_timer_);
-    raise_timer_ = 0;
-  }
-  gtk_widget_hide(GTK_WIDGET(window_));
 }
 
 void OverlayWindow::SetClickThrough(bool click_through) {
@@ -325,16 +344,24 @@ void OverlayWindow::OnRealize(GtkWidget*, gpointer self) {
   static_cast<OverlayWindow*>(self)->ApplyInputRegion();
 }
 
-void OverlayWindow::OnCompositedChanged(GdkScreen* screen, gpointer self) {
+void OverlayWindow::OnCompositedChanged(GdkScreen*, gpointer self) {
+  // Down while nothing composites, and back when something does; see
+  // `wanted_`.
+  static_cast<OverlayWindow*>(self)->Update();
+}
+
+void OverlayWindow::OnMonitorsChanged(GdkScreen*, gpointer self) {
   auto* overlay = static_cast<OverlayWindow*>(self);
-  if (!gdk_screen_is_composited(screen)) {
-    // Down for now, but still wanted: see `wanted_`.
-    const bool wanted = overlay->wanted_;
-    overlay->Hide();
-    overlay->wanted_ = wanted;
-  } else if (overlay->wanted_) {
-    overlay->Show();
+  // The monitor may be gone, or a different size. On Wayland the compositor
+  // also ends the layer surface of an output that went away; unmapping and
+  // mapping again gives the window a new one, on the monitor Place chose.
+  const bool remap = overlay->layer_shell_ && overlay->visible_;
+  if (remap) {
+    overlay->visible_ = false;
+    gtk_widget_hide(GTK_WIDGET(overlay->window_));
   }
+  overlay->Place();
+  overlay->Update();
 }
 
 gboolean OverlayWindow::OnRaiseTick(gpointer self) {

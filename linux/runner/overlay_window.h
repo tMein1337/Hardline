@@ -73,6 +73,13 @@ class OverlayWindow {
   void Hide();
   bool visible() const { return visible_; }
 
+  // Whether the HUD may be seen at all: false while Dart holds it at zero
+  // opacity, which it does from `show` until the overlay has drawn the call
+  // it was shown for. The window stays unmapped until then, so neither the
+  // previous call's last frame nor a frame drawn before the fade arrived is
+  // ever on screen.
+  void SetRevealed(bool revealed);
+
   // Whether the mouse falls through to whatever is underneath. Off while the
   // HUD is being dragged into place.
   void SetClickThrough(bool click_through);
@@ -84,6 +91,9 @@ class OverlayWindow {
   static std::vector<Monitor> EnumerateMonitors();
 
  private:
+  // Maps or unmaps the window to match `wanted_`, `revealed_` and whether
+  // anything composites.
+  void Update();
   // The input region: none while click-through, the whole window otherwise.
   void ApplyInputRegion();
   // Puts the window on `monitor_id_`'s monitor, covering it.
@@ -92,6 +102,7 @@ class OverlayWindow {
   static gboolean OnDraw(GtkWidget* widget, cairo_t* cr, gpointer self);
   static gboolean OnDelete(GtkWidget* widget, GdkEvent* event, gpointer self);
   static void OnCompositedChanged(GdkScreen* screen, gpointer self);
+  static void OnMonitorsChanged(GdkScreen* screen, gpointer self);
   static void OnRealize(GtkWidget* widget, gpointer self);
   static gboolean OnRaiseTick(gpointer self);
 
@@ -99,12 +110,14 @@ class OverlayWindow {
   FlView* view_ = nullptr;
   GdkScreen* screen_ = nullptr;
   gulong composited_handler_ = 0;
+  gulong monitors_handler_ = 0;
   bool layer_shell_ = false;
   bool visible_ = false;
   // Whether Dart wants it shown. Apart from `visible_` because a compositor
   // that quits takes the window down, and one that comes back puts it up
   // again, without Dart knowing either happened.
   bool wanted_ = false;
+  bool revealed_ = false;
   bool click_through_ = true;
   std::string monitor_id_;
   guint raise_timer_ = 0;
