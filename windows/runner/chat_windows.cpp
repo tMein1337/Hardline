@@ -67,8 +67,11 @@ std::string StringFrom(const EncodableValue* value) {
 }  // namespace
 
 ChatWindow::ChatWindow(FlutterDesktopEngineRef engine,
-                       std::function<void(int64_t)> on_close_requested)
-    : engine_(engine), on_close_requested_(std::move(on_close_requested)) {}
+                       std::function<void(int64_t)> on_close_requested,
+                       std::function<void(int64_t, bool)> on_active_changed)
+    : engine_(engine),
+      on_close_requested_(std::move(on_close_requested)),
+      on_active_changed_(std::move(on_active_changed)) {}
 
 ChatWindow::~ChatWindow() {
   // Here rather than only in the base class: by the time ~Win32Window runs,
@@ -134,6 +137,14 @@ LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
             controller_, hwnd, message, wparam, lparam, &result)) {
       return result;
     }
+  }
+
+  if (message == WM_ACTIVATE && on_active_changed_ && view_id_ >= 0) {
+    // Activated while minimised (HIWORD) is not in front.
+    const bool active =
+        LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0;
+    on_active_changed_(view_id_, active);
+    // On to Win32Window, which gives the view the keyboard.
   }
 
   if (message == WM_CLOSE) {
@@ -218,21 +229,6 @@ ChatWindow* ChatWindowHost::Find(int64_t view_id) {
 int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
                              const std::wstring& title, int width,
                              int height) {
-  // Beside the main window, on its monitor. Win32Window::Create takes the
-  // origin in logical pixels and scales it for the monitor it lands on.
-  Win32Window::Point origin(10, 10);
-  RECT main_frame;
-  if (main_window_ != nullptr && ::GetWindowRect(main_window_, &main_frame)) {
-    const double scale = FlutterDesktopGetDpiForHWND(main_window_) / 96.0;
-    origin = Win32Window::Point(
-        static_cast<unsigned int>(
-            (main_frame.left > 0 ? main_frame.left : 0) / scale) +
-            kCascadeOffset,
-        static_cast<unsigned int>(
-            (main_frame.top > 0 ? main_frame.top : 0) / scale) +
-            kCascadeOffset);
-  }
-
   auto window = std::make_unique<ChatWindow>(engine, [this](int64_t view_id) {
     // Dart takes the view out of its tree first, then calls `close`. If
     // nobody on the Dart side answers, the window goes anyway.
@@ -248,12 +244,37 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
     channel_->InvokeMethod("closeRequested",
                            std::make_unique<EncodableValue>(view_id),
                            std::move(reply));
+  }, [this](int64_t view_id, bool active) {
+    channel_->InvokeMethod(
+        "activeChanged",
+        std::make_unique<EncodableValue>(EncodableMap{
+            {EncodableValue("viewId"), EncodableValue(view_id)},
+            {EncodableValue("active"), EncodableValue(active)},
+        }));
   });
   // Hidden until Dart has drawn its first frame into it and calls `show`, so
   // the window never opens empty.
-  if (!window->Create(title.empty() ? L"Hardline" : title, origin,
+  if (!window->Create(title.empty() ? L"Hardline" : title,
+                      Win32Window::Point(10, 10),
                       Win32Window::Size(width, height))) {
     return -1;
+  }
+  // Then moved beside the main window, on its monitor, at that monitor's
+  // scale. In physical pixels throughout: Win32Window::Create takes a logical
+  // origin, which cannot be left of or above the primary monitor, and finds
+  // the monitor to scale for from a point that is not where it ends up.
+  RECT main_frame;
+  // Not while the main window is minimised or in the tray, whose frame is
+  // then nowhere anyone can see.
+  if (main_window_ != nullptr && ::IsWindowVisible(main_window_) &&
+      !::IsIconic(main_window_) &&
+      ::GetWindowRect(main_window_, &main_frame)) {
+    const double scale = FlutterDesktopGetDpiForHWND(main_window_) / 96.0;
+    const int offset = static_cast<int>(kCascadeOffset * scale);
+    ::SetWindowPos(window->GetHandle(), nullptr, main_frame.left + offset,
+                   main_frame.top + offset, static_cast<int>(width * scale),
+                   static_cast<int>(height * scale),
+                   SWP_NOZORDER | SWP_NOACTIVATE);
   }
   const int64_t view_id = window->view_id();
   windows_[view_id] = std::move(window);

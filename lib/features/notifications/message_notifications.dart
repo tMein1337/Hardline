@@ -12,7 +12,7 @@ import '../chat/chat_prefs.dart';
 import '../../theme/app_layout.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
-import '../shell/split_view.dart';
+import '../shell/chat_windows.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
 import 'quiet_hours.dart';
@@ -93,7 +93,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
       roomId: roomId,
       prefs: prefs,
       appFocused: focused(),
-      openRoomIds: ref.read(visibleRoomIdsProvider),
+      openRoomIds: ref.read(roomsInFrontProvider),
       // Quiet hours count even where they left the status alone ("Appear
       // offline").
       doNotDisturb:
@@ -129,7 +129,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
   });
 
   // Opening the room is reading it.
-  ref.listen(visibleRoomIdsProvider, (_, roomIds) {
+  ref.listen(roomsInFrontProvider, (_, roomIds) {
     roomIds.forEach(withdraw);
   });
 

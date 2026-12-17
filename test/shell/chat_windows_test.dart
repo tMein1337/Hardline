@@ -32,10 +32,15 @@ class _FakePlatform implements ChatWindowPlatform {
   var _nextView = 1;
   final calls = <String>[];
   void Function(int viewId)? closeHandler;
+  void Function(int viewId, bool active)? activeHandler;
 
   @override
   set onCloseRequested(void Function(int viewId)? handler) =>
       closeHandler = handler;
+
+  @override
+  set onActiveChanged(void Function(int viewId, bool active)? handler) =>
+      activeHandler = handler;
 
   @override
   Future<int?> open({required String title, required Size size}) async {
@@ -79,6 +84,7 @@ void main() {
   Future<ProviderContainer> container(
     _FakePlatform platform, {
     bool viewArrives = true,
+    bool listen = true,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -95,6 +101,9 @@ void main() {
       ],
     );
     addTearDown(c.dispose);
+    // Watched in the app, by the chat windows' views: Riverpod pauses a
+    // provider nobody listens to, its own listeners included.
+    if (listen) c.listen(chatWindowsProvider, (_, _) {});
     c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
     c
         .read(selectedRoomIdsProvider.notifier)
@@ -110,9 +119,61 @@ void main() {
     expect(await windows.open(_b, roomName: 'Bravo'), isTrue);
     expect(platform.calls, ['open Bravo - Hardline']);
     expect(c.read(chatWindowsProvider), [
-      const ChatWindowEntry(viewId: 1, roomId: _b),
+      const ChatWindowEntry(viewId: 1, roomId: _b, active: true),
     ]);
-    expect(c.read(visibleRoomIdsProvider), {_a, _b});
+    expect(c.read(roomsInFrontProvider), {_b});
+    expect(c.read(visibleRoomIdsProvider), {_a});
+  });
+
+  test('a window behind others does not count as being read', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+
+    platform.activeHandler!(1, false);
+    expect(c.read(roomsInFrontProvider), {_a});
+    platform.activeHandler!(1, true);
+    expect(c.read(roomsInFrontProvider), {_b});
+  });
+
+  test('the room the main window shows moves into its window', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+
+    await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
+    expect(c.read(selectedRoomIdProvider), isNull);
+  });
+
+  test(
+    'with two chats beside, the second takes the first one\'s place',
+    () async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      c.read(splitViewProvider.notifier).openBeside(_b);
+
+      await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
+      expect(c.read(selectedRoomIdProvider), _b);
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+    },
+  );
+
+  test('picking a room that has a window brings the window forward', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+
+    c
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kOtherRoomsId, roomId: _b);
+    await c.pump();
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.calls.last, 'show 1');
+    expect(c.read(selectedRoomIdProvider), _a);
+
+    c.read(splitViewProvider.notifier).openBeside(_b);
+    await c.pump();
+    expect(platform.calls.last, 'show 1');
+    expect(c.read(splitViewProvider).isOpen, isFalse);
   });
 
   test(
@@ -152,7 +213,7 @@ void main() {
 
     await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
     expect(c.read(splitViewProvider).isOpen, isFalse);
-    expect(c.read(visibleRoomIdsProvider), {_a, _b});
+    expect(c.read(visibleRoomIdsProvider), {_a});
   });
 
   test(
@@ -167,7 +228,7 @@ void main() {
       // The person closes Bravo's window with its close button.
       platform.closeHandler!(1);
       expect(c.read(chatWindowsProvider), [
-        const ChatWindowEntry(viewId: 2, roomId: _c),
+        const ChatWindowEntry(viewId: 2, roomId: _c, active: true),
       ]);
       expect(platform.calls, isNot(contains('close 1')));
       frame();
@@ -244,7 +305,7 @@ void main() {
       tester.view.physicalSize = const Size(720, 820);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final c = await container(platform);
+      final c = await container(platform, listen: false);
       await tester.runAsync(
         () => c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo'),
       );

@@ -11,7 +11,7 @@ import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
 import '../../../core/util/display_name.dart';
 import '../../rooms/room_widgets/room_widgets_dialog.dart';
-import '../../shell/chat_window_views.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
 import '../../voice/direct_calls/direct_calls.dart';
 import '../devtools/devtools_dialog.dart';

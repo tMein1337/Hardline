@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../shell/chat_window_views.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';

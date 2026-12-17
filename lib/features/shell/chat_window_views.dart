@@ -11,6 +11,7 @@ import '../../theme/theme_controller.dart';
 import '../chat/chat_panel.dart';
 import '../rooms/room_list_provider.dart';
 import '../settings/system/system_prefs.dart';
+import 'chat_window_scope.dart';
 import 'chat_windows.dart';
 
 /// The views of the chat windows (`chat_windows.dart`), one [View] each.
@@ -39,18 +40,6 @@ class ChatWindowViews extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Tells what is below it that it is drawn in a chat window, where what is
-/// about the main window (the side card) has no place.
-class ChatWindowScope extends InheritedWidget {
-  const ChatWindowScope({super.key, required super.child});
-
-  static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<ChatWindowScope>() != null;
-
-  @override
-  bool updateShouldNotify(ChatWindowScope oldWidget) => false;
 }
 
 /// One chat window: its own app shell (theme, language, navigator for its

@@ -70,6 +70,19 @@ gboolean delete_event_cb(GtkWidget* widget, GdkEvent* event,
   return TRUE;
 }
 
+// The window came to the front or left it.
+void is_active_cb(GObject* object, GParamSpec* pspec, gpointer user_data) {
+  ChatWindowHost* host = static_cast<ChatWindowHost*>(user_data);
+  const int64_t view_id =
+      GPOINTER_TO_SIZE(g_object_get_data(object, "hardline-view-id"));
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "viewId", fl_value_new_int(view_id));
+  fl_value_set_string_take(
+      args, "active", fl_value_new_bool(gtk_window_is_active(GTK_WINDOW(object))));
+  fl_method_channel_invoke_method(host->channel, "activeChanged", args,
+                                  nullptr, nullptr, nullptr);
+}
+
 void set_title(GtkWindow* window, const gchar* title) {
   GtkWidget* titlebar = gtk_window_get_titlebar(window);
   if (titlebar != nullptr && GTK_IS_HEADER_BAR(titlebar)) {
@@ -113,6 +126,8 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
   g_object_set_data(G_OBJECT(window), "hardline-view-id",
                     GSIZE_TO_POINTER(static_cast<gsize>(view_id)));
   g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), host);
+  g_signal_connect(window, "notify::is-active", G_CALLBACK(is_active_cb),
+                   host);
   host->windows[view_id] = window;
   return view_id;
 }

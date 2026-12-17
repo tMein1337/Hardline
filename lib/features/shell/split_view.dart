@@ -120,16 +120,12 @@ final activeRoomIdProvider = Provider<String?>((ref) {
   return ref.watch(selectedRoomIdProvider);
 });
 
-/// Every room on screen right now: one or two in the main window, and those
-/// in windows of their own (`chat_windows.dart`).
+/// Every room on screen in the main window right now: one or two. Chat
+/// windows have their own (`roomsInFrontProvider` in `chat_windows.dart`).
 final visibleRoomIdsProvider = Provider<Set<String>>((ref) {
   final first = ref.watch(selectedRoomIdProvider);
   final second = ref.watch(splitViewProvider).roomId;
-  return {
-    ?first,
-    ?second,
-    for (final entry in ref.watch(chatWindowsProvider)) entry.roomId,
-  };
+  return {?first, ?second};
 });
 
 /// Whether a click on a room should open it beside the current chat rather

@@ -31,8 +31,11 @@ class ChatWindow : public Win32Window {
   // |on_close_requested| runs when the person closes the window. The window
   // stays until Dart has taken its view out of the widget tree and asks for
   // it to go, since drawing into a view that is gone is an error.
+  // |on_active_changed| runs when it comes to the front or leaves it.
   ChatWindow(FlutterDesktopEngineRef engine,
-             std::function<void(int64_t view_id)> on_close_requested);
+             std::function<void(int64_t view_id)> on_close_requested,
+             std::function<void(int64_t view_id, bool active)>
+                 on_active_changed);
   ~ChatWindow() override;
 
   // The view's id, as Dart's `FlutterView.viewId` has it; -1 before Create.
@@ -52,6 +55,7 @@ class ChatWindow : public Win32Window {
  private:
   FlutterDesktopEngineRef engine_;
   std::function<void(int64_t)> on_close_requested_;
+  std::function<void(int64_t, bool)> on_active_changed_;
   FlutterDesktopViewControllerRef controller_ = nullptr;
   int64_t view_id_ = -1;
 };

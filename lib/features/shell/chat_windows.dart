@@ -15,6 +15,7 @@ import '../../core/providers/injected_providers.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
 import '../accounts/active_client.dart';
+import 'selection_providers.dart';
 import 'split_view.dart';
 
 /// A chat in a window of its own.
@@ -35,20 +36,32 @@ import 'split_view.dart';
 /// stays.
 @immutable
 class ChatWindowEntry {
-  const ChatWindowEntry({required this.viewId, required this.roomId});
+  const ChatWindowEntry({
+    required this.viewId,
+    required this.roomId,
+    this.active = false,
+  });
 
   /// The engine's id for the window's view, as [FlutterView.viewId] has it.
   final int viewId;
   final String roomId;
 
+  /// Whether the window is the one in front, with the keyboard. Only then is
+  /// its room being read: a window behind others, or minimised, is not.
+  final bool active;
+
+  ChatWindowEntry withActive(bool active) =>
+      ChatWindowEntry(viewId: viewId, roomId: roomId, active: active);
+
   @override
   bool operator ==(Object other) =>
       other is ChatWindowEntry &&
       other.viewId == viewId &&
-      other.roomId == roomId;
+      other.roomId == roomId &&
+      other.active == active;
 
   @override
-  int get hashCode => Object.hash(viewId, roomId);
+  int get hashCode => Object.hash(viewId, roomId, active);
 }
 
 /// How big a chat window opens, in logical pixels: a chat column, not the
@@ -76,6 +89,10 @@ abstract class ChatWindowPlatform {
   /// Called when the person closes a window, with its view's id. The window
   /// stays until [close].
   set onCloseRequested(void Function(int viewId)? handler);
+
+  /// Called when a window comes to the front or leaves it (another window
+  /// activated, minimised).
+  set onActiveChanged(void Function(int viewId, bool active)? handler);
 }
 
 class MethodChannelChatWindows implements ChatWindowPlatform {
@@ -86,10 +103,15 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
   static const _channel = MethodChannel('hardline/chat_windows');
 
   void Function(int viewId)? _onCloseRequested;
+  void Function(int viewId, bool active)? _onActiveChanged;
 
   @override
   set onCloseRequested(void Function(int viewId)? handler) =>
       _onCloseRequested = handler;
+
+  @override
+  set onActiveChanged(void Function(int viewId, bool active)? handler) =>
+      _onActiveChanged = handler;
 
   Future<Object?> _handle(MethodCall call) async {
     if (call.method == 'closeRequested' && call.arguments is int) {
@@ -100,6 +122,15 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
         throw PlatformException(code: 'no-handler');
       }
       handler(call.arguments as int);
+      return null;
+    }
+    if (call.method == 'activeChanged' && call.arguments is Map) {
+      final args = call.arguments as Map;
+      final viewId = args['viewId'];
+      final active = args['active'];
+      if (viewId is int && active is bool) {
+        _onActiveChanged?.call(viewId, active);
+      }
       return null;
     }
     throw MissingPluginException();
@@ -213,10 +244,45 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     ref.watch(clientProvider);
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
     final session = _session = _Session();
+    // One room is never in two places: a room that has a window, picked in
+    // the main window by whatever means (the list, a notification, Ctrl+K),
+    // brings that window forward instead.
+    ref.listen(_mainSelectionProvider, (previous, next) {
+      final roomId = next.room;
+      final entry = roomId == null ? null : entryFor(roomId);
+      if (entry == null) return;
+      unawaited(_platform.show(entry.viewId));
+      final back = previous?.room;
+      final restore =
+          previous != null &&
+          previous.space == next.space &&
+          back != null &&
+          back != roomId &&
+          entryFor(back) == null;
+      // Not while the selection is still being passed on: changing it from
+      // inside its own notification leaves what depends on it half-built.
+      scheduleMicrotask(() {
+        if (!ref.mounted) return;
+        final rooms = ref.read(selectedRoomIdsProvider.notifier);
+        if (ref.read(selectedRoomIdProvider) != roomId) return;
+        if (restore) {
+          rooms.select(spaceId: next.space, roomId: back);
+        } else {
+          rooms.clear(next.space);
+        }
+      });
+    });
+    ref.listen(splitViewProvider.select((split) => split.roomId), (_, roomId) {
+      final entry = roomId == null ? null : entryFor(roomId);
+      if (entry == null) return;
+      unawaited(_platform.show(entry.viewId));
+      ref.read(splitViewProvider.notifier).close();
+    });
     ref.onDispose(() {
       final platform = session.platform;
       if (platform == null) return;
       platform.onCloseRequested = null;
+      platform.onActiveChanged = null;
       if (session.views.isEmpty) return;
       final open = session.views.toList();
       afterFrame(() {
@@ -236,6 +302,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     if (wired != null) return wired;
     final platform = ref.read(chatWindowPlatformProvider);
     platform.onCloseRequested = close;
+    platform.onActiveChanged = _setActive;
     return session.platform = platform;
   }
 
@@ -284,15 +351,53 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
         }
         return false;
       }
-      // Moved out of the second pane rather than shown twice.
-      final split = ref.read(splitViewProvider.notifier);
-      if (ref.read(splitViewProvider).roomId == roomId) split.close();
       _session.views.add(viewId);
-      state = [...state, ChatWindowEntry(viewId: viewId, roomId: roomId)];
+      // The window opens in front.
+      state = [
+        for (final entry in state) entry.withActive(false),
+        ChatWindowEntry(viewId: viewId, roomId: roomId, active: true),
+      ];
+      _moveOutOfMainWindow(roomId);
       return true;
     } finally {
       _opening.remove(roomId);
     }
+  }
+
+  /// The room is in its window now, so not in the main window as well:
+  /// out of the second pane, or, from the first, with the second pane's room
+  /// (if any) taking its place.
+  void _moveOutOfMainWindow(String roomId) {
+    final split = ref.read(splitViewProvider);
+    final splitNotifier = ref.read(splitViewProvider.notifier);
+    if (split.roomId == roomId) {
+      splitNotifier.close();
+      return;
+    }
+    if (ref.read(selectedRoomIdProvider) != roomId) return;
+    final space = ref.read(selectedSpaceIdProvider);
+    final rooms = ref.read(selectedRoomIdsProvider.notifier);
+    final second = split.roomId;
+    if (second != null) {
+      splitNotifier.close();
+      rooms.select(spaceId: space, roomId: second);
+    } else {
+      rooms.clear(space);
+    }
+  }
+
+  void _setActive(int viewId, bool active) {
+    final next = [
+      for (final entry in state)
+        if (entry.viewId == viewId)
+          entry.withActive(active)
+        // Only one window is in front at a time.
+        else if (active)
+          entry.withActive(false)
+        else
+          entry,
+    ];
+    if (!listEquals(next, state)) state = next;
   }
 
   /// Takes the window's view out of the tree, then closes the window.
@@ -319,6 +424,28 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   String _titleFor(String roomName) =>
       '$roomName - ${ref.read(mainWindowTitleProvider)}';
 }
+
+/// The rooms being read: those in the window in front, which is the one
+/// chat window that is (`ChatWindowEntry.active`), or else the main window's.
+///
+/// Read together with whether the app has the focus at all
+/// (`appFocusedProvider`), which is true while *any* of its windows does. So
+/// the main window's rooms drop out while a chat window has the focus, just
+/// as they do while another app has it, and a chat window behind others or
+/// minimised does not keep its room quiet.
+final roomsInFrontProvider = Provider<Set<String>>((ref) {
+  for (final entry in ref.watch(chatWindowsProvider)) {
+    if (entry.active) return {entry.roomId};
+  }
+  return ref.watch(visibleRoomIdsProvider);
+});
+
+final _mainSelectionProvider = Provider<({String space, String? room})>(
+  (ref) => (
+    space: ref.watch(selectedSpaceIdProvider),
+    room: ref.watch(selectedRoomIdProvider),
+  ),
+);
 
 class _Session {
   ChatWindowPlatform? platform;
