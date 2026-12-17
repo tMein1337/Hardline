@@ -4,8 +4,10 @@
 /// The `super_clipboard` adapter.
 ///
 /// One of three source files that import an input package. Everything it
-/// returns is plain Dart — paths and byte blobs — so replacing `super_clipboard`
-/// with another reader means rewriting this file and nothing else.
+/// takes and returns is plain Dart — paths and byte blobs — so replacing
+/// `super_clipboard` with another reader means rewriting this file and
+/// nothing else. It also writes the one thing Flutter's own `Clipboard` cannot:
+/// an image.
 library;
 
 import 'dart:async';
@@ -117,4 +119,17 @@ String? _toFilePath(Uri? uri) {
     debugPrint('Ignoring a clipboard entry that is not a usable path: $error');
     return null;
   }
+}
+
+/// Puts a PNG image on the clipboard, replacing what was there.
+///
+/// Returns false when the platform has no clipboard to write to. On Windows,
+/// super_clipboard also offers the bitmap formats that older programs paste,
+/// derived from the PNG when they ask for it.
+Future<bool> writeClipboardImage(Uint8List png) async {
+  final clipboard = SystemClipboard.instance;
+  if (clipboard == null) return false;
+  final item = DataWriterItem()..add(Formats.png(png));
+  await clipboard.write([item]);
+  return true;
 }
