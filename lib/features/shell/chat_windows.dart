@@ -143,6 +143,10 @@ abstract class ChatWindowPlatform {
   /// Brings the main window to the front.
   Future<void> showMain();
 
+  /// Whether the main window is in front and on screen now. After this, the
+  /// runner reports only changes ([onMainStateChanged]).
+  Future<({bool active, bool visible})?> mainState();
+
   /// Called when the main window closes, so that every chat window goes
   /// first. The runner waits for the returned future.
   set onCloseAll(Future<void> Function()? handler);
@@ -260,6 +264,15 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
 
   @override
   Future<void> showMain() => _call('showMain', const {});
+
+  @override
+  Future<({bool active, bool visible})?> mainState() async {
+    final value = await _call('getMainState', const {});
+    if (value is! Map) return null;
+    final active = value['active'], visible = value['visible'];
+    if (active is! bool || visible is! bool) return null;
+    return (active: active, visible: visible);
+  }
 
   @override
   Future<void> setTitle(int viewId, String title) =>

@@ -58,6 +58,9 @@ class _FakePlatform implements ChatWindowPlatform {
   @override
   Future<void> showMain() async => calls.add('showMain');
 
+  @override
+  Future<({bool active, bool visible})?> mainState() async => null;
+
   /// The runner reporting that [viewId] came to the front or left it.
   void activate(int viewId, bool active) =>
       stateHandler!(viewId, active: active, visible: true);

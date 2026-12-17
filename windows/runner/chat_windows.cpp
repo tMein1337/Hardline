@@ -278,6 +278,18 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
       result->Success(EncodableValue(true));
       return;
     }
+    if (method == "getMainState") {
+      // As it is now; from here on, only changes are reported.
+      main_visible_ = main_window_ != nullptr &&
+                      ::IsWindowVisible(main_window_) &&
+                      !::IsIconic(main_window_);
+      main_active_ = main_visible_ && ::GetActiveWindow() == main_window_;
+      result->Success(EncodableValue(EncodableMap{
+          {EncodableValue("active"), EncodableValue(main_active_)},
+          {EncodableValue("visible"), EncodableValue(main_visible_)},
+      }));
+      return;
+    }
 
     const auto view_id = IntFrom(Lookup(*args, "viewId"));
     ChatWindow* window = view_id ? Find(*view_id) : nullptr;
@@ -437,6 +449,12 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
     const RECT beside{left, top, left + static_cast<LONG>(width * scale),
                       top + static_cast<LONG>(height * scale)};
     placed = window->RestorePlacement(FitToWorkArea(beside), false);
+  }
+  // Where Create put it, but on screen all the same.
+  RECT normal;
+  bool maximized;
+  if (!placed && window->GetPlacement(&normal, &maximized)) {
+    window->RestorePlacement(FitToWorkArea(normal), false);
   }
   const int64_t view_id = window->view_id();
   windows_[view_id] = std::move(window);
