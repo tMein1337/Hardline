@@ -347,9 +347,20 @@ final class OverlayBridge: NSObject {
 
   /// The macOS key code for one of the Win32 virtual-key codes Dart's capture
   /// produces: letters, digits and F1-F12 (`virtualKeyFor` in
-  /// hotkey_keys.dart). Key codes name positions on an ANSI keyboard, which
-  /// is also what Win32's letter codes mean.
+  /// hotkey_keys.dart).
+  ///
+  /// A letter is the letter the user pressed, whatever the layout, while a
+  /// macOS key code is a position on the keyboard. So a letter is looked up
+  /// in the current layout — on a German keyboard Z is where a US one has Y —
+  /// and only falls back to the US position when the layout has no table
+  /// (some input methods). Digits and function keys sit in the same place on
+  /// every layout.
   private static func keyCode(forVirtualKey key: Int) -> UInt32? {
+    if (0x41...0x5A).contains(key),
+      let code = keyCode(producing: Character(UnicodeScalar(UInt8(key + 0x20))))
+    {
+      return code
+    }
     let letters = [
       kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G,
       kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N,
@@ -369,6 +380,38 @@ final class OverlayBridge: NSObject {
     case 0x30...0x39: return UInt32(digits[key - 0x30])
     case 0x70...0x7B: return UInt32(functions[key - 0x70])
     default: return nil
+    }
+  }
+}
+
+extension OverlayBridge {
+  /// The key that types [character] in the current keyboard layout, without
+  /// modifiers, or nil when the layout has no table or no such key.
+  fileprivate static func keyCode(producing character: Character) -> UInt32? {
+    guard
+      let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+      let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+    else { return nil }
+    let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+    let target = String(character)
+    return data.withUnsafeBytes { buffer -> UInt32? in
+      guard let layout = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self)
+      else { return nil }
+      for code in 0..<128 {
+        var deadKeys: UInt32 = 0
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        let status = UCKeyTranslate(
+          layout, UInt16(code), UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
+          OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, chars.count, &length,
+          &chars)
+        if status == noErr, length > 0,
+          String(utf16CodeUnits: chars, count: length).lowercased() == target
+        {
+          return UInt32(code)
+        }
+      }
+      return nil
     }
   }
 }

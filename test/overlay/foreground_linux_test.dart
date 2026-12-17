@@ -88,6 +88,7 @@ void main() {
       watcher = NiriFocusWatcher(
         socketPath: '/nonexistent',
         resolve: (pid) => names[pid] ?? '',
+        ownPid: 42,
       );
       reported = [];
       watcher.changes.listen(reported.add);
@@ -180,6 +181,22 @@ void main() {
       });
       await pumpEventQueue();
       expect(reported, isEmpty);
+      expect(watcher.current, const ForegroundApp.none());
+    });
+
+    test("Hardline's own windows are not a program in front", () async {
+      send({
+        'WindowsChanged': {
+          'windows': [window(1, pid: 100, appId: 'steam', focused: true)],
+        },
+      });
+      send({
+        'WindowOpenedOrChanged': {
+          'window': window(9, pid: 42, appId: 'hardline', focused: true),
+        },
+      });
+      await pumpEventQueue();
+      expect(reported.map((app) => app.executable), ['steam']);
       expect(watcher.current, const ForegroundApp.none());
     });
 

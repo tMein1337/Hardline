@@ -32,6 +32,15 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::X11)
 
+# XRes tells which process made a window, as the host numbers it, where
+# _NET_WM_PID has a sandbox's own number. Optional: without it the
+# overlay falls back to _NET_WM_PID, which is right outside sandboxes.
+pkg_check_modules(XRES IMPORTED_TARGET xres)
+if(XRES_FOUND)
+  target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::XRES)
+  target_compile_definitions(${BINARY_NAME} PRIVATE HARDLINE_XRES)
+endif()
+
 # Layer shell puts the overlay above everything on Wayland. Optional: without
 # it the app still builds, and says on Wayland that the overlay is
 # unavailable, as it does on compositors that have no layer shell.

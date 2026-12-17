@@ -207,10 +207,12 @@ FlBinaryMessenger* OverlayWindow::messenger() const {
 
 bool OverlayWindow::Show() {
   if (window_ == nullptr) return false;
-  wanted_ = true;
   if (visible_) return true;
-  // Not while there is no compositor to make it see-through.
+  // Not while there is no compositor to make it see-through. Not wanted
+  // either, then: Dart was told it failed and will not hide it, so a
+  // compositor starting later must not bring it up.
   if (!gdk_screen_is_composited(screen_)) return false;
+  wanted_ = true;
   visible_ = true;
   gtk_widget_show(GTK_WIDGET(window_));
   ApplyInputRegion();

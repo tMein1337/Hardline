@@ -91,7 +91,11 @@ class NiriWindow {
 /// in `NIRI_SOCKET`. Other compositors are simply not watched, and every
 /// application uses the default layout there.
 class NiriFocusWatcher {
-  NiriFocusWatcher({required this.socketPath, this.resolve = executableForPid});
+  NiriFocusWatcher({
+    required this.socketPath,
+    this.resolve = executableForPid,
+    int? ownPid,
+  }) : ownPid = ownPid ?? pid;
 
   /// Null outside niri.
   static NiriFocusWatcher? fromEnvironment() {
@@ -104,6 +108,11 @@ class NiriFocusWatcher {
 
   /// Names the program a process is; see [executableForPid].
   final String Function(int pid) resolve;
+
+  /// This process. Its own windows are not a game in front, as the other
+  /// systems' runners agree: going back to Hardline's settings must not
+  /// switch the HUD to the layout Hardline would get.
+  final int ownPid;
 
   /// Resolved names by process. A window's title changes all the time (a
   /// browser's with every tab) and each change arrives as an event; its
@@ -230,6 +239,7 @@ class NiriFocusWatcher {
   }
 
   ForegroundApp _appOf(NiriWindow window) {
+    if (window.pid == ownPid) return const ForegroundApp.none();
     var executable = window.pid > 0
         ? _names.putIfAbsent(window.pid, () => resolve(window.pid))
         : '';

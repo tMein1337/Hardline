@@ -490,7 +490,9 @@ class _MoveOverlayButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return TextButton.icon(
       key: const Key('overlay_move'),
-      onPressed: ref.watch(overlayPrefsProvider).enabled
+      onPressed:
+          ref.watch(overlayPrefsProvider).enabled &&
+              ref.watch(overlayUnavailableProvider).value == null
           ? () => ref
                 .read(overlayControllerProvider)
                 .setEditing(true, layoutId: layoutId)

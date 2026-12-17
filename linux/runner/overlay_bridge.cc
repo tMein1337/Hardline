@@ -12,6 +12,9 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <gdk/gdkx.h>
+#ifdef HARDLINE_XRES
+#include <X11/extensions/XRes.h>
+#endif
 #endif
 
 namespace {
@@ -129,7 +132,32 @@ Window ActiveWindow() {
   return window;
 }
 
+// The process behind `window`, as the host sees it.
+//
+// Asked of the X server first (XRes), which knows which connection made the
+// window. `_NET_WM_PID` is only what the program wrote about itself, and a
+// program in a PID namespace — anything run from Flatpak, Steam's and its
+// Proton games among them — writes its own namespace's number, which in the
+// host's /proc is some other process or none.
 long PidOf(Window window) {
+#ifdef HARDLINE_XRES
+  XResClientIdSpec spec = {window, XRES_CLIENT_ID_PID_MASK};
+  long ids = 0;
+  XResClientIdValue* values = nullptr;
+  GdkDisplay* gdk_display = gdk_display_get_default();
+  gdk_x11_display_error_trap_push(gdk_display);
+  const Status status =
+      XResQueryClientIds(XDisplay(), 1, &spec, &ids, &values);
+  gdk_x11_display_error_trap_pop_ignored(gdk_display);
+  if (status == Success && values != nullptr) {
+    pid_t found = -1;
+    for (long i = 0; i < ids && found <= 0; i++) {
+      found = XResGetClientPid(&values[i]);
+    }
+    XResClientIdsDestroy(ids, values);
+    if (found > 0) return found;
+  }
+#endif
   unsigned char* data = nullptr;
   unsigned long count = 0;
   if (!GetProperty(window, "_NET_WM_PID", XA_CARDINAL, &data, &count)) {

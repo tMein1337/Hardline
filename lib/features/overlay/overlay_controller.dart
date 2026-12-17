@@ -668,7 +668,14 @@ class OverlayController {
         '${_engineSeen ? '' : ' (first of this session, starts the engine)'}',
       );
       _lastSnapshot = _shown ? snapshot : null;
-      if (!_shown) return;
+      if (!_shown) {
+        // Nothing to arrange, and no Done button on screen to leave by — on
+        // Wayland not even a chord. Left on, edit mode would come up taking
+        // the mouse the next time a show succeeds, over whatever runs then.
+        _editing = false;
+        _editingLayoutId = null;
+        return;
+      }
 
       _sentOpacity = 0;
       _sinceShow = clock;
