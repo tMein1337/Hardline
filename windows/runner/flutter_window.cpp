@@ -10,6 +10,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "utils.h"
 
 namespace {
 
@@ -32,19 +33,6 @@ std::optional<int64_t> IntFrom(const flutter::EncodableMap& map,
   if (const auto* value = std::get_if<int32_t>(&it->second)) return *value;
   if (const auto* value = std::get_if<int64_t>(&it->second)) return *value;
   return std::nullopt;
-}
-
-std::wstring Utf16FromUtf8(const std::string& utf8) {
-  if (utf8.empty()) return {};
-  const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                                           utf8.data(),
-                                           static_cast<int>(utf8.size()),
-                                           nullptr, 0);
-  if (length <= 0) return {};
-  std::wstring utf16(static_cast<size_t>(length), L'\0');
-  ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
-                        static_cast<int>(utf8.size()), utf16.data(), length);
-  return utf16;
 }
 
 }  // namespace
@@ -131,6 +119,8 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+  chat_windows_ = std::make_unique<ChatWindowHost>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -150,6 +140,7 @@ void FlutterWindow::OnDestroy() {
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
   windows_channel_ = nullptr;
+  chat_windows_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

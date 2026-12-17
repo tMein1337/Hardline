@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "chat_windows.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -53,6 +54,11 @@ class FlutterWindow : public Win32Window {
   // was last time.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       windows_channel_;
+
+  // Chats in windows of their own, drawn by this window's engine. Declared
+  // before the controller so that it goes first: each of its windows removes
+  // a view from the engine on the way out.
+  std::unique_ptr<ChatWindowHost> chat_windows_;
 
   // The project to run.
   flutter::DartProject project_;

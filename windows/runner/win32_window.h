@@ -86,6 +86,13 @@ class Win32Window {
   // Called when Destroy is called.
   virtual void OnDestroy();
 
+  // The smallest the window may be dragged to, in logical pixels.
+  virtual Size MinimumSize() const;
+
+  // The window class, so that tests (and Windows) can tell kinds of window
+  // apart. Must be a string that lives as long as the program.
+  virtual const wchar_t* WindowClassName() const;
+
  private:
   friend class WindowClassRegistrar;
 

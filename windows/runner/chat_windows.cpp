@@ -1,0 +1,261 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include "chat_windows.h"
+
+#include <flutter/method_result_functions.h>
+#include <flutter/standard_method_codec.h>
+
+#include <optional>
+#include <utility>
+#include <variant>
+
+#include "utils.h"
+
+// Two calls the Windows embedder exports from flutter_windows.dll but declares
+// only in an internal header that the build does not ship
+// (engine/src/flutter/shell/platform/windows/flutter_windows_internal.h). They
+// are what Flutter's own windowing API is built on, and stable since 3.22.
+// The struct must stay exactly as it is there.
+extern "C" {
+typedef struct {
+  int width;
+  int height;
+} FlutterDesktopViewControllerProperties;
+
+// A further view of a running engine. Unlike FlutterDesktopViewControllerCreate
+// it does not take the engine over: destroying the controller only removes the
+// view.
+FLUTTER_EXPORT FlutterDesktopViewControllerRef
+FlutterDesktopEngineCreateViewController(
+    FlutterDesktopEngineRef engine,
+    const FlutterDesktopViewControllerProperties* properties);
+
+// The engine behind Dart's `PlatformDispatcher.instance.engineId`.
+FLUTTER_EXPORT FlutterDesktopEngineRef
+FlutterDesktopEngineForId(int64_t engine_id);
+}
+
+namespace {
+
+using flutter::EncodableMap;
+using flutter::EncodableValue;
+
+// Where a new window opens, measured from the main window's corner, so it
+// does not land exactly on top of it.
+constexpr int kCascadeOffset = 48;
+
+const EncodableValue* Lookup(const EncodableMap& map, const char* key) {
+  const auto it = map.find(EncodableValue(std::string(key)));
+  return it == map.end() ? nullptr : &it->second;
+}
+
+// An int from Dart, which arrives as 32 or 64 bits depending on its size.
+std::optional<int64_t> IntFrom(const EncodableValue* value) {
+  if (value == nullptr) return std::nullopt;
+  if (const auto* v = std::get_if<int32_t>(value)) return *v;
+  if (const auto* v = std::get_if<int64_t>(value)) return *v;
+  return std::nullopt;
+}
+
+std::string StringFrom(const EncodableValue* value) {
+  if (value == nullptr) return {};
+  if (const auto* v = std::get_if<std::string>(value)) return *v;
+  return {};
+}
+
+}  // namespace
+
+ChatWindow::ChatWindow(FlutterDesktopEngineRef engine,
+                       std::function<void(int64_t)> on_close_requested)
+    : engine_(engine), on_close_requested_(std::move(on_close_requested)) {}
+
+ChatWindow::~ChatWindow() {
+  // Here rather than only in the base class: by the time ~Win32Window runs,
+  // OnDestroy is no longer this class's, and the view would outlive its
+  // window.
+  Destroy();
+}
+
+void ChatWindow::Activate() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  } else if (!::IsWindowVisible(hwnd)) {
+    Show();
+  }
+  ::SetForegroundWindow(hwnd);
+}
+
+bool ChatWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) return false;
+
+  const RECT frame = GetClientArea();
+  FlutterDesktopViewControllerProperties properties{};
+  properties.width = frame.right - frame.left;
+  properties.height = frame.bottom - frame.top;
+  controller_ = FlutterDesktopEngineCreateViewController(engine_, &properties);
+  if (controller_ == nullptr) return false;
+
+  view_id_ = FlutterDesktopViewControllerGetViewId(controller_);
+  SetChildContent(
+      FlutterDesktopViewGetHWND(FlutterDesktopViewControllerGetView(controller_)));
+  return true;
+}
+
+void ChatWindow::OnDestroy() {
+  if (controller_ != nullptr) {
+    // Removes the view from the engine; the engine itself stays.
+    FlutterDesktopViewControllerDestroy(controller_);
+    controller_ = nullptr;
+  }
+  Win32Window::OnDestroy();
+}
+
+Win32Window::Size ChatWindow::MinimumSize() const {
+  // One chat, not the three columns: as narrow as a chat pane may get
+  // (kMinSplitPaneWidth in split_chat_area.dart).
+  return Size(320, 320);
+}
+
+const wchar_t* ChatWindow::WindowClassName() const {
+  return L"HARDLINE_CHAT_WINDOW";
+}
+
+LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
+                                   WPARAM const wparam,
+                                   LPARAM const lparam) noexcept {
+  // Plugins that watch top-level windows see this one too, as they do the
+  // windows of Flutter's own windowing API.
+  if (controller_ != nullptr) {
+    LRESULT result;
+    if (FlutterDesktopViewControllerHandleTopLevelWindowProc(
+            controller_, hwnd, message, wparam, lparam, &result)) {
+      return result;
+    }
+  }
+
+  if (message == WM_CLOSE) {
+    if (on_close_requested_ && view_id_ >= 0) {
+      on_close_requested_(view_id_);
+      return 0;
+    }
+  }
+
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
+                               HWND main_window)
+    : main_window_(main_window) {
+  channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
+      messenger, "hardline/chat_windows",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const auto* args = std::get_if<EncodableMap>(call.arguments());
+    if (args == nullptr) {
+      result->Error("bad-args", "Expected a map.");
+      return;
+    }
+    const std::string& method = call.method_name();
+
+    if (method == "open") {
+      const auto engine_id = IntFrom(Lookup(*args, "engineId"));
+      const auto width = IntFrom(Lookup(*args, "width"));
+      const auto height = IntFrom(Lookup(*args, "height"));
+      if (!engine_id || !width || !height || *width <= 0 || *height <= 0) {
+        result->Error("bad-args", "open needs engineId, width and height.");
+        return;
+      }
+      FlutterDesktopEngineRef engine = FlutterDesktopEngineForId(*engine_id);
+      const int64_t view_id =
+          engine == nullptr
+              ? -1
+              : Open(engine, Utf16FromUtf8(StringFrom(Lookup(*args, "title"))),
+                     static_cast<int>(*width), static_cast<int>(*height));
+      result->Success(view_id < 0 ? EncodableValue()
+                                  : EncodableValue(view_id));
+      return;
+    }
+
+    const auto view_id = IntFrom(Lookup(*args, "viewId"));
+    ChatWindow* window = view_id ? Find(*view_id) : nullptr;
+    if (window == nullptr) {
+      // Already gone: closing twice, or showing a window the person closed
+      // in the meantime, is not an error worth reporting.
+      result->Success(EncodableValue(false));
+      return;
+    }
+    if (method == "show") {
+      window->Activate();
+    } else if (method == "setTitle") {
+      const std::wstring title =
+          Utf16FromUtf8(StringFrom(Lookup(*args, "title")));
+      if (!title.empty()) ::SetWindowTextW(window->GetHandle(), title.c_str());
+    } else if (method == "close") {
+      windows_.erase(*view_id);
+    } else {
+      result->NotImplemented();
+      return;
+    }
+    result->Success(EncodableValue(true));
+  });
+}
+
+ChatWindowHost::~ChatWindowHost() {
+  alive_.reset();
+  // Before the engine goes: each window removes its view from it.
+  windows_.clear();
+  if (channel_) channel_->SetMethodCallHandler(nullptr);
+}
+
+ChatWindow* ChatWindowHost::Find(int64_t view_id) {
+  const auto it = windows_.find(view_id);
+  return it == windows_.end() ? nullptr : it->second.get();
+}
+
+int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
+                             const std::wstring& title, int width,
+                             int height) {
+  // Beside the main window, on its monitor. Win32Window::Create takes the
+  // origin in logical pixels and scales it for the monitor it lands on.
+  Win32Window::Point origin(10, 10);
+  RECT main_frame;
+  if (main_window_ != nullptr && ::GetWindowRect(main_window_, &main_frame)) {
+    const double scale = FlutterDesktopGetDpiForHWND(main_window_) / 96.0;
+    origin = Win32Window::Point(
+        static_cast<unsigned int>(
+            (main_frame.left > 0 ? main_frame.left : 0) / scale) +
+            kCascadeOffset,
+        static_cast<unsigned int>(
+            (main_frame.top > 0 ? main_frame.top : 0) / scale) +
+            kCascadeOffset);
+  }
+
+  auto window = std::make_unique<ChatWindow>(engine, [this](int64_t view_id) {
+    // Dart takes the view out of its tree first, then calls `close`. If
+    // nobody on the Dart side answers, the window goes anyway.
+    std::weak_ptr<bool> alive = alive_;
+    auto close = [this, alive, view_id]() {
+      if (!alive.expired()) windows_.erase(view_id);
+    };
+    auto reply = std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+        nullptr,
+        [close](const std::string&, const std::string&,
+                const EncodableValue*) { close(); },
+        close);
+    channel_->InvokeMethod("closeRequested",
+                           std::make_unique<EncodableValue>(view_id),
+                           std::move(reply));
+  });
+  // Hidden until Dart has drawn its first frame into it and calls `show`, so
+  // the window never opens empty.
+  if (!window->Create(title.empty() ? L"Hardline" : title, origin,
+                      Win32Window::Size(width, height))) {
+    return -1;
+  }
+  const int64_t view_id = window->view_id();
+  windows_[view_id] = std::move(window);
+  return view_id;
+}

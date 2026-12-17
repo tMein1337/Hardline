@@ -1,0 +1,83 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#ifndef RUNNER_CHAT_WINDOWS_H_
+#define RUNNER_CHAT_WINDOWS_H_
+
+#include <flutter/binary_messenger.h>
+#include <flutter/encodable_value.h>
+#include <flutter/method_channel.h>
+#include <flutter_windows.h>
+#include <windows.h>
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+
+#include "win32_window.h"
+
+// A chat in a window of its own (lib/features/shell/chat_windows.dart).
+//
+// Not a second engine, like the overlay, but a second *view* of the app's one
+// engine: the same isolate draws into it, with the same Matrix client and the
+// same providers, so a message typed here is sent by the client the main
+// window shows. The engine has supported several views since Flutter 3.22;
+// what stable Flutter still lacks is the API that makes the window for one,
+// which is all this class adds.
+class ChatWindow : public Win32Window {
+ public:
+  // |on_close_requested| runs when the person closes the window. The window
+  // stays until Dart has taken its view out of the widget tree and asks for
+  // it to go, since drawing into a view that is gone is an error.
+  ChatWindow(FlutterDesktopEngineRef engine,
+             std::function<void(int64_t view_id)> on_close_requested);
+  ~ChatWindow() override;
+
+  // The view's id, as Dart's `FlutterView.viewId` has it; -1 before Create.
+  int64_t view_id() const { return view_id_; }
+
+  // Shows the window and gives it the keyboard.
+  void Activate();
+
+ protected:
+  bool OnCreate() override;
+  void OnDestroy() override;
+  Size MinimumSize() const override;
+  const wchar_t* WindowClassName() const override;
+  LRESULT MessageHandler(HWND window, UINT const message, WPARAM const wparam,
+                         LPARAM const lparam) noexcept override;
+
+ private:
+  FlutterDesktopEngineRef engine_;
+  std::function<void(int64_t)> on_close_requested_;
+  FlutterDesktopViewControllerRef controller_ = nullptr;
+  int64_t view_id_ = -1;
+};
+
+// `hardline/chat_windows` on the app engine: opens, shows, retitles and closes
+// chat windows, and tells Dart when the person closes one.
+class ChatWindowHost {
+ public:
+  // |main_window| is where a new window opens beside.
+  ChatWindowHost(flutter::BinaryMessenger* messenger, HWND main_window);
+  ~ChatWindowHost();
+
+  ChatWindowHost(const ChatWindowHost&) = delete;
+  ChatWindowHost& operator=(const ChatWindowHost&) = delete;
+
+ private:
+  // Returns the new view's id, or -1 if the window could not be made.
+  int64_t Open(FlutterDesktopEngineRef engine, const std::wstring& title,
+               int width, int height);
+  ChatWindow* Find(int64_t view_id);
+
+  HWND main_window_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  std::map<int64_t, std::unique_ptr<ChatWindow>> windows_;
+  // Cleared when the host goes, for answers from Dart that arrive after.
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+#endif  // RUNNER_CHAT_WINDOWS_H_
