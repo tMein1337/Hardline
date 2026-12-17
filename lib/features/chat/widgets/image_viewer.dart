@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/matrix/avatar_uri_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../attachments/attachment_download.dart';
+import '../attachments/image_copy.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
 import '../../../core/matrix/media_limit.dart';
@@ -59,6 +60,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 
   late final Future<ImageProvider?> _image = _resolve();
   bool _saving = false;
+  bool _copying = false;
 
   Future<ImageProvider?> _resolve() async {
     final event = widget.event;
@@ -103,6 +105,22 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     }
   }
 
+  Future<void> _copy() async {
+    if (_copying) return;
+    setState(() => _copying = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await copyImageToClipboard(widget.event);
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.imageCopied)));
+    } catch (error) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('${l10n.couldNotCopyImage}: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -111,6 +129,10 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.keyC, control: true): () =>
+            unawaited(_copy()),
+        const SingleActivator(LogicalKeyboardKey.keyC, meta: true): () =>
+            unawaited(_copy()),
       },
       child: Focus(
         autofocus: true,
@@ -160,6 +182,16 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                 right: 16,
                 child: Row(
                   children: [
+                    IconButton(
+                      key: const Key('image_viewer_copy'),
+                      tooltip: l10n.copyImage,
+                      onPressed: _copying ? null : _copy,
+                      icon: Icon(
+                        Icons.copy_outlined,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     IconButton(
                       tooltip: l10n.save,
                       onPressed: _saving ? null : _save,

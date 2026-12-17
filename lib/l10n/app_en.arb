@@ -673,6 +673,7 @@
   "copyComesNixStore": "This copy comes from the Nix store, so your system configuration updates it, not Hardline. With the flake input `hardline`, run `nix flake update hardline` and rebuild (for NixOS: `sudo nixos-rebuild switch`).",
   "copyCommit": "Copy commit",
   "copyCoordinates": "Copy coordinates",
+  "copyImage": "Copy image",
   "copyLink": "Copy link",
   "copyLog": "Copy log",
   "copyNotInstalledHardline": "This copy was not installed by the Hardline installer (for example the portable zip), so it cannot replace itself. New versions are offered as a link to their release page.",
@@ -737,6 +738,7 @@
       "error": {}
     }
   },
+  "couldNotCopyImage": "Could not copy the image",
   "couldNotDeactivateError": "Could not deactivate it: {error}",
   "@couldNotDeactivateError": {
     "placeholders": {
@@ -1658,6 +1660,7 @@
   "iAcceptHomeserverS": "I accept this homeserver's ",
   "iHaveLostPassphrase": "I have lost the passphrase",
   "iHaveSavedSomewhere": "I have saved it somewhere safe",
+  "imageCopied": "Image copied.",
   "importEllipsis": "Import…",
   "importSettings": "Import",
   "importSettingsOtherAccount": "Its account settings belong to {userId} and are left out.",
