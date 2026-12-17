@@ -40,16 +40,26 @@ final searchIndexEnabledProvider = NotifierProvider<SearchIndexEnabled, bool>(
 /// program.
 enum AppHotkey {
   searchEverywhere,
-  searchRoom;
+  searchRoom,
+  previousRoom,
+  nextRoom,
+  previousUnread,
+  nextUnread,
+  shortcuts;
 
   const AppHotkey();
 
   String get label => switch (this) {
     AppHotkey.searchEverywhere => l10n.searchEverywhere,
     AppHotkey.searchRoom => l10n.searchRoom,
+    AppHotkey.previousRoom => l10n.previousRoom,
+    AppHotkey.nextRoom => l10n.nextRoom,
+    AppHotkey.previousUnread => l10n.previousUnreadRoom,
+    AppHotkey.nextUnread => l10n.nextUnreadRoom,
+    AppHotkey.shortcuts => l10n.keyboardShortcuts,
   };
 
-  /// Ctrl+K and Ctrl+F.
+  /// Ctrl+K, Ctrl+F, Alt+↑/↓, Alt+Shift+↑/↓ and Ctrl+/.
   Hotkey get defaultChord => switch (this) {
     AppHotkey.searchEverywhere => const Hotkey(
       modifiers: HotkeyModifier.control,
@@ -58,6 +68,26 @@ enum AppHotkey {
     AppHotkey.searchRoom => const Hotkey(
       modifiers: HotkeyModifier.control,
       key: 0x46,
+    ),
+    AppHotkey.previousRoom => const Hotkey(
+      modifiers: HotkeyModifier.alt,
+      key: kVkUp,
+    ),
+    AppHotkey.nextRoom => const Hotkey(
+      modifiers: HotkeyModifier.alt,
+      key: kVkDown,
+    ),
+    AppHotkey.previousUnread => const Hotkey(
+      modifiers: HotkeyModifier.alt | HotkeyModifier.shift,
+      key: kVkUp,
+    ),
+    AppHotkey.nextUnread => const Hotkey(
+      modifiers: HotkeyModifier.alt | HotkeyModifier.shift,
+      key: kVkDown,
+    ),
+    AppHotkey.shortcuts => const Hotkey(
+      modifiers: HotkeyModifier.control,
+      key: kVkSlash,
     ),
   };
 }
@@ -116,7 +146,7 @@ AppHotkey? appHotkeyFor(
   Set<LogicalKeyboardKey> pressed,
 ) {
   if (event is! KeyDownEvent) return null;
-  final key = virtualKeyFor(event.logicalKey);
+  final key = appVirtualKeyFor(event.logicalKey);
   if (key == null) return null;
   var modifiers = modifiersFrom(pressed);
   if (Platform.isMacOS &&

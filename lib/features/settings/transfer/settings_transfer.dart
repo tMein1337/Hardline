@@ -1,0 +1,320 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// Settings › System › Settings file: the dialogs around `settings_file.dart`
+/// and putting an imported file into effect without a restart.
+library;
+
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
+
+import '../../../core/app_info.dart';
+import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
+import '../../../theme/app_layout.dart';
+import '../../../theme/theme_context.dart';
+import '../../../theme/theme_controller.dart';
+import '../../../theme/theme_library.dart';
+import '../../activity/activity_prefs_controller.dart';
+import '../../chat/attachments/attachment_picker_source.dart';
+import '../../chat/attachments/media_prefs.dart';
+import '../../chat/backgrounds/chat_background.dart';
+import '../../chat/chat_prefs.dart';
+import '../../chat/link_previews/link_preview_prefs.dart';
+import '../../chat/link_previews/preview_template_prefs.dart';
+import '../../chat/widgets/emoji_picker.dart';
+import '../../home/home_prefs.dart';
+import '../../hotkeys/hotkeys_controller.dart';
+import '../../hotkeys/share_hotkey.dart';
+import '../../overlay/overlay_prefs_controller.dart';
+import '../../people/own_status.dart';
+import '../../rooms/directory/room_directory.dart';
+import '../../search/search_prefs.dart';
+import '../../shell/floating/pinned_dms.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../../updates/update_prefs.dart';
+import '../../voice/call_view_prefs.dart';
+import '../../voice/voice_prefs_controller.dart';
+import '../security_prefs.dart';
+import '../system/system_prefs.dart';
+import '../verification/sas_display.dart';
+import '../widgets/settings_layout.dart';
+import 'settings_file.dart';
+
+/// The controllers that read each key, to build again from what was
+/// imported. Account keys are by prefix.
+final Map<String, List<ProviderOrFamily>> _readersOf = {
+  'app_theme_v1': [themeControllerProvider],
+  'theme_library_v1': [themeLibraryProvider, themeControllerProvider],
+  'app_layout_v1': [layoutProvider],
+  'shell_prefs_v1': [shellPrefsProvider],
+  'home_cards_v1': [homeLayoutProvider],
+  'space_cards_v1': [spaceLayoutProvider],
+  'chat_backgrounds_v1': [chatBackgroundsProvider],
+  'chat_prefs_v1': [chatPrefsProvider],
+  'media_prefs_v1': [mediaPrefsProvider],
+  'link_previews_v1': [linkPreviewPrefsProvider],
+  'preview_templates_v1': [previewTemplatesProvider],
+  'emoji_skin_tone_v1': [skinToneProvider],
+  'search_index_v1': [searchIndexEnabledProvider],
+  'room_directory_v1': [directoryServersProvider],
+  'call_view_v1': [callViewPrefsProvider],
+  'overlay_prefs_v1': [overlayPrefsProvider],
+  'call_hotkeys_v1': [hotkeysProvider],
+  'app_hotkeys_v1': [appHotkeysProvider],
+  'share_hotkey_target_v1': [shareHotkeyTargetProvider],
+  'system_prefs_v1': [systemPrefsProvider],
+  'security_prefs_v1': [securityPrefsProvider],
+  'sas_display_v1': [sasDisplayProvider],
+  'update_prefs_v1': [updatePrefsProvider],
+  'activity_prefs_v1': [activityPrefsProvider],
+  'own_status_v1': [ownStatusProvider],
+  'pinned_dms_v1': [pinnedDmsProvider],
+  'voice_prefs_v1': [voicePrefsProvider],
+};
+
+/// Every key a settings file can hold has a reader above; a test checks.
+@visibleForTesting
+Set<String> get settingsWithReaders => _readersOf.keys.toSet();
+
+/// Builds the controllers that read [changedKeys] again, so what was
+/// imported shows at once instead of after a restart.
+void reloadSettings(
+  Iterable<String> changedKeys,
+  void Function(ProviderOrFamily provider) invalidate,
+) {
+  for (final key in changedKeys) {
+    final colon = key.indexOf(':');
+    final base = colon < 0 ? key : key.substring(0, colon);
+    for (final provider in _readersOf[base] ?? const <ProviderOrFamily>[]) {
+      invalidate(provider);
+    }
+  }
+}
+
+/// The account signed in in this window, if any.
+String? _userId(WidgetRef ref) {
+  try {
+    return ref.read(clientProvider).userID;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Asks what to include and where to save, then writes the file.
+Future<void> exportSettingsFile(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final userId = _userId(ref);
+  final options = await showDialog<_ExportOptions>(
+    context: context,
+    builder: (context) => _ExportDialog(userId: userId),
+  );
+  if (options == null) return;
+
+  final today = DateTime.now().toIso8601String().substring(0, 10);
+  try {
+    final path = await chooseSaveLocation(
+      suggestedName: 'hardline-$today$kSettingsFileExtension',
+    );
+    if (path == null) return;
+    final text = encodeSettingsFile(
+      ref.read(prefsProvider),
+      accountUserId: options.withAccount ? userId : null,
+      appVersion: kAppVersion,
+    );
+    await File(path).writeAsString(text, flush: true);
+    messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+  }
+}
+
+/// Picks a file, says what it will do, and puts the settings into effect.
+Future<void> importSettingsFile(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final SettingsFile file;
+  try {
+    final picked = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(label: l10n.settingsFile, extensions: const ['json']),
+      ],
+    );
+    if (picked == null) return;
+    file = decodeSettingsFile(await picked.readAsString());
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    return;
+  }
+  if (!context.mounted) return;
+
+  final userId = _userId(ref);
+  final otherAccount =
+      file.accountUserId != null && file.accountUserId != userId
+      ? file.accountUserId
+      : null;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => _ImportDialog(otherAccount: otherAccount),
+  );
+  if (go != true) return;
+
+  try {
+    final result = await applySettingsFile(
+      ref.read(prefsProvider),
+      file,
+      userId: userId,
+    );
+    reloadSettings(result.changedKeys, ref.invalidate);
+    messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+  }
+}
+
+String _describe(Object error) => switch (error) {
+  SettingsFileException(reason: SettingsFileProblem.newerVersion) =>
+    l10n.settingsFileTooNew,
+  SettingsFileException() => l10n.notASettingsFile,
+  PathAccessException() => l10n.noPermissionWriteThere,
+  FileSystemException() => l10n.couldNotReadFile,
+  _ => error.toString(),
+};
+
+/// The card in Settings › System.
+class SettingsTransferCard extends ConsumerWidget {
+  const SettingsTransferCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SettingsRow(
+      title: l10n.allSettingsInOneFile,
+      subtitle: l10n.settingsFileHint,
+      trailing: Wrap(
+        spacing: 8,
+        children: [
+          OutlinedButton(
+            key: const Key('settings_import'),
+            onPressed: () => importSettingsFile(context, ref),
+            child: Text(l10n.importEllipsis),
+          ),
+          FilledButton(
+            key: const Key('settings_export'),
+            onPressed: () => exportSettingsFile(context, ref),
+            child: Text(l10n.exportEllipsis),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExportOptions {
+  const _ExportOptions({required this.withAccount});
+
+  final bool withAccount;
+}
+
+class _ExportDialog extends StatefulWidget {
+  const _ExportDialog({required this.userId});
+
+  final String? userId;
+
+  @override
+  State<_ExportDialog> createState() => _ExportDialogState();
+}
+
+class _ExportDialogState extends State<_ExportDialog> {
+  bool _withAccount = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final userId = widget.userId;
+    return AlertDialog(
+      backgroundColor: colors.floatingSurface,
+      title: Text(l10n.exportSettings, style: context.text.title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.settingsFileContents, style: context.text.subtitle),
+            if (userId != null) ...[
+              const SizedBox(height: 12),
+              SettingsSwitchTile(
+                key: const Key('settings_export_account'),
+                value: _withAccount,
+                title: l10n.includeAccountSettings,
+                subtitle: l10n.includeAccountSettingsHint(userId),
+                onChanged: (on) => setState(() => _withAccount = on),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+        ),
+        FilledButton(
+          key: const Key('settings_export_confirm'),
+          onPressed: () => Navigator.of(
+            context,
+          ).pop(_ExportOptions(withAccount: _withAccount)),
+          child: Text(l10n.exportEllipsis),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImportDialog extends StatelessWidget {
+  const _ImportDialog({required this.otherAccount});
+
+  /// Whose account settings the file has, when that is not this window's.
+  final String? otherAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final other = otherAccount;
+    return AlertDialog(
+      backgroundColor: colors.floatingSurface,
+      title: Text(l10n.importSettingsQuestion, style: context.text.title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.importSettingsReplaces, style: context.text.subtitle),
+            if (other != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                l10n.importSettingsOtherAccount(other),
+                style: context.text.subtitle,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+        ),
+        FilledButton(
+          key: const Key('settings_import_confirm'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l10n.importSettings),
+        ),
+      ],
+    );
+  }
+}

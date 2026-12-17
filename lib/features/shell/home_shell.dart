@@ -13,6 +13,7 @@ import '../spaces/space_rail.dart';
 import '../updates/update_banner.dart';
 import '../voice/direct_calls/direct_call_card.dart';
 import '../spaces/space_summary.dart';
+import 'app_shortcuts.dart';
 import 'floating/floating_shell.dart';
 import 'selection_providers.dart';
 import 'split_chat_area.dart';
@@ -58,17 +59,19 @@ class HomeShell extends ConsumerWidget {
               // layout does not restart it.
               const BackgroundWorkers(),
               Expanded(
-                child: layout.isFloating
-                    ? FloatingShell(layout: layout)
-                    : const Row(
-                        children: [
-                          SpaceRail(),
-                          ShellDivider(),
-                          RoomListPanel(),
-                          ShellDivider(),
-                          Expanded(child: SplitChatArea()),
-                        ],
-                      ),
+                child: AppShortcuts(
+                  child: layout.isFloating
+                      ? FloatingShell(layout: layout)
+                      : const Row(
+                          children: [
+                            SpaceRail(),
+                            ShellDivider(),
+                            RoomListPanel(),
+                            ShellDivider(),
+                            Expanded(child: SplitChatArea()),
+                          ],
+                        ),
+                ),
               ),
             ],
           ),

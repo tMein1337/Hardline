@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../hotkeys/hotkey.dart';
 import '../../hotkeys/hotkey_action.dart';
@@ -35,11 +34,9 @@ class HotkeysPane extends ConsumerWidget {
       title: l10n.hotkeys,
       description: l10n.clickHotkeyRecordNew,
       children: [
-        if (ref.watch(layoutProvider).isFloating) ...[
-          SettingsLabel(l10n.app),
-          const SettingsCard(child: _AppChords()),
-          const SizedBox(height: 24),
-        ],
+        SettingsLabel(l10n.app),
+        const SettingsCard(child: _AppChords()),
+        const SizedBox(height: 24),
         SettingsLabel(l10n.callsSystemWide),
         SettingsCard(
           child: Column(
@@ -253,6 +250,7 @@ class _AppChords extends ConsumerWidget {
                   l10n.sameLabel(other.label),
             ].firstOrNull,
             hotkey: bindings[action]!,
+            inApp: true,
             onChanged: (hotkey) =>
                 ref.read(appHotkeysProvider.notifier).set(action, hotkey),
           ),

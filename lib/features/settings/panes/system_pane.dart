@@ -10,6 +10,7 @@ import '../system/autostart.dart';
 import '../system/network_prefs.dart';
 import '../system/system_prefs.dart';
 import '../system/window_geometry.dart';
+import '../transfer/settings_transfer.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 
@@ -45,6 +46,12 @@ class SystemPane extends ConsumerWidget {
         const SettingsCard(
           key: Key('settings_system_proxy'),
           child: _ProxySettings(),
+        ),
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.settingsFile),
+        const SettingsCard(
+          key: Key('settings_system_transfer'),
+          child: SettingsTransferCard(),
         ),
       ],
     );

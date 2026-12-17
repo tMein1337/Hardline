@@ -16,6 +16,7 @@ import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/split_view.dart';
+import '../shell/recent_rooms.dart';
 import 'search_engine.dart';
 import 'search_indexer.dart';
 import 'search_preview.dart';
@@ -181,7 +182,16 @@ class _SearchCardState extends ConsumerState<SearchCard> {
   void initState() {
     super.initState();
     _inputFocus.onKeyEvent = _onInputKey;
+    _results = SearchOutcome(rooms: _recent());
   }
+
+  /// The rooms opened most recently, shown while nothing is typed.
+  List<RoomResult> _recent() => recentRoomResults(
+    ref.read(clientProvider),
+    ref.read(recentRoomsProvider),
+    _scope,
+    widget.roomId,
+  );
 
   @override
   void dispose() {
@@ -228,7 +238,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     final query = _query;
     if (query.isEmpty) {
       setState(() {
-        _results = SearchOutcome.empty;
+        _results = SearchOutcome(rooms: _recent());
         _searching = false;
       });
       return;
@@ -236,7 +246,12 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     final client = ref.read(clientProvider);
     final rooms = roomsInScope(client, query, _scope, widget.roomId);
     final senders = sendersOf(client, query);
-    final jump = searchJumpTargets(client, query, _scope);
+    final jump = searchJumpTargets(
+      client,
+      query,
+      _scope,
+      recent: ref.read(recentRoomsProvider),
+    );
 
     setState(() => _searching = true);
     var local = <MessageResult>[];
@@ -855,7 +870,7 @@ class _ResultList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (query.isEmpty) {
+    if (query.isEmpty && results.rooms.isEmpty) {
       return Center(
         child: Text(l10n.typeSearchHasBefore, style: context.text.timestamp),
       );
@@ -897,7 +912,12 @@ class _ResultList extends StatelessWidget {
       }
     }
 
-    group(l10n.rooms, results.rooms, count: '${results.rooms.length}');
+    if (query.isEmpty) {
+      // Nothing typed yet: the rooms opened most recently, to jump back.
+      group(l10n.recent, results.rooms);
+    } else {
+      group(l10n.rooms, results.rooms, count: '${results.rooms.length}');
+    }
     group(l10n.calls, results.calls);
     group(l10n.people, results.people);
     group(
