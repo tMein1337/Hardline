@@ -13,11 +13,20 @@ import '../../l10n/l10n.dart';
 /// What the update button says and does for this installation, shared by the
 /// banner and the settings pane so the two never disagree.
 class UpdateAction {
-  const UpdateAction(this.label, this.icon, this.run);
+  const UpdateAction(
+    this.label,
+    this.icon,
+    this.run, {
+    this.opensReleasePage = false,
+  });
 
   final String label;
   final IconData icon;
   final VoidCallback run;
+
+  /// Nothing to install here: the button only opens the release on GitHub,
+  /// so a separate link there would be the same button twice.
+  final bool opensReleasePage;
 }
 
 /// The primary action for [release] on this machine.
@@ -42,6 +51,7 @@ UpdateAction updateActionFor(WidgetRef ref, ReleaseInfo release) {
     l10n.openReleasePage,
     Icons.open_in_new,
     () => openReleasePage(release),
+    opensReleasePage: true,
   );
 }
 
@@ -61,6 +71,7 @@ UpdateAction downgradeActionFor(
       l10n.openReleasePage,
       Icons.open_in_new,
       () => openReleasePage(release),
+      opensReleasePage: true,
     );
   }
   Future<void> run() async {
