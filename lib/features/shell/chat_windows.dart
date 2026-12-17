@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import '../../theme/app_layout.dart';
+import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
 import '../accounts/active_client.dart';
@@ -386,6 +387,14 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       values,
       keep: (roomId) => client.getRoomById(roomId) != null,
     );
+    // Signing in, out or over: the main window shows a splash meanwhile, so
+    // nothing acts on a client being swapped or emptied. Chat windows close.
+    ref.listen(accountActionsProvider.select((actions) => actions.busy), (
+      _,
+      busy,
+    ) {
+      if (busy && session.views.isNotEmpty) unawaited(closeAll());
+    });
     ref.onDispose(() {
       final platform = session.platform;
       if (platform == null) return;
@@ -413,13 +422,19 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final platform = ref.read(chatWindowPlatformProvider);
     platform.onCloseRequested = bringBack;
     platform.onStateChanged = _setState;
-    platform.onMainStateChanged = (_, {required active, required visible}) {
-      if (!ref.mounted) return;
-      ref.read(mainWindowStateProvider.notifier).set((
-        active: active,
-        visible: visible,
-      ));
-    };
+    void setMain(MainWindowState main) {
+      if (ref.mounted) ref.read(mainWindowStateProvider.notifier).set(main);
+    }
+
+    platform.onMainStateChanged = (_, {required active, required visible}) =>
+        setMain((active: active, visible: visible));
+    // What the runner reported before this went unheard, and it reports
+    // only changes: ask how things stand now.
+    unawaited(
+      platform.mainState().then((main) {
+        if (main != null) setMain(main);
+      }),
+    );
     platform.onCloseAll = closeAll;
     return session.platform = platform;
   }

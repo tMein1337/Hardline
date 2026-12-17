@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/account_values.dart';
+import 'package:hardline/features/accounts/account_actions.dart';
 import 'package:hardline/features/chat/chat_panel.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/features/shell/chat_window_scope.dart';
@@ -58,8 +59,11 @@ class _FakePlatform implements ChatWindowPlatform {
   @override
   Future<void> showMain() async => calls.add('showMain');
 
+  /// What the runner says of the main window when asked.
+  ({bool active, bool visible})? mainNow;
+
   @override
-  Future<({bool active, bool visible})?> mainState() async => null;
+  Future<({bool active, bool visible})?> mainState() async => mainNow;
 
   /// The runner reporting that [viewId] came to the front or left it.
   void activate(int viewId, bool active) =>
@@ -195,6 +199,14 @@ void main() {
     expect(c.read(roomsInFrontProvider), isEmpty);
     platform.mainHandler!(-1, active: true, visible: true);
     expect(c.read(roomsInFrontProvider), {_a});
+  });
+
+  test('asks how the main window stands once it starts listening', () async {
+    final platform = _FakePlatform()..mainNow = (active: false, visible: false);
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    await pumpEventQueue();
+    expect(c.read(mainWindowStateProvider), (active: false, visible: false));
   });
 
   test('the main window keeps the room, which is not read there', () async {
@@ -361,6 +373,20 @@ void main() {
     await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
     expect(platform.calls, isEmpty);
     expect(c.read(splitViewProvider).roomId, _b);
+  });
+
+  test('signing in, out or over closes every window', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    c.listen(chatWindowsProvider, (_, _) {});
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+
+    c.read(accountActionsProvider.notifier).state = const AccountActionState(
+      busy: true,
+    );
+    expect(c.read(chatWindowsProvider), isEmpty);
+    await settleClose();
+    expect(platform.calls.last, 'close 1');
   });
 
   test('another account closes every window', () async {
