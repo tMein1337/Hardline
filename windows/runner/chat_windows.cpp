@@ -81,12 +81,24 @@ std::string StringFrom(const EncodableValue* value) {
 
 }  // namespace
 
-ChatWindow::ChatWindow(FlutterDesktopEngineRef engine,
-                       std::function<void(int64_t)> on_close_requested,
-                       std::function<void(int64_t, bool)> on_active_changed)
+ChatWindow::ChatWindow(
+    FlutterDesktopEngineRef engine,
+    std::function<void(int64_t)> on_close_requested,
+    std::function<void(int64_t, bool, bool)> on_state_changed)
     : engine_(engine),
       on_close_requested_(std::move(on_close_requested)),
-      on_active_changed_(std::move(on_active_changed)) {}
+      on_state_changed_(std::move(on_state_changed)) {}
+
+void ChatWindow::ReportState(bool active) {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !on_state_changed_ || view_id_ < 0) return;
+  const bool visible =
+      ::IsWindowVisible(hwnd) != FALSE && ::IsIconic(hwnd) == FALSE;
+  if (active == active_ && visible == visible_) return;
+  active_ = active;
+  visible_ = visible;
+  on_state_changed_(view_id_, active, visible);
+}
 
 ChatWindow::~ChatWindow() {
   // Here rather than only in the base class: by the time ~Win32Window runs,
@@ -167,12 +179,17 @@ LRESULT ChatWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
-  if (message == WM_ACTIVATE && on_active_changed_ && view_id_ >= 0) {
+  if (message == WM_ACTIVATE) {
     // Activated while minimised (HIWORD) is not in front.
-    const bool active =
-        LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0;
-    on_active_changed_(view_id_, active);
+    ReportState(LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0);
     // On to Win32Window, which gives the view the keyboard.
+  } else if (message == WM_SIZE) {
+    // Minimised or restored: visible changes; a minimised window is not in
+    // front either.
+    const LRESULT result =
+        Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+    ReportState(active_ && ::IsIconic(hwnd) == FALSE);
+    return result;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
@@ -272,6 +289,16 @@ ChatWindow* ChatWindowHost::Find(int64_t view_id) {
   return it == windows_.end() ? nullptr : it->second.get();
 }
 
+void ChatWindowHost::ReportMainVisible(bool visible) {
+  if (visible == main_visible_ || !channel_) return;
+  main_visible_ = visible;
+  channel_->InvokeMethod(
+      "mainStateChanged",
+      std::make_unique<EncodableValue>(EncodableMap{
+          {EncodableValue("visible"), EncodableValue(visible)},
+      }));
+}
+
 void ChatWindowHost::CloseAll(std::function<void()> done) {
   // Whatever Dart answers, or if it never can, the windows go and the main
   // window closes: a close nobody can finish would leave it stuck open.
@@ -309,12 +336,13 @@ int64_t ChatWindowHost::Open(FlutterDesktopEngineRef engine,
     channel_->InvokeMethod("closeRequested",
                            std::make_unique<EncodableValue>(view_id),
                            std::move(reply));
-  }, [this](int64_t view_id, bool active) {
+  }, [this](int64_t view_id, bool active, bool visible) {
     channel_->InvokeMethod(
-        "activeChanged",
+        "stateChanged",
         std::make_unique<EncodableValue>(EncodableMap{
             {EncodableValue("viewId"), EncodableValue(view_id)},
             {EncodableValue("active"), EncodableValue(active)},
+            {EncodableValue("visible"), EncodableValue(visible)},
         }));
   });
   // Hidden until Dart has drawn its first frame into it and calls `show`, so

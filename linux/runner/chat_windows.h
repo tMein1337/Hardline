@@ -25,7 +25,10 @@ enum class WindowFrame {
 // the same providers.
 typedef struct _ChatWindowHost ChatWindowHost;
 
-ChatWindowHost* chat_window_host_new(FlEngine* engine, WindowFrame frame);
+// |main_window| is the app's own window: while chat windows are open, the
+// app's lifecycle is worked out from all of them together.
+ChatWindowHost* chat_window_host_new(FlEngine* engine, GtkWindow* main_window,
+                                     WindowFrame frame);
 
 // Closes every chat window and stops answering on the channel.
 void chat_window_host_free(ChatWindowHost* host);

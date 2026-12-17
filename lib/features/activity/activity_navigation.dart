@@ -16,11 +16,13 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
 import '../../theme/app_layout.dart';
+import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/voice_joinability.dart';
 
-/// Selects [roomId], switching the rail to whichever space holds it first.
+/// Selects [roomId], switching the rail to whichever space holds it first,
+/// or brings its window forward when it has one of its own.
 ///
 /// The room list is keyed by space, so selecting a room without selecting its
 /// space leaves the selection pointing at a tile that is not in the column.
@@ -32,6 +34,13 @@ void openRoomIn(ProviderContainer providers, String roomId) =>
     _openRoom(providers.read, roomId);
 
 void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
+  // A room in a window of its own is read there; the main window keeps what
+  // it shows.
+  final windows = read(chatWindowsProvider.notifier);
+  if (windows.entryFor(roomId) case final entry?) {
+    windows.show(entry.viewId);
+    return;
+  }
   final spaceId = placeOfRoom(
     read(clientProvider),
     roomId,

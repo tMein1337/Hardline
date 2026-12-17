@@ -31,11 +31,12 @@ class ChatWindow : public Win32Window {
   // |on_close_requested| runs when the person closes the window. The window
   // stays until Dart has taken its view out of the widget tree and asks for
   // it to go, since drawing into a view that is gone is an error.
-  // |on_active_changed| runs when it comes to the front or leaves it.
+  // |on_state_changed| runs when it comes to the front or leaves it, and
+  // when it is minimised or comes back.
   ChatWindow(FlutterDesktopEngineRef engine,
              std::function<void(int64_t view_id)> on_close_requested,
-             std::function<void(int64_t view_id, bool active)>
-                 on_active_changed);
+             std::function<void(int64_t view_id, bool active, bool visible)>
+                 on_state_changed);
   ~ChatWindow() override;
 
   // The view's id, as Dart's `FlutterView.viewId` has it; -1 before Create.
@@ -58,7 +59,11 @@ class ChatWindow : public Win32Window {
  private:
   FlutterDesktopEngineRef engine_;
   std::function<void(int64_t)> on_close_requested_;
-  std::function<void(int64_t, bool)> on_active_changed_;
+  std::function<void(int64_t, bool, bool)> on_state_changed_;
+  // As last reported, so that only changes are.
+  bool active_ = false;
+  bool visible_ = false;
+  void ReportState(bool active);
   FlutterDesktopViewControllerRef controller_ = nullptr;
   int64_t view_id_ = -1;
 };
@@ -75,6 +80,10 @@ class ChatWindowHost {
   ChatWindowHost& operator=(const ChatWindowHost&) = delete;
 
   bool HasWindows() const { return !windows_.empty(); }
+
+  // Tells Dart whether the main window is on screen. While a chat window has
+  // the focus the app counts as in front either way.
+  void ReportMainVisible(bool visible);
 
   // Asks Dart to close every window, which takes their views out of its
   // tree first, and runs |done| once it has, or once it cannot. Before the
@@ -96,6 +105,8 @@ class ChatWindowHost {
   std::map<int64_t, std::unique_ptr<ChatWindow>> windows_;
   // Cleared when the host goes, for answers from Dart that arrive after.
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  // Last reported by ReportMainVisible.
+  bool main_visible_ = true;
 };
 
 #endif  // RUNNER_CHAT_WINDOWS_H_

@@ -193,6 +193,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_MOVE:
     case WM_SIZE:
       ScheduleGeometryReport();
+      if (message == WM_SIZE && chat_windows_) {
+        chat_windows_->ReportMainVisible(wparam != SIZE_MINIMIZED &&
+                                         ::IsWindowVisible(hwnd));
+      }
+      break;
+
+    case WM_SHOWWINDOW:
+      // Into the tray and back: no WM_SIZE for those.
+      if (chat_windows_) {
+        chat_windows_->ReportMainVisible(wparam != FALSE &&
+                                         !::IsIconic(hwnd));
+      }
       break;
 
     case WM_TIMER:

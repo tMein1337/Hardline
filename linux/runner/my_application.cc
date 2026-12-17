@@ -334,7 +334,7 @@ static void my_application_activate(GApplication* application) {
       self->windows_channel, windows_method_call_cb, self, nullptr);
 
   self->chat_windows = chat_window_host_new(
-      fl_view_get_engine(view),
+      fl_view_get_engine(view), window,
       undecorated      ? WindowFrame::kNone
       : use_header_bar ? WindowFrame::kHeaderBar
                        : WindowFrame::kSystem);

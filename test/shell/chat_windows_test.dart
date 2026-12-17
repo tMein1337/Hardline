@@ -40,7 +40,8 @@ class _FakePlatform implements ChatWindowPlatform {
   final framesAsked = <ChatWindowFrame?>[];
   ChatWindowFrame? currentFrame = (x: 10, y: 20, width: 500, height: 600);
   void Function(int viewId)? closeHandler;
-  void Function(int viewId, bool active)? activeHandler;
+  WindowStateHandler? stateHandler;
+  void Function(bool visible)? mainHandler;
   Future<void> Function()? closeAllHandler;
 
   @override
@@ -48,8 +49,15 @@ class _FakePlatform implements ChatWindowPlatform {
       closeHandler = handler;
 
   @override
-  set onActiveChanged(void Function(int viewId, bool active)? handler) =>
-      activeHandler = handler;
+  set onStateChanged(WindowStateHandler? handler) => stateHandler = handler;
+
+  @override
+  set onMainVisibleChanged(void Function(bool visible)? handler) =>
+      mainHandler = handler;
+
+  /// The runner reporting that [viewId] came to the front or left it.
+  void activate(int viewId, bool active) =>
+      stateHandler!(viewId, active: active, visible: true);
 
   @override
   set onCloseAll(Future<void> Function()? handler) => closeAllHandler = handler;
@@ -160,10 +168,25 @@ void main() {
     // Still hidden: the main window's room is the one being read.
     expect(c.read(roomsInFrontProvider), {_a});
 
-    platform.activeHandler!(1, true);
+    platform.activate(1, true);
     expect(c.read(roomsInFrontProvider), {_b});
-    platform.activeHandler!(1, false);
+    platform.activate(1, false);
     expect(c.read(roomsInFrontProvider), {_a});
+  });
+
+  test('a minimised window is neither in front nor on screen', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+
+    platform.stateHandler!(1, active: false, visible: false);
+    expect(c.read(chatWindowsProvider).single.visible, isFalse);
+    expect(c.read(roomsInFrontProvider), {_a});
+
+    platform.mainHandler!(false);
+    expect(c.read(mainWindowShownProvider), isFalse);
+    platform.mainHandler!(true);
+    expect(c.read(mainWindowShownProvider), isTrue);
   });
 
   test('the main window keeps the room, which is not read there', () async {

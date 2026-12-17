@@ -43,6 +43,7 @@ class ChatWindowEntry {
     required this.viewId,
     required this.roomId,
     this.active = false,
+    this.visible = true,
     this.onTop = false,
   });
 
@@ -54,15 +55,22 @@ class ChatWindowEntry {
   /// its room being read: a window behind others, or minimised, is not.
   final bool active;
 
+  /// Whether the window is on screen at all: not minimised. One that is,
+  /// though not in front, is still read, as the main window is on a second
+  /// monitor (`ReadReceiptSender`).
+  final bool visible;
+
   /// Whether the window stays above all others.
   final bool onTop;
 
-  ChatWindowEntry copyWith({bool? active, bool? onTop}) => ChatWindowEntry(
-    viewId: viewId,
-    roomId: roomId,
-    active: active ?? this.active,
-    onTop: onTop ?? this.onTop,
-  );
+  ChatWindowEntry copyWith({bool? active, bool? visible, bool? onTop}) =>
+      ChatWindowEntry(
+        viewId: viewId,
+        roomId: roomId,
+        active: active ?? this.active,
+        visible: visible ?? this.visible,
+        onTop: onTop ?? this.onTop,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -70,10 +78,11 @@ class ChatWindowEntry {
       other.viewId == viewId &&
       other.roomId == roomId &&
       other.active == active &&
+      other.visible == visible &&
       other.onTop == onTop;
 
   @override
-  int get hashCode => Object.hash(viewId, roomId, active, onTop);
+  int get hashCode => Object.hash(viewId, roomId, active, visible, onTop);
 }
 
 /// How big a chat window opens the first time, in logical pixels: a chat
@@ -83,6 +92,9 @@ const kChatWindowSize = Size(720, 820);
 /// Where a window was and how big, in the runner's own units (physical
 /// pixels on Windows, logical on Linux). Only the runner reads it.
 typedef ChatWindowFrame = ({int x, int y, int width, int height});
+
+typedef WindowStateHandler =
+    void Function(int viewId, {required bool active, required bool visible});
 
 /// The native half: makes, shows, retitles and closes the windows.
 abstract class ChatWindowPlatform {
@@ -118,8 +130,13 @@ abstract class ChatWindowPlatform {
   set onCloseRequested(void Function(int viewId)? handler);
 
   /// Called when a window comes to the front or leaves it (another window
-  /// activated, minimised).
-  set onActiveChanged(void Function(int viewId, bool active)? handler);
+  /// activated), and when it is minimised or comes back.
+  set onStateChanged(WindowStateHandler? handler);
+
+  /// Called when the main window is minimised or comes back. While a chat
+  /// window has the focus the app counts as in front, minimised main window
+  /// or not, so this is the only way to know.
+  set onMainVisibleChanged(void Function(bool visible)? handler);
 
   /// Called when the main window closes, so that every chat window goes
   /// first. The runner waits for the returned future.
@@ -134,7 +151,8 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
   static const _channel = MethodChannel('hardline/chat_windows');
 
   void Function(int viewId)? _onCloseRequested;
-  void Function(int viewId, bool active)? _onActiveChanged;
+  WindowStateHandler? _onStateChanged;
+  void Function(bool visible)? _onMainVisibleChanged;
   Future<void> Function()? _onCloseAll;
 
   @override
@@ -142,8 +160,11 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
       _onCloseRequested = handler;
 
   @override
-  set onActiveChanged(void Function(int viewId, bool active)? handler) =>
-      _onActiveChanged = handler;
+  set onStateChanged(WindowStateHandler? handler) => _onStateChanged = handler;
+
+  @override
+  set onMainVisibleChanged(void Function(bool visible)? handler) =>
+      _onMainVisibleChanged = handler;
 
   @override
   set onCloseAll(Future<void> Function()? handler) => _onCloseAll = handler;
@@ -159,13 +180,18 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
         }
         handler(call.arguments as int);
         return null;
-      case 'activeChanged' when call.arguments is Map:
+      case 'stateChanged' when call.arguments is Map:
         final args = call.arguments as Map;
         final viewId = args['viewId'];
         final active = args['active'];
-        if (viewId is int && active is bool) {
-          _onActiveChanged?.call(viewId, active);
+        final visible = args['visible'];
+        if (viewId is int && active is bool && visible is bool) {
+          _onStateChanged?.call(viewId, active: active, visible: visible);
         }
+        return null;
+      case 'mainStateChanged' when call.arguments is Map:
+        final visible = (call.arguments as Map)['visible'];
+        if (visible is bool) _onMainVisibleChanged?.call(visible);
         return null;
       case 'closeAll':
         final handler = _onCloseAll;
@@ -289,21 +315,12 @@ final mainWindowTitleProvider = Provider<String>(
 typedef AfterFrame = void Function(VoidCallback action);
 
 void _afterNextFrame(VoidCallback action) {
-  var done = false;
-  void once() {
-    if (done) return;
-    done = true;
-    action();
-  }
-
   final binding = SchedulerBinding.instance;
-  binding.addPostFrameCallback((_) => once());
-  binding.scheduleFrame();
-  // No frame comes while the engine thinks the app is hidden, which on Linux
-  // is what the last window to report says: a minimised main window stops
-  // frames for every window. Rebuilding the tree needs no frame to have
-  // dropped the view; only drawing would.
-  Timer(const Duration(milliseconds: 300), once);
+  binding.addPostFrameCallback((_) => action());
+  // Forced: an ordinary frame is not scheduled while the app counts as
+  // hidden (every window minimised, say), and without one the view would
+  // never leave the tree.
+  binding.scheduleForcedFrame();
 }
 
 final chatWindowAfterFrameProvider = Provider<AfterFrame>(
@@ -335,13 +352,21 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     // Another account's rooms are not this one's: its windows close.
     ref.watch(clientProvider);
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
+    final client = ref.read(clientProvider);
     final values = ref.read(accountValuesProvider);
-    final session = _session = _Session(values);
+    // A room the account has left keeps no frame, and neither does one of
+    // an account signed out, whose rooms are gone with its emptied store:
+    // that store is kept for the next sign-in.
+    final session = _session = _Session(
+      values,
+      keep: (roomId) => client.getRoomById(roomId) != null,
+    );
     ref.onDispose(() {
       final platform = session.platform;
       if (platform == null) return;
       platform.onCloseRequested = null;
-      platform.onActiveChanged = null;
+      platform.onStateChanged = null;
+      platform.onMainVisibleChanged = null;
       platform.onCloseAll = null;
       if (session.views.isEmpty) return;
       final open = session.views.toList();
@@ -362,7 +387,10 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     if (wired != null) return wired;
     final platform = ref.read(chatWindowPlatformProvider);
     platform.onCloseRequested = bringBack;
-    platform.onActiveChanged = _setActive;
+    platform.onStateChanged = _setState;
+    platform.onMainVisibleChanged = (visible) {
+      if (ref.mounted) ref.read(mainWindowShownProvider.notifier).set(visible);
+    };
     platform.onCloseAll = closeAll;
     return session.platform = platform;
   }
@@ -436,11 +464,11 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// Brings the window to the front.
   void show(int viewId) => unawaited(_platform.show(viewId));
 
-  void _setActive(int viewId, bool active) {
+  void _setState(int viewId, {required bool active, required bool visible}) {
     final next = [
       for (final entry in state)
         if (entry.viewId == viewId)
-          entry.copyWith(active: active)
+          entry.copyWith(active: active, visible: visible)
         // Only one window is in front at a time.
         else if (active)
           entry.copyWith(active: false)
@@ -520,9 +548,12 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
 }
 
 class _Session {
-  _Session(this._values);
+  _Session(this._values, {required this.keep});
 
   final AccountValues _values;
+
+  /// Whether a frame for this room may still be written.
+  final bool Function(String roomId) keep;
   ChatWindowPlatform? platform;
 
   /// The view ids of the state.
@@ -550,12 +581,13 @@ class _Session {
   }
 
   Future<void>? remember(String roomId, ChatWindowFrame? frame) {
-    if (frame == null) return null;
+    if (frame == null || !keep(roomId)) return null;
     return _remember(roomId, frame);
   }
 
   Future<void> _remember(String roomId, ChatWindowFrame frame) async {
     final frames = await this.frames();
+    if (!keep(roomId)) return;
     // Last used goes to the end, so the oldest is first to go.
     frames
       ..remove(roomId)
@@ -583,6 +615,25 @@ class _Session {
     }
   }
 }
+
+/// Whether the main window is on screen (not minimised), as far as the
+/// runner has said since the first chat window opened. Before that the app's
+/// lifecycle says it all.
+class MainWindowShown extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(clientProvider);
+    return true;
+  }
+
+  void set(bool shown) {
+    if (state != shown) state = shown;
+  }
+}
+
+final mainWindowShownProvider = NotifierProvider<MainWindowShown, bool>(
+  MainWindowShown.new,
+);
 
 final chatWindowsProvider =
     NotifierProvider<ChatWindows, List<ChatWindowEntry>>(ChatWindows.new);

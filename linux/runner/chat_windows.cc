@@ -8,6 +8,11 @@
 
 struct _ChatWindowHost {
   FlEngine* engine;
+  // Weak: cleared when the main window goes.
+  GtkWindow* main_window;
+  gulong main_state_handler;
+  // Set while the host goes, when the engine is told nothing more.
+  bool freeing;
   WindowFrame frame;
   FlMethodChannel* channel;
   // Cancels the closeRequested calls still out when the host goes.
@@ -24,6 +29,63 @@ struct CloseRequest {
   int64_t view_id;
 };
 
+// Whether |window| is on screen and whether it has the focus, from GDK's
+// window state, as the engine's own lifecycle monitor reads it.
+void state_of(GtkWindow* window, bool* visible, bool* focused) {
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  const GdkWindowState state =
+      gdk_window == nullptr ? GDK_WINDOW_STATE_WITHDRAWN
+                            : gdk_window_get_state(gdk_window);
+  *visible = !(state & (GDK_WINDOW_STATE_WITHDRAWN |
+                        GDK_WINDOW_STATE_ICONIFIED));
+  *focused = (state & GDK_WINDOW_STATE_FOCUSED) != 0;
+}
+
+// Each FlView tells the engine its own window's state, and the last one to
+// do so wins: a minimised main window would stop frames for every chat
+// window, and a chat window losing the focus to the main window would say
+// "inactive" for an app in front. So after each of them, the state of all
+// the app's windows together.
+void send_lifecycle(ChatWindowHost* host) {
+  if (host->freeing) return;
+  bool any_visible = false, any_focused = false;
+  auto add = [&](GtkWindow* window) {
+    bool visible, focused;
+    state_of(window, &visible, &focused);
+    any_visible = any_visible || visible;
+    any_focused = any_focused || (visible && focused);
+  };
+  if (host->main_window != nullptr) add(host->main_window);
+  for (const auto& entry : host->windows) add(entry.second);
+  const gchar* state = any_focused   ? "AppLifecycleState.resumed"
+                       : any_visible ? "AppLifecycleState.inactive"
+                                     : "AppLifecycleState.hidden";
+  g_autoptr(FlValue) value = fl_value_new_string(state);
+  g_autoptr(FlStringCodec) codec = fl_string_codec_new();
+  g_autoptr(GBytes) message = fl_message_codec_encode_message(
+      FL_MESSAGE_CODEC(codec), value, nullptr);
+  if (message == nullptr) return;
+  fl_binary_messenger_send_on_channel(
+      fl_engine_get_binary_messenger(host->engine), "flutter/lifecycle",
+      message, nullptr, nullptr, nullptr);
+}
+
+// Tells Dart whether a chat window is in front and whether it is on screen.
+void send_state(ChatWindowHost* host, GtkWindow* window) {
+  const int64_t view_id =
+      GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(window), "hardline-view-id"));
+  bool visible, focused;
+  state_of(window, &visible, &focused);
+  g_autoptr(FlValue) args = fl_value_new_map();
+  fl_value_set_string_take(args, "viewId", fl_value_new_int(view_id));
+  fl_value_set_string_take(
+      args, "active",
+      fl_value_new_bool(visible && gtk_window_is_active(window)));
+  fl_value_set_string_take(args, "visible", fl_value_new_bool(visible));
+  fl_method_channel_invoke_method(host->channel, "stateChanged", args, nullptr,
+                                  nullptr, nullptr);
+}
+
 void destroy_window(ChatWindowHost* host, int64_t view_id) {
   auto it = host->windows.find(view_id);
   if (it == host->windows.end()) return;
@@ -31,6 +93,9 @@ void destroy_window(ChatWindowHost* host, int64_t view_id) {
   host->windows.erase(it);
   // Destroying the FlView inside removes the view from the engine.
   gtk_widget_destroy(GTK_WIDGET(window));
+  // The main window alone again: its own state, which its view does not
+  // send again by itself until it changes.
+  if (host->windows.empty()) send_lifecycle(host);
 }
 
 // Dart answered closeRequested. On anything but success nobody on that side
@@ -72,15 +137,31 @@ gboolean delete_event_cb(GtkWidget* widget, GdkEvent* event,
 
 // The window came to the front or left it.
 void is_active_cb(GObject* object, GParamSpec* pspec, gpointer user_data) {
+  send_state(static_cast<ChatWindowHost*>(user_data), GTK_WINDOW(object));
+}
+
+// Minimised, restored, focused: after the window's own FlView has told the
+// engine, so that what the engine hears last is about all windows.
+gboolean chat_window_state_cb(GtkWidget* widget, GdkEvent* event,
+                              gpointer user_data) {
   ChatWindowHost* host = static_cast<ChatWindowHost*>(user_data);
-  const int64_t view_id =
-      GPOINTER_TO_SIZE(g_object_get_data(object, "hardline-view-id"));
+  send_state(host, GTK_WINDOW(widget));
+  send_lifecycle(host);
+  return FALSE;
+}
+
+gboolean main_window_state_cb(GtkWidget* widget, GdkEvent* event,
+                              gpointer user_data) {
+  ChatWindowHost* host = static_cast<ChatWindowHost*>(user_data);
+  bool visible, focused;
+  state_of(GTK_WINDOW(widget), &visible, &focused);
   g_autoptr(FlValue) args = fl_value_new_map();
-  fl_value_set_string_take(args, "viewId", fl_value_new_int(view_id));
-  fl_value_set_string_take(
-      args, "active", fl_value_new_bool(gtk_window_is_active(GTK_WINDOW(object))));
-  fl_method_channel_invoke_method(host->channel, "activeChanged", args,
+  fl_value_set_string_take(args, "visible", fl_value_new_bool(visible));
+  fl_method_channel_invoke_method(host->channel, "mainStateChanged", args,
                                   nullptr, nullptr, nullptr);
+  // Alone, the main window's own view says it right.
+  if (!host->windows.empty()) send_lifecycle(host);
+  return FALSE;
 }
 
 void set_title(GtkWindow* window, const gchar* title) {
@@ -169,6 +250,8 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
   g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), host);
   g_signal_connect(window, "notify::is-active", G_CALLBACK(is_active_cb),
                    host);
+  g_signal_connect_after(window, "window-state-event",
+                         G_CALLBACK(chat_window_state_cb), host);
   host->windows[view_id] = window;
   return view_id;
 }
@@ -264,9 +347,18 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
 
 }  // namespace
 
-ChatWindowHost* chat_window_host_new(FlEngine* engine, WindowFrame frame) {
+ChatWindowHost* chat_window_host_new(FlEngine* engine, GtkWindow* main_window,
+                                     WindowFrame frame) {
   ChatWindowHost* host = new ChatWindowHost();
   host->engine = FL_ENGINE(g_object_ref(engine));
+  host->main_window = main_window;
+  if (main_window != nullptr) {
+    g_object_add_weak_pointer(G_OBJECT(main_window),
+                              reinterpret_cast<gpointer*>(&host->main_window));
+    host->main_state_handler =
+        g_signal_connect_after(main_window, "window-state-event",
+                               G_CALLBACK(main_window_state_cb), host);
+  }
   host->frame = frame;
   host->cancellable = g_cancellable_new();
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
@@ -280,10 +372,18 @@ ChatWindowHost* chat_window_host_new(FlEngine* engine, WindowFrame frame) {
 
 void chat_window_host_free(ChatWindowHost* host) {
   if (host == nullptr) return;
+  host->freeing = true;
   fl_method_channel_set_method_call_handler(host->channel, nullptr, nullptr,
                                             nullptr);
   g_cancellable_cancel(host->cancellable);
   g_clear_object(&host->cancellable);
+  if (host->main_window != nullptr) {
+    g_signal_handler_disconnect(host->main_window, host->main_state_handler);
+    g_object_remove_weak_pointer(
+        G_OBJECT(host->main_window),
+        reinterpret_cast<gpointer*>(&host->main_window));
+    host->main_window = nullptr;
+  }
   while (!host->windows.empty()) {
     destroy_window(host, host->windows.begin()->first);
   }

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import 'chat_windows.dart';
+import 'floating/floating_card.dart';
+import 'floating/side_card_button.dart';
 
 /// What the main window shows where a chat was that is now in a window of
 /// its own: a way to that window, and a way to bring the chat back.
@@ -66,18 +68,27 @@ class ChatInWindowNote extends ConsumerWidget {
               ),
             ),
           ),
-          if (onClose case final close?)
-            Positioned(
-              top: 8,
-              right: 8,
-              child: IconButton(
-                key: const Key('split_close'),
-                tooltip: l10n.closeSplitChat,
-                iconSize: 18,
-                icon: Icon(Icons.close, color: colors.textMuted),
-                onPressed: close,
-              ),
+          // The buttons the chat's header had: the side card's (floating
+          // layouts), which has nowhere else to be, and the pane's close.
+          Positioned(
+            top: kCardMargin + 6,
+            right: kCardMargin + 6,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onClose case final close?)
+                  IconButton(
+                    key: const Key('split_close'),
+                    tooltip: l10n.closeSplitChat,
+                    iconSize: 18,
+                    icon: Icon(Icons.close, color: colors.textMuted),
+                    onPressed: close,
+                  ),
+                if (context.shapes.floating)
+                  const SideCardButton(key: Key('chat_window_note_side_card')),
+              ],
             ),
+          ),
         ],
       ),
     );
