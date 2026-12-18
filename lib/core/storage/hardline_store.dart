@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'nested_transactions.dart';
+
 /// The Matrix SDK store, with the attachment cache moved inside the database.
 ///
 /// The SDK's own `DatabaseFileStorage` writes every downloaded attachment,
@@ -30,7 +32,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// `MatrixSdkDatabase.buildWithoutOpen` exists for exactly this — the SDK
 /// documents it as the way to extend the class — and every method overridden
 /// here is declared on `DatabaseApi`, which is the type the SDK calls through.
-class HardlineStore extends MatrixSdkDatabase {
+///
+/// Nested transactions join the outer one, see [JoinsNestedTransactions].
+class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   HardlineStore._(
     super.name, {
     required Database super.database,

@@ -179,6 +179,23 @@ class FakeMatrixClient extends Client {
   /// screen would never find out.
   void synced() => onSync.add(SyncUpdate(nextBatch: 's${++_syncs}'));
 
+  /// [event] set in [room] and brought by a sync, as the server would.
+  void stateEvent(Room room, MatrixEvent event, {bool limited = false}) {
+    room.setState(Event.fromMatrixEvent(event, room));
+    onSync.add(
+      SyncUpdate(
+        nextBatch: 's${++_syncs}',
+        rooms: RoomsUpdate(
+          join: {
+            room.id: JoinedRoomUpdate(
+              timeline: TimelineUpdate(events: [event], limited: limited),
+            ),
+          },
+        ),
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // The requests
   // ---------------------------------------------------------------------------
@@ -194,6 +211,11 @@ class FakeMatrixClient extends Client {
   static MatrixException forbidden([String message = 'You are not allowed']) =>
       MatrixException.fromJson({'errcode': 'M_FORBIDDEN', 'error': message});
 
+  /// State sent while this is set waits in [heldState] for its sync: a
+  /// test runs each one when the server would have answered.
+  bool holdState = false;
+  final heldState = <void Function()>[];
+
   @override
   Future<String> setRoomStateWithKey(
     String roomId,
@@ -202,9 +224,24 @@ class FakeMatrixClient extends Client {
     Map<String, Object?> body,
   ) async {
     _request('state $roomId $eventType${stateKey.isEmpty ? '' : ' $stateKey'}');
-    state(roomId, eventType, body, stateKey: stateKey);
-    synced();
-    return '\$event${++_events}';
+    final eventId = '\$event${++_events}';
+    void apply() {
+      final room = getRoomById(roomId)!;
+      stateEvent(
+        room,
+        MatrixEvent(
+          type: eventType,
+          content: body,
+          senderId: me,
+          stateKey: stateKey,
+          eventId: eventId,
+          originServerTs: DateTime.now(),
+        ),
+      );
+    }
+
+    holdState ? heldState.add(apply) : apply();
+    return eventId;
   }
 
   void _membership(String roomId, String userId, Membership membership) {

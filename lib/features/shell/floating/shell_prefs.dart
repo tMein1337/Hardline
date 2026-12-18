@@ -14,6 +14,7 @@ enum SideTab {
   members,
   media,
   threads,
+  pinned,
   activity;
 
   const SideTab();
@@ -31,6 +32,7 @@ enum SideTab {
     SideTab.members => l10n.members,
     SideTab.media => l10n.media,
     SideTab.threads => l10n.threads,
+    SideTab.pinned => l10n.pinnedTab,
     SideTab.activity => l10n.activity,
   };
 }

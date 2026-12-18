@@ -20,6 +20,7 @@ import '../core/matrix/transfers.dart';
 import '../core/platform/browser.dart'
     if (dart.library.js_interop) '../core/platform/browser_web.dart';
 import '../core/storage/account_values.dart';
+import '../core/storage/browser_store.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -143,7 +144,8 @@ Future<Client> buildMatrixClient({
   );
 }
 
-/// The web build's client: its store is the SDK's own IndexedDB one.
+/// The web build's client: its store is the SDK's own IndexedDB one
+/// ([BrowserStore]).
 ///
 /// None of the desktop store applies in a browser. There is no file to
 /// encrypt or lock, no system key store, and no SQLite with full-text search;
@@ -157,9 +159,9 @@ Future<Client> _buildWebClient(String storageKey) async {
   final clientName = _clientNameFor(storageKey);
   // Another tab of the site may have this account open.
   await accountLocks.acquire(storageKey);
-  final MatrixSdkDatabase database;
+  final BrowserStore database;
   try {
-    database = await MatrixSdkDatabase.init(
+    database = await BrowserStore.init(
       clientName,
       maxFileSize: _maxCachedFileSize,
     );

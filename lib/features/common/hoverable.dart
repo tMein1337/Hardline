@@ -19,6 +19,7 @@ class Hoverable extends StatefulWidget {
     this.onSecondaryTap,
     this.onDoubleTap,
     this.cursor = SystemMouseCursors.click,
+    this.focusable = false,
   });
 
   final Widget Function(BuildContext context, bool isHovered) builder;
@@ -38,12 +39,19 @@ class Hoverable extends StatefulWidget {
 
   final MouseCursor cursor;
 
+  /// Reachable with Tab, Enter and Space pressing it like [onTap]. The
+  /// builder then also gets true while the keyboard focus is on it or on
+  /// anything inside it, so that what hover reveals is there for the
+  /// keyboard too.
+  final bool focusable;
+
   @override
   State<Hoverable> createState() => _HoverableState();
 }
 
 class _HoverableState extends State<Hoverable> {
   bool _hovered = false;
+  bool _focused = false;
 
   bool get _hasGesture =>
       widget.onTap != null ||
@@ -55,10 +63,38 @@ class _HoverableState extends State<Hoverable> {
     setState(() => _hovered = value);
   }
 
+  void _setFocused(bool value) {
+    if (_focused == value) return;
+    setState(() => _focused = value);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final child = widget.builder(context, _hovered);
+    final child = widget.builder(context, _hovered || _focused);
+    final region = _region(child);
+    if (!widget.focusable) return region;
+    final onTap = widget.onTap;
+    return Focus(
+      // Only to hear focus anywhere inside; the detector takes it.
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: _setFocused,
+      child: FocusableActionDetector(
+        actions: {
+          if (onTap != null)
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                onTap();
+                return null;
+              },
+            ),
+        },
+        child: region,
+      ),
+    );
+  }
 
+  Widget _region(Widget child) {
     return MouseRegion(
       cursor: widget.cursor,
       onEnter: (_) => _setHovered(true),

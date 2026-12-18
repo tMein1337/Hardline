@@ -56,13 +56,15 @@ final openThreadsProvider =
 /// opened for it. Where there is no side card to use — the legacy layout, a
 /// chat window, or a call sitting in the side card — the thread opens as a card over the
 /// window instead. [focusComposer] is for "Reply in thread", which is a
-/// request to type.
+/// request to type. [overWindow] opens the card over the window in any case,
+/// for callers that need the side card to stay as it is.
 Future<void> openThread(
   BuildContext context,
   WidgetRef ref, {
   required String roomId,
   required String rootId,
   bool focusComposer = false,
+  bool overWindow = false,
 }) async {
   final callInSide =
       ref.read(callInSideCardProvider) &&
@@ -70,6 +72,7 @@ Future<void> openThread(
   // A phone has no side card to open it in, and a chat window's would be
   // the main window's: the thread opens on its own.
   if (context.shapes.floating &&
+      !overWindow &&
       !callInSide &&
       !isPhoneLayout(context) &&
       !ChatWindowScope.of(context)) {

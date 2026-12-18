@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../l10n/l10n.dart';
+
 import '../../../core/util/time_format.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
@@ -44,7 +46,11 @@ class MessageTile extends StatelessWidget {
     this.anchorKey,
     this.thread,
     this.readMarks,
+    this.pinned = false,
   }) : original = original ?? event;
+
+  /// Whether the message is pinned in its room, which its header says.
+  final bool pinned;
 
   /// The thread under this message, drawn below it as a way in.
   final ThreadSummary? thread;
@@ -145,7 +151,18 @@ class MessageTile extends StatelessWidget {
                           size: metrics.avatarSize,
                         ),
                       )
-                    // Continuation: the gutter shows the time on hover only.
+                    // Continuation: the gutter shows the time on hover only,
+                    // and a pin where the message is pinned.
+                    : pinned && !hovered
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Icon(
+                          Icons.push_pin_outlined,
+                          key: const Key('message_pinned_mark'),
+                          size: 12,
+                          color: colors.textMuted,
+                        ),
+                      )
                     : Opacity(
                         opacity: hovered ? 1 : 0,
                         child: Text(
@@ -192,6 +209,7 @@ class MessageTile extends StatelessWidget {
                             ),
                             style: context.text.timestamp,
                           ),
+                          if (pinned) const _PinnedMark(),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -238,6 +256,28 @@ class MessageTile extends StatelessWidget {
       shown: event,
       reactions: reactions,
       child: tile,
+    );
+  }
+}
+
+/// "Pinned" after the time of a pinned message.
+class _PinnedMark extends StatelessWidget {
+  const _PinnedMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.colors.textMuted;
+    return Padding(
+      key: const Key('message_pinned_mark'),
+      padding: const EdgeInsets.only(left: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.push_pin_outlined, size: 12, color: muted),
+          const SizedBox(width: 3),
+          Text(l10n.pinnedTab, style: context.text.timestamp),
+        ],
+      ),
     );
   }
 }
