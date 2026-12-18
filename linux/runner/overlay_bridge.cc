@@ -398,7 +398,11 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
       if (hide_timer_ != 0) g_source_remove(hide_timer_);
       hide_timer_ = g_timeout_add(kHideTimeoutMs, OnHideTimeout, this);
     } else if (overlay_) {
+      // Not on screen now, but maybe taken down mid-call (an X11 compositor
+      // that quit) while holding the roster, with no chance to draw itself
+      // empty since: GTK draws nothing while unmapped. See `stale_`.
       overlay_->Hide();
+      stale_ = true;
     }
     return Respond();
   }

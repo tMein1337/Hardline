@@ -36,6 +36,15 @@ void main() {
       expect(executableForPid(11, procRoot: proc.path), 'game.exe');
     });
 
+    test('uses the executable when the command line was rewritten', () {
+      // setproctitle: one string, arguments and all, so the last slash is in
+      // an argument.
+      process(13, [
+        '/opt/app/app --user-data-dir=/home/u/.config',
+      ], exe: '/opt/app/app');
+      expect(executableForPid(13, procRoot: proc.path), 'app');
+    });
+
     test('falls back to the executable without a command line', () {
       process(12, const [], exe: '/opt/thing/Thing');
       expect(executableForPid(12, procRoot: proc.path), 'thing');

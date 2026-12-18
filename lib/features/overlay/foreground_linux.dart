@@ -19,17 +19,26 @@ import 'overlay_channel.dart';
 /// be `wine64-preloader` for every one of them.
 ///
 /// Empty when the process is gone or not readable.
+///
+/// The executable is used instead when the first argument has a space in it
+/// and does not end in `.exe`: programs that rewrite their command line
+/// (`setproctitle`, Chromium-style helpers) leave it as one string with the
+/// arguments in it, where the last slash can fall inside an argument.
 String executableForPid(int pid, {String procRoot = '/proc'}) {
   if (pid <= 0) return '';
+  String? fromArgv;
   try {
     final raw = File('$procRoot/$pid/cmdline').readAsBytesSync();
     final end = raw.indexOf(0);
-    final first = utf8.decode(
-      end < 0 ? raw : raw.sublist(0, end),
-      allowMalformed: true,
-    );
+    final first = utf8
+        .decode(end < 0 ? raw : raw.sublist(0, end), allowMalformed: true)
+        .trim();
     final name = basenameOfCommand(first);
-    if (name.isNotEmpty) return name;
+    if (name.isNotEmpty) {
+      final rewritten = first.contains(RegExp(r'\s')) && !name.endsWith('.exe');
+      if (!rewritten) return name;
+      fromArgv = name;
+    }
   } on FileSystemException {
     // Fall through to the executable.
   }
@@ -37,7 +46,9 @@ String executableForPid(int pid, {String procRoot = '/proc'}) {
     final target = Link('$procRoot/$pid/exe').targetSync();
     return basenameOfCommand(target);
   } on FileSystemException {
-    return '';
+    // Not readable (another user's process): the rewritten first argument
+    // is still better than nothing.
+    return fromArgv ?? '';
   }
 }
 
