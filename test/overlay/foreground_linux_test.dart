@@ -65,6 +65,7 @@ void main() {
       expect(
         isWaylandSession({
           'WAYLAND_DISPLAY': 'wayland-1',
+          'DISPLAY': ':0',
           'GDK_BACKEND': 'x11',
         }),
         isFalse,
@@ -74,6 +75,19 @@ void main() {
           'WAYLAND_DISPLAY': 'wayland-1',
           'GDK_BACKEND': 'wayland,x11',
         }),
+        isTrue,
+      );
+    });
+
+    test('skips a backend whose display is not there', () {
+      // An X11 session with GDK_BACKEND=wayland,x11 left in the environment:
+      // GTK cannot open Wayland and falls through to X11.
+      expect(
+        isWaylandSession({'DISPLAY': ':0', 'GDK_BACKEND': 'wayland,x11'}),
+        isFalse,
+      );
+      expect(
+        isWaylandSession({'WAYLAND_DISPLAY': 'wayland-1', 'GDK_BACKEND': '*'}),
         isTrue,
       );
     });

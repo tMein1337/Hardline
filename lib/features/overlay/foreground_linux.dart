@@ -58,14 +58,25 @@ const _x11Bridges = {'xwayland-satellite', 'xwayland'};
 /// Whether the session is Wayland, as GTK will decide it.
 ///
 /// GTK takes the first backend in `GDK_BACKEND` it can open, and without one
-/// prefers Wayland whenever `WAYLAND_DISPLAY` is set.
+/// prefers Wayland whenever `WAYLAND_DISPLAY` is set. "Can open" is judged by
+/// the display variable each backend needs: `GDK_BACKEND=wayland,x11` in an
+/// X11 session (common advice for Wayland compositors, left in a shared
+/// environment file) falls through to X11, and so must this.
 bool isWaylandSession([Map<String, String>? environment]) {
   final env = environment ?? Platform.environment;
-  final backend = (env['GDK_BACKEND'] ?? '').trim();
-  if (backend.isNotEmpty && backend != '*') {
-    return backend.split(',').first.trim() == 'wayland';
+  final wayland = (env['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
+  final x11 = (env['DISPLAY'] ?? '').isNotEmpty;
+  for (final entry in (env['GDK_BACKEND'] ?? '').split(',')) {
+    switch (entry.trim()) {
+      case 'wayland' when wayland:
+        return true;
+      case 'x11' when x11:
+        return false;
+      case '*':
+        return wayland;
+    }
   }
-  return (env['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
+  return wayland;
 }
 
 /// The focused window, as niri reports it.
