@@ -321,6 +321,49 @@ void main() {
       await openPinnedTab(container);
       expect(container.read(shellPrefsProvider).sideTab, SideTab.pinned);
       expect(container.read(sideCardShownProvider), isTrue);
+
+      // Putting them away goes back to where the card was: closed.
+      await closePinnedTab(container);
+      expect(container.read(shellPrefsProvider).sideTab, SideTab.members);
+      expect(container.read(sideCardShownProvider), isFalse);
+    });
+
+    test(
+      'putting the pins away does not move them to the second card',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final container = ProviderContainer(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+        );
+        addTearDown(container.dispose);
+        final shell = container.read(shellPrefsProvider.notifier);
+        await shell.setSideCard(open: true);
+        await shell.showTab(SideTab.threads);
+        await shell.showTab(SideTab.members, second: true);
+
+        await openPinnedTab(container);
+        await closePinnedTab(container);
+        final now = container.read(shellPrefsProvider);
+        expect(now.sideTab, SideTab.threads);
+        expect(now.secondTab, SideTab.members);
+        expect(container.read(sideCardShownProvider), isTrue);
+      },
+    );
+
+    test('undo puts back only what it took away', () {
+      expect(
+        restoredPins(
+          before: [r'$1', r'$2', r'$3'],
+          removed: {r'$1'},
+          // Somebody else unpinned $3 and pinned $4 meanwhile.
+          now: [r'$2', r'$4'],
+        ),
+        [r'$1', r'$2', r'$4'],
+      );
     });
   });
 }

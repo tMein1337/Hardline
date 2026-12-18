@@ -24,6 +24,7 @@ import 'pinned_banner.dart';
 import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../voice/floating/side_call.dart';
 import '../../../l10n/l10n.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
@@ -58,7 +59,10 @@ class ChatHeader extends ConsumerWidget {
     // In the floating layouts the button stays whenever there are pins: it
     // opens the side card's "Pinned" tab, which the strip only points to.
     final pinCount = ref.watch(pinnedMessagesProvider(header.id)).ids.length;
-    final pinsInSideCard = floating && !inWindow;
+    ref.watch(callInSideCardProvider);
+    ref.watch(callStatusTickProvider);
+    ref.watch(activeRoomIdProvider);
+    final pinsInSideCard = pinsGoToSideCard(context, ref.read, header.id);
     final pinsButton =
         pinCount > 0 &&
         (pinsInSideCard ||
@@ -67,8 +71,7 @@ class ChatHeader extends ConsumerWidget {
         pinsInSideCard &&
         ref.watch(sideCardShownProvider) &&
         ref.watch(shellPrefsProvider.select((p) => p.sideTab)) ==
-            SideTab.pinned &&
-        ref.watch(activeRoomIdProvider) == header.id;
+            SideTab.pinned;
 
     return Container(
       height: context.metrics.headerHeight + (floating ? 8 : 0),
@@ -175,9 +178,9 @@ class ChatHeader extends ConsumerWidget {
                     ),
                   ),
                   onPressed: pinsTabOpen
-                      ? () => ref
-                            .read(shellPrefsProvider.notifier)
-                            .showTab(SideTab.members)
+                      ? () => closePinnedTab(
+                          ProviderScope.containerOf(context, listen: false),
+                        )
                       : () => showPinnedMessages(context, header.id),
                 ),
               ),

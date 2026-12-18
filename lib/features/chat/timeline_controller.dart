@@ -269,6 +269,14 @@ class TimelineController extends ChangeNotifier {
   /// still in flight waits on the same request instead of starting another.
   final _fetched = <String, Future<Event?>>{};
 
+  /// What [fetchEvent] has found so far, for code that cannot wait.
+  final _found = <String, Event>{};
+
+  /// [eventId] as far as it is known without asking: in the loaded timeline,
+  /// or fetched earlier.
+  Event? knownEvent(String eventId) =>
+      loadedDisplayEvent(eventId) ?? _found[eventId];
+
   /// Fetches a message that is not in the loaded timeline.
   ///
   /// Through `Timeline.getEventById`, which asks the local store first and
@@ -281,7 +289,9 @@ class TimelineController extends ChangeNotifier {
       try {
         final event = await timeline.getEventById(eventId);
         if (event == null || _disposed) return event;
-        return event.getDisplayEvent(timeline);
+        final shown = event.getDisplayEvent(timeline);
+        _found[eventId] = shown;
+        return shown;
       } catch (error) {
         debugPrint('Could not fetch $eventId in $roomId: $error');
         _forgetLater(_fetched, eventId, error);

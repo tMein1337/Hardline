@@ -20,9 +20,13 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../shell/split_view.dart';
 import '../attachments/attachment_kind.dart';
 import '../composer_target.dart';
+import '../highlight_provider.dart';
 import '../pinned_messages.dart';
+import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
 import '../timeline_provider.dart';
 import 'attachment_icons.dart';
 import 'attachment_image.dart';
@@ -58,10 +62,13 @@ class PinnedMessagesList extends ConsumerStatefulWidget {
 
 /// What was just unpinned, so that it can be put back.
 class _Undo {
-  const _Undo({required this.before, required this.all});
+  const _Undo({required this.before, required this.removed, required this.all});
 
-  /// The whole list as it was: putting back restores the order too.
+  /// The whole list as it was, for the order to put [removed] back in.
   final List<String> before;
+
+  /// What this unpinning took away: all that Undo puts back.
+  final Set<String> removed;
   final bool all;
 }
 
@@ -94,10 +101,14 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
 
   Room? get _room => ref.read(clientProvider).getRoomById(widget.roomId);
 
-  void _offerUndo(List<String> before, {required bool all}) {
+  void _offerUndo(
+    List<String> before,
+    Set<String> removed, {
+    required bool all,
+  }) {
     _undoTimer?.cancel();
     setState(() {
-      _undo = _Undo(before: before, all: all);
+      _undo = _Undo(before: before, removed: removed, all: all);
       _confirmAll = false;
     });
     _undoTimer = Timer(kUnpinUndoTime, () {
@@ -109,9 +120,9 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final room = _room;
     if (room == null) return;
     final before = List<String>.of(room.pinnedEventIds);
-    await pinOrReport(context, room, eventId, pinned: false);
-    if (!mounted || room.pinnedEventIds.contains(eventId)) return;
-    _offerUndo(before, all: false);
+    final done = await pinOrReport(context, room, eventId, pinned: false);
+    if (!mounted || !done) return;
+    _offerUndo(before, {eventId}, all: false);
   }
 
   Future<void> _unpinAll() async {
@@ -128,22 +139,23 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       if (mounted) setState(() => _confirmAll = false);
       return;
     }
-    if (mounted) _offerUndo(before, all: true);
+    if (mounted) _offerUndo(before, before.toSet(), all: true);
   }
 
-  /// Puts back what was unpinned, keeping pins made in the meantime.
+  /// Puts back what this unpinning took away, where it was. Changes anyone
+  /// made in the meantime stay: a pin they removed is not brought back, one
+  /// they added is kept.
   Future<void> _takeBack() async {
     final undo = _undo;
     final room = _room;
     if (undo == null || room == null) return;
     _undoTimer?.cancel();
     setState(() => _undo = null);
-    final now = room.pinnedEventIds;
-    final restored = [
-      ...undo.before,
-      for (final id in now)
-        if (!undo.before.contains(id)) id,
-    ];
+    final restored = restoredPins(
+      before: undo.before,
+      removed: undo.removed,
+      now: room.pinnedEventIds,
+    );
     try {
       await room.setPinnedEvents(restored);
     } catch (error) {
@@ -154,8 +166,33 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     }
   }
 
-  void _jump(String eventId) {
-    jumpToMessage(ref, widget.roomId, eventId);
+  void _jump(String eventId, Event? event) {
+    final roomId = widget.roomId;
+    // A message in a thread is read in its thread. Opened over the window,
+    // so that the side card stays on the pins.
+    final rootId = event == null ? null : threadRootIdOf(event);
+    if (rootId != null) {
+      unawaited(
+        openThread(
+          context,
+          ref,
+          roomId: roomId,
+          rootId: rootId,
+          overWindow: true,
+        ),
+      );
+      widget.onJump?.call();
+      return;
+    }
+    // A room already on screen (either side of a split) is scrolled where it
+    // is: opening it would put it in the first pane and close the split.
+    if (ref.read(visibleRoomIdsProvider).contains(roomId)) {
+      ref
+          .read(highlightedEventProvider.notifier)
+          .request(roomId: roomId, eventId: eventId);
+    } else {
+      jumpToMessage(ref, roomId, eventId);
+    }
     widget.onJump?.call();
   }
 
@@ -172,11 +209,13 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         ? order
         : [
             for (final id in order)
-              if (_matches(controller.loadedDisplayEvent(id), query)) id,
+              if (_matches(controller.knownEvent(id), query)) id,
           ];
 
     return Column(
       key: const Key('pinned_list'),
+      // As small as the pins need at the pointer; the side card stretches it.
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -269,7 +308,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
                       onToggleExpanded: () => setState(() {
                         if (!_expanded.remove(id)) _expanded.add(id);
                       }),
-                      onJump: () => _jump(id),
+                      onJump: (event) => _jump(id, event),
                       onUnpin: pins.canEdit ? () => _unpin(id) : null,
                     );
                   },
@@ -361,8 +400,8 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   }
 }
 
-/// Whether a loaded pin matches [query], by its text or its sender. A pin not
-/// loaded yet cannot be searched and is left out until it is.
+/// Whether a pin matches [query], by its text or its sender. A pin that has
+/// not arrived yet cannot be searched and is left out until it has.
 bool _matches(Event? event, String query) {
   if (event == null) return false;
   final sender = event.senderFromMemoryOrFallback.calcDisplayname();
@@ -386,7 +425,9 @@ class PinnedEntry extends ConsumerWidget {
   final String eventId;
   final bool expanded;
   final VoidCallback onToggleExpanded;
-  final VoidCallback onJump;
+
+  /// Given the message, where it has arrived.
+  final void Function(Event? event) onJump;
 
   /// Null for whoever may not change the pins.
   final VoidCallback? onUnpin;
@@ -445,7 +486,7 @@ class PinnedEntry extends ConsumerWidget {
                 key: const Key('pinned_menu_jump'),
                 label: l10n.jumpToMessage,
                 icon: Icons.arrow_forward,
-                onTap: onJump,
+                onTap: () => onJump(event),
               ),
             if (shown != null && !deleted && !missing) ...[
               CardAction(
@@ -454,7 +495,7 @@ class PinnedEntry extends ConsumerWidget {
                 icon: Icons.reply,
                 onTap: () {
                   ref.read(composerTargetsProvider.notifier).replyTo(shown);
-                  onJump();
+                  onJump(shown);
                 },
               ),
               CardAction(
@@ -480,7 +521,7 @@ class PinnedEntry extends ConsumerWidget {
     return Builder(
       builder: (anchor) => Hoverable(
         key: Key('pinned_entry_$eventId'),
-        onTap: deleted ? null : onJump,
+        onTap: deleted ? null : () => onJump(event),
         onSecondaryTap: () => openMenu(anchor),
         cursor: deleted ? SystemMouseCursors.basic : SystemMouseCursors.click,
         builder: (context, hovered) => Semantics(
@@ -618,7 +659,7 @@ class PinnedEntry extends ConsumerWidget {
                                 key: Key('pinned_jump_$eventId'),
                                 icon: Icons.arrow_forward,
                                 tooltip: l10n.jumpToMessage,
-                                onTap: onJump,
+                                onTap: () => onJump(event),
                               ),
                             if (onUnpin case final unpin?)
                               _SmallIconButton(
@@ -648,6 +689,20 @@ class PinnedEntry extends ConsumerWidget {
     );
   }
 }
+
+/// [before] with [removed] put back where they were, as far as [now] still
+/// agrees: what others unpinned since stays unpinned, what they pinned since
+/// stays pinned (at the end, the newest place).
+List<String> restoredPins({
+  required List<String> before,
+  required Set<String> removed,
+  required List<String> now,
+}) => [
+  for (final id in before)
+    if (removed.contains(id) || now.contains(id)) id,
+  for (final id in now)
+    if (!before.contains(id)) id,
+];
 
 /// The message's text with its line breaks, for a pin that is read in full.
 String _fullText(Event event) {

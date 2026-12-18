@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
@@ -12,6 +13,7 @@ import '../../common/context_card.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../shell/split_view.dart';
+import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
 import '../../common/hoverable.dart';
 import '../chat_prefs.dart';
@@ -22,7 +24,10 @@ import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
 
 /// Pins or unpins [eventId] in [room], and says so when the server refuses.
-Future<void> pinOrReport(
+///
+/// True once the server has taken the change. The room's own list follows
+/// only with the next sync, so it cannot tell yet.
+Future<bool> pinOrReport(
   BuildContext context,
   Room room,
   String eventId, {
@@ -31,6 +36,7 @@ Future<void> pinOrReport(
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     await setPinned(room, eventId, pinned: pinned);
+    return true;
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(
@@ -41,6 +47,7 @@ Future<void> pinOrReport(
         ),
       ),
     );
+    return false;
   }
 }
 
@@ -249,11 +256,7 @@ class PinnedMessagePreview extends ConsumerWidget {
 /// a card at the pointer shows the same list.
 Future<void> showPinnedMessages(BuildContext context, String roomId) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final sideCard =
-      context.shapes.floating &&
-      ChatWindowScope.viewIdOf(context) == null &&
-      container.read(activeRoomIdProvider) == roomId;
-  if (sideCard) {
+  if (pinsGoToSideCard(context, container.read, roomId)) {
     await openPinnedTab(container);
     return;
   }
@@ -272,12 +275,73 @@ Future<void> showPinnedMessages(BuildContext context, String roomId) async {
   );
 }
 
+/// Whether the pins of [roomId] open in the side card's "Pinned" tab rather
+/// than in a card at the pointer: in the floating layouts, in the main
+/// window, for the room the side card is about, and while no call fills the
+/// side card.
+bool pinsGoToSideCard(
+  BuildContext context,
+  T Function<T>(ProviderListenable<T>) read,
+  String roomId,
+) =>
+    context.shapes.floating &&
+    ChatWindowScope.viewIdOf(context) == null &&
+    read(activeRoomIdProvider) == roomId &&
+    !(read(callInSideCardProvider) && read(callControllerProvider).isInCall);
+
+/// Where the side card goes back to when the pins are put away: the tab it
+/// showed before, and whether it was closed.
+@immutable
+class PinnedTabReturn {
+  const PinnedTabReturn({required this.tab, required this.close});
+
+  final SideTab tab;
+  final bool close;
+}
+
+class PinnedTabReturnNotifier extends Notifier<PinnedTabReturn?> {
+  @override
+  PinnedTabReturn? build() => null;
+
+  void set(PinnedTabReturn? value) => state = value;
+}
+
+final pinnedTabReturnProvider =
+    NotifierProvider<PinnedTabReturnNotifier, PinnedTabReturn?>(
+      PinnedTabReturnNotifier.new,
+    );
+
 /// Opens the side card on its "Pinned" tab.
 Future<void> openPinnedTab(ProviderContainer container) async {
   final shell = container.read(shellPrefsProvider.notifier);
+  final before = container.read(shellPrefsProvider).sideTab;
+  final wasOpen = container.read(sideCardShownProvider);
+  if (before != SideTab.pinned) {
+    container
+        .read(pinnedTabReturnProvider.notifier)
+        .set(PinnedTabReturn(tab: before, close: !wasOpen));
+  }
   container.read(sideChatShownProvider.notifier).set(false);
   await shell.showTab(SideTab.pinned);
-  if (!container.read(sideCardShownProvider)) {
-    await shell.setSideCard(open: true);
-  }
+  if (!wasOpen) await shell.setSideCard(open: true);
+}
+
+/// Puts the pins away again: the side card shows what it showed before they
+/// were opened, or closes if it was closed.
+///
+/// Going back to the earlier tab undoes the swap that opening may have done
+/// with the second card, so the pins leave the screen rather than moving
+/// down into it.
+Future<void> closePinnedTab(ProviderContainer container) async {
+  final shell = container.read(shellPrefsProvider.notifier);
+  final back = container.read(pinnedTabReturnProvider);
+  container.read(pinnedTabReturnProvider.notifier).set(null);
+  final prefs = container.read(shellPrefsProvider);
+  final tab =
+      back?.tab ??
+      SideTab.shown.firstWhere(
+        (t) => t != SideTab.pinned && t != prefs.secondTab,
+      );
+  await shell.showTab(tab);
+  if (back?.close ?? false) await shell.setSideCard(open: false);
 }
