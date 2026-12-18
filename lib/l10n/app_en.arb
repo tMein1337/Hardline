@@ -3243,7 +3243,7 @@
   "noPinnedMessageContains": "No pinned message contains “{query}”.",
   "@noPinnedMessageContains": {"placeholders": {"query": {"type": "String"}}},
   "nothingPinnedYet": "Nothing pinned yet",
-  "nothingPinnedHintCanPin": "Hover over a message and click the pin. Everyone in this room will see it here.",
+  "nothingPinnedHintCanPin": "Hover over a message and click the pin icon. Everyone in this room will see it here.",
   "nothingPinnedHintCannotPin": "Moderators can pin important messages. They will show up here.",
   "onlyModeratorsCanPin": "Only moderators can pin and unpin here.",
   "unpinAllEllipsis": "Unpin all…",

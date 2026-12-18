@@ -1646,7 +1646,7 @@
   "searchPinnedMessages": "Angeheftete Nachrichten durchsuchen",
   "noPinnedMessageContains": "Keine angeheftete Nachricht enthält „{query}“.",
   "nothingPinnedYet": "Noch nichts angeheftet",
-  "nothingPinnedHintCanPin": "Mit der Maus auf eine Nachricht zeigen und die Nadel anklicken. Alle im Raum sehen sie dann hier.",
+  "nothingPinnedHintCanPin": "Mit der Maus auf eine Nachricht zeigen und das Nadelsymbol anklicken. Alle im Raum sehen sie dann hier.",
   "nothingPinnedHintCannotPin": "Moderatoren können wichtige Nachrichten anheften. Sie erscheinen dann hier.",
   "onlyModeratorsCanPin": "Nur Moderatoren können hier anheften und lösen.",
   "unpinAllEllipsis": "Alle lösen…",
