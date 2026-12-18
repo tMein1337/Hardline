@@ -296,6 +296,33 @@ void main() {
     expect(c.read(selectedRoomIdProvider), _a);
   });
 
+  test(
+    'a room still in a pane comes back there, the other pane kept',
+    () async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      final windows = c.read(chatWindowsProvider.notifier);
+      c.read(splitViewProvider.notifier).openBeside(_c);
+      await windows.open(_c, roomName: 'Charlie');
+
+      windows.bringBack(1);
+      expect(c.read(selectedRoomIdProvider), _a);
+      expect(c.read(splitViewProvider).roomId, _c);
+      expect(c.read(splitViewProvider).secondFocused, isTrue);
+    },
+  );
+
+  test('closed while the main window is in the tray, it stays there', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    platform.mainHandler!(-1, active: false, visible: false);
+
+    platform.closeHandler!(1);
+    expect(c.read(chatWindowsProvider), isEmpty);
+    expect(platform.calls, isNot(contains('showMain')));
+  });
+
   test('a window opens where its room\'s window was last', () async {
     final platform = _FakePlatform();
     final c = await container(platform);

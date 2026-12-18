@@ -462,7 +462,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final wired = session.platform;
     if (wired != null) return wired;
     final platform = ref.read(chatWindowPlatformProvider);
-    platform.onCloseRequested = bringBack;
+    platform.onCloseRequested = _closeRequested;
     platform.onStateChanged = _setState;
     void setMain(MainWindowState main) {
       if (ref.mounted) ref.read(mainWindowStateProvider.notifier).set(main);
@@ -647,23 +647,43 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// Closes the window and shows its room in the main window again, as if
   /// picked from the room list. The draft and the reply are the room's, not
   /// the window's, so they come along.
-  void bringBack(int viewId) {
+  void bringBack(int viewId, {bool showMain = true}) {
     final entry = _entryOf(viewId);
     if (entry == null) return;
     close(viewId);
     final roomId = entry.roomId;
-    final spaceId = placeOfRoom(
-      ref.read(clientProvider),
-      roomId,
-      ref.read(layoutProvider),
-    );
-    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-    ref
-        .read(splitViewProvider.notifier)
-        .openFromList(spaceId: spaceId, roomId: roomId);
+    final split = ref.read(splitViewProvider);
+    final inPane =
+        ref.read(selectedRoomIdProvider) == roomId ||
+        (split.isOpen && split.roomId == roomId);
+    if (inPane) {
+      // Still in one of the main window's panes: that pane gets the focus,
+      // and the other keeps its room.
+      ref
+          .read(splitViewProvider.notifier)
+          .openFromList(
+            spaceId: ref.read(selectedSpaceIdProvider),
+            roomId: roomId,
+          );
+    } else {
+      final spaceId = placeOfRoom(
+        ref.read(clientProvider),
+        roomId,
+        ref.read(layoutProvider),
+      );
+      ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
+      ref
+          .read(splitViewProvider.notifier)
+          .openFromList(spaceId: spaceId, roomId: roomId);
+    }
     // Where the chat now is: the main window may be minimised or in the tray.
-    unawaited(_platform.showMain());
+    if (showMain) unawaited(_platform.showMain());
   }
+
+  /// The window's own close button (or the taskbar's "Close all windows"):
+  /// the chat goes back, but a main window in the tray stays there.
+  void _closeRequested(int viewId) =>
+      bringBack(viewId, showMain: ref.read(mainWindowStateProvider).visible);
 
   void closeRoom(String roomId) {
     final entry = entryFor(roomId);
