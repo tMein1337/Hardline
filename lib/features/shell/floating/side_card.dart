@@ -181,7 +181,8 @@ class _TabStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: ShapeDecoration(
-        color: context.colors.textHeader.withValues(alpha: 0.05),
+        // Half the divider: a quiet track that follows the theme.
+        color: context.colors.divider.withValues(alpha: 0.5),
         shape: context.shapes.rounded(10),
       ),
       child: Row(
@@ -218,6 +219,7 @@ class _TabButton extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: AppTooltip(
         message: label,
@@ -234,9 +236,9 @@ class _TabButton extends StatelessWidget {
               alignment: Alignment.center,
               decoration: ShapeDecoration(
                 color: selected
-                    ? colors.textHeader.withValues(alpha: 0.14)
+                    ? colors.cardSelected
                     : hovered
-                    ? colors.textHeader.withValues(alpha: 0.06)
+                    ? colors.listItemHover
                     : null,
                 shape: shapes.rounded(8),
               ),

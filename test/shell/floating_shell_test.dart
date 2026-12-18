@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -685,6 +686,17 @@ void main() {
         expect(rect.width, greaterThanOrEqualTo(28));
       }
       expect(tester.takeException(), isNull);
+
+      // A screen reader can switch tabs too.
+      final semantics = tester.ensureSemantics();
+      final node = tester.getSemantics(
+        find.byKey(const Key('side_tab_1_threads')),
+      );
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(inCard('Threads'), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('the conversation keeps the same gap to the cards either '
