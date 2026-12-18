@@ -45,4 +45,9 @@ with pkgs;
   SDL2
   libopus
   libogg
+  # The call overlay on Wayland (linux/runner/overlay_window.cc): a
+  # layer-shell surface above every window, games included.
+  gtk-layer-shell
+  # Which process made an X11 window, for the overlay's per-game layouts.
+  libxres
 ]

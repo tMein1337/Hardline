@@ -9,6 +9,7 @@
 
 #include "chat_windows.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "overlay_bridge.h"
 #include "screencast/screencast_plugin.h"
 
 struct _MyApplication {
@@ -31,6 +32,9 @@ struct _MyApplication {
   guint geometry_timer;
   // `hardline/chat_windows`: chats in windows of their own.
   ChatWindowHost* chat_windows;
+  // The call overlay's control channel and its window, once shown
+  // (overlay_bridge.h). Lives as long as the app's engine.
+  OverlayBridge* overlay_bridge;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -350,6 +354,8 @@ static void my_application_activate(GApplication* application) {
       undecorated      ? WindowFrame::kNone
       : use_header_bar ? WindowFrame::kHeaderBar
                        : WindowFrame::kSystem);
+  self->overlay_bridge = new OverlayBridge(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)));
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -403,6 +409,8 @@ static void my_application_dispose(GObject* object) {
   }
   g_clear_object(&self->windows_channel);
   g_clear_pointer(&self->chat_windows, chat_window_host_free);
+  delete self->overlay_bridge;
+  self->overlay_bridge = nullptr;
   self->window = nullptr;
   self->header_bar = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);

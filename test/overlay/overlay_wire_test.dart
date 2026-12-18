@@ -202,4 +202,40 @@ void main() {
       }
     });
   });
+
+  group('what only some platforms send', () {
+    test('Done in edit mode travels as its own message', () {
+      expect(
+        decodeOverlayMessage(const OverlayEditDone().encode()),
+        isA<OverlayEditDone>(),
+      );
+    });
+
+    test("the Linux runner's opacity reads back as sent", () {
+      // Built by hand in linux/runner/overlay_bridge.cc, not by `encode`.
+      final message = decodeOverlayMessage('{"kind":"opacity","alpha":89}');
+      expect(message, isA<OverlayOpacity>());
+      expect((message! as OverlayOpacity).alpha, 89);
+      expect(
+        (decodeOverlayMessage(const OverlayOpacity(7).encode())!
+                as OverlayOpacity)
+            .alpha,
+        7,
+      );
+      final numbered =
+          decodeOverlayMessage('{"kind":"opacity","alpha":0,"fade":3}')!
+              as OverlayOpacity;
+      expect(numbered.fade, 3);
+    });
+
+    test('faded keeps the pattern the Linux runner reads back', () {
+      // linux/runner/overlay_bridge.cc matches it with a fixed sscanf format.
+      expect(const OverlayFaded(12).encode(), '{"kind":"faded","fade":12}');
+      expect(
+        (decodeOverlayMessage(const OverlayFaded(12).encode())! as OverlayFaded)
+            .fade,
+        12,
+      );
+    });
+  });
 }

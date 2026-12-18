@@ -31,6 +31,15 @@ final overlayChannelProvider = Provider<OverlayChannel>((ref) {
   return channel;
 });
 
+/// Why this desktop cannot show the overlay at all, or null when it can.
+///
+/// Asked again each time the settings show it: a compositing manager on X11
+/// can start or stop while the app runs.
+final overlayUnavailableProvider =
+    FutureProvider.autoDispose<OverlayUnavailable?>(
+      (ref) => ref.watch(overlayChannelProvider).unavailableReason(),
+    );
+
 /// Owns the one [OverlayController].
 ///
 /// App-scoped and never auto-disposed, like `callControllerProvider` and for
@@ -96,6 +105,8 @@ final overlayDriverProvider = Provider<void>((ref) {
       // comes from the window's own alpha instead, applied to the whole HUD
       // at once.
       plate: palette.floatingSurface,
+      accent: palette.accent,
+      onAccent: palette.textOnAccent,
     ),
   );
 

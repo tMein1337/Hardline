@@ -512,7 +512,7 @@ class _PushToTalkSettings extends ConsumerWidget {
             // Where the key is heard is the one thing that differs between
             // systems, and the one thing somebody needs before relying on it
             // inside a game.
-            subtitle: OverlayChannel.isSupported
+            subtitle: OverlayChannel.hasGlobalPushToTalk
                 ? l10n.pushToTalkEverywhere
                 : l10n.pushToTalkInAppOnly,
             details: l10n.pushToTalkDetails,

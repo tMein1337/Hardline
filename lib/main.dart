@@ -31,6 +31,12 @@ import 'features/settings/system/window_geometry.dart';
 import 'l10n/l10n.dart';
 
 Future<void> main(List<String> args) async {
+  // The overlay's engine on Linux. GTK's embedder cannot start an engine at
+  // any function but `main`, so the runner starts it here with this flag
+  // (linux/runner/overlay_window.cc). Before anything else: none of what
+  // follows belongs in that isolate — see [runOverlayApp].
+  if (args.contains(kOverlayEngineFlag)) return overlayMain();
+
   WidgetsFlutterBinding.ensureInitialized();
   // First, so a problem report has the whole start.
   AppLog.install();
