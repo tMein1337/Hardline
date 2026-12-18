@@ -142,6 +142,15 @@ class AccountActions extends Notifier<AccountActionState> {
     // token and encryption keys would stay on disk with no row pointing at
     // them, and the device would stay signed in on the homeserver.
     final replaced = ref.read(accountRegistryProvider).byUserId(userId);
+    // ...which cannot happen while another window has it open: its row would
+    // be overwritten but its session left running there. Refused instead, as
+    // opening that account here would be.
+    if (replaced != null &&
+        replaced.storageKey != pending.storageKey &&
+        await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+      state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
+      return false;
+    }
 
     state = AccountActionState(busy: true, message: l10n.signing);
     try {
@@ -175,8 +184,20 @@ class AccountActions extends Notifier<AccountActionState> {
         pending.client,
       );
       if (!adopted) {
-        // The caller throws the database away; the session on the homeserver
-        // goes with it rather than staying behind as a stray device.
+        // The caller throws the database away, so the list must not point at
+        // it: put back the row it replaced, or drop the one it added.
+        try {
+          final registry = ref.read(accountRegistryProvider.notifier);
+          if (replaced != null) {
+            await registry.upsert(replaced);
+          } else {
+            await registry.remove(pending.storageKey);
+          }
+        } catch (error) {
+          debugPrint('Could not restore the account list: $error');
+        }
+        // The session on the homeserver goes with it rather than staying
+        // behind as a stray device.
         try {
           await pending.client.logout();
         } catch (error) {

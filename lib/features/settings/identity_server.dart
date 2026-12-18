@@ -42,14 +42,22 @@ final identityServerProvider = FutureProvider<Uri?>((ref) async {
 final _suggestedIdentityServerProvider = FutureProvider<Uri?>((ref) async {
   ref.watch(ownUserIdProvider);
   final client = ref.watch(clientProvider);
+  // Registered before the request: a provider rebuilt while it is waiting
+  // may no longer take new dispose callbacks.
+  Timer? retry;
+  ref.onDispose(() => retry?.cancel());
   try {
     final wellKnown = await client.getWellknown();
     return wellKnown.mIdentityServer?.baseUrl;
-  } catch (_) {
-    // Treated as "none suggested" for now, but asked again a little later:
-    // one dropped request should not hide the server until a restart.
-    final retry = Timer(const Duration(minutes: 1), ref.invalidateSelf);
-    ref.onDispose(retry.cancel);
+  } catch (error) {
+    // A homeserver without a `.well-known` (a 404, or a page that is not the
+    // JSON asked for) has simply suggested nothing, and asking again would
+    // get the same answer every time. Only a request that never got an
+    // answer is tried again, a little later: one dropped request should not
+    // hide the server until a restart.
+    if (error is http.ClientException || error is TimeoutException) {
+      retry = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+    }
     return null;
   }
 });
