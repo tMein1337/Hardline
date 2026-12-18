@@ -179,6 +179,23 @@ class FakeMatrixClient extends Client {
   /// screen would never find out.
   void synced() => onSync.add(SyncUpdate(nextBatch: 's${++_syncs}'));
 
+  /// [event] set in [room] and brought by a sync, as the server would.
+  void stateEvent(Room room, MatrixEvent event, {bool limited = false}) {
+    room.setState(Event.fromMatrixEvent(event, room));
+    onSync.add(
+      SyncUpdate(
+        nextBatch: 's${++_syncs}',
+        rooms: RoomsUpdate(
+          join: {
+            room.id: JoinedRoomUpdate(
+              timeline: TimelineUpdate(events: [event], limited: limited),
+            ),
+          },
+        ),
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // The requests
   // ---------------------------------------------------------------------------
@@ -210,18 +227,17 @@ class FakeMatrixClient extends Client {
     final eventId = '\$event${++_events}';
     void apply() {
       final room = getRoomById(roomId)!;
-      room.setState(
-        Event(
+      stateEvent(
+        room,
+        MatrixEvent(
           type: eventType,
           content: body,
           senderId: me,
           stateKey: stateKey,
           eventId: eventId,
           originServerTs: DateTime.now(),
-          room: room,
         ),
       );
-      synced();
     }
 
     holdState ? heldState.add(apply) : apply();

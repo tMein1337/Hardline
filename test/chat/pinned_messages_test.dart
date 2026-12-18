@@ -81,7 +81,9 @@ void main() {
       () async {
         final room = client.addRoom(_room, levels: {client.me: 50});
         pin([r'$1']);
-        final container = ProviderContainer();
+        final container = ProviderContainer(
+          overrides: [clientProvider.overrideWithValue(client)],
+        );
         addTearDown(container.dispose);
         final sent = container.read(sentPinsProvider.notifier);
 
@@ -525,12 +527,14 @@ void main() {
       await sent.setPinned(room, r'$b', pinned: false);
       // The first sync comes, the second not yet.
       client.heldState.removeAt(0)();
+      await pumpEventQueue();
       expect(sent.current(room), [r'$a']);
 
       await sent.setPinned(room, r'$c', pinned: true);
       for (final sync in client.heldState) {
         sync();
       }
+      await pumpEventQueue();
       expect(room.pinnedEventIds, [r'$a', r'$c']);
       expect(sent.current(room), [r'$a', r'$c']);
     });
@@ -548,6 +552,7 @@ void main() {
       await sent.setPinned(room, r'$x', pinned: false);
       // Our change and another moderator's pin of $y after it arrive.
       client.heldState.removeAt(0)();
+      await pumpEventQueue();
       pin([r'$a', r'$y']);
       expect(sent.current(room), [r'$a', r'$y']);
 
@@ -567,9 +572,11 @@ void main() {
       client.holdState = true;
 
       await sent.setPinned(room, r'$x', pinned: true);
-      // Another moderator's change, after ours, comes first.
-      room.setState(
-        Event(
+      // Our change and another moderator's after it come in one sync.
+      client.heldState.removeAt(0)();
+      client.stateEvent(
+        room,
+        MatrixEvent(
           type: EventTypes.RoomPinnedEvents,
           content: {
             'pinned': [r'$a'],
@@ -578,14 +585,43 @@ void main() {
           stateKey: '',
           eventId: r'$theirs',
           originServerTs: DateTime.now(),
-          room: room,
         ),
       );
+      await pumpEventQueue();
       expect(sent.current(room), [r'$a']);
 
       await sent.setPinned(room, r'$y', pinned: true);
-      client.heldState.removeAt(1)();
+      client.heldState.removeAt(0)();
       expect(room.pinnedEventIds, [r'$a', r'$y']);
+    });
+
+    test('a change by somebody else before ours keeps ours on top', () async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$a']);
+      final container = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final sent = container.read(sentPinsProvider.notifier);
+      client.holdState = true;
+
+      await sent.setPinned(room, r'$x', pinned: true);
+      // Theirs, ordered before ours, comes after our answer.
+      client.stateEvent(
+        room,
+        MatrixEvent(
+          type: EventTypes.RoomPinnedEvents,
+          content: {
+            'pinned': [r'$a', r'$w'],
+          },
+          senderId: '@mod:example.org',
+          stateKey: '',
+          eventId: r'$theirs',
+          originServerTs: DateTime.now(),
+        ),
+      );
+      await pumpEventQueue();
+      expect(sent.current(room), [r'$a', r'$w', r'$x']);
     });
 
     test('opening the pins again keeps the way back', () async {
