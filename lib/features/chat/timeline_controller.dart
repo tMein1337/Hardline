@@ -212,6 +212,9 @@ class TimelineController extends ChangeNotifier {
   /// reading that here sees the new state.
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
+    if (_forgetChanged(sync.rooms?.join?[roomId]?.timeline?.events)) {
+      notifyListeners();
+    }
     final ephemeral = sync.rooms?.join?[roomId]?.ephemeral;
     if (ephemeral == null ||
         !ephemeral.any((event) => event.type == 'm.receipt')) {
@@ -219,6 +222,30 @@ class TimelineController extends ChangeNotifier {
     }
     _rebuildReadMarks();
     notifyListeners();
+  }
+
+  /// Forgets what [fetchEvent] found of a message that [events] delete or
+  /// edit, so that the next look fetches it as it is now. True if any.
+  bool _forgetChanged(List<MatrixEvent>? events) {
+    if (events == null || _found.isEmpty) return false;
+    var forgot = false;
+    for (final event in events) {
+      final relation = event.content.tryGetMap<String, Object?>('m.relates_to');
+      final String? target;
+      if (event.type == EventTypes.Redaction) {
+        target = event.redacts ?? event.content.tryGet<String>('redacts');
+      } else if (relation?['rel_type'] == RelationshipTypes.edit) {
+        target = relation?['event_id'] as String?;
+      } else {
+        target = null;
+      }
+      if (target == null || !_found.containsKey(target)) continue;
+      _found.remove(target);
+      _foundOriginals.remove(target);
+      _fetched.remove(target);
+      forgot = true;
+    }
+    return forgot;
   }
 
   /// The newest event a read receipt may point at, or null if there is none.

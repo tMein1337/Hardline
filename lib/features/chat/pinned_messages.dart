@@ -118,7 +118,8 @@ class SentPins extends Notifier<Map<String, int>> {
   /// server's answer to the request.
   final _seen = <String, List<String>>{};
 
-  /// Syncs heard so far. The client asks for each only once the last is in.
+  /// Server syncs heard so far. The client asks for each only once the last
+  /// is in.
   int _syncs = 0;
 
   static const heldFor = Duration(minutes: 2);
@@ -153,7 +154,9 @@ class SentPins extends Notifier<Map<String, int>> {
   }
 
   void _onSync(SyncUpdate sync) {
-    _syncs++;
+    // Only the server's: the SDK also passes on history pages, decrypted
+    // events and send states as syncs of its own, with no batch token.
+    if (sync.nextBatch.isNotEmpty) _syncs++;
     final joined = sync.rooms?.join;
     if (joined == null) return;
     for (final MapEntry(key: roomId, value: update) in joined.entries) {

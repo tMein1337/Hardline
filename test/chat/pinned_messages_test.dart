@@ -645,6 +645,8 @@ void main() {
       );
 
       await sent.setPinned(room, r'$a', pinned: false);
+      // A history page passed on as a sync of the SDK's own is no sync.
+      client.onSync.add(SyncUpdate(nextBatch: ''));
       // Made before our write was stored: ours is still to come.
       client.stateEvent(room, theirs(r'$t1'), limited: true);
       await pumpEventQueue();
