@@ -65,6 +65,29 @@ mixin VideoTrack on Track {
   void removeViewRegistration(VideoTrackViewRegistration registration) {
     viewRegistrations.remove(registration);
   }
+
+  /// Hardline patch: views of this track that no widget of this engine draws,
+  /// by owner, with the size they are drawn at in physical pixels.
+  ///
+  /// Hardline's call overlay is a second Flutter engine; its video is drawn
+  /// from a texture this engine's renderer never sees. Without an entry here,
+  /// adaptive stream finds no visible view and has the server pause the track
+  /// the moment the call grid is off screen, which is exactly when the
+  /// overlay is in use.
+  final Map<Object, Size> externalViews = {};
+
+  /// Hardline patch: adds, resizes or (with a null [physicalSize]) removes the
+  /// external view [owner] draws. See [externalViews].
+  void setExternalView(Object owner, Size? physicalSize) {
+    if (physicalSize == null) {
+      externalViews.remove(owner);
+    } else {
+      externalViews[owner] = physicalSize;
+      // Resumes a track adaptive stream had paused, without waiting for the
+      // next visibility tick.
+      onVideoViewBuild?.call();
+    }
+  }
 }
 
 /// Used to group [LocalAudioTrack] and [RemoteAudioTrack].

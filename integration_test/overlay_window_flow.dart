@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show WebRTC;
 import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/hotkeys/hotkey_action.dart';
 import 'package:hardline/features/hotkeys/hotkey_binder.dart';
@@ -643,6 +644,33 @@ void main() {
       tester,
       () => platePixels() > 1000,
       reason: 'the roster to appear in a capture once exclusion is off',
+    );
+
+    await hangUp(tester);
+  });
+
+  // Video in the overlay: the app's flutter_webrtc makes the renderer, on the
+  // overlay engine's texture registrar, which the runner hands it when that
+  // engine starts. A texture id back means the wiring between the runner, the
+  // patched plugin and the second engine holds; drawing it is an ordinary
+  // `Texture` widget.
+  testWidgets('a video texture can be made on the overlay\'s engine', (
+    tester,
+  ) async {
+    await prepare(tester);
+    await launch();
+    await showRoster(tester);
+
+    final created = await WebRTC.invokeMethod<Map<Object?, Object?>, Object>(
+      'hardlineOverlayRendererCreate',
+      <String, Object?>{},
+    );
+    final textureId = created?['textureId'];
+    expect(textureId, isA<int>());
+
+    await WebRTC.invokeMethod<void, Object>(
+      'hardlineOverlayRendererDispose',
+      <String, Object?>{'textureId': textureId},
     );
 
     await hangUp(tester);

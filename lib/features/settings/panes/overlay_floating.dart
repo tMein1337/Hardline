@@ -530,6 +530,8 @@ class _SelectedLayout extends ConsumerWidget {
               style: context.text.timestamp.copyWith(color: colors.warning),
             ),
           ),
+        if (OverlayChannel.hasVideo)
+          _VideoSettings(layout: layout, onChanged: change),
         SettingsToggleRow(
           key: const Key('overlay_show_names'),
           value: layout.showNames,
@@ -600,6 +602,15 @@ class _OverlayPreview extends ConsumerWidget {
     OverlayPerson(userId: 'mara', name: 'Mara', avatar: null),
   ];
 
+  /// [_people], with a camera for the first one when the layout shows video.
+  static List<OverlayPerson> _peopleFor(OverlayLayout layout) => [
+    if (!layout.showsVideo)
+      _people.first
+    else
+      _people.first.withVideos(const [OverlayVideo.placeholder]),
+    ..._people.skip(1),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
@@ -613,6 +624,8 @@ class _OverlayPreview extends ConsumerWidget {
       plate: colors.floatingSurface.toARGB32(),
       accent: colors.accent.toARGB32(),
       onAccent: colors.textOnAccent.toARGB32(),
+      quietRing: colors.textMuted.toARGB32() | 0xFF000000,
+      danger: colors.voiceControlDanger.toARGB32() | 0xFF000000,
     );
 
     return Column(
@@ -650,7 +663,7 @@ class _OverlayPreview extends ConsumerWidget {
                           opacity: layout.activeOpacity.clamp(0.0, 1.0),
                           child: OverlayHud(
                             snapshot: OverlaySnapshot(
-                              people: _people,
+                              people: _peopleFor(layout),
                               layout: layout,
                               palette: palette,
                               editing: false,

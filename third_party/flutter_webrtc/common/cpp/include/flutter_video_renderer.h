@@ -24,7 +24,8 @@ class FlutterVideoRenderer
                   BinaryMessenger* messenger,
                   TaskRunner* task_runner,
                   std::unique_ptr<flutter::TextureVariant> texture,
-                  int64_t texture_id);
+                  int64_t texture_id,
+                  const std::string& channel_prefix = "FlutterWebRTC/Texture");
 
   virtual const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width,
                                                            size_t height) const;
@@ -79,9 +80,55 @@ class FlutterVideoRendererManager {
   void VideoRendererDispose(int64_t texture_id,
                             std::unique_ptr<MethodResultProxy> result);
 
+  // Hardline patch: renderers whose texture belongs to a second engine.
+  //
+  // Hardline's call overlay on Windows is a second Flutter engine in the same
+  // process, and it cannot register this plugin itself: the plugin keeps one
+  // process-wide instance, and a second registration would take the app's
+  // calls over. So the app engine creates renderers here, on the overlay's
+  // texture registrar, and hands the overlay the texture ids. Size and
+  // rotation events still go to the app engine, on
+  // "FlutterWebRTC/OverlayTexture<id>".
+  //
+  // Null `registrar` means the overlay engine is gone; every overlay renderer
+  // is disposed first, while the old registrar is still valid.
+  void SetOverlayTextureRegistrar(TextureRegistrar* registrar);
+
+  void CreateOverlayRendererTexture(std::unique_ptr<MethodResultProxy> result);
+
+  void OverlayRendererSetSrcObject(int64_t texture_id,
+                                   const std::string& stream_id,
+                                   const std::string& owner_tag,
+                                   const std::string& track_id,
+                                   std::unique_ptr<MethodResultProxy> result);
+
+  void OverlayRendererDispose(int64_t texture_id,
+                              std::unique_ptr<MethodResultProxy> result);
+
+  // Disposes every overlay renderer. Called before the plugin goes away, while
+  // the overlay engine may well still be drawing them.
+  void DisposeOverlayRenderers();
+
  private:
+  // Points `renderer` at the track, as videoRendererSetSrcObject does.
+  // Returns whether a track was found and attached.
+  bool AttachTrack(FlutterVideoRenderer* renderer,
+                   const std::string& stream_id,
+                   const std::string& owner_tag,
+                   const std::string& track_id);
+
+  // Stops `renderer` and releases its texture from `registrar`, keeping the
+  // renderer alive until the engine has let go of the texture.
+  static void ReleaseRenderer(TextureRegistrar* registrar,
+                              int64_t texture_id,
+                              scoped_refptr<FlutterVideoRenderer> renderer);
+
   FlutterWebRTCBase* base_;
   std::map<int64_t, scoped_refptr<FlutterVideoRenderer>> renderers_;
+
+  // Hardline patch, see SetOverlayTextureRegistrar.
+  TextureRegistrar* overlay_textures_ = nullptr;
+  std::map<int64_t, scoped_refptr<FlutterVideoRenderer>> overlay_renderers_;
 };
 
 }  // namespace flutter_webrtc_plugin

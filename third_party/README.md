@@ -38,6 +38,21 @@ package can send it in stereo:
 
 Upstream had neither as of flutter_webrtc 1.8.0 and livekit_client 2.15.0.
 
+## Why: video in the call overlay
+
+The Windows call overlay is a second Flutter engine in the same process
+(`windows/runner/overlay_window.cpp`). It cannot register flutter_webrtc
+itself, because the plugin keeps one process-wide instance.
+
+- **flutter_webrtc** can create a video renderer whose texture belongs to the
+  overlay's engine (`hardlineOverlayRenderer*` methods,
+  `FlutterWebRTCPluginSetOverlayRegistrar`, which the runner calls when the
+  overlay engine starts and before it goes). The overlay draws it with a plain
+  `Texture` widget.
+- **livekit_client** pauses a track that no widget of its engine shows
+  (adaptive stream). `VideoTrack.setExternalView` counts a view drawn
+  elsewhere, at the size it is drawn.
+
 ## Updating
 
 To move to a newer upstream version: replace the directory with the new

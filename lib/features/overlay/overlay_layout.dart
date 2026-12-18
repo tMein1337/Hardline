@@ -35,6 +35,11 @@ const kDefaultActiveOpacity = 1.0;
 const kMinOverlayAvatar = 20.0;
 const kMaxOverlayAvatar = 96.0;
 
+/// Narrowest and widest video tile, in logical pixels.
+const kMinOverlayVideo = 96.0;
+const kMaxOverlayVideo = 480.0;
+const kDefaultOverlayVideo = 160.0;
+
 /// One arrangement of the overlay, with a name.
 ///
 /// Named and identified rather than anonymous, because a layout is not owned by
@@ -57,6 +62,9 @@ class OverlayLayout {
     this.showNames = true,
     this.idleOpacity = kDefaultIdleOpacity,
     this.activeOpacity = kDefaultActiveOpacity,
+    this.showCameras = false,
+    this.showScreens = false,
+    this.videoWidth = kDefaultOverlayVideo,
   });
 
   /// [name] as shown: the untouched default layout is named in the app's
@@ -100,6 +108,17 @@ class OverlayLayout {
       // migrated once; a zero written since is a real choice and is kept.
       idleOpacity: _migratedIdleOpacity(json),
       activeOpacity: _fraction(json['activeOpacity'], kDefaultActiveOpacity),
+      // Both off when missing: video over a game is something to choose,
+      // and it keeps each shown track streaming while the call grid is off
+      // screen.
+      showCameras: json['cameras'] == true,
+      showScreens: json['screens'] == true,
+      videoWidth: _clamped(
+        json['videoWidth'],
+        kMinOverlayVideo,
+        kMaxOverlayVideo,
+        kDefaultOverlayVideo,
+      ),
     );
   }
 
@@ -131,6 +150,19 @@ class OverlayLayout {
   /// somebody else's screen.
   final double activeOpacity;
 
+  /// Whether cameras are drawn in place of avatars.
+  final bool showCameras;
+
+  /// Whether screen shares are. One's own never: it would be the screen
+  /// drawn into itself.
+  final bool showScreens;
+
+  /// Whether any video is drawn.
+  bool get showsVideo => showCameras || showScreens;
+
+  /// How wide one video tile is; its height follows the video.
+  final double videoWidth;
+
   OverlayLayout copyWith({
     String? name,
     double? x,
@@ -140,6 +172,9 @@ class OverlayLayout {
     bool? showNames,
     double? idleOpacity,
     double? activeOpacity,
+    bool? showCameras,
+    bool? showScreens,
+    double? videoWidth,
   }) => OverlayLayout(
     id: id,
     name: name ?? this.name,
@@ -150,6 +185,9 @@ class OverlayLayout {
     showNames: showNames ?? this.showNames,
     idleOpacity: idleOpacity ?? this.idleOpacity,
     activeOpacity: activeOpacity ?? this.activeOpacity,
+    showCameras: showCameras ?? this.showCameras,
+    showScreens: showScreens ?? this.showScreens,
+    videoWidth: videoWidth ?? this.videoWidth,
   );
 
   Map<String, Object?> toJson() => {
@@ -162,6 +200,9 @@ class OverlayLayout {
     'showNames': showNames,
     'idleOpacity': idleOpacity,
     'activeOpacity': activeOpacity,
+    'cameras': showCameras,
+    'screens': showScreens,
+    'videoWidth': videoWidth,
   };
 
   @override
@@ -176,7 +217,10 @@ class OverlayLayout {
           avatarSize == other.avatarSize &&
           showNames == other.showNames &&
           idleOpacity == other.idleOpacity &&
-          activeOpacity == other.activeOpacity;
+          activeOpacity == other.activeOpacity &&
+          showCameras == other.showCameras &&
+          showScreens == other.showScreens &&
+          videoWidth == other.videoWidth;
 
   @override
   int get hashCode => Object.hash(
@@ -189,6 +233,9 @@ class OverlayLayout {
     showNames,
     idleOpacity,
     activeOpacity,
+    showCameras,
+    showScreens,
+    videoWidth,
   );
 }
 

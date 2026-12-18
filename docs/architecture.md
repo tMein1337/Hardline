@@ -136,6 +136,12 @@ no providers, no preferences. The app sends it snapshots over a message channel
 draws them. Why that is forced rather than chosen is explained at the top of
 `features/overlay/overlay_app.dart`.
 
+Video is the exception to "only snapshots": the app's flutter_webrtc creates
+renderers directly on the overlay engine's textures
+(`features/overlay/overlay_video.dart`, patch in
+[`third_party/`](../third_party/README.md)), and the overlay is only told the
+texture ids.
+
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
 

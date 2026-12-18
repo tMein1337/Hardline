@@ -5,7 +5,7 @@ import '../../l10n/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Color;
+import 'package:flutter/material.dart' show Color, Size;
 import 'package:http/http.dart' as http;
 
 import '../voice/live_participant.dart';
@@ -13,6 +13,7 @@ import '../voice/speaking_participants.dart';
 import 'overlay_channel.dart';
 import 'overlay_layout.dart';
 import 'overlay_prefs_state.dart';
+import 'overlay_video.dart';
 import 'overlay_wire.dart';
 
 /// The size the overlay's avatars are fetched at.
@@ -40,6 +41,7 @@ class OverlayController {
     required this.channel,
     required this.persistLayout,
     required this.fetchAvatar,
+    this.openVideo,
   }) {
     _subscriptions.addAll([
       channel.foregroundApp.listen(_onForegroundApp),
@@ -55,6 +57,9 @@ class OverlayController {
   /// Resolves an `mxc://` to image bytes, or null when there is no avatar.
   final Future<Uint8List?> Function(String mxcUri, int pixels) fetchAvatar;
 
+  /// Opens a video renderer on the overlay's engine. Null draws avatars only.
+  final OverlayVideoOpener? openVideo;
+
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
   OverlayPrefsState _prefs = const OverlayPrefsState();
@@ -65,6 +70,24 @@ class OverlayController {
   );
 
   List<OverlayPerson> _people = const [];
+
+  /// Everybody's video, by Matrix user, cameras first. Collected from all of
+  /// a person's devices, since the HUD has one entry per person.
+  Map<String, List<CallVideoFeed>> _feeds = const {};
+
+  /// Who has every microphone muted, by Matrix user.
+  Set<String> _muted = const {};
+
+  /// Open renderers, by `CallVideoFeed.key`. Only while the window is shown:
+  /// a renderer costs a frame conversion per frame whether or not anything
+  /// draws it.
+  final Map<String, OverlayVideoRenderer> _renderers = {};
+
+  /// Feeds whose renderer could not be opened, with the track that failed, so
+  /// a reconcile does not retry one on every roster change. A new track under
+  /// the same feed is tried again, by the same test as
+  /// `OverlayVideoRenderer.shows`. Forgotten when the window is hidden.
+  final Map<String, ({Object track, String? mediaTrackId})> _failedFeeds = {};
   String _foregroundExecutable = '';
   bool _inCall = false;
   bool _editing = false;
@@ -152,6 +175,7 @@ class OverlayController {
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
+    await _closeVideos();
     await channel.hide();
     // Deliberately not `channel.dispose()`. The channel is shared — see
     // `overlayChannelProvider` — and closing it here would take the hotkey
@@ -236,7 +260,11 @@ class OverlayController {
     // question a corner of a game screen should be asking.
     final seen = <String>{};
     final people = <({String userId, String name, String? mxc})>[];
+    final feeds = <String, List<CallVideoFeed>>{};
+    final audible = <String>{};
     for (final participant in participants) {
+      feeds.putIfAbsent(participant.userId, () => []).addAll(participant.feeds);
+      if (!participant.micMuted) audible.add(participant.userId);
       if (!seen.add(participant.userId)) continue;
       people.add((
         userId: participant.userId,
@@ -261,6 +289,15 @@ class OverlayController {
     //
     // A face that arrives a beat late is a far smaller thing than an overlay
     // that does not arrive at all.
+    _feeds = {
+      for (final entry in feeds.entries)
+        entry.key: [
+          ...entry.value.where((feed) => !feed.isScreenShare),
+          ...entry.value.where((feed) => feed.isScreenShare),
+        ],
+    };
+    // Muted only when every device they are in the call from is.
+    _muted = seen.difference(audible);
     _people = _describe(people);
     await _reconcile();
 
@@ -291,6 +328,7 @@ class OverlayController {
         userId: person.userId,
         name: person.name,
         avatar: person.mxc == null ? null : _avatars[person.mxc],
+        muted: _muted.contains(person.userId),
       ),
   ];
 
@@ -331,6 +369,9 @@ class OverlayController {
   /// linger that is already running.
   bool _speakingNow = false;
 
+  /// Whether the last snapshot drew any video. See [_idleOpacityByte].
+  bool _videoOnHud = false;
+
   void _onSpeechChanged(bool anybodySpeaking) {
     _speakingNow = anybodySpeaking;
     _lingerTimer?.cancel();
@@ -361,8 +402,13 @@ class OverlayController {
   }
 
   /// The idle opacity of whichever layout is in force, as a byte.
-  int get _idleOpacityByte =>
-      (activeLayout.idleOpacity.clamp(0.0, 1.0) * 255).round();
+  ///
+  /// While video is on the HUD the window does not fade at all: the design
+  /// keeps every name readable and fades only the quiet tiles, which the HUD
+  /// does itself (`_Videos.brightness`) with the same setting.
+  int get _idleOpacityByte => _videoOnHud
+      ? _activeOpacityByte
+      : (activeLayout.idleOpacity.clamp(0.0, 1.0) * 255).round();
 
   /// The same, for while somebody is talking.
   int get _activeOpacityByte =>
@@ -459,6 +505,9 @@ class OverlayController {
   /// Whatever was pushed before this may have been dropped, and there is no
   /// way to ask. Sending the state again costs one snapshot per engine start.
   void _onReady() {
+    // Video renderers stay as they are, also on a second announcement: the
+    // runner never replaces a working overlay engine, so their textures are
+    // still on the one that is listening.
     _engineSeen = true;
     final since = _sinceShow;
     debugPrint(
@@ -649,18 +698,29 @@ class OverlayController {
         _revealWatchdog?.cancel();
         _revealWatchdog = null;
         _sinceShow = null;
+        await _closeVideos();
         await channel.hide();
       }
       return;
     }
 
+    // Renderers need the overlay engine, which the first `show` creates; that
+    // pass shows avatars and asks for one more, which adds the video.
+    if (_shown) await _syncVideos();
+    if (_disposed) return;
+
     final snapshot = OverlaySnapshot(
-      people: _people,
+      people: _withVideos(_people),
       layout: activeLayout,
       palette: _palette,
       editing: _editing,
       language: l10n.localeName,
     );
+    final videoOnHud = snapshot.people.any((p) => p.videos.isNotEmpty);
+    if (videoOnHud != _videoOnHud) {
+      _videoOnHud = videoOnHud;
+      refreshOpacity();
+    }
 
     if (!_shown) {
       // Before the window exists, so its very first frame is keyed correctly.
@@ -707,6 +767,7 @@ class OverlayController {
       if (_lastSpeaking != null) {
         await channel.pushState(_lastSpeaking!.encode());
       }
+      if (_wantedFeeds().isNotEmpty) _reconcileDirty = true;
       return;
     }
 
@@ -733,6 +794,127 @@ class OverlayController {
       }
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Video
+  // ---------------------------------------------------------------------------
+
+  /// The feeds the active layout draws, by key.
+  Map<String, CallVideoFeed> _wantedFeeds() {
+    final layout = activeLayout;
+    if (openVideo == null || !layout.showsVideo) return const {};
+    return {
+      for (final feeds in _feeds.values)
+        for (final feed in feeds)
+          if (feed.isScreenShare
+              ? layout.showScreens && !feed.isLocal
+              : layout.showCameras)
+            feed.key: feed,
+    };
+  }
+
+  /// Opens a renderer for every feed the layout draws and closes the rest.
+  Future<void> _syncVideos() async {
+    final open = openVideo;
+    final wanted = _wantedFeeds();
+
+    for (final key in _renderers.keys.toList()) {
+      // Kept only while it still draws what the feed carries. LiveKit swaps
+      // the track under a feed on a camera switch or a resubscription, and a
+      // renderer left on the old one shows a frozen frame.
+      final feed = wanted[key];
+      final renderer = _renderers[key];
+      if (renderer == null) continue;
+      if (feed != null && renderer.shows(feed.track)) continue;
+      _renderers.remove(key);
+      renderer.frame.removeListener(_onVideoFrame);
+      await renderer.dispose();
+      // Hidden or torn down meanwhile, which closed the rest already.
+      if (_disposed || !_shown) return;
+    }
+
+    if (open != null) {
+      for (final MapEntry(:key, value: feed) in wanted.entries) {
+        final failed = _failedFeeds[key];
+        if (_renderers.containsKey(key) ||
+            (failed != null &&
+                identical(failed.track, feed.track) &&
+                failed.mediaTrackId == feed.track.mediaStreamTrack.id)) {
+          continue;
+        }
+        OverlayVideoRenderer? renderer;
+        try {
+          renderer = await open(feed.track);
+        } catch (error) {
+          debugPrint('[overlay] video renderer failed: $error');
+        }
+        // Hidden or torn down while that was out: the renderer belongs to a
+        // window that is no longer shown.
+        if (_disposed || !_shown) {
+          await renderer?.dispose();
+          return;
+        }
+        if (renderer == null) {
+          _failedFeeds[key] = (
+            track: feed.track,
+            mediaTrackId: feed.track.mediaStreamTrack.id,
+          );
+          continue;
+        }
+        renderer.frame.addListener(_onVideoFrame);
+        _renderers[key] = renderer;
+      }
+    }
+
+    final width = activeLayout.videoWidth;
+    for (final MapEntry(:key, value: renderer) in _renderers.entries) {
+      final video = _videoOf(wanted[key], renderer);
+      renderer.setDrawnSize(Size(width, width / video.aspectRatio));
+    }
+  }
+
+  /// A frame size or rotation changed, which changes the tile's shape.
+  void _onVideoFrame() {
+    if (_disposed) return;
+    unawaited(_reconcile());
+  }
+
+  Future<void> _closeVideos() async {
+    final renderers = _renderers.values.toList();
+    _renderers.clear();
+    _failedFeeds.clear();
+    for (final renderer in renderers) {
+      renderer.frame.removeListener(_onVideoFrame);
+      await renderer.dispose();
+    }
+  }
+
+  OverlayVideo _videoOf(CallVideoFeed? feed, OverlayVideoRenderer renderer) {
+    final frame = renderer.frame.value;
+    final screen = feed?.isScreenShare ?? false;
+    return OverlayVideo(
+      textureId: renderer.textureId,
+      width: frame.width,
+      height: frame.height,
+      rotation: frame.rotation,
+      screen: screen,
+      // One's own camera mirrored, as the call grid and every mirror do.
+      mirror: (feed?.isLocal ?? false) && !screen,
+    );
+  }
+
+  /// [people] with the video each of them shows.
+  List<OverlayPerson> _withVideos(List<OverlayPerson> people) {
+    if (_renderers.isEmpty) return people;
+    return [
+      for (final person in people)
+        person.withVideos([
+          for (final feed in _feeds[person.userId] ?? const <CallVideoFeed>[])
+            if (_renderers[feed.key] case final renderer?)
+              _videoOf(feed, renderer),
+        ]),
+    ];
+  }
 }
 
 /// Resolves the palette the HUD draws with from the app's own theme.
@@ -746,12 +928,18 @@ OverlayPalette overlayPaletteFrom({
   required Color plate,
   required Color accent,
   required Color onAccent,
+  required Color quietRing,
+  required Color danger,
 }) => OverlayPalette(
   speakingRing: speakingRing.toARGB32(),
   text: text.toARGB32(),
   plate: plate.toARGB32(),
   accent: accent.toARGB32(),
   onAccent: onAccent.toARGB32(),
+  // Forced opaque: the window is colour-keyed, so alpha would blend towards
+  // the key rather than the game.
+  quietRing: quietRing.toARGB32() | 0xFF000000,
+  danger: danger.toARGB32() | 0xFF000000,
 );
 
 /// Fetches an avatar thumbnail as bytes.

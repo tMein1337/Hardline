@@ -42,6 +42,8 @@ void main() {
         showNames: false,
         idleOpacity: 0.2,
         activeOpacity: 0.5,
+        showScreens: true,
+        videoWidth: 300,
       );
       notifier().updateLayout(original);
 
@@ -56,6 +58,9 @@ void main() {
       expect(copy.showNames, isFalse);
       expect(copy.idleOpacity, 0.2);
       expect(copy.activeOpacity, 0.5);
+      expect(copy.showCameras, isFalse);
+      expect(copy.showScreens, isTrue);
+      expect(copy.videoWidth, 300);
     });
   });
 

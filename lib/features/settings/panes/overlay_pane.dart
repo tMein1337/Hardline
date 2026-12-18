@@ -432,6 +432,8 @@ class _LayoutEditor extends ConsumerWidget {
               ),
             ),
           ),
+        if (OverlayChannel.hasVideo)
+          _VideoSettings(layout: layout, onChanged: onChanged),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: layout.showNames,
@@ -810,6 +812,56 @@ class _LingerCard extends ConsumerWidget {
             Text(_format(kMaxOverlayLinger), style: context.text.timestamp),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Which video replaces avatars, and how large it is. One widget for both
+/// designs' layout editors.
+class _VideoSettings extends StatelessWidget {
+  const _VideoSettings({required this.layout, required this.onChanged});
+
+  final OverlayLayout layout;
+  final void Function(OverlayLayout layout, {bool write}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsToggleRow(
+          key: const Key('overlay_show_cameras'),
+          value: layout.showCameras,
+          title: l10n.overlayShowCameras,
+          subtitle: l10n.videoInsteadOfAvatar,
+          onChanged: (value) => onChanged(layout.copyWith(showCameras: value)),
+        ),
+        SettingsToggleRow(
+          key: const Key('overlay_show_screens'),
+          value: layout.showScreens,
+          title: l10n.overlayShowScreens,
+          subtitle: l10n.neverYourOwn,
+          onChanged: (value) => onChanged(layout.copyWith(showScreens: value)),
+        ),
+        if (layout.showsVideo) ...[
+          _Slider(
+            label: l10n.videoWidth,
+            value: layout.videoWidth,
+            min: kMinOverlayVideo,
+            max: kMaxOverlayVideo,
+            format: (value) => '${value.round()} px',
+            onChanged: (value) =>
+                onChanged(layout.copyWith(videoWidth: value), write: false),
+            onCommit: (value) => onChanged(layout.copyWith(videoWidth: value)),
+          ),
+          Text(
+            l10n.heightFollowsVideo,
+            style: context.text.timestamp.copyWith(
+              color: context.colors.textMuted,
+            ),
+          ),
+        ],
       ],
     );
   }

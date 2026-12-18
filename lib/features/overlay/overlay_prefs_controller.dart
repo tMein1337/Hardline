@@ -87,6 +87,9 @@ class OverlayPrefsController extends Notifier<OverlayPrefsState> {
       // Was left out, so duplicating a layout set to 50% while talking gave
       // a copy at full — the one setting that silently did not come along.
       activeOpacity: layout.activeOpacity,
+      showCameras: layout.showCameras,
+      showScreens: layout.showScreens,
+      videoWidth: layout.videoWidth,
     );
     _write(state.copyWith(layouts: [...state.layouts, created]));
     return created;
