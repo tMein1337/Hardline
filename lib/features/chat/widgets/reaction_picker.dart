@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../common/context_card.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../emoji_data.dart';
@@ -30,6 +31,7 @@ Future<String?> showReactionPicker(
       ),
     );
   }
+  final origin = rootOverlayOrigin(context);
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
@@ -37,7 +39,7 @@ Future<String?> showReactionPicker(
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 90),
     pageBuilder: (context, _, _) => CustomSingleChildLayout(
-      delegate: _BesideAnchor(anchor),
+      delegate: _BesideAnchor(anchor.shift(-origin)),
       child: const ReactionPicker(),
     ),
     transitionBuilder: (context, animation, _, child) =>

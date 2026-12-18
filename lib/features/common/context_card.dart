@@ -93,6 +93,7 @@ Future<T?> showContextCard<T>(
           ? box.localToGlobal(box.size.center(Offset.zero))
           : Offset.zero);
 
+  final origin = rootOverlayOrigin(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
@@ -100,7 +101,7 @@ Future<T?> showContextCard<T>(
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 160),
     pageBuilder: (dialogContext, _, _) => _Placed(
-      anchor: anchor,
+      anchor: anchor - origin,
       width: width,
       above: above,
       child: builder(dialogContext),
@@ -120,6 +121,20 @@ Future<T?> showContextCard<T>(
       );
     },
   );
+}
+
+/// Where the root navigator's overlay starts on screen, in global
+/// coordinates.
+///
+/// Not always the corner of the window: in the browser the app is moved in
+/// from the screen's edges, clear of a notch or the status bar
+/// (`BrowserSafeArea`). A card placed in the overlay by a global position has
+/// to take this off first.
+Offset rootOverlayOrigin(BuildContext context) {
+  final overlay = Navigator.maybeOf(context, rootNavigator: true)?.overlay;
+  final box = overlay?.context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return Offset.zero;
+  return box.localToGlobal(Offset.zero);
 }
 
 class _Placed extends StatelessWidget {
