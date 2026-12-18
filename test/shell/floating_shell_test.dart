@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -650,6 +651,52 @@ void main() {
       );
       await drag.up();
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('side card tabs show icons, the open one its name too', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({
+            'sideCardOpen': true,
+            'sideCardWidth': kSideCardRange.$1,
+          }),
+        },
+      );
+      final card = find.byKey(const Key('side_card'));
+      Finder inCard(String text) =>
+          find.descendant(of: card, matching: find.text(text));
+      expect(inCard('Members'), findsOneWidget);
+      expect(inCard('Media'), findsNothing);
+      expect(find.byTooltip('Media'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('side_tab_1_media')));
+      await tester.pumpAndSettle();
+      expect(inCard('Media'), findsOneWidget);
+      expect(inCard('Members'), findsNothing);
+
+      // Even at the narrowest width every tab is in view, none cut off.
+      final strip = tester.getRect(card);
+      for (final tab in SideTab.shown) {
+        final rect = tester.getRect(find.byKey(Key('side_tab_1_${tab.name}')));
+        expect(rect.left, greaterThanOrEqualTo(strip.left));
+        expect(rect.right, lessThanOrEqualTo(strip.right));
+        expect(rect.width, greaterThanOrEqualTo(28));
+      }
+      expect(tester.takeException(), isNull);
+
+      // A screen reader can switch tabs too.
+      final semantics = tester.ensureSemantics();
+      final node = tester.getSemantics(
+        find.byKey(const Key('side_tab_1_threads')),
+      );
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(inCard('Threads'), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('the conversation keeps the same gap to the cards either '
