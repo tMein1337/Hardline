@@ -944,6 +944,30 @@ void main() {
       expect(c.read(selectedRoomIdProvider), _dm);
     });
 
+    testWidgets('a cancelled drag out of a zone keeps the pin', (tester) async {
+      await pump(
+        tester,
+        values: {
+          'pinned_dms_top_v1:@me:example.org': [_dm],
+        },
+      );
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('top_dm_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await gesture.moveTo(const Offset(900, 500));
+      await tester.pumpAndSettle();
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNull);
+      expect(c.read(pinnedTopDmsProvider), [_dm]);
+    });
+
     testWidgets('a finger swipe on a chat does not pick it up', (tester) async {
       await pump(tester);
       await showHome(tester);

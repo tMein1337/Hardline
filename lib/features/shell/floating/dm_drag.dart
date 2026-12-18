@@ -60,6 +60,16 @@ class DmDragController extends Notifier<DmDragState?> {
 
   void notePointer(int pointer) => _pointer = pointer;
 
+  /// Whether the drag's pointer was cancelled rather than let go: the window
+  /// lost the mouse, or the system took the touch. That is no drop outside
+  /// the zones, and unpins nothing.
+  bool get pointerCancelled => _pointerCancelled;
+  bool _pointerCancelled = false;
+
+  void notePointerCancel(int pointer) {
+    if (pointer == _pointer) _pointerCancelled = true;
+  }
+
   @override
   DmDragState? build() {
     ref.onDispose(_stopWatching);
@@ -67,6 +77,7 @@ class DmDragController extends Notifier<DmDragState?> {
   }
 
   void start(DmDragData data) {
+    _pointerCancelled = false;
     state = DmDragState(data);
     // The Draggable says when its drag ends, but only while it is mounted:
     // a row rebuilt away mid-drag (the list re-sorted) would leave the dock
@@ -131,9 +142,12 @@ class DmDraggable extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // A mouse picks the chat up at once. A finger has to hold it first, or
     // every swipe through a scrolling list would start a drag.
+    // Read now: the row may be rebuilt away before its pointer goes up.
+    final drag = ref.read(dmDragProvider.notifier);
     return Listener(
-      onPointerDown: (event) =>
-          ref.read(dmDragProvider.notifier).notePointer(event.pointer),
+      onPointerDown: (event) => drag.notePointer(event.pointer),
+      // Seen before the Draggable hears of it.
+      onPointerCancel: (event) => drag.notePointerCancel(event.pointer),
       child: _draggable(
         context,
         ref,
@@ -162,6 +176,7 @@ class DmDraggable extends ConsumerWidget {
       onDragEnd: (_) => ref.read(dmDragProvider.notifier).end(),
       onDraggableCanceled: (_, _) {
         if (!context.mounted) return;
+        if (ref.read(dmDragProvider.notifier).pointerCancelled) return;
         if (data.from case final zone?) unpinWithUndo(context, ref, zone);
       },
       child: child,
