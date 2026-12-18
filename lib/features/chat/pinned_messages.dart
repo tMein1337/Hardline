@@ -106,11 +106,12 @@ class _Write {
 /// (every write before it with it). Syncs come in the server's order, so
 /// what somebody else changed before it is under it, and what they changed
 /// after it is in the room's list by then: either way the room's list is
-/// right from there on. A server sync asked for after the answer that still
-/// does not bring it (a limited one leaves out what came in between, a
-/// state the server already had makes no new event) never will, and the
-/// write is let go. So is any write that never comes back at all, after a
-/// while.
+/// right from there on. A server asked for a state it already holds answers
+/// with the event it has, which counts as arrived too. A limited sync leaves
+/// out what came in between: one asked for after the answer that shows a
+/// pins event of somebody else's but not ours means ours was older. Short of
+/// those, a write is kept, even over syncs that lag behind the server's
+/// answer, and only let go after a long while.
 class SentPins extends Notifier<Map<String, int>> {
   final _writes = <String, List<_Write>>{};
   final _queues = <String, Future<void>>{};
@@ -123,7 +124,7 @@ class SentPins extends Notifier<Map<String, int>> {
   /// is in.
   int _syncs = 0;
 
-  static const heldFor = Duration(minutes: 2);
+  static const heldFor = Duration(minutes: 5);
   static const _seenKept = 50;
 
   @override
@@ -175,11 +176,22 @@ class SentPins extends Notifier<Map<String, int>> {
         }
       }
     }
-    // A server sync asked for after an answer would have brought its event,
-    // had it been new (limited, as part of the state). Still there, it never
-    // will: the room's list is the one to follow.
+    // A limited sync, asked for after an answer, that shows somebody else's
+    // pins event without ours: ours was in the gap it leaves out, older
+    // than theirs.
     if (fromServer) {
-      for (final MapEntry(key: roomId, value: writes) in _writes.entries) {
+      for (final MapEntry(key: roomId, value: update)
+          in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+        final writes = _writes[roomId];
+        if (writes == null || !(update.timeline?.limited ?? false)) continue;
+        final own = {for (final write in writes) write.eventId};
+        final theirs = [...?update.state, ...?update.timeline?.events].any(
+          (e) =>
+              e.type == EventTypes.RoomPinnedEvents &&
+              e.stateKey == '' &&
+              !own.contains(e.eventId),
+        );
+        if (!theirs) continue;
         final past = [
           for (final write in writes)
             if (write.eventId != null && _syncs > write.answeredAfterSyncs + 1)
@@ -233,7 +245,11 @@ class SentPins extends Notifier<Map<String, int>> {
         _changed(roomId);
         rethrow;
       }
-      if (_seen[roomId]?.contains(write.eventId) ?? false) {
+      // Already seen, or the state the room already has: a server that is
+      // asked for the state it holds answers with the event it has.
+      final state = room.getState(EventTypes.RoomPinnedEvents);
+      if ((_seen[roomId]?.contains(write.eventId) ?? false) ||
+          (state is Event && state.eventId == write.eventId)) {
         _arrive(writes, write.eventId!);
       } else if (writes.contains(write)) {
         write.expiry = Timer(heldFor, () {
