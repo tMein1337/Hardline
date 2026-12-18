@@ -836,6 +836,43 @@ void main() {
     });
   });
 
+  testWidgets('a window coming to the front takes the keyboard back', (
+    tester,
+  ) async {
+    final main = FocusNode();
+    final chat = FocusNode();
+    addTearDown(main.dispose);
+    addTearDown(chat.dispose);
+    Widget build({required bool mainActive}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
+        children: [
+          FollowWindowFocus(
+            active: mainActive,
+            child: Focus(focusNode: main, child: const SizedBox()),
+          ),
+          FollowWindowFocus(
+            active: !mainActive,
+            child: Focus(focusNode: chat, child: const SizedBox()),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(build(mainActive: true));
+    main.requestFocus();
+    await tester.pump();
+    // The chat window comes to the front by its title bar.
+    await tester.pumpWidget(build(mainActive: false));
+    chat.requestFocus();
+    await tester.pump();
+    expect(chat.hasPrimaryFocus, isTrue);
+    // Back to the main window: its composer has the keyboard again.
+    await tester.pumpWidget(build(mainActive: true));
+    await tester.pump();
+    expect(main.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('"this room" in a chat window is its own room', (tester) async {
     final platform = _FakePlatform();
     final c = await container(platform);

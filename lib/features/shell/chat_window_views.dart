@@ -123,27 +123,30 @@ class _ChatWindowAppState extends ConsumerState<ChatWindowApp> {
     // Above the app, so its dialogs and cards know where they are too.
     return ChatWindowScope(
       viewId: widget.entry.viewId,
-      child: MaterialApp(
-        title: name ?? 'Hardline',
-        debugShowCheckedModeBanner: false,
-        theme: ref.watch(themeDataProvider),
-        locale: ref.watch(appLocaleProvider),
-        supportedLocales: kSupportedLocales,
-        localizationsDelegates: kLocalizationsDelegates,
-        builder: (context, child) => L10nScope(child: child),
-        home: CallbackShortcuts(
-          bindings: {
-            // As in a browser tab or an editor window.
-            const SingleActivator(LogicalKeyboardKey.keyW, control: true):
-                _bringBack,
-            const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
-                _bringBack,
-          },
-          child: Builder(
-            builder: (context) => Scaffold(
-              key: Key('chat_window_$roomId'),
-              backgroundColor: context.colors.timelineBackground,
-              body: _WindowBody(entry: widget.entry),
+      child: FollowWindowFocus(
+        active: widget.entry.active,
+        child: MaterialApp(
+          title: name ?? 'Hardline',
+          debugShowCheckedModeBanner: false,
+          theme: ref.watch(themeDataProvider),
+          locale: ref.watch(appLocaleProvider),
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: kLocalizationsDelegates,
+          builder: (context, child) => L10nScope(child: child),
+          home: CallbackShortcuts(
+            bindings: {
+              // As in a browser tab or an editor window.
+              const SingleActivator(LogicalKeyboardKey.keyW, control: true):
+                  _bringBack,
+              const SingleActivator(LogicalKeyboardKey.keyW, meta: true):
+                  _bringBack,
+            },
+            child: Builder(
+              builder: (context) => Scaffold(
+                key: Key('chat_window_$roomId'),
+                backgroundColor: context.colors.timelineBackground,
+                body: _WindowBody(entry: widget.entry),
+              ),
             ),
           ),
         ),
@@ -201,4 +204,47 @@ class _WindowBody extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Takes the keyboard into its window's view when the window comes to the
+/// front, back to what had it there last.
+///
+/// The engine has one keyboard focus for all its views, and a window brought
+/// to the front by its title bar or the taskbar need not move it: what is
+/// typed would still go to the other window's chat.
+class FollowWindowFocus extends StatefulWidget {
+  const FollowWindowFocus({
+    super.key,
+    required this.active,
+    required this.child,
+  });
+
+  /// Whether the window is in front, as the runner reports it.
+  final bool active;
+  final Widget child;
+
+  @override
+  State<FollowWindowFocus> createState() => _FollowWindowFocusState();
+}
+
+class _FollowWindowFocusState extends State<FollowWindowFocus> {
+  final _scope = FocusScopeNode(debugLabel: 'window');
+
+  @override
+  void didUpdateWidget(FollowWindowFocus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active && !_scope.hasFocus) {
+      _scope.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scope.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusScope(node: _scope, child: widget.child);
 }

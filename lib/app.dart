@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bootstrap/app_router.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/shell/chat_window_views.dart';
+import 'features/shell/chat_windows.dart';
 import 'features/settings/system/system_prefs.dart';
 import 'features/settings/system/window_geometry.dart';
 import 'l10n/l10n.dart';
@@ -47,15 +48,20 @@ class HardlineApp extends ConsumerWidget {
     // ProviderScope (features/shell/chat_windows.dart).
     return ViewAnchor(
       view: const ChatWindowViews(),
-      child: MaterialApp(
-        title: 'Hardline',
-        debugShowCheckedModeBanner: false,
-        theme: ref.watch(themeDataProvider),
-        locale: ref.watch(appLocaleProvider),
-        supportedLocales: kSupportedLocales,
-        localizationsDelegates: kLocalizationsDelegates,
-        builder: (context, child) => L10nScope(child: child),
-        home: const AppRouter(),
+      child: FollowWindowFocus(
+        active: ref.watch(
+          mainWindowStateProvider.select((main) => main.active),
+        ),
+        child: MaterialApp(
+          title: 'Hardline',
+          debugShowCheckedModeBanner: false,
+          theme: ref.watch(themeDataProvider),
+          locale: ref.watch(appLocaleProvider),
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: kLocalizationsDelegates,
+          builder: (context, child) => L10nScope(child: child),
+          home: const AppRouter(),
+        ),
       ),
     );
   }
