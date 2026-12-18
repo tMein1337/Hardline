@@ -273,7 +273,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     widget.onJump?.call();
   }
 
-  /// Pins asked for so that search can see them, by room.
+  /// Pins being asked for so that search can see them, or not found lately.
   final Set<String> _prefetched = {};
 
   /// Fetches every pin, so that search finds the ones the list has not
@@ -287,8 +287,12 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       unawaited(
         controller.fetchEvent(id).then((event) {
           if (!mounted) return;
+          // Found: known from here on, until the controller forgets it
+          // (deleted, edited), when it is asked for again.
           if (event == null) {
             Timer(_refetchAfter, () => _prefetched.remove(id));
+          } else {
+            _prefetched.remove(id);
           }
           setState(() {});
         }),

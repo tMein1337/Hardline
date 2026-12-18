@@ -239,13 +239,29 @@ class TimelineController extends ChangeNotifier {
       } else {
         target = null;
       }
-      if (target == null || !_found.containsKey(target)) continue;
-      _found.remove(target);
-      _foundOriginals.remove(target);
-      _fetched.remove(target);
-      forgot = true;
+      if (target == null) continue;
+      if (_found.containsKey(target)) {
+        _forget(target);
+        forgot = true;
+      } else if (event.type == EventTypes.Redaction) {
+        // Perhaps an edit of a message found earlier, which then shows its
+        // older text again. Which one is not known here: every message shown
+        // edited is fetched afresh.
+        final edited = [
+          for (final MapEntry(key: id, value: shown) in _found.entries)
+            if (!identical(shown, _foundOriginals[id])) id,
+        ];
+        edited.forEach(_forget);
+        forgot |= edited.isNotEmpty;
+      }
     }
     return forgot;
+  }
+
+  void _forget(String eventId) {
+    _found.remove(eventId);
+    _foundOriginals.remove(eventId);
+    _fetched.remove(eventId);
   }
 
   /// The newest event a read receipt may point at, or null if there is none.

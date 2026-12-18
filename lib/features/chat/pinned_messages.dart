@@ -106,10 +106,11 @@ class _Write {
 /// (every write before it with it). Syncs come in the server's order, so
 /// what somebody else changed before it is under it, and what they changed
 /// after it is in the room's list by then: either way the room's list is
-/// right from there on. A limited sync leaves out what came in between, so a
-/// write it does not bring is older than it, provided the sync was asked for
-/// after the answer. Any write that still never comes back is let go after
-/// a while.
+/// right from there on. A server sync asked for after the answer that still
+/// does not bring it (a limited one leaves out what came in between, a
+/// state the server already had makes no new event) never will, and the
+/// write is let go. So is any write that never comes back at all, after a
+/// while.
 class SentPins extends Notifier<Map<String, int>> {
   final _writes = <String, List<_Write>>{};
   final _queues = <String, Future<void>>{};
@@ -156,38 +157,42 @@ class SentPins extends Notifier<Map<String, int>> {
   void _onSync(SyncUpdate sync) {
     // Only the server's: the SDK also passes on history pages, decrypted
     // events and send states as syncs of its own, with no batch token.
-    if (sync.nextBatch.isNotEmpty) _syncs++;
-    final joined = sync.rooms?.join;
-    if (joined == null) return;
-    for (final MapEntry(key: roomId, value: update) in joined.entries) {
-      final events = [...?update.state, ...?update.timeline?.events]
-          .where(
-            (e) => e.type == EventTypes.RoomPinnedEvents && e.stateKey == '',
-          )
-          .toList();
+    final fromServer = sync.nextBatch.isNotEmpty;
+    if (fromServer) _syncs++;
+    final changed = <String>{};
+    for (final MapEntry(key: roomId, value: update)
+        in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
       final writes = _writes[roomId];
-      var changed = false;
-      for (final event in events) {
+      for (final event in [...?update.state, ...?update.timeline?.events]) {
+        if (event.type != EventTypes.RoomPinnedEvents || event.stateKey != '') {
+          continue;
+        }
         final seen = _seen[roomId] ??= [];
         seen.add(event.eventId);
         if (seen.length > _seenKept) seen.removeAt(0);
-        if (writes != null) changed |= _arrive(writes, event.eventId);
+        if (writes != null && _arrive(writes, event.eventId)) {
+          changed.add(roomId);
+        }
       }
-      if (update.timeline?.limited ?? false) {
-        // Asked for after the answer, so made after the write was stored.
-        final skipped = [
-          for (final write in writes ?? const <_Write>[])
+    }
+    // A server sync asked for after an answer would have brought its event,
+    // had it been new (limited, as part of the state). Still there, it never
+    // will: the room's list is the one to follow.
+    if (fromServer) {
+      for (final MapEntry(key: roomId, value: writes) in _writes.entries) {
+        final past = [
+          for (final write in writes)
             if (write.eventId != null && _syncs > write.answeredAfterSyncs + 1)
               write,
         ];
-        for (final write in skipped) {
+        for (final write in past) {
           write.expiry?.cancel();
-          writes!.remove(write);
+          writes.remove(write);
         }
-        changed |= skipped.isNotEmpty;
+        if (past.isNotEmpty) changed.add(roomId);
       }
-      if (changed) _changed(roomId);
     }
+    changed.forEach(_changed);
   }
 
   /// Settles the write the server made [eventId] of, and those before it.
