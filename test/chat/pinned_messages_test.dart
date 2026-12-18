@@ -624,6 +624,55 @@ void main() {
       expect(sent.current(room), [r'$a', r'$w', r'$x']);
     });
 
+    test('a limited sync without a newer pins event keeps ours', () async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$a']);
+      final container = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final sent = container.read(sentPinsProvider.notifier);
+      client.holdState = true;
+
+      await sent.setPinned(room, r'$a', pinned: false);
+      client.stateEvent(
+        room,
+        MatrixEvent(
+          type: EventTypes.RoomName,
+          content: {'name': 'Room'},
+          senderId: '@mod:example.org',
+          stateKey: '',
+          eventId: r'$name',
+          originServerTs: DateTime.now(),
+        ),
+        limited: true,
+      );
+      await pumpEventQueue();
+      expect(sent.current(room), isEmpty);
+    });
+
+    test('pins taken from the second card go back there', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final shell = container.read(shellPrefsProvider.notifier);
+      await shell.setSideCard(open: true);
+      await shell.showTab(SideTab.threads);
+      await shell.showTab(SideTab.pinned, second: true);
+
+      await openPinnedTab(container);
+      await closePinnedTab(container);
+      final now = container.read(shellPrefsProvider);
+      expect(now.sideTab, SideTab.threads);
+      expect(now.secondTab, SideTab.pinned);
+    });
+
     test('opening the pins again keeps the way back', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

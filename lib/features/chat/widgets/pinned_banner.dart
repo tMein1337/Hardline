@@ -309,6 +309,7 @@ class PinnedTabReturn {
     required this.tab,
     required this.close,
     required this.chat,
+    this.second,
   });
 
   /// Null when the card already showed the pins: closing then picks
@@ -318,6 +319,9 @@ class PinnedTabReturn {
 
   /// Whether the card showed the call's chat.
   final bool chat;
+
+  /// What the second card showed: the pins, if opening swapped them out.
+  final SideTab? second;
 }
 
 class PinnedTabReturnNotifier extends Notifier<PinnedTabReturn?> {
@@ -346,6 +350,7 @@ final pinnedTabReturnProvider =
 Future<void> openPinnedTab(ProviderContainer container) async {
   final shell = container.read(shellPrefsProvider.notifier);
   final before = container.read(shellPrefsProvider).sideTab;
+  final second = container.read(shellPrefsProvider).secondTab;
   final wasOpen = container.read(sideCardShownProvider);
   final chat = container.read(sideChatShownProvider);
   // Already on the pins: the way back recorded when they were opened
@@ -359,6 +364,7 @@ Future<void> openPinnedTab(ProviderContainer container) async {
             tab: before == SideTab.pinned ? null : before,
             close: !wasOpen,
             chat: chat,
+            second: second,
           ),
         );
   }
@@ -370,9 +376,10 @@ Future<void> openPinnedTab(ProviderContainer container) async {
 /// Puts the pins away again: the side card shows what it showed before they
 /// were opened, or closes if it was closed.
 ///
-/// Going back to the earlier tab undoes the swap that opening may have done
-/// with the second card, so the pins leave the screen rather than moving
-/// down into it.
+/// If opening took the pins from the second card, the two swap back, so
+/// both cards show what they did. Otherwise the pins leave the screen
+/// rather than moving down into the second card: the earlier tab, if
+/// that card has not taken it since, else another.
 Future<void> closePinnedTab(ProviderContainer container) async {
   final shell = container.read(shellPrefsProvider.notifier);
   final back = container.read(pinnedTabReturnProvider);
@@ -381,7 +388,11 @@ Future<void> closePinnedTab(ProviderContainer container) async {
   // Not the second card's tab, which may have been picked there since:
   // showing it here would swap the pins into that card.
   final earlier = back?.tab;
-  final tab = earlier != null && earlier != prefs.secondTab
+  final swapBack =
+      earlier != null &&
+      back?.second == SideTab.pinned &&
+      prefs.secondTab == earlier;
+  final tab = swapBack || (earlier != null && earlier != prefs.secondTab)
       ? earlier
       : SideTab.shown.firstWhere(
           (t) => t != SideTab.pinned && t != prefs.secondTab,

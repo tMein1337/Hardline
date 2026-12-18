@@ -103,7 +103,8 @@ class _Write {
 /// what somebody else changed before it is under it, and what they changed
 /// after it is in the room's list by then: either way the room's list is
 /// right from there on. A limited sync leaves out what came in between, so
-/// a write it does not bring was older than what it shows. Any write that
+/// a write it does not bring was older than a pins event of somebody else's
+/// that it shows. Any write that
 /// still never comes back is let go after a while.
 class SentPins extends Notifier<Map<String, int>> {
   final _writes = <String, List<_Write>>{};
@@ -112,6 +113,9 @@ class SentPins extends Notifier<Map<String, int>> {
   /// Pins events seen in syncs lately, by room: the sync can come before the
   /// server's answer to the request.
   final _seen = <String, List<String>>{};
+
+  /// The pins events the server made of this account's writes, by room.
+  final _ownIds = <String, Set<String>>{};
 
   static const heldFor = Duration(minutes: 2);
   static const _seenKept = 50;
@@ -143,10 +147,11 @@ class SentPins extends Notifier<Map<String, int>> {
     final joined = sync.rooms?.join;
     if (joined == null) return;
     for (final MapEntry(key: roomId, value: update) in joined.entries) {
-      final events = [
-        ...?update.state,
-        ...?update.timeline?.events,
-      ].where((e) => e.type == EventTypes.RoomPinnedEvents && e.stateKey == '');
+      final events = [...?update.state, ...?update.timeline?.events]
+          .where(
+            (e) => e.type == EventTypes.RoomPinnedEvents && e.stateKey == '',
+          )
+          .toList();
       final writes = _writes[roomId];
       var changed = false;
       for (final event in events) {
@@ -155,7 +160,12 @@ class SentPins extends Notifier<Map<String, int>> {
         if (seen.length > _seenKept) seen.removeAt(0);
         if (writes != null) changed |= _arrive(writes, event.eventId);
       }
-      if ((update.timeline?.limited ?? false) && writes != null) {
+      // Only past a pins event of somebody else's: a limited sync computed
+      // before our write was stored can still come after its answer.
+      final skipped =
+          (update.timeline?.limited ?? false) &&
+          events.any((e) => !(_ownIds[roomId]?.contains(e.eventId) ?? false));
+      if (skipped && writes != null) {
         final answered = [
           for (final write in writes)
             if (write.eventId != null) write,
@@ -199,7 +209,11 @@ class SentPins extends Notifier<Map<String, int>> {
         if (identical(earlier, write)) break;
       }
       try {
-        write.eventId = await room.setPinnedEvents(next);
+        final eventId = await room.setPinnedEvents(next);
+        write.eventId = eventId;
+        final own = _ownIds[roomId] ??= {};
+        own.add(eventId);
+        if (own.length > _seenKept) own.remove(own.first);
       } catch (_) {
         writes.remove(write);
         _changed(roomId);
