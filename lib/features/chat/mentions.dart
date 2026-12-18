@@ -163,7 +163,7 @@ List<({int start, int end, MentionCandidate candidate})> findMentions(
       // Claimed runs are at least as long as this one, so an overlap must
       // cover one of its ends.
       final free = !claimed[at] && !claimed[end - 1];
-      if (free && (end == body.length || !_isNameChar(body, end))) {
+      if (free && !_continuesName(body, end, candidate.displayName)) {
         claimed.fillRange(at, end, true);
         found.add((start: at, end: end, candidate: candidate));
         at = body.indexOf(needle, end);
@@ -176,9 +176,26 @@ List<({int start, int end, MentionCandidate candidate})> findMentions(
   return found..sort((a, b) => a.start.compareTo(b.start));
 }
 
-/// Whether the character at [index] could continue a name — a letter, digit
-/// or underscore, in any script.
-bool _isNameChar(String text, int index) =>
-    _nameChar.matchAsPrefix(text, index) != null;
+/// Whether the text at [end] carries on the name that ends just before it,
+/// so that the match there is only the start of a longer word.
+///
+/// A letter, digit or underscore continues a name — except in scripts that do
+/// not put spaces between words, or attach particles straight to a name
+/// (Chinese, Japanese, Korean, Thai and its neighbours): `@田中さん` and
+/// `@철수가` still name 田中 and 철수, and `@Aliceは` names Alice.
+bool _continuesName(String text, int end, String name) {
+  if (end >= text.length) return false;
+  if (_nameChar.matchAsPrefix(text, end) == null) return false;
+  final lastOfName = String.fromCharCode(name.runes.last);
+  return !_unspaced.hasMatch(lastOfName) &&
+      _unspaced.matchAsPrefix(text, end) == null;
+}
 
 final _nameChar = RegExp(r'[\p{L}\p{N}\p{M}_]', unicode: true);
+
+final _unspaced = RegExp(
+  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
+  r'\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}'
+  r'\p{Script=Myanmar}]',
+  unicode: true,
+);

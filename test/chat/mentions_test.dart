@@ -148,6 +148,22 @@ void main() {
       expect(mentionedUserIds('hi @Al, @Al!', const [al]), {al.userId});
     });
 
+    // Scripts without spaces between words, or with particles written
+    // straight after a name, have no boundary to wait for.
+    test('a name can be followed directly by CJK text', () {
+      const tanaka = MentionCandidate(
+        userId: '@tanaka:example.org',
+        displayName: '田中',
+      );
+      const cheolsu = MentionCandidate(
+        userId: '@cs:example.org',
+        displayName: '철수',
+      );
+      expect(mentionedUserIds('@田中さん、見て', const [tanaka]), {tanaka.userId});
+      expect(mentionedUserIds('@철수가 왔어', const [cheolsu]), {cheolsu.userId});
+      expect(mentionedUserIds('@Aliceは', const [_alice]), {_alice.userId});
+    });
+
     test('finds several', () {
       expect(mentionedUserIds('@Alice and @Bob', const [_alice, _bob]), {
         _alice.userId,
