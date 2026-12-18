@@ -8,7 +8,11 @@
 /// another picker means rewriting this file and nothing else.
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../../l10n/l10n.dart';
 import 'attachment_staging.dart' show stagePicked;
@@ -52,8 +56,12 @@ Future<String?> pickImagePath() async {
   return file?.path;
 }
 
-/// Asks where to save a downloaded attachment. Null when the user cancels.
+/// Asks where to save a file. Null when the user cancels.
+///
+/// A browser has no save dialog: there the answer is [suggestedName], which
+/// [writeChosenFile] and [writeChosenText] turn into a download of that name.
 Future<String?> chooseSaveLocation({required String suggestedName}) async {
+  if (kIsWeb) return suggestedName;
   final location = await getSaveLocation(
     suggestedName: suggestedName,
     // Windows only appends an extension when a type group declares one, so a
@@ -64,6 +72,27 @@ Future<String?> chooseSaveLocation({required String suggestedName}) async {
   );
   return location?.path;
 }
+
+/// Writes [bytes] to [path], a place [chooseSaveLocation] returned: the file
+/// on the desktop, a download named [path] in a browser.
+Future<void> writeChosenFile(
+  String path,
+  Uint8List bytes, {
+  String? mimeType,
+}) async {
+  if (kIsWeb) {
+    await XFile.fromData(bytes, name: path, mimeType: mimeType).saveTo(path);
+    return;
+  }
+  await File(path).writeAsBytes(bytes, flush: true);
+}
+
+/// [writeChosenFile] for text, as UTF-8.
+Future<void> writeChosenText(String path, String text) => writeChosenFile(
+  path,
+  Uint8List.fromList(utf8.encode(text)),
+  mimeType: 'text/plain;charset=utf-8',
+);
 
 List<XTypeGroup> _typeGroupFor(String name) {
   final extension = p.extension(name).replaceFirst('.', '');

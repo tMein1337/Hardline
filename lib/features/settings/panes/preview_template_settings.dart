@@ -112,7 +112,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
             '${stem.isEmpty ? 'template' : stem}$kPreviewTemplateExtension',
       );
       if (path == null) return;
-      await File(path).writeAsString(template.source, flush: true);
+      await writeChosenText(path, template.source);
       messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));

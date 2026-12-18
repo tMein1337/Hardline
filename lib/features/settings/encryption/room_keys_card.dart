@@ -101,7 +101,7 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
     try {
       final client = providers.read(clientProvider);
       final export = await exportRoomKeys(client, passphrase);
-      await File(path).writeAsString(export.file, flush: true);
+      await writeChosenText(path, export.file);
       messenger.showSnackBar(
         SnackBar(
           content: Text(

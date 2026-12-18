@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
-
-import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -36,10 +33,7 @@ Future<bool> saveAttachment(
         kFallbackFilename,
   );
 
-  // A browser has no save dialog to ask first; its download takes the name.
-  final path = kIsWeb
-      ? suggested
-      : await chooseSaveLocation(suggestedName: suggested);
+  final path = await chooseSaveLocation(suggestedName: suggested);
   if (path == null) return false;
 
   // Handles the encrypted and unencrypted cases identically, and reuses the
@@ -56,16 +50,8 @@ Future<bool> saveAttachment(
       event,
       onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
     );
-    if (kIsWeb) {
-      await XFile.fromData(
-        file.bytes,
-        name: suggested,
-        mimeType: file.mimeType,
-      ).saveTo(suggested);
-    } else {
-      await File(path).writeAsBytes(file.bytes, flush: true);
-      await markFromInternet(path);
-    }
+    await writeChosenFile(path, file.bytes, mimeType: file.mimeType);
+    if (!kIsWeb) await markFromInternet(path);
     transfers.finish(transfer, TransferState.done);
   } catch (_) {
     transfers.finish(transfer, TransferState.failed);

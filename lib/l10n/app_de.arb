@@ -1721,6 +1721,7 @@
   "recordingVoiceMessage": "Sprachnachricht wird aufgenommen",
   "recoveryKey": "Wiederherstellungsschlüssel",
   "recoveryKeyCopied": "Wiederherstellungsschlüssel kopiert",
+  "recoveryKeyCopiedWeb": "Wiederherstellungsschlüssel kopiert. Kopiere danach etwas anderes: Der Browser leert die Zwischenablage nicht.",
   "recoveryKeyLetsComputer": "Mit deinem Wiederherstellungsschlüssel kann dieser Computer das Ergebnis signieren, sodass jede App die Sitzung als verifiziert anzeigt.",
   "recoveryKeyNotAccepted": "Dieser Wiederherstellungsschlüssel wurde nicht angenommen. Prüfe, ob ein Zeichen fehlt — die Leerzeichen spielen keine Rolle.",
   "reference": "Nachschlagewerke",

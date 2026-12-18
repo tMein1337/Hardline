@@ -134,7 +134,7 @@ Future<void> exportSettingsFile(BuildContext context) async {
       accountUserId: options.withAccount ? userId : null,
       appVersion: kAppVersion,
     );
-    await File(path).writeAsString(text, flush: true);
+    await writeChosenText(path, text);
     messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
