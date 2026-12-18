@@ -3791,6 +3791,7 @@
   "sendReadReceipts": "Send read receipts",
   "sendVoiceMessage": "Send voice message",
   "sending": "Sending…",
+  "sendsAudioAllPrograms": "Every program except Hardline. Headphones avoid an echo.",
   "sendsAudioWhatShare": "Sends the sound of what you share. Headphones avoid an echo.",
   "sendsExactlyWhatWritten": "Sends exactly what is written here, to everybody in the room. Use with care: a wrong state event can lock people out.",
   "sendsStickerPack": "Sends as a sticker · {pack}",
@@ -3868,6 +3869,7 @@
     }
   },
   "share": "Share",
+  "shareAllProgramsAudioWhen": "Share the sound of all programs when sharing a screen",
   "shareAnother": "Share another…",
   "shareLocation": "Share a location",
   "shareScreen": "Share screen",

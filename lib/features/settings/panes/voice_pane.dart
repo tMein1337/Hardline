@@ -14,6 +14,7 @@ import '../../voice/push_to_talk.dart';
 import '../../voice/push_to_talk_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
+import '../../voice/wayland_screencast.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
@@ -339,14 +340,26 @@ class VoicePane extends ConsumerWidget {
           SettingsLabel(l10n.screenSharing),
           SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: SettingsSwitchTile(
-              value: prefs.shareSystemAudio,
-              title: l10n.shareSystemAudioWhen,
-              subtitle: l10n.sendsAudioWhatShare,
-              onChanged: (value) => ref
-                  .read(voicePrefsProvider.notifier)
-                  .setShareSystemAudio(value),
-            ),
+            // On Wayland there is no one program to take the sound of, so
+            // everything but Hardline goes out: a setting of its own, which
+            // says so.
+            child: WaylandScreencast.applies
+                ? SettingsSwitchTile(
+                    value: prefs.shareAllProgramsAudio,
+                    title: l10n.shareAllProgramsAudioWhen,
+                    subtitle: l10n.sendsAudioAllPrograms,
+                    onChanged: (value) => ref
+                        .read(voicePrefsProvider.notifier)
+                        .setShareAllProgramsAudio(value),
+                  )
+                : SettingsSwitchTile(
+                    value: prefs.shareSystemAudio,
+                    title: l10n.shareSystemAudioWhen,
+                    subtitle: l10n.sendsAudioWhatShare,
+                    onChanged: (value) => ref
+                        .read(voicePrefsProvider.notifier)
+                        .setShareSystemAudio(value),
+                  ),
           ),
 
           const SizedBox(height: 24),
