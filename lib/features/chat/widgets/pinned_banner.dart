@@ -34,8 +34,12 @@ Future<bool> pinOrReport(
   required bool pinned,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final sent = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(sentPinsProvider.notifier);
   try {
-    await setPinned(room, eventId, pinned: pinned);
+    await sent.setPinned(room, eventId, pinned: pinned);
     return true;
   } catch (error) {
     messenger?.showSnackBar(

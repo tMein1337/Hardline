@@ -89,8 +89,6 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       _search.clear();
       _expanded.clear();
       _prefetched.clear();
-      _sent = null;
-      _sentExpiry?.cancel();
       _undoTimer?.cancel();
       _undo = null;
       _confirmAll = false;
@@ -100,7 +98,6 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   @override
   void dispose() {
     _listened?.removeListener(_onTimeline);
-    _sentExpiry?.cancel();
     _undoTimer?.cancel();
     _search.dispose();
     super.dispose();
@@ -108,38 +105,15 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
 
   Room? get _room => ref.read(clientProvider).getRoomById(widget.roomId);
 
-  /// The list last sent from here, until the room's own list matches it.
-  /// The room keeps its old list until a sync brings the change; a second
-  /// change built on that would put back what the first took away. Syncs
-  /// in between (an earlier send's, somebody else's) leave it standing: the
-  /// last list sent is what the server ends up with.
-  List<String>? _sent;
-
-  /// Lets go of [_sent] if no sync ever confirms it, say because somebody
-  /// changed the pins right after: the room's list wins then.
-  Timer? _sentExpiry;
-
-  static const _sentHeldFor = Duration(seconds: 10);
-
-  /// The pins as they are about to be: what was sent, or the room's.
-  List<String> _current(Room room) {
-    final sent = _sent;
-    if (sent == null) return room.pinnedEventIds;
-    if (!listEquals(room.pinnedEventIds, sent)) return sent;
-    _sent = null;
-    _sentExpiry?.cancel();
-    return room.pinnedEventIds;
-  }
+  /// The pins as they are about to be: what was sent last, or the room's.
+  List<String> _current(Room room) =>
+      ref.read(sentPinsProvider.notifier).current(room);
 
   /// Sends [next] as the room's pins. Says so when that fails.
   Future<bool> _send(Room room, List<String> next, {required bool pin}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final earlier = _sent;
-    _sentExpiry?.cancel();
-    setState(() => _sent = next);
     try {
-      await room.setPinnedEvents(next);
-      if (mounted) _expire(next);
+      await ref.read(sentPinsProvider.notifier).send(room, next);
       return true;
     } catch (error) {
       messenger?.showSnackBar(
@@ -151,20 +125,8 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
           ),
         ),
       );
-      if (mounted && identical(_sent, next)) {
-        setState(() => _sent = earlier);
-        if (earlier != null) _expire(earlier);
-      }
       return false;
     }
-  }
-
-  void _expire(List<String> sent) {
-    if (!identical(_sent, sent)) return;
-    _sentExpiry?.cancel();
-    _sentExpiry = Timer(_sentHeldFor, () {
-      if (mounted && identical(_sent, sent)) setState(() => _sent = null);
-    });
   }
 
   void _offerUndo(
@@ -227,7 +189,12 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       removed: undo.removed,
       now: _current(room),
     );
-    await _send(room, restored, pin: true);
+    final done = await _send(room, restored, pin: true);
+    // Failed: the offer comes back, so that what was unpinned is not lost
+    // with it.
+    if (!done && mounted && _undo == null) {
+      _offerUndo(undo.before, undo.removed, all: undo.all);
+    }
   }
 
   void _jump(String eventId, Event? event) {
@@ -309,11 +276,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Widget build(BuildContext context) {
     final pins = ref.watch(pinnedMessagesProvider(widget.roomId));
     final colors = context.colors;
-    final room = _room;
-    // What this list has sent counts before the sync that confirms it.
-    final order = room == null
-        ? pins.newestFirst
-        : _current(room).reversed.toList(growable: false);
+    final order = pins.newestFirst;
     final count = order.length;
     final searching = count >= kPinnedSearchFrom;
     final query = searching ? _search.text.trim().toLowerCase() : '';

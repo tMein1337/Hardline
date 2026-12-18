@@ -81,15 +81,18 @@ void main() {
       () async {
         final room = client.addRoom(_room, levels: {client.me: 50});
         pin([r'$1']);
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final sent = container.read(sentPinsProvider.notifier);
 
-        await setPinned(room, r'$2', pinned: true);
+        await sent.setPinned(room, r'$2', pinned: true);
         expect(room.pinnedEventIds, [r'$1', r'$2']);
         expect(client.calls, ['state $_room m.room.pinned_events']);
 
-        await setPinned(room, r'$2', pinned: true);
+        await sent.setPinned(room, r'$2', pinned: true);
         expect(client.calls, hasLength(1));
 
-        await setPinned(room, r'$1', pinned: false);
+        await sent.setPinned(room, r'$1', pinned: false);
         expect(room.pinnedEventIds, [r'$2']);
       },
     );
@@ -461,6 +464,51 @@ void main() {
       client.heldState.clear();
       await tester.pump(const Duration(seconds: 11));
       expect(room.pinnedEventIds, isEmpty);
+    });
+
+    testWidgets('a pin from the timeline builds on an unpin not yet synced', (
+      tester,
+    ) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2']);
+      final container = await list(tester);
+      await tester.pumpAndSettle();
+      client.holdState = true;
+
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
+      await tester.pump();
+      // The message's own pin button, elsewhere, before the sync.
+      await container
+          .read(sentPinsProvider.notifier)
+          .setPinned(room, r'$3', pinned: true);
+      for (final sync in client.heldState) {
+        sync();
+      }
+      client.heldState.clear();
+      await tester.pump(const Duration(seconds: 11));
+      expect(room.pinnedEventIds, [r'$2', r'$3']);
+    });
+
+    testWidgets('a failed undo offers itself again', (tester) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
+      await tester.pump(const Duration(milliseconds: 300));
+      client.refuse['state'] = FakeMatrixClient.forbidden();
+      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('pinned_undo')), findsOneWidget);
+      expect(room.pinnedEventIds, [r'$2']);
+
+      client.refuse.remove('state');
+      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
 
     test('opening the pins again keeps the way back', () async {

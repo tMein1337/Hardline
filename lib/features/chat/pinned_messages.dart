@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -53,10 +55,11 @@ final pinnedMessagesProvider = Provider.family<PinnedMessages, String>((
   roomId,
 ) {
   ref.watch(matrixTickProvider);
+  ref.watch(sentPinsProvider.select((sent) => sent[roomId]));
   final room = ref.watch(clientProvider).getRoomById(roomId);
   if (room == null) return PinnedMessages.none;
   return PinnedMessages(
-    ids: List.unmodifiable(room.pinnedEventIds),
+    ids: List.unmodifiable(ref.read(sentPinsProvider.notifier).current(room)),
     canEdit: canPinMessages(room),
   );
 });
@@ -71,20 +74,89 @@ List<String> withoutPin(List<String> ids, String eventId) => [
     if (id != eventId) id,
 ];
 
-/// Pins [eventId] in [room], or unpins it.
+/// The pins this account has sent, by room, until the room's own list
+/// matches them.
 ///
-/// Reads the list afresh rather than taking one from a widget: a pin somebody
-/// else made since the screen last rebuilt would otherwise be overwritten.
-/// Sends nothing when the message is already the way it is asked to be.
-Future<void> setPinned(
-  Room room,
-  String eventId, {
-  required bool pinned,
-}) async {
-  final current = room.pinnedEventIds;
-  final next = pinned
-      ? withPin(current, eventId)
-      : withoutPin(current, eventId);
-  if (listEquals(next, current)) return;
-  await room.setPinnedEvents(next);
+/// The room keeps its old list until a sync brings the change. A second
+/// change built on that list would put back what the first took away, so
+/// every change here builds on what was sent last, and everything that shows
+/// the pins shows that. Syncs in between (an earlier send's, somebody
+/// else's) leave it standing: the last list sent is what the server ends up
+/// with. If no sync ever confirms it, the room's list wins after a while.
+class SentPins extends Notifier<Map<String, List<String>>> {
+  final _expiry = <String, Timer>{};
+
+  static const heldFor = Duration(seconds: 10);
+
+  @override
+  Map<String, List<String>> build() {
+    ref.onDispose(() {
+      for (final timer in _expiry.values) {
+        timer.cancel();
+      }
+    });
+    return const {};
+  }
+
+  /// The pins of [room] as they are about to be.
+  List<String> current(Room room) {
+    final sent = state[room.id];
+    if (sent == null) return room.pinnedEventIds;
+    if (!listEquals(sent, room.pinnedEventIds)) return sent;
+    // Confirmed: from here on the room's list is the one to follow. Not
+    // while whoever asked may be building.
+    scheduleMicrotask(() => _drop(room.id, sent));
+    return room.pinnedEventIds;
+  }
+
+  /// Sends [next] as the pins of [room]. Throws what the server says.
+  Future<void> send(Room room, List<String> next) async {
+    final roomId = room.id;
+    final earlier = state[roomId];
+    _expiry.remove(roomId)?.cancel();
+    state = {...state, roomId: next};
+    try {
+      await room.setPinnedEvents(next);
+      _expire(roomId, next);
+    } catch (_) {
+      if (identical(state[roomId], next)) {
+        if (earlier == null) {
+          _drop(roomId, next);
+        } else {
+          state = {...state, roomId: earlier};
+          _expire(roomId, earlier);
+        }
+      }
+      rethrow;
+    }
+  }
+
+  /// Pins [eventId] in [room], or unpins it. Sends nothing when the
+  /// message is already the way it is asked to be.
+  Future<void> setPinned(
+    Room room,
+    String eventId, {
+    required bool pinned,
+  }) async {
+    final now = current(room);
+    final next = pinned ? withPin(now, eventId) : withoutPin(now, eventId);
+    if (listEquals(next, now)) return;
+    await send(room, next);
+  }
+
+  void _expire(String roomId, List<String> sent) {
+    if (!identical(state[roomId], sent)) return;
+    _expiry.remove(roomId)?.cancel();
+    _expiry[roomId] = Timer(heldFor, () => _drop(roomId, sent));
+  }
+
+  void _drop(String roomId, List<String> sent) {
+    if (!identical(state[roomId], sent)) return;
+    _expiry.remove(roomId)?.cancel();
+    state = {...state}..remove(roomId);
+  }
 }
+
+final sentPinsProvider = NotifierProvider<SentPins, Map<String, List<String>>>(
+  SentPins.new,
+);
