@@ -36,10 +36,16 @@ class HomeShell extends ConsumerWidget {
     PointerTracker.ensure();
     final layout = ref.watch(layoutProvider);
     // "Other rooms" exists only in the floating layouts; the legacy rail
-    // files those rooms under Home.
+    // files those rooms under Home, and the chat open there stays open.
     ref.listen(placementLayoutProvider, (_, next) {
       if (!next.isFloating &&
           ref.read(selectedSpaceIdProvider) == kOtherRoomsId) {
+        final open = ref.read(selectedRoomIdsProvider)[kOtherRoomsId];
+        if (open != null) {
+          ref
+              .read(selectedRoomIdsProvider.notifier)
+              .select(spaceId: kHomeSpaceId, roomId: open);
+        }
         ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
       }
     });
