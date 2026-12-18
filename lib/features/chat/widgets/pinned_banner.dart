@@ -344,15 +344,20 @@ Future<void> openPinnedTab(ProviderContainer container) async {
   final before = container.read(shellPrefsProvider).sideTab;
   final wasOpen = container.read(sideCardShownProvider);
   final chat = container.read(sideChatShownProvider);
-  container
-      .read(pinnedTabReturnProvider.notifier)
-      .set(
-        PinnedTabReturn(
-          tab: before == SideTab.pinned ? null : before,
-          close: !wasOpen,
-          chat: chat,
-        ),
-      );
+  // Already on the pins: the way back recorded when they were opened
+  // still holds.
+  final already = before == SideTab.pinned && wasOpen && !chat;
+  if (!already) {
+    container
+        .read(pinnedTabReturnProvider.notifier)
+        .set(
+          PinnedTabReturn(
+            tab: before == SideTab.pinned ? null : before,
+            close: !wasOpen,
+            chat: chat,
+          ),
+        );
+  }
   container.read(sideChatShownProvider.notifier).set(false);
   await shell.showTab(SideTab.pinned);
   if (!wasOpen) await shell.setSideCard(open: true);
@@ -369,11 +374,14 @@ Future<void> closePinnedTab(ProviderContainer container) async {
   final back = container.read(pinnedTabReturnProvider);
   container.read(pinnedTabReturnProvider.notifier).set(null);
   final prefs = container.read(shellPrefsProvider);
-  final tab =
-      back?.tab ??
-      SideTab.shown.firstWhere(
-        (t) => t != SideTab.pinned && t != prefs.secondTab,
-      );
+  // Not the second card's tab, which may have been picked there since:
+  // showing it here would swap the pins into that card.
+  final earlier = back?.tab;
+  final tab = earlier != null && earlier != prefs.secondTab
+      ? earlier
+      : SideTab.shown.firstWhere(
+          (t) => t != SideTab.pinned && t != prefs.secondTab,
+        );
   await shell.showTab(tab);
   if (back?.chat ?? false) {
     container.read(sideChatShownProvider.notifier).set(true);

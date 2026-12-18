@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -20,6 +21,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../attachments/attachment_kind.dart';
 import '../composer_target.dart';
@@ -32,7 +34,6 @@ import '../timeline_provider.dart';
 import 'attachment_icons.dart';
 import 'attachment_image.dart';
 import 'forward_dialog.dart';
-import 'pinned_banner.dart';
 import 'reply_preview.dart';
 
 /// How many pins it takes before the list gets a search field. Below that the
@@ -88,6 +89,8 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       _search.clear();
       _expanded.clear();
       _prefetched.clear();
+      _sent = null;
+      _sentOver = null;
       _undoTimer?.cancel();
       _undo = null;
       _confirmAll = false;
@@ -104,14 +107,73 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
 
   Room? get _room => ref.read(clientProvider).getRoomById(widget.roomId);
 
+  /// The list last sent from here, until a sync brings the room's own. The
+  /// room keeps its old list until then; a second change built on that
+  /// would put back what the first took away.
+  List<String>? _sent;
+
+  /// The room's list when [_sent] went out. Once the room's differs, a sync
+  /// has come and the room's is the newer.
+  List<String>? _sentOver;
+
+  /// The pins as they are about to be: what was sent, or the room's.
+  List<String> _current(Room room) {
+    final sent = _sent;
+    if (sent != null && listEquals(room.pinnedEventIds, _sentOver)) {
+      return sent;
+    }
+    _sent = null;
+    _sentOver = null;
+    return room.pinnedEventIds;
+  }
+
+  /// Sends [next] as the room's pins. Says so when that fails.
+  Future<bool> _send(Room room, List<String> next, {required bool pin}) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final earlierSent = _sent;
+    final earlierOver = _sentOver;
+    setState(() {
+      _sentOver ??= List<String>.of(room.pinnedEventIds);
+      _sent = next;
+    });
+    try {
+      await room.setPinnedEvents(next);
+      return true;
+    } catch (error) {
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            pin
+                ? l10n.couldNotPinMessage(error)
+                : l10n.couldNotUnpinMessage(error),
+          ),
+        ),
+      );
+      if (mounted && identical(_sent, next)) {
+        setState(() {
+          _sent = earlierSent;
+          _sentOver = earlierOver;
+        });
+      }
+      return false;
+    }
+  }
+
   void _offerUndo(
     List<String> before,
     Set<String> removed, {
     required bool all,
   }) {
     _undoTimer?.cancel();
+    // Unpinned one after another: Undo takes back all of them.
+    final earlier = _undo;
+    final merge = earlier != null && !earlier.all && !all;
     setState(() {
-      _undo = _Undo(before: before, removed: removed, all: all);
+      _undo = _Undo(
+        before: merge ? earlier.before : before,
+        removed: merge ? {...earlier.removed, ...removed} : removed,
+        all: all,
+      );
       _confirmAll = false;
     });
     _undoTimer = Timer(kUnpinUndoTime, () {
@@ -122,8 +184,10 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Future<void> _unpin(String eventId) async {
     final room = _room;
     if (room == null) return;
-    final before = List<String>.of(room.pinnedEventIds);
-    final done = await pinOrReport(context, room, eventId, pinned: false);
+    final before = List<String>.of(_current(room));
+    final next = withoutPin(before, eventId);
+    if (listEquals(next, before)) return;
+    final done = await _send(room, next, pin: false);
     if (!mounted || !done) return;
     _offerUndo(before, {eventId}, all: false);
   }
@@ -131,18 +195,14 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Future<void> _unpinAll() async {
     final room = _room;
     if (room == null) return;
-    final before = List<String>.of(room.pinnedEventIds);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      await room.setPinnedEvents(const []);
-    } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotUnpinMessage(error))),
-      );
-      if (mounted) setState(() => _confirmAll = false);
+    final before = List<String>.of(_current(room));
+    final done = await _send(room, const [], pin: false);
+    if (!mounted) return;
+    if (!done) {
+      setState(() => _confirmAll = false);
       return;
     }
-    if (mounted) _offerUndo(before, before.toSet(), all: true);
+    _offerUndo(before, before.toSet(), all: true);
   }
 
   /// Puts back what this unpinning took away, where it was. Changes anyone
@@ -157,16 +217,9 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final restored = restoredPins(
       before: undo.before,
       removed: undo.removed,
-      now: room.pinnedEventIds,
+      now: _current(room),
     );
-    try {
-      await room.setPinnedEvents(restored);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(l10n.couldNotPinMessage(error))));
-    }
+    await _send(room, restored, pin: true);
   }
 
   void _jump(String eventId, Event? event) {
@@ -190,8 +243,11 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       return;
     }
     // A room already on screen (either side of a split) is scrolled where it
-    // is: opening it would put it in the first pane and close the split.
-    if (ref.read(visibleRoomIdsProvider).contains(roomId)) {
+    // is: opening it would put it in the first pane and close the split. One
+    // in a window of its own is only a note here; opening brings its window
+    // to the front.
+    if (ref.read(visibleRoomIdsProvider).contains(roomId) &&
+        !ref.read(roomsInWindowsProvider).contains(roomId)) {
       ref
           .read(highlightedEventProvider.notifier)
           .request(roomId: roomId, eventId: eventId);
@@ -245,7 +301,11 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Widget build(BuildContext context) {
     final pins = ref.watch(pinnedMessagesProvider(widget.roomId));
     final colors = context.colors;
-    final order = pins.newestFirst;
+    final room = _room;
+    // What this list has sent counts before the sync that confirms it.
+    final order = room == null
+        ? pins.newestFirst
+        : _current(room).reversed.toList(growable: false);
     final count = order.length;
     final searching = count >= kPinnedSearchFrom;
     final query = searching ? _search.text.trim().toLowerCase() : '';

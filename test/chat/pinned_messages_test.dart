@@ -402,6 +402,52 @@ void main() {
       expect(container.read(sideCardShownProvider), isTrue);
     });
 
+    testWidgets('one undo takes back several unpins in a row', (tester) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2', r'$3']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      for (final id in [r'$1', r'$2']) {
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(Key('pinned_entry_$id'))),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(Key('pinned_unpin_$id')));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(room.pinnedEventIds, [r'$3']);
+
+      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, [r'$1', r'$2', r'$3']);
+    });
+
+    test('opening the pins again keeps the way back', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(shellPrefsProvider.notifier)
+          .showTab(SideTab.threads);
+
+      await openPinnedTab(container);
+      // "View all" in the banner while they are already open.
+      await openPinnedTab(container);
+      await closePinnedTab(container);
+      expect(container.read(shellPrefsProvider).sideTab, SideTab.threads);
+      expect(container.read(sideCardShownProvider), isFalse);
+    });
+
     test('undo puts back only what it took away', () {
       expect(
         restoredPins(
