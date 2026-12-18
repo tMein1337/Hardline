@@ -206,6 +206,10 @@ void ChatWindow::Activate() {
     Show();
   }
   ::SetForegroundWindow(hwnd);
+  // How it stands now, also when Windows refused to bring it to the front
+  // and so sent no WM_ACTIVATE: what was reported while it was still hidden
+  // never reached Dart, which starts out with it on screen.
+  ReportState(::GetActiveWindow() == hwnd);
 }
 
 bool ChatWindow::OnCreate() {
