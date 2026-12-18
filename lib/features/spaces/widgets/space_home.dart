@@ -125,11 +125,9 @@ class SpaceRoomsList extends ConsumerWidget {
               note(l10n.couldNotReadWhatSpace),
               // See SpaceHome: the failure is cached until asked again.
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: TextButton(
-                  onPressed: () =>
-                      ref.invalidate(spaceHierarchyProvider(spaceId)),
-                  child: Text(l10n.tryAgain),
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                child: _RetryButton(
+                  onTap: () => ref.invalidate(spaceHierarchyProvider(spaceId)),
                 ),
               ),
             ],
@@ -178,7 +176,7 @@ class _Message extends StatelessWidget {
         Text(text, style: context.text.subtitle, textAlign: TextAlign.center),
         if (onRetry case final retry?) ...[
           const SizedBox(height: 12),
-          TextButton(onPressed: retry, child: Text(l10n.tryAgain)),
+          _RetryButton(onTap: retry),
         ],
       ],
     ),
@@ -673,6 +671,42 @@ class _RowState extends ConsumerState<_Row> {
     return FilledButton(
       onPressed: _join,
       child: Text(widget.room.isSpace ? l10n.joinSpace : l10n.join),
+    );
+  }
+}
+
+/// "Try again" under a failed read: a compact, neutral button, since it is
+/// never the main action of the page.
+class _RetryButton extends StatelessWidget {
+  const _RetryButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: hovered ? 0.1 : 0.06),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        // As wide as its label, also in a column that would stretch it.
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            l10n.tryAgain,
+            style: context.text.timestamp.copyWith(
+              color: colors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
