@@ -34,11 +34,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   requireOwnDesktop();
 
-  final theme = buildThemeData(
-    AppPalettes.dark,
-    AppMetrics.standard,
-    floating: true,
-  );
+  final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
   late FakeMatrixClient client;
 
   setUp(() {

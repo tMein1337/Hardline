@@ -193,9 +193,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
             ),
           ),
           Padding(
-            padding: context.shapes.floating
-                ? const EdgeInsets.fromLTRB(8, 0, 8, 8)
-                : EdgeInsets.zero,
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: MessageComposer(
               key: ValueKey(
                 composerScopeKey(widget.roomId, threadRootId: widget.rootId),

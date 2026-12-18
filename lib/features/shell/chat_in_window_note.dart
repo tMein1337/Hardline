@@ -37,7 +37,7 @@ class ChatInWindowNote extends ConsumerWidget {
         : '#${header.name}';
     return Container(
       key: Key('chat_in_window_${entry.roomId}'),
-      color: context.shapes.floating ? null : colors.timelineBackground,
+      color: null,
       child: Stack(
         children: [
           Center(
@@ -105,8 +105,7 @@ class ChatInWindowNote extends ConsumerWidget {
                     icon: Icon(Icons.close, color: colors.textMuted),
                     onPressed: close,
                   ),
-                if (context.shapes.floating)
-                  const SideCardButton(key: Key('chat_window_note_side_card')),
+                const SideCardButton(key: Key('chat_window_note_side_card')),
               ],
             ),
           ),

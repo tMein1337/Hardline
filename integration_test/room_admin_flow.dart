@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
-import 'package:hardline/features/spaces/space_rail.dart';
+import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/spaces/widgets/space_home.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -167,7 +167,7 @@ void main() {
     expect(client.getRoomById(_room)!.membership, Membership.join);
   });
 
-  // The decision recorded in `space_tree.dart`: the rail nests, one branch at
+  // The decision recorded in `space_tree.dart`: the dock nests, one branch at
   // a time.
   testWidgets('a space inside another appears beneath it when selected', (
     tester,
@@ -177,30 +177,30 @@ void main() {
     client.addRoom('!work:example.org', name: 'Work', space: true);
     client.child(_space, '!mc:example.org');
 
-    await pump(tester, const Row(children: [SpaceRail()]));
+    await pump(tester, const Row(children: [SpaceDock(fitContent: false)]));
 
-    Finder tile(String name) => find.byTooltip(RegExp('^$name\\b'));
-    expect(tile('Games'), findsOneWidget);
-    expect(tile('Work'), findsOneWidget);
-    expect(tile('Minecraft'), findsNothing);
+    Finder tile(String id) => find.byKey(Key('dock_$id'));
+    expect(tile(_space), findsOneWidget);
+    expect(tile('!work:example.org'), findsOneWidget);
+    expect(tile('!mc:example.org'), findsNothing);
 
-    await tester.tap(tile('Games'));
+    await tester.tap(tile(_space));
     await tester.pumpAndSettle();
-    expect(tile('Minecraft'), findsOneWidget);
+    expect(tile('!mc:example.org'), findsOneWidget);
     // Beneath its parent and above the next space, and drawn smaller.
-    final games = tester.getRect(tile('Games'));
-    final minecraft = tester.getRect(tile('Minecraft'));
-    final work = tester.getRect(tile('Work'));
+    final games = tester.getRect(tile(_space));
+    final minecraft = tester.getRect(tile('!mc:example.org'));
+    final work = tester.getRect(tile('!work:example.org'));
     expect(minecraft.top, greaterThan(games.top));
     expect(work.top, greaterThan(minecraft.top));
     expect(minecraft.height, lessThan(games.height));
 
-    await tester.tap(tile('Work'));
+    await tester.tap(tile('!work:example.org'));
     await tester.pumpAndSettle();
-    expect(tile('Minecraft'), findsNothing);
+    expect(tile('!mc:example.org'), findsNothing);
 
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(SpaceRail)),
+      tester.element(find.byType(SpaceDock)),
     );
     expect(container.read(selectedSpaceIdProvider), '!work:example.org');
   });

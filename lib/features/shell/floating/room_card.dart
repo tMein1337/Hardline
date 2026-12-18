@@ -138,8 +138,8 @@ class RoomCard extends ConsumerWidget {
                             spaceId: spaceId,
                             roomId: room.id,
                           ),
-                          // As in the legacy column: only bound when it does
-                          // something, or every tap waits for it.
+                          // Only bound when it does something, or every tap
+                          // waits for it.
                           onDoubleTap:
                               callsAvailable &&
                                   doubleClickToJoin &&
@@ -313,8 +313,8 @@ class _RoomCardHeader extends ConsumerWidget {
     );
   }
 
-  /// As in the legacy header: anywhere without a space always, inside a space
-  /// only when the new room could be added to it.
+  /// Anywhere without a space always, inside a space only when the new room
+  /// could be added to it.
   bool _canCreateHere(WidgetRef ref) {
     if (spaceId.startsWith('@')) return true;
     final space = ref.watch(clientProvider).getRoomById(spaceId);

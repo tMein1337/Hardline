@@ -155,11 +155,7 @@ void main() {
           ...overrides.cast(),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(body: SizedBox(width: 300, height: 600, child: child)),
         ),
       ),

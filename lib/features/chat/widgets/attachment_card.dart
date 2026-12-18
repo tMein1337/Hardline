@@ -20,7 +20,6 @@ import '../attachments/open_policy.dart';
 import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../viewer/attachment_viewer.dart';
-import 'attachment_icons.dart';
 import '../../../l10n/l10n.dart';
 
 /// A non-previewable attachment: an icon, the name, the size and a save button.
@@ -83,93 +82,9 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) {
-      return LayoutBuilder(
-        builder: (context, constraints) =>
-            _floating(context, constraints.maxWidth),
-      );
-    }
-    final colors = context.colors;
-    final event = widget.event;
-    final name = attachmentFileName(
-      event.content.tryGet<String>('filename') ?? event.body,
-    );
-    final size = event.infoMap.tryGet<int>('size');
-    final error = _error;
-
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 400),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colors.attachmentCard,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.attachmentCardBorder),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            iconForAttachment(widget.kind),
-            size: 32,
-            color: colors.textMuted,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  name,
-                  style: context.text.messageBody.copyWith(
-                    color: colors.textLink,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  error ?? (size == null ? '' : formatBytes(size)),
-                  style: context.text.timestamp.copyWith(
-                    color: error == null ? colors.textMuted : colors.danger,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          if (!widget.isPending)
-            IconButton(
-              onPressed: _saving ? null : _save,
-              iconSize: 20,
-              color: error == null ? colors.textMuted : colors.danger,
-              tooltip: error ?? l10n.save,
-              icon: _saving
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: ListenableBuilder(
-                        listenable: Transfers.instance,
-                        builder: (context, _) => CircularProgressIndicator(
-                          // Only the floating layouts count the bytes.
-                          value: context.shapes.floating
-                              ? _transfer?.fraction
-                              : null,
-                          strokeWidth: 2,
-                          color: context.shapes.floating
-                              ? colors.accent
-                              : colors.textMuted,
-                        ),
-                      ),
-                    )
-                  : Icon(
-                      error == null
-                          ? Icons.download_outlined
-                          : Icons.error_outline,
-                    ),
-            ),
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _floating(context, constraints.maxWidth),
     );
   }
 

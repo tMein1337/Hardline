@@ -15,56 +15,49 @@ import '../support/fake_matrix.dart';
 void main() {
   late FakeMatrixClient client;
 
-  Future<void> pump(WidgetTester tester, {bool floating = true}) async {
+  Future<void> pump(WidgetTester tester) async {
     client = FakeMatrixClient();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [clientProvider.overrideWithValue(client)],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: floating,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: const Scaffold(body: KeywordSettings()),
         ),
       ),
     );
   }
 
-  for (final floating in [true, false]) {
-    testWidgets('keywords are added, paused and removed '
-        '(${floating ? 'floating' : 'legacy'})', (tester) async {
-      await pump(tester, floating: floating);
+  testWidgets('keywords are added, paused and removed', (tester) async {
+    await pump(tester);
 
-      await tester.enterText(find.byKey(const Key('keyword_field')), 'deploy');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('keyword_deploy')), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
+    await tester.enterText(find.byKey(const Key('keyword_field')), 'deploy');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keyword_deploy')), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
 
-      // Twice is said, not sent.
-      await tester.enterText(find.byKey(const Key('keyword_field')), 'Deploy');
-      await tester.tap(find.byKey(const Key('keyword_add')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('keyword_error')), findsOneWidget);
+    // Twice is said, not sent.
+    await tester.enterText(find.byKey(const Key('keyword_field')), 'Deploy');
+    await tester.tap(find.byKey(const Key('keyword_add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keyword_error')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('keyword_toggle_deploy')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('keyword_remove_deploy')));
-      await tester.pumpAndSettle();
-      // The sync tick that carries the change is debounced.
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byKey(const Key('keyword_deploy')), findsNothing);
-      expect(client.calls, [
-        'pushrule set content deploy',
-        'pushrule disable content deploy',
-        'pushrule delete content deploy',
-      ]);
-    });
-  }
+    await tester.tap(find.byKey(const Key('keyword_toggle_deploy')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('keyword_remove_deploy')));
+    await tester.pumpAndSettle();
+    // The sync tick that carries the change is debounced.
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(const Key('keyword_deploy')), findsNothing);
+    expect(client.calls, [
+      'pushrule set content deploy',
+      'pushrule disable content deploy',
+      'pushrule delete content deploy',
+    ]);
+  });
 }

@@ -161,9 +161,7 @@ class LinkPreviewCard extends ConsumerWidget {
     }
 
     return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: context.shapes.floating ? kFileCardMaxWidth : 440,
-      ),
+      constraints: const BoxConstraints(maxWidth: kFileCardMaxWidth),
       child: Hoverable(
         key: Key('link_preview_${preview.url}'),
         onTap: () => unawaited(openMessageLink(context, ref, preview.url)),

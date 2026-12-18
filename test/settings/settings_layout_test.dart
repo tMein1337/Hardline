@@ -39,7 +39,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('still draws its fill and outline', (tester) async {
+    testWidgets('draws no box: the rows sit on the page', (tester) async {
       await tester.pumpWidget(host(const SettingsCard(child: Text('body'))));
 
       final material = tester.widget<Material>(
@@ -51,12 +51,7 @@ void main() {
             .first,
       );
 
-      expect(material.color, AppPalettes.dark.elevatedSurface);
-      expect(material.shape, isA<RoundedRectangleBorder>());
-      expect(
-        (material.shape! as RoundedRectangleBorder).side.color,
-        AppPalettes.dark.divider,
-      );
+      expect(material.type, MaterialType.transparency);
     });
   });
 

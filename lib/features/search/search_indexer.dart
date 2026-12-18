@@ -9,7 +9,6 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
-import '../../theme/app_layout.dart';
 import 'search_index.dart';
 import 'search_prefs.dart';
 
@@ -64,10 +63,7 @@ class SearchIndexer extends Notifier<IndexerState> {
 
   @override
   IndexerState build() {
-    // Only the floating layouts can search, so only they index: the legacy
-    // layout stays exactly as it was.
-    final floating = ref.watch(layoutProvider.select((l) => l.isFloating));
-    final enabled = ref.watch(searchIndexEnabledProvider) && floating;
+    final enabled = ref.watch(searchIndexEnabledProvider);
     final client = ref.watch(clientProvider);
     final available = client.database is HardlineStore;
 

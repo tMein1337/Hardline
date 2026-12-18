@@ -105,8 +105,8 @@ class SpaceDock extends ConsumerWidget {
     );
   }
 
-  /// Same as the legacy rail: tapping Home while on Home goes back to its
-  /// overview; tapping a space goes to it where you left it.
+  /// Tapping Home while on Home goes back to its overview; tapping a space
+  /// goes to it where you left it.
   void _onTap(WidgetRef ref, String spaceId, String selectedId) {
     if (spaceId == selectedId &&
         (spaceId == kHomeSpaceId || spaceId == kOtherRoomsId)) {

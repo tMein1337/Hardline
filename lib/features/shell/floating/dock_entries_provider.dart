@@ -14,11 +14,12 @@ import '../../spaces/space_list_provider.dart';
 import '../../spaces/space_summary.dart';
 import 'pinned_dms.dart';
 
-/// The entries of the floating layouts' spaces dock.
+/// The entries of the spaces dock.
 ///
-/// Home, then "Other rooms" when there are any, then the same spaces the
-/// legacy rail shows. Home counts only direct chats here, because that is all
-/// it lists; the space-less rooms are counted on "Other rooms" instead.
+/// Home, then "Other rooms" when there are any, then the joined spaces, a
+/// selected space's subspaces beneath it. Home counts only direct chats here,
+/// because that is all it lists; the space-less rooms are counted on "Other
+/// rooms" instead.
 final dockEntriesProvider = Provider<ListSnapshot<SpaceSummary>>((ref) {
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
@@ -44,8 +45,8 @@ final dockEntriesProvider = Provider<ListSnapshot<SpaceSummary>>((ref) {
 
 /// The rooms the room card lists for the dock entry [spaceId].
 ///
-/// Home lists every direct chat; everything else is what the legacy column
-/// would show for the same id.
+/// Home lists every direct chat; everything else is the room list of the
+/// same id.
 final floatingRoomListProvider = Provider.family((ref, String spaceId) {
   return ref.watch(
     roomListProvider(spaceId == kHomeSpaceId ? kDirectRoomsId : spaceId),

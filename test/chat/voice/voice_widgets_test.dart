@@ -39,7 +39,6 @@ void main() {
   Future<ProviderContainer> pump(
     WidgetTester tester,
     Widget child, {
-    bool floating = true,
     FakeRecorderFactory? recorders,
   }) async {
     tester.view.physicalSize = const Size(1000, 800);
@@ -62,11 +61,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: floating,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(
             body: Align(alignment: Alignment.bottomCenter, child: child),
           ),
@@ -93,74 +88,66 @@ void main() {
     room: client.getRoomById(_room)!,
   );
 
-  for (final floating in [true, false]) {
-    final layout = floating ? 'floating' : 'legacy';
-
-    testWidgets('a voice message is a player, not a file ($layout)', (
+  testWidgets('a voice message is a player, not a file', (tester) async {
+    await pump(
       tester,
-    ) async {
-      await pump(
-        tester,
-        MessageBody(
-          event: audio({
-            'org.matrix.msc3245.voice': <String, Object?>{},
-            'org.matrix.msc1767.audio': {
-              'duration': 7000,
-              'waveform': [0, 500, 1000],
-            },
-          }),
-          isPending: false,
-        ),
-        floating: floating,
-      );
-      expect(find.byKey(const Key(r'voice_message_$voice')), findsOneWidget);
-      expect(find.text('0:07'), findsOneWidget);
-      // Element's body is not repeated as a caption.
-      expect(find.text('Voice message'), findsNothing);
-    });
+      MessageBody(
+        event: audio({
+          'org.matrix.msc3245.voice': <String, Object?>{},
+          'org.matrix.msc1767.audio': {
+            'duration': 7000,
+            'waveform': [0, 500, 1000],
+          },
+        }),
+        isPending: false,
+      ),
+    );
+    expect(find.byKey(const Key(r'voice_message_$voice')), findsOneWidget);
+    expect(find.text('0:07'), findsOneWidget);
+    // Element's body is not repeated as a caption.
+    expect(find.text('Voice message'), findsNothing);
+  });
 
-    testWidgets('the microphone swaps the input for the recorder ($layout)', (
+  testWidgets('the microphone swaps the input for the recorder', (
+    tester,
+  ) async {
+    final recorders = FakeRecorderFactory(
+      bytes: oggOpusFixture(granule: 48000 * 2),
+    );
+    await pump(
       tester,
-    ) async {
-      final recorders = FakeRecorderFactory(
-        bytes: oggOpusFixture(granule: 48000 * 2),
-      );
-      await pump(
-        tester,
-        const MessageComposer(roomId: _room, roomName: 'Lobby'),
-        floating: floating,
-        recorders: recorders,
-      );
+      const MessageComposer(roomId: _room, roomName: 'Lobby'),
+      recorders: recorders,
+    );
 
-      // Starting and discarding touch the disk, which only real time moves.
-      Future<void> until(bool Function() done) async {
-        for (var i = 0; i < 100 && !done(); i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-        }
+    // Starting and discarding touch the disk, which only real time moves.
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
       }
+    }
 
-      await tester.tap(find.byKey(const Key('composer_voice')));
-      await until(
-        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isNotEmpty,
-      );
-      await tester.pump();
-      expect(find.byKey(const Key('voice_recorder_bar')), findsOneWidget);
-      expect(find.byKey(const Key('composer_field')), findsNothing);
-      expect(recorders.last!.started, isTrue);
+    await tester.tap(find.byKey(const Key('composer_voice')));
+    await until(
+      () => find.byKey(const Key('voice_recorder_bar')).evaluate().isNotEmpty,
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('voice_recorder_bar')), findsOneWidget);
+    expect(find.byKey(const Key('composer_field')), findsNothing);
+    expect(recorders.last!.started, isTrue);
 
-      await tester.tap(find.byKey(const Key('voice_discard')));
-      await until(
-        () => find.byKey(const Key('voice_recorder_bar')).evaluate().isEmpty,
-      );
-      await tester.pump();
-      expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
-      expect(find.byKey(const Key('composer_field')), findsOneWidget);
-      expect(recorders.last!.stopped, isTrue);
-    });
-  }
+    await tester.tap(find.byKey(const Key('voice_discard')));
+    await until(
+      () => find.byKey(const Key('voice_recorder_bar')).evaluate().isEmpty,
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
+    expect(find.byKey(const Key('composer_field')), findsOneWidget);
+    expect(recorders.last!.stopped, isTrue);
+  });
 
   testWidgets('other audio stays a file card', (tester) async {
     await pump(

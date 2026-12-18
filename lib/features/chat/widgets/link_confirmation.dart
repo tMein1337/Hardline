@@ -79,128 +79,51 @@ class _LinkConfirmationState extends State<_LinkConfirmation> {
     final colors = context.colors;
     final host = widget.url.host;
 
-    if (context.shapes.floating) {
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: LinkPromptCard(
-            url: widget.url,
-            onCopy: () =>
-                Clipboard.setData(ClipboardData(text: widget.url.toString())),
-            onAlways: host.isEmpty
-                ? null
-                : () => _close(open: true, always: true),
-            onCancel: () => _close(open: false),
-            onOpen: () => _close(open: true),
-            footer: InkWell(
-              key: const Key('link_stop_asking'),
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _stopAsking = !_stopAsking),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      _stopAsking
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                      size: 16,
-                      color: _stopAsking ? colors.accent : colors.textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        l10n.donTAskAgain,
-                        style: context.text.timestamp.copyWith(
-                          color: colors.textMuted,
-                        ),
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: LinkPromptCard(
+          url: widget.url,
+          onCopy: () =>
+              Clipboard.setData(ClipboardData(text: widget.url.toString())),
+          onAlways: host.isEmpty
+              ? null
+              : () => _close(open: true, always: true),
+          onCancel: () => _close(open: false),
+          onOpen: () => _close(open: true),
+          footer: InkWell(
+            key: const Key('link_stop_asking'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _stopAsking = !_stopAsking),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _stopAsking
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank,
+                    size: 16,
+                    color: _stopAsking ? colors.accent : colors.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      l10n.donTAskAgain,
+                      style: context.text.timestamp.copyWith(
+                        color: colors.textMuted,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      );
-    }
-
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(l10n.openLink, style: context.text.title),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.leavesHardlineOpensBrowser, style: context.text.subtitle),
-            const SizedBox(height: 16),
-
-            // The host on its own line, because it is the part worth reading:
-            // it is what decides who is on the other end, and it is the part a
-            // long address hides in the middle of itself.
-            if (host.isNotEmpty) Text(host, style: context.text.username),
-
-            const SizedBox(height: 6),
-
-            // Selectable so a link that looks wrong can be copied out and
-            // examined rather than having to be trusted or abandoned.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.inputBackground,
-                borderRadius: BorderRadius.circular(context.metrics.rowRadius),
-                border: Border.all(color: colors.inputBorder),
-              ),
-              child: SelectableText(
-                widget.url.toString(),
-                style: context.text.timestamp.copyWith(
-                  color: colors.textPrimary,
-                ),
-                maxLines: 4,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            CheckboxListTile(
-              value: _stopAsking,
-              onChanged: (value) =>
-                  setState(() => _stopAsking = value ?? false),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
-              title: Text(l10n.donTAskAgain, style: context.text.messageBody),
-              subtitle: Text(
-                l10n.linksWillOpenStraight,
-                style: context.text.timestamp,
-              ),
-            ),
-          ],
         ),
       ),
-      actions: [
-        if (host.isNotEmpty)
-          TextButton(
-            key: const Key('link_always_open'),
-            onPressed: () => _close(open: true, always: true),
-            child: Tooltip(
-              message: l10n.linksHostSubdomainsOpen(siteOf(host)),
-              child: Text(l10n.alwaysOpen),
-            ),
-          ),
-        TextButton(
-          onPressed: () => _close(open: false),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
-        ),
-        FilledButton(
-          onPressed: () => _close(open: true),
-          child: Text(l10n.openLink2),
-        ),
-      ],
     );
   }
 }
@@ -304,9 +227,15 @@ class LinkPromptCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          // The footer on the left and the buttons on the right while both
+          // fit; where they do not (a long translation), the buttons move
+          // under it instead of running off the card.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
-              Expanded(child: footer ?? const SizedBox.shrink()),
+              footer ?? const SizedBox.shrink(),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

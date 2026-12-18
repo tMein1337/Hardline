@@ -46,11 +46,7 @@ void main() {
           clientProvider.overrideWithValue(client),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: AttachmentViewer(items: [file('a'), file('b')], start: 0),
         ),
       ),
@@ -86,11 +82,7 @@ void main() {
           clientProvider.overrideWithValue(client),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: AttachmentViewer(
             items: [
               attachment('a', 'm.image', 'a.png'),

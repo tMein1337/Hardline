@@ -167,8 +167,7 @@ class VoiceParticipantRow extends ConsumerWidget {
                   _ScreenShareBadge(roomId: roomId, userId: participant.userId),
                   // What they send, from their membership: seen without
                   // joining. Inside the call the grid says it already.
-                  if (context.shapes.floating &&
-                      !ref.watch(callControllerProvider).isInCallFor(roomId))
+                  if (!ref.watch(callControllerProvider).isInCallFor(roomId))
                     StreamBadges(participant: participant),
                 ],
               ),

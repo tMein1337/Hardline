@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
-import '../../theme/app_layout.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../voice/join_voice_action.dart';
@@ -44,11 +43,7 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   // Asked for from a chat window (a link in it, say): the main window, which
   // shows the room, comes forward.
   windows.showMainIfBehind();
-  final spaceId = placeOfRoom(
-    read(clientProvider),
-    roomId,
-    read(layoutProvider),
-  );
+  final spaceId = placeOfRoom(read(clientProvider), roomId);
 
   read(selectedSpaceIdProvider.notifier).select(spaceId);
   read(

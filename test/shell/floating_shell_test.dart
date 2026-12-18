@@ -153,11 +153,10 @@ void main() {
       expect(c.read(pinnedDockDmsProvider).items, isEmpty);
     });
 
-    test('rooms are found where each layout files them', () async {
-      expect(placeOfRoom(client, _dm, AppLayout.simple), kHomeSpaceId);
-      expect(placeOfRoom(client, _loose, AppLayout.simple), kOtherRoomsId);
-      expect(placeOfRoom(client, _inSpace, AppLayout.simple), _space);
-      expect(placeOfRoom(client, _loose, AppLayout.legacy), kHomeSpaceId);
+    test('rooms are found where the dock files them', () async {
+      expect(placeOfRoom(client, _dm), kHomeSpaceId);
+      expect(placeOfRoom(client, _loose), kOtherRoomsId);
+      expect(placeOfRoom(client, _inSpace), _space);
     });
   });
 
@@ -174,11 +173,7 @@ void main() {
 
       SharedPreferences.setMockInitialValues(values);
       final prefs = await SharedPreferences.getInstance();
-      final theme = buildThemeData(
-        AppPalettes.dark,
-        AppMetrics.standard,
-        floating: true,
-      );
+      final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

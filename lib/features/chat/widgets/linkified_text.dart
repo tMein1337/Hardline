@@ -134,10 +134,6 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
       fontWeight: FontWeight.w600,
     );
 
-    // Links get a right-click card only in the floating layouts; legacy
-    // keeps the message's own menu.
-    final floating = context.shapes.floating;
-
     final children = <InlineSpan>[];
     var recognizer = 0;
     for (final span in _spans) {
@@ -148,14 +144,8 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
             text: span.text,
             style: linkStyle,
             recognizer: _recognizers[recognizer++]
-              ..onSecondaryTapUp = floating
-                  ? (details) => showLinkMenu(
-                      context,
-                      ref,
-                      target,
-                      details.globalPosition,
-                    )
-                  : null,
+              ..onSecondaryTapUp = (details) =>
+                  showLinkMenu(context, ref, target, details.globalPosition),
             mouseCursor: SystemMouseCursors.click,
           ),
         );

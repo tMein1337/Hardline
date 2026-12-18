@@ -233,9 +233,8 @@ class MessageTile extends StatelessWidget {
 
 /// Right-click on a sender's avatar or name opens what can be done about them.
 ///
-/// In the legacy layout that is all: left-clicking a name is how you select
-/// text there. The floating layouts open the profile card on a left click,
-/// which only a tap triggers, so dragging across the name still selects.
+/// A left click opens the profile card, which only a tap triggers, so
+/// dragging across the name still selects.
 class _SenderTarget extends StatelessWidget {
   const _SenderTarget({
     required this.event,
@@ -258,9 +257,7 @@ class _SenderTarget extends StatelessWidget {
     );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: context.shapes.floating
-          ? () => showProfileCard(context, person)
-          : null,
+      onTap: () => showProfileCard(context, person),
       onSecondaryTap: () => UserContextMenu.show(
         context,
         userId: event.senderId,

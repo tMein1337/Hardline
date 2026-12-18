@@ -29,40 +29,7 @@ class SecurityPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(securityPrefsProvider);
-    if (context.shapes.floating) return _floating(context, ref, prefs);
-
-    return SettingsPane(
-      title: l10n.security,
-      description: l10n.howCarefulAppThings,
-      children: [
-        SettingsLabel(l10n.links),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsSwitchTile(
-                contentPadding: EdgeInsets.zero,
-                value: prefs.confirmLinks,
-                title: l10n.askBeforeOpeningLink,
-                subtitle: l10n.showsWhereLinkGoes,
-                details: l10n.linkRoomMessageAlreadyOpens,
-                onChanged: (value) => ref
-                    .read(securityPrefsProvider.notifier)
-                    .setConfirmLinks(value),
-              ),
-              if (prefs.confirmLinks) const _TrustedSites(),
-            ],
-          ),
-        ),
-        // A browser's store is IndexedDB, which this cannot encrypt.
-        if (!kIsWeb) ...[
-          const SizedBox(height: 32),
-          SettingsLabel(l10n.dataDevice),
-          const _DeviceEncryptionCard(),
-          const _Leftovers(),
-        ],
-      ],
-    );
+    return _floating(context, ref, prefs);
   }
 
   /// The design's Security page: two switches with their details behind
@@ -184,32 +151,15 @@ class _TrustedSitesState extends ConsumerState<_TrustedSites> {
   Widget build(BuildContext context) {
     final sites = ref.watch(securityPrefsProvider).trustedSites.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (context.shapes.floating)
-          SettingsMoreHeader(
-            tapKey: const Key('security_trusted_sites'),
-            open: _open,
-            label: l10n.sitesOpenWithoutAsking(sites.length),
-            onTap: () => setState(() => _open = !_open),
-          )
-        else
-          TextButton.icon(
-            key: const Key('security_trusted_sites'),
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-            onPressed: () => setState(() => _open = !_open),
-            icon: Icon(
-              _open ? Icons.expand_less : Icons.expand_more,
-              size: 18,
-              color: colors.textMuted,
-            ),
-            label: Text(
-              l10n.sitesOpenWithoutAsking(sites.length),
-              style: context.text.subtitle.copyWith(color: colors.textMuted),
-            ),
-          ),
+        SettingsMoreHeader(
+          tapKey: const Key('security_trusted_sites'),
+          open: _open,
+          label: l10n.sitesOpenWithoutAsking(sites.length),
+          onTap: () => setState(() => _open = !_open),
+        ),
         if (_open && sites.isEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 12, bottom: 8),
@@ -255,7 +205,6 @@ class _DeviceEncryptionCard extends ConsumerWidget {
     final status = ref.watch(deviceEncryptionProvider);
     final controller = ref.read(deviceEncryptionProvider.notifier);
 
-    final floating = context.shapes.floating;
     final onToggle = status.busy
         ? null
         : (bool value) => value
@@ -265,42 +214,17 @@ class _DeviceEncryptionCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (floating)
-            SettingsToggleRow(
-              key: const Key('security_device_encryption'),
-              value: enabled,
-              title: l10n.encryptDataStoredDevice,
-              subtitle: enabled
-                  ? l10n.appliesEveryAccountComputer
-                  : systemKey
-                  ? l10n.appliesEveryAccountSystemKey
-                  : l10n.appliesEveryAccountComputerRight,
-              onChanged: onToggle,
-            )
-          else
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: enabled,
-              title: Text(
-                l10n.encryptDataStoredDevice,
-                style: context.text.messageBody,
-              ),
-              // Stays on the page: it reports the current state rather than
-              // explaining the control, which is the row's whole point.
-              subtitle: Text(
-                enabled
-                    ? l10n.hardlineAsksPassphraseEach
-                    : systemKey
-                    ? l10n.appliesEveryAccountSystemKey
-                    : l10n.messagesEncryptionKeysAccess,
-                style: context.text.timestamp,
-              ),
-              onChanged: status.busy
-                  ? null
-                  : (value) => value
-                        ? _enable(context, controller)
-                        : _disable(context, ref, controller),
-            ),
+          SettingsToggleRow(
+            key: const Key('security_device_encryption'),
+            value: enabled,
+            title: l10n.encryptDataStoredDevice,
+            subtitle: enabled
+                ? l10n.appliesEveryAccountComputer
+                : systemKey
+                ? l10n.appliesEveryAccountSystemKey
+                : l10n.appliesEveryAccountComputerRight,
+            onChanged: onToggle,
+          ),
 
           if (enabled) ...[
             const SettingsDivider(),
@@ -366,7 +290,6 @@ class _DeviceEncryptionCard extends ConsumerWidget {
           // The honest limits, in the place somebody is deciding whether to
           // trust it: a padlock that is not explained is read as protecting
           // more than it does. One click away rather than on the page.
-          if (!floating) const SizedBox(height: 8),
           SettingsMore(
             key: const Key('security_what_this_protects'),
             label: l10n.whatProtects,

@@ -10,17 +10,13 @@ import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 
 void main() {
-  Future<void> pump(WidgetTester tester, {bool floating = true}) async {
+  Future<void> pump(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1400, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildThemeData(
-          AppPalettes.dark,
-          AppMetrics.standard,
-          floating: floating,
-        ),
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
         home: const Scaffold(body: AboutPane()),
       ),
     );
@@ -66,11 +62,5 @@ void main() {
     await tester.tap(find.byKey(const Key('document_close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('document_viewer')), findsNothing);
-  });
-
-  testWidgets('legacy keeps its own page', (tester) async {
-    await pump(tester, floating: false);
-    expect(find.text('Independence'.toUpperCase()), findsOneWidget);
-    expect(find.byKey(const Key('about_security')), findsNothing);
   });
 }

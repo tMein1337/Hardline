@@ -20,68 +20,7 @@ class ActivityPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(activityPrefsProvider);
     final controller = ref.read(activityPrefsProvider.notifier);
-    if (context.shapes.floating) {
-      return _floating(context, prefs, controller);
-    }
-
-    return SettingsPane(
-      title: l10n.activity,
-      description: l10n.summaryHomeScreenShowing,
-      children: [
-        SettingsLabel(l10n.whatShow),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Column(
-            children: [
-              SettingsSwitchTile(
-                value: prefs.showVoice,
-                title: l10n.peopleVoiceChannels,
-                hint: l10n.whoCallRightNow,
-                onChanged: controller.setShowVoice,
-              ),
-              SettingsSwitchTile(
-                value: prefs.showActive,
-                title: l10n.peopleTypingRecentlyActive,
-                hint: l10n.showsLiveTypingBadge,
-                onChanged: controller.setShowActive,
-              ),
-              SettingsSwitchTile(
-                value: prefs.showMessages,
-                title: l10n.recentMessages,
-                hint: l10n.messagesThemselvesNewestFirst,
-                onChanged: controller.setShowMessages,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.howFarBackRecent),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsChoice<Duration>(
-                values: kRecentWindowChoices,
-                selected: _nearestChoice(prefs.recentWindow),
-                labelOf: _labelOf,
-                onChanged: controller.setRecentWindow,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                l10n.appliesBothRecentlyActive,
-                style: context.text.timestamp,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.history),
-        const _HistoryCard(),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.followingFollowingCount(prefs.following.length)),
-        const SettingsCard(child: FollowingManager(showHeader: false)),
-      ],
-    );
+    return _floating(context, prefs, controller);
   }
 
   /// The design's Activity page: what to show and how far back, the people
@@ -197,96 +136,46 @@ class _HistoryCard extends ConsumerWidget {
       }
     }
 
-    if (context.shapes.floating) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsToggleRow(
-            key: const Key('activity_backfill_on_launch'),
-            value: prefs.backfillOnLaunch,
-            title: l10n.fetchHistoryWhenApp,
-            subtitle: l10n.mightDelayStartupTime,
-            details: l10n.withoutSummaryOnlyKnows,
-            onChanged: toggle,
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.fetchHistoryNow,
-                      style: context.text.messageBody.copyWith(
-                        color: context.colors.textHeader,
-                      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsToggleRow(
+          key: const Key('activity_backfill_on_launch'),
+          value: prefs.backfillOnLaunch,
+          title: l10n.fetchHistoryWhenApp,
+          subtitle: l10n.mightDelayStartupTime,
+          details: l10n.withoutSummaryOnlyKnows,
+          onChanged: toggle,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.fetchHistoryNow,
+                    style: context.text.messageBody.copyWith(
+                      color: context.colors.textHeader,
                     ),
-                    _StatusLine(backfill: backfill),
-                  ],
-                ),
+                  ),
+                  _StatusLine(backfill: backfill),
+                ],
               ),
-              TextButton(
-                key: const Key('activity_backfill_now'),
-                onPressed: backfill.isRunning || !prefs.hasFollowing
-                    ? null
-                    : () => ref
-                          .read(messageActivityLogProvider.notifier)
-                          .backfillNow(),
-                child: Text(l10n.fetchHistory),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    return SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsHint(
-            message: l10n.withoutSummaryOnlyKnows,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: prefs.backfillOnLaunch,
-              title: Text(
-                l10n.fetchHistoryWhenApp,
-                style: context.text.messageBody,
-              ),
-              onChanged: (value) async {
-                await ref
-                    .read(activityPrefsProvider.notifier)
-                    .setBackfillOnLaunch(value);
-                // Switching it on takes effect now rather than at next launch:
-                // being told to wait for a restart is a poor answer to "why is
-                // this list empty".
-                if (value) {
-                  await ref
-                      .read(messageActivityLogProvider.notifier)
-                      .backfillNow();
-                }
-              },
             ),
-          ),
-          const SettingsDivider(),
-          Row(
-            children: [
-              Expanded(child: _StatusLine(backfill: backfill)),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: backfill.isRunning || !prefs.hasFollowing
-                    ? null
-                    : () => ref
-                          .read(messageActivityLogProvider.notifier)
-                          .backfillNow(),
-                icon: const Icon(Icons.history, size: 18),
-                label: Text(l10n.catchUpNow),
-              ),
-            ],
-          ),
-        ],
-      ),
+            TextButton(
+              key: const Key('activity_backfill_now'),
+              onPressed: backfill.isRunning || !prefs.hasFollowing
+                  ? null
+                  : () => ref
+                        .read(messageActivityLogProvider.notifier)
+                        .backfillNow(),
+              child: Text(l10n.fetchHistory),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

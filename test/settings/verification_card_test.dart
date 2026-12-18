@@ -73,11 +73,7 @@ void main() {
       ProviderScope(
         overrides: [prefsProvider.overrideWithValue(prefs)],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(body: VerificationDialog(session: session)),
         ),
       ),
@@ -187,11 +183,7 @@ void main() {
       ProviderScope(
         overrides: [prefsProvider.overrideWithValue(prefs)],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(
             body: SizedBox(
               width: 360,
@@ -224,11 +216,7 @@ void main() {
         ProviderScope(
           overrides: [prefsProvider.overrideWithValue(prefs)],
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: Stack(
               children: [
                 Positioned(

@@ -24,11 +24,9 @@
   "acceptTermsContinue": "Accept the terms to continue.",
   "account": "Account",
   "accountData": "Account data",
-  "accountGetsOwnCard": "Your account gets its own card, and \"Live now\" and \"For you\" fill the space below the rooms.",
   "accountHasBeenDeactivated": "This account has been deactivated.",
   "accountHasNoCross": "This account has no cross-signing identity yet, which is why other clients show your messages as coming from an unverified device.",
   "accountHasSecretStorage": "This account already has secret storage. Enter its recovery key so it can be reused instead of replaced.",
-  "accountHasSigningKeys": "Your account has signing keys, but this session has never held them. Without them the verification is remembered here and nowhere else — other clients go on showing the session as unverified.",
   "accountNoLongerHere": "This account is no longer signed in on this computer.",
   "accountNotStoreHardline": "This account is not on a store Hardline can re-key.",
   "accountOpenInAnotherWindow": "This account is already open in another Hardline window.",
@@ -36,11 +34,9 @@
   "accountsComputer": "Accounts on this computer",
   "activities": "Activities",
   "activity": "Activity",
-  "activitySettings": "Activity settings",
   "add": "Add",
   "addAccount": "Add an account",
   "addCaption": "Add a caption…",
-  "addCaption2": "Add a caption",
   "addCard": "Add card",
   "addEmail": "Add email…",
   "addEmail2": "Add email",
@@ -142,7 +138,6 @@
   "alreadyHereAlreadyInvited": "already here, or already invited",
   "alreadyOpenTitle": "Already open",
   "alreadyRoom": "already in the room",
-  "also": "ALSO IN",
   "alsoBoundLabelOnly": "Also bound to \"{label}\". Only one of the two will fire.",
   "@alsoBoundLabelOnly": {
     "placeholders": {
@@ -151,7 +146,6 @@
   },
   "alsoControlBar": "also in the control bar",
   "alsoEraseMyMessages": "Also erase my messages",
-  "alsoPreReleasesThey": "Also pre-releases. They are tested less and may break things.",
   "alsoWhenCallDrops": "Also when a call drops you. Plays on your system's default output.",
   "alt": "Alt",
   "alwaysConnectsDirectly": "Always connects directly.",
@@ -162,12 +156,6 @@
   "androidApp": "Android app",
   "anotherImportedTemplateMatches": "Another imported template matches the same links. The higher one is used.",
   "anotherSessions": "Another of your sessions",
-  "anotherSessionsDeviceSuffixAsking": "Another of your sessions{deviceSuffix} is asking to verify this one. Accept only if you started it.",
-  "@anotherSessionsDeviceSuffixAsking": {
-    "placeholders": {
-      "deviceSuffix": {}
-    }
-  },
   "answer": "Answer",
   "answeredAnotherDevice": "Answered on another device.",
   "anybodyBrowsingDirectoryCan": "Anybody browsing the directory can find it. Who can then join is the setting above.",
@@ -179,7 +167,6 @@
   "anyone": "Anyone",
   "anyoneCanFindJoin": "Anyone can find and join",
   "anyoneSpace": "Anyone in its space",
-  "anythingWithoutLayoutOwn": "Anything without a layout of its own gets this one",
   "app": "In the app",
   "appLanguage": "Language of the app",
   "appLanguageHint": "Menus, buttons and messages from Hardline. What people write is not translated.",
@@ -192,8 +179,6 @@
   "appSettings": "App Settings",
   "appearOffline": "Appear offline",
   "appearance": "Appearance",
-  "appearsWhileCallStays": "It appears while you are in a call and stays out of the way when nobody is speaking.",
-  "appliesBothRecentlyActive": "For both \"recently active\" and the message feed, up to 24 hours.",
   "appliesEveryAccountComputer": "For every account here. Asks for the passphrase at every start.",
   "appliesEveryAccountSystemKey": "For every account here. Already encrypted with a key the system keeps for you. A passphrase replaces it and is asked at every start.",
   "appliesEveryAccountComputerRight": "For every account here. Right now everything is stored readable.",
@@ -233,7 +218,6 @@
   "assign": "Assign…",
   "assignGameExeName": "Assign it to a game by its .exe name.",
   "assumesServerHasLink": "Assumes this server has link previews off, as Synapse does by default.",
-  "attachFile": "Attach a file",
   "audio": "Audio",
   "aug": "Aug",
   "august": "August",
@@ -244,9 +228,7 @@
   "avatars": "Avatars",
   "away": "Away",
   "backCall": "Back to the call",
-  "backDefaultLayout": "Back to the default layout",
   "backHardline": "Back to Hardline",
-  "backRecentActivity": "Back to recent activity",
   "backSign": "Back to sign in",
   "background": "Background",
   "backgroundName": "Background for {name}",
@@ -255,7 +237,6 @@
       "name": {}
     }
   },
-  "backgroundShowsThroughWithout": "The background shows through without being blurred. Much cheaper.",
   "ban": "Ban",
   "banBody": "{kind, select, space{They are taken out of this space and cannot come back, by invitation or otherwise, until somebody lifts the ban. Rooms inside it are not affected — a ban in a space is not a ban in its rooms.} other{They are taken out of this room and cannot come back, by invitation or otherwise, until somebody lifts the ban.}}",
   "@banBody": {
@@ -295,7 +276,6 @@
     }
   },
   "bothZeroOverlayNever": "Both at zero: the overlay never appears.",
-  "bothZeroSoOverlay": "Both are zero, so the overlay will never appear even though it is switched on. Raise at least one.",
   "breakpoint": "Breakpoint",
   "brightness": "Brightness",
   "browsePublicRoomsAnother": "Browse the public rooms of another server",
@@ -346,7 +326,6 @@
     }
   },
   "callOverlay": "Call overlay",
-  "callOverlayOnlyAvailable": "The call overlay is only available on Windows for now.",
   "callRunningButOnly": "A call is running, but only moderators can join it here",
   "callRunningHereBut": "A call is running here, but this room only lets moderators join one.\n\nSomebody who can change the room permissions has to enable calls for everyone. In this app that happens the first time such a person joins a call here; in Element it is under the room settings, in Roles & Permissions.",
   "callServerAcceptedConnection": "The call server accepted the connection and then stopped answering.",
@@ -376,7 +355,6 @@
     }
   },
   "callsRunningRooms": "Calls running in your rooms",
-  "callsRunningRoomsHidden": "Calls running in your rooms. Hidden while there are none.",
   "callsRunningSpace": "Calls running in this space",
   "callsSystemWide": "Calls · system-wide",
   "callsTonight": "Calls tonight at 8?",
@@ -417,14 +395,6 @@
   "cardListsNoBlocks": "“card” lists no blocks.",
   "cards": "Cards",
   "cardsMenus": "Cards and menus",
-  "catchUpNow": "Catch up now",
-  "catchingUpDoneTotal": "Catching up… {done} of {total} rooms",
-  "@catchingUpDoneTotal": {
-    "placeholders": {
-      "done": {},
-      "total": {}
-    }
-  },
   "catchingUpDoneTotalRooms": "Catching up… {done} of {total} rooms.",
   "@catchingUpDoneTotalRooms": {
     "placeholders": {
@@ -445,7 +415,6 @@
   },
   "change": "Change…",
   "change2": "Change",
-  "changeAvatar": "Change avatar",
   "changeInSettingsHotkeys": "Change them in Settings › Hotkeys.",
   "changeKey": "Change key",
   "changeNameTopicPicture": "Change the name, topic and picture",
@@ -457,20 +426,16 @@
   "changeStatusMessage": "Change status message…",
   "changeThesePermissions": "Change these permissions",
   "changeWhatRoleSomebody": "And change what role somebody has.",
-  "changesApplyImmediatelyAcross": "Changes apply immediately across the whole app and are remembered on this computer.",
   "changingKey": "Changing the key…",
   "changingKeyFailed": "Changing the key failed",
-  "changingMicrophoneDuringCall": "Switching the microphone mid-call reopens it, so others may miss a moment; switching the output is silent. On the system default, Windows may move you to another device mid-call without saying so. Picking one here avoids that.",
   "changingOneSetsOther": "• Changing one sets the other colors from these four\n• Advanced and Full change single colors",
   "changingPassphrase": "Changing the passphrase for",
   "changingReEncryptsEvery": "Cannot be recovered if you forget it.",
   "chat": "Chat",
   "chatBackground": "Chat background…",
   "chatBackground2": "Chat background",
-  "chatSettings": "Chat settings",
   "chatSettings2": "Chat settings…",
   "chatWidthWhenWide": "Chat width when wide",
-  "chatWidthWideWindows": "Chat width on wide windows",
   "checkDeviceJustStarted": "Check that this is your device and that you just started the verification on it.",
   "checkInbox": "Check your inbox",
   "checkNow": "Check now",
@@ -506,7 +471,6 @@
   "choose": "Choose…",
   "chooseOpenTabScope": "↑↓ choose   ↵ open   Tab scope   from: in: has: filter",
   "choosePassphrase": "Choose a passphrase",
-  "chooseWhereSaveDisk": "You choose where to save the disk image. It is checked against the published SHA-256 checksums and then opens. Quit Hardline, drag it into Applications and replace the old copy. If macOS refuses to open it, allow it under System Settings → Privacy & Security → Open Anyway.",
   "circular": "Circular",
   "clearFinished": "Clear finished",
   "clearStatusMessage": "Clear status message",
@@ -598,24 +562,10 @@
   "colorSlotVolumeSliderTrack": "Volume slider track",
   "colorSlotWarning": "Warning",
   "colors": "Colors",
-  "colorsName": "Colors · {name}",
-  "@colorsName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "colorsNoticeMostWhere": "The colors you notice most, by where they are.",
   "colourCustomisationEarlierVersion": "1 colour customisation from an earlier version",
   "coloursLostUnlessHave": "Its colours are lost unless you have exported it to a file.",
-  "columnLayoutBeforeColors": "The column layout from before 1.0. Colors, themes and text size still apply.",
-  "comesOutWhenRest": "It comes out when you rest the pointer on the left edge or click the space name.",
   "commit": "Commit",
-  "commitBuildCommit": "Commit {buildCommit}",
-  "@commitBuildCommit": {
-    "placeholders": {
-      "buildCommit": {}
-    }
-  },
   "commitCopied": "Commit copied.",
   "commitShortCommitGitHub": "commit {shortCommit} on GitHub",
   "@commitShortCommitGitHub": {
@@ -625,7 +575,6 @@
   },
   "compare": "Compare",
   "compareEmojiInstead": "Compare emoji instead",
-  "compareOtherSessionConfirm": "Compare this with the other session. Confirm only if it is identical.",
   "comparePeerPersonCall": "Compare with {peer}, in person or on a call. Confirm only if it is identical.",
   "@comparePeerPersonCall": {
     "placeholders": {
@@ -671,13 +620,11 @@
   "copyAll": "Copy all",
   "copyBuildInfo": "Copy build info",
   "copyCannotReplaceItself": "• This copy cannot replace itself. New versions open their release page.",
-  "copyComesNixStore": "This copy comes from the Nix store, so your system configuration updates it, not Hardline. With the flake input `hardline`, run `nix flake update hardline` and rebuild (for NixOS: `sudo nixos-rebuild switch`).",
   "copyCommit": "Copy commit",
   "copyCoordinates": "Copy coordinates",
   "copyImage": "Copy image",
   "copyLink": "Copy link",
   "copyLog": "Copy log",
-  "copyNotInstalledHardline": "This copy was not installed by the Hardline installer (for example the portable zip), so it cannot replace itself. New versions are offered as a link to their release page.",
   "copyText": "Copy text",
   "copyUserID": "Copy user ID",
   "copyrightWarranty": "Copyright and warranty",
@@ -804,7 +751,6 @@
       "error": {}
     }
   },
-  "couldNotLoadImage": "Could not load this image at full size. It can still be saved.",
   "couldNotLoadPicture": "Could not load this picture at full size. It can still be downloaded.",
   "couldNotLoadThem": "Could not load them.",
   "couldNotLoadThreads": "Could not load the threads of this room.",
@@ -1118,7 +1064,6 @@
   "developerTools2": "Developer tools…",
   "developmentBuild": "Development build",
   "developmentBuildOpensRepository": "Development build: opens the repository",
-  "developmentBuildOpensRepository2": "Development build — opens the repository",
   "device": "Device",
   "deviceDeviceId": "Device {deviceId}",
   "@deviceDeviceId": {
@@ -1195,22 +1140,6 @@
   "dragEdgeAboveLive": "Drag the edge above \"Live now\"",
   "dragPlaceOverlayPress": "Drag to place the overlay, then click Done.",
   "duplicate": "Duplicate",
-  "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
-  "@durationHours": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "durationMinutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
-  "@durationMinutes": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "duringCallsWhileOverlay": "During calls and while the overlay is up",
   "editLastMessage": "Edit your last message",
   "eGWorkLaptop": "e.g. Work laptop",
@@ -1274,7 +1203,6 @@
   "enterHomeserverExampleMatrix": "Enter a homeserver, for example matrix.org",
   "enterPassphraseFileExported": "Enter the passphrase this file was exported with. Keys you already have stay as they are unless the file has a better copy.",
   "enterRecoveryKey": "Enter your recovery key.",
-  "enterRecoveryKey2": "Enter recovery key",
   "enterSendsHereSearch": "Enter sends here and the search stays open. Esc goes back to the results.",
   "enterStartsNewLine": "Enter starts a new line.",
   "enterToken": "Enter the token.",
@@ -1292,11 +1220,9 @@
   "eventNeedsType": "An event needs a type.",
   "eventType": "Event type",
   "everyAccountStoredDevice": "Every account stored on this device is re-encrypted with the new passphrase. The old one stops working as soon as this finishes.",
-  "everyApplicationUsesDefault": "Every application uses the default layout. Assign one to give a game its own.",
   "everyColorSlot": "Every color slot.",
   "everyComponent": "Every component",
   "everyComponentBuildOwn": "Every component in this build, with its own licence",
-  "everyDeviceSignedAccount": "Every device signed in to this account. Verify the ones you recognise and sign out the ones you do not.",
   "everyGameWithoutOwn": "• Every game without its own layout uses this one.",
   "everyMessageNotifies": "Every message notifies you.",
   "everybodyCanAlwaysRemove": "Everybody can always remove their own.",
@@ -1336,13 +1262,6 @@
   },
   "exportedRoomKey": "Exported 1 room key",
   "exportSettings": "Export settings",
-  "extraMore": "and {extra} more",
-  "@extraMore": {
-    "placeholders": {
-      "extra": {}
-    }
-  },
-  "fading": "Fading",
   "fadingAllLayouts": "Fading · all layouts",
   "failedRetry": "Failed, retry",
   "favourite": "Favourite",
@@ -1409,7 +1328,6 @@
   "findText": "Find in text",
   "finishSigningPageOpened": "Finish signing in on the page that opened in your browser. This window continues on its own once you are done.",
   "firstReleaseNixOS": "First release for NixOS",
-  "fixedColumnsBeforeSpace": "The fixed columns from before 1.0: space rail, room list, chat.",
   "floatingVideoWhileCall": "Floating video while the call is not on screen",
   "focus": "Focus",
   "focusedScreen": "Focused screen",
@@ -1426,7 +1344,6 @@
     }
   },
   "followSomeone": "Follow someone",
-  "followSomeonePageShows": "Follow someone and this page shows when they join a call or say something — in any room, without opening it.\n\nYou can also right-click anyone in a chat or a voice channel.",
   "following": "Following",
   "followingFollowingCount": "Following · {followingCount}",
   "@followingFollowingCount": {
@@ -1441,8 +1358,6 @@
       "following": {}
     }
   },
-  "followingSomeonePutsTheir": "Following someone puts their calls and recent messages on the Home screen. Nothing is sent anywhere — this is a note to yourself.",
-  "followingYourselfWouldFill": "This is you. Following yourself would fill your own activity summary with things you already know.",
   "followsFollows": "Follows {follows}",
   "@followsFollows": {
     "placeholders": {
@@ -1478,7 +1393,6 @@
   },
   "fullyReadUp": "Fully read up to",
   "gain": "Gain",
-  "gainMovesMeasurementOnly": "Gain moves the reading only: nobody hears you louder. A quiet microphone can read below where the breakpoint can go, so raise the reading first, then set the breakpoint under your voice.",
   "gameBorderlessFullscreen": "Game, borderless fullscreen",
   "gamesExclusiveFullscreenBypass": "• Games in exclusive fullscreen bypass it. Use borderless or windowed fullscreen.\n• Windows only for now.",
   "gamesGamesCount": "Games · {gamesCount}",
@@ -1522,7 +1436,6 @@
   "guestsCanJoin": "Guests can join",
   "halfWrittenMessageStays": "A half-written message stays in the box when you open settings, join a call or switch channels and come back. Closing the app loses it.",
   "hangUp": "Hang up",
-  "hardlineAsksPassphraseEach": "Hardline asks for the passphrase at every start.",
   "hardlineBuiltManyOpen": "Hardline is built from many open-source components.",
   "hardlineHasSignFinishing": "Hardline has your sign-in and is finishing it. You can close this tab.",
   "hardlineLocked": "Hardline is locked",
@@ -1541,7 +1454,6 @@
   "hardlineWillAskEvery": "Hardline asks for it at every start and stores it nowhere. If you forget it, you have to erase what is stored here and sign in again, losing history no other device of yours holds.",
   "hearts": "Hearts",
   "heightFollowsVideo": "The height follows the video.",
-  "heldWhileOverlaySwitched": "• Held while the overlay is switched on",
   "help": "Help",
   "here": "You are here",
   "hereButNotScreen": "You are here, but not at the screen.",
@@ -1567,11 +1479,8 @@
   "hideScreenShares": "Hide it from screen shares",
   "hideShowOverlay": "Hide and show the overlay",
   "hideSpaces": "Hide the spaces",
-  "hideSpacesDock": "Hide the spaces dock",
-  "hidesOverlayWithoutSwitching": "Hides the overlay without switching it off.",
   "history": "History",
   "historyVisibility": "History visibility",
-  "holdDragOverlayInto": "Hold to drag the overlay into place.",
   "home": "Home",
   "homeActivity": "Home › Activity",
   "homeserver": "Homeserver",
@@ -1629,14 +1538,10 @@
   "hotkeys": "Hotkeys",
   "hoverDelay": "Hover delay",
   "hoverMe": "Hover me",
-  "howCarefulAppThings": "Links, and what this device keeps. Applies to every account here.",
   "howFARBACK": "HOW FAR BACK",
   "howFarBack": "How far back",
-  "howFarBackRecent": "How far back \"recent\" reaches",
   "howFilesMediaLinks": "How files, media and links show up in the timeline.",
-  "howMessagesWrittenSent": "How messages are written, sent and announced.",
   "howMuchVoiceSent": "Higher sounds fuller, lower copes better with a weak connection. From the next call.",
-  "howOtherPeopleSee": "How other people see you",
   "howOthersSee": "How others see you",
   "howToWriteTemplates": "How to write templates",
   "httpProxyNamePassword": "An HTTP proxy. A name and password go in front: name:password@host:port.",
@@ -1746,7 +1651,6 @@
   },
   "includeVersionBuildBelow": "• Include the version from Build below and steps to reproduce.",
   "incorrectUsernamePassword": "Incorrect username or password.",
-  "independence": "Independence",
   "independentDesktopClientMatrix": "An independent desktop client for the Matrix protocol, written in Flutter.",
   "independentProjectNotAffiliated": "Independent project. Not affiliated with the Matrix.org Foundation or any other organisation.",
   "indexEmpty": "The index is empty",
@@ -1931,13 +1835,6 @@
     "description": "The name of this language, written in this language (\"Deutsch\", \"Français\"). Shown in the language list in Settings › System."
   },
   "largerFilesShowCard": "Larger files wait for a click. At 0 MB nothing loads on its own; videos never play on their own.",
-  "lastApplicationWereExecutable": "Last application you were in: {executable}",
-  "@lastApplicationWereExecutable": {
-    "placeholders": {
-      "executable": {}
-    }
-  },
-  "lastLayoutCannotDeleted": "The last layout cannot be deleted",
   "lastMessages": "The last 100 messages",
   "lastMessages2": "The last 1,000 messages",
   "lastSeenIp": "Last seen from {ip}",
@@ -1967,7 +1864,6 @@
   },
   "later": "Later",
   "latest": "LATEST",
-  "layPeopleOutAcross": "Lay people out across instead of down",
   "layout": "Layout",
   "layoutCopy": "{name} copy",
   "@layoutCopy": {
@@ -2014,9 +1910,7 @@
       }
     }
   },
-  "leavesHardlineOpensBrowser": "This leaves Hardline and opens your browser. The site will see that you followed the link.",
   "leaving": "Leaving",
-  "legacy": "Legacy",
   "legal": "Legal",
   "lenaCallsTonight": "Lena: Calls tonight at 8?",
   "let": "Let in",
@@ -2026,13 +1920,6 @@
   "letsOthersPick720p": "Lets others pick 720p or 360p, at the cost of more upload. From the next share.",
   "letterDigitOwnWould": "Add Ctrl, Alt or Shift, or use a function key: a single key would be taken from every other program.",
   "licenceSaysWhatMay": "• The licence says what you may do with Hardline and its source.",
-  "licensedUnderLicenseNameLicenseSpdx": "Licensed under the {licenseName} ({licenseSpdx}).",
-  "@licensedUnderLicenseNameLicenseSpdx": {
-    "placeholders": {
-      "licenseName": {},
-      "licenseSpdx": {}
-    }
-  },
   "liftBan": "And lift a ban.",
   "liftBan2": "Lift ban",
   "lineSayingMessageDeleted": "On, a line saying \"Message deleted\", or who removed it and why, stays where the message was.",
@@ -2055,7 +1942,6 @@
       "host": {}
     }
   },
-  "linksWillOpenStraight": "Links will open straight away. Settings → Security turns this back on.",
   "linuxPackage": "Linux package",
   "list": "In your list",
   "listSeparator": ", ",
@@ -2093,7 +1979,6 @@
   "logOut": "Log Out",
   "logOut2": "Log out?",
   "logOut3": "Log out…",
-  "logOut4": "Log out",
   "loginPageAnsweredError": "The login page answered: {error}. You can close this tab and try again in Hardline.",
   "@loginPageAnsweredError": {
     "placeholders": {
@@ -2106,7 +1991,6 @@
       "reason": {}
     }
   },
-  "looksBestBlursWhat": "Looks best. Blurs what is behind every card on each frame, which costs the most GPU time.",
   "looksUpWhichMatrix": "It looks up which Matrix account an email address belongs to, and sends email invitations. It learns the addresses you look up.",
   "lostRecoveryKeyNew": "For a lost recovery key: new identity, key and backup",
   "lowPriority": "Low priority",
@@ -2175,7 +2059,6 @@
   "messageContainingOneThese": "A message with one of these notifies you like a mention. Saved on your homeserver for your other apps too.",
   "messageDeleted": "Message deleted",
   "messageGeneral": "Message #general",
-  "messageKeysCanNow": "Message keys can now be shared, but nothing was signed with your account — so Element and every other client still show this session as unverified. Fixing that takes one step, below.",
   "messageNotAvailable": "Message not available",
   "messageRoomHint": "Message #{roomName}",
   "@messageRoomHint": {
@@ -2186,7 +2069,6 @@
   "messageSource": "Message source",
   "messages": "Messages",
   "messagesCanDecryptedBut": "Messages can be decrypted, but other apps still show this session as unverified until it is signed with your recovery key.",
-  "messagesEncryptionKeysAccess": "Messages, keys and your access token are stored readable on this disk.",
   "messagesEncryptionKeysAccessToken": "Messages, keys and your access token go back to readable files on this disk. Hardline stops asking for a passphrase.",
   "messagesNotificationSettingsServer": "Follows your notification settings on the server. Not for the room you are reading while Hardline is in front.",
   "messagesPeerSSessions": "Messages from {peer}'s sessions are now trusted. You will be warned if their keys change.",
@@ -2197,7 +2079,6 @@
   },
   "messagesRoomEndEnd": "Messages in this room are end-to-end encrypted",
   "messagesStayEncryptedEither": "Messages stay encrypted; only the link is looked up. Loading yourself works only for sites allowed under More.",
-  "messagesThemselvesNewestFirst": "The messages themselves, newest first. Clicking one opens its channel and scrolls to it.",
   "messagesWrittenMarkdown": "Messages are written in Markdown",
   "messagescountAskingServer": "{messagesCount} · asking the server…",
   "@messagescountAskingServer": {
@@ -2728,7 +2609,6 @@
     }
   },
   "narrowWindowBelow": "Narrow window below",
-  "narrowerThanCardsOnly": "Narrower than this, cards only float over the chat.",
   "narrowerThanFirstCards": "• Narrower than the first, cards only float over the chat\n• Wider than the second, the chat stops growing and the side card stays open",
   "nature": "Nature",
   "neededSearchEncryptedRooms": "• Needed to search encrypted rooms\n• Kept in the account database, encrypted with it",
@@ -2750,7 +2630,6 @@
   "neverYourOwn": "Your own never appears.",
   "newKeyStoredBut": "The new key was stored but could not be shown.",
   "newLayout": "+ New layout",
-  "newLayout2": "New layout",
   "newLine": "New line",
   "newMembersCanRead": "New members can read what was said before they arrived.",
   "newMembersSeeNothing": "New members see nothing from before their invitation.",
@@ -2764,7 +2643,6 @@
   "newSpaceOwnPut": "A new space of your own, to put rooms in.",
   "newTheme": "New theme",
   "newVersionsComeReleases": "New versions come as releases on GitHub.",
-  "newVersionsPublishedReleases": "Hardline can find and install new versions from GitHub.",
   "newerVersionAvailable": "A newer version is available.",
   "newestFirst": "newest first",
   "news": "News",
@@ -2824,7 +2702,6 @@
   },
   "noRoomOpen": "No room open",
   "noRoomSelected": "No room selected",
-  "noRoomsYetRooms": "No rooms yet.\nRooms that belong to no space appear here.",
   "noScreenFound": "No screen found.",
   "noStickerPacksHere": "No sticker packs here. Packs come from this room, its space, or your account.",
   "noStickersFound": "No stickers found",
@@ -2836,14 +2713,6 @@
   "noWarrantyFreeShare": "No warranty, free to share under the AGPL",
   "noWindowOpenCan": "No window is open that can be shared.",
   "nobody": "Nobody",
-  "nobodyFollowCall": "Nobody you follow is in a call.",
-  "nobodyFollowHasTyped": "Nobody you follow has typed in the last {window}.",
-  "@nobodyFollowHasTyped": {
-    "placeholders": {
-      "window": {}
-    }
-  },
-  "nobodyFollowedYet": "Nobody followed yet",
   "nobodyHasConfirmedSession": "Nobody has confirmed this session belongs to you",
   "nobodyHereMatches": "Nobody here matches that.",
   "nobodyIgnoreSomeoneTheir": "Nobody. Ignore someone from their right-click menu.",
@@ -2870,7 +2739,6 @@
   "notAllowedMayNot": "not allowed — you may not have permission to invite here",
   "notCheckedYet": "Not checked yet.",
   "notEncrypted": "not encrypted",
-  "notHeldWhileOverlay": "• Not held while the overlay is off, so other programs can use them",
   "notLogged": "Not logged in",
   "notNowSkipVersion": "Not now — skip this version",
   "notPlaceUnderstands": "Not a place this understands.",
@@ -2925,12 +2793,6 @@
   "nothingNewPeopleFollow": "Nothing new from people you follow.",
   "nothingPinnedRoom": "Nothing is pinned in this room.",
   "nothingRecordedMicrophoneMuted": "Nothing was recorded. Is the microphone muted?",
-  "nothingSaidLastWindow": "Nothing said in the last {window}.",
-  "@nothingSaidLastWindow": {
-    "placeholders": {
-      "window": {}
-    }
-  },
   "nothingShown": "Nothing is shown.",
   "nothingSpaceCanSee": "Nothing in this space you can see.",
   "nothingUnread": "Nothing unread",
@@ -3000,11 +2862,9 @@
   "onePinnedMessageTime": "On, one pinned message shows at a time; clicking it jumps there and moves on to the next.",
   "online": "Online",
   "onlyAcceptIfExpect": "Only accept if you expect it.",
-  "onlyAccountSignedAdding": "Add another account to switch between them without signing in again.",
   "onlyAffectsWhatHear": "Only affects what you hear.",
   "onlyChangesWhatShown": "Only changes what is shown. Hardline always keeps the last 24 h.",
   "onlyFileHere": "Only file here",
-  "onlyFinishedReleases": "Only finished releases.",
   "onlyFirstMaxHierarchyRoomsListed": "Only the first {maxHierarchyRooms} are listed.",
   "@onlyFirstMaxHierarchyRoomsListed": {
     "placeholders": {
@@ -3026,7 +2886,6 @@
   "onlyWhenCallRunning": "Only when a call is already running there.",
   "onlyWhenRecoveryKey": "Only for when your recovery key is lost and no signed-in session can verify this one. It replaces your encryption identity, your recovery key and your message-key backup.",
   "onlyWhileOverlay": "Only while the overlay is on",
-  "opaqueCardsCheapestDraw": "Opaque cards. The cheapest to draw.",
   "open": "Open",
   "open2": "Open ↵",
   "openBeside": "Open beside",
@@ -3083,8 +2942,6 @@
   "opensBrowserWidgetWeb": "Opens in your browser. A widget is a web page somebody in the room chose, and it can be given your name and user ID when you open it.",
   "opensExactCommitGitHub": "• Opens this exact commit on GitHub, so the code matches this build.",
   "opensGitHubIssueApp": "Opens a GitHub issue, with the app log if you want",
-  "opensPickerCannotTell": "• Opens the picker when it cannot tell",
-  "opensPickerMoreScreens": "• Opens the picker when it cannot tell (more than one screen)",
   "optionIndexNumber": "Option {indexNumber}",
   "@optionIndexNumber": {
     "placeholders": {
@@ -3093,12 +2950,9 @@
   },
   "or": "or",
   "originalMessageNotAvailable": "Original message not available",
-  "otherClientsMayShow": "Other clients may show these twelve digits as three groups of four. The digits are the same, read left to right.",
   "otherClientsShowMessages": "Other clients show your messages as coming from an unverified device until this session is signed.",
   "otherClientsTrustSession": "Other clients trust this session, but it does not hold your account keys, so it cannot verify your other sessions.",
   "otherClientsWarnAbout": "Other clients warn about messages from these.",
-  "otherDevice": "your other device",
-  "otherDeviceShowingEmoji": "Other device is showing emoji",
   "otherRooms": "Other rooms",
   "otherSession": "your other session",
   "otherSessionDidNot": "The other session did not respond in time.",
@@ -3115,10 +2969,8 @@
   "otherwiseTheyOfferedOnly": "Otherwise they are offered only in this room.",
   "output": "Output",
   "overlay": "Overlay",
-  "overlayCanOnlyDrawn": "Not shown over games in exclusive fullscreen. Set the game to borderless or windowed fullscreen.",
   "overlayNeedsCompositing": "This desktop cannot show it. It needs a compositing window manager, so that windows can be see-through.",
   "overlayNeedsLayerShell": "This desktop cannot show it. It needs a Wayland compositor with layer shell, such as KDE Plasma, niri, sway or Hyprland. GNOME has none.",
-  "overlayExistsSoCan": "Otherwise others see themselves in what you share.",
   "overlayFadesWholeRather": "The overlay fades as a whole rather than per person — a layered window has no per-pixel transparency to give the individual entries. Holding it up for a moment is what stops an ordinary back-and-forth conversation reading as flicker.",
   "overlayShowCameras": "Show cameras",
   "overlayShowScreens": "Show screen shares",
@@ -3313,14 +3165,6 @@
       "where": {}
     }
   },
-  "publishedYearPadLeftPadLeft2": "published {year}-{padLeft}-{padLeft2}",
-  "@publishedYearPadLeftPadLeft2": {
-    "placeholders": {
-      "year": {},
-      "padLeft": {},
-      "padLeft2": {}
-    }
-  },
   "pullRequest": "Pull request #27",
   "pushToTalk": "Push to talk",
   "pushToTalkDetails": "Replaces the breakpoint while on. The key keeps doing what it does in the game; Hardline only notices it, and only during a call. A game run as administrator may hide its keys from Hardline unless Hardline runs as administrator too.",
@@ -3386,7 +3230,6 @@
   "recent": "Recent",
   "recentACTIVITY": "RECENT ACTIVITY",
   "recentMessages": "Recent messages",
-  "recentMessagesPeopleFollow": "Recent messages from people you follow. Hidden while there are none.",
   "recentlyActive": "Recently active",
   "recommendedIfSomeoneElse": "Recommended if someone else may know the old password. Encrypted messages on those devices are only readable again with your recovery key or key backup.",
   "recordVoiceMessage": "Record a voice message",
@@ -3526,12 +3369,6 @@
   },
   "replyThread": "Reply in thread",
   "replyThread2": "Reply in thread…",
-  "replyingName": "Replying to {name}",
-  "@replyingName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "replyingToLead": "Replying to ",
   "report": "Report",
   "report2": "Report…",
@@ -3579,7 +3416,6 @@
   "resultsVisibleWhileVoting": "Results visible while voting",
   "retry": "Retry",
   "revert": "Revert",
-  "rightClickManage": "Right-click to manage",
   "ringPartnerVideo": "Ring {partner} (1:1 video)",
   "@ringPartnerVideo": {
     "placeholders": {
@@ -3630,7 +3466,6 @@
     }
   },
   "roomSettings": "Room settings…",
-  "roomSpaceCanHave": "• A room or space can have its own: right-click it\n• Images stay on this computer",
   "roomVERSION": "ROOM VERSION",
   "roomVersion": "Room version",
   "roomname": "In {roomName}",
@@ -3654,7 +3489,6 @@
   "roomsWhereConversationsHappen": "Rooms are where conversations happen.",
   "round": "Round",
   "roundedSquare": "Rounded square",
-  "rowHeightsAvatarsSpacing": "Row heights, avatars and spacing follow the text, so lines do not clip at larger sizes. The two sidebar columns keep their width — that space belongs to the conversation.",
   "sameLabel": "Same as \"{label}\"",
   "@sameLabel": {
     "placeholders": {
@@ -3680,12 +3514,6 @@
     }
   },
   "saysPartSpaceNot": "Says it is part of a space you are not in",
-  "scaleDesignedSize": "{scale}% of the designed size.",
-  "@scaleDesignedSize": {
-    "placeholders": {
-      "scale": {}
-    }
-  },
   "scanCameraPeerChoose": "Scan it with the camera of {peer}, or choose to compare emoji there.",
   "@scanCameraPeerChoose": {
     "placeholders": {
@@ -3841,7 +3669,6 @@
   "sessionLacksKeysEnterCurrent": "This session does not hold all of your encryption keys, and no other session sent them. Enter the current recovery key to move them to a new one. If you no longer have it, use \"Reset encryption\" instead.",
   "sessionNotVerifiedAccount": "This session is not verified by your account",
   "sessionNowVerified": "This session is now verified",
-  "sessionNowVerifiedSigned": "That session is now verified and signed with your account. Every client will see it.",
   "sessionVerified": "This session is verified",
   "sessionVerified2": "Session verified",
   "sessions": "Sessions",
@@ -3868,12 +3695,6 @@
   "severalPeopleTyping": "Several people are typing…",
   "severalScreenSharesOnce": "Several screen shares at once",
   "shapeLayout": "Shape and layout",
-  "shapeName": "Shape · {name}",
-  "@shapeName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "share": "Share",
   "shareAllProgramsAudioWhen": "Share the sound of all programs when sharing a screen",
   "shareAnother": "Share another…",
@@ -3882,7 +3703,6 @@
   "shareScreen2": "Share your screen",
   "shareSystemAudioWhen": "Share system audio when sharing a screen",
   "shareWhenIAm": "Share when I am online",
-  "sharesHeightBetweenRooms": "Shares the height between the rooms and the cards below. Double-click the edge to reset it.",
   "sharing": "Sharing",
   "sharingCountScreens": "Sharing {count} screens",
   "@sharingCountScreens": {
@@ -3938,22 +3758,13 @@
     }
   },
   "showTheirCallsMessages": "Show their calls and messages on the Home screen.",
-  "showWhatTitle": "Show what is in {title}",
-  "@showWhatTitle": {
-    "placeholders": {
-      "title": {}
-    }
-  },
   "showWhereMessageDeleted": "Show where a message was deleted",
   "showWhoHasRead": "Show who has read what",
   "showingWhoHasBeen": "Showing who has been active — fetching the full list…",
   "shownAwayHardlineStops": "Shown as away. Hardline stops desktop notifications.",
   "shownEveryoneRoomApp": "Shown to everyone in the room as an app to open.",
-  "showsAnotherTabUnder": "Shows another tab under the side card.",
-  "showsLiveTypingBadge": "Shows a live \"typing…\" badge, and otherwise how long ago they last said something.",
   "showsWhereLinkGoes": "Shows where a link goes and waits for your answer.",
   "showsWhoTalkingTop": "Shows who is talking on top of a full-screen game.",
-  "showsWhoTalkingTopFull": "Shows who is talking on top of a full-screen application, without leaving it.",
   "sideCard": "Side card",
   "sideSide": "Side by side",
   "signDeclinedBrowser": "Sign-in was declined in the browser.",
@@ -3961,12 +3772,6 @@
   "signNotCompleted": "Sign-in not completed",
   "signOut": "Sign out",
   "signOutAllDevices": "Sign out of all devices",
-  "signOutLabel": "Sign out of {label}",
-  "@signOutLabel": {
-    "placeholders": {
-      "label": {}
-    }
-  },
   "signOutUnverified": "Sign out unverified…",
   "signedAccountBackingUp": "Signed by your account and backing up message keys.",
   "signedAccountMessageKey": "Signed by your account. Message key backup is off.",
@@ -3999,7 +3804,6 @@
       "account": {}
     }
   },
-  "signsAccountOutRemoves": "Signs this account out and removes its history from this computer.",
   "simple": "Simple",
   "siteGroup": "Site group",
   "sitesNoActiveGroup": "Sites in no active group",
@@ -4011,7 +3815,6 @@
   },
   "sitesSelfLoadedPreviews": "Sites for self-loaded previews",
   "sitesSelfLoadedPreviewsHigher": "Sites for self-loaded previews. Higher groups win; a site counts with its subdomains.",
-  "sizeEverythingDesigned": "The size everything was designed at.",
   "sizeFadingPlacementName": "Size, fading and placement of \"{name}\"",
   "@sizeFadingPlacementName": {
     "placeholders": {
@@ -4059,18 +3862,8 @@
   "spaceInviteOnlySomebody": "That space is invite-only. Somebody already in it has to invite you.",
   "spaceNoLongerHere": "That space is no longer here.",
   "spaceSettings": "Space settings…",
-  "spaceTag": "space",
   "spaces": "Spaces",
-  "spacesDockRoomCard": "Full-height spaces dock and room card, one side card.",
   "spacesHaveAddressesLike": "Spaces have addresses like #gaming:example.org. A private space cannot be joined this way — you have to be invited.",
-  "spacesInside": "{count, plural, =1{1 space} other{{count} spaces}} inside",
-  "@spacesInside": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "spacesNestInsideSpaces": "Spaces nest inside spaces",
   "spacesOpenOverviewTheir": "Spaces open to an overview of their rooms",
   "speaking": "Speaking",
@@ -4118,11 +3911,9 @@
   "stopSharingScreen": "Stop sharing your screen",
   "stopWaiting": "Stop waiting",
   "strikethrough": "Strikethrough",
-  "summaryHomeScreenShowing": "Where the people you follow are. They are never told you follow them.",
   "summaryHomeWherePeople": "The summary on Home: where the people you follow are.",
   "surfaces": "Surfaces",
   "swapChats": "Swap chats",
-  "switchGameBackThen": "Switch to a game and back, then it can be assigned here.",
   "switchLabel": "Switch",
   "switchingAccount": "Switching account…",
   "symbols": "Symbols",
@@ -4209,7 +4000,6 @@
   },
   "text": "Text",
   "textSize": "Text size",
-  "theirCallsMessagesShow": "Their calls and messages show up in the activity summary on the Home screen.",
   "theirInvitationWithdrawnThey": "Their invitation is withdrawn. They can be invited again.",
   "theirLocation": "Their location",
   "theirMessagesInvitesHidden": "• Their messages and invites are hidden\n• They are not told\n• Undo in Settings › Account › Ignored people",
@@ -4279,7 +4069,6 @@
   "tooManyUploadsPlease": "Too many uploads. Please wait a moment and try again.",
   "tookPart": "· You took part",
   "tooltipDelay": "Tooltip delay",
-  "tooltips": "Tooltips",
   "tooltipsAppearAfterMilliseconds": "Tooltips appear after {milliseconds}.",
   "@tooltipsAppearAfterMilliseconds": {
     "placeholders": {
@@ -4318,9 +4107,7 @@
   "twoPasswordsDoNot": "The two passwords do not match.",
   "typeNameConfirm": "Type the name to confirm.",
   "typeSearchHasBefore": "Type to search. from: in: has: before: narrow it down.",
-  "typing": "typing…",
   "typingDesign": "typing… in #design-1-0",
-  "unbind": "Unbind",
   "undeafen": "Undeafen",
   "underlineMisspeltWords": "Underline misspelt words",
   "undecryptableMessageFrom": "Message from {who} can't be decrypted",
@@ -4356,7 +4143,6 @@
   "unlockAccountKeys": "Unlock your account keys",
   "unlockingFile": "Unlocking the file…",
   "unlocksKeysAndSignsSession": "Unlocks this account's encryption keys and signs this session with them, so other clients stop flagging your messages.",
-  "unlocksSigningKeysForVerification": "Unlocks your account's signing keys so this verification is published, not just remembered here.",
   "unmute": "Unmute",
   "unmuteMe": "Unmute for me",
   "unnamedSession": "Unnamed session",
@@ -4375,7 +4161,6 @@
       "unverifiedCount": {}
     }
   },
-  "upDate": "Up to date.",
   "upDateAgo": "Up to date.{ago}",
   "@upDateAgo": {
     "placeholders": {
@@ -4421,7 +4206,6 @@
   "updateDetails": "Update details",
   "updateRestart": "Update and restart",
   "updates": "Updates",
-  "updatesDownloadedCheckedAgainst": "Updates are downloaded, checked against the published SHA-256 checksums and installed by the Hardline installer. Hardline closes for a moment and starts again by itself.",
   "updatesInsideAppInstalled": "Updates from inside the app, installed with one click on Windows",
   "upgrade": "Upgrade",
   "upgrade2": "Upgrade…",
@@ -4487,12 +4271,6 @@
   "userIDNeedsServer": "A user ID needs a server, after a colon.",
   "userIDStartsExample": "A user ID starts with @ — for example @alice:example.org.",
   "userSettings": "User Settings",
-  "useridWantsVerify": "{userId} wants to verify with you.",
-  "@useridWantsVerify": {
-    "placeholders": {
-      "userId": {}
-    }
-  },
   "username": "Username",
   "usernameCannotContainSpaces": "A username cannot contain spaces.",
   "usernameReservedHomeserverPick": "That username is reserved on this homeserver. Pick another.",
@@ -4517,7 +4295,6 @@
   },
   "verificationStopped": "Verification stopped",
   "verified": "Verified",
-  "verified2": "Verified.",
   "verifiedComputerOnly": "Verified on this computer only",
   "verifiedDeviceId": "Verified · {deviceId}",
   "@verifiedDeviceId": {
@@ -4525,7 +4302,6 @@
       "deviceId": {}
     }
   },
-  "verifiedDeviceOnly": "Verified on this device only",
   "verify": "Verify",
   "verifyAgain": "Verify again",
   "verifyAnotherSignedSession": "Or verify from another signed-in session below.",
@@ -4534,12 +4310,6 @@
   "@verifyPeer": {
     "placeholders": {
       "peer": {}
-    }
-  },
-  "verifyUserId": "Verify {userId}",
-  "@verifyUserId": {
-    "placeholders": {
-      "userId": {}
     }
   },
   "verifyWithRecoveryKey": "Verify with your recovery key",
@@ -4565,12 +4335,6 @@
   "@versionRoomVersion": {
     "placeholders": {
       "roomVersion": {}
-    }
-  },
-  "versionVersionLine": "Version {versionLine}",
-  "@versionVersionLine": {
-    "placeholders": {
-      "versionLine": {}
     }
   },
   "versionVersionLineLicenseSpdx": "Version {versionLine} · {licenseSpdx}",
@@ -4610,14 +4374,12 @@
   "voicePeople": "# voice · 3 people",
   "voiceRoom": "voice room",
   "voiceVideo": "Voice and video",
-  "voiceVideo2": "Voice & Video",
   "votesResultsAfterPoll": "{votes} · Results after the poll ends",
   "@votesResultsAfterPoll": {
     "placeholders": {
       "votes": {}
     }
   },
-  "waitingOtherSession": "Waiting for the other session…",
   "waitingOwnSession": "Waiting for {ownSession}",
   "@waitingOwnSession": {
     "placeholders": {
@@ -4690,9 +4452,7 @@
   "where": "Where",
   "where2": "WHERE",
   "whereStopBeingBackground": "Where you stop being background noise and start being speech. Talk normally and put it between the two.",
-  "whichLayoutEachGame": "Which layout each game gets",
   "whichRoomsSpaceLists": "Which rooms this space lists. It does not change the rooms themselves.",
-  "whoCallRightNow": "Who is in a call right now, in any room — including rooms you have never opened.",
   "whoCallRightNowAny": "Who is in a call right now, in any room, including rooms you have never opened.",
   "whoCalled": "{who} called",
   "@whoCalled": {
@@ -4742,7 +4502,6 @@
   },
   "whyOptionalMessage": "Why? (optional for a message)",
   "wideWindowAbove": "Wide window above",
-  "widerThanChatStops": "Wider than this, the chat stops growing and the side card stays open.",
   "widget": "Widget",
   "widgetGetsYourIdentity": "The page opens in your browser and is told your Matrix ID, display name and avatar.",
   "widgetOpensInBrowser": "The page opens in your browser.",
@@ -4768,7 +4527,6 @@
       "word": {}
     }
   },
-  "workWhileAnotherProgram": "• Work while another program is in front\n• Do nothing outside a call",
   "working": "Working…",
   "wrapLines": "Wrap lines",
   "writingMessages": "Writing",
@@ -4781,10 +4539,8 @@
     }
   },
   "you": "You",
-  "zeroOverlayStaysHidden": "At zero the overlay stays hidden even while somebody is talking.",
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
-  "zeroWholeOverlayVanishes": "At zero the overlay only shows while somebody is talking.",
   "zoom": "Zoom in",
   "zoomOut": "Zoom out"
 }

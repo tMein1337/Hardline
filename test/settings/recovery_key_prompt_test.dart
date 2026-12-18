@@ -13,21 +13,14 @@ import 'package:hardline/theme/theme_builder.dart';
 
 void main() {
   /// Opens the prompt and returns what it will hand back, once closed.
-  Future<List<String?>> open(
-    WidgetTester tester, {
-    bool floating = true,
-  }) async {
+  Future<List<String?>> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final results = <String?>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildThemeData(
-          AppPalettes.dark,
-          AppMetrics.standard,
-          floating: floating,
-        ),
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -45,36 +38,32 @@ void main() {
     return results;
   }
 
-  for (final floating in [true, false]) {
-    testWidgets('the key is typed into boxes (floating: $floating)', (
-      tester,
-    ) async {
-      final results = await open(tester, floating: floating);
-      expect(find.byKey(const Key('recovery_key_prompt')), findsOneWidget);
+  testWidgets('the key is typed into boxes', (tester) async {
+    final results = await open(tester);
+    expect(find.byKey(const Key('recovery_key_prompt')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('recovery_key_confirm')));
-      await tester.pumpAndSettle();
-      expect(results, isEmpty, reason: 'nothing typed yet');
+    await tester.tap(find.byKey(const Key('recovery_key_confirm')));
+    await tester.pumpAndSettle();
+    expect(results, isEmpty, reason: 'nothing typed yet');
 
-      await tester.enterText(
-        find.byKey(const Key('recovery_key_input')),
-        'EsT1 2Abc-3def g',
-      );
-      await tester.pump();
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('recovery_key_group_1')),
-          matching: find.text('A'),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
+    await tester.enterText(
+      find.byKey(const Key('recovery_key_input')),
+      'EsT1 2Abc-3def g',
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('recovery_key_group_1')),
+        matching: find.text('A'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
 
-      await tester.tap(find.byKey(const Key('recovery_key_confirm')));
-      await tester.pumpAndSettle();
-      expect(results, ['EsT1 2Abc 3def g']);
-    });
-  }
+    await tester.tap(find.byKey(const Key('recovery_key_confirm')));
+    await tester.pumpAndSettle();
+    expect(results, ['EsT1 2Abc 3def g']);
+  });
 
   testWidgets('a passphrase goes in a plain field instead', (tester) async {
     final results = await open(tester);

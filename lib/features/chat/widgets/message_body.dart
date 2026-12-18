@@ -64,8 +64,7 @@ class MessageBody extends StatelessWidget {
     final kind = attachmentKindOf(event);
     if (kind == null) {
       final text = _Text(event: event, isPending: isPending, edited: edited);
-      // Link previews are part of the floating layouts only.
-      if (!context.shapes.floating || isPending) return text;
+      if (isPending) return text;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -76,7 +75,6 @@ class MessageBody extends StatelessWidget {
       );
     }
 
-    final floating = context.shapes.floating;
     // Ogg/Opus audio plays in place; other audio stays a file card.
     final voice =
         kind == AttachmentKind.audio && isPlayableVoiceContent(event.content);
@@ -99,15 +97,14 @@ class MessageBody extends StatelessWidget {
               isPending: isPending,
             ),
             AttachmentKind.image ||
-            AttachmentKind.video when floating && isPending => Stack(
+            AttachmentKind.video when isPending => Stack(
               alignment: Alignment.center,
               children: [
                 AttachmentImage(event: event, kind: kind, isPending: isPending),
                 UploadRing(event: event),
               ],
             ),
-            AttachmentKind.image ||
-            AttachmentKind.video when floating => Consumer(
+            AttachmentKind.image || AttachmentKind.video => Consumer(
               builder: (context, ref, _) =>
                   ref.watch(mediaPrefsProvider).loadsOnItsOwn(event)
                   ? AttachmentImage(
@@ -123,24 +120,18 @@ class MessageBody extends StatelessWidget {
                       isPending: isPending,
                     ),
             ),
-            AttachmentKind.image || AttachmentKind.video => AttachmentImage(
-              event: event,
-              kind: kind,
-              isPending: isPending,
-            ),
             AttachmentKind.audio || AttachmentKind.file => AttachmentCard(
               event: event,
               kind: kind,
               isPending: isPending,
             ),
           },
-        // The floating layouts show the upload on the element itself: a ring
-        // over a picture, a bar under a file.
-        if (isPending && !event.status.isError)
-          if (!floating)
-            _UploadProgress(event: event)
-          else if (kind == AttachmentKind.audio || kind == AttachmentKind.file)
-            UploadBar(event: event),
+        // The upload shows on the element itself: a ring over a picture, a
+        // bar under a file.
+        if (isPending &&
+            !event.status.isError &&
+            (kind == AttachmentKind.audio || kind == AttachmentKind.file))
+          UploadBar(event: event),
         if (caption != null) ...[
           const SizedBox(height: 4),
           LinkifiedText(text: caption, style: context.text.messageBody),
@@ -282,50 +273,6 @@ Map<String, String> _mentionNames(Event event) {
         fallback: id,
       ),
   };
-}
-
-/// What stage a still-uploading attachment is at.
-///
-/// Indeterminate on purpose: `FileSendingStatus` is a three-value enum and the
-/// SDK exposes no byte counter, so a percentage would be invented.
-class _UploadProgress extends StatelessWidget {
-  const _UploadProgress({required this.event});
-
-  final Event event;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    final label = switch (event.fileSendingStatus) {
-      FileSendingStatus.generatingThumbnail => l10n.preparing,
-      FileSendingStatus.encrypting => l10n.encrypting,
-      FileSendingStatus.uploading => l10n.uploading,
-      null => l10n.sending,
-    };
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: SizedBox(
-        width: 400,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: context.text.timestamp.copyWith(color: colors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            LinearProgressIndicator(
-              minHeight: 2,
-              backgroundColor: colors.attachmentPlaceholder,
-              color: colors.accent,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// A failed upload, with the two things worth offering: try again, or drop it.

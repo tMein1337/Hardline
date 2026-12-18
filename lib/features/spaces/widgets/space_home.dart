@@ -45,9 +45,7 @@ class SpaceHome extends ConsumerWidget {
         .firstOrNull;
 
     return Container(
-      color: context.shapes.floating
-          ? Colors.transparent
-          : context.colors.timelineBackground,
+      color: Colors.transparent,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _maxContentWidth),
@@ -425,102 +423,7 @@ class _RowState extends ConsumerState<_Row> {
   @override
   Widget build(BuildContext context) {
     final joined = _watchJoined();
-    if (context.shapes.floating) return _floating(context, joined);
-    final colors = context.colors;
-    final room = widget.room;
-
-    return Hoverable(
-      cursor: joined ? SystemMouseCursors.click : MouseCursor.defer,
-      onTap: joined ? _open : null,
-      builder: (context, hovered) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: hovered && joined
-              ? colors.listItemHover
-              : colors.elevatedSurface,
-          borderRadius: BorderRadius.circular(context.metrics.rowRadius * 3),
-          border: Border.all(color: colors.divider),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                MxAvatar(
-                  name: room.name,
-                  seed: room.roomId,
-                  mxcUri: room.avatarMxc,
-                  size: 34,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              room.name,
-                              style: context.text.username,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (room.isEncrypted) ...[
-                            const SizedBox(width: 6),
-                            Icon(Icons.lock, size: 12, color: colors.textFaint),
-                          ],
-                          if (room.isSpace) ...[
-                            const SizedBox(width: 6),
-                            Text(l10n.spaceTag, style: context.text.timestamp),
-                          ],
-                        ],
-                      ),
-                      Text(
-                        '${room.memberCount} '
-                        '${room.memberCount == 1 ? "member" : "members"}',
-                        style: context.text.timestamp,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _action(context, joined),
-                // Only when the server would accept it, like the invite
-                // button above. It is a change to the space, so being able
-                // to do anything in the room listed is beside the point.
-                if (widget.removable && !_joining)
-                  IconButton(
-                    key: Key('space_remove_${room.roomId}'),
-                    tooltip: l10n.takeOutSpace,
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.link_off, color: colors.textFaint),
-                    onPressed: _remove,
-                  ),
-              ],
-            ),
-            if (room.topic case final topic? when topic.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                topic,
-                style: context.text.subtitle,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            if (_error case final message?) ...[
-              const SizedBox(height: 8),
-              Text(
-                message,
-                style: context.text.timestamp.copyWith(color: colors.danger),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    return _floating(context, joined);
   }
 
   /// A row on the overview's Rooms card: like the other rows there.
@@ -645,32 +548,6 @@ class _RowState extends ConsumerState<_Row> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _action(BuildContext context, bool joined) {
-    if (_joining) {
-      return const SizedBox(
-        width: 18,
-        height: 18,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    }
-
-    if (joined) {
-      return widget.room.isSpace
-          ? TextButton(onPressed: _openSpace, child: Text(l10n.open))
-          : TextButton(onPressed: _open, child: Text(l10n.open));
-    }
-
-    // A nested space can be joined now that the rail has somewhere to put it
-    // and something to do with it. It used to say "Not joined" and offer
-    // nothing, on the grounds that a second rail entry would be a surprise —
-    // but that was really the absence of any way to join a space at all, and
-    // arriving on the rail is exactly what joining one means.
-    return FilledButton(
-      onPressed: _join,
-      child: Text(widget.room.isSpace ? l10n.joinSpace : l10n.join),
     );
   }
 }

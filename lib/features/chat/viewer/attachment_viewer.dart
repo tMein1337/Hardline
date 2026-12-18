@@ -723,9 +723,7 @@ class _BarButton extends StatelessWidget {
           height: 36,
           decoration: ShapeDecoration(
             color: selected
-                ? (context.shapes.floating
-                      ? colors.cardSelected
-                      : colors.listItemSelected)
+                ? colors.cardSelected
                 : hovered
                 ? colors.listItemHover
                 : null,

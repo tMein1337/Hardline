@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
-import '../../../theme/theme_context.dart';
 import '../../home/for_you.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
@@ -374,10 +373,10 @@ class _MessageListState extends ConsumerState<MessageList> {
       builder: (context, _) {
         switch (controller.status) {
           case TimelineStatus.loading:
-            return AppSplash(transparent: context.shapes.floating);
+            return AppSplash(transparent: true);
           case TimelineStatus.error:
             return AppErrorView(
-              transparent: context.shapes.floating,
+              transparent: true,
               title: l10n.couldNotOpenRoom,
               error: controller.error ?? l10n.unknownError,
             );

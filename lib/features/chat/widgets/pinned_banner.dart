@@ -72,15 +72,11 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
     final index = _index % order.length;
     final eventId = order[index];
     final colors = context.colors;
-    final floating = context.shapes.floating;
 
     return Container(
       key: const Key('pinned_banner'),
       decoration: BoxDecoration(
-        color: floating ? null : colors.timelineBackground,
-        border: floating
-            ? Border(top: BorderSide(color: colors.divider))
-            : Border(bottom: BorderSide(color: colors.dividerStrong)),
+        border: Border(top: BorderSide(color: colors.divider)),
       ),
       padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
       child: Row(

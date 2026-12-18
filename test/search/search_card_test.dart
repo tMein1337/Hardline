@@ -88,11 +88,7 @@ void main() {
           searchIndexProvider.overrideWith((ref) async => index),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(
             body: SearchCard(
               initialScope: scope,

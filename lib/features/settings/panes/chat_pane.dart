@@ -10,7 +10,6 @@ import '../../chat/message_drafts.dart';
 import '../../chat/packs/pack_editor.dart';
 import '../../chat/packs/pack_store.dart';
 import '../../chat/spellcheck/spell_check.dart';
-import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
 import 'keyword_settings.dart';
@@ -32,34 +31,29 @@ class ChatPane extends ConsumerWidget {
     Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
         ref.read(chatPrefsProvider.notifier).update(change);
 
-    final floating = ref.watch(layoutProvider).isFloating;
     return SettingsPane(
       title: l10n.chat,
-      description: floating
-          ? l10n.howFilesMediaLinks
-          : l10n.howMessagesWrittenSent,
-      aside: floating ? const ChatPreviewAside() : null,
+      description: l10n.howFilesMediaLinks,
+      aside: const ChatPreviewAside(),
       children: [
-        if (floating) ...[
-          SettingsLabel(l10n.mediaFiles),
-          const MediaSettings(),
+        SettingsLabel(l10n.mediaFiles),
+        const MediaSettings(),
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.linkPreviews),
+        const LinkPreviewSettings(),
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.more),
+        SettingsMore(
+          key: Key('chat_more'),
+          label: l10n.templatesWhichSitesHardline,
+          children: [ChatMore()],
+        ),
+        const SizedBox(height: 22),
+        // The index lives in the desktop's database; a browser has none.
+        if (!kIsWeb) ...[
+          SettingsLabel(l10n.search),
+          const SearchSettings(),
           const SizedBox(height: 22),
-          SettingsLabel(l10n.linkPreviews),
-          const LinkPreviewSettings(),
-          const SizedBox(height: 22),
-          SettingsLabel(l10n.more),
-          SettingsMore(
-            key: Key('chat_more'),
-            label: l10n.templatesWhichSitesHardline,
-            children: [ChatMore()],
-          ),
-          const SizedBox(height: 22),
-          // The index lives in the desktop's database; a browser has none.
-          if (!kIsWeb) ...[
-            SettingsLabel(l10n.search),
-            const SearchSettings(),
-            const SizedBox(height: 22),
-          ],
         ],
         SettingsLabel(l10n.drafts),
         SettingsCard(

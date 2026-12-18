@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import '../../core/util/display_name.dart';
-import '../../theme/app_layout.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
@@ -694,11 +693,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
             roomId: roomId,
           );
     } else {
-      final spaceId = placeOfRoom(
-        ref.read(clientProvider),
-        roomId,
-        ref.read(layoutProvider),
-      );
+      final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
       ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
       ref
           .read(splitViewProvider.notifier)
