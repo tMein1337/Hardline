@@ -27,16 +27,54 @@ import 'package:matrix/matrix.dart';
 /// the first few events, or nothing at all, and the newest messages never
 /// show up.
 ///
-/// Here a nested transaction simply runs its work: the writes go into the
-/// outer transaction's slot and are committed with it, in order.
+/// Here a transaction started inside a running one joins it: its work runs
+/// at once, its writes go into the outer transaction's slot, and the outer
+/// transaction waits for it before committing, so everything lands in one
+/// commit, in order. Unlike a separate transaction it is not atomic on its
+/// own: if it throws halfway, what it wrote before is committed with the
+/// outer one.
+///
+/// Only a transaction that is still running can be joined. Work that was
+/// started inside one and outlives it (the fetch above usually does) carries
+/// the zone along; when it opens a transaction later, it waits for the lock
+/// and gets a commit of its own like any other.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
-  static final _active = Object();
+  static final _zoneKey = Object();
+
+  /// The transaction that holds the store's lock and has not finished its
+  /// work yet, or null.
+  _Running? _running;
 
   @override
   Future<void> transaction(Future<void> Function() action) {
-    if (identical(Zone.current[_active], this)) return action();
-    return super.transaction(
-      () => runZoned(action, zoneValues: {_active: this}),
-    );
+    final outer = Zone.current[_zoneKey];
+    if (outer is _Running && identical(outer, _running)) {
+      final joined = action();
+      outer.joined.add(joined);
+      return joined;
+    }
+    final running = _Running();
+    return super.transaction(() async {
+      _running = running;
+      try {
+        await runZoned(action, zoneValues: {_zoneKey: running});
+        // Joined work can still be writing after the outer action returned.
+        // Its errors belong to whoever started it, who gets them from the
+        // future returned above.
+        while (running.joined.isNotEmpty) {
+          final pending = List.of(running.joined);
+          running.joined.clear();
+          await Future.wait(
+            pending.map((f) => f.then((_) {}, onError: (_) {})),
+          );
+        }
+      } finally {
+        _running = null;
+      }
+    });
   }
+}
+
+class _Running {
+  final joined = <Future<void>>[];
 }

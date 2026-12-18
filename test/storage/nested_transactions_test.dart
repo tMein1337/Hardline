@@ -68,6 +68,52 @@ void main() {
     expect(await stored('b'), {'n': 1});
   });
 
+  test('work that joined is waited for before the commit', () async {
+    final store = await openAt();
+    final gate = Completer<void>();
+
+    late Future<void> joined;
+    await store.transaction(() async {
+      await store.storeAccountData('a', {'n': 1});
+      joined = store.transaction(() async {
+        await gate.future;
+        await store.storeAccountData('a', {'n': 2});
+      });
+      // The outer work ends while the joined work is still waiting.
+      unawaited(Future(gate.complete));
+    });
+    await joined;
+    await store.close();
+
+    expect(await stored('a'), {'n': 2});
+  });
+
+  test('a transaction from a zone whose transaction has ended gets its own '
+      'commit', () async {
+    // The fetch outlives the sync that started it and opens its transaction
+    // while the next sync is collecting writes.
+    final store = await openAt();
+    final gate = Completer<void>();
+
+    late Future<void> fetch;
+    await store.transaction(() async {
+      fetch = Future(() async {
+        await gate.future;
+        await store.transaction(() => store.storeAccountData('a', {'n': 2}));
+      });
+    });
+    await store.transaction(() async {
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Older than what the fetch asked to store: it must not win.
+      await store.storeAccountData('a', {'n': 1});
+    });
+    await fetch;
+    await store.close();
+
+    expect(await stored('a'), {'n': 2});
+  });
+
   test('transactions one after another still each commit', () async {
     final store = await openAt();
     await store.transaction(() => store.storeAccountData('a', {'n': 1}));
