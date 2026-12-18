@@ -26,6 +26,7 @@ import '../../shell/split_view.dart';
 import '../attachments/attachment_kind.dart';
 import '../composer_target.dart';
 import '../highlight_provider.dart';
+import '../message_permalink.dart';
 import '../pinned_messages.dart';
 import '../threads/open_thread.dart';
 import '../threads/thread_summary.dart';
@@ -615,6 +616,12 @@ class PinnedEntry extends ConsumerWidget {
                 label: l10n.forward,
                 icon: Icons.shortcut,
                 onTap: () => ForwardDialog.show(host, shown),
+              ),
+              CardAction(
+                key: const Key('pinned_menu_copy_link'),
+                label: l10n.copyLink,
+                icon: Icons.link,
+                onTap: () => copyMessageLink(host, sent),
               ),
             ],
             if (onUnpin case final unpin?)
