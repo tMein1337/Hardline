@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,17 +13,31 @@ import '../../core/providers/injected_providers.dart';
 import '../hotkeys/hotkey.dart';
 import '../hotkeys/hotkey_keys.dart';
 import '../../l10n/l10n.dart';
+import '../../theme/app_layout.dart';
 
 /// Whether new messages are added to the search index on this computer.
 ///
 /// On by default: without it, encrypted rooms cannot be searched at all,
 /// because the homeserver only ever sees ciphertext. Switching it off stops
 /// indexing; what is already indexed stays until "Delete index".
+///
+/// Off for anyone coming from the removed column layout, which had no search
+/// and so never wrote message text to disk: they did not choose the index,
+/// so it waits until they switch it on.
 class SearchIndexEnabled extends Notifier<bool> {
   static const _key = 'search_index_v1';
 
   @override
-  bool build() => ref.watch(prefsProvider).getBool(_key) ?? true;
+  bool build() {
+    final prefs = ref.watch(prefsProvider);
+    if (prefs.getBool(_key) case final stored?) return stored;
+    if (prefs.getString(kLayoutPrefsKey) == kRemovedLegacyLayout) {
+      // Written down, so it stays off once they pick another layout.
+      unawaited(prefs.setBool(_key, false));
+      return false;
+    }
+    return true;
+  }
 
   void set(bool enabled) {
     state = enabled;

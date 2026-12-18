@@ -26,14 +26,19 @@ enum AppLayout {
   };
 }
 
-const _prefsKey = 'app_layout_v1';
+/// Where the chosen layout is stored.
+const kLayoutPrefsKey = 'app_layout_v1';
+
+/// What [kLayoutPrefsKey] holds for someone who last used the fixed columns
+/// removed after 1.0. Read as [AppLayout.simple].
+const kRemovedLegacyLayout = 'legacy';
 
 /// The chosen layout, per computer rather than per account: it is about the
 /// screen in front of you, like the text size.
 class LayoutController extends Notifier<AppLayout> {
   @override
   AppLayout build() {
-    final raw = ref.watch(prefsProvider).getString(_prefsKey);
+    final raw = ref.watch(prefsProvider).getString(kLayoutPrefsKey);
     // Unknown or missing names fall back to the default rather than failing,
     // so a value written by a newer build cannot keep the window from opening.
     // That includes "legacy", the fixed columns removed after 1.0.
@@ -44,7 +49,7 @@ class LayoutController extends Notifier<AppLayout> {
   Future<void> set(AppLayout layout) async {
     if (layout == state) return;
     state = layout;
-    await ref.read(prefsProvider).setString(_prefsKey, layout.name);
+    await ref.read(prefsProvider).setString(kLayoutPrefsKey, layout.name);
   }
 }
 
