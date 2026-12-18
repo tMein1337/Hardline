@@ -234,3 +234,9 @@ external String get _baseUri;
 /// The address relative paths of the page resolve against: its `<base href>`,
 /// which is where the page's own scripts load `pkg/` and the rest from.
 Uri browserBaseUri() => Uri.parse(_baseUri);
+
+@JS('location.reload')
+external void _reload();
+
+/// Loads the page again, which starts the app from the beginning.
+void reloadPage() => _reload();

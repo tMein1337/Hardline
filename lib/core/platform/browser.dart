@@ -21,3 +21,5 @@ void writeBrowserValue(String key, String? value) {}
 void removeBrowserValues(String prefix) {}
 
 bool browserHasLocks() => true;
+
+void reloadPage() {}
