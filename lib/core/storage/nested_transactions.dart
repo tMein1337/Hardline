@@ -51,14 +51,16 @@ import 'package:matrix/matrix.dart';
 /// bring cannot hold the store for good. Past that a warning is logged, the
 /// outer transaction commits without it, and its later writes go straight
 /// to the store or into whichever transaction is collecting by then, as
-/// without this mixin. What joins in practice, the member fetch, only
-/// stores what it has already fetched, which takes milliseconds.
+/// without this mixin. What joins in practice (the member fetch, storing
+/// decrypted events) only stores what it already has, which takes
+/// milliseconds; the limit is for the rare work that does wait, and keeps
+/// the stall it causes short.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
   /// Per store: with one key for all, a transaction of another store in
   /// between would hide this store's from [Zone.current].
   final _zoneKey = Object();
 
-  static const _joinedWorkLimit = Duration(seconds: 10);
+  static const _joinedWorkLimit = Duration(seconds: 2);
 
   /// The transaction of this store that is running its work, or null.
   _Running? _running;

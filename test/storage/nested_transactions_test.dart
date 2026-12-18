@@ -145,6 +145,35 @@ void main() {
     expect(await stored('b'), {'n': 1});
   });
 
+  test('joined work that waits for a queued transaction does not hold the '
+      'store for good', () async {
+    final store = await openAt();
+    final queuedOutside = Completer<Future<void>>();
+
+    late Future<void> joined;
+    await store
+        .transaction(() async {
+          joined = store.transaction(() async {
+            // Needs a transaction from outside, which waits for this one.
+            await (await queuedOutside.future);
+            await store.storeAccountData('b', {'n': 1});
+          });
+          queuedOutside.complete(
+            Zone.root.run(
+              () => store.transaction(
+                () => store.storeAccountData('a', {'n': 1}),
+              ),
+            ),
+          );
+        })
+        .timeout(const Duration(seconds: 10));
+    await joined.timeout(const Duration(seconds: 10));
+    await store.close();
+
+    expect(await stored('a'), {'n': 1});
+    expect(await stored('b'), {'n': 1});
+  });
+
   test('transactions one after another still each commit', () async {
     final store = await openAt();
     await store.transaction(() => store.storeAccountData('a', {'n': 1}));
