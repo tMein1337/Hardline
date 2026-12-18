@@ -68,7 +68,7 @@ void main() {
     expect(await stored('b'), {'n': 1});
   });
 
-  test('work that joined is waited for before the commit', () async {
+  test('joined work that outlives the outer work still writes last', () async {
     final store = await openAt();
     final gate = Completer<void>();
 

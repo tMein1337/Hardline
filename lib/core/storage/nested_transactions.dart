@@ -28,100 +28,53 @@ import 'package:matrix/matrix.dart';
 /// show up.
 ///
 /// Here a transaction started inside a running one joins it: its work runs
-/// at once, its writes go into the outer transaction's slot, and the outer
-/// transaction waits for it before committing, so everything lands in one
-/// commit, in order. Unlike a separate transaction it is not atomic on its
-/// own: if it throws halfway, what it wrote before is committed with the
-/// outer one. Its future completes when its own work ends, not at the
-/// commit (a caller inside the outer work that awaited the commit would
-/// wait for itself); if the outer transaction then fails, the joined writes
-/// are lost with it, and a warning says so.
+/// at once and its writes go into the outer transaction's slot, after the
+/// writes made before it, so they are committed with it, in order. It is
+/// not atomic on its own: if it throws halfway, what it wrote before is
+/// committed with the outer one, and if the outer one fails, its writes are
+/// lost with it. Until the commit, reads that go past the stores' caches
+/// (`getAllValues` in sqlite, a raw query) do not see its writes, as with
+/// the outer transaction's own.
 ///
-/// Only a transaction that is still running its work can be joined. Work
-/// that was started inside one and outlives it (the fetch above usually
-/// does) carries the zone along; when it opens a transaction later, it is
-/// moved out of that zone, so that it waits for the lock and gets a commit
-/// of its own like any other.
+/// Every other transaction waits for this store's previous one to finish,
+/// commit included. The SDK's own lock is released only after the commit
+/// too, but it lets through, as nested, any call from the zone of the
+/// transaction it is committing; work that started inside a transaction
+/// and outlives it (the fetch above usually does) would land there.
 ///
-/// Joined writes are like the outer transaction's own: until the commit,
-/// reads that go past the stores' caches (`getAllValues` in sqlite, a raw
-/// query) do not see them yet.
-///
-/// The wait for joined work is bounded by [_joinedWorkLimit], so that joined
-/// work that waits for something only the end of the outer transaction
-/// would bring cannot hold the lock for good. Joined work that runs past it
-/// is committed without; what it writes afterwards lands in whichever
-/// transaction is collecting at the time, or directly, unordered, as
-/// before this mixin. A warning marks when that happens. What joins in
-/// practice, the member fetch, does no network work inside its transaction.
+/// Joined work that is still writing when the outer work ends is not waited
+/// for. Its later writes go straight to the store, or into whichever
+/// transaction is collecting by then, after everything committed before.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
   /// Per store: with one key for all, a transaction of another store in
   /// between would hide this store's from [Zone.current].
   final _zoneKey = Object();
 
-  static const _joinedWorkLimit = Duration(seconds: 10);
+  /// The transaction of this store that is running its work, or null.
+  Object? _running;
 
-  /// The transaction that holds the store's lock and is still running its
-  /// work, or null.
-  _Running? _running;
+  /// Completes when the last transaction queued on this store has finished.
+  Future<void> _last = Future.value();
 
   @override
   Future<void> transaction(Future<void> Function() action) {
     final outer = Zone.current[_zoneKey];
-    final ours = outer is _Running;
-    if (ours && identical(outer, _running)) {
-      final joined = action();
-      outer.joined.add(joined);
-      outer.hadJoined = true;
-      return joined;
-    }
-    final running = _Running();
-    Future<void> run() => super
-        .transaction(() async {
-          _running = running;
-          try {
-            await runZoned(action, zoneValues: {_zoneKey: running});
-          } finally {
-            // Also when the work threw: what joined it must not go on writing
-            // once the lock is free.
-            await _awaitJoined(running);
-            _running = null;
-          }
-        })
-        .catchError((Object error, StackTrace stack) {
-          if (running.hadJoined) {
-            Logs().w('Store work that joined a failed transaction is lost');
-          }
-          Error.throwWithStackTrace(error, stack);
-        });
-    // Started inside a transaction of this store that is no longer running
-    // its work: the SDK would still count it as nested, during the commit,
-    // and let it through without the lock.
-    return ours ? Zone.root.run(run) : run();
-  }
+    if (outer != null && identical(outer, _running)) return action();
 
-  /// Waits for the work that joined [running], also work that joins while
-  /// this waits. Its errors belong to whoever started it, who gets them from
-  /// the future [transaction] returned.
-  Future<void> _awaitJoined(_Running running) async {
-    final deadline = DateTime.now().add(_joinedWorkLimit);
-    while (running.joined.isNotEmpty) {
-      final pending = List.of(running.joined);
-      running.joined.clear();
-      final left = deadline.difference(DateTime.now());
-      try {
-        await Future.wait(
-          pending.map((f) => f.then((_) {}, onError: (_) {})),
-        ).timeout(left.isNegative ? Duration.zero : left);
-      } on TimeoutException {
-        Logs().w('Committing without joined store work that is still running');
-        return;
-      }
-    }
+    final previous = _last;
+    final done = Completer<void>();
+    _last = done.future;
+    return previous
+        .then(
+          (_) => super.transaction(() async {
+            final running = _running = Object();
+            try {
+              await runZoned(action, zoneValues: {_zoneKey: running});
+            } finally {
+              _running = null;
+            }
+          }),
+        )
+        .whenComplete(done.complete);
   }
-}
-
-class _Running {
-  final joined = <Future<void>>[];
-  bool hadJoined = false;
 }
