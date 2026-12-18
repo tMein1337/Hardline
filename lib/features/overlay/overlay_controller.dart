@@ -3,6 +3,7 @@
 
 import '../../l10n/l10n.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color, Size;
@@ -85,9 +86,20 @@ class OverlayController {
 
   /// Feeds whose renderer could not be opened, with the track that failed, so
   /// a reconcile does not retry one on every roster change. A new track under
-  /// the same feed is tried again, by the same test as
-  /// `OverlayVideoRenderer.shows`. Forgotten when the window is hidden.
-  final Map<String, ({Object track, String? mediaTrackId})> _failedFeeds = {};
+  /// the same feed is tried again at once, by the same test as
+  /// `OverlayVideoRenderer.shows`; the same track after a backoff, since a
+  /// failure can be passing (the native side not knowing the stream yet).
+  /// Forgotten when the window is hidden.
+  final Map<
+    String,
+    ({Object track, String? mediaTrackId, int attempts, Timer retry})
+  >
+  _failedFeeds = {};
+
+  /// The wait before the n-th retry of a failed feed: 1 s, doubling, at most
+  /// 30 s.
+  static Duration _retryDelay(int attempts) =>
+      Duration(seconds: math.min(30, 1 << (attempts - 1).clamp(0, 5)));
   String _foregroundExecutable = '';
   bool _inCall = false;
   bool _editing = false;
@@ -170,6 +182,10 @@ class OverlayController {
     _disposed = true;
     _lingerTimer?.cancel();
     _lingerTimer = null;
+    for (final hold in _holds.values) {
+      hold.cancel();
+    }
+    _holds.clear();
     _revealWatchdog?.cancel();
     _revealWatchdog = null;
     for (final subscription in _subscriptions) {
@@ -334,12 +350,41 @@ class OverlayController {
 
   /// The hot path, called several times a second while anybody is talking.
   void setSpeaking(SpeakingParticipants speaking) {
-    final next = OverlaySpeaking(speaking.userIds);
-    if (_lastSpeaking == next) return;
+    final now = speaking.userIds;
+    final before = _lastSpeaking?.userIds ?? const <String>{};
+    for (final id in now) {
+      _holds.remove(id)?.cancel();
+    }
+    // Who just stopped is held for the linger, then let go on its own.
+    for (final id in before.difference(now)) {
+      _holds[id]?.cancel();
+      _holds[id] = Timer(_prefs.linger, () {
+        _holds.remove(id);
+        if (_disposed) return;
+        _pushSpeaking(_lastSpeaking?.userIds ?? const {});
+      });
+    }
+    if (_pushSpeaking(now) && _shown) _onSpeechChanged(now.isNotEmpty);
+  }
+
+  /// Who stopped talking less than `prefs.linger` ago. See
+  /// [OverlaySpeaking.held].
+  final Map<String, Timer> _holds = {};
+
+  /// Sends [now] and the held set, if that differs from what was sent.
+  bool _pushSpeaking(Set<String> now) {
+    final next = OverlaySpeaking(
+      now,
+      held: {
+        for (final id in _holds.keys)
+          if (!now.contains(id)) id,
+      },
+    );
+    if (_lastSpeaking == next) return false;
+    final ringChanged = !setEquals(_lastSpeaking?.userIds, now);
     _lastSpeaking = next;
-    if (!_shown) return;
-    unawaited(channel.pushState(next.encode()));
-    _onSpeechChanged(speaking.userIds.isNotEmpty);
+    if (_shown) unawaited(channel.pushState(next.encode()));
+    return ringChanged;
   }
 
   // ---------------------------------------------------------------------------
@@ -845,6 +890,7 @@ class OverlayController {
         final failed = _failedFeeds[key];
         if (_renderers.containsKey(key) ||
             (failed != null &&
+                failed.retry.isActive &&
                 identical(failed.track, feed.track) &&
                 failed.mediaTrackId == feed.track.mediaStreamTrack.id)) {
           continue;
@@ -862,12 +908,29 @@ class OverlayController {
           return;
         }
         if (renderer == null) {
+          final sameTrack =
+              failed != null &&
+              identical(failed.track, feed.track) &&
+              failed.mediaTrackId == feed.track.mediaStreamTrack.id;
+          final attempts = sameTrack ? failed.attempts + 1 : 1;
+          failed?.retry.cancel();
+          late final Timer retry;
+          retry = Timer(_retryDelay(attempts), () {
+            if (_disposed || !identical(_failedFeeds[key]?.retry, retry)) {
+              return;
+            }
+            _reconcileDirty = true;
+            unawaited(_reconcile());
+          });
           _failedFeeds[key] = (
             track: feed.track,
             mediaTrackId: feed.track.mediaStreamTrack.id,
+            attempts: attempts,
+            retry: retry,
           );
           continue;
         }
+        _failedFeeds.remove(key)?.retry.cancel();
         renderer.frame.addListener(_onVideoFrame);
         _renderers[key] = renderer;
       }
@@ -889,6 +952,9 @@ class OverlayController {
   Future<void> _closeVideos() async {
     final renderers = _renderers.values.toList();
     _renderers.clear();
+    for (final failed in _failedFeeds.values) {
+      failed.retry.cancel();
+    }
     _failedFeeds.clear();
     for (final renderer in renderers) {
       renderer.frame.removeListener(_onVideoFrame);

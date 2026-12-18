@@ -381,28 +381,43 @@ class OverlaySnapshot {
 /// The hot path: who is audible, and nothing else.
 @immutable
 class OverlaySpeaking {
-  const OverlaySpeaking(this.userIds);
+  const OverlaySpeaking(this.userIds, {this.held = const {}});
 
   factory OverlaySpeaking.fromJson(Map<String, Object?> json) {
-    final raw = json['ids'];
-    return OverlaySpeaking({
+    Set<String> ids(Object? raw) => {
       if (raw is List)
         for (final id in raw)
           if (id is String) id,
-    });
+    };
+    return OverlaySpeaking(ids(json['ids']), held: ids(json['held']));
   }
 
+  /// Talking at this instant: the speaking ring.
   final Set<String> userIds;
 
-  String encode() => jsonEncode({'kind': 'speaking', 'ids': userIds.toList()});
+  /// Stopped talking less than the linger ago, and not in [userIds]. Counted
+  /// as talking for how bright a video tile is, so a tile does not dim at
+  /// every breath; the same hold the window's fade has.
+  final Set<String> held;
+
+  String encode() => jsonEncode({
+    'kind': 'speaking',
+    'ids': userIds.toList(),
+    'held': held.toList(),
+  });
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is OverlaySpeaking && setEquals(userIds, other.userIds);
+      other is OverlaySpeaking &&
+          setEquals(userIds, other.userIds) &&
+          setEquals(held, other.held);
 
   @override
-  int get hashCode => Object.hashAllUnordered(userIds);
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(userIds),
+    Object.hashAllUnordered(held),
+  );
 }
 
 /// What the overlay sends back: a layout the user dragged into place.

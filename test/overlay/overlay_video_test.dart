@@ -171,11 +171,12 @@ void main() {
       bool cameras = false,
       bool screens = false,
       double idleOpacity = kDefaultIdleOpacity,
+      Duration linger = Duration.zero,
     }) async {
       await controller.setPrefs(
         OverlayPrefsState(
           enabled: true,
-          linger: Duration.zero,
+          linger: linger,
           layouts: [
             OverlayLayout(
               id: kDefaultOverlayLayoutId,
@@ -477,26 +478,64 @@ void main() {
       expect(channel.roster.keys, containsAll([_alice, _bob]));
     }, skip: !onWindows);
 
-    test('does not retry a feed whose renderer could not open', () async {
-      await setUpWith(cameras: true);
-      failNext = () => null;
-      final participants = [
-        _person(_alice, feeds: [_feed('a|cam')]),
-      ];
+    test(
+      'retries a failed feed after a backoff, not on every update',
+      () async {
+        await setUpWith(cameras: true);
+        failNext = () => null;
+        final participants = [
+          _person(_alice, feeds: [_feed('a|cam')]),
+        ];
+        await controller.setParticipants(
+          inCall: true,
+          participants: participants,
+        );
+        await controller.setParticipants(
+          inCall: true,
+          participants: participants,
+        );
+        expect(opened, isEmpty);
+        expect(channel.roster[_alice]!.videos, isEmpty);
+
+        // A passing failure, such as the native side not knowing the stream
+        // yet: the first retry comes a second later.
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        await pumpEventQueue();
+        expect(opened, hasLength(1));
+        expect(channel.roster[_alice]!.videos, hasLength(1));
+      },
+      skip: !onWindows,
+    );
+
+    test('holds who stopped talking for the linger', () async {
+      await setUpWith(cameras: true, linger: const Duration(milliseconds: 50));
       await controller.setParticipants(
         inCall: true,
-        participants: participants,
+        participants: [_person(_alice)],
       );
-      await controller.setParticipants(
-        inCall: true,
-        participants: participants,
+      OverlaySpeaking last() => channel.pushed
+          .map(decodeOverlayMessage)
+          .whereType<OverlaySpeaking>()
+          .last;
+
+      controller.setSpeaking(
+        const SpeakingParticipants(roomId: '!r', userIds: {_alice}),
       );
-      expect(opened, isEmpty);
-      expect(channel.roster[_alice]!.videos, isEmpty);
+      controller.setSpeaking(const SpeakingParticipants.silent());
+      expect(last().userIds, isEmpty);
+      expect(last().held, {_alice});
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(last().held, isEmpty);
     }, skip: !onWindows);
   });
 
   group('the wire', () {
+    test('carries who is held after talking', () {
+      const speaking = OverlaySpeaking({_alice}, held: {_bob});
+      expect(decodeOverlayMessage(speaking.encode()), speaking);
+    });
+
     test('carries a person\'s video', () {
       const person = OverlayPerson(
         userId: _alice,
@@ -728,6 +767,57 @@ void main() {
       await tester.pumpWidget(unkeyed(speaking: const {_alice}));
       await tester.pumpAndSettle();
       expect(opacity(), 1);
+    });
+
+    testWidgets('a held tile stays bright, and with video on the HUD a quiet '
+        'avatar fades too while its name does not', (tester) async {
+      const snapshot = OverlaySnapshot(
+        people: [
+          OverlayPerson(
+            userId: _alice,
+            name: 'Alice',
+            avatar: null,
+            videos: [OverlayVideo(textureId: 1, width: 16, height: 9)],
+          ),
+          OverlayPerson(userId: _bob, name: 'Bob', avatar: null),
+        ],
+        layout: OverlayLayout(id: 'a', name: 'A', idleOpacity: 0.3),
+        palette: _palette,
+        editing: false,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            type: MaterialType.transparency,
+            child: OverlayHud(
+              snapshot: snapshot,
+              speaking: const {},
+              held: const {_alice},
+              keyed: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(const Key('overlay_video_picture')))
+            .opacity,
+        1,
+      );
+      final bobFade = tester.widget<Opacity>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey(_bob)),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(bobFade.opacity, 0.3);
+      expect(
+        find.ancestor(of: find.text('Bob'), matching: find.byType(Opacity)),
+        findsNothing,
+      );
     });
 
     testWidgets('a quiet video wears the light edge, an avatar the plate', (

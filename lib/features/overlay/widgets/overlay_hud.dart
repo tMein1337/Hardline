@@ -36,6 +36,7 @@ class OverlayHud extends StatelessWidget {
     super.key,
     required this.snapshot,
     required this.speaking,
+    this.held = const {},
     this.onDrag,
     this.onDragEnd,
     this.onEditDone,
@@ -44,6 +45,9 @@ class OverlayHud extends StatelessWidget {
 
   final OverlaySnapshot snapshot;
   final Set<String> speaking;
+
+  /// See [OverlaySpeaking.held].
+  final Set<String> held;
 
   /// Called with a new fractional position while the roster is dragged.
   /// Null outside edit mode, which is also when the window is click-through
@@ -78,6 +82,7 @@ class OverlayHud extends StatelessWidget {
         final roster = _Roster(
           people: people,
           speaking: editing ? {_placeholders().first.userId} : speaking,
+          held: editing ? const {} : held,
           layout: layout,
           palette: snapshot.palette,
           editing: editing,
@@ -410,6 +415,7 @@ class _Roster extends StatelessWidget {
   const _Roster({
     required this.people,
     required this.speaking,
+    required this.held,
     required this.layout,
     required this.palette,
     required this.editing,
@@ -418,6 +424,7 @@ class _Roster extends StatelessWidget {
 
   final List<OverlayPerson> people;
   final Set<String> speaking;
+  final Set<String> held;
   final OverlayLayout layout;
   final OverlayPalette palette;
   final bool editing;
@@ -425,12 +432,17 @@ class _Roster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // With video on the HUD the window stays up (see `OverlayController`), so
+    // every quiet entry fades by itself, avatars too.
+    final fadeEach = people.any((person) => person.videos.isNotEmpty);
     final entries = [
       for (final person in people)
         _Person(
           key: ValueKey(person.userId),
           person: person,
           speaking: speaking.contains(person.userId),
+          held: held.contains(person.userId),
+          fadeEach: fadeEach,
           layout: layout,
           palette: palette,
           // In edit mode everybody stays visible whatever the idle opacity is
@@ -456,6 +468,8 @@ class _Person extends StatelessWidget {
     super.key,
     required this.person,
     required this.speaking,
+    required this.held,
+    required this.fadeEach,
     required this.layout,
     required this.palette,
     required this.forceVisible,
@@ -464,6 +478,13 @@ class _Person extends StatelessWidget {
 
   final OverlayPerson person;
   final bool speaking;
+
+  /// Stopped talking within the linger: still bright, no ring.
+  final bool held;
+
+  /// Whether this entry fades by itself while quiet, rather than with the
+  /// window. Its name never does.
+  final bool fadeEach;
   final OverlayLayout layout;
   final OverlayPalette palette;
   final bool forceVisible;
@@ -474,6 +495,9 @@ class _Person extends StatelessWidget {
     final size = layout.avatarSize;
     final videos = person.videos;
     final radius = videos.isEmpty ? size * _avatarRadiusFraction : _videoRadius;
+    final brightness = speaking || held || forceVisible
+        ? 1.0
+        : layout.idleOpacity;
 
     final ring = AnimatedContainer(
       duration: _fade,
@@ -495,11 +519,16 @@ class _Person extends StatelessWidget {
         ),
       ),
       child: videos.isEmpty
-          ? _Avatar(
-              person: person,
-              size: size,
-              radius: radius,
+          ? _Faded(
+              brightness: fadeEach ? brightness : 1,
+              keyed: keyed,
               palette: palette,
+              child: _Avatar(
+                person: person,
+                size: size,
+                radius: radius,
+                palette: palette,
+              ),
             )
           : _Videos(
               videos: videos,
@@ -509,7 +538,7 @@ class _Person extends StatelessWidget {
               palette: palette,
               // A quiet tile fades, its name does not; the window itself
               // stays up while video is on the HUD (`OverlayController`).
-              brightness: speaking || forceVisible ? 1 : layout.idleOpacity,
+              brightness: brightness,
               keyed: keyed,
             ),
     );
@@ -585,6 +614,41 @@ class _Person extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Fades [child] to [brightness] while its person is quiet: translucent where
+/// the window has real alpha, towards the plate where it is colour-keyed.
+class _Faded extends StatelessWidget {
+  const _Faded({
+    required this.brightness,
+    required this.keyed,
+    required this.palette,
+    required this.child,
+  });
+
+  final double brightness;
+  final bool keyed;
+  final OverlayPalette palette;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: brightness.clamp(0.0, 1.0)),
+    duration: _fade,
+    child: child,
+    builder: (context, value, child) => !keyed
+        ? Opacity(opacity: value, child: child)
+        : value >= 1
+        ? child!
+        : ColorFiltered(
+            colorFilter: chromaSafeFilter(
+              palette.chromaKey,
+              brightness: value,
+              towards: palette.plate,
+            ),
+            child: child,
+          ),
+  );
 }
 
 class _Avatar extends StatelessWidget {
@@ -758,7 +822,6 @@ class _VideoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final height = (width / video.aspectRatio).roundToDouble();
-    final quarterTurns = video.rotation ~/ 90;
     Widget picture = video.isPlaceholder
         ? Center(
             child: Icon(
@@ -771,9 +834,9 @@ class _VideoTile extends StatelessWidget {
             textureId: video.textureId,
             filterQuality: FilterQuality.medium,
           );
-    if (quarterTurns != 0) {
-      picture = RotatedBox(quarterTurns: quarterTurns, child: picture);
-    }
+    // Not rotated here: the native renderers hand over pixels that are
+    // upright already. The rotation only shapes the tile (`aspectRatio`), as
+    // in flutter_webrtc's own RTCVideoView.
     if (video.mirror) picture = Transform.flip(flipX: true, child: picture);
 
     return ClipRRect(
