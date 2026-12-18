@@ -284,6 +284,10 @@ class TimelineController extends ChangeNotifier {
         return event.getDisplayEvent(timeline);
       } catch (error) {
         debugPrint('Could not fetch $eventId in $roomId: $error');
+        // Not kept: the failure may be the network, and the quote should get
+        // another try the next time it is built rather than stay missing
+        // until the room is reopened.
+        _fetched.remove(eventId);
         return null;
       }
     });
@@ -319,6 +323,8 @@ class TimelineController extends ChangeNotifier {
           return await timeline.getEventById(rootId);
         } catch (error) {
           debugPrint('Could not fetch the thread root $rootId: $error');
+          // Not kept, as in [fetchEvent]: opening the thread again retries.
+          _rootRequests.remove(rootId);
           return null;
         }
       });
@@ -723,6 +729,24 @@ class TimelineController extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not send a sticker to $roomId: $error');
     }
+  }
+
+  /// Shares a location ([content] from `locationContent`). Unlike the other
+  /// senders this one lets errors through: the composer says when sharing
+  /// failed.
+  Future<void> sendLocation(
+    Map<String, Object?> content, {
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return;
+    await room.sendEvent(
+      content,
+      inReplyTo: inReplyTo,
+      threadRootEventId: threadRootId,
+      threadLastEventId: _threadLastEventId(threadRootId),
+    );
   }
 
   /// Sends an MSC3381 poll: one answer per person, [answers] in order.

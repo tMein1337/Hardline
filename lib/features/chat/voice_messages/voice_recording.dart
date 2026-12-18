@@ -83,12 +83,16 @@ class VoiceRecording extends ChangeNotifier {
     try {
       final dir = await _directory();
       await dir.create(recursive: true);
+      // Disposed while the directory was being made: dispose() has already
+      // let go of everything it knew about, so a recorder opened now would
+      // keep the microphone running with nothing left to stop it. From here
+      // to the end there is no await, so this is the last chance it changes.
+      if (_disposed) return;
       final file = _file = File(
         p.join(dir.path, 'rec-${DateTime.now().microsecondsSinceEpoch}.ogg'),
       );
       final recorder = _recorder = _createRecorder(file.path);
       recorder.start();
-      if (_disposed) return;
       _clock
         ..reset()
         ..start();

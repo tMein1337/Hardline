@@ -98,24 +98,25 @@ String? markdownToMatrixHtml(
   String body, {
   List<MentionCandidate> candidates = const [],
 }) {
-  // Longest first: "Alice Smith" must win over "Alice".
-  final named = [
-    for (final c in [
-      ...candidates,
-    ]..sort((a, b) => b.displayName.length.compareTo(a.displayName.length)))
-      if (c.displayName.isNotEmpty) c,
-  ];
-  var source = body;
+  // The same matches `m.mentions` is built from, so a pill always pings.
   final used = <MentionCandidate>[];
-  for (final candidate in named) {
-    final plain = '@${candidate.displayName}';
-    if (!source.contains(plain)) continue;
-    source = source.replaceAll(plain, '$_tokenStart${used.length}$_tokenEnd');
-    used.add(candidate);
+  final source = StringBuffer();
+  var cursor = 0;
+  for (final mention in findMentions(body, candidates)) {
+    var index = used.indexOf(mention.candidate);
+    if (index < 0) {
+      index = used.length;
+      used.add(mention.candidate);
+    }
+    source
+      ..write(body.substring(cursor, mention.start))
+      ..write('$_tokenStart$index$_tokenEnd');
+    cursor = mention.end;
   }
+  source.write(body.substring(cursor));
 
   final rendered = md.markdownToHtml(
-    source,
+    source.toString(),
     extensionSet: _extensions,
     inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
   );

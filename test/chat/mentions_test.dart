@@ -127,6 +127,27 @@ void main() {
       expect(found, contains(_aliceSmith.userId));
     });
 
+    // m.mentions drives push: the longer match consumes its text, so Alice is
+    // not pinged for a message meant for Alice Smith.
+    test('does not also ping the shorter name inside the longer one', () {
+      expect(mentionedUserIds('hi @Alice Smith', const [_alice, _aliceSmith]), {
+        _aliceSmith.userId,
+      });
+      expect(
+        mentionedUserIds('@Alice Smith and @Alice', const [
+          _alice,
+          _aliceSmith,
+        ]),
+        {_alice.userId, _aliceSmith.userId},
+      );
+    });
+
+    test('a name must end where the mention does', () {
+      const al = MentionCandidate(userId: '@al:example.org', displayName: 'Al');
+      expect(mentionedUserIds('hi @Alice', const [al]), isEmpty);
+      expect(mentionedUserIds('hi @Al, @Al!', const [al]), {al.userId});
+    });
+
     test('finds several', () {
       expect(mentionedUserIds('@Alice and @Bob', const [_alice, _bob]), {
         _alice.userId,

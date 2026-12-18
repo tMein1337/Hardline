@@ -57,6 +57,14 @@ class LinkPreviewPrefs {
   /// Messages whose previews were closed with ×.
   final Set<String> hidden;
 
+  /// Everything that decides whether and from where a preview is loaded —
+  /// all of it but [hidden], compared by value (the group list by identity,
+  /// which every change to it replaces). The loading providers watch this, so
+  /// closing one preview does not reload every other one — or, when loading
+  /// them here, contact every site again.
+  Object get fetchSettings =>
+      (normalRooms, encryptedRooms, fallback, allowUnlisted, groups);
+
   PreviewSource sourceFor({required bool encrypted}) =>
       encrypted ? encryptedRooms : normalRooms;
 

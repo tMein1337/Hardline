@@ -128,17 +128,57 @@ Map<String, Object?> mentionsBlock(Set<String> userIds) =>
 
 /// The people named in [body], as far as [candidates] can identify them.
 ///
-/// Display names are matched longest-first: "Alice Smith" and "Alice" can both
-/// be in a room, and matching the short one first would leave "Smith" dangling
-/// outside the pill.
-Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) {
-  final sorted = [...candidates]
-    ..sort((a, b) => b.displayName.length.compareTo(a.displayName.length));
+/// See [findMentions] for how a name is matched; this is the set that goes
+/// into `m.mentions`, and so the set that gets a push.
+Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) =>
+    {for (final m in findMentions(body, candidates)) m.candidate.userId};
 
-  final found = <String>{};
+/// Every `@Name` in [body] that names one of [candidates], in body order.
+///
+/// Display names are matched longest-first and a match consumes its text:
+/// "Alice Smith" and "Alice" can both be in a room, and matching the short one
+/// as well would ping Alice for a message meant for Alice Smith — or, matched
+/// first, leave "Smith" dangling outside the pill. A match must also end where
+/// the name does, so `@Alice` does not ping a member called "Al".
+///
+/// Shared with `markdownToMatrixHtml`, so the pills a message shows and the
+/// people it notifies cannot disagree.
+List<({int start, int end, MentionCandidate candidate})> findMentions(
+  String body,
+  List<MentionCandidate> candidates,
+) {
+  final sorted = [
+    for (final c in candidates)
+      if (c.displayName.isNotEmpty) c,
+  ]..sort((a, b) => b.displayName.length.compareTo(a.displayName.length));
+
+  final claimed = List<bool>.filled(body.length, false);
+  final found = <({int start, int end, MentionCandidate candidate})>[];
+
   for (final candidate in sorted) {
-    if (candidate.displayName.isEmpty) continue;
-    if (body.contains('@${candidate.displayName}')) found.add(candidate.userId);
+    final needle = '@${candidate.displayName}';
+    var at = body.indexOf(needle);
+    while (at >= 0) {
+      final end = at + needle.length;
+      // Claimed runs are at least as long as this one, so an overlap must
+      // cover one of its ends.
+      final free = !claimed[at] && !claimed[end - 1];
+      if (free && (end == body.length || !_isNameChar(body, end))) {
+        claimed.fillRange(at, end, true);
+        found.add((start: at, end: end, candidate: candidate));
+        at = body.indexOf(needle, end);
+      } else {
+        at = body.indexOf(needle, at + 1);
+      }
+    }
   }
-  return found;
+
+  return found..sort((a, b) => a.start.compareTo(b.start));
 }
+
+/// Whether the character at [index] could continue a name — a letter, digit
+/// or underscore, in any script.
+bool _isNameChar(String text, int index) =>
+    _nameChar.matchAsPrefix(text, index) != null;
+
+final _nameChar = RegExp(r'[\p{L}\p{N}\p{M}_]', unicode: true);
