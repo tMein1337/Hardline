@@ -652,6 +652,41 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('side card tabs show icons, the open one its name too', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({
+            'sideCardOpen': true,
+            'sideCardWidth': kSideCardRange.$1,
+          }),
+        },
+      );
+      final card = find.byKey(const Key('side_card'));
+      Finder inCard(String text) =>
+          find.descendant(of: card, matching: find.text(text));
+      expect(inCard('Members'), findsOneWidget);
+      expect(inCard('Media'), findsNothing);
+      expect(find.byTooltip('Media'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('side_tab_1_media')));
+      await tester.pumpAndSettle();
+      expect(inCard('Media'), findsOneWidget);
+      expect(inCard('Members'), findsNothing);
+
+      // Even at the narrowest width every tab is in view, none cut off.
+      final strip = tester.getRect(card);
+      for (final tab in SideTab.shown) {
+        final rect = tester.getRect(find.byKey(Key('side_tab_1_${tab.name}')));
+        expect(rect.left, greaterThanOrEqualTo(strip.left));
+        expect(rect.right, lessThanOrEqualTo(strip.right));
+        expect(rect.width, greaterThanOrEqualTo(28));
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the conversation keeps the same gap to the cards either '
         'side', (tester) async {
       await pump(

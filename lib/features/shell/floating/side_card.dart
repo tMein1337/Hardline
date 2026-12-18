@@ -11,6 +11,7 @@ import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
 import '../../chat/threads/threads_tab.dart';
+import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
@@ -90,57 +91,48 @@ class SideCard extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: Row(
                 children: [
-                  // Scrolls rather than overflows when the tabs outgrow the
-                  // card (larger text, more tabs).
                   Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          if (offersChat)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: _TabChip(
-                                key: const Key('side_tab_1_chat'),
-                                label: l10n.chat,
-                                selected: chat,
-                                onTap: () => ref
+                    child: _TabStrip(
+                      children: [
+                        if (offersChat)
+                          _TabButton(
+                            key: const Key('side_tab_1_chat'),
+                            icon: Icons.chat_bubble_outline,
+                            label: l10n.chat,
+                            selected: chat,
+                            onTap: () => ref
+                                .read(sideChatShownProvider.notifier)
+                                .set(true),
+                          ),
+                        for (final t in SideTab.shown)
+                          _TabButton(
+                            key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
+                            icon: t.icon,
+                            label: t.label,
+                            selected: t == tab && !chat,
+                            onTap: () {
+                              if (!second) {
+                                ref
                                     .read(sideChatShownProvider.notifier)
-                                    .set(true),
-                              ),
-                            ),
-                          for (final t in SideTab.shown)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: _TabChip(
-                                key: Key(
-                                  'side_tab_${second ? 2 : 1}_${t.name}',
-                                ),
-                                label: t.label,
-                                selected: t == tab && !chat,
-                                onTap: () {
-                                  if (!second) {
-                                    ref
-                                        .read(sideChatShownProvider.notifier)
-                                        .set(false);
-                                  }
-                                  ref
-                                      .read(shellPrefsProvider.notifier)
-                                      .showTab(t, second: second);
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
+                                    .set(false);
+                              }
+                              ref
+                                  .read(shellPrefsProvider.notifier)
+                                  .showTab(t, second: second);
+                            },
+                          ),
+                      ],
                     ),
                   ),
-                  if (onClose case final close?)
+                  if (onClose case final close?) ...[
+                    const SizedBox(width: 4),
                     CardIconButton(
                       icon: Icons.close,
                       tooltip: l10n.closeSideCard,
                       size: 26,
                       onTap: close,
                     ),
+                  ],
                 ],
               ),
             ),
@@ -161,14 +153,59 @@ class SideCard extends ConsumerWidget {
   }
 }
 
-class _TabChip extends StatelessWidget {
-  const _TabChip({
+/// The icon of each side card tab.
+extension on SideTab {
+  IconData get icon => switch (this) {
+    SideTab.members => Icons.people_outline,
+    SideTab.media => Icons.image_outlined,
+    SideTab.threads => Icons.forum_outlined,
+    SideTab.activity => Icons.show_chart,
+  };
+}
+
+/// The side card's tabs on one shared strip, always all of them in view.
+///
+/// The open tab takes the most room and shows its name; the others shrink to
+/// their icon and name themselves in a tooltip.
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({required this.children});
+
+  final List<_TabButton> children;
+
+  /// How much wider than a closed tab the open one is.
+  static const _openFlex = 24;
+  static const _closedFlex = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: ShapeDecoration(
+        color: context.colors.textHeader.withValues(alpha: 0.05),
+        shape: context.shapes.rounded(10),
+      ),
+      child: Row(
+        children: [
+          for (final (i, tab) in children.indexed) ...[
+            if (i > 0) const SizedBox(width: 2),
+            Expanded(flex: tab.selected ? _openFlex : _closedFlex, child: tab),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
     super.key,
+    required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -177,27 +214,55 @@ class _TabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final shapes = context.shapes;
-    return Hoverable(
-      onTap: onTap,
-      builder: (context, hovered) => AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
-        decoration: ShapeDecoration(
-          color: selected
-              ? colors.cardSelected
-              : hovered
-              ? colors.listItemHover
-              : null,
-          shape: shapes.row(),
-        ),
-        child: Text(
-          label,
-          style: context.text.timestamp.copyWith(
-            color: selected || hovered ? colors.textHeader : colors.textMuted,
-            fontWeight: FontWeight.w600,
-          ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: AppTooltip(
+        message: label,
+        child: Hoverable(
+          onTap: onTap,
+          builder: (context, hovered) {
+            final color = selected || hovered
+                ? colors.textHeader
+                : colors.textMuted;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: selected
+                    ? colors.textHeader.withValues(alpha: 0.14)
+                    : hovered
+                    ? colors.textHeader.withValues(alpha: 0.06)
+                    : null,
+                shape: shapes.rounded(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: color),
+                  if (selected) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        style: context.text.timestamp.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
