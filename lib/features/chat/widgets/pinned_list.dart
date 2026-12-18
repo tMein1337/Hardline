@@ -27,6 +27,7 @@ import '../highlight_provider.dart';
 import '../pinned_messages.dart';
 import '../threads/open_thread.dart';
 import '../threads/thread_summary.dart';
+import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import 'attachment_icons.dart';
 import 'attachment_image.dart';
@@ -86,6 +87,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     if (old.roomId != widget.roomId) {
       _search.clear();
       _expanded.clear();
+      _prefetched.clear();
       _undoTimer?.cancel();
       _undo = null;
       _confirmAll = false;
@@ -172,9 +174,11 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     // so that the side card stays on the pins.
     final rootId = event == null ? null : threadRootIdOf(event);
     if (rootId != null) {
+      // Opens synchronously; the card at the pointer, if that is where the
+      // list is, then closes itself from under the thread.
       unawaited(
         openThread(
-          context,
+          Navigator.of(context, rootNavigator: true).context,
           ref,
           roomId: roomId,
           rootId: rootId,
@@ -196,6 +200,22 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     widget.onJump?.call();
   }
 
+  /// Pins asked for so that search can see them, by room.
+  final Set<String> _prefetched = {};
+
+  /// Fetches every pin, so that search finds the ones the list has not
+  /// drawn yet. Each answer rebuilds the list once.
+  void _prefetch(TimelineController controller, List<String> ids) {
+    for (final id in ids) {
+      if (!_prefetched.add(id) || controller.knownEvent(id) != null) continue;
+      unawaited(
+        controller.fetchEvent(id).then((_) {
+          if (mounted) setState(() {});
+        }),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pins = ref.watch(pinnedMessagesProvider(widget.roomId));
@@ -205,6 +225,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final searching = count >= kPinnedSearchFrom;
     final query = searching ? _search.text.trim().toLowerCase() : '';
     final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    if (searching) _prefetch(controller, order);
     final shown = query.isEmpty
         ? order
         : [
@@ -494,7 +515,15 @@ class PinnedEntry extends ConsumerWidget {
                 label: l10n.reply,
                 icon: Icons.reply,
                 onTap: () {
-                  ref.read(composerTargetsProvider.notifier).replyTo(shown);
+                  final root = threadRootIdOf(shown);
+                  ref
+                      .read(composerTargetsProvider.notifier)
+                      .replyTo(
+                        shown,
+                        scope: root == null
+                            ? null
+                            : composerScopeKey(roomId, threadRootId: root),
+                      );
                   onJump(shown);
                 },
               ),

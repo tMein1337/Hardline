@@ -70,6 +70,7 @@ class ChatHeader extends ConsumerWidget {
     final pinsTabOpen =
         pinsInSideCard &&
         ref.watch(sideCardShownProvider) &&
+        !(ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)) &&
         ref.watch(shellPrefsProvider.select((p) => p.sideTab)) ==
             SideTab.pinned;
 
