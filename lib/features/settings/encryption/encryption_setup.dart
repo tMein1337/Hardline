@@ -167,31 +167,47 @@ class EncryptionSetup {
         case BootstrapState.askUnlockSsss:
           run(() async {
             final oldKeys = bootstrap.oldSsssKeys?.values ?? const <OpenSSSS>[];
-            final key = await _recoveryKeyFor(
-              oldKeys.length == 1 ? oldKeys.single.keyId : null,
-            );
-            if (key == null) throw const EncryptionSetupCancelled();
             // An account can carry secrets under an older storage key as well
             // as the current one. The recovery key only has to open whatever
             // holds what this app depends on: the SDK moves what it can open
             // and leaves the rest, still under its old key, untouched.
             final unlocked = <String>{};
-            for (final old in oldKeys) {
-              try {
-                await old.unlock(keyOrPassphrase: key.trim());
-                unlocked.add(old.keyId);
-              } on InvalidPassphraseException {
-                // Judged below, once every key has been tried.
+            Future<void> tryKey(String key) async {
+              for (final old in oldKeys) {
+                if (unlocked.contains(old.keyId)) continue;
+                try {
+                  await old.unlock(keyOrPassphrase: key.trim());
+                  unlocked.add(old.keyId);
+                } on InvalidPassphraseException {
+                  // Judged below, once every key has been tried.
+                }
               }
             }
-            final stranded = {
+
+            Set<String> stranded() => {
               for (final entry
                   in _encryption.ssss.analyzeEncryptedSecrets().entries)
                 if (_essentialSecrets.contains(entry.key) &&
                     entry.value.intersection(unlocked).isEmpty)
                   entry.key,
             };
-            if (unlocked.isEmpty || stranded.isNotEmpty) {
+
+            // A key an earlier, failed run made and never showed may be one
+            // of several here (changing the key leaves the old one beside
+            // it), so it is tried on its own first, and the user is only
+            // asked for what it does not open.
+            final unshown = _unshownKey;
+            if (unshown != null && oldKeys.any((k) => k.keyId == unshown.$1)) {
+              await tryKey(unshown.$2);
+            }
+            if (unlocked.isEmpty || stranded().isNotEmpty) {
+              final key = await _recoveryKeyFor(
+                oldKeys.length == 1 ? oldKeys.single.keyId : null,
+              );
+              if (key == null) throw const EncryptionSetupCancelled();
+              await tryKey(key);
+            }
+            if (unlocked.isEmpty || stranded().isNotEmpty) {
               throw EncryptionSetupException(l10n.recoveryKeyNotAccepted);
             }
             bootstrap.unlockedSsss();

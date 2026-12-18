@@ -284,14 +284,34 @@ class TimelineController extends ChangeNotifier {
         return event.getDisplayEvent(timeline);
       } catch (error) {
         debugPrint('Could not fetch $eventId in $roomId: $error');
-        // Not kept: the failure may be the network, and the quote should get
-        // another try the next time it is built rather than stay missing
-        // until the room is reopened.
-        _fetched.remove(eventId);
+        _forgetLater(_fetched, eventId, error);
         return null;
       }
     });
   }
+
+  /// Lets a failed lookup in [cache] be tried again, but not at once.
+  ///
+  /// A refusal from the server (403 for history from before you joined, 404)
+  /// stays: asking again gives the same answer. Anything else may be the
+  /// network, so it is forgotten after a pause. Not straight away: the quote
+  /// and the pinned banner ask from `build`, and every rebuild would send
+  /// another request and flash "Loading…" again.
+  void _forgetLater(
+    Map<String, Future<Event?>> cache,
+    String eventId,
+    Object error,
+  ) {
+    final status = error is MatrixException ? error.response?.statusCode : null;
+    if (status != null && status >= 400 && status < 500 && status != 429) {
+      return;
+    }
+    Timer(_retryFailedFetchAfter, () {
+      if (!_disposed) cache.remove(eventId);
+    });
+  }
+
+  static const _retryFailedFetchAfter = Duration(seconds: 30);
 
   /// Thread roots as first sent, by id, once found.
   final _roots = <String, Event>{};
@@ -323,8 +343,7 @@ class TimelineController extends ChangeNotifier {
           return await timeline.getEventById(rootId);
         } catch (error) {
           debugPrint('Could not fetch the thread root $rootId: $error');
-          // Not kept, as in [fetchEvent]: opening the thread again retries.
-          _rootRequests.remove(rootId);
+          _forgetLater(_rootRequests, rootId, error);
           return null;
         }
       });

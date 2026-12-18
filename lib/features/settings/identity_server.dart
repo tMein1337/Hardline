@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -10,6 +11,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
+import '../../core/providers/own_profile_provider.dart';
 import '../../l10n/l10n.dart';
 
 /// Where the account keeps its choice of identity server, as Element does.
@@ -33,15 +35,21 @@ final identityServerProvider = FutureProvider<Uri?>((ref) async {
 
 /// The identity server the homeserver suggests in `.well-known`, if any.
 ///
-/// Its own provider so that it is fetched once per client: the one above
-/// recomputes on every Matrix tick (to notice account data changes), and
-/// must not send an HTTP request each time.
+/// Its own provider so that it is fetched once per signed-in user: the one
+/// above recomputes on every Matrix tick (to notice account data changes),
+/// and must not send an HTTP request each time. Keyed on the user too, since
+/// signing out and into another homeserver keeps the same client.
 final _suggestedIdentityServerProvider = FutureProvider<Uri?>((ref) async {
+  ref.watch(ownUserIdProvider);
   final client = ref.watch(clientProvider);
   try {
     final wellKnown = await client.getWellknown();
     return wellKnown.mIdentityServer?.baseUrl;
   } catch (_) {
+    // Treated as "none suggested" for now, but asked again a little later:
+    // one dropped request should not hide the server until a restart.
+    final retry = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+    ref.onDispose(retry.cancel);
     return null;
   }
 });

@@ -46,6 +46,22 @@ enum CreateKind {
 /// [parentSpaceId] puts the new room in that space, which is the ordinary case
 /// — the control that opens this lives in that space's room list. Null creates
 /// a room that belongs to no space, which is where the Home list draws from.
+
+/// Per-event power levels for a room made here: Synapse's defaults, plus
+/// calls for everyone. Given whole because the server replaces its default
+/// `events` map with an override's rather than merging the two.
+const kNewRoomEventLevels = <String, int>{
+  'm.room.name': 50,
+  'm.room.power_levels': 100,
+  'm.room.history_visibility': 100,
+  'm.room.canonical_alias': 50,
+  'm.room.avatar': 50,
+  'm.room.tombstone': 100,
+  'm.room.server_acl': 100,
+  'm.room.encryption': 100,
+  'org.matrix.msc3401.call.member': 0,
+};
+
 class CreateRoomDialog extends ConsumerStatefulWidget {
   const CreateRoomDialog({super.key, required this.kind, this.parentSpaceId});
 
@@ -154,10 +170,11 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
               // As an override, not as `initial_state`: a power-levels event
               // there replaces the preset's whole event rather than merging
               // into it, so the creator lost their 100 and nobody could
-              // administer the room. The override is merged.
-              powerLevelContentOverride: {
-                'events': {'org.matrix.msc3401.call.member': 0},
-              },
+              // administer the room. The override is merged, but only one
+              // level deep: an `events` map given here replaces the server's
+              // default one, so it repeats Synapse's defaults to keep
+              // power levels, encryption, ACLs and tombstones admin-only.
+              powerLevelContentOverride: {'events': kNewRoomEventLevels},
             );
 
       // Adding it to the space is a second request, and one that can fail on
