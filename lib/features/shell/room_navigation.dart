@@ -100,7 +100,7 @@ RoomPlace? nextUnread(
 /// The rooms of every entry of the rail (legacy) or dock (floating), in the
 /// order they are drawn.
 List<SpaceRooms> visibleRoomLists(T Function<T>(ProviderListenable<T>) read) {
-  if (read(layoutProvider).isFloating) {
+  if (read(placementLayoutProvider).isFloating) {
     return [
       for (final entry in read(dockEntriesProvider).items)
         (

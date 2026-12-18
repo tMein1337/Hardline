@@ -11,6 +11,7 @@ import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -217,6 +218,21 @@ void main() {
     expect(c.read(placementLayoutProvider), AppLayout.legacy);
     c.read(phoneLayoutActiveProvider.notifier).set(true);
     expect(c.read(placementLayoutProvider), AppLayout.simple);
+  });
+
+  test('a split left from a wider window is not on screen on a phone', () {
+    final c = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(c.dispose);
+    c
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _loose);
+    c.read(splitViewProvider.notifier).openBeside(_inSpace);
+    expect(c.read(visibleRoomIdsProvider), {_loose, _inSpace});
+    c.read(phoneLayoutActiveProvider.notifier).set(true);
+    expect(c.read(visibleRoomIdsProvider), {_loose});
+    expect(c.read(activeRoomIdProvider), _loose);
   });
 
   group('a message on a phone', () {

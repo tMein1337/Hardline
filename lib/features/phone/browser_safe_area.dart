@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/platform/browser.dart'
@@ -27,24 +29,38 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
     with WidgetsBindingObserver {
   EdgeInsets _insets = EdgeInsets.zero;
 
+  Timer? _settle;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _readForAWhile();
+  }
+
+  /// The browser reports the insets only once it has applied the changed
+  /// viewport tag after launch, or the new orientation after a rotation,
+  /// and gives no event for either. So they are read now and again for a
+  /// few seconds.
+  void _readForAWhile() {
     _read();
-    // Once more after the first frame: the browser reports the insets only
-    // after the viewport tag has been changed and the page laid out again.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _read());
+    _settle?.cancel();
+    var reads = 0;
+    _settle = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      _read();
+      if (++reads >= 12) timer.cancel();
+    });
   }
 
   @override
   void dispose() {
+    _settle?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
-  void didChangeMetrics() => _read();
+  void didChangeMetrics() => _readForAWhile();
 
   void _read() {
     final a = browserSafeArea();
