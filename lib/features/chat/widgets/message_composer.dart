@@ -426,9 +426,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _pickFiles({bool media = false}) async {
-    final paths = media ? await pickMediaPaths() : await pickAttachmentPaths();
+    final picked = await pickAttachments(media: media);
     if (!mounted) return;
-    await stagePaths(ref, roomId: _scope, paths: paths);
+    await stageIncoming(ref, roomId: _scope, incoming: picked);
   }
 
   /// Stages whatever a paste turned up. Returns false to let the normal text

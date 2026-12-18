@@ -31,15 +31,20 @@ list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 
 # Every font the engine knows by path: the Noto list, and Roboto, its default.
-grep -ho "'[a-z0-9]*/v[0-9]*/[A-Za-z0-9._-]*\.\(woff2\|ttf\|otf\)'" \
-  "$engine/font_fallback_data.dart" "$engine/canvaskit/fonts.dart" \
-  "$engine/../../_skwasm_impl/skwasm_impl/font_collection.dart" 2>/dev/null |
-  tr -d "'" | sort -u >"$list"
-grep -ho "}[a-z0-9]*/v[0-9]*/[A-Za-z0-9._-]*\.\(woff2\|ttf\|otf\)'" \
-  "$engine/canvaskit/fonts.dart" \
-  "$engine/../../_skwasm_impl/skwasm_impl/font_collection.dart" 2>/dev/null |
-  tr -d "}'" | sort -u >>"$list"
-sort -u -o "$list" "$list"
+# Files the SDK does not have are skipped (|| true): which of them exist
+# varies between Flutter versions. The checks below catch a list gone wrong.
+sources=(
+  "$engine/font_fallback_data.dart"
+  "$engine/canvaskit/fonts.dart"
+  "$engine/../../_skwasm_impl/skwasm_impl/font_collection.dart"
+)
+{
+  grep -ho "'[a-z0-9]*/v[0-9]*/[A-Za-z0-9._-]*\.\(woff2\|ttf\|otf\)'" \
+    "${sources[@]}" 2>/dev/null || true
+  # Roboto's path follows the base URL inside an interpolated string.
+  grep -ho "}[a-z0-9]*/v[0-9]*/[A-Za-z0-9._-]*\.\(woff2\|ttf\|otf\)'" \
+    "${sources[@]}" 2>/dev/null || true
+} | tr -d "}'" | sort -u >"$list"
 
 count="$(wc -l <"$list")"
 if ! grep -q '^roboto/' "$list" || ((count < 100)); then
@@ -51,9 +56,16 @@ fetch() {
   local path="$1" dest="$out/$1"
   [[ -s "$dest" ]] && return 0
   mkdir -p "$(dirname "$dest")"
-  curl --fail --silent --show-error --location --retry 3 --proto '=https' \
-    --output "$dest.part" "https://fonts.gstatic.com/s/$path"
-  mv "$dest.part" "$dest"
+  # Only a complete download takes the font's name; anything else is thrown
+  # away and fails the run, so a later run fetches it again.
+  if curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+    --output "$dest.part" "https://fonts.gstatic.com/s/$path"; then
+    mv "$dest.part" "$dest"
+  else
+    rm -f "$dest.part"
+    echo "Could not download $path" >&2
+    return 1
+  fi
 }
 export -f fetch
 export out

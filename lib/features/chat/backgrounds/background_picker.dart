@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -68,27 +69,30 @@ class ChatBackgroundPicker extends StatelessWidget {
                   base: colors.timelineBackground,
                 ),
               ),
+            // A picked image is kept by its path, and a browser hands out
+            // only a `blob:` address that is gone after a reload.
             for (final kind in ChatBackdrop.values)
-              _Tile(
-                key: Key('chat_background_${kind.name}'),
-                label: kind == ChatBackdrop.image ? l10n.image2 : kind.label,
-                selected: value != null && shown.kind == kind,
-                onTap: kind == ChatBackdrop.image
-                    ? () => unawaited(_pickImage())
-                    : () => onChanged(shown.copyWith(kind: kind)),
-                child: kind == ChatBackdrop.image && shown.imagePath == null
-                    ? Center(
-                        child: Icon(
-                          Icons.add_photo_alternate_outlined,
-                          size: 20,
-                          color: colors.textMuted,
+              if (!kIsWeb || kind != ChatBackdrop.image)
+                _Tile(
+                  key: Key('chat_background_${kind.name}'),
+                  label: kind == ChatBackdrop.image ? l10n.image2 : kind.label,
+                  selected: value != null && shown.kind == kind,
+                  onTap: kind == ChatBackdrop.image
+                      ? () => unawaited(_pickImage())
+                      : () => onChanged(shown.copyWith(kind: kind)),
+                  child: kind == ChatBackdrop.image && shown.imagePath == null
+                      ? Center(
+                          child: Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 20,
+                            color: colors.textMuted,
+                          ),
+                        )
+                      : ChatBackdropView(
+                          background: shown.copyWith(kind: kind, dim: 0),
+                          base: colors.timelineBackground,
                         ),
-                      )
-                    : ChatBackdropView(
-                        background: shown.copyWith(kind: kind, dim: 0),
-                        base: colors.timelineBackground,
-                      ),
-              ),
+                ),
           ],
         ),
         if (showDim && value != null && shown.kind != ChatBackdrop.none)

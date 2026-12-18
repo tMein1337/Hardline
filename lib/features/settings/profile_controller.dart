@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -12,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../accounts/account_sync.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 
 /// Writes to the signed-in user's own profile.
 ///
@@ -38,7 +37,8 @@ class ProfileController extends Notifier<AsyncValue<void>> {
   /// what `setAvatar` takes — it uploads and then writes the resulting `mxc://`
   /// URI to the profile in one step.
   Future<void> setAvatarFromPath(String path) => _run((client) async {
-    final bytes = await File(path).readAsBytes();
+    // XFile, not dart:io: in a browser the picked file is a `blob:` address.
+    final bytes = await XFile(path).readAsBytes();
     await client.setAvatar(
       MatrixFile(
         bytes: bytes,

@@ -50,7 +50,10 @@ String attachmentName(Event event) =>
     event.content.tryGet<String>('filename') ?? event.body;
 
 /// Whether "Open with default app" is offered for [event].
-bool canOpenExternally(Event event) => isSafeToOpen(attachmentName(event));
+///
+/// Never in a browser: it has no files to write and no apps to hand them to.
+bool canOpenExternally(Event event) =>
+    !kIsWeb && isSafeToOpen(attachmentName(event));
 
 /// Writes the attachment to a file and hands it to the system.
 ///

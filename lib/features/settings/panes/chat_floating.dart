@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,19 +142,22 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
         const SizedBox(height: 4),
         Text(l10n.filesSendEncryptedRooms, style: note),
         const SizedBox(height: 10),
-        SettingsToggleRow(
-          key: const Key('media_keep_opened'),
-          value: prefs.keepOpenedIn != null,
-          title: l10n.keepOpenedFiles,
-          inline: l10n.keepOpenedFilesInline,
-          onChanged: (value) async {
-            final folder = value ? await _defaultKeepFolder() : null;
-            await controller.update(
-              (p) => p.copyWith(keepOpenedIn: () => folder),
-            );
-          },
-        ),
-        if (prefs.keepOpenedIn case final folder?)
+        // "Open with default app" does not exist in a browser, so neither
+        // does a folder to keep what it opened.
+        if (!kIsWeb)
+          SettingsToggleRow(
+            key: const Key('media_keep_opened'),
+            value: prefs.keepOpenedIn != null,
+            title: l10n.keepOpenedFiles,
+            inline: l10n.keepOpenedFilesInline,
+            onChanged: (value) async {
+              final folder = value ? await _defaultKeepFolder() : null;
+              await controller.update(
+                (p) => p.copyWith(keepOpenedIn: () => folder),
+              );
+            },
+          ),
+        if (prefs.keepOpenedIn case final folder? when !kIsWeb)
           SizedBox(
             height: 40,
             child: Row(

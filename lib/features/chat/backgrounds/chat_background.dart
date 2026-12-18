@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -264,7 +265,9 @@ class ChatBackdropView extends StatelessWidget {
         final path = background.imagePath;
         layers.addAll([
           ColoredBox(color: base),
-          if (path != null)
+          // Image.file has nothing to read in a browser (an imported
+          // setting can still name a desktop path there).
+          if (path != null && !kIsWeb)
             Image.file(
               File(path),
               fit: BoxFit.cover,

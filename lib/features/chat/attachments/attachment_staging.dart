@@ -53,17 +53,6 @@ Future<bool> stageIncoming(
   return _stage(ref, roomId, staged);
 }
 
-/// Puts picked or dropped file paths into a room's tray.
-Future<bool> stagePaths(
-  WidgetRef ref, {
-  required String roomId,
-  required List<String> paths,
-}) => stageIncoming(
-  ref,
-  roomId: roomId,
-  incoming: (paths: paths, blobs: const []),
-);
-
 bool _stage(WidgetRef ref, String roomId, List<PendingAttachment> staged) {
   if (staged.isEmpty) return false;
 
