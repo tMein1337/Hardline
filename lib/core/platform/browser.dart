@@ -26,4 +26,4 @@ bool browserHasLocks() => true;
 
 void reloadPage() {}
 
-void downloadBytes(Uint8List bytes, String name, {String? mimeType}) {}
+void downloadBytes(Uint8List bytes, String name) {}

@@ -268,12 +268,16 @@ extension type _Anchor._(JSObject _) implements JSObject {
 
 /// Hands [bytes] to the browser as a download named [name].
 ///
-/// The object URL is given back once the browser has had time to take the
-/// bytes, so a saved file does not stay in the tab's memory until it closes.
-void downloadBytes(Uint8List bytes, String name, {String? mimeType}) {
+/// Always as `application/octet-stream`, whatever the file claims to be: a
+/// `blob:` address belongs to this page's origin, and a browser that opens it
+/// instead of downloading it (some home-screen web apps do) would otherwise
+/// run an HTML file someone sent with the app's access to its tokens and
+/// keys. The object URL is given back once the browser has had time to take
+/// the bytes, so a saved file does not stay in the tab's memory.
+void downloadBytes(Uint8List bytes, String name) {
   final blob = _Blob(
     [bytes.toJS].toJS,
-    _BlobOptions(type: mimeType ?? 'application/octet-stream'),
+    _BlobOptions(type: 'application/octet-stream'),
   );
   final url = _createObjectUrl(blob);
   _createElement('a')

@@ -78,24 +78,17 @@ Future<String?> chooseSaveLocation({required String suggestedName}) async {
 
 /// Writes [bytes] to [path], a place [chooseSaveLocation] returned: the file
 /// on the desktop, a download named [path] in a browser.
-Future<void> writeChosenFile(
-  String path,
-  Uint8List bytes, {
-  String? mimeType,
-}) async {
+Future<void> writeChosenFile(String path, Uint8List bytes) async {
   if (kIsWeb) {
-    downloadBytes(bytes, path, mimeType: mimeType);
+    downloadBytes(bytes, path);
     return;
   }
   await File(path).writeAsBytes(bytes, flush: true);
 }
 
 /// [writeChosenFile] for text, as UTF-8.
-Future<void> writeChosenText(String path, String text) => writeChosenFile(
-  path,
-  Uint8List.fromList(utf8.encode(text)),
-  mimeType: 'text/plain;charset=utf-8',
-);
+Future<void> writeChosenText(String path, String text) =>
+    writeChosenFile(path, Uint8List.fromList(utf8.encode(text)));
 
 List<XTypeGroup> _typeGroupFor(String name) {
   final extension = p.extension(name).replaceFirst('.', '');

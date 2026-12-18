@@ -50,7 +50,7 @@ Future<bool> saveAttachment(
       event,
       onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
     );
-    await writeChosenFile(path, file.bytes, mimeType: file.mimeType);
+    await writeChosenFile(path, file.bytes);
     if (!kIsWeb) await markFromInternet(path);
     transfers.finish(transfer, TransferState.done);
   } catch (_) {
