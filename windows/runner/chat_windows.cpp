@@ -7,6 +7,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -149,6 +150,39 @@ void ChatWindow::SetAlwaysOnTop(bool on_top) {
   if (hwnd == nullptr) return;
   ::SetWindowPos(hwnd, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+LONG ChatWindow::ExtraWidth() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr || extra_width_ == 0) return 0;
+  return static_cast<LONG>(
+      std::lround(extra_width_ * FlutterDesktopGetDpiForHWND(hwnd) / 96.0));
+}
+
+void ChatWindow::Widen(int by) {
+  HWND hwnd = GetHandle();
+  // Maximised, the card takes its room from the chat instead.
+  if (hwnd == nullptr || ::IsZoomed(hwnd) || ::IsIconic(hwnd)) return;
+  by = std::max(by, -extra_width_);
+  if (by == 0) return;
+  RECT rect;
+  if (!::GetWindowRect(hwnd, &rect)) return;
+  const double scale = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
+  const LONG width = rect.right - rect.left +
+                     static_cast<LONG>(std::lround(by * scale));
+  LONG left = rect.left;
+  // Wider to the right, unless that would run off the screen.
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (by > 0 &&
+      ::GetMonitorInfo(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                       &info) &&
+      left + width > info.rcWork.right) {
+    left = std::max(info.rcWork.left, info.rcWork.right - width);
+  }
+  ::SetWindowPos(hwnd, nullptr, left, rect.top, width, rect.bottom - rect.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  extra_width_ += by;
 }
 
 void ChatWindow::Activate() {
@@ -324,6 +358,9 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
         result->Success();
         return;
       }
+      // Without the members card, which opens closed next time.
+      normal.right = std::max(normal.left + 1,
+                              normal.right - window->ExtraWidth());
       result->Success(EncodableValue(EncodableMap{
           {EncodableValue("x"), EncodableValue(static_cast<int>(normal.left))},
           {EncodableValue("y"), EncodableValue(static_cast<int>(normal.top))},
@@ -333,6 +370,10 @@ ChatWindowHost::ChatWindowHost(flutter::BinaryMessenger* messenger,
            EncodableValue(static_cast<int>(normal.bottom - normal.top))},
       }));
       return;
+    } else if (method == "widen") {
+      if (const auto by = IntFrom(Lookup(*args, "by"))) {
+        window->Widen(static_cast<int>(*by));
+      }
     } else if (method == "setTitle") {
       const std::wstring title =
           Utf16FromUtf8(StringFrom(Lookup(*args, "title")));

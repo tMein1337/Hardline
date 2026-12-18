@@ -151,7 +151,8 @@ void pickRoomFromList(
     windows.show(entry.viewId);
     return;
   }
-  if (opensInWindow() && windows.supported) {
+  // Where there are no chat windows (macOS), beside the current chat.
+  if (opensInWindow() && !kIsWeb) {
     final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
     windows.open(roomId, roomName: name);
     return;

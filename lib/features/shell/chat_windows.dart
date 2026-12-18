@@ -14,11 +14,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
+import '../../core/util/display_name.dart';
 import '../../theme/app_layout.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
 import '../accounts/active_client.dart';
+import '../settings/system/system_prefs.dart';
 import 'chat_window_scope.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
@@ -47,6 +49,7 @@ class ChatWindowEntry {
     this.active = false,
     this.visible = true,
     this.onTop = false,
+    this.membersOpen = false,
   });
 
   /// The engine's id for the window's view, as [FlutterView.viewId] has it.
@@ -65,14 +68,23 @@ class ChatWindowEntry {
   /// Whether the window stays above all others.
   final bool onTop;
 
-  ChatWindowEntry copyWith({bool? active, bool? visible, bool? onTop}) =>
-      ChatWindowEntry(
-        viewId: viewId,
-        roomId: roomId,
-        active: active ?? this.active,
-        visible: visible ?? this.visible,
-        onTop: onTop ?? this.onTop,
-      );
+  /// Whether the members card is open beside the chat, which made the
+  /// window [kMembersCardGrowth] wider.
+  final bool membersOpen;
+
+  ChatWindowEntry copyWith({
+    bool? active,
+    bool? visible,
+    bool? onTop,
+    bool? membersOpen,
+  }) => ChatWindowEntry(
+    viewId: viewId,
+    roomId: roomId,
+    active: active ?? this.active,
+    visible: visible ?? this.visible,
+    onTop: onTop ?? this.onTop,
+    membersOpen: membersOpen ?? this.membersOpen,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -81,15 +93,30 @@ class ChatWindowEntry {
       other.roomId == roomId &&
       other.active == active &&
       other.visible == visible &&
-      other.onTop == onTop;
+      other.onTop == onTop &&
+      other.membersOpen == membersOpen;
 
   @override
-  int get hashCode => Object.hash(viewId, roomId, active, visible, onTop);
+  int get hashCode =>
+      Object.hash(viewId, roomId, active, visible, onTop, membersOpen);
 }
 
 /// How big a chat window opens the first time, in logical pixels: a chat
 /// column, not the whole app. After that it opens as it was last left.
 const kChatWindowSize = Size(720, 820);
+
+/// Width of the members card in a chat window, in logical pixels.
+const kMembersCardWidth = 220.0;
+
+/// How much wider a chat window gets while its members card is open: the
+/// card and the gap before it. The chat keeps its width.
+const kMembersCardGrowth = 230;
+
+/// Whether this platform can open a chat in a window of its own. Where it
+/// cannot (macOS so far, and the browser), "Open in new window" opens the
+/// room beside the current chat instead.
+bool get chatWindowsSupported =>
+    !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
 /// Where a window was and how big, in the runner's own units (physical
 /// pixels on Windows, logical on Linux). Only the runner reads it.
@@ -100,8 +127,8 @@ typedef WindowStateHandler =
 
 /// The native half: makes, shows, retitles and closes the windows.
 abstract class ChatWindowPlatform {
-  /// Whether this platform can open a chat in a window of its own. Where it
-  /// cannot (macOS so far), "Open in new window" is not offered.
+  /// Whether this platform can open a chat in a window of its own
+  /// ([chatWindowsSupported]).
   bool get supported;
 
   /// Makes a window, hidden, and returns its view's id, or null when it could
@@ -121,8 +148,14 @@ abstract class ChatWindowPlatform {
   /// Keeps the window above all others, or stops doing so.
   Future<void> setAlwaysOnTop(int viewId, bool onTop);
 
-  /// Where the window is now, to open it there next time.
+  /// Where the window is now, to open it there next time: without what
+  /// [widen] added, since the members card opens closed.
   Future<ChatWindowFrame?> frameOf(int viewId);
+
+  /// Makes the window [by] logical pixels wider, keeping it on its screen,
+  /// or narrower if negative, though never by more than was added. A
+  /// maximised window stays as it is.
+  Future<void> widen(int viewId, int by);
 
   /// Closes the window. Its view must already be out of the widget tree.
   Future<void> close(int viewId);
@@ -219,7 +252,7 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
   // macOS needs its engine started with several views allowed, which its
   // embedder only offers internally so far.
   @override
-  bool get supported => !kIsWeb && (Platform.isWindows || Platform.isLinux);
+  bool get supported => chatWindowsSupported;
 
   @override
   Future<int?> open({
@@ -286,6 +319,10 @@ class MethodChannelChatWindows implements ChatWindowPlatform {
   @override
   Future<ChatWindowFrame?> frameOf(int viewId) async =>
       _frameFrom(await _call('getFrame', {'viewId': viewId}));
+
+  @override
+  Future<void> widen(int viewId, int by) =>
+      _call('widen', {'viewId': viewId, 'by': by});
 
   @override
   Future<void> close(int viewId) => _call('close', {'viewId': viewId});
@@ -356,6 +393,10 @@ final chatWindowAfterFrameProvider = Provider<AfterFrame>(
 /// Where each room's window was last, by room id, in the account's own
 /// storage: a room id says which rooms the account is in.
 const _framesKey = 'chat_window_frames_v1';
+
+/// Which rooms had a window open, for "Reopen chat windows when Hardline
+/// starts", in the account's own storage like the frames.
+const _openKey = 'chat_windows_open_v1';
 
 /// Rooms whose frame is kept at most; the oldest goes first.
 const _maxFrames = 40;
@@ -483,7 +524,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       final frame = (await session.frames())[roomId];
       if (!current()) return false;
       final viewId = await platform.open(
-        title: _titleFor(roomName),
+        title: _titleFor(roomId, roomName),
         size: kChatWindowSize,
         frame: frame,
       );
@@ -505,6 +546,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       // Not in front yet: the window is still hidden until its first frame,
       // and the runner says when it comes to the front.
       state = [...state, ChatWindowEntry(viewId: viewId, roomId: roomId)];
+      unawaited(session.markOpen(roomId, true));
       return true;
     } finally {
       _opening.remove(roomId);
@@ -547,10 +589,28 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     unawaited(_platform.setAlwaysOnTop(viewId, onTop));
   }
 
+  /// Opens or closes the members card beside the chat. The window grows by
+  /// the card's width rather than squeezing the chat, and shrinks again.
+  void toggleMembers(int viewId) {
+    final entry = _entryOf(viewId);
+    if (entry == null) return;
+    final open = !entry.membersOpen;
+    state = [
+      for (final e in state)
+        e.viewId == viewId ? e.copyWith(membersOpen: open) : e,
+    ];
+    unawaited(
+      _platform.widen(viewId, open ? kMembersCardGrowth : -kMembersCardGrowth),
+    );
+  }
+
   /// Takes the window's view out of the tree, then closes the window.
   void close(int viewId) => unawaited(_close(viewId));
 
-  Future<void> _close(int viewId) async {
+  /// [forget]: the person closed it, so it does not open again at the next
+  /// start. Windows closed with the main window, or for an account change,
+  /// are still open as far as the next start is concerned.
+  Future<void> _close(int viewId, {bool forget = true}) async {
     final entry = _entryOf(viewId);
     if (entry == null) return;
     final platform = _platform;
@@ -567,7 +627,11 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     afterFrame(() {
       closed.complete(platform.close(viewId));
     });
-    await Future.wait([closed.future, ?session.remember(entry.roomId, frame)]);
+    await Future.wait([
+      closed.future,
+      ?session.remember(entry.roomId, frame),
+      if (forget) session.markOpen(entry.roomId, false),
+    ]);
   }
 
   /// Closes the window and shows its room in the main window again, as if
@@ -603,17 +667,65 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// answer, is no reason to keep the app open.
   Future<void> closeAll() async {
     await Future.wait([
-      for (final entry in state) _close(entry.viewId),
+      for (final entry in state) _close(entry.viewId, forget: false),
     ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
   }
 
-  /// The window's title follows the room's name.
-  void retitle(int viewId, String roomName) =>
-      unawaited(_platform.setTitle(viewId, _titleFor(roomName)));
+  /// Opens the windows that were open when Hardline last closed, if
+  /// Settings › System says to. Once per start: [chatWindowsReopenProvider].
+  Future<void> reopen() async {
+    if (!ref.read(systemPrefsProvider).reopenChatWindows) return;
+    if (!_platform.supported) return;
+    final session = _session;
+    final client = ref.read(clientProvider);
+    // The rooms come from the database a moment after sign-in.
+    try {
+      await client.roomsLoading;
+    } on Object catch (error) {
+      debugPrint('[chat windows] reopen: $error');
+      return;
+    }
+    if (!ref.mounted || !identical(_session, session)) return;
+    for (final roomId in await session.openRooms()) {
+      if (!ref.mounted || !identical(_session, session)) return;
+      final room = client.getRoomById(roomId);
+      if (room == null) {
+        await session.markOpen(roomId, false);
+        continue;
+      }
+      await open(
+        roomId,
+        roomName: displaySafeName(room.getLocalizedDisplayname()),
+      );
+    }
+  }
 
-  String _titleFor(String roomName) =>
-      '$roomName - ${ref.read(mainWindowTitleProvider)}';
+  /// The window's title follows the room's name.
+  void retitle(int viewId, String roomName) {
+    final entry = _entryOf(viewId);
+    if (entry == null) return;
+    unawaited(_platform.setTitle(viewId, _titleFor(entry.roomId, roomName)));
+  }
+
+  /// As the header names the room: `#room` for a room, the person for a
+  /// direct chat.
+  String _titleFor(String roomId, String roomName) {
+    final direct =
+        ref.read(clientProvider).getRoomById(roomId)?.isDirectChat ?? false;
+    final name = direct ? roomName : '#$roomName';
+    return '$name - ${ref.read(mainWindowTitleProvider)}';
+  }
 }
+
+/// Reopens last time's chat windows ([ChatWindows.reopen]) the first time
+/// the main window's shell is up. Built once per start: nothing it watches
+/// changes.
+final chatWindowsReopenProvider = Provider<void>((ref) {
+  final windows = ref.read(chatWindowsProvider.notifier);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(windows.reopen());
+  });
+});
 
 class _Session {
   _Session(this._values, {required this.keep});
@@ -628,6 +740,40 @@ class _Session {
   final views = <int>{};
 
   Future<Map<String, ChatWindowFrame>>? _frames;
+
+  /// The rooms with a window open, for [ChatWindows.reopen]. Written one
+  /// change after another, so that two quick ones do not undo each other.
+  Future<List<String>>? _open;
+  Future<void> _openWrites = Future.value();
+
+  Future<List<String>> openRooms() async =>
+      List.of(await (_open ??= _loadOpen()));
+
+  Future<List<String>> _loadOpen() async {
+    try {
+      final raw = await _values.read(_openKey);
+      final decoded = raw == null ? null : jsonDecode(raw);
+      if (decoded is List) return [...decoded.whereType<String>()];
+    } on Object catch (error) {
+      debugPrint('[chat windows] open rooms: $error');
+    }
+    return [];
+  }
+
+  Future<void> markOpen(String roomId, bool open) {
+    if (open && !keep(roomId)) return Future.value();
+    return _openWrites = _openWrites.then((_) async {
+      final rooms = await (_open ??= _loadOpen());
+      final had = rooms.contains(roomId);
+      if (had == open) return;
+      open ? rooms.add(roomId) : rooms.remove(roomId);
+      try {
+        await _values.write(_openKey, jsonEncode(rooms));
+      } on Object catch (error) {
+        debugPrint('[chat windows] open rooms: $error');
+      }
+    });
+  }
 
   Future<Map<String, ChatWindowFrame>> frames() => _frames ??= _load();
 

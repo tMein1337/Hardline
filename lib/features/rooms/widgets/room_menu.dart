@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,8 +235,9 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
       onTap: () =>
           providers.read(splitViewProvider.notifier).openBeside(room.id),
     ),
-    // A window of its own; Shift-click on the row does the same.
-    if (providers.read(chatWindowsProvider.notifier).supported)
+    // A window of its own; Shift-click on the row does the same. Where
+    // there are no chat windows (macOS), the room opens beside instead.
+    if (!kIsWeb)
       CardAction(
         key: const Key('room_menu_open_window'),
         label: l10n.openInNewWindow,

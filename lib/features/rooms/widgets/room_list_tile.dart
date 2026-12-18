@@ -242,12 +242,12 @@ class _InWindowIcon extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: AppTooltip(
-        message: l10n.openInAnotherWindow,
+        message: l10n.inOwnWindowShowIt,
         child: Icon(
           Icons.open_in_new,
           key: Key('room_in_window_$roomId'),
           size: 13,
-          color: context.colors.textFaint,
+          color: context.colors.textMuted,
         ),
       ),
     );

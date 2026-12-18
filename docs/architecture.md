@@ -142,14 +142,18 @@ anchored beside the main window's tree (`chat_window_views.dart`). So both
 windows share one isolate, one client and one set of providers. Flutter's own
 windowing API is still experimental; this uses only the multi-view support of
 the embedders, which is stable. macOS is left out because its embedder enables
-several views only through an internal call.
+several views only through an internal call; there "Open in new window"
+opens the room beside the current chat.
 
 The room stays selected in the main window, which shows a note in its place
 (`chat_in_window_note.dart`). Closing the window brings the chat back there.
 Each room's window frame is kept in the account's own store, so it opens
 where it was left. Before the main window closes on Windows, the runner asks
 the app to close every chat window first, so that the engine's own quit
-request still runs.
+request still runs. The members card makes the window wider through the
+runner, which remembers how much it added and leaves that out of the saved
+frame. Which rooms had a window is kept in the same store, for the setting
+that reopens them at the next start.
 
 ## Theme
 

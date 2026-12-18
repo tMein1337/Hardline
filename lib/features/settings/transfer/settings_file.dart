@@ -83,6 +83,8 @@ const kAccountSettings = <String, PrefType>{
 const kNotTransferred = <String, String>{
   'accounts_v1': 'which accounts are signed in here',
   'chat_window_frames_v1': "this computer's screens, kept with the account",
+  'chat_windows_open_v1':
+      'room ids of the chats open in windows, kept with the account',
   'kept_account_v1': 'settings of signed-out accounts, encrypted',
   'home_for_you_v1': 'message text from your rooms',
   'network_prefs_v1': "this computer's network; may hold a proxy password",

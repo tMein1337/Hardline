@@ -48,6 +48,14 @@ class ChatWindow : public Win32Window {
   // Keeps the window above all others, or stops doing so.
   void SetAlwaysOnTop(bool on_top);
 
+  // Wider by |by| logical pixels for the members card, keeping the window on
+  // its screen, or narrower if negative, though never by more than was
+  // added. A maximised window keeps its size.
+  void Widen(int by);
+
+  // What Widen has added and not taken back, in physical pixels now.
+  LONG ExtraWidth();
+
  protected:
   bool OnCreate() override;
   void OnDestroy() override;
@@ -66,6 +74,8 @@ class ChatWindow : public Win32Window {
   void ReportState(bool active);
   FlutterDesktopViewControllerRef controller_ = nullptr;
   int64_t view_id_ = -1;
+  // Logical pixels, so that a move to a monitor of another scale keeps it.
+  int extra_width_ = 0;
 };
 
 // `hardline/chat_windows` on the app engine: opens, shows, retitles and closes

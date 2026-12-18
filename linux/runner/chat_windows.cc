@@ -172,6 +172,33 @@ gboolean main_window_state_cb(GtkWidget* widget, GdkEvent* event,
   return FALSE;
 }
 
+constexpr char kExtraWidth[] = "hardline-extra-width";
+
+// How much widen_window has added to |window| and not yet taken back.
+gint extra_width_of(GtkWindow* window) {
+  return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), kExtraWidth));
+}
+
+// Wider by |by| logical pixels for the members card, or narrower if negative,
+// though never by more than was added. A maximised or full-screen window
+// keeps its size; the card takes its room from the chat there.
+void widen_window(GtkWindow* window, gint by) {
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  if (gdk_window != nullptr &&
+      (gdk_window_get_state(gdk_window) &
+       (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) != 0) {
+    return;
+  }
+  const gint extra = extra_width_of(window);
+  by = MAX(by, -extra);
+  if (by == 0) return;
+  gint width = 0, height = 0;
+  gtk_window_get_size(window, &width, &height);
+  gtk_window_resize(window, MAX(1, width + by), height);
+  g_object_set_data(G_OBJECT(window), kExtraWidth,
+                    GINT_TO_POINTER(extra + by));
+}
+
 void set_title(GtkWindow* window, const gchar* title) {
   GtkWidget* titlebar = gtk_window_get_titlebar(window);
   if (titlebar != nullptr && GTK_IS_HEADER_BAR(titlebar)) {
@@ -369,6 +396,8 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
       gint x = 0, y = 0, frame_width = 0, frame_height = 0;
       gtk_window_get_position(it->second, &x, &y);
       gtk_window_get_size(it->second, &frame_width, &frame_height);
+      // Without the members card, which opens closed next time.
+      frame_width = MAX(1, frame_width - extra_width_of(it->second));
       g_autoptr(FlValue) result = fl_value_new_map();
       fl_value_set_string_take(result, "x", fl_value_new_int(x));
       fl_value_set_string_take(result, "y", fl_value_new_int(y));
@@ -376,6 +405,11 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
       fl_value_set_string_take(result, "height",
                                fl_value_new_int(frame_height));
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+    } else if (g_strcmp0(method, "widen") == 0) {
+      FlValue* by = fl_value_lookup_string(args, "by");
+      if (by != nullptr && fl_value_get_type(by) == FL_VALUE_TYPE_INT) {
+        widen_window(it->second, static_cast<gint>(fl_value_get_int(by)));
+      }
     } else if (g_strcmp0(method, "setTitle") == 0) {
       const gchar* title = string_of(args, "title");
       if (title != nullptr && *title != '\0') set_title(it->second, title);

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
+import '../rooms/room_list_provider.dart';
 import 'chat_windows.dart';
 import 'floating/floating_card.dart';
 import 'floating/side_card_button.dart';
@@ -28,43 +29,63 @@ class ChatInWindowNote extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final windows = ref.read(chatWindowsProvider.notifier);
+    final header = ref.watch(roomHeaderProvider(entry.roomId));
+    final name = header == null
+        ? ''
+        : header.isDirect
+        ? header.name
+        : '#${header.name}';
     return Container(
       key: Key('chat_in_window_${entry.roomId}'),
-      color: colors.timelineBackground,
+      color: context.shapes.floating ? null : colors.timelineBackground,
       child: Stack(
         children: [
           Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.open_in_new, size: 40, color: colors.textFaint),
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.chatInWindowNote,
-                    style: context.text.subtitle,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
+              child: SizedBox(
+                width: 320,
+                child: FloatingCard(
+                  radius: 16,
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      FilledButton(
-                        key: const Key('chat_window_note_show'),
-                        onPressed: () => windows.show(entry.viewId),
-                        child: Text(l10n.showWindow),
+                      Icon(
+                        Icons.open_in_new,
+                        size: 28,
+                        color: colors.textMuted,
                       ),
-                      OutlinedButton(
-                        key: const Key('chat_window_note_back'),
-                        onPressed: () => windows.bringBack(entry.viewId),
-                        child: Text(l10n.bringBackHere),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.chatInWindowNote(name),
+                        style: context.text.channelNameActive.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          CompactButton(
+                            key: const Key('chat_window_note_show'),
+                            label: l10n.showWindow,
+                            primary: true,
+                            onPressed: () => windows.show(entry.viewId),
+                          ),
+                          CompactButton(
+                            key: const Key('chat_window_note_back'),
+                            label: l10n.bringBackHere,
+                            onPressed: () => windows.bringBack(entry.viewId),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -91,6 +112,48 @@ class ChatInWindowNote extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A compact button (26 px, radius 8), as the design's rules have them in
+/// rows and cards: [primary] in the accent colour for the one main action of
+/// a card, the others neutral.
+class CompactButton extends StatelessWidget {
+  const CompactButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final background = primary
+        ? colors.accent
+        : colors.textPrimary.withValues(alpha: 0.06);
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 26),
+        fixedSize: const Size.fromHeight(26),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        backgroundColor: background,
+        foregroundColor: primary ? colors.textOnAccent : colors.textPrimary,
+        overlayColor: primary ? colors.textOnAccent : colors.textPrimary,
+        textStyle: TextStyle(
+          fontSize: 12.5,
+          fontWeight: primary ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      child: Text(label, maxLines: 1),
     );
   }
 }
