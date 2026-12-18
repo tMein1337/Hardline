@@ -143,9 +143,12 @@ class OverlayHud extends StatelessWidget {
         );
         final done = onEditDone;
         if (!editing || done == null) return hud;
-        // Escape does what Done does. The window has the keyboard while it is
-        // being arranged, and a key is a way out that does not depend on
-        // finding the button.
+        // Escape does what Done does, where the window gets the keyboard
+        // while it is being arranged: Windows, macOS and Wayland (the layer
+        // surface asks for it on demand). Not on X11, where the overlay is an
+        // override-redirect popup that never takes focus; the chord leaves
+        // edit mode there, as global chords work on X11. Nothing on screen
+        // promises Escape, so it is an extra way out, not the only one.
         return CallbackShortcuts(
           bindings: {const SingleActivator(LogicalKeyboardKey.escape): done},
           child: Focus(autofocus: true, child: hud),
