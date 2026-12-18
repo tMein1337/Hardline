@@ -7,6 +7,7 @@
 
 #include "flutter_webrtc.h"
 #include "flutter_webrtc/flutter_web_r_t_c_plugin.h"
+#include "rtc_audio_track.h"
 #include "rtc_mediaconstraints.h"
 #include "rtc_peerconnection_factory.h"
 
@@ -85,6 +86,65 @@ bool CreateInjectedTrack(InjectedTrack* out, std::string* error) {
   out->track_id = track_id;
   out->source = source;
   return true;
+}
+
+bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
+  flutter_webrtc_plugin::FlutterWebRTC* webrtc =
+      flutter_webrtc_plugin_get_shared_instance();
+  if (webrtc == nullptr) {
+    *error = "flutter_webrtc is not loaded";
+    return false;
+  }
+  FlutterWebRTCBase* base = webrtc;
+  auto& factory = base->*Access::factory;
+  if (factory.get() == nullptr) {
+    *error = "WebRTC is not initialised yet";
+    return false;
+  }
+
+  libwebrtc::RTCAudioOptions options;
+  options.echo_cancellation = false;
+  options.auto_gain_control = false;
+  options.noise_suppression = false;
+  const std::string track_id = NewUuid();
+  auto source = factory->CreateAudioSource(
+      ("hardline_wayland_screencast_audio_" + track_id).c_str(),
+      libwebrtc::RTCAudioSource::SourceType::kCustom, options);
+  if (source.get() == nullptr) {
+    *error = "could not create an audio source";
+    return false;
+  }
+  // A stream of its own: LiveKit disposes a track's whole stream when the
+  // track goes, and the picture must not go with the sound.
+  const std::string stream_id = NewUuid();
+  auto audio = factory->CreateAudioTrack(source, track_id.c_str());
+  auto stream = factory->CreateStream(stream_id.c_str());
+  if (audio.get() == nullptr || stream.get() == nullptr) {
+    *error = "could not create the audio track";
+    return false;
+  }
+  stream->AddTrack(audio);
+  (base->*Access::local_tracks)[track_id] = audio;
+  (base->*Access::local_streams)[stream_id] = stream;
+
+  track->audio_stream_id = stream_id;
+  track->audio_track_id = track_id;
+  track->audio_source = source;
+  return true;
+}
+
+void RemoveInjectedAudio(InjectedTrack* track) {
+  if (track->audio_track_id.empty()) return;
+  flutter_webrtc_plugin::FlutterWebRTC* webrtc =
+      flutter_webrtc_plugin_get_shared_instance();
+  if (webrtc != nullptr) {
+    FlutterWebRTCBase* base = webrtc;
+    (base->*Access::local_tracks).erase(track->audio_track_id);
+    (base->*Access::local_streams).erase(track->audio_stream_id);
+  }
+  track->audio_stream_id.clear();
+  track->audio_track_id.clear();
+  track->audio_source = nullptr;
 }
 
 }  // namespace hardline_screencast

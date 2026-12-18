@@ -118,7 +118,8 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 - **Microphone:** WebRTC echo cancellation, noise suppression and gain control,
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
-  app's audio, on Wayland through `linux/screencast/`.
+  app's audio, on Wayland through `linux/screencast/`, with the audio of every
+  program but Hardline (`app_audio.cc`).
 
 ## The call overlay
 

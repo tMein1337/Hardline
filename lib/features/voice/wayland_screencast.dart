@@ -18,13 +18,23 @@ import 'package:webrtc_interface/webrtc_interface.dart';
 /// One running screen share from the xdg-desktop-portal.
 @immutable
 class WaylandShare {
-  const WaylandShare({required this.sessionId, required this.stream});
+  const WaylandShare({
+    required this.sessionId,
+    required this.stream,
+    this.audioStream,
+  });
 
   /// Opaque, unique per share. Also the share's `sourceId` in the call.
   final String sessionId;
 
   /// A local stream with one video track, fed by the portal's PipeWire stream.
   final MediaStream stream;
+
+  /// When asked for and the sound server answered: a local stream with one
+  /// audio track, the sound of every program but Hardline. A stream of its
+  /// own, because LiveKit disposes a track's whole stream when a publish
+  /// fails, and a failed sound must not take the picture with it.
+  final MediaStream? audioStream;
 }
 
 /// Screen sharing on Linux Wayland, through `linux/screencast/`.
@@ -62,10 +72,18 @@ class WaylandScreencast {
 
   /// Shows the desktop's picker and starts sharing what was picked.
   ///
+  /// With [withAudio], the sound of every other program goes along, as on
+  /// Windows when a whole screen is shared: the portal does not say what was
+  /// picked, so there is no one window to take the sound of. Hardline's own
+  /// sound, the call itself, is left out. A share whose sound could not be
+  /// started still starts, silent, as one on Windows with nothing playing.
+  ///
   /// Null when the user cancelled the picker. Throws [PlatformException] when
   /// the portal or PipeWire failed.
-  static Future<WaylandShare?> start() async {
-    final answer = await _methods.invokeMapMethod<String, dynamic>('start');
+  static Future<WaylandShare?> start({bool withAudio = false}) async {
+    final answer = await _methods.invokeMapMethod<String, dynamic>('start', {
+      'audio': withAudio,
+    });
     if (answer == null) return null;
     final sessionId = answer['sessionId'] as String;
     final trackId = answer['trackId'] as String;
@@ -78,7 +96,23 @@ class WaylandScreencast {
           'enabled': true,
         },
       ]);
-    return WaylandShare(sessionId: sessionId, stream: stream);
+    final audioStreamId = answer['audioStreamId'] as String?;
+    final audioTrackId = answer['audioTrackId'] as String?;
+    final audioStream = audioStreamId == null || audioTrackId == null
+        ? null
+        : (MediaStreamNative(audioStreamId, 'local')..setMediaTracks(<dynamic>[
+            <String, dynamic>{
+              'id': audioTrackId,
+              'label': audioTrackId,
+              'kind': 'audio',
+              'enabled': true,
+            },
+          ], const <dynamic>[]));
+    return WaylandShare(
+      sessionId: sessionId,
+      stream: stream,
+      audioStream: audioStream,
+    );
   }
 
   /// Stops the capture of [sessionId]. Unknown ids are ignored, so this is
@@ -87,6 +121,17 @@ class WaylandScreencast {
     if (!isPortalSource(sessionId)) return;
     try {
       await _methods.invokeMethod<void>('stop', {'sessionId': sessionId});
+    } on MissingPluginException {
+      // Not built with the channel: nothing was ever started.
+    }
+  }
+
+  /// Stops the sound of [sessionId] and keeps its picture, for when the
+  /// sound could not be sent. Unknown ids are ignored.
+  static Future<void> stopAudio(String sessionId) async {
+    if (!isPortalSource(sessionId)) return;
+    try {
+      await _methods.invokeMethod<void>('stopAudio', {'sessionId': sessionId});
     } on MissingPluginException {
       // Not built with the channel: nothing was ever started.
     }
