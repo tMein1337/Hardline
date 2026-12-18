@@ -652,15 +652,15 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final platform = _platform;
     final session = _session;
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
+    final closed = Completer<void>();
     session.views.remove(viewId);
-    session.closing.add(viewId);
+    session.closing[viewId] = closed.future;
     state = [
       for (final e in state)
         if (e.viewId != viewId) e,
     ];
     // Where it was, for next time: asked before the window goes.
     final frame = await platform.frameOf(viewId);
-    final closed = Completer<void>();
     afterFrame(() {
       session.closing.remove(viewId);
       closed.complete(platform.close(viewId));
@@ -714,7 +714,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final entry = _entryOf(viewId);
     if (entry == null) {
       // Closing already: it goes once its view is out of the tree.
-      if (_session.closing.contains(viewId)) return;
+      if (_session.closing.containsKey(viewId)) return;
       // A window this side does not know (yet, or any more): no view of it
       // is in the tree, so it can simply go.
       unawaited(_platform.close(viewId));
@@ -760,6 +760,9 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     if (mainWindowCloses) session.closingAll = true;
     await Future.wait([
       for (final entry in state) _close(entry.viewId, forget: false),
+      // Closed a moment ago and still on the way out: the runner takes the
+      // answer as leave to destroy every window.
+      ...session.closing.values,
       // "Close all windows" on the taskbar closes the chat windows a moment
       // before the main window, each as if by hand: they still count as
       // open at the next start.
@@ -849,7 +852,8 @@ class _Session {
 
   /// Views out of the state whose window has not been asked to close yet:
   /// their view may still be in the tree.
-  final closing = <int>{};
+  /// Each completes once its window has been asked to close.
+  final closing = <int, Future<void>>{};
 
   Future<Map<String, ChatWindowFrame>>? _frames;
 

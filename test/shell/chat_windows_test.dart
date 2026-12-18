@@ -335,6 +335,20 @@ void main() {
     expect(platform.calls.where((call) => call == 'close 1'), hasLength(1));
   });
 
+  test('the main window waits for a window closed just before', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    platform.closeHandler!(1);
+    var answered = false;
+    unawaited(platform.closeAllHandler!().then((_) => answered = true));
+    await pumpEventQueue();
+    expect(answered, isFalse);
+    await settleClose();
+    expect(answered, isTrue);
+    expect(platform.calls.last, 'close 1');
+  });
+
   test(
     'a window still opening when the main window closes is closed',
     () async {
