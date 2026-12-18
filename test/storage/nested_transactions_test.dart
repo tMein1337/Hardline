@@ -114,6 +114,37 @@ void main() {
     expect(await stored('a'), {'n': 2});
   });
 
+  test('a transaction of another store in between does not hide the outer '
+      'one', () async {
+    final store = await openAt();
+    final other = await HardlineStore.init(
+      name: 'other_client',
+      connection: await openStore(
+        path: '${dir.path}/other.sqlite',
+        passphrase: null,
+      ),
+      factory: databaseFactoryFfi,
+      maxFileSize: 0,
+    );
+
+    await store
+        .transaction(() async {
+          await store.storeAccountData('a', {'n': 1});
+          await other.transaction(() async {
+            await store.transaction(
+              () => store.storeAccountData('b', {'n': 1}),
+            );
+          });
+          await store.storeAccountData('a', {'n': 2});
+        })
+        .timeout(const Duration(seconds: 5));
+    await other.close();
+    await store.close();
+
+    expect(await stored('a'), {'n': 2});
+    expect(await stored('b'), {'n': 1});
+  });
+
   test('transactions one after another still each commit', () async {
     final store = await openAt();
     await store.transaction(() => store.storeAccountData('a', {'n': 1}));

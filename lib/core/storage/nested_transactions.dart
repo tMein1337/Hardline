@@ -43,11 +43,21 @@ import 'package:matrix/matrix.dart';
 /// moved out of that zone, so that it waits for the lock and gets a commit
 /// of its own like any other.
 ///
+/// Joined writes are like the outer transaction's own: until the commit,
+/// reads that go past the stores' caches (`getAllValues` in sqlite, a raw
+/// query) do not see them yet.
+///
 /// The wait for joined work is bounded by [_joinedWorkLimit], so that joined
 /// work that waits for something only the end of the outer transaction
-/// would bring cannot hold the lock for good.
+/// would bring cannot hold the lock for good. Joined work that runs past it
+/// is committed without; what it writes afterwards lands in whichever
+/// transaction is collecting at the time, or directly, unordered, as
+/// before this mixin. A warning marks when that happens. What joins in
+/// practice, the member fetch, does no network work inside its transaction.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
-  static final _zoneKey = Object();
+  /// Per store: with one key for all, a transaction of another store in
+  /// between would hide this store's from [Zone.current].
+  final _zoneKey = Object();
 
   static const _joinedWorkLimit = Duration(seconds: 10);
 
@@ -58,14 +68,14 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   @override
   Future<void> transaction(Future<void> Function() action) {
     final outer = Zone.current[_zoneKey];
-    final ours = outer is _Running && identical(outer.store, this);
+    final ours = outer is _Running;
     if (ours && identical(outer, _running)) {
       final joined = action();
       outer.joined.add(joined);
       outer.hadJoined = true;
       return joined;
     }
-    final running = _Running(this);
+    final running = _Running();
     Future<void> run() => super
         .transaction(() async {
           _running = running;
@@ -112,11 +122,6 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
 }
 
 class _Running {
-  _Running(this.store);
-
-  /// Whose transaction this is. The zone key is shared by all stores, and
-  /// one store's transaction says nothing about another's.
-  final Object store;
   final joined = <Future<void>>[];
   bool hadJoined = false;
 }
