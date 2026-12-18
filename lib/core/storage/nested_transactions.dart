@@ -32,7 +32,10 @@ import 'package:matrix/matrix.dart';
 /// writes made before it, so they are committed with it, in order. It is
 /// not atomic on its own: if it throws halfway, what it wrote before is
 /// committed with the outer one, and if the outer one fails, its writes are
-/// lost with it. Until the commit, reads that go past the stores' caches
+/// lost with it. For the sync, which is where joining happens, that is what
+/// the SDK does with the sync's own writes too: a failed sync is not
+/// acknowledged and comes again from the same point, to-device messages
+/// such as room keys included, and the work is done again. Until the commit, reads that go past the stores' caches
 /// (`getAllValues` in sqlite, a raw query) do not see its writes, as with
 /// the outer transaction's own.
 ///
@@ -56,10 +59,15 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   /// Completes when the last transaction queued on this store has finished.
   Future<void> _last = Future.value();
 
+  /// Whether this runs inside the work of this store's running transaction.
+  bool get _inRunning {
+    final outer = Zone.current[_zoneKey];
+    return outer != null && identical(outer, _running);
+  }
+
   @override
   Future<void> transaction(Future<void> Function() action) {
-    final outer = Zone.current[_zoneKey];
-    if (outer != null && identical(outer, _running)) return action();
+    if (_inRunning) return action();
 
     return _queued(
       () => super.transaction(() async {
@@ -74,16 +82,18 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   }
 
   // These take the SDK's lock directly. In the queue too, or they could get
-  // the lock ahead of a transaction that was queued before them.
+  // the lock ahead of a transaction that was queued before them; but not
+  // from inside the running transaction, which would then wait for itself.
+  // The SDK lets them through there as nested, and so does this.
 
   @override
-  Future<void> close() => _queued(super.close);
+  Future<void> close() => _inRunning ? super.close() : _queued(super.close);
 
   @override
-  Future<void> clear() => _queued(super.clear);
+  Future<void> clear() => _inRunning ? super.clear() : _queued(super.clear);
 
   @override
-  Future<void> delete() => _queued(super.delete);
+  Future<void> delete() => _inRunning ? super.delete() : _queued(super.delete);
 
   /// Runs [step] once everything queued on this store before it is done.
   Future<void> _queued(Future<void> Function() step) {
