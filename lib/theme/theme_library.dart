@@ -28,13 +28,29 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
   /// Built-in ids whose edited contents were moved to a copy when the library
   /// was loaded, mapped to the copy's id. See [lockBuiltIns].
   ///
-  /// Read once by `ThemeController`, so that somebody who had edited "Dark"
-  /// and had it selected is still looking at their edit afterwards.
+  /// Taken once by `ThemeController` ([takeMovedOnLoad]), so that somebody
+  /// who had edited "Dark" and had it selected is still looking at their edit
+  /// afterwards.
   Map<String, String> movedOnLoad = const {};
+
+  /// Whether [takeMovedOnLoad] has already answered for this load.
+  bool _movedTaken = false;
+
+  /// [movedOnLoad] the first time it is asked for after a load, empty after.
+  ///
+  /// `ThemeController` rebuilds whenever the library changes; answered again
+  /// then, a user who has since picked the original built-in on purpose would
+  /// be switched back to the copy at their next edit anywhere in the library.
+  Map<String, String> takeMovedOnLoad() {
+    if (_movedTaken) return const {};
+    _movedTaken = true;
+    return movedOnLoad;
+  }
 
   @override
   ThemeLibraryState build() {
     movedOnLoad = const {};
+    _movedTaken = false;
     final prefs = ref.watch(prefsProvider);
     final raw = prefs.getString(_prefsKey);
     if (raw == null) return ThemeLibraryState.seeded();

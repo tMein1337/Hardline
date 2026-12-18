@@ -14,6 +14,12 @@ const kHitStart = '';
 /// Marks the end of a hit inside a snippet.
 const kHitEnd = '';
 
+/// [text] without [kHitStart] and [kHitEnd]. Nobody types them, but a sender
+/// can put them in a message on purpose, and then words would light up as
+/// hits that are none, or a real hit would be cut short.
+String stripHitMarkers(String text) =>
+    text.replaceAll(kHitStart, '').replaceAll(kHitEnd, '');
+
 /// What kind of message a row is, for `has:`.
 enum IndexedKind { text, image, video, file }
 
@@ -50,8 +56,10 @@ class IndexedMessage {
     if (event.relationshipType == RelationshipTypes.edit) return null;
     final eventId = event.eventId;
     if (eventId.isEmpty || !eventId.startsWith(r'$')) return null;
-    final body = event.content.tryGet<String>('body');
-    if (body == null || body.trim().isEmpty) return null;
+    final raw = event.content.tryGet<String>('body');
+    if (raw == null) return null;
+    final body = stripHitMarkers(raw);
+    if (body.trim().isEmpty) return null;
     return IndexedMessage(
       eventId: eventId,
       roomId: event.roomId!,
@@ -126,8 +134,16 @@ class SearchIndex {
       'ts INTEGER NOT NULL, '
       'kind TEXT NOT NULL, '
       'has_link INTEGER NOT NULL, '
-      'body TEXT NOT NULL)',
+      'body TEXT NOT NULL, '
+      'edited_ts INTEGER)',
     );
+    // Indexes made before edits were ordered lack the column. A row's
+    // edited_ts is the time of the edit whose text it holds, null for the
+    // original.
+    final columns = await _db.rawQuery('PRAGMA table_info($_rows)');
+    if (!columns.any((c) => c['name'] == 'edited_ts')) {
+      await _db.execute('ALTER TABLE $_rows ADD COLUMN edited_ts INTEGER');
+    }
     await _db.execute(
       'CREATE INDEX IF NOT EXISTS ${_rows}_room_ts ON $_rows (room_id, ts)',
     );
@@ -183,13 +199,32 @@ class SearchIndex {
     return added;
   }
 
-  /// Replaces the text of [eventId], for an edit.
-  Future<void> replaceBody(String eventId, String body) => _db.update(
-    _rows,
-    {'body': body, 'has_link': IndexedMessage._link.hasMatch(body) ? 1 : 0},
-    where: 'event_id = ?',
-    whereArgs: [eventId],
-  );
+  /// Replaces the text of [eventId] with that of an edit [sender] sent at
+  /// [timestamp].
+  ///
+  /// Only the author may edit a message, as the spec says, so an edit from
+  /// anybody else is ignored. Edits arrive in any order (history loads
+  /// backwards), so an edit older than the one already applied is ignored
+  /// too.
+  Future<void> replaceBody(
+    String eventId,
+    String body, {
+    required String sender,
+    required int timestamp,
+  }) {
+    final clean = stripHitMarkers(body);
+    return _db.update(
+      _rows,
+      {
+        'body': clean,
+        'has_link': IndexedMessage._link.hasMatch(clean) ? 1 : 0,
+        'edited_ts': timestamp,
+      },
+      where:
+          'event_id = ? AND sender = ? AND (edited_ts IS NULL OR edited_ts < ?)',
+      whereArgs: [eventId, sender, timestamp],
+    );
+  }
 
   /// Forgets [eventId], for a redaction.
   Future<void> remove(String eventId) =>

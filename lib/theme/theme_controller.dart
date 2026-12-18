@@ -25,6 +25,14 @@ const _themePrefsKey = 'app_theme_v1';
 class ThemeController extends Notifier<AppThemeState> {
   @override
   AppThemeState build() {
+    // An edited built-in that the library moved to a copy on load: keep
+    // showing the edit rather than silently switching to the original. Taken
+    // before anything can return early, because it is answered only once.
+    ref.watch(themeLibraryProvider);
+    final movedOnLoad = ref
+        .read(themeLibraryProvider.notifier)
+        .takeMovedOnLoad();
+
     final raw = ref.watch(prefsProvider).getString(_themePrefsKey);
     if (raw == null) return const AppThemeState();
     final AppThemeState stored;
@@ -36,12 +44,7 @@ class ThemeController extends Notifier<AppThemeState> {
       return const AppThemeState();
     }
 
-    // An edited built-in that the library moved to a copy on load: keep
-    // showing the edit rather than silently switching to the original.
-    ref.watch(themeLibraryProvider);
-    final moved = ref
-        .read(themeLibraryProvider.notifier)
-        .movedOnLoad[stored.presetId];
+    final moved = movedOnLoad[stored.presetId];
     if (moved == null) return stored;
     final next = stored.copyWith(presetId: moved);
     Future.microtask(

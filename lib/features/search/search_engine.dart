@@ -413,13 +413,15 @@ bool _passes(IndexedMessage message, SearchQuery query) {
 
 /// [text] with every word that starts like one of [words] marked.
 String markWords(String text, List<String> words) {
-  if (words.isEmpty) return text;
+  // The body may carry the markers itself; only ours may mark anything.
+  final clean = stripHitMarkers(text);
+  if (words.isEmpty) return clean;
   final pattern = RegExp(
     words.map((w) => '\\b${RegExp.escape(w)}\\w*').join('|'),
     caseSensitive: false,
     unicode: true,
   );
-  return text.replaceAllMapped(pattern, (m) => '$kHitStart${m[0]}$kHitEnd');
+  return clean.replaceAllMapped(pattern, (m) => '$kHitStart${m[0]}$kHitEnd');
 }
 
 /// Joins two message lists, newest first, each event once.

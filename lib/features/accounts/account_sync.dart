@@ -21,7 +21,11 @@ import 'account_actions.dart';
 /// Watch it from something long-lived; it does nothing until read.
 final accountSyncProvider = Provider<void>((ref) {
   if (!ref.watch(isLoggedInProvider)) return;
-  final profile = ref.watch(ownProfileProvider).value;
+  final userId = ref.watch(ownUserIdProvider);
+  // While the next user's profile loads, `value` still holds the previous
+  // user's; written now, it would land on the new user's account entry.
+  final loaded = ref.watch(ownProfileProvider).value;
+  final profile = loaded?.userId == userId ? loaded : null;
 
   // Deferred by a microtask because a provider may not modify another provider
   // while it is building. Nothing here is urgent — it only has to happen before

@@ -176,34 +176,29 @@ class ProgressHttpClient extends http.BaseClient {
     final transfer = _transfers.uploadStarted(bytes.length);
     if (transfer == null) return _inner.send(request);
 
-    final streamed = http.StreamedRequest(request.method, request.url)
+    var cancelled = false;
+    transfer.onCancel = () => cancelled = true;
+
+    // A generator rather than a `StreamedRequest`: a sink has no
+    // backpressure, so every chunk would be queued at once, the count would
+    // read 100 % before the first byte left, and cancelling would find nothing
+    // left to stop. A generator only runs on when the socket asks for more.
+    Stream<List<int>> body() async* {
+      for (var at = 0; at < bytes.length; at += _chunk) {
+        if (cancelled) throw const _UploadCancelled();
+        final end = math.min(at + _chunk, bytes.length);
+        yield Uint8List.sublistView(bytes, at, end);
+        // Past the yield, the consumer has taken the chunk.
+        _transfers.progress(transfer, end);
+      }
+    }
+
+    final streamed = _BodyRequest(request.method, request.url, body())
       ..headers.addAll(request.headers)
       ..contentLength = bytes.length
       ..followRedirects = request.followRedirects
       ..maxRedirects = request.maxRedirects
       ..persistentConnection = request.persistentConnection;
-
-    var cancelled = false;
-    transfer.onCancel = () => cancelled = true;
-
-    unawaited(() async {
-      try {
-        for (var at = 0; at < bytes.length; at += _chunk) {
-          if (cancelled) {
-            streamed.sink.addError(const _UploadCancelled());
-            return;
-          }
-          final end = math.min(at + _chunk, bytes.length);
-          streamed.sink.add(Uint8List.sublistView(bytes, at, end));
-          _transfers.progress(transfer, end);
-          // Lets the socket drain between chunks, so the count follows what
-          // has left rather than what has been queued.
-          await Future<void>.delayed(Duration.zero);
-        }
-      } finally {
-        await streamed.sink.close();
-      }
-    }());
 
     try {
       final response = await _inner.send(streamed);
@@ -223,6 +218,20 @@ class ProgressHttpClient extends http.BaseClient {
 
   @override
   void close() => _inner.close();
+}
+
+/// A request whose body is a stream handed in whole, so the stream's own
+/// backpressure reaches the producer — see [ProgressHttpClient.send].
+class _BodyRequest extends http.BaseRequest {
+  _BodyRequest(super.method, super.url, this._body);
+
+  final Stream<List<int>> _body;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_body);
+  }
 }
 
 class _UploadCancelled implements Exception {

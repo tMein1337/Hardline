@@ -96,6 +96,23 @@ void main() {
       expect(content['body'], '> <@bob:example.org> said this\n\nand I agree');
     });
 
+    test('a CRLF reply fallback is stripped', () {
+      expect(
+        stripReplyFallback('> <@a:x.org> hi\r\n> more\r\n\r\nanswer'),
+        'answer',
+      );
+    });
+
+    // `[^\n]*` could take a line's `\r` or leave it, so a fallback with no
+    // blank line after it backtracked exponentially before failing.
+    test('CRLF quote lines with no blank line after them fail fast', () {
+      final body = '> <@a:x.org> hi\r\n${'> q\r\n' * 40}answer';
+      final watch = Stopwatch()..start();
+
+      expect(stripReplyFallback(body), body);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
     test('a thread message arrives as a plain message', () {
       final content = forwardContent(
         message({

@@ -71,6 +71,8 @@ Future<String?> _askPassword(
     hint: l10n.password,
     confirmLabel: l10n.confirm2,
     obscure: true,
+    // Sent as typed, as login sends it: a space at either end is part of it.
+    trim: false,
   );
   return result == null || result.isEmpty ? null : result;
 }

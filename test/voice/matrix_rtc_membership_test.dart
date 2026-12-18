@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/voice/call_encryption_manager.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
+
+import '../support/fake_matrix.dart';
 
 /// A membership content blob in the shape Element Call actually publishes,
 /// taken from a real `org.matrix.msc3401.call.member` event.
@@ -62,6 +65,26 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    // Element Call can leave created_ts out of a first publish. The event's
+    // own time stands in, so the membership reads the same every time and
+    // the call key manager does not take it for a new session.
+    test('without created_ts the send time is used', () {
+      final sentAt = DateTime.now().subtract(const Duration(minutes: 5));
+      final content = contentFixture()..remove('created_ts');
+      final a = MatrixRtcMembership.fromContent(
+        content: content,
+        userId: '@alice:example.org',
+        sentAt: sentAt,
+      )!;
+      final b = MatrixRtcMembership.fromContent(
+        content: content,
+        userId: '@alice:example.org',
+        sentAt: sentAt,
+      )!;
+      expect(a.createdTs, sentAt);
+      expect(memberSession(a), memberSession(b));
     });
 
     test('a membership past created_ts + expires is expired', () {
@@ -164,6 +187,54 @@ void main() {
         isNull,
       );
       expect(MatrixRtcMembership.userIdFromStateKey('_nonsense'), isNull);
+    });
+  });
+
+  group('liveMembershipsOf', () {
+    // In the room versions in ordinary use the server does not check a
+    // `_@user…` state key against the sender, so the key alone proves nothing.
+    test('drops a membership published under somebody else\'s key', () {
+      final client = FakeMatrixClient();
+      final room = client.addRoom('!room:example.org');
+      client.state(
+        room.id,
+        kCallMemberEventType,
+        contentFixture(),
+        stateKey: '_@alice:example.org_YERAQSHKJW_m.call',
+        sender: '@mallory:example.org',
+      );
+
+      expect(liveMembershipsOf(room), isEmpty);
+    });
+
+    test('keeps a membership whose key names its sender', () {
+      final client = FakeMatrixClient();
+      final room = client.addRoom('!room:example.org');
+      client.state(
+        room.id,
+        kCallMemberEventType,
+        contentFixture(),
+        stateKey: '_@alice:example.org_YERAQSHKJW_m.call',
+        sender: '@alice:example.org',
+      );
+
+      final live = liveMembershipsOf(room);
+      expect(live, hasLength(1));
+      expect(live.single.userId, '@alice:example.org');
+    });
+
+    test('takes the user from the sender for a key without one', () {
+      final client = FakeMatrixClient();
+      final room = client.addRoom('!room:example.org');
+      client.state(
+        room.id,
+        kCallMemberEventType,
+        contentFixture(),
+        stateKey: 'some-legacy-key',
+        sender: '@alice:example.org',
+      );
+
+      expect(liveMembershipsOf(room).single.userId, '@alice:example.org');
     });
   });
 }

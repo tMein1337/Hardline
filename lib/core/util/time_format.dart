@@ -59,7 +59,7 @@ String formatMessageTimestamp(DateTime time, {DateTime? now}) {
   return '${formatShortDate(time)} $clock';
 }
 
-/// `just now`, `4 min ago`, `2 h ago`, `yesterday`, or `04/08/2026`.
+/// `just now`, `4 min ago`, `2 h ago`, `Yesterday`, or `04/08/2026`.
 ///
 /// For lists that answer "how fresh is this" rather than "when exactly was
 /// this". Coarse on purpose: to the minute below an hour, to the hour below a
@@ -76,7 +76,7 @@ String formatRelativeTime(DateTime time, {DateTime? now}) {
   if (elapsed.inMinutes < 60) return l10n.inminutesMinAgo(elapsed.inMinutes);
   if (elapsed.inHours < 24) return l10n.inhoursHAgo(elapsed.inHours);
   if (_isSameDay(time, reference.subtract(const Duration(days: 1)))) {
-    return 'yesterday';
+    return l10n.yesterday;
   }
   return formatShortDate(time);
 }

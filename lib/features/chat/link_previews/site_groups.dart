@@ -172,10 +172,23 @@ SiteGroup parseSiteGroupFile(String source, {required String id}) {
 }
 
 /// [host] is [domain] or one of its subdomains.
+///
+/// A trailing dot is ignored on both: `grabify.link.` is the fully qualified
+/// spelling of `grabify.link`, resolves to the same site, and must not slip
+/// past a block list that names it without the dot.
 bool matchesDomain(String host, String domain) {
-  final h = host.toLowerCase();
-  final d = domain.toLowerCase();
+  final h = _withoutTrailingDots(host.toLowerCase());
+  final d = _withoutTrailingDots(domain.toLowerCase());
+  if (h.isEmpty || d.isEmpty) return false;
   return h == d || h.endsWith('.$d');
+}
+
+String _withoutTrailingDots(String name) {
+  var end = name.length;
+  while (end > 0 && name[end - 1] == '.') {
+    end--;
+  }
+  return name.substring(0, end);
 }
 
 /// Whether a preview of [host] may be loaded by this computer: the first

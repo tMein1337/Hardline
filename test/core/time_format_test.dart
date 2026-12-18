@@ -32,8 +32,8 @@ void main() {
       expect(ago(const Duration(hours: 23)), '23 h ago');
     });
 
-    test('the previous calendar day is "yesterday"', () {
-      expect(ago(const Duration(hours: 25)), 'yesterday');
+    test('the previous calendar day is "Yesterday", translated', () {
+      expect(ago(const Duration(hours: 25)), 'Yesterday');
     });
 
     test('anything older is a date', () {

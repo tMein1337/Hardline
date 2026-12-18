@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -10,6 +11,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
+import '../../core/providers/own_profile_provider.dart';
 import '../../l10n/l10n.dart';
 
 /// Where the account keeps its choice of identity server, as Element does.
@@ -28,10 +30,34 @@ final identityServerProvider = FutureProvider<Uri?>((ref) async {
     final url = data['base_url'];
     return url is String && url.isNotEmpty ? Uri.tryParse(url) : null;
   }
+  return ref.watch(_suggestedIdentityServerProvider.future);
+});
+
+/// The identity server the homeserver suggests in `.well-known`, if any.
+///
+/// Its own provider so that it is fetched once per signed-in user: the one
+/// above recomputes on every Matrix tick (to notice account data changes),
+/// and must not send an HTTP request each time. Keyed on the user too, since
+/// signing out and into another homeserver keeps the same client.
+final _suggestedIdentityServerProvider = FutureProvider<Uri?>((ref) async {
+  ref.watch(ownUserIdProvider);
+  final client = ref.watch(clientProvider);
+  // Registered before the request: a provider rebuilt while it is waiting
+  // may no longer take new dispose callbacks.
+  Timer? retry;
+  ref.onDispose(() => retry?.cancel());
   try {
     final wellKnown = await client.getWellknown();
     return wellKnown.mIdentityServer?.baseUrl;
-  } catch (_) {
+  } catch (error) {
+    // A homeserver without a `.well-known` (a 404, or a page that is not the
+    // JSON asked for) has simply suggested nothing, and asking again would
+    // get the same answer every time. Only a request that never got an
+    // answer is tried again, a little later: one dropped request should not
+    // hide the server until a restart.
+    if (error is http.ClientException || error is TimeoutException) {
+      retry = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+    }
     return null;
   }
 });
@@ -125,7 +151,7 @@ class IdentityServerSession {
     if (!hashed && !algorithms.contains('none')) return null;
     final address = hashed
         ? hashThreePid(email, 'email', pepper)
-        : l10n.emailEmail2(email.toLowerCase());
+        : plainThreePid(email, 'email');
     final response = await _http.post(
       _url('lookup'),
       headers: _auth,
@@ -162,6 +188,12 @@ String hashThreePid(String address, String medium, String pepper) {
   );
   return base64Url.encode(digest.bytes).replaceAll('=', '');
 }
+
+/// The address as the `none` lookup algorithm sends it: `"<address> <medium>"`.
+///
+/// Wire format the identity server matches on, so never translated.
+String plainThreePid(String address, String medium) =>
+    '${address.trim().toLowerCase()} $medium';
 
 /// The policies in a `GET /terms` answer, in English where offered.
 List<IdentityPolicy> policiesFromTerms(Map<String, Object?> json) {

@@ -195,6 +195,38 @@ class VerificationSession extends ChangeNotifier {
     return crossSigning.isCached();
   }
 
+  /// Publishes the signatures this verification left out because this session
+  /// could not sign at the time, once it can (after setting up encryption or
+  /// unlocking it with the recovery key).
+  ///
+  /// The SDK signs the verified keys only at the moment it finishes; unlocking
+  /// later signs this session and nothing else, so the peer would stay
+  /// "verified on this device only".
+  Future<void> signVerifiedKeys() async {
+    final client = request.client;
+    final crossSigning = client.encryption?.crossSigning;
+    if (crossSigning == null ||
+        !crossSigning.enabled ||
+        !await crossSigning.isCached()) {
+      return;
+    }
+    final keys = client.userDeviceKeys[request.userId];
+    // Only what this verification (or an earlier one) marked verified here.
+    final verified = <SignableKey>[
+      for (final key in [keys?.masterKey, keys?.deviceKeys[deviceId]])
+        if (key != null && key.directVerified) key,
+    ];
+    if (!crossSigning.signable(verified)) return;
+    try {
+      await crossSigning.sign(verified);
+      // Re-read the keys so the new signature counts in
+      // [signedWithAccountKeys] now, not at the next device list change.
+      await client.updateUserDeviceKeys(additionalUsers: {request.userId});
+    } catch (error, stack) {
+      Logs().w('[Hardline] Signing the verified keys failed', error, stack);
+    }
+  }
+
   /// Ends an unfinished verification. Safe to call on a finished one.
   Future<void> cancel() async {
     if (request.isDone) return;

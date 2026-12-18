@@ -355,6 +355,36 @@ void main() {
       expect(container.read(paletteProvider).accent, const Color(0xFF00FF00));
     });
 
+    // Following the move is a one-off: picking the original afterwards must
+    // stick, even though the controller rebuilds on every library change.
+    test('choosing the original built-in later is not undone', () async {
+      final edited = ThemeLibraryState.seeded().copyWith(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            entry.id == 'hardline_dark'
+                ? entry.copyWith(colors: {ColorSlot.accent: 0xFF00FF00})
+                : entry,
+        ],
+      );
+      await open({
+        'theme_library_v1': jsonEncode(edited.toJson()),
+        'app_theme_v1': jsonEncode({'presetId': 'hardline_dark'}),
+      });
+      final sub = container.listen(themeControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      expect(sub.read().presetId, isNot('hardline_dark'));
+      // Lets the controller's deferred write of the copy's id land first.
+      await Future<void>.delayed(Duration.zero);
+
+      await container
+          .read(themeControllerProvider.notifier)
+          .setPreset('hardline_dark');
+      final mine = notifier().duplicate('hardline_day');
+      await notifier().rename(mine, 'Mine');
+
+      expect(sub.read().presetId, 'hardline_dark');
+    });
+
     test('a deleted built-in comes back on load', () async {
       final missing = ThemeLibraryState(
         entries: [

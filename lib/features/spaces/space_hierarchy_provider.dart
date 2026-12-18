@@ -34,7 +34,10 @@ class SpaceChild {
 
   final bool isEncrypted;
 
-  /// Whether this account is already in it.
+  /// Whether this account was in it when the hierarchy was fetched.
+  ///
+  /// A snapshot: this provider is kept and refreshed by hand, so anything
+  /// drawn from it asks the client for the membership now instead.
   final bool joined;
 }
 
@@ -86,7 +89,8 @@ const kMaxHierarchyRooms = 1000;
 /// A `FutureProvider` rather than something driven by `matrixTickProvider`:
 /// this is a network call, and re-running it on every sync would be a request
 /// per sync burst for a list that changes about once a month. It is refreshed
-/// by hand after a join instead.
+/// by hand after a join instead — and its result, a failure included, stays
+/// until then, so whatever shows an error offers to ask again.
 final spaceHierarchyProvider = FutureProvider.family<SpaceContents, String>((
   ref,
   spaceId,

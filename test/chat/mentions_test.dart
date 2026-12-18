@@ -127,6 +127,54 @@ void main() {
       expect(found, contains(_aliceSmith.userId));
     });
 
+    // m.mentions drives push: the longer match consumes its text, so Alice is
+    // not pinged for a message meant for Alice Smith.
+    test('does not also ping the shorter name inside the longer one', () {
+      expect(mentionedUserIds('hi @Alice Smith', const [_alice, _aliceSmith]), {
+        _aliceSmith.userId,
+      });
+      expect(
+        mentionedUserIds('@Alice Smith and @Alice', const [
+          _alice,
+          _aliceSmith,
+        ]),
+        {_alice.userId, _aliceSmith.userId},
+      );
+    });
+
+    test('a name must end where the mention does', () {
+      const al = MentionCandidate(userId: '@al:example.org', displayName: 'Al');
+      expect(mentionedUserIds('hi @Alice', const [al]), isEmpty);
+      expect(mentionedUserIds('hi @Al, @Al!', const [al]), {al.userId});
+    });
+
+    test('a name two members share mentions both', () {
+      const otherAlice = MentionCandidate(
+        userId: '@alice:other.org',
+        displayName: 'Alice',
+      );
+      expect(mentionedUserIds('hi @Alice', const [_alice, otherAlice]), {
+        _alice.userId,
+        otherAlice.userId,
+      });
+    });
+
+    // Scripts without spaces between words, or with particles written
+    // straight after a name, have no boundary to wait for.
+    test('a name can be followed directly by CJK text', () {
+      const tanaka = MentionCandidate(
+        userId: '@tanaka:example.org',
+        displayName: '田中',
+      );
+      const cheolsu = MentionCandidate(
+        userId: '@cs:example.org',
+        displayName: '철수',
+      );
+      expect(mentionedUserIds('@田中さん、見て', const [tanaka]), {tanaka.userId});
+      expect(mentionedUserIds('@철수가 왔어', const [cheolsu]), {cheolsu.userId});
+      expect(mentionedUserIds('@Aliceは', const [_alice]), {_alice.userId});
+    });
+
     test('finds several', () {
       expect(mentionedUserIds('@Alice and @Bob', const [_alice, _bob]), {
         _alice.userId,

@@ -10,6 +10,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../space_hierarchy_provider.dart';
 import '../../../l10n/l10n.dart';
 
 /// Files rooms this account is already in under [spaceId]: an
@@ -37,6 +38,9 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
   String? _error;
 
   Future<void> _add() async {
+    // Taken now: Cancel stays enabled while this runs, and the overview has to
+    // be told even if the dialog is gone by the time the requests finish.
+    final providers = ProviderScope.containerOf(context, listen: false);
     final client = ref.read(clientProvider);
     final space = client.getRoomById(widget.spaceId);
     if (space == null) return;
@@ -64,6 +68,11 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
           '${displaySafeName(client.getRoomById(roomId)?.getLocalizedDisplayname() ?? roomId)}: $error',
         );
       }
+    }
+    // The overview is a fetch, not a view of local state: without this the
+    // rooms just added stay missing from it until the app restarts.
+    if (failed.length < _picked.length) {
+      providers.invalidate(spaceHierarchyProvider(widget.spaceId));
     }
     if (!mounted) return;
     if (failed.isEmpty) {

@@ -344,6 +344,7 @@ class MatrixRtcMembership {
   static MatrixRtcMembership? fromContent({
     required Map<String, Object?> content,
     required String userId,
+    DateTime? sentAt,
   }) {
     if (content.isEmpty) return null;
 
@@ -356,9 +357,11 @@ class MatrixRtcMembership {
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the
-        // event's origin_server_ts. Treating it as "now" keeps the membership
-        // live rather than instantly expiring it.
-        : DateTime.now();
+        // event's origin_server_ts ([sentAt]). Without either, "now" keeps
+        // the membership live rather than instantly expiring it — but only as
+        // a last resort: it differs on every read, and the call key manager
+        // takes a changed timestamp for a new session of that device.
+        : sentAt ?? DateTime.now();
 
     final expiresRaw = content['expires'];
     final expires = expiresRaw is int && expiresRaw > 0
@@ -410,8 +413,10 @@ class MatrixRtcMembership {
 
   /// Extracts the user id from a state key, or null if it does not parse.
   ///
-  /// Preferred over trusting the event's `sender`, since the state key is what
-  /// the server validates against the sender for `_`-prefixed keys.
+  /// **Not proof of anything on its own.** Only room versions with MSC3757
+  /// make the server check a `_@user…` key against the sender; in every
+  /// version in ordinary use it is just a string any member allowed to send
+  /// the event type can write. See [liveMembershipsOf].
   static String? userIdFromStateKey(String stateKey) {
     if (!stateKey.startsWith('_@')) return null;
     // `_@user:server_DEVICEID_m.call` — the user id ends at the first `_`
@@ -463,16 +468,24 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
 
   final result = <MatrixRtcMembership>[];
   for (final entry in states.entries) {
-    // The state key is authoritative over `sender`: for `_`-prefixed keys the
-    // server enforces that they match, and the key is what identifies the
-    // device this membership belongs to.
-    final userId =
-        MatrixRtcMembership.userIdFromStateKey(entry.key) ??
-        entry.value.senderId;
+    // The sender is who this membership belongs to: it is the one part of the
+    // event the homeserver vouches for. A `_@user…` state key is only checked
+    // against the sender in MSC3757 room versions, so elsewhere any member
+    // could publish under somebody else's key — and be shown in the call as
+    // them, be sent our media key as them, and ring as them. A key that names
+    // a different user than the sender is therefore dropped rather than
+    // believed.
+    final sender = entry.value.senderId;
+    final keyUser = MatrixRtcMembership.userIdFromStateKey(entry.key);
+    if (keyUser != null && keyUser != sender) continue;
 
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
-      userId: userId,
+      userId: sender,
+      sentAt: switch (entry.value) {
+        final Event event => event.originServerTs,
+        _ => null,
+      },
     );
     if (membership == null) continue;
     if (!membership.isCall || membership.isExpired) continue;

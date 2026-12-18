@@ -112,6 +112,16 @@ void main() {
         'https://example.org/s?q=a&b=c',
       );
     });
+
+    // Recounting brackets for every trimmed closer was quadratic; this body
+    // froze the UI isolate for seconds.
+    test('a long run of closers is trimmed in linear time', () {
+      final body = 'https://example.org${')' * 200000}';
+      final watch = Stopwatch()..start();
+
+      expect(linkIn(body), 'https://example.org');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
   });
 
   group('splitBodyLinks refuses what is not addressable', () {
