@@ -310,6 +310,37 @@ void main() {
       expect(editor.activeLayout.id, kDefaultOverlayLayoutId);
     });
 
+    // Delete sits right beside Move in the layout's row. Deleting the layout
+    // being moved must not hand its drag to the default layout.
+    test('deleting the layout being moved leaves edit mode', () async {
+      final persisted = <OverlayLayout>[];
+      final editor = OverlayController(
+        channel: channel,
+        persistLayout: persisted.add,
+        fetchAvatar: (_, _) async => null,
+      );
+      addTearDown(editor.dispose);
+      const both = OverlayPrefsState(
+        layouts: [
+          OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          OverlayLayout(id: 'game', name: 'Game'),
+        ],
+      );
+      await editor.setPrefs(both);
+      editor.setEditing(true, layoutId: 'game');
+
+      await editor.setPrefs(
+        const OverlayPrefsState(
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          ],
+        ),
+      );
+
+      expect(editor.editing, isFalse);
+      expect(editor.activeLayout.id, kDefaultOverlayLayoutId);
+    });
+
     test('a dragged layout still comes back over the same wire', () async {
       OverlayLayout? persisted;
       final dragging = OverlayController(

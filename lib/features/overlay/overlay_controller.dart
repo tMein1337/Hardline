@@ -179,7 +179,19 @@ class OverlayController {
     }
     // Switching the overlay off has to leave edit mode with it, or the next
     // time it is switched on it comes up interactive over whatever is running.
-    if (!prefs.enabled) _editing = false;
+    if (!prefs.enabled) {
+      _editing = false;
+      _editingLayoutId = null;
+    }
+    // The layout being moved was deleted (its Delete sits right beside Move).
+    // Carrying on would resolve it to the default layout, and the next drag
+    // would move that one instead.
+    final editingId = _editingLayoutId;
+    if (editingId != null &&
+        !prefs.layouts.any((layout) => layout.id == editingId)) {
+      _editing = false;
+      _editingLayoutId = null;
+    }
 
     await _reconcile();
   }
