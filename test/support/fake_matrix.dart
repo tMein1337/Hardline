@@ -194,6 +194,11 @@ class FakeMatrixClient extends Client {
   static MatrixException forbidden([String message = 'You are not allowed']) =>
       MatrixException.fromJson({'errcode': 'M_FORBIDDEN', 'error': message});
 
+  /// State sent while this is set waits in [heldState] for its sync: a
+  /// test runs each one when the server would have answered.
+  bool holdState = false;
+  final heldState = <void Function()>[];
+
   @override
   Future<String> setRoomStateWithKey(
     String roomId,
@@ -202,8 +207,12 @@ class FakeMatrixClient extends Client {
     Map<String, Object?> body,
   ) async {
     _request('state $roomId $eventType${stateKey.isEmpty ? '' : ' $stateKey'}');
-    state(roomId, eventType, body, stateKey: stateKey);
-    synced();
+    void apply() {
+      state(roomId, eventType, body, stateKey: stateKey);
+      synced();
+    }
+
+    holdState ? heldState.add(apply) : apply();
     return '\$event${++_events}';
   }
 

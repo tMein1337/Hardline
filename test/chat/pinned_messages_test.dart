@@ -426,6 +426,43 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$2', r'$3']);
     });
 
+    testWidgets('unpins in a row build on what was sent, not on the sync', (
+      tester,
+    ) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2', r'$3']);
+      await list(tester);
+      await tester.pumpAndSettle();
+      client.holdState = true;
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      Future<void> unpin(String id) async {
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(Key('pinned_entry_$id'))),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(Key('pinned_unpin_$id')));
+        await tester.pump();
+      }
+
+      await unpin(r'$1');
+      await unpin(r'$2');
+      // The first send's sync comes in before the second's.
+      client.heldState.removeAt(0)();
+      await tester.pump();
+      expect(find.byKey(const Key(r'pinned_entry_$2')), findsNothing);
+
+      await unpin(r'$3');
+      for (final sync in client.heldState) {
+        sync();
+      }
+      client.heldState.clear();
+      await tester.pump(const Duration(seconds: 11));
+      expect(room.pinnedEventIds, isEmpty);
+    });
+
     test('opening the pins again keeps the way back', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

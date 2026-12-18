@@ -90,7 +90,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       _expanded.clear();
       _prefetched.clear();
       _sent = null;
-      _sentOver = null;
+      _sentExpiry?.cancel();
       _undoTimer?.cancel();
       _undo = null;
       _confirmAll = false;
@@ -100,6 +100,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   @override
   void dispose() {
     _listened?.removeListener(_onTimeline);
+    _sentExpiry?.cancel();
     _undoTimer?.cancel();
     _search.dispose();
     super.dispose();
@@ -107,37 +108,38 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
 
   Room? get _room => ref.read(clientProvider).getRoomById(widget.roomId);
 
-  /// The list last sent from here, until a sync brings the room's own. The
-  /// room keeps its old list until then; a second change built on that
-  /// would put back what the first took away.
+  /// The list last sent from here, until the room's own list matches it.
+  /// The room keeps its old list until a sync brings the change; a second
+  /// change built on that would put back what the first took away. Syncs
+  /// in between (an earlier send's, somebody else's) leave it standing: the
+  /// last list sent is what the server ends up with.
   List<String>? _sent;
 
-  /// The room's list when [_sent] went out. Once the room's differs, a sync
-  /// has come and the room's is the newer.
-  List<String>? _sentOver;
+  /// Lets go of [_sent] if no sync ever confirms it, say because somebody
+  /// changed the pins right after: the room's list wins then.
+  Timer? _sentExpiry;
+
+  static const _sentHeldFor = Duration(seconds: 10);
 
   /// The pins as they are about to be: what was sent, or the room's.
   List<String> _current(Room room) {
     final sent = _sent;
-    if (sent != null && listEquals(room.pinnedEventIds, _sentOver)) {
-      return sent;
-    }
+    if (sent == null) return room.pinnedEventIds;
+    if (!listEquals(room.pinnedEventIds, sent)) return sent;
     _sent = null;
-    _sentOver = null;
+    _sentExpiry?.cancel();
     return room.pinnedEventIds;
   }
 
   /// Sends [next] as the room's pins. Says so when that fails.
   Future<bool> _send(Room room, List<String> next, {required bool pin}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final earlierSent = _sent;
-    final earlierOver = _sentOver;
-    setState(() {
-      _sentOver ??= List<String>.of(room.pinnedEventIds);
-      _sent = next;
-    });
+    final earlier = _sent;
+    _sentExpiry?.cancel();
+    setState(() => _sent = next);
     try {
       await room.setPinnedEvents(next);
+      if (mounted) _expire(next);
       return true;
     } catch (error) {
       messenger?.showSnackBar(
@@ -150,13 +152,19 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         ),
       );
       if (mounted && identical(_sent, next)) {
-        setState(() {
-          _sent = earlierSent;
-          _sentOver = earlierOver;
-        });
+        setState(() => _sent = earlier);
+        if (earlier != null) _expire(earlier);
       }
       return false;
     }
+  }
+
+  void _expire(List<String> sent) {
+    if (!identical(_sent, sent)) return;
+    _sentExpiry?.cancel();
+    _sentExpiry = Timer(_sentHeldFor, () {
+      if (mounted && identical(_sent, sent)) setState(() => _sent = null);
+    });
   }
 
   void _offerUndo(
