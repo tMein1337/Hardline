@@ -35,9 +35,9 @@ import 'package:matrix/matrix.dart';
 /// lost with it. For the sync, which is where joining happens, that is what
 /// the SDK does with the sync's own writes too: a failed sync is not
 /// acknowledged and comes again from the same point, to-device messages
-/// such as room keys included, and the work is done again. Until the commit, reads that go past the stores' caches
-/// (`getAllValues` in sqlite, a raw query) do not see its writes, as with
-/// the outer transaction's own.
+/// such as room keys included, and the work is done again. Until the
+/// commit, reads that go past the stores' caches (`getAllValues` in sqlite,
+/// a raw query) do not see its writes, as with the outer transaction's own.
 ///
 /// Every other transaction waits for this store's previous one to finish,
 /// commit included. The SDK's own lock is released only after the commit
@@ -45,16 +45,23 @@ import 'package:matrix/matrix.dart';
 /// transaction it is committing; work that started inside a transaction
 /// and outlives it (the fetch above usually does) would land there.
 ///
-/// Joined work that is still writing when the outer work ends is not waited
-/// for. Its later writes go straight to the store, or into whichever
-/// transaction is collecting by then, after everything committed before.
+/// Joined work that is still writing when the outer work ends is waited for
+/// before the commit, for at most [_joinedWorkLimit], so that joined work
+/// that waits for something only the end of the outer transaction would
+/// bring cannot hold the store for good. Past that a warning is logged, the
+/// outer transaction commits without it, and its later writes go straight
+/// to the store or into whichever transaction is collecting by then, as
+/// without this mixin. What joins in practice, the member fetch, only
+/// stores what it has already fetched, which takes milliseconds.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
   /// Per store: with one key for all, a transaction of another store in
   /// between would hide this store's from [Zone.current].
   final _zoneKey = Object();
 
+  static const _joinedWorkLimit = Duration(seconds: 10);
+
   /// The transaction of this store that is running its work, or null.
-  Object? _running;
+  _Running? _running;
 
   /// Completes when the last transaction queued on this store has finished.
   Future<void> _last = Future.value();
@@ -67,14 +74,19 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
 
   @override
   Future<void> transaction(Future<void> Function() action) {
-    if (_inRunning) return action();
+    if (_inRunning) {
+      final joined = action();
+      _running!.joined.add(joined);
+      return joined;
+    }
 
     return _queued(
       () => super.transaction(() async {
-        final running = _running = Object();
+        final running = _running = _Running();
         try {
           await runZoned(action, zoneValues: {_zoneKey: running});
         } finally {
+          await _awaitJoined(running);
           _running = null;
         }
       }),
@@ -102,4 +114,28 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
     _last = done.future;
     return previous.then((_) => step()).whenComplete(done.complete);
   }
+
+  /// Waits for the work that joined [running], also work that joins while
+  /// this waits. Its errors belong to whoever started it, who gets them from
+  /// the future [transaction] returned.
+  Future<void> _awaitJoined(_Running running) async {
+    final deadline = DateTime.now().add(_joinedWorkLimit);
+    while (running.joined.isNotEmpty) {
+      final pending = List.of(running.joined);
+      running.joined.clear();
+      final left = deadline.difference(DateTime.now());
+      try {
+        await Future.wait(
+          pending.map((f) => f.then((_) {}, onError: (_) {})),
+        ).timeout(left.isNegative ? Duration.zero : left);
+      } on TimeoutException {
+        Logs().w('Committing without joined store work that is still running');
+        return;
+      }
+    }
+  }
+}
+
+class _Running {
+  final joined = <Future<void>>[];
 }
