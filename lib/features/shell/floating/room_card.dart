@@ -111,7 +111,9 @@ class RoomCard extends ConsumerWidget {
                   InviteCard(key: ValueKey(invite.roomId), invite: invite),
               const TopPinZone(),
             ],
-            if (entries.isEmpty && pinnedTop.isNotEmpty)
+            if (entries.isEmpty &&
+                isHome &&
+                ref.watch(pinnedZoneDmsProvider(PinZone.top)).items.isNotEmpty)
               const Spacer()
             else if (entries.isEmpty) ...[
               CardSectionTitle(roomsTitle),

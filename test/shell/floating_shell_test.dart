@@ -14,9 +14,11 @@ import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/floating/dm_drag.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
+import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
@@ -168,6 +170,29 @@ void main() {
             .getStringList('pinned_dms_top_v1:@me:example.org'),
         [_dm],
       );
+    });
+
+    test('stepping through Home visits top pins first, as drawn', () async {
+      const other = '!other:example.org';
+      const pal = '@pal:example.org';
+      client.addRoom(other, members: [pal]);
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          _friend: [_dm],
+          pal: [other],
+        },
+      );
+      final c = await container({
+        'pinned_dms_top_v1:@me:example.org': [other],
+      });
+      final home = visibleRoomLists(
+        c.read,
+      ).firstWhere((l) => l.spaceId == kHomeSpaceId);
+      final ids = [for (final room in home.rooms) room.id];
+      expect(ids.first, other);
+      expect(ids.where((id) => id == other), hasLength(1));
+      expect(ids, contains(_dm));
     });
 
     test('placing a pinned chat again moves it', () async {
@@ -852,6 +877,46 @@ void main() {
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(c.read(pinnedTopDmsProvider), [_dm]);
+    });
+
+    testWidgets('a drag whose row is rebuilt away still ends', (tester) async {
+      await pump(tester);
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNotNull);
+      // The list changes under the drag: the row goes away.
+      c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('room_drag_$_dm')), findsNothing);
+      await gesture.moveTo(const Offset(900, 500));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNull);
+      expect(find.byKey(const Key('dock_pin_zone')), findsNothing);
+    });
+
+    testWidgets('a finger swipe on a chat does not pick it up', (tester) async {
+      await pump(tester);
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+      );
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      expect(c.read(dmDragProvider), isNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('narrow windows pin nothing', (tester) async {

@@ -154,7 +154,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final dragging = ref.watch(dmDragProvider.select((d) => d != null));
         final dockOut = dockPinned || _peek || _clickOpen || dragging;
         // In portrait the room card comes and goes with the dock.
-        final roomOut = !portrait || _peek || _clickOpen;
+        final roomOut = !portrait || _peek || _clickOpen || dragging;
         final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.

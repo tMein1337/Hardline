@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
@@ -48,10 +52,38 @@ class DmDragState {
 }
 
 class DmDragController extends Notifier<DmDragState?> {
-  @override
-  DmDragState? build() => null;
+  PointerRoute? _pointerUp;
 
-  void start(DmDragData data) => state = DmDragState(data);
+  @override
+  DmDragState? build() {
+    ref.onDispose(_stopWatching);
+    return null;
+  }
+
+  void start(DmDragData data) {
+    state = DmDragState(data);
+    // The Draggable says when its drag ends, but only while it is mounted:
+    // a row rebuilt away mid-drag (the list re-sorted) would leave the dock
+    // and the zones out for good. So the pointer going up ends it too, once
+    // the Draggable has seen it.
+    _stopWatching();
+    final route = _pointerUp = (event) {
+      if (event is PointerUpEvent || event is PointerCancelEvent) {
+        _stopWatching();
+        scheduleMicrotask(() {
+          if (ref.mounted) end();
+        });
+      }
+    };
+    GestureBinding.instance.pointerRouter.addGlobalRoute(route);
+  }
+
+  void _stopWatching() {
+    final route = _pointerUp;
+    if (route == null) return;
+    _pointerUp = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(route);
+  }
 
   void hover(PinZone? zone) {
     final current = state;
@@ -64,7 +96,10 @@ class DmDragController extends Notifier<DmDragState?> {
     if (state?.over == zone) hover(null);
   }
 
-  void end() => state = null;
+  void end() {
+    _stopWatching();
+    state = null;
+  }
 }
 
 /// Set while a direct chat is being dragged: both pin zones show, and a
@@ -86,7 +121,24 @@ class DmDraggable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Draggable<DmDragData>(
+    // A mouse picks the chat up at once. A finger has to hold it first, or
+    // every swipe through a scrolling list would start a drag.
+    return _draggable(
+      context,
+      ref,
+      touch: true,
+      child: _draggable(context, ref, touch: false, child: child),
+    );
+  }
+
+  Widget _draggable(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool touch,
+    required Widget child,
+  }) {
+    return _DeviceDraggable(
+      touch: touch,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -105,10 +157,13 @@ class DmDraggable extends ConsumerWidget {
   }
 
   void unpinWithUndo(BuildContext context, WidgetRef ref, PinZone zone) {
-    final pins = ref.read(pinsOf(zone).notifier);
     final index = ref.read(pinsOf(zone)).indexOf(data.roomId);
     if (index < 0) return;
-    pins.unpin(data.roomId);
+    // The entry is gone from its zone once unpinned, and this widget with
+    // it: Undo goes through the container, for the account it was done in.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final userId = container.read(clientProvider).userID;
+    container.read(pinsOf(zone).notifier).unpin(data.roomId);
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(
@@ -117,10 +172,58 @@ class DmDraggable extends ConsumerWidget {
           content: Text(l10n.unpinnedName(data.name)),
           action: SnackBarAction(
             label: l10n.undo,
-            onPressed: () => pins.place(data.roomId, index),
+            onPressed: () {
+              if (container.read(clientProvider).userID != userId) return;
+              container.read(pinsOf(zone).notifier).place(data.roomId, index);
+            },
           ),
         ),
       );
+  }
+}
+
+/// A [Draggable] that only listens to the mouse, or only to touch and pens;
+/// touch drags start after a long press.
+class _DeviceDraggable extends Draggable<DmDragData> {
+  const _DeviceDraggable({
+    required this.touch,
+    required super.child,
+    required super.feedback,
+    super.data,
+    super.maxSimultaneousDrags,
+    super.dragAnchorStrategy,
+    super.childWhenDragging,
+    super.onDragStarted,
+    super.onDragEnd,
+    super.onDraggableCanceled,
+  });
+
+  final bool touch;
+
+  static const _touchKinds = {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+  };
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(
+    GestureMultiDragStartCallback onStart,
+  ) {
+    if (touch) {
+      return DelayedMultiDragGestureRecognizer(supportedDevices: _touchKinds)
+        ..onStart = (position) {
+          final drag = onStart(position);
+          if (drag != null) HapticFeedback.selectionClick();
+          return drag;
+        };
+    }
+    return ImmediateMultiDragGestureRecognizer(
+      supportedDevices: {
+        for (final kind in PointerDeviceKind.values)
+          if (!_touchKinds.contains(kind)) kind,
+      },
+    )..onStart = onStart;
   }
 }
 

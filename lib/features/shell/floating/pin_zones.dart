@@ -29,6 +29,9 @@ const _kTileHeight = 72.0;
 /// Tiles per row in the top zone.
 const _kTilesPerRow = 4;
 
+/// Rows the top zone shows before it scrolls; half a row more hints at it.
+const _kTopZoneMaxHeight = _kTileHeight * 2.5;
+
 /// The right-click menu of a pinned direct chat: the person, with pinning.
 void _openPersonMenu(BuildContext context, RoomListItem room) {
   final userId = room.directUserId;
@@ -457,7 +460,17 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [CardSectionTitle(l10n.pinnedSection), content],
+              children: [
+                CardSectionTitle(l10n.pinnedSection),
+                // Many pins scroll here instead of pushing the list out of
+                // the card.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxHeight: _kTopZoneMaxHeight,
+                  ),
+                  child: SingleChildScrollView(child: content),
+                ),
+              ],
             ),
           );
           return DashedOutline(
