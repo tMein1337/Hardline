@@ -452,6 +452,10 @@ class OverlayController {
   /// keeps every name readable and fades only the quiet tiles, which the HUD
   /// does itself (`_Videos.brightness`) with the same setting.
   ///
+  /// On the colour-keyed Windows window that fade goes towards the plate, so
+  /// a quiet entry darkens rather than turning see-through. A deliberate
+  /// choice: the names stay readable, which a window fade cannot give.
+  ///
   /// Except at an idle opacity of zero, which asks for the HUD to be gone in
   /// silence: an entry faded to nothing on the colour-keyed Windows window
   /// would be a block of plate, not a hole.

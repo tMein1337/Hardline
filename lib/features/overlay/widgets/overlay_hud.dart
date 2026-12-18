@@ -499,9 +499,13 @@ class _Person extends StatelessWidget {
     final size = layout.avatarSize;
     final videos = person.videos;
     final radius = videos.isEmpty ? size * _avatarRadiusFraction : _videoRadius;
+    // Relative to the talking opacity, which the window is held at: a quiet
+    // entry ends up at the idle opacity that was set, not at the product.
     final brightness = !fadeEach || speaking || held || forceVisible
         ? 1.0
-        : layout.idleOpacity;
+        : layout.activeOpacity <= 0
+        ? 0.0
+        : (layout.idleOpacity / layout.activeOpacity).clamp(0.0, 1.0);
 
     final ring = AnimatedContainer(
       duration: _fade,

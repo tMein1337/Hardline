@@ -805,7 +805,14 @@ void main() {
           ),
           OverlayPerson(userId: _bob, name: 'Bob', avatar: null),
         ],
-        layout: OverlayLayout(id: 'a', name: 'A', idleOpacity: 0.3),
+        // The window is held at the talking opacity, so an entry fades to
+        // idle / active: 0.3 overall.
+        layout: OverlayLayout(
+          id: 'a',
+          name: 'A',
+          idleOpacity: 0.3,
+          activeOpacity: 0.6,
+        ),
         palette: _palette,
         editing: false,
       );
@@ -837,7 +844,7 @@ void main() {
             )
             .first,
       );
-      expect(bobFade.opacity, 0.3);
+      expect(bobFade.opacity, closeTo(0.5, 1e-9));
       expect(
         find.ancestor(of: find.text('Bob'), matching: find.byType(Opacity)),
         findsNothing,
