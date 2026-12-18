@@ -777,9 +777,13 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     if (!_platform.supported) return;
     final session = _session;
     final client = ref.read(clientProvider);
-    // The rooms come from the database a moment after sign-in.
+    // The rooms come from the database a moment after sign-in. Not loading
+    // yet means a client not set up: no room is known, and none is to be
+    // taken for left.
+    final loading = client.roomsLoading;
+    if (loading == null) return;
     try {
-      await client.roomsLoading;
+      await loading;
     } on Object catch (error) {
       debugPrint('[chat windows] reopen: $error');
       return;

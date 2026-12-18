@@ -120,7 +120,8 @@ void main() {
   late MemoryAccountValues values;
 
   setUp(() {
-    client = FakeMatrixClient();
+    // As after `Client.init`: the rooms are loaded.
+    client = FakeMatrixClient()..roomsLoading = Future<void>.value();
     client.addRoom(_a, name: 'Alpha');
     client.addRoom(_b, name: 'Bravo');
     client.addRoom(_c, name: 'Charlie');
@@ -704,6 +705,28 @@ void main() {
         await c2.read(chatWindowsProvider.notifier).reopen();
         expect(c2.read(chatWindowsProvider), isEmpty);
         expect(c2.read(splitViewProvider).roomId, isNull);
+      },
+    );
+
+    test(
+      'nothing, and nothing forgotten, before the client is set up',
+      () async {
+        final platform = _FakePlatform();
+        final c = await container(platform);
+        await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+        await pumpEventQueue();
+
+        client.roomsLoading = null;
+        final c2 = await container(_FakePlatform());
+        await turnOn(c2);
+        await c2.read(chatWindowsProvider.notifier).reopen();
+        expect(c2.read(chatWindowsProvider), isEmpty);
+
+        client.roomsLoading = Future<void>.value();
+        final c3 = await container(_FakePlatform());
+        await turnOn(c3);
+        await c3.read(chatWindowsProvider.notifier).reopen();
+        expect(c3.read(chatWindowsProvider).map((e) => e.roomId), [_b]);
       },
     );
 
