@@ -185,6 +185,27 @@ static void FlutterWebRTCApplyFieldTrials(void) {
   [RTCPeerConnectionFactory configureFieldTrials:fieldTrials];
 }
 
+// Hardline patch: renderers drawn by the call overlay's engine. Process-wide
+// rather than per instance: the runner sets the registry once, and the calls
+// that use it arrive on whichever instance serves the app engine. Main thread
+// only, like the method calls.
+static id<FlutterTextureRegistry> overlayTextures;
+static NSMutableDictionary<NSNumber*, FlutterRTCVideoRenderer*>* overlayRenders;
+
+static void disposeOverlayRenders(void) {
+  for (FlutterRTCVideoRenderer* render in overlayRenders.allValues) {
+    render.videoTrack = nil;
+    [render dispose];
+  }
+  [overlayRenders removeAllObjects];
+}
+
++ (void)hardlineSetOverlayTextureRegistry:(id<FlutterTextureRegistry>)registry {
+  if (registry == overlayTextures) return;
+  disposeOverlayRenders();
+  overlayTextures = registry;
+}
+
 + (FlutterWebRTCPlugin *)sharedSingleton
 {
   @synchronized(self)
@@ -1053,6 +1074,69 @@ static void FlutterWebRTCApplyFieldTrials(void) {
       }
     }
     [self deactiveRtcAudioSession];
+    result(nil);
+  } else if ([@"hardlineOverlayRendererCreate" isEqualToString:call.method]) {
+    // Hardline patch: see hardlineSetOverlayTextureRegistry:. Events go to
+    // the app engine, which owns the renderer; the overlay only draws it.
+    if (overlayTextures == nil) {
+      result([FlutterError errorWithCode:@"OverlayUnavailable"
+                                 message:@"The overlay engine is not running."
+                                 details:nil]);
+      return;
+    }
+    FlutterRTCVideoRenderer* render =
+        [[FlutterRTCVideoRenderer alloc] initWithTextureRegistry:overlayTextures
+                                                       messenger:_messenger
+                                                   channelPrefix:@"FlutterWebRTC/OverlayTexture"];
+    if (overlayRenders == nil) overlayRenders = [NSMutableDictionary dictionary];
+    overlayRenders[@(render.textureId)] = render;
+    result(@{@"textureId" : @(render.textureId)});
+  } else if ([@"hardlineOverlayRendererSetSrcObject" isEqualToString:call.method]) {
+    NSDictionary* argsMap = call.arguments;
+    FlutterRTCVideoRenderer* render = overlayRenders[argsMap[@"textureId"]];
+    if (render == nil) {
+      result([FlutterError errorWithCode:@"OverlayRendererNotFound"
+                                 message:@"No overlay renderer with that texture id."
+                                 details:nil]);
+      return;
+    }
+    NSString* streamId = argsMap[@"streamId"];
+    NSString* ownerTag = argsMap[@"ownerTag"];
+    NSString* trackId = argsMap[@"trackId"];
+    RTCMediaStream* stream = nil;
+    if ([ownerTag isEqualToString:@"local"]) {
+      stream = _localStreams[streamId];
+    }
+    if (!stream) {
+      stream = [self streamForId:streamId peerConnectionId:ownerTag];
+    }
+    RTCVideoTrack* videoTrack = nil;
+    for (RTCVideoTrack* track in stream.videoTracks) {
+      if (trackId.length == 0 || [track.trackId isEqualToString:trackId]) {
+        videoTrack = track;
+        break;
+      }
+    }
+    render.videoTrack = videoTrack;
+    if (videoTrack == nil) {
+      // Unlike videoRendererSetSrcObject: the overlay would otherwise show a
+      // black tile for good, where an error lets it fall back to the avatar.
+      result([FlutterError errorWithCode:@"OverlayTrackNotFound"
+                                 message:@"The video track was not found."
+                                 details:nil]);
+      return;
+    }
+    result(nil);
+  } else if ([@"hardlineOverlayRendererDispose" isEqualToString:call.method]) {
+    NSDictionary* argsMap = call.arguments;
+    NSNumber* textureId = argsMap[@"textureId"];
+    FlutterRTCVideoRenderer* render = overlayRenders[textureId];
+    if (render != nil) {
+      render.videoTrack = nil;
+      [render dispose];
+      [overlayRenders removeObjectForKey:textureId];
+    }
+    // Also when it is gone already: a new overlay registry disposed it.
     result(nil);
   } else if ([@"createVideoRenderer" isEqualToString:call.method]) {
     FlutterRTCVideoRenderer* render = [self createWithTextureRegistry:_textures

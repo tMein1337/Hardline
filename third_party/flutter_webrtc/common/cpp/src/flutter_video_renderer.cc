@@ -9,12 +9,12 @@ void FlutterVideoRenderer::initialize(
     BinaryMessenger* messenger,
     TaskRunner* task_runner,
     std::unique_ptr<flutter::TextureVariant> texture,
-    int64_t trxture_id) {
+    int64_t trxture_id,
+    const std::string& channel_prefix) {
   registrar_ = registrar;
   texture_ = std::move(texture);
   texture_id_ = trxture_id;
-  std::string channel_name =
-      "FlutterWebRTC/Texture" + std::to_string(texture_id_);
+  std::string channel_name = channel_prefix + std::to_string(texture_id_);
   event_channel_ = EventChannelProxy::Create(messenger, task_runner, channel_name);
 }
 
@@ -142,31 +142,41 @@ void FlutterVideoRendererManager::VideoRendererSetSrcObject(
     const std::string& stream_id,
     const std::string& owner_tag,
     const std::string& track_id) {
+  auto it = renderers_.find(texture_id);
+  if (it != renderers_.end()) {
+    AttachTrack(it->second.get(), stream_id, owner_tag, track_id);
+  }
+}
+
+bool FlutterVideoRendererManager::AttachTrack(FlutterVideoRenderer* renderer,
+                                              const std::string& stream_id,
+                                              const std::string& owner_tag,
+                                              const std::string& track_id) {
   scoped_refptr<RTCMediaStream> stream =
       base_->MediaStreamForId(stream_id, owner_tag);
 
-  auto it = renderers_.find(texture_id);
-  if (it != renderers_.end()) {
-    FlutterVideoRenderer* renderer = it->second.get();
-    if (stream.get()) {
-      auto video_tracks = stream->video_tracks();
-      if (video_tracks.size() > 0) {
-        if (track_id == std::string()) {
-          renderer->SetVideoTrack(video_tracks[0]);
-        } else {
-          for (auto track : video_tracks.std_vector()) {
-            if (track->id().std_string() == track_id) {
-              renderer->SetVideoTrack(track);
-              break;
-            }
+  bool attached = false;
+  if (stream.get()) {
+    auto video_tracks = stream->video_tracks();
+    if (video_tracks.size() > 0) {
+      if (track_id == std::string()) {
+        renderer->SetVideoTrack(video_tracks[0]);
+        attached = true;
+      } else {
+        for (auto track : video_tracks.std_vector()) {
+          if (track->id().std_string() == track_id) {
+            renderer->SetVideoTrack(track);
+            attached = true;
+            break;
           }
         }
-        renderer->media_stream_id = stream_id;
       }
-    } else {
-      renderer->SetVideoTrack(nullptr);
+      renderer->media_stream_id = stream_id;
     }
+  } else {
+    renderer->SetVideoTrack(nullptr);
   }
+  return attached;
 }
 
 void FlutterVideoRendererManager::VideoRendererDispose(
@@ -179,25 +189,111 @@ void FlutterVideoRendererManager::VideoRendererDispose(
     // never touched from another thread.
     scoped_refptr<FlutterVideoRenderer> renderer = it->second;
     renderers_.erase(it);
-    // Close the event channel now, while the texture id still belongs to this
-    // renderer. On Windows the id is the address of the engine's texture and
-    // can go to a new renderer as soon as the texture is released; closing the
-    // channel later would clear the new renderer's handler.
-    renderer->Dispose();
-#if defined(_WINDOWS)
-    // The engine may keep calling CopyPixelBuffer() on the raster thread until
-    // it has released the texture, and runs this callback after that, also on
-    // the raster thread. Keep the renderer alive until then.
-    base_->textures_->UnregisterTexture(
-        texture_id, [renderer]() mutable { renderer = nullptr; });
-#else
-    base_->textures_->UnregisterTexture(texture_id);
-#endif
+    ReleaseRenderer(base_->textures_, texture_id, renderer);
     result->Success();
     return;
   }
   result->Error("VideoRendererDisposeFailed",
                 "VideoRendererDispose() texture not found!");
+}
+
+void FlutterVideoRendererManager::ReleaseRenderer(
+    TextureRegistrar* registrar,
+    int64_t texture_id,
+    scoped_refptr<FlutterVideoRenderer> renderer) {
+  // Close the event channel now, while the texture id still belongs to this
+  // renderer. On Windows the id is the address of the engine's texture and
+  // can go to a new renderer as soon as the texture is released; closing the
+  // channel later would clear the new renderer's handler.
+  renderer->Dispose();
+#if defined(_WINDOWS)
+  // The engine may keep calling CopyPixelBuffer() on the raster thread until
+  // it has released the texture, and runs this callback after that, also on
+  // the raster thread. Keep the renderer alive until then.
+  registrar->UnregisterTexture(
+      texture_id, [renderer]() mutable { renderer = nullptr; });
+#else
+  registrar->UnregisterTexture(texture_id);
+#endif
+}
+
+// Hardline patch: renderers drawn by the call overlay's engine. See the
+// header.
+
+void FlutterVideoRendererManager::SetOverlayTextureRegistrar(
+    TextureRegistrar* registrar) {
+  if (registrar == overlay_textures_) return;
+  DisposeOverlayRenderers();
+  overlay_textures_ = registrar;
+}
+
+void FlutterVideoRendererManager::CreateOverlayRendererTexture(
+    std::unique_ptr<MethodResultProxy> result) {
+  if (!overlay_textures_) {
+    result->Error("OverlayUnavailable", "The overlay engine is not running.");
+    return;
+  }
+  auto texture = new RefCountedObject<FlutterVideoRenderer>();
+  auto textureVariant =
+      std::make_unique<flutter::TextureVariant>(flutter::PixelBufferTexture(
+          [texture](size_t width,
+                    size_t height) -> const FlutterDesktopPixelBuffer* {
+            return texture->CopyPixelBuffer(width, height);
+          }));
+
+  auto texture_id = overlay_textures_->RegisterTexture(textureVariant.get());
+  // Events go to the app engine, which owns the renderer; the overlay only
+  // draws the texture.
+  texture->initialize(overlay_textures_, base_->messenger_, base_->task_runner_,
+                      std::move(textureVariant), texture_id,
+                      "FlutterWebRTC/OverlayTexture");
+  overlay_renderers_[texture_id] = texture;
+  EncodableMap params;
+  params[EncodableValue("textureId")] = EncodableValue(texture_id);
+  result->Success(EncodableValue(params));
+}
+
+void FlutterVideoRendererManager::OverlayRendererSetSrcObject(
+    int64_t texture_id,
+    const std::string& stream_id,
+    const std::string& owner_tag,
+    const std::string& track_id,
+    std::unique_ptr<MethodResultProxy> result) {
+  auto it = overlay_renderers_.find(texture_id);
+  if (it == overlay_renderers_.end()) {
+    result->Error("OverlayRendererNotFound",
+                  "No overlay renderer with that texture id.");
+    return;
+  }
+  if (!AttachTrack(it->second.get(), stream_id, owner_tag, track_id)) {
+    result->Error("OverlayTrackNotFound",
+                  "No video track with that stream and track id.");
+    return;
+  }
+  result->Success();
+}
+
+void FlutterVideoRendererManager::OverlayRendererDispose(
+    int64_t texture_id,
+    std::unique_ptr<MethodResultProxy> result) {
+  auto it = overlay_renderers_.find(texture_id);
+  if (it == overlay_renderers_.end()) {
+    // Already gone with the overlay engine; nothing left to release.
+    result->Success();
+    return;
+  }
+  scoped_refptr<FlutterVideoRenderer> renderer = it->second;
+  overlay_renderers_.erase(it);
+  ReleaseRenderer(overlay_textures_, texture_id, renderer);
+  result->Success();
+}
+
+void FlutterVideoRendererManager::DisposeOverlayRenderers() {
+  auto renderers = std::move(overlay_renderers_);
+  overlay_renderers_.clear();
+  for (auto& entry : renderers) {
+    ReleaseRenderer(overlay_textures_, entry.first, entry.second);
+  }
 }
 
 }  // namespace flutter_webrtc_plugin

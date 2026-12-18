@@ -29,6 +29,14 @@
 
 - (instancetype)initWithTextureRegistry:(id<FlutterTextureRegistry>)registry
                               messenger:(NSObject<FlutterBinaryMessenger>*)messenger {
+  return [self initWithTextureRegistry:registry
+                             messenger:messenger
+                         channelPrefix:@"FlutterWebRTC/Texture"];
+}
+
+- (instancetype)initWithTextureRegistry:(id<FlutterTextureRegistry>)registry
+                              messenger:(NSObject<FlutterBinaryMessenger>*)messenger
+                          channelPrefix:(NSString*)channelPrefix {
   self = [super init];
   if (self) {
     _lock = OS_UNFAIR_LOCK_INIT;
@@ -44,7 +52,7 @@
     _textureId = [registry registerTexture:self];
     /*Create Event Channel.*/
     _eventChannel = [FlutterEventChannel
-        eventChannelWithName:[NSString stringWithFormat:@"FlutterWebRTC/Texture%lld", _textureId]
+        eventChannelWithName:[NSString stringWithFormat:@"%@%lld", channelPrefix, _textureId]
              binaryMessenger:messenger];
     [_eventChannel setStreamHandler:self];
   }

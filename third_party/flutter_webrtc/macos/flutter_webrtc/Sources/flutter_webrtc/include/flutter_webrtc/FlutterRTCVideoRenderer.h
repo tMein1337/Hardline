@@ -19,6 +19,13 @@
 - (instancetype)initWithTextureRegistry:(id<FlutterTextureRegistry>)registry
                               messenger:(NSObject<FlutterBinaryMessenger>*)messenger;
 
+// Hardline patch: the event channel is `<channelPrefix><textureId>`. Overlay
+// renderers use their own prefix, since their texture ids come from another
+// engine's registry and can repeat the app engine's.
+- (instancetype)initWithTextureRegistry:(id<FlutterTextureRegistry>)registry
+                              messenger:(NSObject<FlutterBinaryMessenger>*)messenger
+                          channelPrefix:(NSString*)channelPrefix;
+
 - (void)dispose;
 
 @end

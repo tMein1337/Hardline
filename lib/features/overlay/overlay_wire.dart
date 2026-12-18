@@ -20,6 +20,83 @@ import 'package:flutter/foundation.dart';
 
 import 'overlay_layout.dart';
 
+/// One video feed the overlay draws, as a texture of its own engine.
+///
+/// The app creates the renderer and keeps it; the overlay is only told which
+/// texture to draw and how large the frames are. See `overlay_video.dart`.
+@immutable
+class OverlayVideo {
+  const OverlayVideo({
+    required this.textureId,
+    this.width = 0,
+    this.height = 0,
+    this.rotation = 0,
+    this.screen = false,
+    this.mirror = false,
+  });
+
+  factory OverlayVideo.fromJson(Map<String, Object?> json) => OverlayVideo(
+    textureId: json['texture'] is int ? json['texture']! as int : -1,
+    width: json['width'] is int ? json['width']! as int : 0,
+    height: json['height'] is int ? json['height']! as int : 0,
+    rotation: json['rotation'] is int ? json['rotation']! as int : 0,
+    screen: json['screen'] == true,
+    mirror: json['mirror'] == true,
+  );
+
+  /// A stand-in, for laying the HUD out without a call.
+  static const placeholder = OverlayVideo(textureId: -1, width: 16, height: 9);
+
+  /// Negative for [placeholder].
+  final int textureId;
+
+  /// Of the frames, zero until the first one. The HUD assumes 16:9 until then.
+  final int width;
+  final int height;
+
+  /// Degrees clockwise.
+  final int rotation;
+
+  /// A screen share rather than a camera.
+  final bool screen;
+
+  /// Drawn mirrored, as the call grid draws one's own camera.
+  final bool mirror;
+
+  bool get isPlaceholder => textureId < 0;
+
+  /// Width over height as drawn, rotation included.
+  double get aspectRatio {
+    if (width <= 0 || height <= 0) return 16 / 9;
+    final sideways = rotation == 90 || rotation == 270;
+    return sideways ? height / width : width / height;
+  }
+
+  Map<String, Object?> toJson() => {
+    'texture': textureId,
+    'width': width,
+    'height': height,
+    'rotation': rotation,
+    'screen': screen,
+    'mirror': mirror,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OverlayVideo &&
+          textureId == other.textureId &&
+          width == other.width &&
+          height == other.height &&
+          rotation == other.rotation &&
+          screen == other.screen &&
+          mirror == other.mirror;
+
+  @override
+  int get hashCode =>
+      Object.hash(textureId, width, height, rotation, screen, mirror);
+}
+
 /// One person as the overlay knows them.
 ///
 /// No `mxc://` and no access token: the overlay isolate has no Matrix client
@@ -31,16 +108,25 @@ class OverlayPerson {
     required this.userId,
     required this.name,
     required this.avatar,
+    this.videos = const [],
+    this.muted = false,
   });
 
   factory OverlayPerson.fromJson(Map<String, Object?> json) {
     final avatar = json['avatar'];
+    final videos = json['videos'];
     return OverlayPerson(
       userId: json['userId'] is String ? json['userId']! as String : '',
       name: json['name'] is String ? json['name']! as String : '',
       avatar: avatar is String && avatar.isNotEmpty
           ? _decodeAvatar(avatar)
           : null,
+      videos: [
+        if (videos is List)
+          for (final video in videos)
+            if (video is Map) OverlayVideo.fromJson(video.cast()),
+      ],
+      muted: json['muted'] == true,
     );
   }
 
@@ -55,10 +141,29 @@ class OverlayPerson {
   /// Null falls back to initials, exactly as `MxAvatar` does.
   final Uint8List? avatar;
 
+  /// Their cameras and screens, drawn in place of the avatar. Empty when
+  /// they show none, or the layout shows no video.
+  final List<OverlayVideo> videos;
+
+  /// Whether every device they are in the call from has its microphone
+  /// muted. Drawn as a dot on a video tile.
+  final bool muted;
+
+  OverlayPerson withVideos(List<OverlayVideo> videos) => OverlayPerson(
+    userId: userId,
+    name: name,
+    avatar: avatar,
+    videos: videos,
+    muted: muted,
+  );
+
   Map<String, Object?> toJson() => {
     'userId': userId,
     'name': name,
     if (avatar != null) 'avatar': base64Encode(avatar!),
+    if (videos.isNotEmpty)
+      'videos': [for (final video in videos) video.toJson()],
+    if (muted) 'muted': true,
   };
 
   @override
@@ -67,10 +172,13 @@ class OverlayPerson {
       other is OverlayPerson &&
           userId == other.userId &&
           name == other.name &&
-          _sameBytes(avatar, other.avatar);
+          _sameBytes(avatar, other.avatar) &&
+          listEquals(videos, other.videos) &&
+          muted == other.muted;
 
   @override
-  int get hashCode => Object.hash(userId, name, avatar?.length);
+  int get hashCode =>
+      Object.hash(userId, name, avatar?.length, Object.hashAll(videos), muted);
 }
 
 /// The colours the HUD needs, resolved from the user's theme by the app.
@@ -86,6 +194,8 @@ class OverlayPalette {
     required this.plate,
     this.accent = 0xFFFF7A18,
     this.onAccent = 0xFF141414,
+    this.quietRing = 0xFF8A8A92,
+    this.danger = 0xFFFF3B30,
   });
 
   factory OverlayPalette.fromJson(Map<String, Object?> json) => OverlayPalette(
@@ -94,6 +204,8 @@ class OverlayPalette {
     plate: json['plate'] is int ? json['plate']! as int : 0xFF08080A,
     accent: json['accent'] is int ? json['accent']! as int : 0xFFFF7A18,
     onAccent: json['onAccent'] is int ? json['onAccent']! as int : 0xFF141414,
+    quietRing: json['quiet'] is int ? json['quiet']! as int : 0xFF8A8A92,
+    danger: json['danger'] is int ? json['danger']! as int : 0xFFFF3B30,
   );
 
   /// The colour the runner turns into a hole through to whatever is behind.
@@ -135,12 +247,21 @@ class OverlayPalette {
   final int accent;
   final int onAccent;
 
+  /// The fine edge around a video tile while its person is quiet, so dark
+  /// video stands apart from the game. Opaque, for the reason [plate] is.
+  final int quietRing;
+
+  /// The muted dot on a video tile.
+  final int danger;
+
   Map<String, Object?> toJson() => {
     'ring': speakingRing,
     'text': text,
     'plate': plate,
     'accent': accent,
     'onAccent': onAccent,
+    'quiet': quietRing,
+    'danger': danger,
   };
 
   @override
@@ -151,10 +272,20 @@ class OverlayPalette {
           text == other.text &&
           plate == other.plate &&
           accent == other.accent &&
-          onAccent == other.onAccent;
+          onAccent == other.onAccent &&
+          quietRing == other.quietRing &&
+          danger == other.danger;
 
   @override
-  int get hashCode => Object.hash(speakingRing, text, plate, accent, onAccent);
+  int get hashCode => Object.hash(
+    speakingRing,
+    text,
+    plate,
+    accent,
+    onAccent,
+    quietRing,
+    danger,
+  );
 }
 
 /// Everything the HUD needs, minus who is talking at this instant.
@@ -250,28 +381,43 @@ class OverlaySnapshot {
 /// The hot path: who is audible, and nothing else.
 @immutable
 class OverlaySpeaking {
-  const OverlaySpeaking(this.userIds);
+  const OverlaySpeaking(this.userIds, {this.held = const {}});
 
   factory OverlaySpeaking.fromJson(Map<String, Object?> json) {
-    final raw = json['ids'];
-    return OverlaySpeaking({
+    Set<String> ids(Object? raw) => {
       if (raw is List)
         for (final id in raw)
           if (id is String) id,
-    });
+    };
+    return OverlaySpeaking(ids(json['ids']), held: ids(json['held']));
   }
 
+  /// Talking at this instant: the speaking ring.
   final Set<String> userIds;
 
-  String encode() => jsonEncode({'kind': 'speaking', 'ids': userIds.toList()});
+  /// Stopped talking less than the linger ago, and not in [userIds]. Counted
+  /// as talking for how bright a video tile is, so a tile does not dim at
+  /// every breath; the same hold the window's fade has.
+  final Set<String> held;
+
+  String encode() => jsonEncode({
+    'kind': 'speaking',
+    'ids': userIds.toList(),
+    'held': held.toList(),
+  });
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is OverlaySpeaking && setEquals(userIds, other.userIds);
+      other is OverlaySpeaking &&
+          setEquals(userIds, other.userIds) &&
+          setEquals(held, other.held);
 
   @override
-  int get hashCode => Object.hashAllUnordered(userIds);
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(userIds),
+    Object.hashAllUnordered(held),
+  );
 }
 
 /// What the overlay sends back: a layout the user dragged into place.

@@ -182,7 +182,10 @@ class RemoteTrackPublication<T extends RemoteTrack> extends TrackPublication<T> 
           return renderBox.size * density;
         })
         .nonNulls
-        .toList();
+        .toList()
+      // Hardline patch: views drawn by another engine, see
+      // VideoTrack.externalViews.
+      ..addAll(videoTrack.externalViews.values);
 
     logger.finer('[Visibility] ${track?.sid} watching ${viewSizes.length} views...');
 

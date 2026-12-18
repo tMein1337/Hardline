@@ -4,8 +4,16 @@
 #include "flutter_webrtc.h"
 #include "task_runner_linux.h"
 
+#include <memory>
+
 const char* kChannelName = "FlutterWebRTC.Method";
 static flutter_webrtc_plugin::FlutterWebRTC* g_shared_instance = nullptr;
+
+// Hardline patch: the overlay engine's registrar and the wrapper whose
+// texture registrar overlay renderers use. See
+// flutter_webrtc_plugin_set_overlay_registrar.
+static FlPluginRegistrar* g_overlay_registrar = nullptr;
+static std::unique_ptr<flutter::PluginRegistrar> g_overlay_wrapper;
 //#if defined(_WINDOWS)
 
 namespace flutter_webrtc_plugin {
@@ -33,6 +41,9 @@ class FlutterWebRTCPluginImpl : public FlutterWebRTCPlugin {
   }
 
   virtual ~FlutterWebRTCPluginImpl() {
+    // Hardline patch: flutter_webrtc_plugin_set_overlay_registrar may be
+    // called after this engine is gone, and must not find a dangling instance.
+    if (g_shared_instance == webrtc_.get()) g_shared_instance = nullptr;
     // Members are destroyed in reverse order, which would free task_runner_
     // before webrtc_. FlutterWebRTC posts events through the task runner
     // while it is torn down, so destroy it first.
@@ -87,3 +98,21 @@ void flutter_web_r_t_c_plugin_register_with_registrar(
 flutter_webrtc_plugin::FlutterWebRTC* flutter_webrtc_plugin_get_shared_instance() {
   return g_shared_instance;
 } 
+void flutter_webrtc_plugin_set_overlay_registrar(FlPluginRegistrar* registrar) {
+  if (registrar == g_overlay_registrar) return;
+  // First the renderers, while the old engine's textures can still be
+  // unregistered through the old wrapper; then the wrapper and the reference.
+  std::unique_ptr<flutter::PluginRegistrar> wrapper;
+  if (registrar != nullptr) {
+    wrapper = std::make_unique<flutter::PluginRegistrar>(registrar);
+  }
+  if (g_shared_instance) {
+    g_shared_instance->SetOverlayTextureRegistrar(
+        wrapper ? wrapper->texture_registrar() : nullptr);
+  }
+  g_overlay_wrapper = std::move(wrapper);
+  if (g_overlay_registrar != nullptr) g_object_unref(g_overlay_registrar);
+  g_overlay_registrar =
+      registrar != nullptr ? FL_PLUGIN_REGISTRAR(g_object_ref(registrar))
+                           : nullptr;
+}

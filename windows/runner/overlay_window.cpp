@@ -186,6 +186,12 @@ flutter::BinaryMessenger* OverlayWindow::messenger() const {
   return controller_ ? controller_->engine()->messenger() : nullptr;
 }
 
+FlutterDesktopPluginRegistrarRef OverlayWindow::registrar() const {
+  return controller_
+             ? controller_->engine()->GetRegistrarForPlugin("HardlineOverlayVideo")
+             : nullptr;
+}
+
 void OverlayWindow::Show() {
   if (!window_ || visible_) return;
   visible_ = true;

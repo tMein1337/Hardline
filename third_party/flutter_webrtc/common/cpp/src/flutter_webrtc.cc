@@ -19,7 +19,11 @@ FlutterWebRTC::FlutterWebRTC(FlutterWebRTCPlugin* plugin)
       FlutterFrameCryptor::FlutterFrameCryptor(this),
       FlutterDataPacketCryptor::FlutterDataPacketCryptor(this) {}
 
-FlutterWebRTC::~FlutterWebRTC() {}
+FlutterWebRTC::~FlutterWebRTC() {
+  // Hardline patch: the overlay engine may outlive this one. Its textures are
+  // released while the tracks feeding them still exist.
+  DisposeOverlayRenderers();
+}
 
 void FlutterWebRTC::HandleMethodCall(
     const MethodCallProxy& method_call,
@@ -523,6 +527,32 @@ void FlutterWebRTC::HandleMethodCall(
 
     VideoRendererSetSrcObject(texture_id, stream_id, owner_tag, track_id);
     result->Success();
+  } else if (method_call.method_name().compare(
+                 "hardlineOverlayRendererCreate") == 0) {
+    // Hardline patch: video drawn by the call overlay's engine, see
+    // FlutterVideoRendererManager::SetOverlayTextureRegistrar.
+    CreateOverlayRendererTexture(std::move(result));
+  } else if (method_call.method_name().compare(
+                 "hardlineOverlayRendererSetSrcObject") == 0) {
+    if (!method_call.arguments()) {
+      result->Error("Bad Arguments", "Null constraints arguments received");
+      return;
+    }
+    const EncodableMap params =
+        GetValue<EncodableMap>(*method_call.arguments());
+    OverlayRendererSetSrcObject(
+        findLongInt(params, "textureId"), findString(params, "streamId"),
+        findString(params, "ownerTag"), findString(params, "trackId"),
+        std::move(result));
+  } else if (method_call.method_name().compare(
+                 "hardlineOverlayRendererDispose") == 0) {
+    if (!method_call.arguments()) {
+      result->Error("Bad Arguments", "Null constraints arguments received");
+      return;
+    }
+    const EncodableMap params =
+        GetValue<EncodableMap>(*method_call.arguments());
+    OverlayRendererDispose(findLongInt(params, "textureId"), std::move(result));
   } else if (method_call.method_name().compare(
                  "mediaStreamTrackSwitchCamera") == 0) {
     if (!method_call.arguments()) {
