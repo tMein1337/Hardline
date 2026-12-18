@@ -36,17 +36,48 @@ Uri messagePermalink({
 }
 
 /// The permalink for [event], with `via` servers picked from [room].
-Uri permalinkForEvent(Room room, Event event) => messagePermalink(
-  roomId: room.id,
-  eventId: event.eventId,
-  via: permalinkVia(
-    members: {
-      for (final member in room.getParticipants(const [Membership.join]))
-        member.id: room.getPowerLevelByUserId(member.id).level,
-    },
-    serverAcl: room.getState('m.room.server_acl')?.content,
-  ),
-);
+///
+/// Built from what this client already holds, so the link is on the
+/// clipboard at once: fetching a big room's member list first would delay it
+/// by seconds and download megabytes for three server names. With lazy
+/// loading the members held are mostly recent senders, so the moderators
+/// named in `m.room.power_levels` and the creators (both always held) whose
+/// member event is not held are passed along as well. Whether they are still in the room is not
+/// known, so their servers only fill places left after the confirmed ones.
+/// One whose membership is known to be other than joined is left out.
+Uri permalinkForEvent(Room room, Event event) {
+  final members = <String, int>{
+    for (final member in room.getParticipants(const [Membership.join]))
+      member.id: room.getPowerLevelByUserId(member.id).level,
+  };
+  final unconfirmed = <String, int>{};
+  // Creators count too: from room version 12 they outrank everyone without
+  // being listed in `users`.
+  final ranked = room.getState(EventTypes.RoomPowerLevels)?.content['users'];
+  final candidates = {
+    if (ranked is Map) ...ranked.keys.whereType<String>(),
+    ...room.creatorUserIds,
+  };
+  for (final userId in candidates) {
+    if (members.containsKey(userId)) continue;
+    final level = room.getPowerLevelByUserId(userId).level;
+    if (level < 50) continue;
+    final membership = room.getState(EventTypes.RoomMember, userId);
+    if (membership != null && membership.content['membership'] != 'join') {
+      continue;
+    }
+    unconfirmed[userId] = level;
+  }
+  return messagePermalink(
+    roomId: room.id,
+    eventId: event.eventId,
+    via: permalinkVia(
+      members: members,
+      unconfirmedModerators: unconfirmed,
+      serverAcl: room.getState('m.room.server_acl')?.content,
+    ),
+  );
+}
 
 /// Copies the permalink for [event] and says so, the same way the room
 /// menu's "Copy link" does. [host] must still be mounted when this runs:
@@ -65,12 +96,16 @@ Future<void> copyMessageLink(BuildContext host, Event event) async {
 ///    least 50 (someone who can moderate, so their server is likely to stay);
 /// 2. then the servers with the most joined members, most first.
 ///
-/// [members] maps each joined user id to their power level. Servers that are
+/// [members] maps each joined user id to their power level.
+/// [unconfirmedModerators] are moderators who may or may not still be in the
+/// room; their servers come last, highest level first, and only fill places
+/// the confirmed members leave free. Servers that are
 /// IP addresses are left out (they tend to change), and so is any server the
 /// room's [serverAcl] (`m.room.server_acl` content) bans, since it could not
 /// help anyone find the room.
 List<String> permalinkVia({
   required Map<String, int> members,
+  Map<String, int> unconfirmedModerators = const {},
   Map<String, Object?>? serverAcl,
   int count = kPermalinkViaCount,
 }) {
@@ -97,10 +132,18 @@ List<String> permalinkVia({
       // Ties broken by name, so the same room always gives the same link.
       return diff != 0 ? diff : a.compareTo(b);
     });
-  return [
+  final fallback =
+      unconfirmedModerators.entries.where((e) => e.value >= 50).toList()
+        ..sort((a, b) {
+          final diff = b.value.compareTo(a.value);
+          return diff != 0 ? diff : a.key.compareTo(b.key);
+        });
+  return {
     ?topServer,
-    ...byPopulation.where((s) => s != topServer),
-  ].take(count).toList();
+    ...byPopulation,
+    for (final entry in fallback)
+      if (_serverOf(entry.key) case final server? when usable(server)) server,
+  }.take(count).toList();
 }
 
 /// The server part of a user id, `@name:server` → `server`, port included.

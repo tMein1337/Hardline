@@ -4,6 +4,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/message_links.dart';
 import 'package:hardline/features/chat/message_permalink.dart';
+import 'package:matrix/matrix.dart';
+
+import '../support/fake_matrix.dart';
 
 void main() {
   group('messagePermalink', () {
@@ -98,6 +101,70 @@ void main() {
       );
 
       expect(via, ['good.org']);
+    });
+  });
+
+  test('permalinkVia puts unconfirmed moderators after joined servers', () {
+    final via = permalinkVia(
+      members: {'@a:joined.org': 0, '@b:other.org': 0},
+      unconfirmedModerators: {
+        '@old:defunct.org': 100,
+        '@mod:mods.org': 50,
+        '@x:joined.org': 100,
+      },
+    );
+
+    expect(via, ['joined.org', 'other.org', 'defunct.org']);
+  });
+
+  group('permalinkForEvent', () {
+    Event eventIn(Room room) => Event(
+      content: const {'msgtype': MessageTypes.Text, 'body': 'hi'},
+      type: EventTypes.Message,
+      eventId: r'$1',
+      senderId: '@a:example.org',
+      originServerTs: DateTime(2026),
+      room: room,
+    );
+
+    test('names a moderator\'s server even if their member is not loaded', () {
+      final client = FakeMatrixClient();
+      // Only this account's own member event is held, as after lazy loading.
+      final room = client.addRoom(
+        '!r:example.org',
+        levels: {'@admin:admins.org': 100, '@regular:else.org': 0},
+      );
+
+      final link = permalinkForEvent(room, eventIn(room));
+
+      // Not known to be in the room, so after the confirmed server.
+      expect(link.fragment, endsWith('?via=example.org&via=admins.org'));
+    });
+
+    test('leaves out a moderator who has left', () {
+      final client = FakeMatrixClient();
+      final room = client.addRoom(
+        '!r:example.org',
+        levels: {'@admin:admins.org': 100},
+      );
+      client.member(room.id, '@admin:admins.org', membership: Membership.leave);
+
+      final link = permalinkForEvent(room, eventIn(room));
+
+      expect(link.fragment, endsWith('?via=example.org'));
+    });
+
+    test('counts the creator of a version 12 room', () {
+      final client = FakeMatrixClient();
+      final room = client.addRoom(
+        '!r:example.org',
+        creator: '@owner:home.org',
+        version: '12',
+      );
+
+      final link = permalinkForEvent(room, eventIn(room));
+
+      expect(link.fragment, endsWith('?via=example.org&via=home.org'));
     });
   });
 }
