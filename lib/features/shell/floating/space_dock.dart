@@ -9,14 +9,13 @@ import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
-import '../../activity/widgets/user_context_menu.dart';
 import '../../rooms/invites_provider.dart';
-import '../../rooms/room_list_item.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../spaces/space_rail.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import 'dock_entries_provider.dart';
+import 'pin_zones.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import '../../../l10n/l10n.dart';
@@ -24,7 +23,8 @@ import '../../../l10n/l10n.dart';
 /// Width of the dock card.
 const kDockWidth = 64.0;
 
-/// The floating layouts' spaces dock: Home, Other rooms, the spaces, any
+/// The floating layouts' spaces dock: Home, Other rooms, the direct chats
+/// pinned to it ([DockPinZone]), the spaces, any
 /// invitations, then pinning and adding a space at the bottom.
 class SpaceDock extends ConsumerWidget {
   const SpaceDock({super.key, required this.fitContent});
@@ -64,12 +64,7 @@ class SpaceDock extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         children: [
           for (final space in pinned) entry(space),
-          for (final dm in dms)
-            _PinnedDmButton(
-              key: Key('dock_dm_${dm.id}'),
-              room: dm,
-              selected: selectedId == kHomeSpaceId && openRoomId == dm.id,
-            ),
+          const DockPinZone(),
           if (spaces.isNotEmpty) const _DockRule(),
           for (final space in spaces) entry(space),
           for (final invite in invites) SpaceInviteButton(invite: invite),
@@ -204,90 +199,6 @@ class DockButton extends StatelessWidget {
                       right: -7,
                       child: UnreadBadge(
                         count: space.notificationCount,
-                        borderColor: colors.cardSurface,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A direct chat pinned to the dock: opens it under Home.
-class _PinnedDmButton extends ConsumerWidget {
-  const _PinnedDmButton({
-    super.key,
-    required this.room,
-    required this.selected,
-  });
-
-  final RoomListItem room;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    const size = 42.0;
-    return AppTooltip(
-      side: TooltipSide.right,
-      message: room.name,
-      child: Hoverable(
-        onTap: () {
-          ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
-          ref
-              .read(selectedRoomIdsProvider.notifier)
-              .select(spaceId: kHomeSpaceId, roomId: room.id);
-        },
-        onSecondaryTap: room.directUserId == null
-            ? null
-            : () => UserContextMenu.show(
-                context,
-                userId: room.directUserId!,
-                displayName: room.name,
-                avatarMxc: room.avatarMxc,
-                roomId: room.id,
-              ),
-        builder: (context, hovered) => SizedBox(
-          height: size + 8,
-          child: Center(
-            child: AnimatedScale(
-              scale: hovered ? 1.1 : 1,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    decoration: selected
-                        ? ShapeDecoration(
-                            shape: context.shapes
-                                .avatar(size + 4)
-                                .copyWith(
-                                  side: BorderSide(
-                                    color: colors.textHeader,
-                                    width: 2,
-                                  ),
-                                ),
-                          )
-                        : null,
-                    padding: const EdgeInsets.all(2),
-                    child: MxAvatar(
-                      name: room.name,
-                      seed: room.id,
-                      mxcUri: room.avatarMxc,
-                      size: size - 4,
-                    ),
-                  ),
-                  if (room.notificationCount > 0)
-                    Positioned(
-                      top: -5,
-                      right: -7,
-                      child: UnreadBadge(
-                        count: room.notificationCount,
                         borderColor: colors.cardSurface,
                       ),
                     ),

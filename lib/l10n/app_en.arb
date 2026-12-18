@@ -146,6 +146,8 @@
   },
   "alsoControlBar": "also in the control bar",
   "alsoEraseMyMessages": "Also erase my messages",
+  "alsoPinToDock": "Also pin to the dock",
+  "alsoPinToTop": "Also pin to the top",
   "alsoWhenCallDrops": "Also when a call drops you. Plays on your system's default output.",
   "alt": "Alt",
   "alwaysConnectsDirectly": "Always connects directly.",
@@ -1139,6 +1141,8 @@
   "dragCardTopMove": "Drag a card by its top to move it. Add cards with + below.",
   "dragEdgeAboveLive": "Drag the edge above \"Live now\"",
   "dragPlaceOverlayPress": "Drag to place the overlay, then click Done.",
+  "dropHereToPinTop": "Drop here to pin to the top",
+  "dropOnPinZone": "Drop on a pin zone",
   "duplicate": "Duplicate",
   "duringCallsWhileOverlay": "During calls and while the overlay is up",
   "editLastMessage": "Edit your last message",
@@ -2099,6 +2103,7 @@
   "moreThanOneScreen": "With more than one screen it asks.",
   "moveCallSideCard": "Move the call to the side card",
   "moveDown": "Move down",
+  "moveHere": "Move here",
   "moveLowPriority": "Move to low priority",
   "positionMoveDragDone": "Position: “Move the overlay”, drag it, then click Done.",
   "moveOverlay": "Move the overlay",
@@ -3066,8 +3071,9 @@
   "pin": "Pin",
   "pinBar": "Pin bar",
   "pinButtonsBars": "Pin buttons in the bars",
-  "pinSpacesDock": "Pin to the spaces dock",
   "pinSpacesDock2": "Pin spaces dock",
+  "pinToDock": "Pin to the dock",
+  "pinToTop": "Pin to the top",
   "pinUltrawideWindows": "Pin it on ultrawide windows",
   "pinnedMessage": "Pinned message",
   "pinnedMessage2": "1 pinned message",
@@ -3079,6 +3085,9 @@
     }
   },
   "pinnedMessages": "Pinned messages",
+  "pinnedSection": "Pinned",
+  "pinnedToDockZone": "Pinned to the dock",
+  "pinnedToTopZone": "Pinned to the top",
   "placeholder": "Placeholder",
   "placement": "Placement",
   "placementAllLayouts": "Placement · all layouts",
@@ -3277,6 +3286,7 @@
       "checksumsAssetName": {}
     }
   },
+  "releaseToUnpin": "Release to unpin",
   "rememberWindowSizePosition": "Remember window size and position",
   "remove": "Remove",
   "removeAccount": "Remove it from your account.",
@@ -4110,6 +4120,7 @@
   "typingDesign": "typing… in #design-1-0",
   "undeafen": "Undeafen",
   "underlineMisspeltWords": "Underline misspelt words",
+  "undo": "Undo",
   "undecryptableMessageFrom": "Message from {who} can't be decrypted",
   "@undecryptableMessageFrom": {
     "placeholders": {
@@ -4148,7 +4159,14 @@
   "unnamedSession": "Unnamed session",
   "unpin": "Unpin",
   "unpinBar": "Unpin bar",
-  "unpinSpacesDock": "Unpin from the spaces dock",
+  "unpinFromDock": "Unpin from the dock",
+  "unpinFromTop": "Unpin from the top",
+  "unpinnedName": "Unpinned {name}",
+  "@unpinnedName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "unread": "Unread",
   "unreadOtherSpaces": "Unread in your other spaces",
   "unreadRoomsGroupedSpace": "Unread rooms, grouped by space",

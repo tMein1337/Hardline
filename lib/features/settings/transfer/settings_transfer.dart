@@ -76,6 +76,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'activity_prefs_v1': [activityPrefsProvider],
   'own_status_v1': [ownStatusProvider],
   'pinned_dms_v1': [pinnedDmsProvider],
+  'pinned_dms_top_v1': [pinnedTopDmsProvider],
   'quiet_hours_claim_v1': [quietHoursSwitchProvider],
   'voice_prefs_v1': [voicePrefsProvider],
 };
