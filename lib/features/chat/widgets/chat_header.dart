@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import '../../common/app_tooltip.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -190,10 +189,11 @@ class ChatHeader extends ConsumerWidget {
     );
   }
 
-  /// In the main window, the way to a window of its own. Where there are
-  /// no chat windows (macOS) it opens the room beside the current chat.
+  /// In the main window, the way to a window of its own. Not where there
+  /// are no chat windows (macOS): the room's menu opens a room beside there,
+  /// and this room is on screen already.
   List<Widget> _openWindowButton(WidgetRef ref) {
-    if (kIsWeb) return const [];
+    if (!chatWindowsSupported) return const [];
     return [
       Builder(
         builder: (context) => IconButton(
