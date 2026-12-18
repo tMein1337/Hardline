@@ -686,6 +686,15 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       return;
     }
     if (!ref.mounted || !identical(_session, session)) return;
+    // Started minimised or into the tray: the chats wait for the main
+    // window rather than jump in front of whatever the person is doing.
+    final main = await _platform.mainState();
+    if (!ref.mounted || !identical(_session, session)) return;
+    if (main != null) {
+      final state = ref.read(mainWindowStateProvider.notifier)..set(main);
+      await state.untilVisible();
+    }
+    if (!ref.mounted || !identical(_session, session)) return;
     for (final roomId in await session.openRooms()) {
       if (!ref.mounted || !identical(_session, session)) return;
       final room = client.getRoomById(roomId);
@@ -836,11 +845,35 @@ class _Session {
 typedef MainWindowState = ({bool active, bool visible});
 
 class MainWindowStateNotifier extends Notifier<MainWindowState> {
+  final _waiting = <Completer<void>>[];
+
   @override
-  MainWindowState build() => (active: true, visible: true);
+  MainWindowState build() {
+    ref.onDispose(() {
+      for (final waiter in _waiting) {
+        waiter.complete();
+      }
+      _waiting.clear();
+    });
+    return (active: true, visible: true);
+  }
 
   void set(MainWindowState next) {
-    if (state != next) state = next;
+    if (state == next) return;
+    state = next;
+    if (!next.visible) return;
+    for (final waiter in _waiting) {
+      waiter.complete();
+    }
+    _waiting.clear();
+  }
+
+  /// Completes once the main window is on screen: at once if it is.
+  Future<void> untilVisible() {
+    if (state.visible) return Future.value();
+    final waiter = Completer<void>();
+    _waiting.add(waiter);
+    return waiter.future;
   }
 }
 

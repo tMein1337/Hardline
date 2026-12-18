@@ -50,7 +50,7 @@ class ChatWindow : public Win32Window {
 
   // Wider by |by| logical pixels for the members card, keeping the window on
   // its screen, or narrower if negative, though never by more than was
-  // added. A maximised window keeps its size.
+  // added. A maximised window keeps its size and changes once restored.
   void Widen(int by);
 
   // What Widen has added and not taken back, in physical pixels now.

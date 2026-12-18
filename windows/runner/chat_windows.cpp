@@ -161,15 +161,27 @@ LONG ChatWindow::ExtraWidth() {
 
 void ChatWindow::Widen(int by) {
   HWND hwnd = GetHandle();
-  // Maximised, the card takes its room from the chat instead.
-  if (hwnd == nullptr || ::IsZoomed(hwnd) || ::IsIconic(hwnd)) return;
+  if (hwnd == nullptr) return;
   by = std::max(by, -extra_width_);
   if (by == 0) return;
+  const LONG delta = static_cast<LONG>(
+      std::lround(by * FlutterDesktopGetDpiForHWND(hwnd) / 96.0));
+  if (::IsZoomed(hwnd) || ::IsIconic(hwnd)) {
+    // The card takes its room from the chat for now; the window is that
+    // much wider once restored, so that it and the card still agree.
+    WINDOWPLACEMENT placement{};
+    placement.length = sizeof(placement);
+    if (!::GetWindowPlacement(hwnd, &placement)) return;
+    placement.rcNormalPosition.right += delta;
+    placement.showCmd =
+        ::IsZoomed(hwnd) ? SW_SHOWMAXIMIZED : SW_SHOWMINNOACTIVE;
+    if (!::SetWindowPlacement(hwnd, &placement)) return;
+    extra_width_ += by;
+    return;
+  }
   RECT rect;
   if (!::GetWindowRect(hwnd, &rect)) return;
-  const double scale = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
-  const LONG width = rect.right - rect.left +
-                     static_cast<LONG>(std::lround(by * scale));
+  const LONG width = rect.right - rect.left + delta;
   LONG left = rect.left;
   // Wider to the right, unless that would run off the screen.
   MONITORINFO info{};

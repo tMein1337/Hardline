@@ -173,30 +173,71 @@ gboolean main_window_state_cb(GtkWidget* widget, GdkEvent* event,
 }
 
 constexpr char kExtraWidth[] = "hardline-extra-width";
+constexpr char kPendingWidth[] = "hardline-pending-width";
 
-// How much widen_window has added to |window| and not yet taken back.
+gint int_data(GtkWindow* window, const char* key) {
+  return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), key));
+}
+
+void set_int_data(GtkWindow* window, const char* key, gint value) {
+  g_object_set_data(G_OBJECT(window), key, GINT_TO_POINTER(value));
+}
+
+bool is_maximized(GtkWindow* window) {
+  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+  return gdk_window != nullptr &&
+         (gdk_window_get_state(gdk_window) &
+          (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) != 0;
+}
+
+// How much widen_window has added to |window|'s size as it is now, and not
+// yet taken back.
 gint extra_width_of(GtkWindow* window) {
-  return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), kExtraWidth));
+  return int_data(window, kExtraWidth) - int_data(window, kPendingWidth);
+}
+
+void resize_by(GtkWindow* window, gint by) {
+  gint width = 0, height = 0;
+  gtk_window_get_size(window, &width, &height);
+  gtk_window_resize(window, MAX(1, width + by), height);
+}
+
+// Back from maximised or full screen: what the members card asked for
+// meanwhile.
+gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
+                         gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(widget);
+  const gint pending = int_data(window, kPendingWidth);
+  if (pending != 0 &&
+      (event->new_window_state &
+       (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) == 0) {
+    set_int_data(window, kPendingWidth, 0);
+    resize_by(window, pending);
+  }
+  return FALSE;
 }
 
 // Wider by |by| logical pixels for the members card, or narrower if negative,
 // though never by more than was added. A maximised or full-screen window
-// keeps its size; the card takes its room from the chat there.
+// keeps its size for now, and changes once it is back to normal, so that it
+// and the card still agree.
 void widen_window(GtkWindow* window, gint by) {
-  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
-  if (gdk_window != nullptr &&
-      (gdk_window_get_state(gdk_window) &
-       (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) != 0) {
-    return;
-  }
-  const gint extra = extra_width_of(window);
+  const gint extra = int_data(window, kExtraWidth);
   by = MAX(by, -extra);
   if (by == 0) return;
-  gint width = 0, height = 0;
-  gtk_window_get_size(window, &width, &height);
-  gtk_window_resize(window, MAX(1, width + by), height);
-  g_object_set_data(G_OBJECT(window), kExtraWidth,
-                    GINT_TO_POINTER(extra + by));
+  set_int_data(window, kExtraWidth, extra + by);
+  if (is_maximized(window)) {
+    if (g_object_get_data(G_OBJECT(window), "hardline-state-hooked") ==
+        nullptr) {
+      g_object_set_data(G_OBJECT(window), "hardline-state-hooked",
+                        GINT_TO_POINTER(1));
+      g_signal_connect(window, "window-state-event",
+                       G_CALLBACK(window_state_cb), nullptr);
+    }
+    set_int_data(window, kPendingWidth, int_data(window, kPendingWidth) + by);
+    return;
+  }
+  resize_by(window, by);
 }
 
 void set_title(GtkWindow* window, const gchar* title) {

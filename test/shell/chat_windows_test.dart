@@ -494,6 +494,24 @@ void main() {
       expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_b, _c]);
     });
 
+    test('waits for a main window started minimised', () async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+      await pumpEventQueue();
+
+      final next = _FakePlatform()..mainNow = (active: false, visible: false);
+      final c2 = await container(next);
+      await turnOn(c2);
+      final reopening = c2.read(chatWindowsProvider.notifier).reopen();
+      await pumpEventQueue();
+      expect(c2.read(chatWindowsProvider), isEmpty);
+
+      next.mainHandler!(-1, active: true, visible: true);
+      await reopening;
+      expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_b]);
+    });
+
     test('not a window the person closed', () async {
       final platform = _FakePlatform();
       final c = await container(platform);
