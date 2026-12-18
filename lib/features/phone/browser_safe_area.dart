@@ -73,11 +73,32 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
     // The keyboard covers the home indicator: while it is up, the app ends
     // at the keyboard and needs no room for it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    // The status bar's text is always white on a home-screen web app (the
+    // only style that lets the page reach under it), so behind it the
+    // background stays dark even with a light palette.
+    final behindStatusBar =
+        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? background
+        : Colors.black;
     return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: Padding(
-        padding: keyboard ? _insets.copyWith(bottom: 0) : _insets,
-        child: widget.child,
+      color: background,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: keyboard ? _insets.copyWith(bottom: 0) : _insets,
+              child: widget.child,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: _insets.top,
+            child: ColoredBox(color: behindStatusBar),
+          ),
+        ],
       ),
     );
   }

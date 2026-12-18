@@ -10,6 +10,7 @@ import '../../theme/theme_context.dart';
 import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../home/home_prefs.dart';
+import '../home/home_view.dart';
 import '../rooms/directory/explore_rooms_card.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/room_list_item.dart';
@@ -122,6 +123,16 @@ class PhoneChatsTab extends ConsumerWidget {
                 key: const Key('phone_room_list'),
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 children: [
+                  // What the desktop opens a space on: everything in it,
+                  // joined or not, and the way to join the rest.
+                  if (!spaceId.startsWith('@'))
+                    _OverviewRow(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PhoneSpaceOverview(spaceId: spaceId),
+                        ),
+                      ),
+                    ),
                   for (final invite in invites)
                     InviteCard(key: ValueKey(invite.roomId), invite: invite),
                   if (entries.isEmpty)
@@ -160,6 +171,89 @@ class PhoneChatsTab extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _OverviewRow extends StatelessWidget {
+  const _OverviewRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: const Key('phone_space_overview'),
+          customBorder: context.shapes.row(),
+          onTap: onTap,
+          child: SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.dashboard_outlined,
+                  size: 24,
+                  color: colors.textFaint,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(l10n.overview, style: context.text.channelName),
+                ),
+                Icon(Icons.chevron_right, size: 20, color: colors.textFaint),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A space's overview on a phone, as a page of its own. Opening a room from
+/// it goes back to the chat, which the phone shows under this page.
+class PhoneSpaceOverview extends ConsumerWidget {
+  const PhoneSpaceOverview({super.key, required this.spaceId});
+
+  final String spaceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(selectedRoomIdProvider, (_, roomId) {
+      if (roomId != null) Navigator.of(context).maybePop();
+    });
+    final colors = context.colors;
+    return Scaffold(
+      key: const Key('phone_space_overview_page'),
+      backgroundColor: colors.timelineBackground,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              key: const Key('phone_space_overview_back'),
+              tooltip: l10n.back,
+              onPressed: () => Navigator.of(context).maybePop(),
+              constraints: const BoxConstraints.tightFor(
+                width: kPhoneTouchTarget,
+                height: kPhoneTouchTarget,
+              ),
+              padding: EdgeInsets.zero,
+              iconSize: 20,
+              color: colors.textMuted,
+              icon: const Icon(Icons.arrow_back_ios_new),
+            ),
+          ),
+          Expanded(child: HomeView(spaceId: spaceId)),
+        ],
+      ),
     );
   }
 }

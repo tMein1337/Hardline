@@ -140,6 +140,19 @@ void main() {
       expect(find.text('Lobby'), findsOneWidget);
     });
 
+    testWidgets('a space has an Overview page, Home has none', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      expect(find.byKey(const Key('phone_space_overview')), findsNothing);
+      containerOf(tester).read(selectedSpaceIdProvider.notifier).select(_space);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('phone_space_overview')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('space_overview')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('phone_space_overview_back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('space_overview')), findsNothing);
+    });
+
     testWidgets('picking a space opens its list, not its last chat', (
       tester,
     ) async {
