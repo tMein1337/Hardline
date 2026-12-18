@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../phone/phone_layout.dart';
+
 import '../../../core/util/display_name.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
@@ -216,7 +218,8 @@ class ComposerIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final box = size + 18;
+    // A finger needs more than a pointer does.
+    final box = isPhoneLayout(context) ? kPhoneTouchTarget : size + 18;
     return AppTooltip(
       message: tooltip,
       child: Material(
@@ -276,8 +279,8 @@ class ComposerSendButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            width: 36,
-            height: 36,
+            width: isPhoneLayout(context) ? kPhoneTouchTarget : 36,
+            height: isPhoneLayout(context) ? kPhoneTouchTarget : 36,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: enabled ? colors.accent : colors.listItemHover,

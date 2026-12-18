@@ -12,7 +12,6 @@ web app in its own window, with no App Store and no Apple developer account.
 This is an early stage. Signing in with a password, syncing, and reading and
 sending end-to-end encrypted messages work. Not yet:
 
-- a layout for phone screens (it is the desktop layout)
 - signing in through the browser (SSO, next-gen auth): password only
 - notifications while the app is closed (Web Push)
 - voice messages, local search (the server still searches
@@ -26,6 +25,18 @@ Voice and video, Overlay, Hotkeys, System and Updates. The language is chosen
 under Appearance instead.
 
 An account is open in one tab at a time; a second tab says so.
+
+## On a phone
+
+Below 600 pixels wide the app switches to a phone layout; above that it is
+the desktop layout chosen in Appearance. Home, Chats and You are tabs at the
+bottom, a chat takes the whole screen, and what the desktop shows in side
+cards and context menus comes up as sheets from the bottom. Hold a message
+for its reactions and actions, swipe it to the right to answer it; hold a
+room for its menu. Swipe a chat from the left edge or tap Back to leave it.
+Every gesture has a button that does the same. As a home-screen web app the
+page reaches under the notch and the home indicator, and the controls keep
+clear of both.
 
 ## Building
 

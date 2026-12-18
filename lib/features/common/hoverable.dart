@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../phone/phone_layout.dart';
+
 /// Rebuilds its child with the current hover state.
 ///
 /// The interface leans heavily on hover — row backgrounds, revealed timestamps,
@@ -66,6 +68,11 @@ class _HoverableState extends State<Hoverable> {
               onTap: widget.onTap,
               onSecondaryTap: widget.onSecondaryTap,
               onDoubleTap: widget.onDoubleTap,
+              // A phone has no right button: holding the row down does what
+              // a right-click does on the desktop.
+              onLongPress: isPhoneLayout(context)
+                  ? widget.onSecondaryTap
+                  : null,
               behavior: HitTestBehavior.opaque,
               child: child,
             )

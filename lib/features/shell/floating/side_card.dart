@@ -13,7 +13,9 @@ import '../../activity/widgets/voice_activity_row.dart';
 import '../../chat/threads/threads_tab.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../phone/phone_layout.dart';
 import '../../rooms/room_members.dart';
+import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../search/media_tab.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
@@ -35,9 +37,18 @@ const kSideCardWidth = kDefaultSideCardWidth;
 /// tab. A tab is never in both: picking the one the other card shows swaps
 /// them.
 class SideCard extends ConsumerWidget {
-  const SideCard({super.key, this.second = false, this.onClose});
+  const SideCard({
+    super.key,
+    this.second = false,
+    this.onClose,
+    this.inSheet = false,
+  });
 
   final bool second;
+
+  /// The phone layout's sheet: as wide as the screen, on the sheet's own
+  /// surface, and with the room's settings a tap away.
+  final bool inSheet;
 
   /// Shown as a close button on the top card.
   final VoidCallback? onClose;
@@ -46,7 +57,10 @@ class SideCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(shellPrefsProvider);
     final tab = second ? prefs.secondTab : prefs.sideTab;
-    final width = prefs.sideCardWidth;
+    final width = inSheet ? double.infinity : prefs.sideCardWidth;
+    Widget card({required Key key, required Widget child}) => inSheet
+        ? KeyedSubtree(key: key, child: child)
+        : FloatingCard(key: key, child: child);
 
     // The call moved here from the stage.
     final callHere =
@@ -79,7 +93,8 @@ class SideCard extends ConsumerWidget {
       );
     }
 
-    return FloatingCard(
+    final roomId = ref.watch(selectedRoomIdProvider);
+    return card(
       key: Key(second ? 'side_card_second' : 'side_card'),
       child: SizedBox(
         width: width,
@@ -134,6 +149,14 @@ class SideCard extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (inSheet && roomId != null)
+                    CardIconButton(
+                      key: const Key('side_card_room_settings'),
+                      icon: Icons.settings_outlined,
+                      tooltip: l10n.roomSettings,
+                      size: 40,
+                      onTap: () => RoomManageDialog.show(context, roomId),
+                    ),
                   if (onClose case final close?)
                     CardIconButton(
                       icon: Icons.close,
@@ -181,8 +204,8 @@ class _TabChip extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: isPhoneLayout(context) ? kPhoneTouchTarget : 28,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: selected
@@ -295,7 +318,7 @@ class _MemberRow extends StatelessWidget {
       onSecondaryTap: () => showPersonMenu(context, person),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        height: 38,
+        height: isPhoneLayout(context) ? 48 : 38,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: ShapeDecoration(
           color: hovered ? colors.listItemHover : null,
@@ -307,7 +330,7 @@ class _MemberRow extends StatelessWidget {
               name: member.name,
               seed: member.userId,
               mxcUri: member.avatarMxc,
-              size: 26,
+              size: isPhoneLayout(context) ? 32 : 26,
             ),
             const SizedBox(width: 10),
             Expanded(

@@ -9,6 +9,7 @@ import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_windows.dart';
 import '../shell/floating/floating_card.dart';
+import '../phone/phone_layout.dart';
 import '../shell/widgets/shell_divider.dart';
 import '../../theme/app_layout.dart';
 import 'panes/about_pane.dart';
@@ -80,7 +81,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       },
       child: Focus(
         autofocus: true,
-        child: context.shapes.floating
+        child: isPhoneLayout(context)
+            ? _phone(context)
+            : context.shapes.floating
             ? _floating(context)
             : Scaffold(
                 backgroundColor: colors.timelineBackground,
@@ -106,6 +109,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+      ),
+    );
+  }
+
+  /// A phone has no room for the page list beside the page: the list is
+  /// the You tab, and this shows the one page picked there, under the way
+  /// back.
+  Widget _phone(BuildContext context) {
+    final colors = context.colors;
+    return Scaffold(
+      backgroundColor: colors.timelineBackground,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const Key('settings_back'),
+                    tooltip: l10n.back,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    constraints: const BoxConstraints.tightFor(
+                      width: kPhoneTouchTarget,
+                      height: kPhoneTouchTarget,
+                    ),
+                    padding: EdgeInsets.zero,
+                    iconSize: 20,
+                    color: colors.textMuted,
+                    icon: const Icon(Icons.arrow_back_ios_new),
+                  ),
+                  // The page names itself just below.
+                ],
+              ),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: context.shapes.floating
+                    ? FloatingSettingsTheme(child: _paneFor(_section))
+                    : _paneFor(_section),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

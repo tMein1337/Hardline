@@ -8,6 +8,8 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../emoji_data.dart';
 import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
+import '../../phone/phone_sheet.dart';
 
 const _pickerSize = Size(340, 380);
 
@@ -17,6 +19,14 @@ Future<String?> showReactionPicker(
   BuildContext context, {
   required Rect anchor,
 }) {
+  // A phone has no anchor worth opening beside: the picker is a sheet.
+  if (isPhoneLayout(context)) {
+    return showPhoneSheet<String>(
+      context,
+      builder: (_) =>
+          const SizedBox(height: 440, child: ReactionPicker(autofocus: false)),
+    );
+  }
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
@@ -73,7 +83,11 @@ class _BesideAnchor extends SingleChildLayoutDelegate {
 /// that matches nothing can still be sent as it stands: the spec allows any
 /// text as a reaction, and other clients send words.
 class ReactionPicker extends StatefulWidget {
-  const ReactionPicker({super.key});
+  const ReactionPicker({super.key, this.autofocus = true});
+
+  /// Off on a phone, where focusing the search would bring up the keyboard
+  /// over the emoji.
+  final bool autofocus;
 
   @override
   State<ReactionPicker> createState() => _ReactionPickerState();
@@ -143,7 +157,7 @@ class _ReactionPickerState extends State<ReactionPicker> {
               TextField(
                 key: const Key('reaction_picker_search'),
                 controller: _search,
-                autofocus: true,
+                autofocus: widget.autofocus,
                 onChanged: (value) => setState(() => _query = value),
                 onSubmitted: (_) => _submit(),
                 style: context.text.inputText,

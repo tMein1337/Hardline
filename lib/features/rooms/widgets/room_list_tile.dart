@@ -3,6 +3,8 @@
 
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
+
+import '../../phone/phone_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
@@ -59,6 +61,8 @@ class RoomListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final shapes = context.shapes;
+    // Rows a finger can hit, with the pictures to match.
+    final phone = isPhoneLayout(context);
 
     return Hoverable(
       key: Key('room_tile_${room.id}'),
@@ -98,7 +102,7 @@ class RoomListTile extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: Container(
-            height: 34,
+            height: phone ? 52 : 34,
             decoration: ShapeDecoration(color: background, shape: shapes.row()),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
@@ -108,11 +112,15 @@ class RoomListTile extends StatelessWidget {
                     name: room.name,
                     seed: room.id,
                     mxcUri: room.avatarMxc,
-                    size: 24,
+                    size: phone ? 34 : 24,
                   )
                 else
-                  Icon(Icons.tag, size: 20, color: colors.textFaint),
-                const SizedBox(width: 8),
+                  Icon(
+                    Icons.tag,
+                    size: phone ? 24 : 20,
+                    color: colors.textFaint,
+                  ),
+                SizedBox(width: phone ? 12 : 8),
                 Expanded(
                   child: Text(
                     room.name,

@@ -11,6 +11,8 @@ import '../../people/person_cards.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import 'message_actions.dart';
+import '../../phone/phone_layout.dart';
+import '../../phone/phone_message.dart';
 import '../reactions.dart';
 import 'message_body.dart';
 import 'reaction_row.dart';
@@ -89,8 +91,10 @@ class MessageTile extends StatelessWidget {
     // fallback, not a reply, and gets no quote.
     final replyTo = original.inReplyToEventId(includingFallback: false);
     final marks = readMarks;
+    // A phone has no hover: a message is held down or swiped instead.
+    final phone = isPhoneLayout(context);
 
-    return Hoverable(
+    final tile = Hoverable(
       cursor: SystemMouseCursors.basic,
       builder: (context, hovered) {
         // Deliberately not the mention slots. "Someone said your name" and
@@ -218,7 +222,7 @@ class MessageTile extends StatelessWidget {
                 child: ReadMarks(room: event.room, marks: marks),
               ),
             // Nothing is left of a deleted message to answer, react to or copy.
-            if (hovered && !original.redacted)
+            if (hovered && !phone && !original.redacted)
               Positioned(
                 top: 2,
                 right: metrics.contentPadding,
@@ -227,6 +231,13 @@ class MessageTile extends StatelessWidget {
           ],
         );
       },
+    );
+    if (!phone) return tile;
+    return PhoneMessageGestures(
+      original: original,
+      shown: event,
+      reactions: reactions,
+      child: tile,
     );
   }
 }

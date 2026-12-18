@@ -8,6 +8,7 @@ import '../../theme/theme_context.dart';
 import '../common/measure_size.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/side_card_button.dart';
+import '../phone/phone_layout.dart';
 import '../activity/activity_page.dart';
 import '../home/home_view.dart';
 import '../../theme/app_layout.dart';
@@ -179,7 +180,11 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
     final header = widget.header;
     final controller = ref.watch(callControllerProvider);
     final timeline = ref.watch(timelinePreferredProvider);
-    const margin = kCardMargin;
+    // On a phone the cards keep clear of the notch and the home indicator,
+    // and who is typing shows in the header, above the keyboard.
+    final phone = isPhoneLayout(context);
+    final margin = phone ? 8.0 : kCardMargin;
+    final safe = phone ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
 
     final conversation = ChatDropTarget(
       roomId: roomId,
@@ -192,22 +197,22 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
               roomId: roomId,
               roomName: header.name,
               padding: EdgeInsets.only(
-                top: _headerHeight + 2 * margin,
-                bottom: _composerHeight + margin + 8,
+                top: safe.top + _headerHeight + 2 * margin,
+                bottom: safe.bottom + _composerHeight + margin + 8,
               ),
             ),
           ),
           Positioned(
             left: margin,
             right: margin,
-            bottom: margin,
+            bottom: safe.bottom + margin,
             child: MeasureSize(
               onChange: _setComposer,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TypingIndicator(roomId: roomId),
+                  if (!phone) TypingIndicator(roomId: roomId),
                   MessageComposer(
                     key: ValueKey(roomId),
                     roomId: roomId,
@@ -236,7 +241,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
             Positioned(
               left: margin,
               right: margin,
-              top: margin,
+              top: safe.top + margin,
               child: MeasureSize(
                 onChange: _setHeader,
                 child: FloatingCard(

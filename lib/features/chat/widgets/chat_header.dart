@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../phone/phone_chat.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
@@ -40,6 +42,7 @@ class ChatHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isPhoneLayout(context)) return PhoneChatHeader(header: header);
     final colors = context.colors;
     final floating = context.shapes.floating;
     // With the strip under the header switched off, the pins are a button

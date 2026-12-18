@@ -1,0 +1,265 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
+import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/phone/phone_message.dart';
+import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _space = '!space:example.org';
+const _inSpace = '!inspace:example.org';
+const _loose = '!loose:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    debugPhoneLayoutEverywhere = true;
+    client = FakeMatrixClient();
+    client.addRoom(_space, name: 'Games', space: true);
+    client.addRoom(_inSpace, name: 'Lobby');
+    client.child(_space, _inSpace);
+    client.addRoom(_loose, name: 'Loose ends');
+  });
+
+  tearDown(() => debugPhoneLayoutEverywhere = false);
+
+  Future<void> pumpApp(
+    WidgetTester tester,
+    Widget child, {
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            floating: true,
+          ),
+          home: Scaffold(body: child),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  ProviderContainer containerOf(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+
+  group('phone layout', () {
+    testWidgets('is only for narrow windows', (tester) async {
+      late bool narrow;
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) {
+            narrow = isPhoneLayout(context);
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(narrow, isTrue);
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) {
+            narrow = isPhoneLayout(context);
+            return const SizedBox();
+          },
+        ),
+        size: const Size(800, 600),
+      );
+      expect(narrow, isFalse);
+    });
+
+    testWidgets('opens on Chats, and the tabs switch pages', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      containerOf(
+        tester,
+      ).read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('phone_chats')), findsOneWidget);
+      expect(find.text('Loose ends'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('phone_tab_you')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('phone_you')), findsOneWidget);
+      expect(find.byKey(const Key('phone_sign_out')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('phone_tab_home')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_view')), findsOneWidget);
+    });
+
+    testWidgets('every tab is at least a finger wide and tall', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      for (final tab in PhoneTab.values) {
+        final size = tester.getSize(find.byKey(Key('phone_tab_${tab.name}')));
+        expect(size.width, greaterThanOrEqualTo(kPhoneTouchTarget));
+        expect(size.height, greaterThanOrEqualTo(kPhoneTouchTarget));
+      }
+    });
+
+    testWidgets('the space name opens the spaces as a sheet', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('phone_spaces')), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('phone_space_$_space')));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(containerOf(tester).read(selectedSpaceIdProvider), _space);
+      expect(find.text('Lobby'), findsOneWidget);
+    });
+
+    testWidgets('picking a space opens its list, not its last chat', (
+      tester,
+    ) async {
+      await pumpApp(tester, const PhoneShell());
+      final container = containerOf(tester);
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: _space, roomId: _inSpace);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('phone_space_$_space')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedRoomIdProvider), isNull);
+    });
+
+    testWidgets('holding a room opens its menu as a sheet, without '
+        '"Open beside"', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      containerOf(
+        tester,
+      ).read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Loose ends'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byKey(const Key('room_menu_favourite')), findsOneWidget);
+      expect(find.byKey(const Key('room_menu_open_beside')), findsNothing);
+    });
+
+    testWidgets('a context card is a sheet with rows a finger can hit', (
+      tester,
+    ) async {
+      var tapped = false;
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showContextCard<void>(
+              context,
+              builder: (_) => ContextMenuCard(
+                actions: [
+                  CardAction(
+                    key: const Key('only_action'),
+                    label: 'Do it',
+                    onTap: () => tapped = true,
+                  ),
+                ],
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const Key('only_action'))).height,
+        greaterThanOrEqualTo(kPhoneTouchTarget),
+      );
+      await tester.tap(find.byKey(const Key('only_action')));
+      await tester.pumpAndSettle();
+      expect(tapped, isTrue);
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+  });
+
+  group('a message on a phone', () {
+    late Room room;
+    late Event message;
+
+    setUp(() {
+      room = client.getRoomById(_loose)!;
+      message = Event(
+        content: {'msgtype': MessageTypes.Text, 'body': 'hello'},
+        type: EventTypes.Message,
+        eventId: r'$1',
+        senderId: '@friend:example.org',
+        originServerTs: DateTime(2026),
+        room: room,
+      );
+    });
+
+    Widget tile() => PhoneMessageGestures(
+      original: message,
+      shown: message,
+      reactions: const [],
+      child: const SizedBox(width: 390, height: 60, child: Text('hello')),
+    );
+
+    testWidgets('swiped far enough to the right, is answered', (tester) async {
+      await pumpApp(tester, Center(child: tile()));
+      await tester.drag(find.text('hello'), const Offset(90, 0));
+      await tester.pumpAndSettle();
+      final target = containerOf(tester).read(composerTargetProvider(_loose));
+      expect(target?.event.eventId, r'$1');
+    });
+
+    testWidgets('a short swipe does nothing', (tester) async {
+      await pumpApp(tester, Center(child: tile()));
+      await tester.drag(find.text('hello'), const Offset(30, 0));
+      await tester.pumpAndSettle();
+      expect(containerOf(tester).read(composerTargetProvider(_loose)), isNull);
+    });
+
+    testWidgets('held down, opens the sheet with reactions and Reply', (
+      tester,
+    ) async {
+      await pumpApp(tester, Center(child: tile()));
+      await tester.longPress(find.text('hello'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('message_sheet')), findsOneWidget);
+      for (final key in kQuickReactions) {
+        expect(find.byKey(Key('message_sheet_react_$key')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('message_sheet_report')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('message_sheet_reply')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('message_sheet')), findsNothing);
+      final target = containerOf(tester).read(composerTargetProvider(_loose));
+      expect(target?.event.eventId, r'$1');
+    });
+  });
+}

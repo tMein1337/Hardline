@@ -282,3 +282,117 @@ class MessageActionButton extends StatelessWidget {
     );
   }
 }
+
+/// Everything [MessageActionBar] offers, as rows: the phone layout's sheet
+/// for a message held down, which has no hover bar and no right-click.
+///
+/// The same rules decide what is offered, so a message cannot be pinned or
+/// edited on a phone where the bar would not allow it. Reactions are not
+/// here: the sheet shows them as a row of their own. [host] must outlive the
+/// sheet, which is closed by the time an action runs.
+List<CardAction> messageSheetActions(
+  BuildContext host,
+  WidgetRef ref, {
+  required Event original,
+  required Event shown,
+}) {
+  final canRelate = original.status.isSent;
+  final text = copyableText(shown);
+  final thread = ComposerScope.threadOf(host);
+  final scope = thread == null
+      ? null
+      : composerScopeKey(original.roomId!, threadRootId: thread);
+  final canThread = thread == null && canRelate && !isThreadReply(original);
+  final pins = ref.read(pinnedMessagesProvider(original.roomId!));
+  final pinned = pins.contains(original.eventId);
+  final client = ref.read(clientProvider);
+  final mine = original.senderId == client.userID;
+  final targets = ref.read(composerTargetsProvider.notifier);
+  final messenger = ScaffoldMessenger.maybeOf(host);
+
+  return [
+    if (canRelate)
+      CardAction(
+        key: const Key('message_sheet_reply'),
+        label: l10n.reply,
+        icon: Icons.reply,
+        onTap: () => targets.replyTo(original, scope: scope),
+      ),
+    if (canThread)
+      CardAction(
+        key: const Key('message_sheet_thread'),
+        label: l10n.replyThread,
+        icon: Icons.forum_outlined,
+        onTap: () => openThread(
+          host,
+          ref,
+          roomId: original.roomId!,
+          rootId: original.eventId,
+          focusComposer: true,
+        ),
+      ),
+    if (text != null)
+      CardAction(
+        key: const Key('message_sheet_copy'),
+        label: l10n.copyText,
+        icon: Icons.copy_outlined,
+        onTap: () async {
+          await Clipboard.setData(ClipboardData(text: text));
+          messenger?.showSnackBar(SnackBar(content: Text(l10n.copied)));
+        },
+      ),
+    if (canForward(original, shown))
+      CardAction(
+        key: const Key('message_sheet_forward'),
+        label: l10n.forward,
+        icon: Icons.shortcut,
+        onTap: () => ForwardDialog.show(host, shown),
+      ),
+    if (pins.canEdit && canRelate && !original.redacted)
+      CardAction(
+        key: const Key('message_sheet_pin'),
+        label: pinned ? l10n.unpin : l10n.pin,
+        icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+        onTap: () =>
+            pinOrReport(host, original.room, original.eventId, pinned: !pinned),
+      ),
+    if (isEditableByMe(original))
+      CardAction(
+        key: const Key('message_sheet_edit'),
+        label: l10n.edit,
+        icon: Icons.edit_outlined,
+        onTap: () =>
+            targets.edit(original, text: editableText(shown), scope: scope),
+      ),
+    if (canDeleteMessage(original))
+      CardAction(
+        key: const Key('message_sheet_delete'),
+        label: deletesSomeoneElses(original)
+            ? l10n.removeModerator
+            : l10n.delete,
+        icon: Icons.delete_outline,
+        danger: true,
+        onTap: () => deleteMessageFromBar(host, original),
+      ),
+    CardAction(
+      key: const Key('message_sheet_source'),
+      label: l10n.viewSource,
+      icon: Icons.code,
+      onTap: () => showEventSource(host, original),
+    ),
+    if (!mine && original.status.isSent)
+      CardAction(
+        key: const Key('message_sheet_report'),
+        label: l10n.report2,
+        icon: Icons.flag_outlined,
+        danger: true,
+        onTap: () => reportContent(
+          host,
+          client: client,
+          target: ReportTarget.message,
+          roomId: original.roomId!,
+          eventId: original.eventId,
+        ),
+      ),
+  ];
+}

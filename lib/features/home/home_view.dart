@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart' show Room;
 
 import '../../core/providers/injected_providers.dart';
@@ -129,6 +131,17 @@ class _HomeViewState extends ConsumerState<HomeView> {
     final provider = _layoutOf(spaceId);
     final layout = ref.watch(provider);
     final visible = layout.visible;
+    // On a phone the sides are narrower, and the end of the list stays clear
+    // of the tab bar laid over it.
+    final phone = isPhoneLayout(context);
+    final listPadding = phone
+        ? EdgeInsets.fromLTRB(
+            12,
+            8,
+            12,
+            24 + MediaQuery.paddingOf(context).bottom,
+          )
+        : const EdgeInsets.fromLTRB(24, 8, 24, 24);
 
     Widget card(HomeCard which, int index) => Padding(
       key: ValueKey(which),
@@ -147,7 +160,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
         ? ReorderableListView(
             key: const Key('home_cards_reorder'),
             buildDefaultDragHandles: false,
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            padding: listPadding,
             onReorderItem: (from, to) =>
                 ref.read(provider.notifier).move(from, to),
             footer: _AddCardButton(spaceId: spaceId, hidden: layout.hidden),
@@ -157,7 +170,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
           )
         : SingleChildScrollView(
             key: const Key('home_cards'),
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            padding: listPadding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -248,7 +261,9 @@ class _Greeting extends ConsumerWidget {
     final first = name.trim().split(RegExp(r'\s+')).first;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 72, 24, 12),
+      padding: isPhoneLayout(context)
+          ? const EdgeInsets.fromLTRB(16, 20, 12, 8)
+          : const EdgeInsets.fromLTRB(24, 72, 24, 12),
       child: Row(
         children: [
           Expanded(

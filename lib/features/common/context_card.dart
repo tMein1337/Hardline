@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
+import '../phone/phone_layout.dart';
+import '../phone/phone_sheet.dart';
 import 'hoverable.dart';
 import '../../l10n/l10n.dart';
 
@@ -75,6 +77,10 @@ Future<T?> showContextCard<T>(
   double width = 240,
   bool above = false,
 }) {
+  // A phone has no pointer to open at: the card is a sheet from the bottom.
+  if (isPhoneLayout(context)) {
+    return showPhoneSheet<T>(context, builder: builder);
+  }
   PointerTracker.ensure();
   final box = context.findRenderObject() as RenderBox?;
   final anchor =
@@ -206,6 +212,16 @@ class ContextCardSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In a phone's sheet, the sheet is the surface.
+    if (PhoneSheetScope.inSheet(context)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+          child: child,
+        ),
+      );
+    }
     final colors = context.colors;
     final shapes = context.shapes;
     final radius = (shapes.cardRadius * 0.8).clamp(4.0, 22.0).toDouble();
@@ -299,6 +315,7 @@ class ContextMenuRow extends StatelessWidget {
     final colors = context.colors;
     final shapes = context.shapes;
     final radius = (shapes.cardRadius * 0.5).clamp(3.0, 12.0).toDouble();
+    final phone = isPhoneLayout(context);
 
     return Hoverable(
       key: action.key,
@@ -317,7 +334,7 @@ class ContextMenuRow extends StatelessWidget {
             : colors.textPrimary;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: 32,
+          height: phone ? 48 : 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: ShapeDecoration(
             color: fill,
@@ -326,8 +343,8 @@ class ContextMenuRow extends StatelessWidget {
           child: Row(
             children: [
               if (action.icon case final icon?) ...[
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 10),
+                Icon(icon, size: phone ? 20 : 16, color: fg),
+                SizedBox(width: phone ? 14 : 10),
               ],
               Expanded(
                 child: Text(

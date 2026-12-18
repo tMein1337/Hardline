@@ -3,6 +3,7 @@
 
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
+import '../../phone/phone_layout.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../l10n/l10n.dart';
@@ -294,39 +295,104 @@ class SettingsRow extends StatelessWidget {
   }
 
   Widget _row(BuildContext context) {
+    final trailing = this.trailing;
+    // On a phone a control wider than a switch goes under its title, where
+    // it has the whole width instead of what the title leaves over.
+    final stacked =
+        trailing != null &&
+        trailing is! Switch &&
+        trailing is! CompactSwitch &&
+        isPhoneLayout(context);
+    final text = _text(context);
+    if (stacked) {
+      return Row(
+        children: [
+          if (leading case final widget?) ...[
+            widget,
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                text,
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerLeft, child: trailing),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (leading case final widget?) ...[widget, const SizedBox(width: 12)],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: context.shapes.floating
-                    ? context.text.messageBody.copyWith(
-                        color: context.colors.textHeader,
-                      )
-                    : context.text.username,
-              ),
-              if (subtitle case final text?) ...[
-                const SizedBox(height: 2),
-                Text(
-                  text,
-                  style: context.shapes.floating
-                      ? context.text.timestamp.copyWith(
-                          fontSize: context.text.sized(12),
-                          color: context.colors.textMuted,
-                        )
-                      : context.text.subtitle,
-                ),
-              ],
-              if (details case final text?) SettingsDetails(text),
-            ],
-          ),
-        ),
+        Expanded(child: text),
         if (trailing case final widget?) ...[const SizedBox(width: 16), widget],
+      ],
+    );
+  }
+
+  Widget _text(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: context.shapes.floating
+              ? context.text.messageBody.copyWith(
+                  color: context.colors.textHeader,
+                )
+              : context.text.username,
+        ),
+        if (subtitle case final text?) ...[
+          const SizedBox(height: 2),
+          Text(
+            text,
+            style: context.shapes.floating
+                ? context.text.timestamp.copyWith(
+                    fontSize: context.text.sized(12),
+                    color: context.colors.textMuted,
+                  )
+                : context.text.subtitle,
+          ),
+        ],
+        if (details case final text?) SettingsDetails(text),
+      ],
+    );
+  }
+}
+
+/// A label with a control beside it, the label in a column of its own
+/// [labelWidth] wide. On a phone the label goes above the control instead,
+/// which then has the whole width.
+class SettingsLabeledRow extends StatelessWidget {
+  const SettingsLabeledRow({
+    super.key,
+    required this.label,
+    required this.labelWidth,
+    required this.child,
+  });
+
+  final String label;
+  final double labelWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, style: context.text.messageBody);
+    if (isPhoneLayout(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [text, child],
+      );
+    }
+    return Row(
+      children: [
+        SizedBox(width: labelWidth, child: text),
+        Expanded(child: child),
       ],
     );
   }
@@ -1028,7 +1094,11 @@ class _SegmentState extends State<_Segment> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: widget.compact ? 26 : 28,
+          height: isPhoneLayout(context)
+              ? kPhoneTouchTarget - 6
+              : widget.compact
+              ? 26
+              : 28,
           alignment: Alignment.center,
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 10 : 8),
           decoration: BoxDecoration(

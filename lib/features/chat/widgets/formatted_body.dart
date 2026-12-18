@@ -4,6 +4,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../phone/phone_layout.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
@@ -132,14 +134,15 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
       blocks.add(Text(suffix.trim(), style: widget.suffixStyle));
     }
 
-    return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: blocks,
-      ),
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: blocks,
     );
+    // On a phone, holding a message opens its sheet, which has Copy text.
+    if (isPhoneLayout(context)) return body;
+    return SelectionArea(child: body);
   }
 }
 

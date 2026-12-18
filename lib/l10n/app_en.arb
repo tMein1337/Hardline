@@ -243,6 +243,7 @@
   "avatarSize": "Avatar size",
   "avatars": "Avatars",
   "away": "Away",
+  "back": "Back",
   "backCall": "Back to the call",
   "backDefaultLayout": "Back to the default layout",
   "backHardline": "Back to Hardline",
@@ -467,6 +468,7 @@
   "chat": "Chat",
   "chatBackground": "Chat background…",
   "chatBackground2": "Chat background",
+  "chats": "Chats",
   "chatSettings": "Chat settings",
   "chatSettings2": "Chat settings…",
   "chatWidthWhenWide": "Chat width when wide",
@@ -2148,6 +2150,14 @@
   "media": "Media",
   "mediaFiles": "Media and files",
   "member": "Member",
+  "memberCount": "{count, plural, =1{1 member} other{{count} members}}",
+  "@memberCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "members": "Members",
   "membersInvited": "Members (invited)",
   "membersJoined": "Members (joined)",

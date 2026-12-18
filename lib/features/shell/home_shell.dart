@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../common/context_card.dart';
+import '../phone/phone_layout.dart';
+import '../phone/phone_shell.dart';
 import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../spaces/space_rail.dart';
@@ -60,7 +62,9 @@ class HomeShell extends ConsumerWidget {
               const BackgroundWorkers(),
               Expanded(
                 child: AppShortcuts(
-                  child: layout.isFloating
+                  child: isPhoneLayout(context)
+                      ? const PhoneShell()
+                      : layout.isFloating
                       ? FloatingShell(layout: layout)
                       : const Row(
                           children: [
