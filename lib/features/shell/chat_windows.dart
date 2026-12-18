@@ -625,7 +625,6 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final platform = _platform;
     final session = _session;
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
-    if (forget) session.noteForgotten(entry.roomId);
     session.views.remove(viewId);
     state = [
       for (final e in state)
@@ -682,8 +681,17 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
 
   /// The window's own close button (or the taskbar's "Close all windows"):
   /// the chat goes back, but a main window in the tray stays there.
-  void _closeRequested(int viewId) =>
-      bringBack(viewId, showMain: ref.read(mainWindowStateProvider).visible);
+  void _closeRequested(int viewId) {
+    final entry = _entryOf(viewId);
+    if (entry == null) {
+      // A window this side does not know (yet, or any more): no view of it
+      // is in the tree, so it can simply go.
+      unawaited(_platform.close(viewId));
+      return;
+    }
+    _session.noteClosedByRunner(entry.roomId);
+    bringBack(viewId, showMain: ref.read(mainWindowStateProvider).visible);
+  }
 
   void closeRoom(String roomId) {
     final entry = entryFor(roomId);
@@ -811,18 +819,21 @@ class _Session {
     return [];
   }
 
-  /// Rooms whose window the person closed, and when: see [unforgetRecent].
+  /// Rooms whose window was closed from outside (its close button, the
+  /// taskbar), and when: see [unforgetRecent].
   final _forgotten = <String, DateTime>{};
 
   /// Set once the main window closes: from then on no window counts as
   /// closed by hand.
   bool closingAll = false;
 
-  void noteForgotten(String roomId) => _forgotten[roomId] = DateTime.now();
+  void noteClosedByRunner(String roomId) => _forgotten[roomId] = DateTime.now();
 
-  /// Counts the windows closed in the last two seconds as open again.
+  /// Counts the windows closed from outside in the last moment as open
+  /// again: the taskbar's "Close all windows" closes them just before the
+  /// main window.
   Future<void> unforgetRecent() async {
-    final since = DateTime.now().subtract(const Duration(seconds: 2));
+    final since = DateTime.now().subtract(const Duration(milliseconds: 500));
     final recent = [
       for (final MapEntry(:key, :value) in _forgotten.entries)
         if (value.isAfter(since)) key,

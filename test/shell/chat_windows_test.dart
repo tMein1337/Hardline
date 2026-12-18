@@ -312,6 +312,15 @@ void main() {
     },
   );
 
+  test('a window this side does not know closes when asked', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    platform.closeHandler!(9);
+    await pumpEventQueue();
+    expect(platform.calls.last, 'close 9');
+  });
+
   test('closed while the main window is in the tray, it stays there', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
