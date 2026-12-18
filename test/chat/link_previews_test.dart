@@ -29,6 +29,20 @@ void main() {
     expect(matchesDomain('github.com.evil.io', 'github.com'), isFalse);
   });
 
+  // The fully qualified spelling is the same site, and must not slip past a
+  // block list.
+  test('a trailing dot does not change the domain', () {
+    expect(matchesDomain('grabify.link.', 'grabify.link'), isTrue);
+    expect(matchesDomain('x.grabify.link.', 'grabify.link'), isTrue);
+    expect(matchesDomain('grabify.link', 'grabify.link.'), isTrue);
+    expect(
+      decideSite('grabify.link.', const [
+        SiteGroup(id: 'b', name: 'B', block: ['grabify.link']),
+      ], allowUnlisted: true).allowed,
+      isFalse,
+    );
+  });
+
   test('the first enabled group that names a site decides', () {
     const groups = [
       SiteGroup(id: 'off', name: 'Off', allow: ['a.com'], enabled: false),
@@ -219,6 +233,29 @@ void main() {
         expect(none, isNull, reason: url);
       }
       expect(fetched, [Uri.parse('https://github.com/x')]);
+    });
+
+    // Closing one preview used to rebuild every preview provider, which in
+    // this mode means contacting every site again.
+    test('closing a preview does not load the others again', () async {
+      final c = await container(
+        const LinkPreviewPrefs(normalRooms: PreviewSource.loadMyself),
+      );
+      final request = linkPreviewProvider(
+        LinkPreviewRequest(Uri.parse('https://github.com/x'), encrypted: false),
+      );
+      expect((await c.read(request.future))?.title, 'Repo');
+
+      c.read(linkPreviewPrefsProvider.notifier).hide(r'$other');
+      expect((await c.read(request.future))?.title, 'Repo');
+      expect(fetched, [Uri.parse('https://github.com/x')]);
+
+      // A setting that does matter still reloads.
+      c
+          .read(linkPreviewPrefsProvider.notifier)
+          .update((p) => p.copyWith(allowUnlisted: true));
+      await c.read(request.future);
+      expect(fetched, hasLength(2));
     });
 
     test('redirects are followed only to allowed sites', () async {

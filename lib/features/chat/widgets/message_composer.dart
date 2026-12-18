@@ -964,12 +964,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   Future<void> _shareLocation() async {
     final picked = await askForLocation(context);
     if (picked == null || !mounted) return;
-    final room = ref.read(clientProvider).getRoomById(widget.roomId);
-    if (room == null) return;
+    // Into the thread and as the reply, like everything else sent from here.
+    final target = ref.read(composerTargetProvider(_scope));
+    final inReplyTo = target is ReplyTarget ? target.event : null;
+    if (inReplyTo != null) {
+      ref.read(composerTargetsProvider.notifier).clear(_scope);
+    }
     try {
-      await room.sendEvent(
-        locationContent(picked.point, description: picked.description),
-      );
+      await ref
+          .read(timelineControllerProvider(widget.roomId))
+          .sendLocation(
+            locationContent(picked.point, description: picked.description),
+            inReplyTo: inReplyTo,
+            threadRootId: widget.threadRootId,
+          );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(

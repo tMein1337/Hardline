@@ -146,6 +146,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Moved out first so it runs once, however often Destroy is reached.
+  if (auto callback = std::move(before_engine_destroyed_)) {
+    before_engine_destroyed_ = nullptr;
+    callback();
+  }
   if (HWND hwnd = GetHandle()) ::KillTimer(hwnd, kGeometryTimerId);
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
@@ -169,6 +174,23 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+
+  // Explorer broadcasts this when it (re)starts, with every tray icon gone.
+  // Without putting ours back, a window hidden to the tray would have nothing
+  // left to bring it back, and closing would keep hiding it.
+  static const UINT taskbar_created =
+      ::RegisterWindowMessageW(L"TaskbarCreated");
+  if (message == taskbar_created && taskbar_created != 0) {
+    // The message also comes when the icon survived (a taskbar or DPI
+    // change), and then adding fails because it is still there: updating it
+    // in place is the answer to that case. Only when neither works is the
+    // icon really gone, and then the window is shown rather than stranded.
+    if (tray_enabled_ && ::Shell_NotifyIconW(NIM_ADD, &tray_icon_) == FALSE &&
+        ::Shell_NotifyIconW(NIM_MODIFY, &tray_icon_) == FALSE) {
+      SetTrayEnabled(false);
+    }
+    return 0;
   }
 
   switch (message) {

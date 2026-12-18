@@ -81,9 +81,11 @@ Map<String, Object?>? forwardContent(Event shown) {
 /// [body] without the `> <@sender> quoted text` lines a reply starts with.
 ///
 /// The same pattern the SDK uses when it hides the fallback on screen, so
-/// what is forwarded is what was read.
+/// what is forwarded is what was read — except that a quoted line may not
+/// contain `\r`: with `[^\n]*` a CRLF line could be matched two ways, and a
+/// fallback without the blank line after it backtracked exponentially.
 String stripReplyFallback(String body) => body.replaceFirst(
-  RegExp(r'^>( \*)? <[^>]+>[^\n\r]+\r?\n(> [^\n]*\r?\n)*\r?\n'),
+  RegExp(r'^>( \*)? <[^>]+>[^\n\r]+\r?\n(> [^\r\n]*\r?\n)*\r?\n'),
   '',
 );
 

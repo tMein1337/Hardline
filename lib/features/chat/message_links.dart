@@ -151,6 +151,17 @@ List<BodySpan> _splitOn(List<BodySpan> spans, String needle, String userId) {
 }
 
 String _trimTrailing(String candidate) {
+  // Bracket counts over candidate[0, end), kept up to date as [end] moves.
+  // Counting them afresh for every trimmed closer was quadratic, and a body
+  // of one URL followed by tens of thousands of `)` froze the UI isolate.
+  final counts = <String, int>{};
+  for (var i = 0; i < candidate.length; i++) {
+    final c = candidate[i];
+    if (_brackets.containsKey(c) || _brackets.containsValue(c)) {
+      counts[c] = (counts[c] ?? 0) + 1;
+    }
+  }
+
   var end = candidate.length;
 
   while (end > 0) {
@@ -161,9 +172,8 @@ String _trimTrailing(String candidate) {
     }
 
     final opener = _brackets[last];
-    if (opener != null &&
-        _countBefore(candidate, last, end) >
-            _countBefore(candidate, opener, end)) {
+    if (opener != null && (counts[last] ?? 0) > (counts[opener] ?? 0)) {
+      counts[last] = counts[last]! - 1;
       end--;
       continue;
     }
@@ -172,14 +182,6 @@ String _trimTrailing(String candidate) {
   }
 
   return candidate.substring(0, end);
-}
-
-int _countBefore(String text, String character, int end) {
-  var count = 0;
-  for (var i = 0; i < end; i++) {
-    if (text[i] == character) count++;
-  }
-  return count;
 }
 
 /// Rejects anything that survived trimming but is not addressable — `https://`

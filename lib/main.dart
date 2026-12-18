@@ -140,11 +140,27 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  final client = await buildMatrixClient(
-    encryptionAvailable: encryptionAvailable,
-    storageKey: storageKey,
-    storePassphrase: passphrase,
-  );
+  // A store that will not open (damaged, wrong key, a disk error) must still
+  // end in a window: thrown from here, nothing would ever call runApp, the
+  // window would stay hidden and the process would live on holding the
+  // account's lock — so no other launch could open the account either.
+  final Client client;
+  try {
+    client = await buildMatrixClient(
+      encryptionAvailable: encryptionAvailable,
+      storageKey: storageKey,
+      storePassphrase: passphrase,
+    );
+  } catch (error, stack) {
+    debugPrint('Could not open the account store: $error\n$stack');
+    await accountLocks.release(storageKey);
+    runAccountWindowNotice(
+      prefs: prefs,
+      title: () => l10n.couldNotStart,
+      message: () => l10n.couldNotLoadError(error),
+    );
+    return;
+  }
 
   runApp(
     hardlineRoot(

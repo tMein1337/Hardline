@@ -44,6 +44,12 @@ export 'pbkdf2_sha512.dart'
 /// chose.
 const kRoomKeyExportRounds = 500000;
 
+/// The most rounds an import will run. The count is read from the file before
+/// anything in it can be checked, and up to 2^32 rounds would keep a core busy
+/// for hours with nothing to cancel; ten times what Element writes is still
+/// well past anything a real client chooses.
+const kMaxRoomKeyFileRounds = 10 * kRoomKeyExportRounds;
+
 const _header = '-----BEGIN MEGOLM SESSION DATA-----';
 const _trailer = '-----END MEGOLM SESSION DATA-----';
 
@@ -116,7 +122,7 @@ String decryptRoomKeyFile(String file, String passphrase) {
   final rounds = ByteData.sublistView(data, 33, 37).getUint32(0);
   final ciphertext = data.sublist(37, data.length - 32);
   final mac = data.sublist(data.length - 32);
-  if (rounds == 0) {
+  if (rounds == 0 || rounds > kMaxRoomKeyFileRounds) {
     throw RoomKeyFileException(l10n.keyFileDamaged);
   }
 

@@ -299,6 +299,21 @@ class LiveKitCallController extends ChangeNotifier {
   /// it rather than unconditionally switching it on.
   bool _micMutedBeforeDeafen = false;
 
+  /// Which [join] is the current one. Bumped by every join, and by [leave].
+  ///
+  /// A join is a long chain of awaits — a token fetch, the SFU connection
+  /// with its thirty-second ICE budget, the media key — and hanging up while
+  /// it is "Connecting…" runs [leave] in the middle of it. Leave tears down
+  /// what exists at that moment and reports idle; the join used to carry on
+  /// regardless, connect, publish the microphone and report connected, with
+  /// no room id left to withdraw the membership by on the next leave. A
+  /// second join started once the first one's leave had finished created a
+  /// second LiveKit room beside it, and the first was never disconnected.
+  ///
+  /// So a join checks after every await that it is still the current one, and
+  /// one that is not discards what it created and leaves the controller alone.
+  int _joinGeneration = 0;
+
   /// Coalescing guard for [_reapplyAudioState]; see its doc comment.
   bool _reapplyInFlight = false;
   bool _reapplyDirty = false;
@@ -341,6 +356,15 @@ class LiveKitCallController extends ChangeNotifier {
     final room = client.getRoomById(matrixRoomId);
     if (room == null) return;
 
+    final generation = ++_joinGeneration;
+    // Throws once this join has been overtaken; see [_joinGeneration]. Called
+    // after every await below, before the result is acted on.
+    void ensureCurrent() {
+      if (_disposed || generation != _joinGeneration) {
+        throw const _JoinAbandoned();
+      }
+    }
+
     _status = CallStatus.joining;
     _roomId = matrixRoomId;
     _error = null;
@@ -352,10 +376,17 @@ class LiveKitCallController extends ChangeNotifier {
     // connection is not — and the peer connections carrying the answer are
     // destroyed by the teardown a moment later.
     lk.Room? attempted;
+    // What an abandoned join has to put right itself, because [leave] could
+    // not see it. See `_discardAbandonedJoin`.
+    lk.EventsListener<lk.RoomEvent>? listener;
+    var adopted = false;
+    var levelsStarted = false;
+    var membershipSent = false;
     final timer = CallStepTimer('join');
 
     try {
       await room.postLoad();
+      ensureCurrent();
       timer.step('loading the room');
 
       if (joinabilityOf(room) == VoiceJoinability.forbidden ||
@@ -399,6 +430,7 @@ class LiveKitCallController extends ChangeNotifier {
       final credentials = await credentialsFuture;
       timer.step('fetching the SFU token');
       final keyProvider = await keyProviderFuture;
+      ensureCurrent();
       timer.step('creating the key provider');
 
       final lkRoom = attempted = lk.Room(
@@ -435,7 +467,7 @@ class LiveKitCallController extends ChangeNotifier {
           ),
         ),
       );
-      _listener = lkRoom.createListener();
+      _listener = listener = lkRoom.createListener();
       _attachListeners();
 
       await lkRoom.connect(
@@ -454,7 +486,11 @@ class LiveKitCallController extends ChangeNotifier {
           ),
         ),
       );
+      ensureCurrent();
+      // From here [leave] can see the room, and its teardown is what
+      // disconnects it — along with the encryption assigned below.
       _room = lkRoom;
+      adopted = true;
       timer.step('connecting to the SFU');
 
       // Completes when it is safe to publish audio. Already complete in an
@@ -512,19 +548,23 @@ class LiveKitCallController extends ChangeNotifier {
       // require restarting it and the first seconds would come from the wrong
       // microphone.
       await applyAudioDevices();
+      ensureCurrent();
       timer.step('selecting audio devices');
       final captureOptions = await _micCaptureOptions();
+      ensureCurrent();
       timer.step('resolving the microphone');
 
       // The first key, sent and adopted. See where `keyReady` is assigned:
       // everything above this line ran while it was being sent.
       await keyReady;
+      ensureCurrent();
       timer.step('waiting for the media key');
 
       // Microphone only. Camera and screenshare are opt-in later; grabbing the
       // camera to join a voice channel would light the hardware indicator for
       // no reason.
       final publication = await _publishMicrophone(lkRoom, captureOptions);
+      ensureCurrent();
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
         // hear us, and silence is otherwise indistinguishable from everyone
@@ -536,7 +576,9 @@ class LiveKitCallController extends ChangeNotifier {
       // After the microphone is published: the sampler measures the track and
       // has nothing to look at before there is one. Awaited, because `start`
       // stops any previous run first and that teardown clears the room.
+      levelsStarted = true;
       await _levels.start(lkRoom);
+      ensureCurrent();
       timer.step('starting the level sampler');
 
       logDiagnostics('after connect');
@@ -544,7 +586,9 @@ class LiveKitCallController extends ChangeNotifier {
       // Media is up, so publish state last: a participant others can hear but
       // cannot see is a better failure than the reverse.
       _activeFocus = focus;
+      membershipSent = true;
       final membershipEventId = await _publishMembership(room, focus);
+      ensureCurrent();
       timer.step('publishing the membership');
 
       // Only when we are the ones starting it. A ring is a doorbell, and
@@ -554,11 +598,6 @@ class LiveKitCallController extends ChangeNotifier {
       // `wasEmpty` was read before our own membership went up, above.
       if (wasEmpty) unawaited(_sendRing(room, membershipEventId));
       _scheduleMembershipRefresh(room, focus);
-
-      if (_disposed) {
-        await leave();
-        return;
-      }
 
       _status = CallStatus.connected;
       _micMuted = false;
@@ -573,6 +612,10 @@ class LiveKitCallController extends ChangeNotifier {
         await setMicMuted(true, persist: false);
       }
       await _reapplyAudioState();
+      // A hang-up in these last awaits is an ordinary leave of a connected
+      // call, and has already been torn down; the cue and the delayed leave
+      // below must not follow it.
+      ensureCurrent();
       timer.step('restoring mute and volume');
 
       notifyListeners();
@@ -591,6 +634,24 @@ class LiveKitCallController extends ChangeNotifier {
       unawaited(_armDelayedLeave(room, focus));
       unawaited(logAudioDevices());
     } catch (error, stack) {
+      // Whatever went wrong, a join that has been overtaken reports nothing:
+      // the controller belongs to whoever overtook it.
+      Future<void> discard() {
+        debugPrint(
+          '[voice] join of $matrixRoomId abandoned after ${timer.elapsedMs} ms'
+          '${error is _JoinAbandoned ? '' : ' ($error)'}',
+        );
+        return _discardAbandonedJoin(
+          matrixRoomId,
+          room: attempted,
+          listener: listener,
+          adopted: adopted,
+          levelsStarted: levelsStarted,
+          membershipSent: membershipSent,
+        );
+      }
+
+      if (_disposed || generation != _joinGeneration) return discard();
       debugPrint('[voice] joining $matrixRoomId failed: $error\n$stack');
       // Unconditional, unlike the rest of the call logging. A failed join is
       // already an event worth a dozen lines, this is the only place they can
@@ -599,7 +660,13 @@ class LiveKitCallController extends ChangeNotifier {
       // time somebody needs them. The verbose switch drowns them in signalling
       // traffic rather than adding to them.
       await logIceCandidates(attempted);
+      // Hung up meanwhile: that leave is tearing down, and a newer join may
+      // follow it, so this one must not tear down as well.
+      if (_disposed || generation != _joinGeneration) return discard();
       await _teardown(matrixRoomId);
+      // A hang-up during the teardown has already said "idle", and a failure
+      // reported over it would bring back an error for a call that is gone.
+      if (generation != _joinGeneration) return;
       _status = CallStatus.failed;
       // Which of the four systems in a join gave up is the only useful thing
       // to know when one does, and reporting all of them as "could not join"
@@ -615,6 +682,10 @@ class LiveKitCallController extends ChangeNotifier {
 
   Future<void> leave() async {
     if (_room == null && _status == CallStatus.idle) return;
+
+    // Whatever join is in flight stops at its next await. See
+    // [_joinGeneration].
+    _joinGeneration++;
 
     final matrixRoomId = _roomId;
     // Only a call that was actually up gets a leave cue. A join that failed
@@ -642,6 +713,60 @@ class LiveKitCallController extends ChangeNotifier {
     _shares.clear();
     if (!_disposed) notifyListeners();
     debugPrint('[voice] leave: done after ${timer.elapsedMs} ms');
+  }
+
+  /// Puts right what an overtaken [join] created and [leave] could not see.
+  ///
+  /// Only what that join made itself, and only where nothing newer has taken
+  /// it over: by now a fresh join may own [_listener], [_room] and the level
+  /// sampler.
+  Future<void> _discardAbandonedJoin(
+    String matrixRoomId, {
+    required lk.Room? room,
+    required lk.EventsListener<lk.RoomEvent>? listener,
+    required bool adopted,
+    required bool levelsStarted,
+    required bool membershipSent,
+  }) async {
+    // The sampler's `start` may have finished after leave's `stop`, and would
+    // keep measuring a room that is going away.
+    if (levelsStarted && (_room == null || identical(_room, room))) {
+      await _levels.stop();
+    }
+
+    // A room [leave] saw is disconnected by its teardown. One it did not —
+    // still connecting when the hang-up came — is ours to close, listener
+    // first: its disconnect event would otherwise run [leave] again, against
+    // whatever call is current by then.
+    if (!adopted) {
+      try {
+        await listener?.dispose();
+      } catch (_) {}
+      if (identical(_listener, listener)) _listener = null;
+      try {
+        await room?.disconnect();
+        await room?.dispose();
+      } catch (error, stack) {
+        debugPrint(
+          '[voice] discarding an abandoned join failed: $error\n$stack',
+        );
+      }
+    }
+
+    // Our publish may have reached the homeserver after leave's withdrawal.
+    // Withdrawn again, unless a newer join for this same room is under way
+    // or up, which owns the state key now.
+    final reclaimed =
+        !_disposed &&
+        _roomId == matrixRoomId &&
+        (_status == CallStatus.joining || _status == CallStatus.connected);
+    if (membershipSent && !reclaimed) {
+      try {
+        await _clearMembership(matrixRoomId);
+      } catch (error, stack) {
+        debugPrint('[voice] clearing membership failed: $error\n$stack');
+      }
+    }
   }
 
   /// Clears our membership and disconnects, in that order.
@@ -2092,6 +2217,12 @@ class LiveKitCallController extends ChangeNotifier {
     }());
     super.dispose();
   }
+}
+
+/// Thrown inside [LiveKitCallController.join] once a newer join or a leave has
+/// overtaken it. Never reaches the user.
+class _JoinAbandoned implements Exception {
+  const _JoinAbandoned();
 }
 
 /// An error whose message is safe to show a user.

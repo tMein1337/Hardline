@@ -1239,12 +1239,6 @@
       "email": {}
     }
   },
-  "emailEmail2": "{email} email",
-  "@emailEmail2": {
-    "placeholders": {
-      "email": {}
-    }
-  },
   "emailPhone": "Email and phone",
   "ember": "Ember",
   "emoji": "Emoji",

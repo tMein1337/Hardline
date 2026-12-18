@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/attachments/image_copy.dart';
+import 'package:hardline/features/common/bounded_image.dart';
 
 const _pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -28,6 +29,23 @@ Uint8List _bmp() {
   for (var i = 0; i < pixels.length; i++) {
     data.setUint8(54 + i, pixels[i]);
   }
+  return data.buffer.asUint8List();
+}
+
+/// A 24-bit BMP header that claims [width] × [height] with almost nothing
+/// behind it — a decompression bomb in miniature.
+Uint8List _bmpClaiming(int width, int height) {
+  final data = ByteData(62);
+  data
+    ..setUint8(0, 0x42) // B
+    ..setUint8(1, 0x4D) // M
+    ..setUint32(2, 62, Endian.little)
+    ..setUint32(10, 54, Endian.little)
+    ..setUint32(14, 40, Endian.little)
+    ..setInt32(18, width, Endian.little)
+    ..setInt32(22, height, Endian.little)
+    ..setUint16(26, 1, Endian.little)
+    ..setUint16(28, 24, Endian.little);
   return data.buffer.asUint8List();
 }
 
@@ -69,5 +87,21 @@ void main() {
       }
     });
     expect(error, isNotNull);
+  });
+
+  // The sender wrote the file: it is decoded within the viewers' bounds, not
+  // at whatever size its header claims.
+  testWidgets('an image claiming a huge size is refused, not decoded', (
+    tester,
+  ) async {
+    Object? error;
+    await tester.runAsync(() async {
+      try {
+        await imageAsPng(_bmpClaiming(16000, 16000), mimeType: 'image/bmp');
+      } catch (e) {
+        error = e;
+      }
+    });
+    expect(error, isA<ImageTooLarge>());
   });
 }

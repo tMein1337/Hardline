@@ -112,10 +112,21 @@ class _Preview extends StatelessWidget {
     // memory so it could be shown too, but Image.memory on every rebuild of a
     // 20 MB paste is not worth the preview.
     if (attachment.kind == AttachmentKind.image && source is OnDiskBytes) {
+      // Decoded small, not at full size: a 40 px chip for a 6000 px photo
+      // would otherwise hold the whole bitmap in memory. Fitted into a box
+      // four times the chip, so that after the crop of [BoxFit.cover] even a
+      // 4:1 panorama still has a pixel per pixel along its short side.
+      final decode = (_previewSize * 4 * MediaQuery.devicePixelRatioOf(context))
+          .ceil();
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: Image.file(
-          File(source.path),
+        child: Image(
+          image: ResizeImage(
+            FileImage(File(source.path)),
+            width: decode,
+            height: decode,
+            policy: ResizeImagePolicy.fit,
+          ),
           width: _previewSize,
           height: _previewSize,
           fit: BoxFit.cover,

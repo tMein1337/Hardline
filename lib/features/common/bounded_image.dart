@@ -44,7 +44,6 @@ class ImageTooLarge implements Exception {
 ///
 /// [requested] is what the widget asked for, if anything; the result never
 /// exceeds it or [maxEdge].
-@visibleForTesting
 ui.TargetImageSize boundedTargetSize(
   int width,
   int height, {

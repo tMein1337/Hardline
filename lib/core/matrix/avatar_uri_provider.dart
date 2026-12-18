@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../providers/injected_providers.dart';
+import '../providers/login_state_provider.dart';
 
 /// Cache key for a resolved avatar thumbnail.
 @immutable
@@ -57,7 +58,14 @@ final avatarUriProvider = FutureProvider.family<Uri?, AvatarRequest>((
 /// Authenticated media (Matrix 1.11+) rejects unauthenticated requests, so
 /// every media fetch must carry the access token — avatars and message
 /// attachments alike.
+///
+/// Watches the login state as well as the client: the token changes without
+/// the `Client` being replaced — a sign-in after signing out of the last
+/// account reuses it, and a next-gen-auth (OAuth) session renews its token
+/// every few minutes, passing through `softLoggedOut` and back each time.
+/// Without that watch every media fetch would keep sending a revoked token.
 final mediaRequestHeaders = Provider<Map<String, String>>((ref) {
+  ref.watch(loginStateProvider);
   final token = ref.watch(clientProvider).accessToken;
   return token == null ? const {} : {'authorization': 'Bearer $token'};
 });

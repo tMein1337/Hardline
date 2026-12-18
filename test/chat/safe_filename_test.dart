@@ -179,5 +179,15 @@ void main() {
         expect(out.length, lessThanOrEqualTo(kMaxFilenameLength));
       }
     });
+
+    // `[. ]+$` backtracked quadratically over a long run of dots that does
+    // not reach the end.
+    test('a long run of dots and spaces is handled in linear time', () {
+      final watch = Stopwatch()..start();
+
+      expect(safeFilename('a${'. ' * 100000}b.'), startsWith('a. . '));
+      expect(safeFilename('report${'. ' * 100000}'), 'report');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
   });
 }

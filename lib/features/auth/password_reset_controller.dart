@@ -86,7 +86,10 @@ class PasswordResetController extends Notifier<PasswordResetState> {
   int _sendAttempt = 0;
 
   @override
-  PasswordResetState build() => const PasswordResetState();
+  PasswordResetState build() {
+    ref.onDispose(_forget);
+    return const PasswordResetState();
+  }
 
   /// Sends the email. Returns whether it went out.
   Future<bool> sendEmail({
@@ -101,12 +104,16 @@ class PasswordResetController extends Notifier<PasswordResetState> {
     }
     state = state.copyWith(busy: true, clearError: true);
 
+    // Each attempt talks through an API object of its own, with its own HTTP
+    // client; one that does not end up kept is closed again here.
+    MatrixApi? api;
     try {
-      final api = ref.read(passwordResetApiFactoryProvider)(
+      api = ref.read(passwordResetApiFactoryProvider)(
         normalizeHomeserver(homeserver),
       );
       await _followWellKnown(api);
 
+      _forget();
       _api = api;
       _clientSecret = newClientSecret();
       _sendAttempt = 1;
@@ -122,6 +129,7 @@ class PasswordResetController extends Notifier<PasswordResetState> {
       );
       return true;
     } catch (error) {
+      if (api != null && !identical(api, _api)) api.httpClient.close();
       state = state.copyWith(busy: false, error: describeResetError(error));
       return false;
     }
@@ -188,6 +196,7 @@ class PasswordResetController extends Notifier<PasswordResetState> {
   }
 
   void _forget() {
+    _api?.httpClient.close();
     _api = null;
     _clientSecret = null;
     _sid = null;

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:matrix/matrix.dart';
 
 import '../../../core/matrix/media_limit.dart';
+import '../../common/bounded_image.dart';
 import 'attachment_clipboard_source.dart';
 
 /// Above this, an image is not downloaded for the clipboard.
@@ -41,10 +42,20 @@ Future<void> copyImageToClipboard(Event event) async {
 /// derives the bitmap that Paint and Office paste from it, and Linux and
 /// macOS paste it as is. A JPEG, GIF or WebP from a chat is decoded and
 /// re-encoded; an animated one keeps its first frame.
+///
+/// Decoded within the same bounds as the viewers ([boundedTargetSize]): the
+/// file is the sender's, and a small one can claim a size that takes
+/// gigabytes to decode. An ordinary photo is copied at full size; one above
+/// [kMaxImageEdge] is scaled down to it, one above [kMaxImagePixels] is
+/// refused.
 Future<Uint8List> imageAsPng(Uint8List bytes, {String? mimeType}) async {
   if (_isPng(bytes)) return bytes;
 
-  final codec = await ui.instantiateImageCodec(bytes);
+  // The engine disposes of the buffer.
+  final codec = await ui.instantiateImageCodecWithSize(
+    await ui.ImmutableBuffer.fromUint8List(bytes),
+    getTargetSize: boundedTargetSize,
+  );
   try {
     final frame = await codec.getNextFrame();
     try {

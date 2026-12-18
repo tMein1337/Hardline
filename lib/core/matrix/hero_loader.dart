@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../providers/own_profile_provider.dart';
+
 /// Loads "hero" members so direct chats can show a real name.
 ///
 /// A DM usually has no `m.room.name`; the SDK falls back to the other
@@ -14,7 +16,8 @@ import 'package:matrix/matrix.dart';
 /// The `_attempted` set is load-bearing, not an optimisation. Loading heroes
 /// mutates the store, which produces a tick, which recomputes the room list,
 /// which would call this again — an unbounded loop burning CPU forever. Each
-/// room is therefore attempted exactly once per app run.
+/// room is therefore attempted exactly once per session: the loader is rebuilt
+/// when the signed-in user changes (see [heroLoaderProvider]).
 class HeroLoader {
   final Set<String> _attempted = {};
 
@@ -35,4 +38,10 @@ class HeroLoader {
   }
 }
 
-final heroLoaderProvider = Provider<HeroLoader>((ref) => HeroLoader());
+/// A fresh loader for each signed-in user — after an account switch or a
+/// sign-in on the same `Client`, the rooms (even ones with a known id) come
+/// from a new session whose heroes have not been loaded.
+final heroLoaderProvider = Provider<HeroLoader>((ref) {
+  ref.watch(ownUserIdProvider);
+  return HeroLoader();
+});

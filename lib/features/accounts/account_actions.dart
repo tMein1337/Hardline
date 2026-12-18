@@ -132,11 +132,28 @@ class AccountActions extends Notifier<AccountActionState> {
   }
 
   /// Promotes a successful "Add account" login to the live account.
-  Future<void> completeAddAccount(PendingLogin pending) async {
+  ///
+  /// Returns whether [pending] became the live account. When it did not, the
+  /// caller still owns it and must [cancelAddAccount] it; when it did, it must
+  /// not, even if a later step failed — that would dispose the live client.
+  Future<bool> completeAddAccount(PendingLogin pending) async {
     final userId = pending.client.userID;
-    if (userId == null) {
-      await cancelAddAccount(pending);
-      return;
+    if (userId == null) return false;
+
+    // Signing in again to an account that is already listed replaces it (see
+    // `AccountRegistry.upsert`). The old session has to be ended here, or its
+    // token and encryption keys would stay on disk with no row pointing at
+    // them, and the device would stay signed in on the homeserver.
+    final replaced = ref.read(accountRegistryProvider).byUserId(userId);
+    // ...which cannot happen while another window has it open: its row would
+    // be overwritten but its session left running there. Refused instead, as
+    // opening that account here would be.
+    if (replaced != null &&
+        replaced.storageKey != pending.storageKey &&
+        await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+      state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
+      await _signOutAbandoned(pending);
+      return false;
     }
 
     state = AccountActionState(busy: true, message: l10n.signing);
@@ -158,9 +175,71 @@ class AccountActions extends Notifier<AccountActionState> {
           .read(accountRegistryProvider.notifier)
           .setActive(pending.storageKey);
       _resetSelection();
+      if (replaced != null && replaced.storageKey != pending.storageKey) {
+        await _endSession(replaced.storageKey, replaced.userId);
+        await deleteAccountStorage(replaced.storageKey);
+      }
       state = const AccountActionState();
+      return true;
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
+      final adopted = identical(
+        ref.read(activeClientProvider).client,
+        pending.client,
+      );
+      if (!adopted) {
+        // The caller throws the database away, so the list must not point at
+        // it: put back the row it replaced, or drop the one it added.
+        try {
+          final registry = ref.read(accountRegistryProvider.notifier);
+          if (replaced != null) {
+            await registry.upsert(replaced);
+          } else {
+            await registry.remove(pending.storageKey);
+          }
+        } catch (error) {
+          debugPrint('Could not restore the account list: $error');
+        }
+        await _signOutAbandoned(pending);
+      }
+      return adopted;
+    }
+  }
+
+  /// Signs a login the caller is about to throw away out on the homeserver,
+  /// so it does not stay behind there as a stray device. Best effort.
+  Future<void> _signOutAbandoned(PendingLogin pending) async {
+    try {
+      await pending.client.logout();
+    } catch (error) {
+      debugPrint('Could not sign the abandoned login out: $error');
+    }
+  }
+
+  /// Ends the session stored under [storageKey], which is not the live one,
+  /// on the homeserver and closes its database again.
+  ///
+  /// Best effort: a session that cannot be reached is still removed locally
+  /// by the caller.
+  Future<void> _endSession(String storageKey, String userId) async {
+    final Client client;
+    try {
+      client = await buildMatrixClient(
+        encryptionAvailable: ref.read(encryptionAvailableProvider),
+        storageKey: storageKey,
+        storePassphrase: ref.read(devicePassphraseProvider),
+      );
+    } catch (error) {
+      debugPrint('Could not open the old session of $userId: $error');
+      return;
+    }
+    try {
+      await client.init(waitForFirstSync: false);
+      await client.logout();
+    } catch (error) {
+      debugPrint('Remote sign-out of $userId failed: $error');
+    } finally {
+      await disposeAccountClient(client, storageKey);
     }
   }
 
@@ -254,7 +333,18 @@ class AccountActions extends Notifier<AccountActionState> {
         return;
       }
 
-      if (remaining.isEmpty) {
+      // The first account no other window has open: one that is open
+      // elsewhere cannot be opened here, and trying would leave this window
+      // on the signed-out account with its storage still on disk.
+      String? next;
+      for (final entry in remaining) {
+        if (!await accountLocks.isOpenElsewhere(entry.storageKey)) {
+          next = entry.storageKey;
+          break;
+        }
+      }
+
+      if (next == null) {
         // Keep the client: `logout()` clears it but does not dispose it, and
         // the login screen needs something to sign in with. Its database is
         // already empty, so nothing of the old session is left on disk.
@@ -263,12 +353,8 @@ class AccountActions extends Notifier<AccountActionState> {
         return;
       }
 
-      await ref
-          .read(activeClientProvider.notifier)
-          .swapTo(remaining.first.storageKey);
-      await ref
-          .read(accountRegistryProvider.notifier)
-          .setActive(remaining.first.storageKey);
+      await ref.read(activeClientProvider.notifier).swapTo(next);
+      await ref.read(accountRegistryProvider.notifier).setActive(next);
       // Only safe now that nothing holds the file open.
       await deleteAccountStorage(active.storageKey);
       _resetSelection();

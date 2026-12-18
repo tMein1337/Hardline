@@ -46,6 +46,51 @@ const Duration _useKeyDelay = Duration(seconds: 5);
 /// window than the gap between those two would read it as someone leaving.
 const Duration _membershipSettleDelay = Duration(seconds: 2);
 
+/// How long to wait before trying again to send our key to the members it did
+/// not reach, the first time. Doubles on every further failure, up to
+/// [_maxKeyResendDelay].
+const Duration _keyResendDelay = Duration(seconds: 2);
+const Duration _maxKeyResendDelay = Duration(minutes: 1);
+
+/// Who has left the call holding our current key, and who has yet to get it.
+///
+/// [current] maps each member id in the call now onto its session (see
+/// [memberSession]). [sentTo] is the same for the members the current key is
+/// known to have reached, and [mayHold] every member it was ever *sent* to,
+/// including sends that reported failure — a request that timed out may well
+/// have been delivered.
+///
+/// `departed` are members gone from the call who may hold the key, which calls
+/// for a new one. `arrived` are members who have not had it: new to the call,
+/// or the same device back in a **new session** — a rejoin starts with a fresh
+/// key provider, so the key the device held before is gone with it, though
+/// its member id is the same.
+@visibleForTesting
+({Set<String> departed, Set<String> arrived}) membershipDelta({
+  required Map<String, String> current,
+  required Map<String, String> sentTo,
+  required Set<String> mayHold,
+}) => (
+  departed: mayHold.where((id) => !current.containsKey(id)).toSet(),
+  arrived: {
+    for (final MapEntry(:key, :value) in current.entries)
+      if (sentTo[key] != value) key,
+  },
+);
+
+/// What tells one session of a device in the call from the next.
+///
+/// A withdrawal and a publish inside [_membershipSettleDelay] look like no
+/// change at all by member id, which is how a rejoin went unnoticed. Element
+/// mints a fresh `membershipID` per session and keeps `created_ts` across its
+/// heartbeats; this client keeps the id and writes a new `created_ts` on every
+/// publish. The pair changes on a rejoin from either. A republish of ours
+/// counts as a new session too, which only costs re-sending the key we already
+/// sent — far cheaper than a device that can never decode us.
+@visibleForTesting
+String memberSession(MatrixRtcMembership membership) =>
+    '${membership.membershipId}|${membership.createdTs.millisecondsSinceEpoch}';
+
 /// Builds a key provider whose parameters match Element Call's.
 ///
 /// Deliberately not `BaseKeyProvider.create()`: that helper does not expose
@@ -143,11 +188,26 @@ class CallEncryptionManager {
   Timer? _settleTimer;
   List<MatrixRtcMembership>? _pendingMemberships;
 
-  /// Member ids we have already sent the current key to.
+  /// Member ids we have already sent the current key to, with the session of
+  /// theirs it went to (see [memberSession]).
   ///
   /// Tracked so a participant joining mid-call gets the key without everyone
-  /// re-sending theirs on every membership heartbeat.
-  final Set<String> _sentTo = {};
+  /// re-sending theirs on every membership heartbeat. Only ever filled once a
+  /// send has succeeded: a member recorded here is never sent the key again.
+  final Map<String, String> _sentTo = {};
+
+  /// Member ids the current key has been sent to, delivered or not.
+  ///
+  /// What a departure is judged against, rather than [_sentTo]: a send that
+  /// reported failure may still have arrived, and somebody who might hold our
+  /// key must not leave without it being replaced.
+  final Set<String> _mayHold = {};
+
+  /// The call as last seen, for [_scheduleResend].
+  List<MatrixRtcMembership> _lastMemberships = const [];
+
+  Timer? _resendTimer;
+  Duration _resendDelay = _keyResendDelay;
 
   /// Starts listening for other people's keys and publishes our first one.
   ///
@@ -159,6 +219,7 @@ class CallEncryptionManager {
   /// (`failureTolerance: -1`) and picks up as soon as the key lands.
   Future<void> start(List<MatrixRtcMembership> memberships) async {
     _subscription = client.onToDeviceEvent.stream.listen(_onToDeviceEvent);
+    _lastMemberships = memberships;
     final key = _newKey();
     final index = _keyIndex;
     await _sendKeyTo(memberships);
@@ -190,23 +251,51 @@ class CallEncryptionManager {
     List<MatrixRtcMembership> memberships,
   ) async {
     if (_disposed) return;
+    _lastMemberships = memberships;
 
-    final current = memberships
-        .map((m) => '${m.userId}:${m.deviceId}')
-        .where((id) => id != _membershipId)
-        .toSet();
+    final current = {
+      for (final m in memberships)
+        if ('${m.userId}:${m.deviceId}' != _membershipId)
+          '${m.userId}:${m.deviceId}': memberSession(m),
+    };
 
-    final departed = _sentTo.difference(current);
+    final (:departed, :arrived) = membershipDelta(
+      current: current,
+      sentTo: _sentTo,
+      mayHold: _mayHold,
+    );
     if (departed.isNotEmpty) {
       debugPrint('[voice] rotating media key, ${departed.length} left');
       await _rotateKey(memberships);
       return;
     }
 
-    final arrived = current.difference(_sentTo);
     if (arrived.isNotEmpty) {
       await _sendKeyTo(memberships, only: arrived);
     }
+  }
+
+  /// Tries the members the last send did not reach again, a little later.
+  ///
+  /// A failed send used to be logged and forgotten, and nothing else would
+  /// retry it: the next attempt waited for the membership list to change,
+  /// which in a quiet call it never does — so whoever missed the key heard
+  /// nothing from us for the rest of the call. The same applies to a member
+  /// whose device keys had not arrived yet.
+  ///
+  /// Runs the ordinary membership pass on the call as last seen, which sends
+  /// to exactly those not yet recorded in [_sentTo]. A pass already waiting to
+  /// settle will do the same, so this does not add another.
+  void _scheduleResend() {
+    if (_disposed || _resendTimer != null) return;
+    final delay = _resendDelay;
+    final doubled = delay * 2;
+    _resendDelay = doubled > _maxKeyResendDelay ? _maxKeyResendDelay : doubled;
+    _resendTimer = Timer(delay, () {
+      _resendTimer = null;
+      if (_disposed || _settleTimer?.isActive == true) return;
+      unawaited(_applyMembershipChange(_lastMemberships));
+    });
   }
 
   /// Makes a new outbound key and makes it current for sending, without
@@ -218,6 +307,7 @@ class CallEncryptionManager {
     _outboundKey = key;
     _keyIndex = (_keyIndex + 1) % _keyIndexModulus;
     _sentTo.clear();
+    _mayHold.clear();
     return key;
   }
 
@@ -227,7 +317,7 @@ class CallEncryptionManager {
     final key = _newKey();
     final index = _keyIndex;
 
-    await _sendKeyTo(memberships);
+    final addressed = await _sendKeyTo(memberships);
 
     // Publish before adopting: the others are decoding us with the old key
     // right now, and switching to one still in flight would cut them off
@@ -236,7 +326,7 @@ class CallEncryptionManager {
     // Only when somebody was sent it. If everyone else has left, there is
     // nobody for whom it could still be in flight. Whoever joins later is sent
     // the current key on arrival, with no delay on that path.
-    if (_sentTo.isNotEmpty) await Future<void>.delayed(_useKeyDelay);
+    if (addressed) await Future<void>.delayed(_useKeyDelay);
     if (_disposed) return;
 
     await _adoptKey(key, index);
@@ -258,17 +348,24 @@ class CallEncryptionManager {
   }
 
   /// Sends the current key to [only], or to every other participant.
-  Future<void> _sendKeyTo(
+  ///
+  /// Returns whether there was anybody to send it to, whether or not the send
+  /// went through; whoever it did not reach is tried again by
+  /// [_scheduleResend].
+  Future<bool> _sendKeyTo(
     List<MatrixRtcMembership> memberships, {
     Set<String>? only,
   }) async {
     final key = _outboundKey;
-    if (key == null) return;
+    if (key == null) return false;
+    final index = _keyIndex;
 
     // Encrypted to-device requires knowing the recipients' devices. Anyone
     // whose keys we do not have is skipped rather than sent to in the clear —
     // a media key in plaintext would defeat the entire exercise.
     final targets = <DeviceKeys>[];
+    final sessions = <String, String>{};
+    var skipped = false;
     for (final membership in memberships) {
       final memberId = '${membership.userId}:${membership.deviceId}';
       if (memberId == _membershipId) continue;
@@ -279,16 +376,19 @@ class CallEncryptionManager {
           ?.deviceKeys[membership.deviceId];
       if (device == null) {
         debugPrint('[voice] no device keys for $memberId, skipping key send');
+        skipped = true;
         continue;
       }
       targets.add(device);
-      _sentTo.add(memberId);
+      sessions[memberId] = memberSession(membership);
     }
 
-    if (targets.isEmpty) return;
+    if (skipped) _scheduleResend();
+    if (targets.isEmpty) return false;
+    _mayHold.addAll(sessions.keys);
 
     final content = {
-      'keys': {'index': _keyIndex, 'key': base64Encode(key)},
+      'keys': {'index': index, 'key': base64Encode(key)},
       'room_id': roomId,
       'member': {'id': _membershipId, 'claimed_device_id': client.deviceID},
       'session': {
@@ -306,11 +406,19 @@ class CallEncryptionManager {
         content,
       );
       debugPrint(
-        '[voice] sent media key $_keyIndex to ${targets.length} device(s)',
+        '[voice] sent media key $index to ${targets.length} device(s)',
       );
+      // Not if the key was replaced while this was in flight: these members
+      // have the old one, and the new one's own send covers them.
+      if (!_disposed && identical(_outboundKey, key)) {
+        _sentTo.addAll(sessions);
+        if (!skipped) _resendDelay = _keyResendDelay;
+      }
     } catch (error, stack) {
       debugPrint('[voice] sending media key failed: $error\n$stack');
+      _scheduleResend();
     }
+    return true;
   }
 
   /// Works out which LiveKit participant a received key decrypts.
@@ -411,11 +519,14 @@ class CallEncryptionManager {
     _disposed = true;
     _settleTimer?.cancel();
     _settleTimer = null;
+    _resendTimer?.cancel();
+    _resendTimer = null;
     _pendingMemberships = null;
     await _subscription?.cancel();
     _subscription = null;
     _outboundKey = null;
     _sentTo.clear();
+    _mayHold.clear();
   }
 }
 

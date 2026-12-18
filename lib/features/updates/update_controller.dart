@@ -51,6 +51,7 @@ class UpdateStatus {
     this.error,
     this.lastChecked,
     this.releases = const [],
+    this.checkFailed = false,
   });
 
   final UpdatePhase phase;
@@ -67,6 +68,11 @@ class UpdateStatus {
   /// Every release from the last successful check, for the version list.
   final List<ReleaseInfo> releases;
 
+  /// Whether the [UpdatePhase.failed] came from a manual check rather than a
+  /// download. A failed check keeps the release it found earlier, so without
+  /// this "Try again" would download and install it instead of checking.
+  final bool checkFailed;
+
   bool get busy =>
       phase == UpdatePhase.checking || phase == UpdatePhase.downloading;
 
@@ -77,6 +83,7 @@ class UpdateStatus {
     String? Function()? error,
     DateTime? lastChecked,
     List<ReleaseInfo>? releases,
+    bool? checkFailed,
   }) => UpdateStatus(
     phase: phase ?? this.phase,
     release: release != null ? release() : this.release,
@@ -84,6 +91,7 @@ class UpdateStatus {
     error: error != null ? error() : this.error,
     lastChecked: lastChecked ?? this.lastChecked,
     releases: releases ?? this.releases,
+    checkFailed: checkFailed ?? this.checkFailed,
   );
 }
 
@@ -141,7 +149,11 @@ class UpdateController extends Notifier<UpdateStatus> {
     }
 
     final before = state;
-    state = state.copyWith(phase: UpdatePhase.checking, error: () => null);
+    state = state.copyWith(
+      phase: UpdatePhase.checking,
+      error: () => null,
+      checkFailed: false,
+    );
     try {
       final response = await ref
           .read(updateHttpClientProvider)
@@ -171,6 +183,7 @@ class UpdateController extends Notifier<UpdateStatus> {
           : state.copyWith(
               phase: UpdatePhase.failed,
               error: () => updateCheckErrorMessage(error),
+              checkFailed: true,
             );
     }
   }
@@ -184,6 +197,7 @@ class UpdateController extends Notifier<UpdateStatus> {
       phase: UpdatePhase.downloading,
       progress: () => null,
       error: () => null,
+      checkFailed: false,
     );
     try {
       await ref

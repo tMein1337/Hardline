@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_actions.dart';
+import '../../accounts/active_client.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
@@ -57,7 +58,7 @@ class AccountContacts extends ConsumerWidget {
           },
           trailing: OutlinedButton(
             key: const Key('account_add_email'),
-            onPressed: () => _addEmail(context, ref),
+            onPressed: () => _addEmail(context),
             child: Text(l10n.addEmail),
           ),
         ),
@@ -79,7 +80,7 @@ class AccountContacts extends ConsumerWidget {
                 ),
                 TextButton(
                   key: Key('account_remove_${contact.address}'),
-                  onPressed: () => _remove(context, ref, contact),
+                  onPressed: () => _remove(context, contact),
                   child: Text(
                     l10n.remove,
                     style: TextStyle(color: colors.danger),
@@ -94,9 +95,11 @@ class AccountContacts extends ConsumerWidget {
 
   Future<void> _remove(
     BuildContext context,
-    WidgetRef ref,
     ThirdPartyIdentifier contact,
   ) async {
+    // The container, not [ref]: this row can be rebuilt away while the
+    // request runs, and a ConsumerWidget's ref throws once it is unmounted.
+    final providers = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -117,10 +120,10 @@ class AccountContacts extends ConsumerWidget {
     );
     if (ok != true) return;
     try {
-      await ref
+      await providers
           .read(clientProvider)
           .delete3pidFromAccount(contact.address, contact.medium);
-      ref.invalidate(accountContactsProvider);
+      providers.invalidate(accountContactsProvider);
     } catch (error) {
       messenger?.showSnackBar(
         SnackBar(content: Text(l10n.couldNotRemoveError(error))),
@@ -128,9 +131,10 @@ class AccountContacts extends ConsumerWidget {
     }
   }
 
-  Future<void> _addEmail(BuildContext context, WidgetRef ref) async {
+  Future<void> _addEmail(BuildContext context) async {
+    final providers = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final client = ref.read(clientProvider);
+    final client = providers.read(clientProvider);
     final email = await promptForText(
       context,
       title: l10n.addEmail2,
@@ -184,7 +188,7 @@ class AccountContacts extends ConsumerWidget {
         request: (auth) => client.add3PID(secret, sid, auth: auth),
       );
       if (done) {
-        ref.invalidate(accountContactsProvider);
+        providers.invalidate(accountContactsProvider);
         messenger?.showSnackBar(
           SnackBar(content: Text(l10n.addedEmail(email.trim()))),
         );
@@ -219,6 +223,11 @@ class DeactivateAccountRow extends ConsumerWidget {
   Future<void> _deactivate(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final client = ref.read(clientProvider);
+    // Taken now: the sign-out below must happen even if this row is gone by
+    // the time the server answers, and must be of the account that was just
+    // deactivated, not whichever one is live by then.
+    final actions = ref.read(accountActionsProvider.notifier);
+    final storageKey = ref.read(activeClientProvider).storageKey;
     final erase = await showDialog<bool>(
       context: context,
       builder: (_) => const DeactivateDialog(),
@@ -231,9 +240,11 @@ class DeactivateAccountRow extends ConsumerWidget {
         purpose: l10n.deactivatingAccountNeedsPassword,
         request: (auth) => client.deactivateAccount(auth: auth, erase: erase),
       );
-      if (!done || !context.mounted) return;
-      Navigator.of(context).maybePop();
-      await ref.read(accountActionsProvider.notifier).signOutActive();
+      if (!done) return;
+      // The account no longer exists on the server; keeping its session here
+      // would leave a dead account on this computer.
+      if (context.mounted) Navigator.of(context).maybePop();
+      await actions.signOutOther(storageKey);
     } catch (error) {
       messenger?.showSnackBar(
         SnackBar(content: Text(l10n.couldNotDeactivateError(error))),

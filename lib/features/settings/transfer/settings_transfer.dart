@@ -100,18 +100,23 @@ void reloadSettings(
 }
 
 /// The account signed in in this window, if any.
-String? _userId(WidgetRef ref) {
+String? _userId(ProviderContainer providers) {
   try {
-    return ref.read(clientProvider).userID;
+    return providers.read(clientProvider).userID;
   } catch (_) {
     return null;
   }
 }
 
 /// Asks what to include and where to save, then writes the file.
-Future<void> exportSettingsFile(BuildContext context, WidgetRef ref) async {
+///
+/// Reads providers through the container, not the card's `WidgetRef`: the
+/// dialogs and file pickers in between are long enough for the card to be
+/// gone (settings closed), and a disposed ref throws.
+Future<void> exportSettingsFile(BuildContext context) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
   final messenger = ScaffoldMessenger.of(context);
-  final userId = _userId(ref);
+  final userId = _userId(providers);
   final options = await showDialog<_ExportOptions>(
     context: context,
     builder: (context) => _ExportDialog(userId: userId),
@@ -125,7 +130,7 @@ Future<void> exportSettingsFile(BuildContext context, WidgetRef ref) async {
     );
     if (path == null) return;
     final text = encodeSettingsFile(
-      ref.read(prefsProvider),
+      providers.read(prefsProvider),
       accountUserId: options.withAccount ? userId : null,
       appVersion: kAppVersion,
     );
@@ -137,7 +142,11 @@ Future<void> exportSettingsFile(BuildContext context, WidgetRef ref) async {
 }
 
 /// Picks a file, says what it will do, and puts the settings into effect.
-Future<void> importSettingsFile(BuildContext context, WidgetRef ref) async {
+///
+/// Through the container for the reason [exportSettingsFile] gives; here a
+/// disposed ref would also leave the settings written but never reloaded.
+Future<void> importSettingsFile(BuildContext context) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
   final messenger = ScaffoldMessenger.of(context);
   final SettingsFile file;
   try {
@@ -154,7 +163,7 @@ Future<void> importSettingsFile(BuildContext context, WidgetRef ref) async {
   }
   if (!context.mounted) return;
 
-  final userId = _userId(ref);
+  final userId = _userId(providers);
   final otherAccount =
       file.accountUserId != null && file.accountUserId != userId
       ? file.accountUserId
@@ -167,11 +176,11 @@ Future<void> importSettingsFile(BuildContext context, WidgetRef ref) async {
 
   try {
     final result = await applySettingsFile(
-      ref.read(prefsProvider),
+      providers.read(prefsProvider),
       file,
       userId: userId,
     );
-    reloadSettings(result.changedKeys, ref.invalidate);
+    reloadSettings(result.changedKeys, providers.invalidate);
     messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
@@ -188,11 +197,11 @@ String _describe(Object error) => switch (error) {
 };
 
 /// The card in Settings › System.
-class SettingsTransferCard extends ConsumerWidget {
+class SettingsTransferCard extends StatelessWidget {
   const SettingsTransferCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return SettingsRow(
       title: l10n.allSettingsInOneFile,
       subtitle: l10n.settingsFileHint,
@@ -201,12 +210,12 @@ class SettingsTransferCard extends ConsumerWidget {
         children: [
           OutlinedButton(
             key: const Key('settings_import'),
-            onPressed: () => importSettingsFile(context, ref),
+            onPressed: () => importSettingsFile(context),
             child: Text(l10n.importEllipsis),
           ),
           FilledButton(
             key: const Key('settings_export'),
-            onPressed: () => exportSettingsFile(context, ref),
+            onPressed: () => exportSettingsFile(context),
             child: Text(l10n.exportEllipsis),
           ),
         ],

@@ -269,19 +269,46 @@ final followCandidatesProvider = Provider<ListSnapshot<FollowCandidate>>((ref) {
 });
 
 /// The people being followed, as rows the manage list can draw.
+///
+/// Names and avatars come from whichever joined room knows each person — a
+/// followed person can be in several rooms or, after leaving them all, none,
+/// in which case the id is the only honest thing to show. Gathered in one
+/// pass over the rooms: this runs on every sync tick, and asking each room
+/// for its members once per followed person, twice, did that work over again
+/// for every name on the list.
 final followingProvider = Provider<ListSnapshot<FollowCandidate>>((ref) {
   ref.watch(matrixTickProvider);
 
   final client = ref.watch(clientProvider);
   final prefs = ref.watch(activityPrefsProvider);
+  final following = prefs.following;
+
+  final names = <String, String>{};
+  final avatars = <String, String>{};
+  if (following.isNotEmpty) {
+    for (final room in _activeRooms(client)) {
+      for (final user in room.getParticipants()) {
+        if (!following.contains(user.id)) continue;
+        // The first room that knows the person names them; the first that
+        // has a picture for them supplies it, which may be a later one.
+        names.putIfAbsent(
+          user.id,
+          () => displaySafeName(user.calcDisplayname()),
+        );
+        if (user.avatarUrl case final avatar?) {
+          avatars.putIfAbsent(user.id, avatar.toString);
+        }
+      }
+    }
+  }
 
   final entries =
       [
-        for (final userId in prefs.following)
+        for (final userId in following)
           FollowCandidate(
             userId: userId,
-            displayName: _displayNameOf(client, userId),
-            avatarMxc: _avatarOf(client, userId),
+            displayName: names[userId] ?? userId,
+            avatarMxc: avatars[userId],
           ),
       ]..sort(
         (a, b) =>
@@ -290,29 +317,3 @@ final followingProvider = Provider<ListSnapshot<FollowCandidate>>((ref) {
 
   return ListSnapshot(entries);
 });
-
-/// Finds a name for someone from whichever joined room knows them.
-///
-/// A followed person can be in several rooms or, after leaving them all, none —
-/// in which case the id is the only honest thing to show.
-String _displayNameOf(Client client, String userId) {
-  for (final room in _activeRooms(client)) {
-    final user = room
-        .getParticipants()
-        .where((u) => u.id == userId)
-        .firstOrNull;
-    if (user != null) return displaySafeName(user.calcDisplayname());
-  }
-  return userId;
-}
-
-String? _avatarOf(Client client, String userId) {
-  for (final room in _activeRooms(client)) {
-    final user = room
-        .getParticipants()
-        .where((u) => u.id == userId)
-        .firstOrNull;
-    if (user?.avatarUrl != null) return user!.avatarUrl.toString();
-  }
-  return null;
-}
