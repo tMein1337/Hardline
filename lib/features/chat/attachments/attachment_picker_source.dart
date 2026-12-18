@@ -15,6 +15,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../../l10n/l10n.dart';
+import '../../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_web.dart'
+    show downloadBytes;
 import 'attachment_staging.dart' show stagePicked;
 
 /// Opens the file dialog and returns the picked files, for [stagePicked].
@@ -81,7 +84,7 @@ Future<void> writeChosenFile(
   String? mimeType,
 }) async {
   if (kIsWeb) {
-    await XFile.fromData(bytes, name: path, mimeType: mimeType).saveTo(path);
+    downloadBytes(bytes, path, mimeType: mimeType);
     return;
   }
   await File(path).writeAsBytes(bytes, flush: true);

@@ -4,6 +4,8 @@
 // The desktop side of `browser_web.dart`: nothing to do, since the
 // callers only reach these in a browser.
 
+import 'dart:typed_data';
+
 Future<bool> tryBrowserLock(String name) async => true;
 
 Future<void> releaseBrowserLock(String name) async {}
@@ -23,3 +25,5 @@ void removeBrowserValues(String prefix) {}
 bool browserHasLocks() => true;
 
 void reloadPage() {}
+
+void downloadBytes(Uint8List bytes, String name, {String? mimeType}) {}

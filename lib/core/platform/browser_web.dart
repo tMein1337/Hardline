@@ -3,7 +3,8 @@
 
 /// What the web build asks of the browser directly: a lock across tabs,
 /// deleting the IndexedDB database of an account's store, small per-account
-/// values in localStorage, and the page's base address.
+/// values in localStorage, the page's base address, reloading it, and
+/// downloads.
 library;
 
 import 'dart:async';
@@ -240,3 +241,44 @@ external void _reload();
 
 /// Loads the page again, which starts the app from the beginning.
 void reloadPage() => _reload();
+
+@JS('Blob')
+extension type _Blob._(JSObject _) implements JSObject {
+  external factory _Blob(JSArray<JSUint8Array> parts, _BlobOptions options);
+}
+
+extension type _BlobOptions._(JSObject _) implements JSObject {
+  external factory _BlobOptions({String type});
+}
+
+@JS('URL.createObjectURL')
+external String _createObjectUrl(_Blob blob);
+
+@JS('URL.revokeObjectURL')
+external void _revokeObjectUrl(String url);
+
+@JS('document.createElement')
+external _Anchor _createElement(String tag);
+
+extension type _Anchor._(JSObject _) implements JSObject {
+  external set href(String value);
+  external set download(String value);
+  external void click();
+}
+
+/// Hands [bytes] to the browser as a download named [name].
+///
+/// The object URL is given back once the browser has had time to take the
+/// bytes, so a saved file does not stay in the tab's memory until it closes.
+void downloadBytes(Uint8List bytes, String name, {String? mimeType}) {
+  final blob = _Blob(
+    [bytes.toJS].toJS,
+    _BlobOptions(type: mimeType ?? 'application/octet-stream'),
+  );
+  final url = _createObjectUrl(blob);
+  _createElement('a')
+    ..href = url
+    ..download = name
+    ..click();
+  Timer(const Duration(minutes: 1), () => _revokeObjectUrl(url));
+}
