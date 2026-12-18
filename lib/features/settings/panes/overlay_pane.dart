@@ -8,9 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey_action.dart';
-import '../../hotkeys/hotkey_keys.dart';
-import '../../hotkeys/hotkeys_controller.dart';
 import '../../overlay/overlay_channel.dart';
 import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
@@ -343,6 +340,7 @@ class _LayoutEditor extends ConsumerWidget {
                   ),
                 ),
               ),
+            _MoveOverlayButton(layoutId: layout.id),
             IconButton(
               tooltip: l10n.duplicate,
               iconSize: 16,
@@ -454,21 +452,7 @@ class _LayoutEditor extends ConsumerWidget {
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
-        Text(
-          // The chord can be unbound now that it lives in the shared store,
-          // and "dragging the overlay itself — Not set." is not a sentence.
-          switch (ref.watch(hotkeysProvider)[HotkeyAction.overlayEdit]) {
-            final chord? => l10n.positionSetDraggingOverlay(hotkeyLabel(chord)),
-            _ => l10n.positionSetDraggingOverlayItself(
-              HotkeyAction.overlayEdit.label,
-            ),
-          },
-          style: context.text.timestamp,
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _MoveOverlayButton(layoutId: layout.id),
-        ),
+        Text(l10n.positionMoveDragDone, style: context.text.timestamp),
       ],
     );
   }
@@ -479,8 +463,11 @@ class _LayoutEditor extends ConsumerWidget {
 /// The chord does the same from inside a game. This is the way in where there
 /// is no chord: none bound yet, or Wayland, which has no global chords.
 ///
-/// Moves the layout it sits under, not whichever the program in front uses —
-/// with the settings open, that would be Hardline's own.
+/// Moves the layout in whose row it sits, not whichever the program in front
+/// uses — with the settings open, that would be Hardline's own.
+///
+/// A compact text button in the floating layouts, an icon beside Duplicate
+/// and Delete in the legacy one.
 class _MoveOverlayButton extends ConsumerWidget {
   const _MoveOverlayButton({required this.layoutId});
 
@@ -488,17 +475,28 @@ class _MoveOverlayButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return TextButton.icon(
-      key: const Key('overlay_move'),
-      onPressed:
-          ref.watch(overlayPrefsProvider).enabled &&
-              ref.watch(overlayUnavailableProvider).value == null
-          ? () => ref
-                .read(overlayControllerProvider)
-                .setEditing(true, layoutId: layoutId)
-          : null,
-      icon: const Icon(Icons.open_with, size: 16),
-      label: Text(l10n.moveOverlay),
+    final onPressed =
+        ref.watch(overlayPrefsProvider).enabled &&
+            ref.watch(overlayUnavailableProvider).value == null
+        ? () => ref
+              .read(overlayControllerProvider)
+              .setEditing(true, layoutId: layoutId)
+        : null;
+    final key = Key('overlay_move_$layoutId');
+    if (context.shapes.floating) {
+      return TextButton(
+        key: key,
+        style: _compactButton(context),
+        onPressed: onPressed,
+        child: Text(l10n.moveOverlay),
+      );
+    }
+    return IconButton(
+      key: key,
+      tooltip: l10n.moveOverlay,
+      iconSize: 16,
+      icon: Icon(Icons.open_with, color: context.colors.textMuted),
+      onPressed: onPressed,
     );
   }
 }

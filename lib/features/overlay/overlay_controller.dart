@@ -718,15 +718,19 @@ class OverlayController {
 ///
 /// Sent across rather than looked up on the far side: the overlay isolate would
 /// otherwise have to load the theme system, the preferences and the palette
-/// files a second time to arrive at the same three colours.
+/// files a second time to arrive at the same colours.
 OverlayPalette overlayPaletteFrom({
   required Color speakingRing,
   required Color text,
   required Color plate,
+  required Color accent,
+  required Color onAccent,
 }) => OverlayPalette(
   speakingRing: speakingRing.toARGB32(),
   text: text.toARGB32(),
   plate: plate.toARGB32(),
+  accent: accent.toARGB32(),
+  onAccent: onAccent.toARGB32(),
 );
 
 /// Fetches an avatar thumbnail as bytes.

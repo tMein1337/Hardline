@@ -84,12 +84,16 @@ class OverlayPalette {
     required this.speakingRing,
     required this.text,
     required this.plate,
+    this.accent = 0xFFFF7A18,
+    this.onAccent = 0xFF141414,
   });
 
   factory OverlayPalette.fromJson(Map<String, Object?> json) => OverlayPalette(
     speakingRing: json['ring'] is int ? json['ring']! as int : 0xFFFF7A18,
     text: json['text'] is int ? json['text']! as int : 0xFFFFFFFF,
     plate: json['plate'] is int ? json['plate']! as int : 0xFF08080A,
+    accent: json['accent'] is int ? json['accent']! as int : 0xFFFF7A18,
+    onAccent: json['onAccent'] is int ? json['onAccent']! as int : 0xFF141414,
   );
 
   /// The colour the runner turns into a hole through to whatever is behind.
@@ -126,10 +130,17 @@ class OverlayPalette {
   /// than towards the game behind it. See [chromaKey].
   final int plate;
 
+  /// The app's accent and the text that sits on it: the Done button in edit
+  /// mode, which is the one primary action the overlay ever shows.
+  final int accent;
+  final int onAccent;
+
   Map<String, Object?> toJson() => {
     'ring': speakingRing,
     'text': text,
     'plate': plate,
+    'accent': accent,
+    'onAccent': onAccent,
   };
 
   @override
@@ -138,10 +149,12 @@ class OverlayPalette {
       other is OverlayPalette &&
           speakingRing == other.speakingRing &&
           text == other.text &&
-          plate == other.plate;
+          plate == other.plate &&
+          accent == other.accent &&
+          onAccent == other.onAccent;
 
   @override
-  int get hashCode => Object.hash(speakingRing, text, plate);
+  int get hashCode => Object.hash(speakingRing, text, plate, accent, onAccent);
 }
 
 /// Everything the HUD needs, minus who is talking at this instant.

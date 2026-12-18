@@ -1193,18 +1193,6 @@
   "drafts": "Drafts",
   "dragCardTopMove": "Drag a card by its top to move it. Add cards with + below.",
   "dragEdgeAboveLive": "Drag the edge above \"Live now\"",
-  "dragOverlayItselfBind": "• Drag the overlay itself. Bind \"{label}\" in Hotkeys first.",
-  "@dragOverlayItselfBind": {
-    "placeholders": {
-      "label": {}
-    }
-  },
-  "dragOverlayItselfChord": "• Drag the overlay itself: {chord}",
-  "@dragOverlayItselfChord": {
-    "placeholders": {
-      "chord": {}
-    }
-  },
   "dragPlaceOverlayPress": "Drag to place the overlay, then click Done.",
   "duplicate": "Duplicate",
   "durationHours": "{count, plural, =1{1 hour} other{{count} hours}}",
@@ -2230,6 +2218,7 @@
   "moveCallSideCard": "Move the call to the side card",
   "moveDown": "Move down",
   "moveLowPriority": "Move to low priority",
+  "positionMoveDragDone": "Position: “Move the overlay”, drag it, then click Done.",
   "moveOverlay": "Move the overlay",
   "moveUp": "Move up",
   "movesReadingNotVoice": "Moves the reading, not your voice: raise it until talking fills about two thirds of the bar.",
@@ -3237,18 +3226,6 @@
   "@pollQuestion": {
     "placeholders": {
       "question": {}
-    }
-  },
-  "positionSetDraggingOverlay": "Position is set by dragging the overlay itself — {chord}.",
-  "@positionSetDraggingOverlay": {
-    "placeholders": {
-      "chord": {}
-    }
-  },
-  "positionSetDraggingOverlayItself": "Position is set by dragging the overlay itself. Bind \"{label}\" in Settings › Hotkeys to be able to.",
-  "@positionSetDraggingOverlayItself": {
-    "placeholders": {
-      "label": {}
     }
   },
   "powerLevel": "Your power level",

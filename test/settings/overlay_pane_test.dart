@@ -69,6 +69,31 @@ void main() {
     expect(find.text('Preview · ${first.name}'.toUpperCase()), findsOneWidget);
   });
 
+  testWidgets('every layout row has its own Move the overlay button', (
+    tester,
+  ) async {
+    await pump(tester);
+    final first = container.read(overlayPrefsProvider).layouts.single;
+    await tester.tap(find.byKey(Key('overlay_duplicate_${first.id}')));
+    await tester.pump();
+    final copy = container.read(overlayPrefsProvider).layouts.last;
+
+    for (final layout in [first, copy]) {
+      expect(find.byKey(Key('overlay_move_${layout.id}')), findsOneWidget);
+    }
+    // Move the overlay, Duplicate, Delete — in that order.
+    final move = tester.getCenter(find.byKey(Key('overlay_move_${copy.id}')));
+    final duplicate = tester.getCenter(
+      find.byKey(Key('overlay_duplicate_${copy.id}')),
+    );
+    final delete = tester.getCenter(
+      find.byKey(Key('overlay_delete_${copy.id}')),
+    );
+    expect(move.dx, lessThan(duplicate.dx));
+    expect(duplicate.dx, lessThan(delete.dx));
+    expect(move.dy, closeTo(delete.dy, 1));
+  });
+
   testWidgets('Add game points a game at the selected layout', (tester) async {
     await pump(tester);
     final layout = container.read(overlayPrefsProvider).layouts.single;

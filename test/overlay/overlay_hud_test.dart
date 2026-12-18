@@ -233,4 +233,72 @@ void main() {
     expect(bobPosition.dx, greaterThan(alicePosition.dx));
     expect(bobPosition.dy, closeTo(alicePosition.dy, 1));
   });
+
+  group('edit mode', () {
+    Widget editHost(OverlayLayout layout) => MaterialApp(
+      home: Material(
+        type: MaterialType.transparency,
+        child: SizedBox(
+          width: 800,
+          height: 600,
+          child: OverlayHud(
+            snapshot: snapshot(layout: layout, editing: true),
+            speaking: const {},
+            onEditDone: () {},
+            keyed: false,
+          ),
+        ),
+      ),
+    );
+
+    final done = find.byKey(const Key('overlay_edit_done'));
+
+    testWidgets('the people stay where they will be once editing ends', (
+      tester,
+    ) async {
+      const layout = OverlayLayout(id: 'a', name: 'A', x: 0.5, y: 0.5);
+      await tester.pumpWidget(editHost(layout));
+      await tester.pumpAndSettle();
+      final editing = tester.getTopLeft(rowOf(alice));
+
+      await tester.pumpWidget(host(snapshot(layout: layout), const {}));
+      await tester.pumpAndSettle();
+
+      // The dashed frame grows outwards; it must not push the roster.
+      expect(tester.getTopLeft(rowOf(alice)), editing);
+    });
+
+    testWidgets('Done sits just above the overlay and moves with it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        editHost(const OverlayLayout(id: 'a', name: 'A', x: 0.05, y: 0.5)),
+      );
+      await tester.pumpAndSettle();
+      final roster = tester.getTopLeft(rowOf(alice));
+      final first = tester.getRect(done);
+      expect(first.bottom, lessThan(roster.dy));
+      expect(roster.dy - first.bottom, lessThan(30));
+
+      await tester.pumpWidget(
+        editHost(const OverlayLayout(id: 'a', name: 'A', x: 0.15, y: 0.6)),
+      );
+      await tester.pumpAndSettle();
+      final moved = tester.getRect(done);
+      expect(moved.left - first.left, closeTo(800 * 0.1, 1));
+      expect(moved.top - first.top, closeTo(600 * 0.1, 1));
+    });
+
+    testWidgets('Done goes below the overlay when there is no room above', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        editHost(const OverlayLayout(id: 'a', name: 'A', x: 0.1, y: 0)),
+      );
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(done);
+      expect(rect.top, greaterThan(tester.getBottomLeft(rowOf(alice)).dy));
+      expect(rect.bottom, lessThanOrEqualTo(600));
+    });
+  });
 }

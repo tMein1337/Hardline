@@ -105,6 +105,8 @@ final overlayDriverProvider = Provider<void>((ref) {
       // comes from the window's own alpha instead, applied to the whole HUD
       // at once.
       plate: palette.floatingSurface,
+      accent: palette.accent,
+      onAccent: palette.textOnAccent,
     ),
   );
 
