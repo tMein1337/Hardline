@@ -81,12 +81,18 @@ class NetworkPrefs {
   if (match == null) return null;
   final port = int.parse(match[4]!);
   if (port < 1 || port > 65535) return null;
-  return (
-    host: match[3]!,
-    port: port,
-    user: match[1] == null ? null : Uri.decodeComponent(match[1]!),
-    password: match[2] == null ? null : Uri.decodeComponent(match[2]!),
-  );
+  // Throws on a stray `%` (`p%ss`), and this runs while the field is typed
+  // into: such a text is simply not a proxy yet.
+  try {
+    return (
+      host: match[3]!,
+      port: port,
+      user: match[1] == null ? null : Uri.decodeComponent(match[1]!),
+      password: match[2] == null ? null : Uri.decodeComponent(match[2]!),
+    );
+  } on ArgumentError {
+    return null;
+  }
 }
 
 /// Applies [prefs] to every HTTP client the app makes from now on: the

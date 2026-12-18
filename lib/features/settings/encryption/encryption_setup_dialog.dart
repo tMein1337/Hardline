@@ -64,32 +64,37 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
 
   RecoveryAction get _action => widget.action;
 
+  /// One for the dialog's life, not per attempt: "Try again" must reuse it,
+  /// because it remembers a recovery key a failed attempt already created.
+  late final EncryptionSetup _setup = EncryptionSetup(
+    client: ref.read(clientProvider),
+    askPassword: () => promptForText(
+      context,
+      title: l10n.confirm,
+      description: l10n.homeserverNeedsPasswordBefore,
+      hint: l10n.password,
+      confirmLabel: l10n.confirm2,
+      obscure: true,
+      // Sent as typed, as login sends it: a space at either end is part of it.
+      trim: false,
+    ),
+    askRecoveryKey: () => promptForRecoveryKey(
+      context,
+      title: _action == RecoveryAction.change
+          ? l10n.currentRecoveryKey
+          : l10n.existingRecoveryKey,
+      description: _action == RecoveryAction.change
+          ? l10n.sessionLacksKeysEnterCurrent
+          : l10n.accountHasSecretStorage,
+    ),
+  );
+
   Future<void> _start() async {
     setState(() {
       _step = _Step.running;
       _error = null;
     });
-
-    final setup = EncryptionSetup(
-      client: ref.read(clientProvider),
-      askPassword: () => promptForText(
-        context,
-        title: l10n.confirm,
-        description: l10n.homeserverNeedsPasswordBefore,
-        hint: l10n.password,
-        confirmLabel: l10n.confirm2,
-        obscure: true,
-      ),
-      askRecoveryKey: () => promptForRecoveryKey(
-        context,
-        title: _action == RecoveryAction.change
-            ? l10n.currentRecoveryKey
-            : l10n.existingRecoveryKey,
-        description: _action == RecoveryAction.change
-            ? l10n.sessionLacksKeysEnterCurrent
-            : l10n.accountHasSecretStorage,
-      ),
-    );
+    final setup = _setup;
 
     try {
       final key = await switch (_action) {

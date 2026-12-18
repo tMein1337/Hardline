@@ -272,7 +272,9 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
           for (final s in sessions) s.deviceId,
         ], auth: auth),
       );
-      if (done) ref.invalidate(deviceListProvider);
+      // A pane closed meanwhile has no list left to refresh, and its ref would
+      // throw.
+      if (done && mounted) ref.invalidate(deviceListProvider);
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.couldNotSignThose(error))),
@@ -356,20 +358,20 @@ class _SessionRow extends ConsumerWidget {
           const SizedBox(width: 8),
           if (session.canVerify && !verified) ...[
             FilledButton(
-              onPressed: () => card._verify(context, ref),
+              onPressed: () => card._verify(context),
               child: Text(l10n.verify),
             ),
             const SizedBox(width: 8),
           ],
           TextButton(
-            onPressed: () => card._rename(context, ref),
+            onPressed: () => card._rename(context),
             child: Text(l10n.rename2),
           ),
           if (!session.isCurrent) ...[
             const SizedBox(width: 8),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: colors.danger),
-              onPressed: () => card._signOut(context, ref),
+              onPressed: () => card._signOut(context),
               child: Text(l10n.signOut),
             ),
           ],
@@ -661,18 +663,18 @@ class _SessionCard extends ConsumerWidget {
             children: [
               if (session.canVerify)
                 FilledButton(
-                  onPressed: () => _verify(context, ref),
+                  onPressed: () => _verify(context),
                   child: Text(verified ? l10n.verifyAgain : l10n.verify),
                 ),
               if (session.canVerify) const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: () => _rename(context, ref),
+                onPressed: () => _rename(context),
                 child: Text(l10n.rename2),
               ),
               const Spacer(),
               if (!session.isCurrent)
                 TextButton(
-                  onPressed: () => _signOut(context, ref),
+                  onPressed: () => _signOut(context),
                   child: Text(
                     l10n.signOut,
                     style: TextStyle(color: colors.danger),
@@ -694,24 +696,38 @@ class _SessionCard extends ConsumerWidget {
     return ip == null ? l10n.lastSeenWhen(when) : l10n.lastSeenWhenIp(when, ip);
   }
 
-  Future<void> _verify(BuildContext context, WidgetRef ref) async {
-    final client = ref.read(clientProvider);
+  // The actions below read providers through the container rather than [ref]:
+  // a sync tick can rebuild the list and drop this card while a dialog or a
+  // request is still open, and a ConsumerWidget's ref throws once its element
+  // is unmounted — which would turn a request that went through into an error.
+
+  Future<void> _verify(BuildContext context) async {
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final client = providers.read(clientProvider);
     final keys = client.userDeviceKeys[client.userID]?.deviceKeys;
     final device = keys?[session.deviceId];
     if (device == null) return;
 
-    final request = await device.startVerification();
-    if (!context.mounted) return;
-    await VerificationDialog.show(context, VerificationSession(request));
+    try {
+      final request = await device.startVerification();
+      if (!context.mounted) return;
+      await VerificationDialog.show(context, VerificationSession(request));
+    } catch (error) {
+      debugPrint('Verifying ${session.deviceId} failed: $error');
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.verificationFailed)));
+    }
     // The badge is driven by the key store, which the sync tick already
     // refreshes — but the device list itself may now name a session differently.
-    ref.invalidate(deviceListProvider);
+    providers.invalidate(deviceListProvider);
     // A verification against a session that holds the cross-signing keys can
     // leave *this* one signed, which is what the encryption card reports.
-    ref.invalidate(encryptionStatusProvider);
+    providers.invalidate(encryptionStatusProvider);
   }
 
-  Future<void> _rename(BuildContext context, WidgetRef ref) async {
+  Future<void> _rename(BuildContext context) async {
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final name = await promptForText(
       context,
       title: l10n.renameSession,
@@ -721,14 +737,21 @@ class _SessionCard extends ConsumerWidget {
     );
     if (name == null) return;
 
-    await ref
-        .read(clientProvider)
-        .updateDevice(session.deviceId, displayName: name);
-    ref.invalidate(deviceListProvider);
+    try {
+      await providers
+          .read(clientProvider)
+          .updateDevice(session.deviceId, displayName: name);
+      providers.invalidate(deviceListProvider);
+    } catch (error) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.couldNotSaveError(error))),
+      );
+    }
   }
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final client = ref.read(clientProvider);
+  Future<void> _signOut(BuildContext context) async {
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final client = providers.read(clientProvider);
     final messenger = ScaffoldMessenger.of(context);
 
     try {
@@ -738,7 +761,7 @@ class _SessionCard extends ConsumerWidget {
         purpose: l10n.signingLabelOutNeeds(session.label),
         request: (auth) => client.deleteDevice(session.deviceId, auth: auth),
       );
-      if (done) ref.invalidate(deviceListProvider);
+      if (done) providers.invalidate(deviceListProvider);
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.couldNotSignSession(error))),

@@ -28,6 +28,16 @@ final identityServerProvider = FutureProvider<Uri?>((ref) async {
     final url = data['base_url'];
     return url is String && url.isNotEmpty ? Uri.tryParse(url) : null;
   }
+  return ref.watch(_suggestedIdentityServerProvider.future);
+});
+
+/// The identity server the homeserver suggests in `.well-known`, if any.
+///
+/// Its own provider so that it is fetched once per client: the one above
+/// recomputes on every Matrix tick (to notice account data changes), and
+/// must not send an HTTP request each time.
+final _suggestedIdentityServerProvider = FutureProvider<Uri?>((ref) async {
+  final client = ref.watch(clientProvider);
   try {
     final wellKnown = await client.getWellknown();
     return wellKnown.mIdentityServer?.baseUrl;
@@ -125,7 +135,7 @@ class IdentityServerSession {
     if (!hashed && !algorithms.contains('none')) return null;
     final address = hashed
         ? hashThreePid(email, 'email', pepper)
-        : l10n.emailEmail2(email.toLowerCase());
+        : plainThreePid(email, 'email');
     final response = await _http.post(
       _url('lookup'),
       headers: _auth,
@@ -162,6 +172,12 @@ String hashThreePid(String address, String medium, String pepper) {
   );
   return base64Url.encode(digest.bytes).replaceAll('=', '');
 }
+
+/// The address as the `none` lookup algorithm sends it: `"<address> <medium>"`.
+///
+/// Wire format the identity server matches on, so never translated.
+String plainThreePid(String address, String medium) =>
+    '${address.trim().toLowerCase()} $medium';
 
 /// The policies in a `GET /terms` answer, in English where offered.
 List<IdentityPolicy> policiesFromTerms(Map<String, Object?> json) {

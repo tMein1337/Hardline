@@ -202,7 +202,12 @@ class _IncomingVerificationListenerState
   void _onPendingChanged() {
     final pending = _pending;
     if (pending == null || !mounted) return;
-    if (pending.state != KeyVerificationState.askAccept) _dropPending();
+    if (pending.state == KeyVerificationState.askAccept) return;
+    _dropPending();
+    // Nobody else will: [_answer] disposes only what it took itself. Not now,
+    // because this runs inside the session's own notifyListeners, and not
+    // before the card that still shows it has been rebuilt away.
+    WidgetsBinding.instance.addPostFrameCallback((_) => pending.dispose());
   }
 
   VerificationSession? _dropPending() {

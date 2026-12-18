@@ -87,19 +87,23 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
   }
 
   Future<void> _save() async {
+    // Read up front: the pane can be closed while the requests run, and its
+    // ref throws once it is.
+    final profile = ref.read(profileControllerProvider.notifier);
+    final status = ref.read(ownStatusProvider.notifier);
     setState(() => _saving = true);
-    final name = _name.text.trim();
-    if (name.isNotEmpty && name != _savedName) {
-      await ref.read(profileControllerProvider.notifier).setDisplayName(name);
+    try {
+      final name = _name.text.trim();
+      if (name.isNotEmpty && name != _savedName) {
+        await profile.setDisplayName(name);
+      }
+      await status.set(OwnStatus(kind: _kind!, message: _message.text.trim()));
+    } finally {
+      // Without this a failure above would leave Save disabled for good.
+      if (mounted) setState(() => _saving = false);
     }
-    await ref
-        .read(ownStatusProvider.notifier)
-        .set(OwnStatus(kind: _kind!, message: _message.text.trim()));
     if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _saved = ref.read(profileControllerProvider) is! AsyncError;
-    });
+    setState(() => _saved = ref.read(profileControllerProvider) is! AsyncError);
     _flash?.cancel();
     _flash = Timer(const Duration(seconds: 2), () {
       if (mounted) setState(() => _saved = false);
@@ -288,7 +292,10 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                     const SizedBox(width: 4),
                     FilledButton(
                       key: const Key('account_save'),
-                      onPressed: _saving ? null : _save,
+                      // The controller runs one request at a time and drops
+                      // the rest, so a name saved during a picture upload would
+                      // be lost while still reported as saved.
+                      onPressed: _saving || busy ? null : _save,
                       child: Text(l10n.save),
                     ),
                   ],

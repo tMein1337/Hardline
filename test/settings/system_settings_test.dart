@@ -35,6 +35,8 @@ void main() {
       expect(parseProxy('proxy.example.org:0'), isNull);
       expect(parseProxy('proxy.example.org:70000'), isNull);
       expect(parseProxy('a b:80'), isNull);
+      // A stray percent sign is not an escape: invalid, not an exception.
+      expect(parseProxy('ole:p%ss@10.0.0.1:8080'), isNull);
     });
   });
 
