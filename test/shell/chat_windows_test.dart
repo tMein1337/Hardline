@@ -543,6 +543,24 @@ void main() {
       expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_c]);
     });
 
+    test('closed by "Close all windows" on the taskbar, still open', () async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      final windows = c.read(chatWindowsProvider.notifier);
+      await windows.open(_b, roomName: 'Bravo');
+      // The chat window gets its close a moment before the main window.
+      platform.closeHandler!(1);
+      final closing = platform.closeAllHandler!();
+      await settleClose();
+      await closing;
+
+      final next = _FakePlatform();
+      final c2 = await container(next);
+      await turnOn(c2);
+      await c2.read(chatWindowsProvider.notifier).reopen();
+      expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_b]);
+    });
+
     test('nothing while the setting is off, its default', () async {
       final platform = _FakePlatform();
       final c = await container(platform);

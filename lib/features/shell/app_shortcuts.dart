@@ -12,6 +12,7 @@ import '../search/search_prefs.dart';
 import '../search/search_query.dart';
 import 'recent_rooms.dart';
 import 'room_navigation.dart';
+import 'chat_windows.dart';
 import 'selection_providers.dart';
 import 'shortcuts_overview.dart';
 
@@ -61,9 +62,10 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
     );
     if (action == null) return false;
     // The keyboard is the whole engine's, and a chat window is another view
-    // of it: a key typed there is not for this window.
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused != null && View.maybeOf(focused) != View.maybeOf(context)) {
+    // of it: a key typed while one is in front is not for this window. Asked
+    // of the windows, as the runner reports them, rather than of the focus,
+    // which need not follow a click on a title bar into its view.
+    if (ref.read(chatWindowsProvider).any((entry) => entry.active)) {
       return false;
     }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;

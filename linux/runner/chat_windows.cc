@@ -217,6 +217,23 @@ gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
   return FALSE;
 }
 
+// Where the window was and how big while not maximised or full screen: what
+// getFrame reports while it is, as Windows' normal placement does.
+struct NormalFrame {
+  gint x, y, width, height;
+};
+constexpr char kNormalFrame[] = "hardline-normal-frame";
+
+gboolean configure_cb(GtkWidget* widget, GdkEvent* event, gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(widget);
+  if (is_maximized(window)) return FALSE;
+  auto* frame = g_new(NormalFrame, 1);
+  gtk_window_get_position(window, &frame->x, &frame->y);
+  gtk_window_get_size(window, &frame->width, &frame->height);
+  g_object_set_data_full(G_OBJECT(window), kNormalFrame, frame, g_free);
+  return FALSE;
+}
+
 // Wider by |by| logical pixels for the members card, or narrower if negative,
 // though never by more than was added. A maximised or full-screen window
 // keeps its size for now, and changes once it is back to normal, so that it
@@ -353,6 +370,8 @@ int64_t open_window(ChatWindowHost* host, const gchar* title, gint width,
                    host);
   g_signal_connect_after(window, "window-state-event",
                          G_CALLBACK(chat_window_state_cb), host);
+  g_signal_connect(window, "configure-event", G_CALLBACK(configure_cb),
+                   nullptr);
   host->windows[view_id] = window;
   return view_id;
 }
@@ -435,8 +454,17 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
                           fl_value_get_bool(on_top));
     } else if (g_strcmp0(method, "getFrame") == 0) {
       gint x = 0, y = 0, frame_width = 0, frame_height = 0;
-      gtk_window_get_position(it->second, &x, &y);
-      gtk_window_get_size(it->second, &frame_width, &frame_height);
+      const auto* normal = static_cast<const NormalFrame*>(
+          g_object_get_data(G_OBJECT(it->second), kNormalFrame));
+      if (is_maximized(it->second) && normal != nullptr) {
+        x = normal->x;
+        y = normal->y;
+        frame_width = normal->width;
+        frame_height = normal->height;
+      } else {
+        gtk_window_get_position(it->second, &x, &y);
+        gtk_window_get_size(it->second, &frame_width, &frame_height);
+      }
       // Without the members card, which opens closed next time.
       frame_width = MAX(1, frame_width - extra_width_of(it->second));
       g_autoptr(FlValue) result = fl_value_new_map();

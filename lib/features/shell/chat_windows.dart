@@ -617,6 +617,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final platform = _platform;
     final session = _session;
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
+    if (forget) session.noteForgotten(entry.roomId);
     session.views.remove(viewId);
     state = [
       for (final e in state)
@@ -631,7 +632,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     await Future.wait([
       closed.future,
       ?session.remember(entry.roomId, frame),
-      if (forget) session.markOpen(entry.roomId, false),
+      if (forget && !session.closingAll) session.markOpen(entry.roomId, false),
     ]);
   }
 
@@ -669,8 +670,15 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// No earlier answer from here: the runner takes one as leave to destroy
   /// the windows, whose views may still be in the tree.
   Future<void> closeAll() async {
+    // For good: what is still on its way out counts as open at the next
+    // start, and the main window or the account goes with it.
+    final session = _session..closingAll = true;
     await Future.wait([
       for (final entry in state) _close(entry.viewId, forget: false),
+      // "Close all windows" on the taskbar closes the chat windows a moment
+      // before the main window, each as if by hand: they still count as
+      // open at the next start.
+      session.unforgetRecent(),
     ]);
   }
 
@@ -770,6 +778,26 @@ class _Session {
       debugPrint('[chat windows] open rooms: $error');
     }
     return [];
+  }
+
+  /// Rooms whose window the person closed, and when: see [unforgetRecent].
+  final _forgotten = <String, DateTime>{};
+
+  /// Set once the main window closes: from then on no window counts as
+  /// closed by hand.
+  bool closingAll = false;
+
+  void noteForgotten(String roomId) => _forgotten[roomId] = DateTime.now();
+
+  /// Counts the windows closed in the last two seconds as open again.
+  Future<void> unforgetRecent() async {
+    final since = DateTime.now().subtract(const Duration(seconds: 2));
+    final recent = [
+      for (final MapEntry(:key, :value) in _forgotten.entries)
+        if (value.isAfter(since)) key,
+    ];
+    _forgotten.clear();
+    await Future.wait([for (final roomId in recent) markOpen(roomId, true)]);
   }
 
   Future<void> markOpen(String roomId, bool open) {
