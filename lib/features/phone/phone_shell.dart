@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../theme/app_layout.dart';
 import '../../theme/shapes.dart';
 import '../../theme/theme_context.dart';
 import '../chat/backgrounds/chat_background.dart';
@@ -38,11 +39,37 @@ final phoneTabProvider = NotifierProvider<PhoneTabController, PhoneTab>(
 /// The same cards on the same base plate as the desktop's floating layouts,
 /// whichever layout is chosen there: the legacy columns have no phone
 /// version.
-class PhoneShell extends ConsumerWidget {
+class PhoneShell extends ConsumerStatefulWidget {
   const PhoneShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PhoneShell> createState() => _PhoneShellState();
+}
+
+class _PhoneShellState extends ConsumerState<PhoneShell> {
+  late final PhoneLayoutActive _active;
+
+  @override
+  void initState() {
+    super.initState();
+    // Rooms opened from search or a notification are filed by the floating
+    // rules while this is on screen (`placementLayoutProvider`). Not during
+    // build: providers may not change then.
+    _active = ref.read(phoneLayoutActiveProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _active.set(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    final active = _active;
+    WidgetsBinding.instance.addPostFrameCallback((_) => active.set(false));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final shapes = theme.extension<AppShapes>();
     final floating = shapes == null || shapes.floating

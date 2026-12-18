@@ -57,3 +57,30 @@ class LayoutController extends Notifier<AppLayout> {
 final layoutProvider = NotifierProvider<LayoutController, AppLayout>(
   LayoutController.new,
 );
+
+/// Whether the phone layout is on screen (`phone_shell.dart`), which uses the
+/// floating rules whatever layout is chosen.
+class PhoneLayoutActive extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  /// Also called once the shell is gone, when the app may be closing.
+  void set(bool value) {
+    if (ref.mounted) state = value;
+  }
+}
+
+final phoneLayoutActiveProvider = NotifierProvider<PhoneLayoutActive, bool>(
+  PhoneLayoutActive.new,
+);
+
+/// The layout whose rules decide where a room is filed: the chosen one, or
+/// Simple while the phone layout shows the floating dock and room lists in
+/// its place.
+final placementLayoutProvider = Provider<AppLayout>((ref) {
+  final layout = ref.watch(layoutProvider);
+  if (!layout.isFloating && ref.watch(phoneLayoutActiveProvider)) {
+    return AppLayout.simple;
+  }
+  return layout;
+});

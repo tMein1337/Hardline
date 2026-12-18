@@ -1,21 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
-import 'phone_layout.dart';
 
-/// Keeps the app's controls clear of the notch, the status bar and the home
-/// indicator when it runs as a web app on a phone's home screen.
+/// Keeps the app clear of the notch, the status bar and the home indicator
+/// when it runs as a web app on a phone's home screen.
 ///
-/// The page reaches every edge (`browserSafeArea`). The phone layout draws
-/// its background there and keeps its controls inside the padding this puts
-/// into [MediaQuery]; the desktop layouts, which do not read the padding,
-/// are simply moved inside it.
+/// The page reaches every edge (`browserSafeArea`), so that the status bar
+/// shows the app's own background rather than the browser's. Everything is
+/// then laid out inside the insets, the phone layout, the sign-in and the
+/// sheets alike. Always the same widgets whatever the insets, so a rotation
+/// or the first read of them does not rebuild the app below.
 class BrowserSafeArea extends StatefulWidget {
   const BrowserSafeArea({super.key, required this.child});
 
@@ -56,30 +54,15 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
 
   @override
   Widget build(BuildContext context) {
-    if (_insets == EdgeInsets.zero) return widget.child;
-    final media = MediaQuery.of(context);
-    if (!isPhoneLayout(context)) {
-      return ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: Padding(padding: _insets, child: widget.child),
-      );
-    }
-    EdgeInsets widest(EdgeInsets a) => EdgeInsets.fromLTRB(
-      math.max(a.left, _insets.left),
-      math.max(a.top, _insets.top),
-      math.max(a.right, _insets.right),
-      // The keyboard covers the home indicator; while it is up, what is
-      // above the keyboard needs no room for it.
-      media.viewInsets.bottom > 0
-          ? a.bottom
-          : math.max(a.bottom, _insets.bottom),
-    );
-    return MediaQuery(
-      data: media.copyWith(
-        padding: widest(media.padding),
-        viewPadding: widest(media.viewPadding),
+    // The keyboard covers the home indicator: while it is up, the app ends
+    // at the keyboard and needs no room for it.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Padding(
+        padding: keyboard ? _insets.copyWith(bottom: 0) : _insets,
+        child: widget.child,
       ),
-      child: widget.child,
     );
   }
 }

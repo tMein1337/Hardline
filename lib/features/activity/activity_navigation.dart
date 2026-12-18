@@ -35,7 +35,7 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   final spaceId = placeOfRoom(
     read(clientProvider),
     roomId,
-    read(layoutProvider),
+    read(placementLayoutProvider),
   );
 
   read(selectedSpaceIdProvider.notifier).select(spaceId);

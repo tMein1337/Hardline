@@ -12,6 +12,7 @@ import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -203,6 +204,19 @@ void main() {
       expect(tapped, isTrue);
       expect(find.byType(BottomSheet), findsNothing);
     });
+  });
+
+  test('rooms are filed by the floating rules while the phone layout shows, '
+      'even with Legacy chosen', () async {
+    SharedPreferences.setMockInitialValues({'app_layout_v1': 'legacy'});
+    final prefs = await SharedPreferences.getInstance();
+    final c = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(c.dispose);
+    expect(c.read(placementLayoutProvider), AppLayout.legacy);
+    c.read(phoneLayoutActiveProvider.notifier).set(true);
+    expect(c.read(placementLayoutProvider), AppLayout.simple);
   });
 
   group('a message on a phone', () {

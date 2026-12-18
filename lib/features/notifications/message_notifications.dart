@@ -42,7 +42,7 @@ void _openRoom(Ref ref, String roomId) {
   final spaceId = placeOfRoom(
     ref.read(clientProvider),
     roomId,
-    ref.read(layoutProvider),
+    ref.read(placementLayoutProvider),
   );
   ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
   ref

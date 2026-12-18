@@ -55,8 +55,8 @@ cards and context menus comes up as sheets from the bottom. Hold a message
 for its reactions and actions, swipe it to the right to answer it; hold a
 room for its menu. Swipe a chat from the left edge or tap Back to leave it.
 Every gesture has a button that does the same. As a home-screen web app the
-page reaches under the notch and the home indicator, and the controls keep
-clear of both.
+app's background reaches under the status bar and the home indicator, and
+the app itself keeps clear of both.
 
 ## Building
 

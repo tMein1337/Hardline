@@ -37,7 +37,7 @@ class HomeShell extends ConsumerWidget {
     final layout = ref.watch(layoutProvider);
     // "Other rooms" exists only in the floating layouts; the legacy rail
     // files those rooms under Home.
-    ref.listen(layoutProvider, (_, next) {
+    ref.listen(placementLayoutProvider, (_, next) {
       if (!next.isFloating &&
           ref.read(selectedSpaceIdProvider) == kOtherRoomsId) {
         ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
