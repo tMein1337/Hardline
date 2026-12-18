@@ -52,6 +52,9 @@ release also contains components that are not resolved through
   with **Sonic** (Apache-2.0) for playback speed, and on
   Windows **SDL2** (zlib), redistributed as `SDL2.dll`. On
   Linux SDL2, libopus and libogg are the system's own.
+- **gtk-layer-shell** (MIT), on Linux, which puts the call
+  overlay above other windows on Wayland. Linked
+  dynamically; it is the system's own and not shipped here.
 - The **Microsoft Visual C++ runtime** — `msvcp140*.dll`,
   `vcruntime140*.dll` and `concrt140.dll` — which IS
   redistributed here, unmodified, beside the executable, so

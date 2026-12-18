@@ -34,6 +34,7 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
       description: l10n.showsWhoTalkingTop,
       aside: _OverlayPreview(layout: selected),
       children: [
+        const _UnavailableNotice(),
         SettingsLabel(l10n.callOverlay),
         SettingsToggleRow(
           key: const Key('overlay_enabled'),
@@ -42,13 +43,14 @@ class _FloatingOverlayState extends ConsumerState<_FloatingOverlay> {
           subtitle: l10n.whoTalkingTopFull,
           onChanged: notifier.setEnabled,
         ),
-        SettingsToggleRow(
-          key: const Key('overlay_exclude_capture'),
-          value: prefs.excludeFromCapture,
-          title: l10n.hideScreenShares,
-          subtitle: l10n.othersWouldSeeCopy,
-          onChanged: notifier.setExcludeFromCapture,
-        ),
+        if (OverlayChannel.canExcludeFromCapture)
+          SettingsToggleRow(
+            key: const Key('overlay_exclude_capture'),
+            value: prefs.excludeFromCapture,
+            title: l10n.hideScreenShares,
+            subtitle: l10n.othersWouldSeeCopy,
+            onChanged: notifier.setExcludeFromCapture,
+          ),
         const SizedBox(height: 8),
         Text(l10n.gamesExclusiveFullscreenBypass, style: note),
         const SizedBox(height: 22),
@@ -229,16 +231,19 @@ class _LayoutRowState extends State<_LayoutRow> {
                 ),
               ),
               const SizedBox(width: 8),
+              _MoveOverlayButton(layoutId: layout.id),
+              const SizedBox(width: 6),
               TextButton(
                 key: Key('overlay_duplicate_${layout.id}'),
+                style: _compactButton(context),
                 onPressed: widget.onDuplicate,
                 child: Text(l10n.duplicate),
               ),
               if (!widget.isDefault && widget.canDelete) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 TextButton(
                   key: Key('overlay_delete_${layout.id}'),
-                  style: TextButton.styleFrom(foregroundColor: colors.danger),
+                  style: _compactButton(context, foreground: colors.danger),
                   onPressed: widget.onDelete,
                   child: Text(l10n.delete),
                 ),
@@ -249,6 +254,30 @@ class _LayoutRowState extends State<_LayoutRow> {
       ),
     );
   }
+}
+
+/// A compact neutral button, for actions inside a row or a card.
+///
+/// 26 high with a faint fill, so a row of them reads as secondary next to the
+/// one accent button a page may have.
+ButtonStyle _compactButton(BuildContext context, {Color? foreground}) {
+  final colors = context.colors;
+  return TextButton.styleFrom(
+    foregroundColor: foreground ?? colors.textHeader,
+    backgroundColor: colors.textHeader.withValues(alpha: 0.06),
+    disabledForegroundColor: colors.textMuted,
+    disabledBackgroundColor: colors.textHeader.withValues(alpha: 0.03),
+    minimumSize: const Size(0, 26),
+    fixedSize: const Size.fromHeight(26),
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    visualDensity: VisualDensity.compact,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    textStyle: context.text.buttonLabel.copyWith(
+      fontSize: context.text.sized(12),
+      fontWeight: FontWeight.w600,
+    ),
+  );
 }
 
 class _SmallTag extends StatelessWidget {
@@ -549,10 +578,7 @@ class _SelectedLayout extends ConsumerWidget {
         SettingsLabel(l10n.placementAllLayouts),
         _MonitorPicker(prefs: prefs),
         const SizedBox(height: 6),
-        Text(switch (ref.watch(hotkeysProvider)[HotkeyAction.overlayEdit]) {
-          final chord? => l10n.dragOverlayItselfChord(hotkeyLabel(chord)),
-          _ => l10n.dragOverlayItselfBind(HotkeyAction.overlayEdit.label),
-        }, style: note),
+        Text(l10n.positionMoveDragDone, style: note),
       ],
     );
   }
@@ -585,6 +611,8 @@ class _OverlayPreview extends ConsumerWidget {
       speakingRing: colors.voiceSpeakingRing.toARGB32(),
       text: colors.textPrimary.toARGB32(),
       plate: colors.floatingSurface.toARGB32(),
+      accent: colors.accent.toARGB32(),
+      onAccent: colors.textOnAccent.toARGB32(),
     );
 
     return Column(

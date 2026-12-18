@@ -84,12 +84,16 @@ class OverlayPalette {
     required this.speakingRing,
     required this.text,
     required this.plate,
+    this.accent = 0xFFFF7A18,
+    this.onAccent = 0xFF141414,
   });
 
   factory OverlayPalette.fromJson(Map<String, Object?> json) => OverlayPalette(
     speakingRing: json['ring'] is int ? json['ring']! as int : 0xFFFF7A18,
     text: json['text'] is int ? json['text']! as int : 0xFFFFFFFF,
     plate: json['plate'] is int ? json['plate']! as int : 0xFF08080A,
+    accent: json['accent'] is int ? json['accent']! as int : 0xFFFF7A18,
+    onAccent: json['onAccent'] is int ? json['onAccent']! as int : 0xFF141414,
   );
 
   /// The colour the runner turns into a hole through to whatever is behind.
@@ -126,10 +130,17 @@ class OverlayPalette {
   /// than towards the game behind it. See [chromaKey].
   final int plate;
 
+  /// The app's accent and the text that sits on it: the Done button in edit
+  /// mode, which is the one primary action the overlay ever shows.
+  final int accent;
+  final int onAccent;
+
   Map<String, Object?> toJson() => {
     'ring': speakingRing,
     'text': text,
     'plate': plate,
+    'accent': accent,
+    'onAccent': onAccent,
   };
 
   @override
@@ -138,10 +149,12 @@ class OverlayPalette {
       other is OverlayPalette &&
           speakingRing == other.speakingRing &&
           text == other.text &&
-          plate == other.plate;
+          plate == other.plate &&
+          accent == other.accent &&
+          onAccent == other.onAccent;
 
   @override
-  int get hashCode => Object.hash(speakingRing, text, plate);
+  int get hashCode => Object.hash(speakingRing, text, plate, accent, onAccent);
 }
 
 /// Everything the HUD needs, minus who is talking at this instant.
@@ -280,6 +293,65 @@ class OverlayEdit {
   String encode() => jsonEncode({'kind': 'edit', 'layout': layout.toJson()});
 }
 
+/// What the overlay sends back: the Done button in edit mode was pressed.
+///
+/// The way out of edit mode where there is no chord to press again — Wayland
+/// has none — and the obvious one everywhere else.
+@immutable
+class OverlayEditDone {
+  const OverlayEditDone();
+
+  String encode() => jsonEncode({'kind': 'editDone'});
+}
+
+/// How opaque the HUD is, 0..255, for a window that cannot fade itself.
+///
+/// Sent by the Linux runner, not by the app: GTK cannot change a whole
+/// window's opacity on Wayland, so `setOpacity` arrives here and the HUD fades
+/// its own pixels instead. Windows and macOS fade the window and never send it.
+@immutable
+class OverlayOpacity {
+  const OverlayOpacity(this.alpha, {this.fade = 0});
+
+  factory OverlayOpacity.fromJson(Map<String, Object?> json) => OverlayOpacity(
+    json['alpha'] is int ? json['alpha']! as int : 255,
+    fade: json['fade'] is int ? json['fade']! as int : 0,
+  );
+
+  final int alpha;
+
+  /// Which fade to zero this is, echoed back in [OverlayFaded]. The runner
+  /// numbers the fade that a hide starts, so a late answer to an earlier
+  /// idle fade cannot end the hide before the empty frame is drawn.
+  final int fade;
+
+  String encode() =>
+      jsonEncode({'kind': 'opacity', 'alpha': alpha, 'fade': fade});
+}
+
+/// The overlay isolate saying it has drawn itself invisible.
+///
+/// The answer to an [OverlayOpacity] of zero, once the frame is finished. The
+/// Linux runner waits for it before it unmaps the window on `hide`, so that
+/// what the window holds when it is mapped again for the next call is an
+/// empty frame, not the last call's roster. It cannot simply keep the window
+/// unmapped until the next call has drawn: GTK stops the engine's frames
+/// while the window is unmapped, so that call would never draw.
+@immutable
+class OverlayFaded {
+  const OverlayFaded([this.fade = 0]);
+
+  factory OverlayFaded.fromJson(Map<String, Object?> json) =>
+      OverlayFaded(json['fade'] is int ? json['fade']! as int : 0);
+
+  /// The [OverlayOpacity.fade] this answers.
+  final int fade;
+
+  /// Field order matters: linux/runner/overlay_bridge.cc reads it back with a
+  /// fixed pattern.
+  String encode() => jsonEncode({'kind': 'faded', 'fade': fade});
+}
+
 /// The overlay isolate saying it is listening.
 ///
 /// Sent once, the moment its handler is installed. **Anything pushed before
@@ -347,6 +419,9 @@ Object? decodeOverlayMessage(String? payload) {
       'snapshot' => OverlaySnapshot.fromJson(json),
       'speaking' => OverlaySpeaking.fromJson(json),
       'edit' => OverlayEdit.fromJson(json),
+      'editDone' => const OverlayEditDone(),
+      'opacity' => OverlayOpacity.fromJson(json),
+      'faded' => OverlayFaded.fromJson(json),
       'ready' => const OverlayReady(),
       'drawn' => OverlayDrawn.fromJson(json),
       _ => null,

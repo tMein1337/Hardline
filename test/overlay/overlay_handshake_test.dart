@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/overlay/overlay_app.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
@@ -63,6 +64,9 @@ class _SilentChannel extends OverlayChannel {
 
   @override
   Future<void> setClickThrough(bool value) async {}
+
+  @override
+  Future<void> setChromaKey(int argb) async {}
 
   @override
   Future<void> pushState(String state) async => pushed.add(state);
@@ -236,6 +240,26 @@ void main() {
       expect(channel.opacities.last, 255);
     }, skip: !onWindows);
 
+    // Edit mode takes the mouse over the whole monitor. An overlay that never
+    // draws has no Done button, and on Wayland there is no chord: leave.
+    testWidgets('edit mode is left when nothing is ever drawn', (tester) async {
+      await controller.setPrefs(
+        const OverlayPrefsState(
+          enabled: true,
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          ],
+        ),
+      );
+      controller.setEditing(true);
+      await tester.pump(const Duration(seconds: 1));
+      expect(channel.shown, isTrue);
+      expect(controller.editing, isTrue);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.editing, isFalse);
+    }, skip: !onWindows);
+
     group('when the overlay announces itself', () {
       // Whatever was pushed before this may never have arrived, and there is
       // no way to ask. So everything goes again, roster first: the overlay
@@ -274,6 +298,72 @@ void main() {
       }, skip: !onWindows);
     });
 
+    // "Move the overlay" sits under one layout in the settings. With the
+    // settings open, the program in front is Hardline, whose layout is the
+    // default — which is not the one the button was pressed for.
+    test('edit mode for a named layout drags that layout', () async {
+      OverlayLayout? persisted;
+      final editor = OverlayController(
+        channel: channel,
+        persistLayout: (layout) => persisted = layout,
+        fetchAvatar: (_, _) async => null,
+      );
+      addTearDown(editor.dispose);
+      await editor.setPrefs(
+        const OverlayPrefsState(
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+            OverlayLayout(id: 'game', name: 'Game'),
+          ],
+        ),
+      );
+
+      editor.setEditing(true, layoutId: 'game');
+      expect(editor.activeLayout.id, 'game');
+      channel.say(
+        const OverlayEdit(
+          OverlayLayout(id: 'ignored', name: 'ignored', x: 0.3, y: 0.6),
+        ).encode(),
+      );
+      expect(persisted?.id, 'game');
+
+      // Done hands the HUD back to whatever the program in front uses.
+      channel.say(const OverlayEditDone().encode());
+      expect(editor.editing, isFalse);
+      expect(editor.activeLayout.id, kDefaultOverlayLayoutId);
+    });
+
+    // Delete sits right beside Move in the layout's row. Deleting the layout
+    // being moved must not hand its drag to the default layout.
+    test('deleting the layout being moved leaves edit mode', () async {
+      final persisted = <OverlayLayout>[];
+      final editor = OverlayController(
+        channel: channel,
+        persistLayout: persisted.add,
+        fetchAvatar: (_, _) async => null,
+      );
+      addTearDown(editor.dispose);
+      const both = OverlayPrefsState(
+        layouts: [
+          OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          OverlayLayout(id: 'game', name: 'Game'),
+        ],
+      );
+      await editor.setPrefs(both);
+      editor.setEditing(true, layoutId: 'game');
+
+      await editor.setPrefs(
+        const OverlayPrefsState(
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          ],
+        ),
+      );
+
+      expect(editor.editing, isFalse);
+      expect(editor.activeLayout.id, kDefaultOverlayLayoutId);
+    });
+
     test('a dragged layout still comes back over the same wire', () async {
       OverlayLayout? persisted;
       final dragging = OverlayController(
@@ -282,6 +372,7 @@ void main() {
         fetchAvatar: (_, _) async => null,
       );
       addTearDown(dragging.dispose);
+      dragging.setEditing(true);
 
       channel.say(
         const OverlayEdit(
@@ -293,6 +384,17 @@ void main() {
       expect(persisted?.y, 0.25);
       // Only the position comes back; the id is the active layout's.
       expect(persisted?.id, kDefaultOverlayLayoutId);
+
+      // A drag released after edit mode ended is dropped: the active layout
+      // may no longer be the one that was being moved.
+      dragging.setEditing(false);
+      persisted = null;
+      channel.say(
+        const OverlayEdit(
+          OverlayLayout(id: 'ignored', name: 'ignored', x: 0.9, y: 0.9),
+        ).encode(),
+      );
+      expect(persisted, isNull);
     });
   });
 
@@ -330,6 +432,80 @@ void main() {
       // And only once.
       await tester.pump();
       expect(said, hasLength(1));
+    });
+
+    testWidgets('the Done button asks the app to leave edit mode', (
+      tester,
+    ) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      final editing = OverlaySnapshot(
+        people: const [],
+        layout: const OverlayLayout(
+          id: kDefaultOverlayLayoutId,
+          name: 'Default',
+        ),
+        palette: _palette,
+        editing: true,
+      );
+      overlay.receive(editing.encode(serial: 3));
+      await tester.pump();
+      said.clear();
+
+      await tester.tap(find.byKey(const Key('overlay_edit_done')));
+      expect(decoded().single, isA<OverlayEditDone>());
+    });
+
+    // Linux fades the HUD's pixels, not the window: GTK cannot fade a window
+    // on Wayland.
+    testWidgets('an opacity message fades what the overlay paints', (
+      tester,
+    ) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      overlay.receive(_snapshot(['Alice']).encode(serial: 1));
+      await tester.pump();
+      final opacity = find.byKey(const Key('overlay_opacity'));
+      double painted() => tester.widget<Opacity>(opacity).opacity;
+      expect(painted(), 1);
+      final ring = tester.element(
+        find.byKey(const ValueKey('@Alice:example.org')),
+      );
+
+      overlay.receive(const OverlayOpacity(51).encode());
+      await tester.pump();
+      expect(painted(), closeTo(0.2, 0.001));
+
+      overlay.receive(const OverlayOpacity(255).encode());
+      await tester.pump();
+      expect(painted(), 1);
+      // Updated in place, not rebuilt: a rebuilt HUD would cut the speaking
+      // ring's fade short.
+      expect(
+        tester.element(find.byKey(const ValueKey('@Alice:example.org'))),
+        same(ring),
+      );
+    });
+
+    // The Linux runner unmaps the window on hide only once the overlay says
+    // it has drawn itself empty, and it asks with an opacity of zero —
+    // whether or not the overlay was at zero already.
+    testWidgets('an opacity of zero is confirmed once drawn', (tester) async {
+      final overlay = model();
+      await tester.pumpWidget(OverlayRoot(model: overlay));
+      for (var i = 0; i < 2; i++) {
+        said.clear();
+        overlay.receive(OverlayOpacity(0, fade: i + 7).encode());
+        expect(said, isEmpty);
+        // Not after the frame that draws it empty, but the one after: only
+        // then is the empty frame certain to be on screen.
+        await tester.pump();
+        expect(said, isEmpty);
+        await tester.pump();
+        // Echoes which fade it answers, so a late answer to an earlier one
+        // cannot end a hide early.
+        expect((decoded().single! as OverlayFaded).fade, i + 7);
+      }
     });
 
     // The app's second sending after `ready` is the same roster. Nothing is

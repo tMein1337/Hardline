@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../hotkeys/hotkey.dart';
+import 'foreground_linux.dart';
 
 /// One monitor the overlay could be put on.
 @immutable
@@ -18,7 +19,9 @@ class OverlayMonitor {
     required this.primary,
   });
 
-  /// The Windows device name. Empty means "whichever is primary".
+  /// What the runner calls the monitor: the device name on Windows, the
+  /// output's name on Linux, the display id on macOS. Empty means "whichever
+  /// is primary".
   final String id;
   final String label;
   final bool primary;
@@ -46,26 +49,93 @@ class ForegroundApp {
   int get hashCode => Object.hash(executable, title);
 }
 
+/// Why the runner cannot show the overlay on this desktop at all.
+enum OverlayUnavailable {
+  /// Wayland, and the compositor has no layer shell — GNOME. A normal window
+  /// can neither stay above a game nor cover a monitor there.
+  noLayerShell,
+
+  /// X11 without a compositing manager: no window can be see-through.
+  noCompositing,
+}
+
 /// The app side of the overlay's platform channels.
 ///
-/// Everything here is a no-op off Windows, returning the answer that leaves the
-/// caller working rather than throwing: the overlay is a Windows feature today,
-/// and the settings pane says so instead of offering a switch that does
-/// nothing — the same shape as the store cipher, which refuses when the
-/// SQLite it was built with has no cipher.
+/// Everything here is a no-op where there is no runner half, returning the
+/// answer that leaves the caller working rather than throwing; the settings
+/// pane says so instead of offering a switch that does nothing — the same
+/// shape as the store cipher, which refuses when the SQLite it was built with
+/// has no cipher.
 class OverlayChannel {
   OverlayChannel() {
     if (!isSupported) return;
     _events.setMethodCallHandler(_onEvent);
+    if (Platform.isLinux && isWaylandSession()) {
+      final niri = NiriFocusWatcher.fromEnvironment();
+      if (niri != null) {
+        _niri = niri;
+        _niriChanges = niri.changes.listen(_reportForeground);
+        unawaited(niri.start());
+      }
+    }
   }
 
   static const _control = MethodChannel('hardline/overlay');
   static const _events = MethodChannel('hardline/overlay_events');
 
-  /// Windows only, for now. The overlay is a layered, topmost, click-through
-  /// window and a second Flutter engine, and both halves are written against
-  /// Win32 in `windows/runner/`.
-  static bool get isSupported => !kIsWeb && Platform.isWindows;
+  /// The overlay is a topmost, click-through window and a second Flutter
+  /// engine. The runner half of it is in `windows/runner/`, `linux/runner/`
+  /// and `macos/Runner/`.
+  static bool get isSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  /// Whether the push-to-talk key is heard while another program is in front.
+  ///
+  /// Windows only: the runner reads raw input there. macOS would need the
+  /// Input Monitoring permission, and Wayland does not show one program
+  /// another's keys at all.
+  static bool get hasGlobalPushToTalk => !kIsWeb && Platform.isWindows;
+
+  /// Whether the overlay can be kept out of screen captures.
+  ///
+  /// Windows has a window flag for it, and macOS had one. From macOS 15 on,
+  /// ScreenCaptureKit — what screen sharing uses there — ignores it, so the
+  /// switch would promise something it cannot keep. Linux has nothing: on X11
+  /// every capture sees every window, and on Wayland what a capture contains
+  /// is the compositor's decision.
+  static bool get canExcludeFromCapture {
+    if (kIsWeb) return false;
+    if (Platform.isWindows) return true;
+    if (!Platform.isMacOS) return false;
+    final major = macOSMajorVersion(Platform.operatingSystemVersion);
+    return major != null && major < 15;
+  }
+
+  /// The major version in `Platform.operatingSystemVersion` on macOS, such as
+  /// 14 in "Version 14.6.1 (Build 23G93)".
+  @visibleForTesting
+  static int? macOSMajorVersion(String version) {
+    final match = RegExp(r'Version (\d+)').firstMatch(version);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  /// Whether a chord can be registered for the whole system.
+  ///
+  /// Not on Wayland, where no program may grab keys from the others. X11,
+  /// Windows and macOS all let one program claim a chord.
+  static bool get hasGlobalHotkeys =>
+      !kIsWeb &&
+      (Platform.isWindows ||
+          Platform.isMacOS ||
+          (Platform.isLinux && !isWaylandSession()));
+
+  NiriFocusWatcher? _niri;
+  StreamSubscription<ForegroundApp>? _niriChanges;
+
+  /// The last application reported, so a window change within one application
+  /// does not re-push a layout. The Windows runner filters this itself; the
+  /// other sources do not.
+  String _lastExecutable = '';
 
   final _foreground = StreamController<ForegroundApp>.broadcast();
   final _hotkeys = StreamController<int>.broadcast();
@@ -94,6 +164,8 @@ class OverlayChannel {
   Stream<String> get edits => _edits.stream;
 
   Future<void> dispose() async {
+    await _niriChanges?.cancel();
+    await _niri?.dispose();
     await _foreground.close();
     await _hotkeys.close();
     await _pushToTalk.close();
@@ -189,7 +261,7 @@ class OverlayChannel {
   /// program holds it — that is a fact worth telling the user rather than a
   /// failure to retry.
   Future<bool> registerHotkey(int id, Hotkey hotkey) async {
-    if (!isSupported || !hotkey.isBound) {
+    if (!isSupported || !hasGlobalHotkeys || !hotkey.isBound) {
       await unregisterHotkey(id);
       return false;
     }
@@ -213,7 +285,7 @@ class OverlayChannel {
   /// dropped in the runner and never reaches Dart. False when Windows refused
   /// the registration.
   Future<bool> setPushToTalkKey(int key) async {
-    if (!isSupported) return false;
+    if (!hasGlobalPushToTalk) return false;
     final ok = await _invoke<bool>('setPushToTalkKey', {'key': key});
     return ok ?? false;
   }
@@ -221,14 +293,47 @@ class OverlayChannel {
   /// Asks once, for the case where the overlay is switched on while a game is
   /// already in front and no foreground event is coming.
   Future<ForegroundApp> currentForegroundApp() async {
+    final niri = _niri;
+    if (niri != null) return niri.current;
     final raw = await _invoke<Map<Object?, Object?>>('foregroundApp');
-    if (raw == null) return const ForegroundApp.none();
+    return raw == null ? const ForegroundApp.none() : _foregroundOf(raw);
+  }
+
+  /// Why the overlay cannot be shown on this desktop, or null when it can.
+  ///
+  /// Asked of the runner, which is the one that knows whether the compositor
+  /// offers what the overlay needs. Null as well where there is no runner to
+  /// ask; [show] failing is then the answer.
+  Future<OverlayUnavailable?> unavailableReason() async {
+    final raw = await _invoke<String>('unavailableReason');
+    for (final reason in OverlayUnavailable.values) {
+      if (reason.name == raw) return reason;
+    }
+    return null;
+  }
+
+  /// What the runner reports about a window in front.
+  ///
+  /// Windows names the executable itself. The Linux runner sends the
+  /// process id instead, and the name is read here, the same way as for the
+  /// windows niri reports — see [executableForPid].
+  static ForegroundApp _foregroundOf(Map<Object?, Object?> raw) {
+    var executable = raw['executable'] is String
+        ? raw['executable']! as String
+        : '';
+    if (executable.isEmpty && raw['pid'] is int) {
+      executable = executableForPid(raw['pid']! as int);
+    }
     return ForegroundApp(
-      executable: raw['executable'] is String
-          ? raw['executable']! as String
-          : '',
+      executable: executable,
       title: raw['title'] is String ? raw['title']! as String : '',
     );
+  }
+
+  void _reportForeground(ForegroundApp app) {
+    if (app.executable.isEmpty || app.executable == _lastExecutable) return;
+    _lastExecutable = app.executable;
+    if (!_foreground.isClosed) _foreground.add(app);
   }
 
   Future<T?> _invoke<T>(String method, [Object? arguments]) async {
@@ -249,16 +354,7 @@ class OverlayChannel {
     switch (call.method) {
       case 'foregroundApp':
         final args = call.arguments;
-        if (args is Map) {
-          _foreground.add(
-            ForegroundApp(
-              executable: args['executable'] is String
-                  ? args['executable']! as String
-                  : '',
-              title: args['title'] is String ? args['title']! as String : '',
-            ),
-          );
-        }
+        if (args is Map) _reportForeground(_foregroundOf(args));
       case 'hotkey':
         if (call.arguments is int) _hotkeys.add(call.arguments as int);
       case 'pushToTalk':

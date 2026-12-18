@@ -129,7 +129,16 @@ class OverlayController {
   bool get editing => _editing;
 
   /// The layout in force for whatever is in front right now.
-  OverlayLayout get activeLayout => _prefs.layoutFor(_foregroundExecutable);
+  OverlayLayout get activeLayout {
+    final editing = _editingLayoutId;
+    if (_editing && editing != null) return _prefs.layoutById(editing);
+    return _prefs.layoutFor(_foregroundExecutable);
+  }
+
+  /// The layout being arranged when edit mode was entered for a particular
+  /// one — from the settings, where the button sits under that layout. Null
+  /// for the chord, which arranges whatever the program in front uses.
+  String? _editingLayoutId;
 
   /// The application the next "use this layout here too" would apply to.
   String get foregroundExecutable => _foregroundExecutable;
@@ -170,7 +179,19 @@ class OverlayController {
     }
     // Switching the overlay off has to leave edit mode with it, or the next
     // time it is switched on it comes up interactive over whatever is running.
-    if (!prefs.enabled) _editing = false;
+    if (!prefs.enabled) {
+      _editing = false;
+      _editingLayoutId = null;
+    }
+    // The layout being moved was deleted (its Delete sits right beside Move).
+    // Carrying on would resolve it to the default layout, and the next drag
+    // would move that one instead.
+    final editingId = _editingLayoutId;
+    if (editingId != null &&
+        !prefs.layouts.any((layout) => layout.id == editingId)) {
+      _editing = false;
+      _editingLayoutId = null;
+    }
 
     await _reconcile();
   }
@@ -446,6 +467,9 @@ class OverlayController {
     );
     _lastSnapshot = null;
     _resendSpeaking = true;
+    // The opacity too: on Linux it travels on the same channel and may have
+    // been the message that was dropped (`OverlayOpacity`).
+    _sentOpacity = null;
     unawaited(_reconcile());
   }
 
@@ -500,6 +524,10 @@ class OverlayController {
                   '`overlayMain` is missing from the library that holds '
                   '`main`.'}',
       );
+      // An overlay that never draws has no Done button either, and in edit
+      // mode the window takes the mouse over the whole monitor. Where there
+      // is no chord (Wayland, or none bound) nothing else would get out.
+      if (_editing) setEditing(false);
     });
   }
 
@@ -535,9 +563,12 @@ class OverlayController {
   /// reach it, and because "what happens on the way out" is worth a test —
   /// leaving edit mode used to leave the window pinned at full opacity for
   /// the rest of the session.
-  void setEditing(bool editing) {
-    if (_editing == editing) return;
+  void setEditing(bool editing, {String? layoutId}) {
+    if (_editing == editing && (!editing || layoutId == _editingLayoutId)) {
+      return;
+    }
     _editing = editing;
+    _editingLayoutId = editing ? layoutId : null;
     // Editing something that is hidden is not a state worth having.
     if (_editing) _hidden = false;
     unawaited(_reconcile());
@@ -553,7 +584,14 @@ class OverlayController {
         // Only position comes back from a drag; everything else about the
         // layout is edited in settings, where there is room for labelled
         // controls.
+        //
+        // Not once edit mode has ended: a drag released after Escape or the
+        // chord would land on whatever layout is active by then, which is no
+        // longer the one that was being moved.
+        if (!_editing) return;
         persistLayout(activeLayout.copyWith(x: layout.x, y: layout.y));
+      case OverlayEditDone():
+        setEditing(false);
     }
   }
 
@@ -651,7 +689,14 @@ class OverlayController {
         '${_engineSeen ? '' : ' (first of this session, starts the engine)'}',
       );
       _lastSnapshot = _shown ? snapshot : null;
-      if (!_shown) return;
+      if (!_shown) {
+        // Nothing to arrange, and no Done button on screen to leave by — on
+        // Wayland not even a chord. Left on, edit mode would come up taking
+        // the mouse the next time a show succeeds, over whatever runs then.
+        _editing = false;
+        _editingLayoutId = null;
+        return;
+      }
 
       _sentOpacity = 0;
       _sinceShow = clock;
@@ -694,15 +739,19 @@ class OverlayController {
 ///
 /// Sent across rather than looked up on the far side: the overlay isolate would
 /// otherwise have to load the theme system, the preferences and the palette
-/// files a second time to arrive at the same three colours.
+/// files a second time to arrive at the same colours.
 OverlayPalette overlayPaletteFrom({
   required Color speakingRing,
   required Color text,
   required Color plate,
+  required Color accent,
+  required Color onAccent,
 }) => OverlayPalette(
   speakingRing: speakingRing.toARGB32(),
   text: text.toARGB32(),
   plate: plate.toARGB32(),
+  accent: accent.toARGB32(),
+  onAccent: onAccent.toARGB32(),
 );
 
 /// Fetches an avatar thumbnail as bytes.

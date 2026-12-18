@@ -8,9 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
-import '../../hotkeys/hotkey_action.dart';
-import '../../hotkeys/hotkey_keys.dart';
-import '../../hotkeys/hotkeys_controller.dart';
 import '../../overlay/overlay_channel.dart';
 import '../../overlay/overlay_layout.dart';
 import '../../overlay/overlay_prefs_controller.dart';
@@ -54,6 +51,7 @@ class OverlayPane extends ConsumerWidget {
       title: l10n.callOverlay,
       description: l10n.showsWhoTalkingTopFull,
       children: [
+        const _UnavailableNotice(),
         SettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Column(
@@ -73,21 +71,22 @@ class OverlayPane extends ConsumerWidget {
                   style: context.text.timestamp,
                 ),
               ),
-              SwitchListTile(
-                value: prefs.excludeFromCapture,
-                onChanged: notifier.setExcludeFromCapture,
-                activeThumbColor: context.colors.accent,
-                title: Text(
-                  l10n.hideScreenShares,
-                  style: context.text.subtitle.copyWith(
-                    color: context.colors.textPrimary,
+              if (OverlayChannel.canExcludeFromCapture)
+                SwitchListTile(
+                  value: prefs.excludeFromCapture,
+                  onChanged: notifier.setExcludeFromCapture,
+                  activeThumbColor: context.colors.accent,
+                  title: Text(
+                    l10n.hideScreenShares,
+                    style: context.text.subtitle.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.overlayExistsSoCan,
+                    style: context.text.timestamp,
                   ),
                 ),
-                subtitle: Text(
-                  l10n.overlayExistsSoCan,
-                  style: context.text.timestamp,
-                ),
-              ),
             ],
           ),
         ),
@@ -341,6 +340,7 @@ class _LayoutEditor extends ConsumerWidget {
                   ),
                 ),
               ),
+            _MoveOverlayButton(layoutId: layout.id),
             IconButton(
               tooltip: l10n.duplicate,
               iconSize: 16,
@@ -452,18 +452,84 @@ class _LayoutEditor extends ConsumerWidget {
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
-        Text(
-          // The chord can be unbound now that it lives in the shared store,
-          // and "dragging the overlay itself — Not set." is not a sentence.
-          switch (ref.watch(hotkeysProvider)[HotkeyAction.overlayEdit]) {
-            final chord? => l10n.positionSetDraggingOverlay(hotkeyLabel(chord)),
-            _ => l10n.positionSetDraggingOverlayItself(
-              HotkeyAction.overlayEdit.label,
-            ),
-          },
-          style: context.text.timestamp,
-        ),
+        Text(l10n.positionMoveDragDone, style: context.text.timestamp),
       ],
+    );
+  }
+}
+
+/// Puts the overlay into the mode where it can be dragged into place.
+///
+/// The chord does the same from inside a game. This is the way in where there
+/// is no chord: none bound yet, or Wayland, which has no global chords.
+///
+/// Moves the layout in whose row it sits, not whichever the program in front
+/// uses — with the settings open, that would be Hardline's own.
+///
+/// A compact text button in the floating layouts, an icon beside Duplicate
+/// and Delete in the legacy one.
+class _MoveOverlayButton extends ConsumerWidget {
+  const _MoveOverlayButton({required this.layoutId});
+
+  final String layoutId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final onPressed =
+        ref.watch(overlayPrefsProvider).enabled &&
+            ref.watch(overlayUnavailableProvider).value == null
+        ? () => ref
+              .read(overlayControllerProvider)
+              .setEditing(true, layoutId: layoutId)
+        : null;
+    final key = Key('overlay_move_$layoutId');
+    if (context.shapes.floating) {
+      return TextButton(
+        key: key,
+        style: _compactButton(context),
+        onPressed: onPressed,
+        child: Text(l10n.moveOverlay),
+      );
+    }
+    return IconButton(
+      key: key,
+      tooltip: l10n.moveOverlay,
+      iconSize: 16,
+      icon: Icon(Icons.open_with, color: context.colors.textMuted),
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// Says so, above everything else, when this desktop cannot show the overlay.
+///
+/// Every setting below still works and is kept: the same preferences are
+/// used on the next desktop that can.
+class _UnavailableNotice extends ConsumerWidget {
+  const _UnavailableNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reason = ref.watch(overlayUnavailableProvider).value;
+    if (reason == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SettingsCard(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, size: 16, color: context.colors.warning),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(switch (reason) {
+                OverlayUnavailable.noLayerShell => l10n.overlayNeedsLayerShell,
+                OverlayUnavailable.noCompositing =>
+                  l10n.overlayNeedsCompositing,
+              }, style: context.text.subtitle),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
