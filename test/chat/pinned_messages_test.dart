@@ -511,6 +511,51 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
 
+    test('a pin taken back before its sync stays taken back', () async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$a']);
+      final container = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final sent = container.read(sentPinsProvider.notifier);
+      client.holdState = true;
+
+      await sent.setPinned(room, r'$b', pinned: true);
+      await sent.setPinned(room, r'$b', pinned: false);
+      // The first sync comes, the second not yet.
+      client.heldState.removeAt(0)();
+      expect(sent.current(room), [r'$a']);
+
+      await sent.setPinned(room, r'$c', pinned: true);
+      for (final sync in client.heldState) {
+        sync();
+      }
+      expect(room.pinnedEventIds, [r'$a', r'$c']);
+      expect(sent.current(room), [r'$a', r'$c']);
+    });
+
+    test('somebody else\'s pin is kept under ours', () async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$a', r'$x']);
+      final container = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final sent = container.read(sentPinsProvider.notifier);
+      client.holdState = true;
+
+      await sent.setPinned(room, r'$x', pinned: false);
+      // Our change and another moderator's pin of $y after it arrive.
+      client.heldState.removeAt(0)();
+      pin([r'$a', r'$y']);
+      expect(sent.current(room), [r'$a', r'$y']);
+
+      await sent.setPinned(room, r'$z', pinned: true);
+      client.heldState.removeAt(0)();
+      expect(room.pinnedEventIds, [r'$a', r'$y', r'$z']);
+    });
+
     test('opening the pins again keeps the way back', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

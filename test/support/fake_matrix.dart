@@ -207,13 +207,25 @@ class FakeMatrixClient extends Client {
     Map<String, Object?> body,
   ) async {
     _request('state $roomId $eventType${stateKey.isEmpty ? '' : ' $stateKey'}');
+    final eventId = '\$event${++_events}';
     void apply() {
-      state(roomId, eventType, body, stateKey: stateKey);
+      final room = getRoomById(roomId)!;
+      room.setState(
+        Event(
+          type: eventType,
+          content: body,
+          senderId: me,
+          stateKey: stateKey,
+          eventId: eventId,
+          originServerTs: DateTime.now(),
+          room: room,
+        ),
+      );
       synced();
     }
 
     holdState ? heldState.add(apply) : apply();
-    return '\$event${++_events}';
+    return eventId;
   }
 
   void _membership(String roomId, String userId, Membership membership) {

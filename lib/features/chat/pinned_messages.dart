@@ -74,61 +74,109 @@ List<String> withoutPin(List<String> ids, String eventId) => [
     if (id != eventId) id,
 ];
 
-/// The pins this account has sent, by room, until the room's own list
-/// matches them.
+/// A change to a room's pins that has not come back with a sync yet.
+class _Write {
+  _Write(this.apply);
+
+  /// What the change does to a list, so that it can be laid over whatever
+  /// the room's list has become since, somebody else's changes included.
+  final List<String> Function(List<String> pins) apply;
+
+  /// The state event the server made of it, once it has answered.
+  String? eventId;
+
+  /// Lets go of it if no sync ever shows [eventId].
+  Timer? expiry;
+}
+
+/// This account's changes to the pins, by room, until a sync brings them.
 ///
-/// The room keeps its old list until a sync brings the change. A second
-/// change built on that list would put back what the first took away, so
-/// every change here builds on what was sent last, and everything that shows
-/// the pins shows that. Syncs in between (an earlier send's, somebody
-/// else's) leave it standing: the last list sent is what the server ends up
-/// with. If no sync ever confirms it, the room's list wins after a while.
-class SentPins extends Notifier<Map<String, List<String>>> {
-  final _expiry = <String, Timer>{};
+/// The room keeps its old list until then. A change built on that list would
+/// put back what an earlier one took away, so every change here is laid over
+/// the room's list together with the ones still on their way, and everything
+/// that shows the pins shows that. The writes go out one after another, so
+/// the server applies them in the order they were made, each as a whole new
+/// list built at the moment it is sent. A write counts as arrived once the
+/// room's pins event is the one the server made of it (and every write
+/// before it with it); one that never shows, because somebody changed the
+/// pins again before the sync, is let go after a while.
+class SentPins extends Notifier<Map<String, int>> {
+  final _writes = <String, List<_Write>>{};
+  final _queues = <String, Future<void>>{};
 
   static const heldFor = Duration(seconds: 10);
 
   @override
-  Map<String, List<String>> build() {
+  Map<String, int> build() {
     ref.onDispose(() {
-      for (final timer in _expiry.values) {
-        timer.cancel();
+      for (final writes in _writes.values) {
+        for (final write in writes) {
+          write.expiry?.cancel();
+        }
       }
     });
     return const {};
   }
 
   /// The pins of [room] as they are about to be.
-  List<String> current(Room room) {
-    final sent = state[room.id];
-    if (sent == null) return room.pinnedEventIds;
-    if (!listEquals(sent, room.pinnedEventIds)) return sent;
-    // Confirmed: from here on the room's list is the one to follow. Not
-    // while whoever asked may be building.
-    scheduleMicrotask(() => _drop(room.id, sent));
-    return room.pinnedEventIds;
+  List<String> current(Room room) => _laid(room, _pending(room));
+
+  List<_Write> _pending(Room room) {
+    final writes = _writes[room.id];
+    if (writes == null || writes.isEmpty) return const [];
+    final event = room.getState(EventTypes.RoomPinnedEvents);
+    final arrived = event is Event
+        ? writes.lastIndexWhere((write) => write.eventId == event.eventId)
+        : -1;
+    if (arrived >= 0) {
+      for (final write in writes.take(arrived + 1)) {
+        write.expiry?.cancel();
+      }
+      writes.removeRange(0, arrived + 1);
+    }
+    return writes;
   }
 
-  /// Sends [next] as the pins of [room]. Throws what the server says.
-  Future<void> send(Room room, List<String> next) async {
-    final roomId = room.id;
-    final earlier = state[roomId];
-    _expiry.remove(roomId)?.cancel();
-    state = {...state, roomId: next};
-    try {
-      await room.setPinnedEvents(next);
-      _expire(roomId, next);
-    } catch (_) {
-      if (identical(state[roomId], next)) {
-        if (earlier == null) {
-          _drop(roomId, next);
-        } else {
-          state = {...state, roomId: earlier};
-          _expire(roomId, earlier);
-        }
-      }
-      rethrow;
+  static List<String> _laid(Room room, Iterable<_Write> writes) {
+    var pins = room.pinnedEventIds;
+    for (final write in writes) {
+      pins = write.apply(pins);
     }
+    return pins;
+  }
+
+  /// Changes the pins of [room] by [apply], after whatever is still being
+  /// sent. Throws what the server says; the change is then dropped.
+  Future<void> change(
+    Room room,
+    List<String> Function(List<String> pins) apply,
+  ) {
+    final roomId = room.id;
+    final write = _Write(apply);
+    (_writes[roomId] ??= []).add(write);
+    _changed(roomId);
+    final sent = (_queues[roomId] ?? Future<void>.value()).then((_) async {
+      final pending = _pending(room);
+      final upTo = pending.indexOf(write);
+      final next = _laid(room, pending.take(upTo + 1));
+      try {
+        write.eventId = await room.setPinnedEvents(next);
+      } catch (_) {
+        _writes[roomId]?.remove(write);
+        _changed(roomId);
+        rethrow;
+      }
+      // The sync may have come with the answer.
+      if (_pending(room).contains(write)) {
+        write.expiry = Timer(heldFor, () {
+          if (_writes[roomId]?.remove(write) ?? false) _changed(roomId);
+        });
+      }
+      _changed(roomId);
+    });
+    // The next write waits for this one whether or not it went through.
+    _queues[roomId] = sent.then((_) {}, onError: (_) {});
+    return sent;
   }
 
   /// Pins [eventId] in [room], or unpins it. Sends nothing when the
@@ -139,24 +187,19 @@ class SentPins extends Notifier<Map<String, List<String>>> {
     required bool pinned,
   }) async {
     final now = current(room);
-    final next = pinned ? withPin(now, eventId) : withoutPin(now, eventId);
-    if (listEquals(next, now)) return;
-    await send(room, next);
+    if (now.contains(eventId) == pinned) return;
+    await change(
+      room,
+      (pins) => pinned ? withPin(pins, eventId) : withoutPin(pins, eventId),
+    );
   }
 
-  void _expire(String roomId, List<String> sent) {
-    if (!identical(state[roomId], sent)) return;
-    _expiry.remove(roomId)?.cancel();
-    _expiry[roomId] = Timer(heldFor, () => _drop(roomId, sent));
-  }
-
-  void _drop(String roomId, List<String> sent) {
-    if (!identical(state[roomId], sent)) return;
-    _expiry.remove(roomId)?.cancel();
-    state = {...state}..remove(roomId);
+  void _changed(String roomId) {
+    if (!ref.mounted) return;
+    state = {...state, roomId: (state[roomId] ?? 0) + 1};
   }
 }
 
-final sentPinsProvider = NotifierProvider<SentPins, Map<String, List<String>>>(
+final sentPinsProvider = NotifierProvider<SentPins, Map<String, int>>(
   SentPins.new,
 );

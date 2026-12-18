@@ -110,11 +110,15 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   List<String> _current(Room room) =>
       ref.read(sentPinsProvider.notifier).current(room);
 
-  /// Sends [next] as the room's pins. Says so when that fails.
-  Future<bool> _send(Room room, List<String> next, {required bool pin}) async {
+  /// Changes the room's pins by [apply]. Says so when that fails.
+  Future<bool> _send(
+    Room room,
+    List<String> Function(List<String> pins) apply, {
+    required bool pin,
+  }) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      await ref.read(sentPinsProvider.notifier).send(room, next);
+      await ref.read(sentPinsProvider.notifier).change(room, apply);
       return true;
     } catch (error) {
       messenger?.showSnackBar(
@@ -158,7 +162,11 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final before = List<String>.of(_current(room));
     final next = withoutPin(before, eventId);
     if (listEquals(next, before)) return;
-    final done = await _send(room, next, pin: false);
+    final done = await _send(
+      room,
+      (pins) => withoutPin(pins, eventId),
+      pin: false,
+    );
     if (!mounted || !done) return;
     _offerUndo(before, {eventId}, all: false);
   }
@@ -167,13 +175,22 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final room = _room;
     if (room == null) return;
     final before = List<String>.of(_current(room));
-    final done = await _send(room, const [], pin: false);
+    // What was shown goes; a pin somebody makes meanwhile stays.
+    final gone = before.toSet();
+    final done = await _send(
+      room,
+      (pins) => [
+        for (final id in pins)
+          if (!gone.contains(id)) id,
+      ],
+      pin: false,
+    );
     if (!mounted) return;
     if (!done) {
       setState(() => _confirmAll = false);
       return;
     }
-    _offerUndo(before, before.toSet(), all: true);
+    _offerUndo(before, gone, all: true);
   }
 
   /// Puts back what this unpinning took away, where it was. Changes anyone
@@ -185,12 +202,12 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     if (undo == null || room == null) return;
     _undoTimer?.cancel();
     setState(() => _undo = null);
-    final restored = restoredPins(
-      before: undo.before,
-      removed: undo.removed,
-      now: _current(room),
+    final done = await _send(
+      room,
+      (pins) =>
+          restoredPins(before: undo.before, removed: undo.removed, now: pins),
+      pin: true,
     );
-    final done = await _send(room, restored, pin: true);
     // Failed: the offer comes back, so that what was unpinned is not lost
     // with it.
     if (!done && mounted && _undo == null) {
