@@ -100,6 +100,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `notifications` | Desktop notifications, push rules, timed mute, quiet hours |
 | `overlay` | The call overlay (second engine, see below) |
 | `people` | Presence, own status, profile cards |
+| `phone` | The web build's phone layout below 600 px: tabs, full-screen chat, sheets, safe area (see [`web.md`](web.md)) |
 | `rooms` | Room list, members, room admin, tags, upgrades, directory |
 | `search` | Local full-text search over messages |
 | `settings` | All settings panes, encryption setup, verification, sessions, bug reports, settings export/import |
