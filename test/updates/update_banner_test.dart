@@ -20,9 +20,17 @@ class _FoundUpdate extends UpdateController {
   _FoundUpdate(this.status);
 
   final UpdateStatus status;
+  int checks = 0;
+  int installs = 0;
 
   @override
   UpdateStatus build() => status;
+
+  @override
+  Future<void> check({bool automatic = false}) async => checks++;
+
+  @override
+  Future<void> install([ReleaseInfo? target]) async => installs++;
 }
 
 void main() {
@@ -62,5 +70,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     final page = tester.widget<SettingsScreen>(find.byType(SettingsScreen));
     expect(page.initialSection, SettingsSection.updates);
+  });
+
+  testWidgets('after a failed check, Try again checks again instead of '
+      'installing', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final release = ReleaseInfo(
+      version: ReleaseVersion.tryParse('99.0.0')!,
+      tag: 'v99.0.0',
+      pageUrl: Uri.parse('https://example.invalid/v99.0.0'),
+      preRelease: false,
+    );
+    final controller = _FoundUpdate(
+      UpdateStatus(
+        phase: UpdatePhase.failed,
+        release: release,
+        error: 'GitHub answered with HTTP status 500.',
+        checkFailed: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          updateControllerProvider.overrideWith(() => controller),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: const Scaffold(body: UpdateBanner()),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('update_banner_action')));
+    await tester.pump();
+    expect(controller.checks, 1);
+    expect(controller.installs, 0);
   });
 }

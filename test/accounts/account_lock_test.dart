@@ -51,6 +51,25 @@ Future<void> main(List<String> args) async {
   return process;
 }
 
+/// Whether another process can take [lockPath] right now.
+Future<bool> _freeForAnotherProcess(Directory dir, String lockPath) async {
+  final script = File(p.join(dir.path, 'probe.dart'))
+    ..writeAsStringSync('''
+import 'dart:io';
+Future<void> main(List<String> args) async {
+  final handle = await File(args.single).open(mode: FileMode.append);
+  try {
+    await handle.lock(FileLock.exclusive);
+    stdout.write('free');
+  } on FileSystemException {
+    stdout.write('taken');
+  }
+}
+''');
+  final result = await Process.run(_dartExecutable()!, [script.path, lockPath]);
+  return (result.stdout as String).contains('free');
+}
+
 void main() {
   late Directory dir;
   late AccountLocks locks;
@@ -141,6 +160,27 @@ void main() {
       await other.stdin.close();
       await other.exitCode;
       expect(await locks.tryAcquireAll(['a', 'b', 'c']), ['a', 'b', 'c']);
+    },
+    skip: _dartExecutable() == null
+        ? 'needs FLUTTER_ROOT to start a second process'
+        : false,
+  );
+
+  test(
+    'probing for another window while taking the lock keeps it taken',
+    () async {
+      // The account settings poll while an account switch takes the lock.
+      final results = await Future.wait([
+        locks.isOpenElsewhere('a'),
+        locks.tryAcquire('a'),
+        locks.isOpenElsewhere('a'),
+      ]);
+      expect(results, [false, true, false]);
+      expect(locks.holds('a'), isTrue);
+      expect(
+        await _freeForAnotherProcess(dir, p.join(dir.path, 'a.lock')),
+        isFalse,
+      );
     },
     skip: _dartExecutable() == null
         ? 'needs FLUTTER_ROOT to start a second process'

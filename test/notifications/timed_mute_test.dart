@@ -69,6 +69,15 @@ void main() {
       expect(formatMuteEnd(DateTime(2026, 12, 17, 8), now), 'tomorrow 08:00');
       expect(formatMuteEnd(DateTime(2026, 12, 19, 8), now), '19/12/2026 08:00');
     });
+
+    test('tomorrow stays tomorrow on the night the clocks go forward', () {
+      // Only 23 hours apart in a European time zone (run with
+      // TZ=Europe/Berlin to see it); a plain calendar step everywhere else.
+      expect(
+        formatMuteEnd(DateTime(2027, 3, 29, 8), DateTime(2027, 3, 28, 22)),
+        'tomorrow 08:00',
+      );
+    });
   });
 
   group('muting', () {

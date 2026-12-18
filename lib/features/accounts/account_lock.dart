@@ -43,14 +43,41 @@ class AccountLocks {
   final Future<String> Function(String storageKey) _lockPathFor;
   final Map<String, RandomAccessFile> _held = {};
 
+  /// The last operation queued on each key, so that operations on one key
+  /// run one after another.
+  ///
+  /// Without it, [isOpenElsewhere] (polled every two seconds) could take the
+  /// lock for its probe just as an account switch asks for the same key: the
+  /// switch would find it "already held" and go on, and the probe would then
+  /// close the only handle — leaving a database open with no lock behind it.
+  final Map<String, Future<void>> _queue = {};
+
+  Future<T> _serialized<T>(String storageKey, Future<T> Function() op) {
+    final previous = _queue[storageKey] ?? Future<void>.value();
+    final result = previous.then((_) => op());
+    // The next operation waits for this one whether it succeeds or not.
+    _queue[storageKey] = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
   /// Whether this process holds [storageKey]'s lock.
   bool holds(String storageKey) => _held.containsKey(storageKey);
 
   /// Takes [storageKey]'s lock, or returns false when another process has it.
   ///
   /// Taking a lock this process already holds succeeds and changes nothing.
-  Future<bool> tryAcquire(String storageKey) async {
-    if (_held.containsKey(storageKey)) return true;
+  Future<bool> tryAcquire(String storageKey) =>
+      _serialized(storageKey, () async {
+        if (_held.containsKey(storageKey)) return true;
+        final handle = await _lockedHandle(storageKey);
+        if (handle == null) return false;
+        _held[storageKey] = handle;
+        return true;
+      });
+
+  /// A new handle on [storageKey]'s lock file with the lock taken, or null
+  /// when another process has it. Only called from inside [_serialized].
+  Future<RandomAccessFile?> _lockedHandle(String storageKey) async {
     final file = File(await _lockPathFor(storageKey));
     await file.parent.create(recursive: true);
     final handle = await file.open(mode: FileMode.append);
@@ -58,16 +85,9 @@ class AccountLocks {
       await handle.lock(FileLock.exclusive);
     } on FileSystemException {
       await handle.close();
-      return false;
+      return null;
     }
-    // Checked again: two calls for the same key can interleave across the
-    // awaits above, and the second must not replace (and so leak) the first.
-    if (_held.containsKey(storageKey)) {
-      await handle.close();
-      return true;
-    }
-    _held[storageKey] = handle;
-    return true;
+    return handle;
   }
 
   /// Like [tryAcquire], but throws [AccountInUseElsewhere] instead of
@@ -104,9 +124,16 @@ class AccountLocks {
   }
 
   /// Gives [storageKey]'s lock back. Nothing happens if it is not held.
-  Future<void> release(String storageKey) async {
+  Future<void> release(String storageKey) => _serialized(storageKey, () async {
     final handle = _held.remove(storageKey);
     if (handle == null) return;
+    await _unlockAndClose(storageKey, handle);
+  });
+
+  Future<void> _unlockAndClose(
+    String storageKey,
+    RandomAccessFile handle,
+  ) async {
     try {
       await handle.unlock();
     } catch (error) {
@@ -119,10 +146,15 @@ class AccountLocks {
   /// Whether another window has [storageKey] open right now.
   ///
   /// False for an account this process has open: that one is open *here*.
-  Future<bool> isOpenElsewhere(String storageKey) async {
-    if (_held.containsKey(storageKey)) return false;
-    if (!await tryAcquire(storageKey)) return true;
-    await release(storageKey);
-    return false;
-  }
+  ///
+  /// The probe uses a handle of its own and never touches [_held], so it can
+  /// not give back a lock that someone in this process is relying on.
+  Future<bool> isOpenElsewhere(String storageKey) =>
+      _serialized(storageKey, () async {
+        if (_held.containsKey(storageKey)) return false;
+        final handle = await _lockedHandle(storageKey);
+        if (handle == null) return true;
+        await _unlockAndClose(storageKey, handle);
+        return false;
+      });
 }

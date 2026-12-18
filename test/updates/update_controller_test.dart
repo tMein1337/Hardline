@@ -94,6 +94,38 @@ void main() {
     expect(requests, 2);
   });
 
+  test('a failed check after a found release is marked as a check', () async {
+    SharedPreferences.setMockInitialValues({});
+    var status = 200;
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+        updateHttpClientProvider.overrideWithValue(
+          MockClient(
+            (_) async => http.Response(jsonEncode([release(newer)]), status),
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    final controller = c.read(updateControllerProvider.notifier);
+
+    await controller.check();
+    expect(c.read(updateControllerProvider).checkFailed, isFalse);
+
+    status = 500;
+    await controller.check();
+    final failed = c.read(updateControllerProvider);
+    expect(failed.phase, UpdatePhase.failed);
+    // The release stays for the settings pane, but a retry has to check.
+    expect(failed.release?.version, newer);
+    expect(failed.checkFailed, isTrue);
+
+    status = 200;
+    await controller.check();
+    expect(c.read(updateControllerProvider).checkFailed, isFalse);
+  });
+
   test('a failed check names the actual reason', () {
     expect(
       updateCheckErrorMessage(

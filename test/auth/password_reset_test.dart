@@ -86,8 +86,56 @@ ProviderContainer _container(_FakeHomeserver server) {
   return container;
 }
 
+/// Passes requests on to [inner] and notes whether it was closed.
+class _ClosableClient extends http.BaseClient {
+  _ClosableClient(this.inner);
+
+  final http.Client inner;
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      inner.send(request);
+
+  @override
+  void close() => closed = true;
+}
+
 void main() {
   group('PasswordResetController', () {
+    test('closes the HTTP client of every attempt it is done with', () async {
+      final server = _FakeHomeserver();
+      final clients = <_ClosableClient>[];
+      final container = ProviderContainer(
+        overrides: [
+          passwordResetApiFactoryProvider.overrideWithValue((homeserver) {
+            final client = _ClosableClient(server.client);
+            clients.add(client);
+            return MatrixApi(homeserver: homeserver, httpClient: client);
+          }),
+        ],
+      );
+      container.listen(passwordResetControllerProvider, (_, _) {});
+      final controller = container.read(
+        passwordResetControllerProvider.notifier,
+      );
+
+      Future<void> send() => controller.sendEmail(
+        homeserver: 'matrix.example',
+        email: 'alice@example.org',
+      );
+
+      await send();
+      expect(clients.single.closed, isFalse);
+      controller.startOver();
+      expect(clients.single.closed, isTrue);
+
+      await send();
+      container.dispose();
+      expect(clients, hasLength(2));
+      expect(clients.last.closed, isTrue);
+    });
+
     test(
       'mails a link, then sets the password with the email as proof',
       () async {
