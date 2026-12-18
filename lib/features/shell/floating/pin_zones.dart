@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import '../../rooms/widgets/room_menu.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
@@ -32,10 +33,14 @@ const _kTilesPerRow = 4;
 /// Rows the top zone shows before it scrolls; half a row more hints at it.
 const _kTopZoneMaxHeight = _kTileHeight * 2.5;
 
-/// The right-click menu of a pinned direct chat: the person, with pinning.
+/// The right-click menu of a pinned direct chat: the person, with pinning,
+/// or the room's menu when the other person is unknown (they left).
 void _openPersonMenu(BuildContext context, RoomListItem room) {
   final userId = room.directUserId;
-  if (userId == null) return;
+  if (userId == null) {
+    openRoomMenu(context, room.id);
+    return;
+  }
   UserContextMenu.show(
     context,
     userId: userId,
