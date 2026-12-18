@@ -561,6 +561,23 @@ void main() {
       expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_b]);
     });
 
+    test(
+      'a window that cannot be made is skipped, not opened beside',
+      () async {
+        final platform = _FakePlatform();
+        final c = await container(platform);
+        await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+        await pumpEventQueue();
+
+        final next = _FakePlatform(refuse: true);
+        final c2 = await container(next);
+        await turnOn(c2);
+        await c2.read(chatWindowsProvider.notifier).reopen();
+        expect(c2.read(chatWindowsProvider), isEmpty);
+        expect(c2.read(splitViewProvider).roomId, isNull);
+      },
+    );
+
     test('nothing while the setting is off, its default', () async {
       final platform = _FakePlatform();
       final c = await container(platform);

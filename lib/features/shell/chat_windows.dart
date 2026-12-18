@@ -477,7 +477,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
         if (main != null) setMain(main);
       }),
     );
-    platform.onCloseAll = closeAll;
+    platform.onCloseAll = () => closeAll(mainWindowCloses: true);
     return session.platform = platform;
   }
 
@@ -502,14 +502,22 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   ///
   /// Where there are no chat windows, the room opens beside the current chat
   /// instead, which is the closest thing. Returns whether a window shows it.
-  Future<bool> open(String roomId, {required String roomName}) async {
+  ///
+  /// [beside]: false when the room only opens because its window was open
+  /// last time, where a chat beside the current one would come from
+  /// nowhere.
+  Future<bool> open(
+    String roomId, {
+    required String roomName,
+    bool beside = true,
+  }) async {
     final existing = entryFor(roomId);
     if (existing != null) {
       unawaited(_platform.show(existing.viewId));
       return true;
     }
     if (!_platform.supported) {
-      ref.read(splitViewProvider.notifier).openBeside(roomId);
+      if (beside) ref.read(splitViewProvider.notifier).openBeside(roomId);
       return false;
     }
     if (!_opening.add(roomId)) return true;
@@ -538,7 +546,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
           await ref.read(chatWindowViewLookupProvider)(viewId);
       if (!current() || viewId == null || !arrived) {
         if (viewId != null) unawaited(platform.close(viewId));
-        if (current()) {
+        if (current() && beside) {
           ref.read(splitViewProvider.notifier).openBeside(roomId);
         }
         return false;
@@ -669,16 +677,18 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// no reason to keep the app open, and the runner stops waiting by itself.
   /// No earlier answer from here: the runner takes one as leave to destroy
   /// the windows, whose views may still be in the tree.
-  Future<void> closeAll() async {
-    // For good: what is still on its way out counts as open at the next
-    // start, and the main window or the account goes with it.
-    final session = _session..closingAll = true;
+  ///
+  /// [mainWindowCloses]: the app is going, so everything still on its way
+  /// out counts as open at the next start.
+  Future<void> closeAll({bool mainWindowCloses = false}) async {
+    final session = _session;
+    if (mainWindowCloses) session.closingAll = true;
     await Future.wait([
       for (final entry in state) _close(entry.viewId, forget: false),
       // "Close all windows" on the taskbar closes the chat windows a moment
       // before the main window, each as if by hand: they still count as
       // open at the next start.
-      session.unforgetRecent(),
+      if (mainWindowCloses) session.unforgetRecent(),
     ]);
   }
 
@@ -716,6 +726,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       await open(
         roomId,
         roomName: displaySafeName(room.getLocalizedDisplayname()),
+        beside: false,
       );
     }
   }
