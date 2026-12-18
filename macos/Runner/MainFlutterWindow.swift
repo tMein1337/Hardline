@@ -6,6 +6,8 @@ class MainFlutterWindow: NSWindow {
   private var soundChannel: FlutterMethodChannel?
   private var spellChannel: FlutterMethodChannel?
   private var windowsChannel: FlutterMethodChannel?
+  /// The call overlay's channel, window and chords (OverlayBridge.swift).
+  private var overlayBridge: OverlayBridge?
   private let callSounds = CallSoundPlayer()
 
   override func awakeFromNib() {
@@ -135,6 +137,8 @@ class MainFlutterWindow: NSWindow {
       }
     }
     windowsChannel = windows
+
+    overlayBridge = OverlayBridge(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

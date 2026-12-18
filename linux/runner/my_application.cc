@@ -8,6 +8,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "overlay_bridge.h"
 #include "screencast/screencast_plugin.h"
 
 struct _MyApplication {
@@ -28,6 +29,9 @@ struct _MyApplication {
   gint normal_y;
   gboolean has_normal_position;
   guint geometry_timer;
+  // The call overlay's control channel and its window, once shown
+  // (overlay_bridge.h). Lives as long as the app's engine.
+  OverlayBridge* overlay_bridge;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -330,6 +334,9 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->windows_channel, windows_method_call_cb, self, nullptr);
 
+  self->overlay_bridge = new OverlayBridge(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)));
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -381,6 +388,8 @@ static void my_application_dispose(GObject* object) {
     self->geometry_timer = 0;
   }
   g_clear_object(&self->windows_channel);
+  delete self->overlay_bridge;
+  self->overlay_bridge = nullptr;
   self->window = nullptr;
   self->header_bar = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);

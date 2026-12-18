@@ -16,8 +16,8 @@ Hardline is a Flutter desktop app on top of the
 [Matrix Dart SDK](https://pub.dev/packages/matrix). One SDK `Client` per open
 account, stored in an encrypted SQLite file. State lives in Riverpod providers;
 widgets watch them. Calls go through a LiveKit server (MatrixRTC, like Element
-Call), one-to-one calls also peer to peer over WebRTC. On Windows a second
-Flutter engine draws an always-on-top call overlay in its own native window.
+Call), one-to-one calls also peer to peer over WebRTC. A second Flutter engine
+draws an always-on-top call overlay in its own native window.
 
 ## Repository layout
 
@@ -31,8 +31,9 @@ Flutter engine draws an always-on-top call overlay in its own native window.
 | `lib/theme/` | Palettes, colour roles, metrics, typography, theme files |
 | `lib/l10n/` | Translations (`app_en.arb`, `app_de.arb`), see [`translating.md`](translating.md) |
 | `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) |
+| `linux/runner/` | Native Linux host, including the overlay window (`overlay_window.cc`) |
 | `linux/screencast/` | Screen sharing on Wayland through PipeWire and the desktop portal |
-| `macos/` | macOS runner and entitlements |
+| `macos/` | macOS runner and entitlements, including the overlay (`Runner/OverlayBridge.swift`) |
 | `third_party/` | Patched `flutter_webrtc` and `livekit_client`, see [its README](../third_party/README.md) |
 | `nix/`, `flake.nix` | Nix package and NixOS module, see [`nix.md`](nix.md) |
 | `tool/` | Packaging, notices, advisories, icons, CFG check |
@@ -119,11 +120,16 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`.
 
-## The call overlay (Windows)
+## The call overlay
 
-The overlay is a separate, layered, always-on-top window
-(`windows/runner/overlay_window.cpp`) with its own Flutter engine, which starts
-at `overlayMain` in `lib/main.dart`. It shares nothing with the app: no client,
+The overlay is a separate, always-on-top, click-through window with its own
+Flutter engine: `windows/runner/overlay_window.cpp`, `linux/runner/
+overlay_window.cc` and `macos/Runner/OverlayBridge.swift`, all answering the
+same channel. On Windows the engine starts at `overlayMain` in `lib/main.dart`;
+on Linux and macOS at `main` with `--hardline-overlay`, which goes straight to
+the same place. Windows keys the window on a colour, because its engine renders
+opaque; Linux and macOS have real alpha. On Wayland the window is a layer-shell
+surface, so compositors without layer shell (GNOME) cannot show it. It shares nothing with the app: no client,
 no providers, no preferences. The app sends it snapshots over a message channel
 (`features/overlay/overlay_channel.dart`, `overlay_wire.dart`), and it only
 draws them. Why that is forced rather than chosen is explained at the top of

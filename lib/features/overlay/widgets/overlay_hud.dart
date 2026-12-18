@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/util/initials.dart';
 import '../overlay_layout.dart';
@@ -35,6 +36,8 @@ class OverlayHud extends StatelessWidget {
     required this.speaking,
     this.onDrag,
     this.onDragEnd,
+    this.onEditDone,
+    this.keyed = true,
   });
 
   final OverlaySnapshot snapshot;
@@ -45,6 +48,17 @@ class OverlayHud extends StatelessWidget {
   /// and no gesture could arrive anyway.
   final void Function(double x, double y)? onDrag;
   final VoidCallback? onDragEnd;
+
+  /// Leaves edit mode: the Done button on the backdrop. Null hides it.
+  final VoidCallback? onEditDone;
+
+  /// Whether the window under this is colour-keyed rather than transparent.
+  ///
+  /// Only on Windows, where the engine renders opaque — see `kDefaultChromaKey`
+  /// in `overlay_app.dart`. Everywhere else the window has real alpha, so
+  /// the edit backdrop can let the game show through while the HUD is placed
+  /// over it.
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -67,45 +81,136 @@ class OverlayHud extends StatelessWidget {
           editing: editing,
         );
 
-        return Stack(
+        final hud = Stack(
           children: [
-            if (editing) _EditBackdrop(palette: snapshot.palette),
-            Positioned(
-              // Rounded to whole pixels. A rectangle only escapes
-              // antialiasing when its edges land on pixel boundaries — at
-              // x = 137.4 the compositor blends the leftmost column, and that
-              // blend is with the colour key.
-              left: (layout.x * constraints.maxWidth).roundToDouble(),
-              top: (layout.y * constraints.maxHeight).roundToDouble(),
-              child: editing
-                  ? GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanUpdate: (details) {
-                        // Fractions of the monitor, not pixels: a layout made
-                        // at one resolution has to land in the same place when
-                        // a game changes it.
-                        final x =
-                            (layout.x + details.delta.dx / constraints.maxWidth)
-                                .clamp(0.0, 1.0);
-                        final y =
-                            (layout.y +
-                                    details.delta.dy / constraints.maxHeight)
-                                .clamp(0.0, 1.0);
-                        onDrag?.call(x, y);
-                      },
-                      onPanEnd: (_) => onDragEnd?.call(),
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.move,
-                        child: roster,
+            if (editing) _EditVeil(palette: snapshot.palette, keyed: keyed),
+            Positioned.fill(
+              child: CustomMultiChildLayout(
+                delegate: _HudLayout(
+                  // Rounded to whole pixels. A rectangle only escapes
+                  // antialiasing when its edges land on pixel boundaries —
+                  // at x = 137.4 the compositor blends the leftmost column,
+                  // and that blend is with the colour key.
+                  left: (layout.x * constraints.maxWidth).roundToDouble(),
+                  top: (layout.y * constraints.maxHeight).roundToDouble(),
+                  inset: editing ? _editFrameInset : 0,
+                ),
+                children: [
+                  LayoutId(
+                    id: _HudSlot.roster,
+                    child: editing
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onPanUpdate: (details) {
+                              // Fractions of the monitor, not pixels: a layout
+                              // made at one resolution has to land in the same
+                              // place when a game changes it.
+                              final x =
+                                  (layout.x +
+                                          details.delta.dx /
+                                              constraints.maxWidth)
+                                      .clamp(0.0, 1.0);
+                              final y =
+                                  (layout.y +
+                                          details.delta.dy /
+                                              constraints.maxHeight)
+                                      .clamp(0.0, 1.0);
+                              onDrag?.call(x, y);
+                            },
+                            onPanEnd: (_) => onDragEnd?.call(),
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.move,
+                              child: _EditFrame(
+                                palette: snapshot.palette,
+                                child: roster,
+                              ),
+                            ),
+                          )
+                        : roster,
+                  ),
+                  if (editing)
+                    LayoutId(
+                      id: _HudSlot.toolbar,
+                      child: _EditToolbar(
+                        palette: snapshot.palette,
+                        onDone: onEditDone,
                       ),
-                    )
-                  : roster,
+                    ),
+                ],
+              ),
             ),
           ],
+        );
+        final done = onEditDone;
+        if (!editing || done == null) return hud;
+        // Escape does what Done does, where the window gets the keyboard
+        // while it is being arranged: Windows, macOS and Wayland (the layer
+        // surface asks for it on demand). Not on X11, where the overlay is an
+        // override-redirect popup that never takes focus; the chord leaves
+        // edit mode there, as global chords work on X11. Nothing on screen
+        // promises Escape, so it is an extra way out, not the only one.
+        return CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): done},
+          child: Focus(autofocus: true, child: hud),
         );
       },
     );
   }
+}
+
+/// Padding between the roster and the dashed frame around it in edit mode.
+///
+/// The frame grows outwards by this much, so the people themselves stay
+/// exactly where they will be once editing ends.
+const _editFrameInset = 10.0;
+
+/// Gap between the frame and the hint with its Done button.
+const _toolbarGap = 8.0;
+
+enum _HudSlot { roster, toolbar }
+
+/// Places the roster at its layout position and, in edit mode, the hint with
+/// its Done button right above it — or right below when the roster sits too
+/// close to the top of the monitor.
+///
+/// Next to the roster rather than in a fixed spot, so the button somebody has
+/// to press next is where they are already looking, and follows along while
+/// they drag.
+class _HudLayout extends MultiChildLayoutDelegate {
+  _HudLayout({required this.left, required this.top, required this.inset});
+
+  final double left;
+  final double top;
+  final double inset;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.loose(size);
+    final roster = layoutChild(_HudSlot.roster, loose);
+    final rosterOffset = Offset(left - inset, top - inset);
+    positionChild(_HudSlot.roster, rosterOffset);
+
+    if (!hasChild(_HudSlot.toolbar)) return;
+    final toolbar = layoutChild(_HudSlot.toolbar, loose);
+    final above = rosterOffset.dy - _toolbarGap - toolbar.height;
+    final y = above >= 0
+        ? above
+        : (rosterOffset.dy + roster.height + _toolbarGap).clamp(
+            0.0,
+            (size.height - toolbar.height).clamp(0.0, double.infinity),
+          );
+    final x = rosterOffset.dx.clamp(
+      0.0,
+      (size.width - toolbar.width).clamp(0.0, double.infinity),
+    );
+    positionChild(_HudSlot.toolbar, Offset(x, y));
+  }
+
+  @override
+  bool shouldRelayout(_HudLayout oldDelegate) =>
+      left != oldDelegate.left ||
+      top != oldDelegate.top ||
+      inset != oldDelegate.inset;
 }
 
 /// A wash over the game while the HUD is being arranged.
@@ -113,48 +218,144 @@ class OverlayHud extends StatelessWidget {
 /// Edit mode has already taken the foreground and cost the game its
 /// fullscreen; saying so is better than leaving somebody to wonder whether the
 /// overlay is stuck.
-class _EditBackdrop extends StatelessWidget {
-  const _EditBackdrop({required this.palette});
+class _EditVeil extends StatelessWidget {
+  const _EditVeil({required this.palette, required this.keyed});
 
   final OverlayPalette palette;
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
     return Positioned.fill(
-      // Opaque, where it used to be a 35% wash. Colour keying is a hard cut —
-      // a translucent layer over the key stops *being* the key and turns the
-      // whole monitor into a tinted sheet rather than a wash over the game.
-      // Edit mode has the foreground anyway, so a solid backdrop costs nothing
-      // and is what makes "you are arranging, not watching" obvious.
+      // Opaque on Windows. Colour keying is a hard cut — a translucent layer
+      // over the key stops *being* the key and turns the whole monitor into a
+      // tinted sheet rather than a wash over the game. Edit mode has the
+      // foreground anyway, so a solid backdrop costs nothing there.
+      //
+      // Where the window has real alpha there is no key to stop being, and a
+      // light wash is what lets somebody place the HUD against the game under
+      // it.
       child: ColoredBox(
-        color: Color(palette.plate),
-        child: Align(
-          alignment: Alignment.topCenter,
+        color: keyed ? Color(palette.plate) : const Color(0x59000000),
+      ),
+    );
+  }
+}
+
+/// The dashed frame around the roster while it is being moved.
+class _EditFrame extends StatelessWidget {
+  const _EditFrame({required this.palette, required this.child});
+
+  final OverlayPalette palette;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _DashedFramePainter(color: Color(palette.text).withAlpha(0xCC)),
+      child: Padding(
+        padding: const EdgeInsets.all(_editFrameInset),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _DashedFramePainter extends CustomPainter {
+  _DashedFramePainter({required this.color});
+
+  final Color color;
+
+  static const _stroke = 2.0;
+  static const _radius = 14.0;
+  static const _dash = 6.0;
+  static const _gap = 4.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(_stroke / 2),
+      const Radius.circular(_radius),
+    );
+    // A slight darkening inside, so the frame reads as an area to grab and
+    // not just an outline.
+    canvas.drawRRect(rect, Paint()..color = const Color(0x33000000));
+
+    final dashes = Path();
+    for (final metric in (Path()..addRRect(rect)).computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += _dash + _gap) {
+        dashes.addPath(metric.extractPath(d, d + _dash), Offset.zero);
+      }
+    }
+    canvas.drawPath(
+      dashes,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DashedFramePainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+/// The hint and the Done button next to the roster in edit mode.
+class _EditToolbar extends StatelessWidget {
+  const _EditToolbar({required this.palette, required this.onDone});
+
+  final OverlayPalette palette;
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(palette.plate).withAlpha(0xE6),
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Padding(
-            padding: const EdgeInsets.only(top: 24),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Color(palette.plate),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: Text(
-                  l10n.dragPlaceOverlayPress,
-                  style: TextStyle(
-                    color: Color(palette.text),
-                    fontSize: 13,
-                    fontFamily: 'Segoe UI',
-                  ),
-                ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(
+              l10n.dragPlaceOverlayPress,
+              style: TextStyle(
+                color: Color(palette.text),
+                fontSize: 12,
+                fontFamily: 'Segoe UI',
               ),
             ),
           ),
         ),
-      ),
+        if (onDone != null) ...[
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('overlay_edit_done'),
+            onPressed: onDone,
+            style: TextButton.styleFrom(
+              foregroundColor: Color(palette.onAccent),
+              backgroundColor: Color(palette.accent),
+              minimumSize: const Size(0, 26),
+              fixedSize: const Size.fromHeight(26),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'Segoe UI',
+              ),
+            ),
+            child: Text(l10n.done),
+          ),
+        ],
+      ],
     );
   }
 }

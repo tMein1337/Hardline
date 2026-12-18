@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +12,7 @@ import '../../hotkeys/hotkey_action.dart';
 import '../../hotkeys/hotkey_binder.dart' show conflictingAction;
 import '../../hotkeys/hotkey_keys.dart';
 import '../../hotkeys/hotkeys_state.dart';
+import '../../overlay/overlay_channel.dart';
 import '../../../l10n/l10n.dart';
 
 /// What is wrong with [action]'s current binding, if anything.
@@ -40,7 +43,12 @@ String? hotkeyProblem(
   }
 
   if (rejected.contains(action)) {
-    return l10n.windowsRefusedChordAnother;
+    // Nothing was refused on Wayland: nothing was asked, because there is no
+    // way to ask. Saying another program holds the chord would be wrong.
+    if (!OverlayChannel.hasGlobalHotkeys) return l10n.globalChordsUnavailable;
+    return Platform.isWindows
+        ? l10n.windowsRefusedChordAnother
+        : l10n.systemRefusedChordAnother;
   }
   return null;
 }

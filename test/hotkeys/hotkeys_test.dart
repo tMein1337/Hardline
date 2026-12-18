@@ -102,7 +102,7 @@ class _FakeOverlay extends Fake implements OverlayController {
   void toggleHidden() => toggles++;
 
   @override
-  void setEditing(bool editing) => this.editing = editing;
+  void setEditing(bool editing, {String? layoutId}) => this.editing = editing;
 }
 
 /// Builds the controller over [stored], and returns the state it settles on.

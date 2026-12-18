@@ -37,7 +37,7 @@ class ChannelPushToTalkSource implements PushToTalkSource {
 /// while Hardline is in front — see [InAppPushToTalkSource].
 final pushToTalkBinderProvider = Provider<PushToTalkBinder>((ref) {
   final controller = ref.watch(callControllerProvider);
-  final source = OverlayChannel.isSupported
+  final source = OverlayChannel.hasGlobalPushToTalk
       ? ChannelPushToTalkSource(ref.watch(overlayChannelProvider))
       : InAppPushToTalkSource();
   final binder = PushToTalkBinder(source: source, latch: controller.pushToTalk);
