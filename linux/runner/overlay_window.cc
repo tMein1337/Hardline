@@ -85,20 +85,31 @@ std::vector<OverlayWindow::Monitor> OverlayWindow::EnumerateMonitors() {
     primary = gdk_display_get_monitor(display, 0);
   }
 
-  std::map<std::string, int> seen;
+  auto name_of = [display](int i) {
+    const char* model =
+        gdk_monitor_get_model(gdk_display_get_monitor(display, i));
+    return model != nullptr && *model != '\0'
+               ? std::string(model)
+               : "Monitor " + std::to_string(i + 1);
+  };
+  std::map<std::string, int> uses;
+  for (int i = 0; i < count; i++) uses[name_of(i)]++;
+
   for (int i = 0; i < count; i++) {
     GdkMonitor* monitor = gdk_display_get_monitor(display, i);
-    const char* model = gdk_monitor_get_model(monitor);
-    std::string name = model != nullptr && *model != '\0'
-                           ? model
-                           : "Monitor " + std::to_string(i + 1);
-    // Two identical screens report the same model. The id has to tell them
-    // apart; which is which then follows the order GDK lists them in.
-    const int repeat = seen[name]++;
-    std::string id = repeat == 0 ? name : name + " #" + std::to_string(repeat + 1);
-
+    const std::string name = name_of(i);
     GdkRectangle geometry;
     gdk_monitor_get_geometry(monitor, &geometry);
+    // Two identical screens report the same model on Wayland, where GTK 3
+    // knows no connector name. Told apart by where they sit in the desktop
+    // layout, which the compositor's configuration fixes, rather than by
+    // the order GDK lists them in, which follows the order the outputs were
+    // announced and can change with a replug or a compositor restart.
+    std::string id = uses[name] == 1
+                         ? name
+                         : name + " at " + std::to_string(geometry.x) + "," +
+                               std::to_string(geometry.y);
+
     const int scale = gdk_monitor_get_scale_factor(monitor);
     const bool is_primary = monitor == primary;
     // Physical pixels, as on Windows: what the monitor is sold as.

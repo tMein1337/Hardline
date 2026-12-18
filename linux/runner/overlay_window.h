@@ -42,7 +42,8 @@ class OverlayWindow {
   // One monitor, as reported to Dart so the settings pane can offer a choice.
   struct Monitor {
     // The output's name where GDK knows it (`DP-1` on X11, the model on
-    // Wayland), with a number added when two are the same.
+    // Wayland). Two that are the same get their position in the desktop
+    // added, which stays put where the order they are listed in may not.
     std::string id;
     std::string label;
     bool primary;
