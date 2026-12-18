@@ -73,6 +73,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::unique_ptr<OverlayBridge> overlay_bridge;
   if (auto* messenger = window.messenger()) {
     overlay_bridge = std::make_unique<OverlayBridge>(messenger, project);
+    // The bridge keeps the app engine's messenger, and the engine goes with the
+    // window -- on WM_DESTROY, while the loop below still has messages to pump
+    // before WM_QUIT. Torn down there, ahead of the engine, not after the loop.
+    window.SetBeforeEngineDestroyed(
+        [&overlay_bridge] { overlay_bridge = nullptr; });
   }
 
   ::MSG msg;
@@ -81,6 +86,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  // Normally already gone, with the window; this covers a loop that ended
+  // some other way.
+  window.SetBeforeEngineDestroyed(nullptr);
   overlay_bridge = nullptr;
 
   ::CoUninitialize();

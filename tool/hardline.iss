@@ -60,6 +60,10 @@ AppCopyright=Copyright (C) 2026 Mein1337. Licensed under the GNU AGPLv3 or later
 ; install instead, which is what PrivilegesRequiredOverridesAllowed permits.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+; The default, spelled out because the code below relies on it: when Hardline
+; is already installed, setup takes the install mode of that install instead of
+; asking, so an upgrade lands in the same hive and directory as before.
+UsePreviousPrivileges=yes
 DefaultDirName={code:DefaultDirValue}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -100,8 +104,8 @@ AppMutex=HardlineRunningMutex
 SetupMutex=HardlineSetupMutex
 
 ; The install directory is chosen by the code below, which finds the previous
-; install in either registry hive. Warning about a directory that already
-; exists would be warning about the expected case.
+; install. Warning about a directory that already exists would be warning about
+; the expected case.
 DirExistsWarning=no
 
 ; Version resource on setup.exe itself, so the installer is identifiable in
@@ -151,20 +155,18 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: Relau
 
 [Code]
 
-// Finding a previous install, in either registry hive.
+// Finding a previous install, in the hive of this install mode.
 //
-// This is the fix for an upgrade landing beside the old copy instead of on top
-// of it. PrivilegesRequired=lowest means setup normally runs unelevated, and
 // Inno records a per-user install under HKCU and a machine-wide one under
-// HKLM. An unelevated run only ever looks in HKCU -- so if the first install
-// was elevated (or the user picked "for all users" once and not the next
-// time), no previous install is found, the default program-files constant
-// resolves to %LOCALAPPDATA%\Programs instead of C:\Program Files, and a
-// *second* parallel copy is installed with its own Add/Remove entry. Same
-// AppId, different hive, two Hardlines.
+// HKLM. UsePreviousPrivileges already picks the mode of an existing install,
+// and the in-app updater passes /ALLUSERS or /CURRENTUSER to match where the
+// running copy lives -- so normally the previous install is in the hive this
+// run uses.
 //
-// So both hives are checked, and the directory the previous install actually
-// used wins over whatever the default would have produced.
+// The other hive is deliberately not consulted. The mode only differs when
+// somebody asked for the other one explicitly, and then its directory is the
+// wrong place: a per-user run cannot write to C:\Program Files, and an
+// all-users install must not land in one person's %LOCALAPPDATA%.
 //
 // Note the comments here are // rather than the Pascal { } form: a braced
 // comment cannot contain a { } constant, because the first closing brace ends
@@ -173,28 +175,24 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: Relau
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8FE5F428-E27B-4EC5-AE5A-78B2D4E5FADB}_is1';
 
-// The install directory recorded by a previous install, or '' if there is none.
+// The install directory recorded by a previous install in this install mode,
+// or '' if there is none.
 function PreviousInstallDir(): String;
 var
+  RootKey: Integer;
   Path: String;
 begin
   Result := '';
 
-  // HKCU first: a per-user install is what this installer produces by
-  // default, so it is the likelier of the two.
-  if RegQueryStringValue(HKEY_CURRENT_USER, UninstallKey, 'InstallLocation', Path) then
-  begin
-    if Path <> '' then
-    begin
-      Result := RemoveBackslash(Path);
-      Exit;
-    end;
-  end;
-
   // HKLM64 explicitly rather than HKLM: this is a 64-bit application, and a
   // 32-bit setup process reading plain HKLM would be redirected into
   // Wow6432Node and find nothing.
-  if RegQueryStringValue(HKEY_LOCAL_MACHINE_64, UninstallKey, 'InstallLocation', Path) then
+  if IsAdminInstallMode() then
+    RootKey := HKEY_LOCAL_MACHINE_64
+  else
+    RootKey := HKEY_CURRENT_USER;
+
+  if RegQueryStringValue(RootKey, UninstallKey, 'InstallLocation', Path) then
   begin
     if Path <> '' then
       Result := RemoveBackslash(Path);

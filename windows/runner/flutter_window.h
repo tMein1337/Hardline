@@ -7,7 +7,9 @@
 #include <flutter/method_channel.h>
 #include <shellapi.h>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 #include "win32_window.h"
 
@@ -21,6 +23,14 @@ class FlutterWindow : public Win32Window {
   // The app engine's messenger, for the overlay bridge to hang its channels
   // on. Null before Create has run, and after the window is destroyed.
   flutter::BinaryMessenger* messenger() const;
+
+  // Run once when the window is being destroyed, just before the app engine
+  // is. Anything holding `messenger()` has to let go of it here: the message
+  // loop keeps running until WM_QUIT, and a hotkey, raw input or WinEvent that
+  // arrives in between would otherwise be sent through a freed messenger.
+  void SetBeforeEngineDestroyed(std::function<void()> callback) {
+    before_engine_destroyed_ = std::move(callback);
+  }
 
  protected:
   // Win32Window:
@@ -53,6 +63,8 @@ class FlutterWindow : public Win32Window {
   // was last time.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       windows_channel_;
+
+  std::function<void()> before_engine_destroyed_;
 
   // The project to run.
   flutter::DartProject project_;
