@@ -221,10 +221,7 @@ String? _formattedBody(Event event) {
     return null;
   }
   final html = event.formattedText;
-  final withoutFallback = html.replaceAll(
-    RegExp(r'<mx-reply>.*?</mx-reply>', dotAll: true, caseSensitive: false),
-    '',
-  );
+  final withoutFallback = stripHtmlReplyFallback(html);
   if (withoutFallback.trim().isEmpty) return null;
   if (event.messageType != MessageTypes.Emote) return withoutFallback;
   // "/me waves" is drawn "* Alice waves", as the plain fallback would be.
@@ -233,6 +230,32 @@ String? _formattedBody(Event event) {
   );
   return '* $name $withoutFallback';
 }
+
+/// [html] without its `<mx-reply>…</mx-reply>` blocks.
+///
+/// Not `<mx-reply>.*?</mx-reply>` as one pattern: that tries every opening
+/// tag against the rest of the text, so a body of many unclosed tags costs
+/// time quadratic in its length — and this runs on every build of the tile.
+/// Once an opening tag has no closing one after it, no later one can have
+/// one either, so the search can stop there and stays linear.
+String stripHtmlReplyFallback(String html) {
+  final out = StringBuffer();
+  var from = 0;
+  while (true) {
+    final open = _replyOpen.allMatches(html, from).firstOrNull;
+    if (open == null) break;
+    final close = _replyClose.allMatches(html, open.end).firstOrNull;
+    if (close == null) break;
+    out.write(html.substring(from, open.start));
+    from = close.end;
+  }
+  if (from == 0) return html;
+  out.write(html.substring(from));
+  return out.toString();
+}
+
+final _replyOpen = RegExp('<mx-reply>', caseSensitive: false);
+final _replyClose = RegExp('</mx-reply>', caseSensitive: false);
 
 /// The people this message names, as user id to display name.
 ///

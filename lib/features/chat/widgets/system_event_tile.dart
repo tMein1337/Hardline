@@ -49,10 +49,7 @@ class SystemEventTile extends ConsumerWidget {
       event.senderFromMemoryOrFallback.calcDisplayname(),
     );
     final live = event.content['live'] == true;
-    final timeout = event.content['timeout'];
-    final until = timeout is int
-        ? event.originServerTs.add(Duration(milliseconds: timeout))
-        : null;
+    final until = beaconEnd(event.originServerTs, event.content['timeout']);
     if (!live || (until != null && until.isBefore(DateTime.now()))) {
       return l10n.whoSharedTheirLive(who);
     }
@@ -189,7 +186,7 @@ class SystemEventTile extends ConsumerWidget {
           if (event.type == EventTypes.RoomTombstone)
             TextButton(
               key: const Key('tombstone_follow'),
-              onPressed: () => followTombstone(context, ref, event.room),
+              onPressed: () => followTombstone(context, event.room),
               child: Text(l10n.goNewRoom),
             ),
           // And the room it replaced, where the older messages are.
@@ -238,7 +235,10 @@ class SystemEventTile extends ConsumerWidget {
   static String? _predecessorOf(Event event) {
     if (event.type != EventTypes.RoomCreate) return null;
     final predecessor = event.content['predecessor'];
-    return predecessor is Map ? predecessor['room_id'] as String? : null;
+    // Anyone can write a create event; a non-string here must not throw.
+    if (predecessor is! Map) return null;
+    final roomId = predecessor['room_id'];
+    return roomId is String ? roomId : null;
   }
 
   static IconData _iconFor(String type) => switch (type) {
@@ -252,3 +252,18 @@ class SystemEventTile extends ConsumerWidget {
     _ => Icons.info_outline,
   };
 }
+
+/// When a live location shared at [start] with [timeout] (milliseconds, as
+/// sent) runs out, or null when the event gives no usable end.
+///
+/// The timeout comes from whoever sent the event: one beyond what [DateTime]
+/// can hold would throw from `add` in the middle of a build. Anything past a
+/// year is treated as no end at all, and so is a negative or non-integer one.
+DateTime? beaconEnd(DateTime start, Object? timeout) {
+  if (timeout is! int || timeout < 0 || timeout > _beaconTimeoutCap) {
+    return null;
+  }
+  return start.add(Duration(milliseconds: timeout));
+}
+
+const _beaconTimeoutCap = 366 * Duration.millisecondsPerDay;
