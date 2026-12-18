@@ -212,6 +212,9 @@ class TimelineController extends ChangeNotifier {
   /// reading that here sees the new state.
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
+    if (_forgetChanged(sync.rooms?.join?[roomId]?.timeline?.events)) {
+      notifyListeners();
+    }
     final ephemeral = sync.rooms?.join?[roomId]?.ephemeral;
     if (ephemeral == null ||
         !ephemeral.any((event) => event.type == 'm.receipt')) {
@@ -219,6 +222,46 @@ class TimelineController extends ChangeNotifier {
     }
     _rebuildReadMarks();
     notifyListeners();
+  }
+
+  /// Forgets what [fetchEvent] found of a message that [events] delete or
+  /// edit, so that the next look fetches it as it is now. True if any.
+  bool _forgetChanged(List<MatrixEvent>? events) {
+    if (events == null || _found.isEmpty) return false;
+    var forgot = false;
+    for (final event in events) {
+      final relation = event.content.tryGetMap<String, Object?>('m.relates_to');
+      final String? target;
+      if (event.type == EventTypes.Redaction) {
+        target = event.redacts ?? event.content.tryGet<String>('redacts');
+      } else if (relation?['rel_type'] == RelationshipTypes.edit) {
+        target = relation?['event_id'] as String?;
+      } else {
+        target = null;
+      }
+      if (target == null) continue;
+      if (_found.containsKey(target)) {
+        _forget(target);
+        forgot = true;
+      } else if (event.type == EventTypes.Redaction) {
+        // Perhaps an edit of a message found earlier, which then shows its
+        // older text again. Which one is not known here: every message shown
+        // edited is fetched afresh.
+        final edited = [
+          for (final MapEntry(key: id, value: shown) in _found.entries)
+            if (!identical(shown, _foundOriginals[id])) id,
+        ];
+        edited.forEach(_forget);
+        forgot |= edited.isNotEmpty;
+      }
+    }
+    return forgot;
+  }
+
+  void _forget(String eventId) {
+    _found.remove(eventId);
+    _foundOriginals.remove(eventId);
+    _fetched.remove(eventId);
   }
 
   /// The newest event a read receipt may point at, or null if there is none.
@@ -269,6 +312,30 @@ class TimelineController extends ChangeNotifier {
   /// still in flight waits on the same request instead of starting another.
   final _fetched = <String, Future<Event?>>{};
 
+  /// What [fetchEvent] has found so far, for code that cannot wait.
+  final _found = <String, Event>{};
+
+  /// The events behind [_found], as first sent.
+  final _foundOriginals = <String, Event>{};
+
+  /// [eventId] as far as it is known without asking: in the loaded timeline,
+  /// or fetched earlier.
+  Event? knownEvent(String eventId) =>
+      loadedDisplayEvent(eventId) ?? _found[eventId];
+
+  /// [eventId] as first sent, without its edits, as far as it is known
+  /// without asking. What a reply, a thread and the timestamp go by; the
+  /// edited form from [knownEvent] is only for what is drawn.
+  Event? knownOriginal(String eventId) {
+    final timeline = _timeline;
+    if (timeline != null) {
+      for (final event in timeline.events) {
+        if (event.eventId == eventId) return event;
+      }
+    }
+    return _foundOriginals[eventId];
+  }
+
   /// Fetches a message that is not in the loaded timeline.
   ///
   /// Through `Timeline.getEventById`, which asks the local store first and
@@ -281,7 +348,10 @@ class TimelineController extends ChangeNotifier {
       try {
         final event = await timeline.getEventById(eventId);
         if (event == null || _disposed) return event;
-        return event.getDisplayEvent(timeline);
+        final shown = event.getDisplayEvent(timeline);
+        _foundOriginals[eventId] = event;
+        _found[eventId] = shown;
+        return shown;
       } catch (error) {
         debugPrint('Could not fetch $eventId in $roomId: $error');
         _forgetLater(_fetched, eventId, error);

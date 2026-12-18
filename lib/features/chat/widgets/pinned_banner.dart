@@ -3,30 +3,44 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:matrix/matrix.dart';
 
-import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
+import '../../shell/chat_window_scope.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../../shell/split_view.dart';
+import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/side_call.dart';
 import '../../common/hoverable.dart';
 import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../timeline_provider.dart';
+import 'pinned_list.dart';
 import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
 
 /// Pins or unpins [eventId] in [room], and says so when the server refuses.
-Future<void> pinOrReport(
+///
+/// True once the server has taken the change. The room's own list follows
+/// only with the next sync, so it cannot tell yet.
+Future<bool> pinOrReport(
   BuildContext context,
   Room room,
   String eventId, {
   required bool pinned,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final sent = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(sentPinsProvider.notifier);
   try {
-    await setPinned(room, eventId, pinned: pinned);
+    await sent.setPinned(room, eventId, pinned: pinned);
+    return true;
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(
@@ -37,6 +51,7 @@ Future<void> pinOrReport(
         ),
       ),
     );
+    return false;
   }
 }
 
@@ -131,13 +146,37 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
           ),
           const SizedBox(width: 4),
           Builder(
-            builder: (context) => IconButton(
+            builder: (context) => Hoverable(
               key: const Key('pinned_banner_list'),
-              tooltip: l10n.allPinnedMessages,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.list, color: colors.textMuted),
-              onPressed: () => showPinnedMessages(context, widget.roomId),
+              onTap: () => showPinnedMessages(context, widget.roomId),
+              focusable: true,
+              builder: (context, hovered) => AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: ShapeDecoration(
+                  color: hovered ? colors.listItemHover : null,
+                  shape: context.shapes.row(),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.list,
+                      size: 16,
+                      color: hovered ? colors.textHeader : colors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.viewAllPins,
+                      style: context.text.timestamp.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: hovered ? colors.textHeader : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -210,123 +249,151 @@ class PinnedMessagePreview extends ConsumerWidget {
   }
 }
 
-/// Every pin in the room, newest first, as a card under the pointer.
-Future<void> showPinnedMessages(BuildContext context, String roomId) =>
-    showContextCard<void>(
-      context,
-      width: 380,
-      builder: (context) => _PinnedList(roomId: roomId),
-    );
-
-class _PinnedList extends ConsumerWidget {
-  const _PinnedList({required this.roomId});
-
-  final String roomId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pins = ref.watch(pinnedMessagesProvider(roomId));
-    final colors = context.colors;
-    final room = ref.watch(clientProvider).getRoomById(roomId);
-
-    return ContextCardSurface(
+/// Every pin in the room, newest first.
+///
+/// Where the room is the one the side card is about, that is the card's
+/// "Pinned" tab: it stays open while the chat jumps from pin to pin. Elsewhere
+/// (the classic layout, a chat in its own window, the second of two chats)
+/// a card at the pointer shows the same list.
+Future<void> showPinnedMessages(BuildContext context, String roomId) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  if (pinsGoToSideCard(context, container.read, roomId)) {
+    await openPinnedTab(container);
+    return;
+  }
+  await showContextCard<void>(
+    context,
+    width: 380,
+    builder: (cardContext) => ContextCardSurface(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 420),
-        child: Column(
-          key: const Key('pinned_list'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: Text(
-                pins.ids.length == 1
-                    ? l10n.pinnedMessage2
-                    : l10n.idscountPinnedMessages(pins.ids.length),
-                style: context.text.sectionHeader,
-              ),
-            ),
-            if (pins.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                child: Text(
-                  l10n.nothingPinnedRoom,
-                  style: context.text.timestamp.copyWith(
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final id in pins.newestFirst)
-                    _PinnedRow(
-                      key: ValueKey(id),
-                      roomId: roomId,
-                      eventId: id,
-                      onUnpin: pins.canEdit && room != null
-                          ? () => pinOrReport(context, room, id, pinned: false)
-                          : null,
-                    ),
-                ],
-              ),
-            ),
-          ],
+        constraints: const BoxConstraints(maxHeight: 460),
+        child: PinnedMessagesList(
+          roomId: roomId,
+          // This card by name, not whatever is on top: a thread may have
+          // opened over it by now.
+          onJump: () {
+            final route = ModalRoute.of(cardContext);
+            if (route != null && route.isActive) {
+              Navigator.of(cardContext).removeRoute(route);
+            }
+          },
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _PinnedRow extends ConsumerWidget {
-  const _PinnedRow({
-    super.key,
-    required this.roomId,
-    required this.eventId,
-    required this.onUnpin,
+/// Whether the pins of [roomId] open in the side card's "Pinned" tab rather
+/// than in a card at the pointer: in the main window, for the room the side
+/// card is about, and while no call fills the side card.
+bool pinsGoToSideCard(
+  BuildContext context,
+  T Function<T>(ProviderListenable<T>) read,
+  String roomId,
+) =>
+    ChatWindowScope.viewIdOf(context) == null &&
+    read(activeRoomIdProvider) == roomId &&
+    !(read(callInSideCardProvider) && read(callControllerProvider).isInCall);
+
+/// Where the side card goes back to when the pins are put away: the tab it
+/// showed before, and whether it was closed.
+@immutable
+class PinnedTabReturn {
+  const PinnedTabReturn({
+    required this.tab,
+    required this.close,
+    required this.chat,
+    this.second,
   });
 
-  final String roomId;
-  final String eventId;
-  final VoidCallback? onUnpin;
+  /// Null when the card already showed the pins: closing then picks
+  /// another tab.
+  final SideTab? tab;
+  final bool close;
 
+  /// Whether the card showed the call's chat.
+  final bool chat;
+
+  /// What the second card showed: the pins, if opening swapped them out.
+  final SideTab? second;
+}
+
+class PinnedTabReturnNotifier extends Notifier<PinnedTabReturn?> {
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    return Hoverable(
-      onTap: () {
-        Navigator.of(context).pop();
-        jumpToMessage(ref, roomId, eventId);
-      },
-      cursor: SystemMouseCursors.click,
-      builder: (context, hovered) => Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-        decoration: ShapeDecoration(
-          color: hovered ? colors.listItemHover : null,
-          shape: context.shapes.row(),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: PinnedMessagePreview(
-                roomId: roomId,
-                eventId: eventId,
-                maxLines: 3,
-              ),
-            ),
-            if (onUnpin case final unpin?)
-              IconButton(
-                key: Key('pinned_unpin_$eventId'),
-                tooltip: l10n.unpin,
-                iconSize: 16,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.push_pin, color: colors.textMuted),
-                onPressed: unpin,
-              ),
-          ],
-        ),
-      ),
-    );
+  PinnedTabReturn? build() {
+    // Whoever leaves the pins by hand (another tab, the card closed) has
+    // made the way back their own; a later toggle starts from there.
+    ref.listen(shellPrefsProvider.select((prefs) => prefs.sideTab), (_, tab) {
+      if (tab != SideTab.pinned) state = null;
+    });
+    ref.listen(sideCardShownProvider, (_, shown) {
+      if (!shown) state = null;
+    });
+    return null;
   }
+
+  void set(PinnedTabReturn? value) => state = value;
+}
+
+final pinnedTabReturnProvider =
+    NotifierProvider<PinnedTabReturnNotifier, PinnedTabReturn?>(
+      PinnedTabReturnNotifier.new,
+    );
+
+/// Opens the side card on its "Pinned" tab.
+Future<void> openPinnedTab(ProviderContainer container) async {
+  final shell = container.read(shellPrefsProvider.notifier);
+  final before = container.read(shellPrefsProvider).sideTab;
+  final second = container.read(shellPrefsProvider).secondTab;
+  final wasOpen = container.read(sideCardShownProvider);
+  final chat = container.read(sideChatShownProvider);
+  // Already on the pins: the way back recorded when they were opened
+  // still holds.
+  final already = before == SideTab.pinned && wasOpen && !chat;
+  if (!already) {
+    container
+        .read(pinnedTabReturnProvider.notifier)
+        .set(
+          PinnedTabReturn(
+            tab: before == SideTab.pinned ? null : before,
+            close: !wasOpen,
+            chat: chat,
+            second: second,
+          ),
+        );
+  }
+  container.read(sideChatShownProvider.notifier).set(false);
+  await shell.showTab(SideTab.pinned);
+  if (!wasOpen) await shell.setSideCard(open: true);
+}
+
+/// Puts the pins away again: the side card shows what it showed before they
+/// were opened, or closes if it was closed.
+///
+/// If opening took the pins from the second card, the two swap back, so
+/// both cards show what they did. Otherwise the pins leave the screen
+/// rather than moving down into the second card: the earlier tab, if
+/// that card has not taken it since, else another.
+Future<void> closePinnedTab(ProviderContainer container) async {
+  final shell = container.read(shellPrefsProvider.notifier);
+  final back = container.read(pinnedTabReturnProvider);
+  container.read(pinnedTabReturnProvider.notifier).set(null);
+  final prefs = container.read(shellPrefsProvider);
+  // Not the second card's tab, which may have been picked there since:
+  // showing it here would swap the pins into that card.
+  final earlier = back?.tab;
+  final swapBack =
+      earlier != null &&
+      back?.second == SideTab.pinned &&
+      prefs.secondTab == earlier;
+  final tab = swapBack || (earlier != null && earlier != prefs.secondTab)
+      ? earlier
+      : SideTab.shown.firstWhere(
+          (t) => t != SideTab.pinned && t != prefs.secondTab,
+        );
+  await shell.showTab(tab);
+  if (back?.chat ?? false) {
+    container.read(sideChatShownProvider.notifier).set(true);
+  }
+  if (back?.close ?? false) await shell.setSideCard(open: false);
 }

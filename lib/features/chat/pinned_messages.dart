@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -53,10 +55,11 @@ final pinnedMessagesProvider = Provider.family<PinnedMessages, String>((
   roomId,
 ) {
   ref.watch(matrixTickProvider);
+  ref.watch(sentPinsProvider.select((sent) => sent[roomId]));
   final room = ref.watch(clientProvider).getRoomById(roomId);
   if (room == null) return PinnedMessages.none;
   return PinnedMessages(
-    ids: List.unmodifiable(room.pinnedEventIds),
+    ids: List.unmodifiable(ref.read(sentPinsProvider.notifier).current(room)),
     canEdit: canPinMessages(room),
   );
 });
@@ -71,20 +74,216 @@ List<String> withoutPin(List<String> ids, String eventId) => [
     if (id != eventId) id,
 ];
 
-/// Pins [eventId] in [room], or unpins it.
-///
-/// Reads the list afresh rather than taking one from a widget: a pin somebody
-/// else made since the screen last rebuilt would otherwise be overwritten.
-/// Sends nothing when the message is already the way it is asked to be.
-Future<void> setPinned(
-  Room room,
-  String eventId, {
-  required bool pinned,
-}) async {
-  final current = room.pinnedEventIds;
-  final next = pinned
-      ? withPin(current, eventId)
-      : withoutPin(current, eventId);
-  if (listEquals(next, current)) return;
-  await room.setPinnedEvents(next);
+/// A change to a room's pins that has not come back with a sync yet.
+class _Write {
+  _Write(this.apply);
+
+  /// What the change does to a list, so that it can be laid over whatever
+  /// the room's list has become since, somebody else's changes included.
+  final List<String> Function(List<String> pins) apply;
+
+  /// The state event the server made of it, once it has answered.
+  String? eventId;
+
+  /// How many syncs had come when the server answered. The one after that
+  /// may have been asked for, and made, before the write was stored.
+  int answeredAfterSyncs = 0;
+
+  /// Lets go of it if no sync ever brings [eventId].
+  Timer? expiry;
 }
+
+/// This account's changes to the pins, by room, until a sync brings them.
+///
+/// The room keeps its old list until then. A change built on that list would
+/// put back what an earlier one took away, so every change here is laid over
+/// the room's list together with the ones still on their way, and everything
+/// that shows the pins shows that. The writes go out one after another, so
+/// the server applies them in the order they were made, each as a whole new
+/// list built at the moment it is sent.
+///
+/// A write has arrived when a sync brings the event the server made of it
+/// (every write before it with it). Syncs come in the server's order, so
+/// what somebody else changed before it is under it, and what they changed
+/// after it is in the room's list by then: either way the room's list is
+/// right from there on. A server asked for a state it already holds answers
+/// with the event it has, which counts as arrived too. A limited sync leaves
+/// out what came in between: one asked for after the answer that shows a
+/// pins event of somebody else's but not ours means ours was older. Short of
+/// those, a write is kept, even over syncs that lag behind the server's
+/// answer, and only let go after a long while.
+class SentPins extends Notifier<Map<String, int>> {
+  final _writes = <String, List<_Write>>{};
+  final _queues = <String, Future<void>>{};
+
+  /// Pins events seen in syncs lately, by room: the sync can come before the
+  /// server's answer to the request.
+  final _seen = <String, List<String>>{};
+
+  /// Server syncs heard so far. The client asks for each only once the last
+  /// is in.
+  int _syncs = 0;
+
+  static const heldFor = Duration(minutes: 5);
+  static const _seenKept = 50;
+
+  @override
+  Map<String, int> build() {
+    final sub = ref.watch(clientProvider).onSync.stream.listen(_onSync);
+    ref.onDispose(() {
+      unawaited(sub.cancel());
+      for (final writes in _writes.values) {
+        for (final write in writes) {
+          write.expiry?.cancel();
+        }
+      }
+      // Another account, or none: nothing of this one's may linger.
+      _writes.clear();
+      _queues.clear();
+      _seen.clear();
+      _syncs = 0;
+    });
+    return const {};
+  }
+
+  /// The pins of [room] as they are about to be.
+  List<String> current(Room room) {
+    var pins = room.pinnedEventIds;
+    for (final write in _writes[room.id] ?? const <_Write>[]) {
+      pins = write.apply(pins);
+    }
+    return pins;
+  }
+
+  void _onSync(SyncUpdate sync) {
+    // Only the server's: the SDK also passes on history pages, decrypted
+    // events and send states as syncs of its own, with no batch token.
+    final fromServer = sync.nextBatch.isNotEmpty;
+    if (fromServer) _syncs++;
+    final changed = <String>{};
+    for (final MapEntry(key: roomId, value: update)
+        in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+      final writes = _writes[roomId];
+      for (final event in [...?update.state, ...?update.timeline?.events]) {
+        if (event.type != EventTypes.RoomPinnedEvents || event.stateKey != '') {
+          continue;
+        }
+        final seen = _seen[roomId] ??= [];
+        seen.add(event.eventId);
+        if (seen.length > _seenKept) seen.removeAt(0);
+        if (writes != null && _arrive(writes, event.eventId)) {
+          changed.add(roomId);
+        }
+      }
+    }
+    // A limited sync, asked for after an answer, that shows somebody else's
+    // pins event without ours: ours was in the gap it leaves out, older
+    // than theirs.
+    if (fromServer) {
+      for (final MapEntry(key: roomId, value: update)
+          in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+        final writes = _writes[roomId];
+        if (writes == null || !(update.timeline?.limited ?? false)) continue;
+        final own = {for (final write in writes) write.eventId};
+        final theirs = [...?update.state, ...?update.timeline?.events].any(
+          (e) =>
+              e.type == EventTypes.RoomPinnedEvents &&
+              e.stateKey == '' &&
+              !own.contains(e.eventId),
+        );
+        if (!theirs) continue;
+        final past = [
+          for (final write in writes)
+            if (write.eventId != null && _syncs > write.answeredAfterSyncs + 1)
+              write,
+        ];
+        for (final write in past) {
+          write.expiry?.cancel();
+          writes.remove(write);
+        }
+        if (past.isNotEmpty) changed.add(roomId);
+      }
+    }
+    changed.forEach(_changed);
+  }
+
+  /// Settles the write the server made [eventId] of, and those before it.
+  static bool _arrive(List<_Write> writes, String eventId) {
+    final index = writes.lastIndexWhere((write) => write.eventId == eventId);
+    if (index < 0) return false;
+    for (final write in writes.take(index + 1)) {
+      write.expiry?.cancel();
+    }
+    writes.removeRange(0, index + 1);
+    return true;
+  }
+
+  /// Changes the pins of [room] by [apply], after whatever is still being
+  /// sent. Throws what the server says; the change is then dropped.
+  Future<void> change(
+    Room room,
+    List<String> Function(List<String> pins) apply,
+  ) {
+    final roomId = room.id;
+    final writes = _writes[roomId] ??= [];
+    final write = _Write(apply);
+    writes.add(write);
+    _changed(roomId);
+    final sent = (_queues[roomId] ?? Future<void>.value()).then((_) async {
+      var next = room.pinnedEventIds;
+      for (final earlier in writes) {
+        next = earlier.apply(next);
+        if (identical(earlier, write)) break;
+      }
+      try {
+        final eventId = await room.setPinnedEvents(next);
+        write
+          ..eventId = eventId
+          ..answeredAfterSyncs = _syncs;
+      } catch (_) {
+        writes.remove(write);
+        _changed(roomId);
+        rethrow;
+      }
+      // Already seen, or the state the room already has: a server that is
+      // asked for the state it holds answers with the event it has.
+      final state = room.getState(EventTypes.RoomPinnedEvents);
+      if ((_seen[roomId]?.contains(write.eventId) ?? false) ||
+          (state is Event && state.eventId == write.eventId)) {
+        _arrive(writes, write.eventId!);
+      } else if (writes.contains(write)) {
+        write.expiry = Timer(heldFor, () {
+          if (writes.remove(write)) _changed(roomId);
+        });
+      }
+      _changed(roomId);
+    });
+    // The next write waits for this one whether or not it went through.
+    _queues[roomId] = sent.then((_) {}, onError: (_) {});
+    return sent;
+  }
+
+  /// Pins [eventId] in [room], or unpins it. Sends nothing when the
+  /// message is already the way it is asked to be.
+  Future<void> setPinned(
+    Room room,
+    String eventId, {
+    required bool pinned,
+  }) async {
+    final now = current(room);
+    if (now.contains(eventId) == pinned) return;
+    await change(
+      room,
+      (pins) => pinned ? withPin(pins, eventId) : withoutPin(pins, eventId),
+    );
+  }
+
+  void _changed(String roomId) {
+    if (!ref.mounted) return;
+    state = {...state, roomId: (state[roomId] ?? 0) + 1};
+  }
+}
+
+final sentPinsProvider = NotifierProvider<SentPins, Map<String, int>>(
+  SentPins.new,
+);

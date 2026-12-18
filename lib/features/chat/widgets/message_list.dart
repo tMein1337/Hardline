@@ -13,7 +13,9 @@ import '../../home/for_you.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
 import '../chat_prefs.dart';
+import '../../common/hoverable.dart';
 import '../highlight_provider.dart';
+import '../pinned_messages.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
 import '../threads/open_thread.dart';
@@ -24,6 +26,7 @@ import 'history_loader.dart';
 import 'message_tile.dart';
 import 'system_event_tile.dart';
 import '../../../l10n/l10n.dart';
+import '../../../theme/theme_context.dart';
 
 /// How close to the top edge triggers loading the next page.
 const _paginationThreshold = 400.0;
@@ -166,10 +169,31 @@ class _MessageListState extends ConsumerState<MessageList> {
     _receipts.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _awayFromNewest.dispose();
     super.dispose();
   }
 
+  /// Whether the list is far enough from the newest message to offer the way
+  /// back: more than a screen and a half up.
+  final _awayFromNewest = ValueNotifier(false);
+
+  void _toNewest() {
+    if (!_scroll.hasClients) return;
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
   void _onScroll() {
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      _awayFromNewest.value =
+          position.pixels > position.viewportDimension * 1.5;
+    }
     _maybePaginate();
     // Scrolling back down to the newest end is the other way somebody reads
     // what arrived while they were up in history.
@@ -352,6 +376,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     final showReadMarks = ref.watch(
       chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
     );
+    final pins = ref.watch(pinnedMessagesProvider(widget.roomId));
 
     // A chat window coming to the front, or going behind, moves "looking" as
     // the app's lifecycle does for the app as a whole.
@@ -387,7 +412,7 @@ class _MessageListState extends ConsumerState<MessageList> {
         final items = controller.items;
         final readMarks = controller.readMarks;
 
-        return Scrollbar(
+        final list = Scrollbar(
           controller: _scroll,
           child: ListView.builder(
             controller: _scroll,
@@ -427,6 +452,7 @@ class _MessageListState extends ConsumerState<MessageList> {
                   readMarks: showReadMarks
                       ? readMarks[item.key] ?? const []
                       : null,
+                  pinned: pins.contains(item.original.eventId),
                 ),
                 SystemItem() => SystemEventTile(
                   key: ValueKey(item.key),
@@ -441,7 +467,67 @@ class _MessageListState extends ConsumerState<MessageList> {
             },
           ),
         );
+        return Stack(
+          children: [
+            list,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: widget.padding.bottom + 8,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _awayFromNewest,
+                builder: (context, away, _) => away
+                    ? Center(child: _JumpToLatest(onTap: _toNewest))
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ],
+        );
       },
+    );
+  }
+}
+
+/// The way back down after reading far up in history, or after a jump.
+class _JumpToLatest extends StatelessWidget {
+  const _JumpToLatest({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.floatingSurface,
+      elevation: 3,
+      shape: StadiumBorder(side: BorderSide(color: colors.divider)),
+      child: Hoverable(
+        key: const Key('jump_to_latest'),
+        onTap: onTap,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: ShapeDecoration(
+            color: hovered ? colors.listItemHover : null,
+            shape: const StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.arrow_downward, size: 15, color: colors.textHeader),
+              const SizedBox(width: 8),
+              Text(
+                l10n.jumpToLatest,
+                style: context.text.timestamp.copyWith(
+                  color: colors.textHeader,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
