@@ -11,6 +11,7 @@ import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../notifications/notification_rules.dart';
 import '../../notifications/timed_mute.dart';
+import '../../shell/chat_windows.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
@@ -135,6 +136,7 @@ class RoomListTile extends StatelessWidget {
                 // Legacy stays as it was; the floating layouts show a room
                 // that does not notify for everything.
                 if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
+                _InWindowIcon(roomId: room.id),
                 if (onTogglePin case final toggle? when hovered || pinned) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
@@ -219,6 +221,34 @@ class _NotifyLevelIcon extends ConsumerWidget {
           key: Key('room_notify_icon_$roomId'),
           size: 13,
           color: colors.textFaint,
+        ),
+      ),
+    );
+  }
+}
+
+/// A window for a room that is open in a window of its own; a click on the
+/// row brings that window forward (`pickRoomFromList`).
+class _InWindowIcon extends ConsumerWidget {
+  const _InWindowIcon({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final windowed = ref.watch(
+      roomsInWindowsProvider.select((rooms) => rooms.contains(roomId)),
+    );
+    if (!windowed) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: AppTooltip(
+        message: l10n.inOwnWindowShowIt,
+        child: Icon(
+          Icons.open_in_new,
+          key: Key('room_in_window_$roomId'),
+          size: 13,
+          color: context.colors.textMuted,
         ),
       ),
     );

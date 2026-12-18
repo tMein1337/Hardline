@@ -10,6 +10,7 @@ import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
@@ -28,8 +29,17 @@ final callOffScreenProvider = Provider<bool>((ref) {
   final controller = ref.watch(callControllerProvider);
   ref.watch(callStatusTickProvider);
   if (!controller.isInCall) return false;
-  // With two chats side by side, the call may be in either.
-  final visible = ref.watch(visibleRoomIdsProvider);
+  // With two chats side by side, the call may be in either; or in a chat
+  // window of its own, if that is on screen. Not where the main window only
+  // shows a note that the chat is elsewhere.
+  final windows = ref.watch(chatWindowsProvider);
+  final visible = {
+    ...ref
+        .watch(visibleRoomIdsProvider)
+        .difference(ref.watch(roomsInWindowsProvider)),
+    for (final entry in windows)
+      if (entry.visible) entry.roomId,
+  };
   final timeline = ref.watch(timelinePreferredProvider);
   return timeline || !visible.any(controller.isInCallFor);
 });

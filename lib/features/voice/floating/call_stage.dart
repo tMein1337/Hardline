@@ -14,6 +14,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../call_controller_provider.dart';
@@ -892,14 +893,18 @@ class _TopBar extends ConsumerWidget {
                 ],
               ),
             ),
-            _BarIcon(
-              key: const Key('call_top_side_card'),
-              icon: sideOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
-              tooltip: l10n.sideCard,
-              selected: sideOpen,
-              onTap: () =>
-                  ref.read(shellPrefsProvider.notifier).toggleSideCard(),
-            ),
+            // The side card is the main window's; a chat window has none.
+            if (!ChatWindowScope.of(context))
+              _BarIcon(
+                key: const Key('call_top_side_card'),
+                icon: sideOpen
+                    ? Icons.view_sidebar
+                    : Icons.view_sidebar_outlined,
+                tooltip: l10n.sideCard,
+                selected: sideOpen,
+                onTap: () =>
+                    ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+              ),
             if (showPin && pinned != null) ...[
               const SizedBox(width: 2),
               _BarIcon(
@@ -1062,13 +1067,15 @@ class _ControlBar extends ConsumerWidget {
             onTap: ref.read(pipShownProvider.notifier).toggle,
           ),
           gap(),
-          _RoundButton(
-            key: const Key('call_to_side'),
-            icon: Icons.view_sidebar_outlined,
-            tooltip: l10n.moveCallSideCard,
-            onTap: ref.read(callInSideCardProvider.notifier).move,
-          ),
-          gap(),
+          if (!ChatWindowScope.of(context)) ...[
+            _RoundButton(
+              key: const Key('call_to_side'),
+              icon: Icons.view_sidebar_outlined,
+              tooltip: l10n.moveCallSideCard,
+              onTap: ref.read(callInSideCardProvider.notifier).move,
+            ),
+            gap(),
+          ],
           _RoundButton(
             key: const Key('call_show_chat'),
             icon: Icons.chat_bubble_outline,

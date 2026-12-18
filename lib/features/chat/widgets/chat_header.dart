@@ -6,10 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../shell/chat_window_scope.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
+import '../../voice/call_controller_provider.dart';
+import '../../voice/join_voice_action.dart';
+import '../../voice/voice_joinability.dart';
+import '../../voice/voice_participants_provider.dart';
 import 'chat_more_menu.dart';
 import 'transfer_progress.dart';
 import 'pinned_banner.dart';
@@ -42,6 +48,8 @@ class ChatHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final floating = context.shapes.floating;
+    final viewId = ChatWindowScope.viewIdOf(context);
+    final inWindow = viewId != null;
     // With the strip under the header switched off, the pins are a button
     // away instead — never nowhere.
     final pinsButton =
@@ -135,22 +143,29 @@ class ChatHeader extends ConsumerWidget {
               ),
             ),
           if (floating) const TransfersButton(),
-          ChatMoreButton(roomId: header.id),
-          if (floating)
-            const SideCardButton(key: Key('chat_header_side_card'))
-          else if (!header.isDirect)
-            IconButton(
-              key: const Key('chat_header_members'),
-              tooltip: l10n.members,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.group_outlined, color: colors.textMuted),
-              onPressed: () => RoomManageDialog.show(
-                context,
-                header.id,
-                section: RoomManageSection.members,
+          // A chat window's header has its own four buttons, after the
+          // design's "Popout" board: call, members, on top, back.
+          if (inWindow)
+            ..._chatWindowButtons(context, ref, viewId)
+          else ...[
+            ChatMoreButton(roomId: header.id),
+            if (floating)
+              const SideCardButton(key: Key('chat_header_side_card'))
+            else if (!header.isDirect)
+              IconButton(
+                key: const Key('chat_header_members'),
+                tooltip: l10n.members,
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.group_outlined, color: colors.textMuted),
+                onPressed: () => RoomManageDialog.show(
+                  context,
+                  header.id,
+                  section: RoomManageSection.members,
+                ),
               ),
-            ),
+            ..._openWindowButton(ref),
+          ],
           if (onSwap case final swap?)
             IconButton(
               key: const Key('split_swap'),
@@ -171,6 +186,158 @@ class ChatHeader extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+
+  /// In the main window, the way to a window of its own. Not where there
+  /// are no chat windows (macOS): the room's menu opens a room beside there,
+  /// and this room is on screen already.
+  List<Widget> _openWindowButton(WidgetRef ref) {
+    if (!chatWindowsSupported) return const [];
+    return [
+      Builder(
+        builder: (context) => IconButton(
+          key: const Key('chat_header_open_window'),
+          tooltip: l10n.openInNewWindow,
+          iconSize: 18,
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.open_in_new, color: context.colors.textMuted),
+          onPressed: () => ref
+              .read(chatWindowsProvider.notifier)
+              .open(header.id, roomName: header.name),
+        ),
+      ),
+    ];
+  }
+
+  /// In a chat window: start a call, the members card, keeping the window
+  /// on top, and the way back to the main window.
+  List<Widget> _chatWindowButtons(
+    BuildContext context,
+    WidgetRef ref,
+    int viewId,
+  ) {
+    final windows = ref.read(chatWindowsProvider.notifier);
+    final entry = ref.watch(
+      chatWindowsProvider.select((entries) {
+        for (final e in entries) {
+          if (e.viewId == viewId) {
+            return (onTop: e.onTop, members: e.membersOpen);
+          }
+        }
+        return (onTop: false, members: false);
+      }),
+    );
+    return [
+      const SizedBox(width: 4),
+      _CallButton(header: header),
+      const SizedBox(width: 2),
+      ChatWindowHeaderButton(
+        key: const Key('chat_window_members'),
+        icon: Icons.view_sidebar_outlined,
+        tooltip: l10n.showMembers,
+        selected: entry.members,
+        onPressed: () => windows.toggleMembers(viewId),
+      ),
+      const SizedBox(width: 2),
+      ChatWindowHeaderButton(
+        key: const Key('chat_window_on_top'),
+        icon: Icons.push_pin_outlined,
+        tooltip: entry.onTop ? l10n.alwaysOnTopOn : l10n.alwaysOnTop,
+        selected: entry.onTop,
+        onPressed: () => windows.setAlwaysOnTop(viewId, !entry.onTop),
+      ),
+      const SizedBox(width: 2),
+      ChatWindowHeaderButton(
+        key: const Key('chat_window_back'),
+        icon: Icons.close_fullscreen,
+        tooltip: l10n.backToMainWindow,
+        onPressed: () => windows.bringBack(viewId),
+      ),
+    ];
+  }
+}
+
+/// Starts or joins the room's call, from a chat window's header. Not shown
+/// where there is no call to start or join, nor once we are in this room's
+/// call: the switch between call and chat is beside the name then.
+class _CallButton extends ConsumerWidget {
+  const _CallButton({required this.header});
+
+  final RoomHeader header;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(callControllerProvider);
+    final live = ref.watch(voiceParticipantsProvider(header.id)).isNotEmpty;
+    final joinability = header.voiceJoinability;
+    final canStart =
+        joinability == VoiceJoinability.joinable ||
+        joinability == VoiceJoinability.needsEnabling;
+    if (!canStart && !live) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        if (controller.isInCallFor(header.id)) return const SizedBox.shrink();
+        return ChatWindowHeaderButton(
+          key: const Key('chat_window_call'),
+          icon: Icons.call_outlined,
+          tooltip: live ? l10n.joinCallProgress : l10n.startCall,
+          onPressed: () => joinVoiceCall(context, header.id, joinability),
+        );
+      },
+    );
+  }
+}
+
+/// A button in a chat window's header: 32 px, an icon alone. Pressed (on)
+/// as a light fill with a light icon, not in the accent colour.
+class ChatWindowHeaderButton extends StatelessWidget {
+  const ChatWindowHeaderButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return IconButton(
+      tooltip: tooltip,
+      isSelected: selected,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16, color: colors.textMuted),
+      selectedIcon: Icon(icon, size: 16, color: colors.textPrimary),
+      style:
+          IconButton.styleFrom(
+            fixedSize: const Size(32, 32),
+            minimumSize: const Size(32, 32),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ).copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? colors.textPrimary.withValues(alpha: 0.14)
+                  : null,
+            ),
+            overlayColor: WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.hovered) ||
+                      states.contains(WidgetState.focused)
+                  ? colors.textPrimary.withValues(alpha: 0.09)
+                  : null,
+            ),
+          ),
     );
   }
 }

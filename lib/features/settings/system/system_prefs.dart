@@ -24,6 +24,7 @@ class SystemPrefs {
     this.closeToTray = false,
     this.startMinimized = true,
     this.rememberWindow = true,
+    this.reopenChatWindows = false,
     this.language,
   });
 
@@ -31,6 +32,7 @@ class SystemPrefs {
     closeToTray: json['closeToTray'] == true,
     startMinimized: json['startMinimized'] != false,
     rememberWindow: json['rememberWindow'] != false,
+    reopenChatWindows: json['reopenChatWindows'] == true,
     language: json['language'] as String?,
   );
 
@@ -58,6 +60,10 @@ class SystemPrefs {
   /// See `window_geometry.dart`.
   final bool rememberWindow;
 
+  /// Whether the chats open in windows of their own when Hardline last
+  /// closed open in them again (`chat_windows.dart`).
+  final bool reopenChatWindows;
+
   /// The language the app is shown in, as a locale tag (`de`, `pt-BR`), or
   /// null to follow the system.
   final String? language;
@@ -66,11 +72,13 @@ class SystemPrefs {
     bool? closeToTray,
     bool? startMinimized,
     bool? rememberWindow,
+    bool? reopenChatWindows,
     String? Function()? language,
   }) => SystemPrefs(
     closeToTray: closeToTray ?? this.closeToTray,
     startMinimized: startMinimized ?? this.startMinimized,
     rememberWindow: rememberWindow ?? this.rememberWindow,
+    reopenChatWindows: reopenChatWindows ?? this.reopenChatWindows,
     language: language == null ? this.language : language(),
   );
 
@@ -78,6 +86,7 @@ class SystemPrefs {
     'closeToTray': closeToTray,
     'startMinimized': startMinimized,
     'rememberWindow': rememberWindow,
+    'reopenChatWindows': reopenChatWindows,
     if (language != null) 'language': language,
   };
 
@@ -87,11 +96,17 @@ class SystemPrefs {
       other.closeToTray == closeToTray &&
       other.startMinimized == startMinimized &&
       other.rememberWindow == rememberWindow &&
+      other.reopenChatWindows == reopenChatWindows &&
       other.language == language;
 
   @override
-  int get hashCode =>
-      Object.hash(closeToTray, startMinimized, rememberWindow, language);
+  int get hashCode => Object.hash(
+    closeToTray,
+    startMinimized,
+    rememberWindow,
+    reopenChatWindows,
+    language,
+  );
 }
 
 /// The language picked in Settings › System, or null to follow the system.

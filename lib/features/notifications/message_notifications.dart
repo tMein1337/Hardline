@@ -12,7 +12,7 @@ import '../chat/chat_prefs.dart';
 import '../../theme/app_layout.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
-import '../shell/split_view.dart';
+import '../shell/chat_windows.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
 import 'quiet_hours.dart';
@@ -23,7 +23,16 @@ final notificationSinkProvider = Provider<NotificationSink>((ref) {
     onOpen: (payload) {
       final target = parseNotificationPayload(payload);
       if (target == null) return;
+      // A room in a window of its own is read there.
+      final windows = ref.read(chatWindowsProvider.notifier);
+      if (windows.entryFor(target.roomId) case final entry?) {
+        windows.show(entry.viewId);
+        return;
+      }
       _openRoom(ref, target.roomId);
+      // A chat window may be over the main window, and by the time the
+      // notification is clicked it is no longer the one in front.
+      if (ref.read(chatWindowsProvider).isNotEmpty) windows.showMain();
     },
   );
 });
@@ -93,7 +102,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
       roomId: roomId,
       prefs: prefs,
       appFocused: focused(),
-      openRoomIds: ref.read(visibleRoomIdsProvider),
+      openRoomIds: ref.read(roomsInFrontProvider),
       // Quiet hours count even where they left the status alone ("Appear
       // offline").
       doNotDisturb:
@@ -129,7 +138,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
   });
 
   // Opening the room is reading it.
-  ref.listen(visibleRoomIdsProvider, (_, roomIds) {
+  ref.listen(roomsInFrontProvider, (_, roomIds) {
     roomIds.forEach(withdraw);
   });
 

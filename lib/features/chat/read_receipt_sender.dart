@@ -31,10 +31,14 @@ const double _bottomThreshold = 120.0;
 /// being on screen, it owns a debounce timer, and it has no state anybody
 /// reads — the same reasons `TimelineController` is a plain object.
 class ReadReceiptSender {
-  ReadReceiptSender({required this.client, required this.roomId});
+  ReadReceiptSender({required this.client, required this.roomId, this.shown});
 
   final Client client;
   final String roomId;
+
+  /// Whether the window this list is in is on screen, for a list in a chat
+  /// window of its own, which can be minimised while the app is not.
+  final bool Function()? shown;
 
   Timer? _timer;
   String? _marked;
@@ -48,7 +52,7 @@ class ReadReceiptSender {
   void onNewest(String? eventId, {required bool atBottom}) {
     if (_disposed || eventId == null || !atBottom) return;
     if (eventId == _marked) return;
-    if (!_isVisible) return;
+    if (!_isVisible || !(shown?.call() ?? true)) return;
 
     _timer?.cancel();
     _timer = Timer(_settle, () => unawaited(_send(eventId)));

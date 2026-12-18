@@ -224,6 +224,12 @@ final _showWindow = _user32
       'ShowWindow',
     );
 
+final _postMessage = _user32
+    .lookupFunction<
+      Int32 Function(IntPtr, Uint32, IntPtr, IntPtr),
+      int Function(int, int, int, int)
+    >('PostMessageW');
+
 final _isIconic = _user32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('IsIconic');
 
@@ -321,6 +327,15 @@ class NativeWindow {
 
   bool get isMinimized => _isIconic(handle) != 0;
 
+  /// What its title bar says.
+  String get title => _withMemory(512 * 2, (memory) {
+    final length = _getWindowText(handle, memory.cast<Uint16>(), 512);
+    return String.fromCharCodes(memory.cast<Uint16>().asTypedList(length));
+  });
+
+  /// Asks it to close, as its close button does (`WM_CLOSE`).
+  void requestClose() => _postMessage(handle, 0x0010, 0, 0);
+
   /// The whole window, frame included.
   ScreenRect get bounds => _withMemory(16, (memory) {
     final rect = memory.cast<Int32>();
@@ -365,6 +380,12 @@ NativeWindow? get overlayWindow {
   final windows = _ownWindows('HARDLINE_OVERLAY_WINDOW');
   return windows.isEmpty ? null : NativeWindow(windows.first);
 }
+
+/// This process's chat windows (`windows/runner/chat_windows.cpp`).
+List<NativeWindow> get chatWindows => [
+  for (final handle in _ownWindows('HARDLINE_CHAT_WINDOW'))
+    NativeWindow(handle),
+];
 
 /// The application's own window — the one the test is running in.
 NativeWindow get appWindow =>

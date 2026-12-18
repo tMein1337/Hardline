@@ -3035,6 +3035,21 @@
   "openGnuOrg": "Open on gnu.org ↗",
   "openInAnotherWindow": "Open in another window",
   "openInNewWindow": "Open in new window",
+  "alwaysOnTop": "Always on top",
+  "backToMainWindow": "Back to main window",
+  "bringBackHere": "Bring back here",
+  "chatInWindowNote": "{room} is in its own window",
+  "@chatInWindowNote": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "showWindow": "Show window",
+  "reopenChatWindows": "Reopen chat windows when Hardline starts",
+  "showMembers": "Show members",
+  "startCall": "Start a call",
+  "inOwnWindowShowIt": "In its own window · click to show it",
+  "alwaysOnTopOn": "Always on top: on",
   "openIssueGitHub": "Open the issue on GitHub",
   "openLink": "Open this link?",
   "openLink2": "Open link",
