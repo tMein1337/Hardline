@@ -293,6 +293,23 @@ void main() {
     expect(c.read(shellPrefsProvider).sideTab, SideTab.media);
   });
 
+  testWidgets('a chat opened again while it slides away opens cleanly', (
+    tester,
+  ) async {
+    await pumpApp(tester, const PhoneShell());
+    final selection = containerOf(
+      tester,
+    ).read(selectedRoomIdsProvider.notifier);
+    selection.select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pumpAndSettle();
+    selection.clear(kHomeSpaceId);
+    await tester.pump(const Duration(milliseconds: 50));
+    selection.select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(PhoneChatPage), findsOneWidget);
+  });
+
   testWidgets('a chat whose room is gone still has a way back', (tester) async {
     await pumpApp(tester, const PhoneChatPage(roomId: '!gone:example.org'));
     final c = containerOf(tester);

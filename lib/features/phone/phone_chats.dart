@@ -220,8 +220,13 @@ class PhoneSpaceOverview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // This page, not whatever is open over it: a sheet or a dialog on top
+    // stays, and the page under it goes.
     ref.listen(selectedRoomIdProvider, (_, roomId) {
-      if (roomId != null) Navigator.of(context).maybePop();
+      final route = ModalRoute.of(context);
+      if (roomId != null && route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
     });
     final colors = context.colors;
     return Scaffold(

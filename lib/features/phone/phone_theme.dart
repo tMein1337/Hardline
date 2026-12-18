@@ -16,21 +16,22 @@ class PhoneTheme extends StatelessWidget {
 
   final Widget child;
 
+  // Always the same Theme above the navigator, only its data changes: a
+  // widget that came and went there would rebuild every open page.
   @override
   Widget build(BuildContext context) {
-    if (!isPhoneLayout(context)) return child;
     final theme = Theme.of(context);
     final shapes = theme.extension<AppShapes>();
-    if (shapes == null || shapes.floating) return child;
-    return Theme(
-      data: theme.copyWith(
-        extensions: [
-          for (final e in theme.extensions.values)
-            if (e is! AppShapes) e,
-          shapes.copyWith(floating: true),
-        ],
-      ),
-      child: child,
-    );
+    final floating =
+        !isPhoneLayout(context) || shapes == null || shapes.floating
+        ? theme
+        : theme.copyWith(
+            extensions: [
+              for (final e in theme.extensions.values)
+                if (e is! AppShapes) e,
+              shapes.copyWith(floating: true),
+            ],
+          );
+    return Theme(data: floating, child: child);
   }
 }

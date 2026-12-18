@@ -80,13 +80,27 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       const PhoneTheme(child: _PhoneShellBody());
 }
 
-class _PhoneShellBody extends ConsumerWidget {
+class _PhoneShellBody extends ConsumerStatefulWidget {
   const _PhoneShellBody();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PhoneShellBody> createState() => _PhoneShellBodyState();
+}
+
+class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
+  // Each opening of a chat is a layer of its own: the same chat opened again
+  // while it still slides away must not share that layer's key.
+  String? _shownRoom;
+  int _openings = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final tab = ref.watch(phoneTabProvider);
     final roomId = ref.watch(selectedRoomIdProvider);
+    if (roomId != _shownRoom) {
+      _shownRoom = roomId;
+      if (roomId != null) _openings++;
+    }
     final media = MediaQuery.of(context);
     final safe = media.padding;
     // The tab pages end above the tab bar, which is laid over them.
@@ -142,7 +156,7 @@ class _PhoneShellBody extends ConsumerWidget {
               child: roomId == null
                   ? const SizedBox.shrink(key: Key('phone_no_chat'))
                   : _ChatLayer(
-                      key: ValueKey('phone_chat_$roomId'),
+                      key: ValueKey('phone_chat_${roomId}_$_openings'),
                       roomId: roomId,
                     ),
             ),
