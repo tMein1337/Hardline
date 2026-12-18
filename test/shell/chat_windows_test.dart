@@ -404,6 +404,21 @@ void main() {
     expect(platform.calls.last, 'close 1');
   });
 
+  test('signing out an account that is not shown leaves them', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    c.listen(chatWindowsProvider, (_, _) {});
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+
+    c.read(accountActionsProvider.notifier).state = const AccountActionState(
+      busy: true,
+      keepsClient: true,
+    );
+    await settleClose();
+    expect(c.read(chatWindowsProvider), hasLength(1));
+    expect(platform.calls, isNot(contains('close 1')));
+  });
+
   test('a window still opening when the account changes is closed', () async {
     final platform = _FakePlatform()..holdOpen = Completer<void>();
     final c = await container(platform);

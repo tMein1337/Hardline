@@ -219,8 +219,11 @@ bool ChatWindow::OnCreate() {
   if (controller_ == nullptr) return false;
 
   view_id_ = FlutterDesktopViewControllerGetViewId(controller_);
+  // Not focused yet: that would activate this window while it is still
+  // hidden, and take the keyboard from the main window. Activate does it.
   SetChildContent(
-      FlutterDesktopViewGetHWND(FlutterDesktopViewControllerGetView(controller_)));
+      FlutterDesktopViewGetHWND(FlutterDesktopViewControllerGetView(controller_)),
+      /*focus=*/false);
   return true;
 }
 

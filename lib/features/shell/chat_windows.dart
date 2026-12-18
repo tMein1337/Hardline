@@ -430,7 +430,8 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     );
     // Signing in, out or over: the main window shows a splash meanwhile, so
     // nothing acts on a client being swapped or emptied. Chat windows close.
-    ref.listen(accountActionsProvider.select((actions) => actions.busy), (
+    // Signing out an account that is not shown leaves them be.
+    ref.listen(accountActionsProvider.select((actions) => actions.swapping), (
       _,
       busy,
     ) {
@@ -518,7 +519,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     bool current() =>
         ref.mounted &&
         identical(_session, session) &&
-        !ref.read(accountActionsProvider).busy;
+        !ref.read(accountActionsProvider).swapping;
     try {
       final platform = _platform;
       final frame = (await session.frames())[roomId];
@@ -662,13 +663,15 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
 
   /// Every window, before the main window closes.
   ///
-  /// The runner waits for this before the main window closes, so it does
-  /// not wait for long: a frame that never comes, or a store that does not
-  /// answer, is no reason to keep the app open.
+  /// The runner waits for this before the main window closes, though not
+  /// for long: a frame that never comes, or a store that does not answer, is
+  /// no reason to keep the app open, and the runner stops waiting by itself.
+  /// No earlier answer from here: the runner takes one as leave to destroy
+  /// the windows, whose views may still be in the tree.
   Future<void> closeAll() async {
     await Future.wait([
       for (final entry in state) _close(entry.viewId, forget: false),
-    ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
+    ]);
   }
 
   /// Opens the windows that were open when Hardline last closed, if

@@ -42,8 +42,10 @@ class Win32Window {
   // Release OS resources associated with window.
   void Destroy();
 
-  // Inserts |content| into the window tree.
-  void SetChildContent(HWND content);
+  // Inserts |content| into the window tree, and gives it the keyboard
+  // unless |focus| is false. Focusing it activates this window, hidden or
+  // not.
+  void SetChildContent(HWND content, bool focus = true);
 
   // Hides the hosted content, takes it out of the window tree (it becomes a
   // window without a parent) and forgets it, so that this window no longer
