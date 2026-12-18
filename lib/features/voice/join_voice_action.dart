@@ -9,6 +9,7 @@ import '../../theme/theme_context.dart';
 import 'call_controller_provider.dart';
 import 'voice_joinability.dart';
 import '../../l10n/l10n.dart';
+import 'calls_available.dart';
 
 /// Joins the call in [roomId], asking first when that would change the room.
 ///
@@ -22,6 +23,9 @@ Future<void> joinVoiceCall(
 ) async {
   // Not a WidgetRef: the dialogs below can outlive the widget that asked,
   // for example a profile card that closes as its Call button is pressed.
+  // Every control that leads here is hidden where calls are missing; this
+  // keeps a stray path (a shortcut, an imported setting) from trying anyway.
+  if (!callsAvailable) return;
   final providers = ProviderScope.containerOf(context, listen: false);
 
   // Reachable now that the icon is also shown for a call somebody else

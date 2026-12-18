@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,9 +54,12 @@ class ChatPane extends ConsumerWidget {
             children: [ChatMore()],
           ),
           const SizedBox(height: 22),
-          SettingsLabel(l10n.search),
-          const SearchSettings(),
-          const SizedBox(height: 22),
+          // The index lives in the desktop's database; a browser has none.
+          if (!kIsWeb) ...[
+            SettingsLabel(l10n.search),
+            const SearchSettings(),
+            const SizedBox(height: 22),
+          ],
         ],
         SettingsLabel(l10n.drafts),
         SettingsCard(

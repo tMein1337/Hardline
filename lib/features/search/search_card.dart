@@ -23,6 +23,7 @@ import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../voice/calls_available.dart';
 
 /// Opens the search card over the window.
 ///
@@ -337,6 +338,8 @@ class _SearchCardState extends ConsumerState<SearchCard> {
   void _open(SearchResult result) {
     final action = switch (result) {
       RoomResult(:final room) => OpenRoomAction(room.id),
+      // Where calls are missing, a running call is still a room to open.
+      CallResult(:final room) when !callsAvailable => OpenRoomAction(room.id),
       CallResult() => JoinCallAction(result),
       PersonResult(:final userId) => MessagePersonAction(userId),
       MessageResult(:final message) => JumpAction(
@@ -1064,7 +1067,7 @@ class _ResultRow extends StatelessWidget {
     };
     final action = switch (result) {
       RoomResult() => l10n.open,
-      CallResult() => l10n.join,
+      CallResult() => callsAvailable ? l10n.join : l10n.open,
       PersonResult() => l10n.message,
       MessageResult() => l10n.jump,
     };
@@ -1145,7 +1148,8 @@ class _ResultRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (result case PersonResult(call: _?) && final person)
+              if (result case PersonResult(call: _?) && final person
+                  when callsAvailable)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: JoinPill(onTap: () => onJoin(person)),

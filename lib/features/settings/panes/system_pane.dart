@@ -29,7 +29,7 @@ class SystemPane extends ConsumerWidget {
         SettingsLabel(l10n.language),
         const SettingsCard(
           key: Key('settings_system_language'),
-          child: _LanguageSettings(),
+          child: LanguageSettings(),
         ),
         const SizedBox(height: 22),
         if (Autostart.supported ||
@@ -64,8 +64,11 @@ class SystemPane extends ConsumerWidget {
 }
 
 /// Which language the app is shown in: the system's, or one picked here.
-class _LanguageSettings extends ConsumerWidget {
-  const _LanguageSettings();
+///
+/// Under System on the desktop; in a browser, which has no System page, at
+/// the top of Appearance.
+class LanguageSettings extends ConsumerWidget {
+  const LanguageSettings({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

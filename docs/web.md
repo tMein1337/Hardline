@@ -15,8 +15,15 @@ sending end-to-end encrypted messages work. Not yet:
 - a layout for phone screens (it is the desktop layout)
 - signing in through the browser (SSO, next-gen auth): password only
 - notifications while the app is closed (Web Push)
-- voice messages, local search, exporting and importing room keys
-- calls (not tried in a browser yet)
+- voice messages, local search (the server still searches
+  unencrypted rooms), exporting and importing room keys
+- calls: their encryption runs in a worker script the web build does not
+  ship yet
+
+What a browser cannot do is left out of the app there, not greyed out: call
+buttons, the microphone in the composer, the Media tab, and the settings pages
+Voice and video, Overlay, Hotkeys, System and Updates. The language is chosen
+under Appearance instead.
 
 An account is open in one tab at a time; a second tab says so.
 
@@ -30,6 +37,7 @@ exact commands and uploads the result as `hardline-web`.
 ```sh
 flutter pub get
 tool/web/build_vodozemac.sh   # vodozemac for the browser, into web/pkg/
+tool/web/fetch_fonts.sh       # fallback fonts, into web/fallback-fonts/
 flutter build web --release
 ```
 
@@ -50,7 +58,7 @@ hardline.example.org {
 	root * /srv/hardline-web
 	file_server
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://matrix.example.org https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
@@ -62,13 +70,13 @@ hardline.example.org {
   service and SFU of your homeserver once calls are used.
 - `'unsafe-eval'` is needed by the loader of the encryption library
   (flutter_rust_bridge evaluates a short script to find it).
-- `fonts.gstatic.com`: Flutter fetches the Roboto text font and, for
-  characters it lacks (emoji, Chinese, symbols), Noto fonts from Google. Each
-  visit therefore tells Google the visitor's IP address. Bundling the fonts
-  instead is planned.
-
-The renderer (CanvasKit) comes from your server, not from Google's CDN:
-`web/flutter_bootstrap.js` sets that.
+The app asks no one but your server and your homeserver for anything. Flutter
+would load its renderer (CanvasKit) and its fallback fonts (Roboto, and Noto
+for emoji, Chinese and other scripts) from Google, telling Google the
+visitor's IP address on every visit; `web/flutter_bootstrap.js` points both at
+your server instead. The fonts come from `tool/web/fetch_fonts.sh` (about
+25 MB, every script Flutter knows; a browser loads only the ones a page
+needs).
 
 ## What the server can do
 

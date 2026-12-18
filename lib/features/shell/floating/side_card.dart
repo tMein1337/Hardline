@@ -109,7 +109,7 @@ class SideCard extends ConsumerWidget {
                                     .set(true),
                               ),
                             ),
-                          for (final t in SideTab.values)
+                          for (final t in SideTab.shown)
                             Padding(
                               padding: const EdgeInsets.only(right: 4),
                               child: _TabChip(

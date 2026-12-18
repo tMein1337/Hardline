@@ -18,6 +18,15 @@ enum SideTab {
 
   const SideTab();
 
+  /// The tabs this build offers. Media lists what the local search index
+  /// holds, and the web build has none, so it leaves the tab out.
+  static List<SideTab> get shown => kIsWeb
+      ? [
+          for (final tab in values)
+            if (tab != media) tab,
+        ]
+      : values;
+
   String get label => switch (this) {
     SideTab.members => l10n.members,
     SideTab.media => l10n.media,
@@ -180,14 +189,13 @@ class ShellPrefs {
     }
 
     SideTab tab(String key, SideTab fallback) =>
-        SideTab.values.where((t) => t.name == json[key]).firstOrNull ??
-        fallback;
+        SideTab.shown.where((t) => t.name == json[key]).firstOrNull ?? fallback;
 
     final sideTab = tab('sideTab', d.sideTab);
     var secondTab = tab('secondTab', d.secondTab);
     // A tab is never in both cards.
     if (secondTab == sideTab) {
-      secondTab = SideTab.values.firstWhere((t) => t != sideTab);
+      secondTab = SideTab.shown.firstWhere((t) => t != sideTab);
     }
 
     return ShellPrefs(

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import '../../common/app_tooltip.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +24,7 @@ import '../../chat/backgrounds/chat_background.dart';
 import '../../../theme/palettes.dart';
 import '../../../theme/typography.dart';
 import '../../../l10n/l10n.dart';
+import 'system_pane.dart' show LanguageSettings;
 
 part 'appearance_floating.dart';
 
@@ -53,6 +55,7 @@ class AppearancePane extends ConsumerWidget {
       title: l10n.appearance,
       description: l10n.changesApplyImmediatelyAcross,
       children: [
+        ..._webLanguage(),
         SettingsLabel(l10n.layout),
         const _LayoutCard(),
         const SizedBox(height: 24),
@@ -129,6 +132,19 @@ class AppearancePane extends ConsumerWidget {
 
 /// Swatches for [slots] of [entry]; tapping one edits it, unless the theme
 /// is built in.
+/// The language picker, which a browser shows here because it has no System
+/// page; on the desktop it stays under System.
+List<Widget> _webLanguage() => [
+  if (kIsWeb) ...[
+    SettingsLabel(l10n.language),
+    const SettingsCard(
+      key: Key('settings_appearance_language'),
+      child: LanguageSettings(),
+    ),
+    const SizedBox(height: 22),
+  ],
+];
+
 class _SwatchGrid extends StatelessWidget {
   const _SwatchGrid({
     required this.entry,

@@ -36,6 +36,7 @@ import '../../hotkeys/hotkey_keys.dart';
 import '../../search/search_card.dart';
 import '../../search/search_prefs.dart';
 import '../../../l10n/l10n.dart';
+import '../../voice/calls_available.dart';
 
 /// Width of the room card.
 /// The room card's default width; it can be dragged wider or narrower.
@@ -140,7 +141,8 @@ class RoomCard extends ConsumerWidget {
                           // As in the legacy column: only bound when it does
                           // something, or every tap waits for it.
                           onDoubleTap:
-                              doubleClickToJoin &&
+                              callsAvailable &&
+                                  doubleClickToJoin &&
                                   ref
                                       .watch(voiceParticipantsProvider(room.id))
                                       .isNotEmpty

@@ -24,6 +24,7 @@ import '../../voice/voice_participants_provider.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import '../../../l10n/l10n.dart';
+import '../../voice/calls_available.dart';
 
 /// Most calls "Live now" lists.
 const kLiveNowMax = 2;
@@ -129,19 +130,20 @@ class _LiveRow extends ConsumerWidget {
                 ],
               ),
             ),
-            ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => controller.isInCallFor(room.id)
-                  ? const SizedBox.shrink()
-                  : _JoinPill(
-                      onTap: () => joinFromActivity(
-                        context,
-                        ref,
-                        room.id,
-                        room.voiceJoinability,
+            if (callsAvailable)
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => controller.isInCallFor(room.id)
+                    ? const SizedBox.shrink()
+                    : _JoinPill(
+                        onTap: () => joinFromActivity(
+                          context,
+                          ref,
+                          room.id,
+                          room.voiceJoinability,
+                        ),
                       ),
-                    ),
-            ),
+              ),
           ],
         ),
       ),

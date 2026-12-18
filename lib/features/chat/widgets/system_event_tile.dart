@@ -18,6 +18,7 @@ import '../../activity/activity_navigation.dart';
 import '../../rooms/room_upgrade.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../../voice/calls_available.dart';
 
 const _localizations = HardlineMatrixLocalizations();
 
@@ -168,7 +169,7 @@ class SystemEventTile extends ConsumerWidget {
           ),
           SizedBox(width: metrics.avatarGutter),
           Expanded(child: line),
-          if (answerable) ...[
+          if (answerable && callsAvailable) ...[
             TextButton(
               key: const Key('ring_join'),
               onPressed: () => joinVoiceCall(

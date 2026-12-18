@@ -25,6 +25,7 @@ import 'search_indexer.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../voice/calls_available.dart';
 
 /// The right half of the search card: what the chosen result is, before it is
 /// opened.
@@ -376,10 +377,11 @@ class _PersonPreview extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                JoinPill(
-                  key: const Key('search_preview_join'),
-                  onTap: () => onAction(JoinPersonCallAction(person)),
-                ),
+                if (callsAvailable)
+                  JoinPill(
+                    key: const Key('search_preview_join'),
+                    onTap: () => onAction(JoinPersonCallAction(person)),
+                  ),
               ],
             ),
           ),
@@ -474,14 +476,16 @@ class _CallPreview extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(l10n.liveCAMShownPeople, style: text.timestamp),
         ],
-        const SizedBox(height: 14),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: JoinPill(
-            key: const Key('search_preview_join'),
-            onTap: () => onAction(JoinCallAction(call)),
+        if (callsAvailable) ...[
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: JoinPill(
+              key: const Key('search_preview_join'),
+              onTap: () => onAction(JoinCallAction(call)),
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

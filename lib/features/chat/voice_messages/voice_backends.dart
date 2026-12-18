@@ -16,6 +16,13 @@ import 'ogg_backends.dart' if (dart.library.js_interop) 'ogg_backends_web.dart';
 /// which is exactly the format of voice messages on Matrix, so nothing is ever
 /// converted.
 
+/// Whether this build can record a voice message.
+///
+/// Not the web build: `ogg_opus_player` is native code, and the browser has
+/// no stand-in yet. Where recording is missing the microphone button is left
+/// out rather than greyed out.
+const bool canRecordVoiceMessages = !kIsWeb;
+
 /// Whether a player is playing, paused or done.
 enum VoicePlayerStatus { idle, playing, paused, ended, error }
 
