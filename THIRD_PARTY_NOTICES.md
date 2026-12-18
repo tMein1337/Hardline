@@ -28,6 +28,11 @@ release also contains components that are not resolved through
 - **vodozemac**, the Rust implementation of the Matrix
   cryptographic primitives, reached through
   `flutter_vodozemac` (Apache-2.0).
+- Only in the web build: **Roboto** and the **Noto**
+  fonts (SIL Open Font License 1.1), which the Flutter
+  web engine falls back to for emoji and other scripts.
+  `tool/web/fetch_fonts.sh` copies them from Google Fonts
+  so the web app serves them itself.
 - **SQLite** (public domain), reached through
   `sqflite_common_ffi`. The library actually shipped is the
   **SQLite3 Multiple Ciphers** build of it (MIT, for its own

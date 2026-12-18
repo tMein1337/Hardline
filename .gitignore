@@ -61,3 +61,4 @@ RELEASE-LEGAL-ROADMAP.md
 /third_party/flutter_webrtc/third_party/downloads/
 /third_party/flutter_webrtc/third_party/libwebrtc/
 /web/pkg/
+/web/fallback-fonts/

@@ -70,6 +70,9 @@ jobs:
       - name: vodozemac for the browser
         run: tool/web/build_vodozemac.sh
 
+      - name: Fallback fonts, served by the app itself
+        run: tool/web/fetch_fonts.sh
+
       - name: Build
         run: flutter build web --release
 
