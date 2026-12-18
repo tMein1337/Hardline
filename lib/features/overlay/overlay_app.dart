@@ -267,9 +267,14 @@ class OverlayRoot extends StatelessWidget {
                 onEditDone: snapshot.editing ? model.finishEditing : null,
                 keyed: kOverlayColorKeyed,
               );
-        if (model.opacity < 255) {
-          hud = Opacity(opacity: model.opacity / 255, child: hud);
-        }
+        // Always wrapped, also at full: adding and removing the wrapper would
+        // rebuild the whole HUD each time, cutting the speaking ring's fade
+        // and dropping its focus. At 1.0 it costs no layer.
+        hud = Opacity(
+          key: const Key('overlay_opacity'),
+          opacity: model.opacity / 255,
+          child: hud,
+        );
 
         return MaterialApp(
           debugShowCheckedModeBanner: false,

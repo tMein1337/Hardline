@@ -453,16 +453,26 @@ void main() {
       await tester.pumpWidget(OverlayRoot(model: overlay));
       overlay.receive(_snapshot(['Alice']).encode(serial: 1));
       await tester.pump();
-      expect(find.byType(Opacity), findsNothing);
+      final opacity = find.byKey(const Key('overlay_opacity'));
+      double painted() => tester.widget<Opacity>(opacity).opacity;
+      expect(painted(), 1);
+      final ring = tester.element(
+        find.byKey(const ValueKey('@Alice:example.org')),
+      );
 
       overlay.receive(const OverlayOpacity(51).encode());
       await tester.pump();
-      final faded = tester.widget<Opacity>(find.byType(Opacity).first);
-      expect(faded.opacity, closeTo(0.2, 0.001));
+      expect(painted(), closeTo(0.2, 0.001));
 
       overlay.receive(const OverlayOpacity(255).encode());
       await tester.pump();
-      expect(find.byType(Opacity), findsNothing);
+      expect(painted(), 1);
+      // Updated in place, not rebuilt: a rebuilt HUD would cut the speaking
+      // ring's fade short.
+      expect(
+        tester.element(find.byKey(const ValueKey('@Alice:example.org'))),
+        same(ring),
+      );
     });
 
     // The Linux runner unmaps the window on hide only once the overlay says
