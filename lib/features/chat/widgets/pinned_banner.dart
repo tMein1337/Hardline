@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../phone/phone_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -291,6 +292,8 @@ bool pinsGoToSideCard(
   T Function<T>(ProviderListenable<T>) read,
   String roomId,
 ) =>
+    // A phone has no side card: the pins open on their own there.
+    !isPhoneLayout(context) &&
     ChatWindowScope.viewIdOf(context) == null &&
     read(activeRoomIdProvider) == roomId &&
     !(read(callInSideCardProvider) && read(callControllerProvider).isInCall);

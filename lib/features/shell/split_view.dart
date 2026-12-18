@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
 import 'chat_windows.dart';
 import 'selection_providers.dart';
@@ -116,7 +117,10 @@ final splitViewProvider = NotifierProvider<SplitView, SplitViewState>(
 /// search and the media tab are about.
 final activeRoomIdProvider = Provider<String?>((ref) {
   final split = ref.watch(splitViewProvider);
-  if (split.isOpen && split.secondFocused) return split.roomId;
+  // The phone layout shows one chat; a split left from a wider window is
+  // not on screen there.
+  final phone = ref.watch(phoneLayoutActiveProvider);
+  if (!phone && split.isOpen && split.secondFocused) return split.roomId;
   return ref.watch(selectedRoomIdProvider);
 });
 
@@ -124,6 +128,7 @@ final activeRoomIdProvider = Provider<String?>((ref) {
 /// windows have their own (`roomsInFrontProvider` in `chat_windows.dart`).
 final visibleRoomIdsProvider = Provider<Set<String>>((ref) {
   final first = ref.watch(selectedRoomIdProvider);
+  if (ref.watch(phoneLayoutActiveProvider)) return {?first};
   final second = ref.watch(splitViewProvider).roomId;
   return {?first, ?second};
 });

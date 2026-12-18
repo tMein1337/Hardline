@@ -45,23 +45,17 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       ValueChanged<PreviewSource> onChanged,
     ) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 150,
-            child: Text(label, style: context.text.messageBody),
-          ),
-          Expanded(
-            child: SettingsChoice<PreviewSource>(
-              key: key,
-              values: PreviewSource.values,
-              selected: value,
-              accent: true,
-              labelOf: (source) => source.label,
-              onChanged: onChanged,
-            ),
-          ),
-        ],
+      child: SettingsLabeledRow(
+        label: label,
+        labelWidth: 150,
+        child: SettingsChoice<PreviewSource>(
+          key: key,
+          values: PreviewSource.values,
+          selected: value,
+          accent: true,
+          labelOf: (source) => source.label,
+          onChanged: onChanged,
+        ),
       ),
     );
 

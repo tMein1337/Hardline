@@ -9,6 +9,7 @@ import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
 import 'thread_view.dart';
+import '../../phone/phone_layout.dart';
 
 /// A thread open in the side card.
 @immutable
@@ -67,9 +68,12 @@ Future<void> openThread(
   final callInSide =
       ref.read(callInSideCardProvider) &&
       ref.read(callControllerProvider).isInCall;
-  // A chat window has no side card: the main window's would open instead,
-  // behind it, on whatever room that window shows.
-  if (!overWindow && !callInSide && !ChatWindowScope.of(context)) {
+  // A phone has no side card to open it in, and a chat window's would be
+  // the main window's: the thread opens on its own.
+  if (!overWindow &&
+      !callInSide &&
+      !isPhoneLayout(context) &&
+      !ChatWindowScope.of(context)) {
     ref
         .read(openThreadsProvider.notifier)
         .open(roomId, rootId, focus: focusComposer);

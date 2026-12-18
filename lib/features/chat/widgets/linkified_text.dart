@@ -6,6 +6,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../phone/phone_layout.dart';
+
 import '../../../theme/theme_context.dart';
 import '../../people/person_cards.dart';
 import '../message_links.dart';
@@ -171,9 +173,11 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
       children.add(TextSpan(text: suffix, style: widget.suffixStyle));
     }
 
-    return SelectableText.rich(
-      TextSpan(style: widget.style, children: children),
-    );
+    final span = TextSpan(style: widget.style, children: children);
+    // On a phone, holding a message opens its sheet, which has Copy text;
+    // selectable text would take the long press for itself.
+    if (isPhoneLayout(context)) return Text.rich(span);
+    return SelectableText.rich(span);
   }
 }
 

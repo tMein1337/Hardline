@@ -45,6 +45,20 @@ nix run github:tMein1337/Hardline
 More on the flake (overlay, binary cache, other distros):
 [`docs/nix.md`](docs/nix.md).
 
+### Web (on your own server)
+
+For phones and other devices without a desktop app, Hardline also runs in
+the browser, served from your own server:
+
+1. Build it (`flutter build web --release`, see [`docs/web.md`](docs/web.md))
+   or download `hardline-web` from a run of the Web workflow.
+2. Copy the files to a web server with HTTPS, for example Caddy with
+   `file_server`.
+3. Open the address. On an iPhone: Safari → Share → **Add to Home Screen**.
+
+Server setup, recommended headers and what works in the browser:
+[`docs/web.md`](docs/web.md).
+
 ## More
 
 - License: [AGPL-3.0-or-later](LICENSE), third-party licenses in

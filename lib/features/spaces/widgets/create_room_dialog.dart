@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' as mx;
 import 'package:matrix/matrix.dart' show EventTypes, StateEvent;
 
+import '../../../theme/app_layout.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../settings/widgets/settings_layout.dart';
@@ -208,7 +209,15 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       return;
     }
 
-    final spaceId = parentId ?? kHomeSpaceId;
+    // The phone opens a chat over the list on screen: a room in no space
+    // opens there, whether that is Home or "Other rooms".
+    final String spaceId = switch (parentId) {
+      final parent? => parent,
+      _ when ref.read(phoneLayoutActiveProvider) => ref.read(
+        selectedSpaceIdProvider,
+      ),
+      _ => kHomeSpaceId,
+    };
     if (parentId != null) {
       ref.invalidate(spaceHierarchyProvider(parentId));
     }

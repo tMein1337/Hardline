@@ -286,3 +286,75 @@ void downloadBytes(Uint8List bytes, String name) {
     ..click();
   Timer(const Duration(minutes: 1), () => _revokeObjectUrl(url));
 }
+
+@JS('document.querySelector')
+external _Element? _querySelector(String selector);
+
+@JS('document.body')
+external _Element? get _body;
+
+@JS('document.createElement')
+external _Element _createBlock(String tag);
+
+@JS('getComputedStyle')
+external _Style _computedStyle(_Element element);
+
+extension type _Element._(JSObject _) implements JSObject {
+  external String? getAttribute(String name);
+  external void setAttribute(String name, String value);
+  external void append(_Element child);
+}
+
+extension type _Style._(JSObject _) implements JSObject {
+  external String get paddingTop;
+  external String get paddingRight;
+  external String get paddingBottom;
+  external String get paddingLeft;
+}
+
+_Element? _safeAreaProbe;
+
+/// How far the notch, the status bar and the home indicator reach into the
+/// page, as (top, right, bottom, left) in CSS pixels; zeros where nothing
+/// does, which is any browser that is not a phone's.
+///
+/// Flutter's own viewport tag leaves the page inside the safe area, with
+/// the browser's colour around it; a web app on the home screen should reach
+/// every edge and keep only its controls clear. So the tag is told to cover
+/// the screen, and a hidden element reads the insets the browser then
+/// reports through CSS, which Flutter does not pass on by itself.
+({double top, double right, double bottom, double left}) browserSafeArea() {
+  const none = (top: 0.0, right: 0.0, bottom: 0.0, left: 0.0);
+  try {
+    final meta = _querySelector('meta[name="viewport"]');
+    final content = meta?.getAttribute('content');
+    if (meta != null && content != null && !content.contains('viewport-fit')) {
+      meta.setAttribute('content', '$content, viewport-fit=cover');
+    }
+    var probe = _safeAreaProbe;
+    if (probe == null) {
+      final body = _body;
+      if (body == null) return none;
+      probe = _safeAreaProbe = _createBlock('div');
+      probe.setAttribute(
+        'style',
+        'position:fixed;top:0;left:0;width:0;height:0;'
+            'visibility:hidden;pointer-events:none;'
+            'padding:env(safe-area-inset-top) env(safe-area-inset-right) '
+            'env(safe-area-inset-bottom) env(safe-area-inset-left);',
+      );
+      body.append(probe);
+    }
+    final style = _computedStyle(probe);
+    double px(String value) =>
+        double.tryParse(value.replaceAll('px', '').trim()) ?? 0;
+    return (
+      top: px(style.paddingTop),
+      right: px(style.paddingRight),
+      bottom: px(style.paddingBottom),
+      left: px(style.paddingLeft),
+    );
+  } catch (_) {
+    return none;
+  }
+}

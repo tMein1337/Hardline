@@ -1575,6 +1575,28 @@ class _SliderRow extends StatelessWidget {
     if (labelTooltip case final message?) {
       title = AppTooltip(message: message, child: title);
     }
+    final controls = [
+      Expanded(child: slider),
+      SizedBox(
+        width: 64,
+        child: Text(
+          value,
+          textAlign: TextAlign.right,
+          style: context.text.messageBody.copyWith(color: colors.textMuted),
+        ),
+      ),
+      if (trailing case final widget?) ...[const SizedBox(width: 8), widget],
+    ];
+    // A phone has no width for a label column: the label goes on top.
+    if (isPhoneLayout(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          SizedBox(height: 40, child: Row(children: controls)),
+        ],
+      );
+    }
     return SizedBox(
       height: 36,
       child: Row(
@@ -1583,19 +1605,7 @@ class _SliderRow extends StatelessWidget {
             width: 170,
             child: Align(alignment: Alignment.centerLeft, child: title),
           ),
-          Expanded(child: slider),
-          SizedBox(
-            width: 64,
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: context.text.messageBody.copyWith(color: colors.textMuted),
-            ),
-          ),
-          if (trailing case final widget?) ...[
-            const SizedBox(width: 8),
-            widget,
-          ],
+          ...controls,
         ],
       ),
     );
@@ -1610,25 +1620,34 @@ class _ChipRow extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SizedBox(
-        width: 170,
-        height: 30,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            label,
-            style: context.text.messageBody.copyWith(
-              color: context.colors.textHeader,
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final title = Text(
+      label,
+      style: context.text.messageBody.copyWith(
+        color: context.colors.textHeader,
       ),
-      Expanded(child: Wrap(spacing: 8, runSpacing: 8, children: children)),
-    ],
-  );
+    );
+    final chips = Wrap(spacing: 8, runSpacing: 8, children: children);
+    // A phone has no width for a label column: the label goes on top.
+    if (isPhoneLayout(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [title, chips],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 170,
+          height: 30,
+          child: Align(alignment: Alignment.centerLeft, child: title),
+        ),
+        Expanded(child: chips),
+      ],
+    );
+  }
 }
 
 /// One of a few options, as a small pill with an optional picture.

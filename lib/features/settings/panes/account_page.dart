@@ -222,54 +222,39 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                   ),
                 ],
               ),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(l10n.status, style: context.text.messageBody),
-                  ),
-                  Expanded(
-                    child: SettingsChoice<StatusKind>(
-                      key: const Key('account_status'),
-                      values: StatusKind.values,
-                      selected: _kind!,
-                      labelOf: (k) => k.label,
-                      dotOf: (k) => switch (k) {
-                        StatusKind.online => colors.success,
-                        StatusKind.away => colors.warning,
-                        StatusKind.doNotDisturb => colors.danger,
-                        StatusKind.invisible => colors.textFaint,
-                      },
-                      onChanged: (k) => setState(() {
-                        _kind = k;
-                        _saved = false;
-                      }),
-                    ),
-                  ),
-                ],
+              SettingsLabeledRow(
+                label: l10n.status,
+                labelWidth: 130,
+                child: SettingsChoice<StatusKind>(
+                  key: const Key('account_status'),
+                  values: StatusKind.values,
+                  selected: _kind!,
+                  labelOf: (k) => k.label,
+                  dotOf: (k) => switch (k) {
+                    StatusKind.online => colors.success,
+                    StatusKind.away => colors.warning,
+                    StatusKind.doNotDisturb => colors.danger,
+                    StatusKind.invisible => colors.textFaint,
+                  },
+                  onChanged: (k) => setState(() {
+                    _kind = k;
+                    _saved = false;
+                  }),
+                ),
               ),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(
-                      l10n.statusMessage,
-                      style: context.text.messageBody,
-                    ),
+              SettingsLabeledRow(
+                label: l10n.statusMessage,
+                labelWidth: 130,
+                child: TextField(
+                  key: const Key('account_status_message'),
+                  controller: _message,
+                  maxLength: 120,
+                  decoration: InputDecoration(
+                    hintText: l10n.whatUp,
+                    isDense: true,
+                    counterText: '',
                   ),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('account_status_message'),
-                      controller: _message,
-                      maxLength: 120,
-                      decoration: InputDecoration(
-                        hintText: l10n.whatUp,
-                        isDense: true,
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
               if (dirty)
                 Row(

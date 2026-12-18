@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../common/context_card.dart';
+import '../phone/phone_layout.dart';
+import '../phone/phone_shell.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../updates/update_banner.dart';
 import '../voice/direct_calls/direct_call_card.dart';
@@ -44,7 +46,11 @@ class HomeShell extends ConsumerWidget {
               // layout does not restart it.
               const BackgroundWorkers(),
               Expanded(
-                child: AppShortcuts(child: FloatingShell(layout: layout)),
+                child: AppShortcuts(
+                  child: isPhoneLayout(context)
+                      ? const PhoneShell()
+                      : FloatingShell(layout: layout),
+                ),
               ),
             ],
           ),

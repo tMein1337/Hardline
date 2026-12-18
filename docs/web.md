@@ -12,7 +12,6 @@ web app in its own window, with no App Store and no Apple developer account.
 This is an early stage. Signing in with a password, syncing, and reading and
 sending end-to-end encrypted messages work. Not yet:
 
-- a layout for phone screens (it is the desktop layout)
 - signing in through the browser (SSO, next-gen auth): password only
 - notifications while the app is closed (Web Push)
 - voice messages, local search (the server still searches
@@ -26,6 +25,38 @@ Voice and video, Overlay, Hotkeys, System and Updates. The language is chosen
 under Appearance instead.
 
 An account is open in one tab at a time; a second tab says so.
+
+## Installing on your server
+
+1. Get the files: build them as below, or download the artifact
+   `hardline-web` from a run of the
+   [Web workflow](https://github.com/tMein1337/Hardline/actions/workflows/web.yml)
+   (signed in to GitHub) and unpack it.
+2. Copy everything into a folder the web server serves, for example
+   `/srv/hardline-web`. It can share the server with the homeserver, under
+   its own name such as `hardline.example.org`.
+3. Serve it over HTTPS with the headers under [Serving](#serving).
+4. Open the address and sign in with your homeserver and password.
+
+To update, replace the folder's contents with a newer build. Open tabs pick
+up the new version when they are reloaded.
+
+## On a phone
+
+- **iPhone and iPad:** open the address in Safari, tap Share, then
+  **Add to Home Screen**. Hardline then opens in its own window, without
+  Safari's bars.
+- **Android:** open it in Chrome, then **Install app** in the menu.
+
+Below 600 pixels wide the app switches to a phone layout; above that it is
+the desktop layout chosen in Appearance. Home, Chats and You are tabs at the
+bottom, a chat takes the whole screen, and what the desktop shows in side
+cards and context menus comes up as sheets from the bottom. Hold a message
+for its reactions and actions, swipe it to the right to answer it; hold a
+room for its menu. Swipe a chat from the left edge or tap Back to leave it.
+Every gesture has a button that does the same. As a home-screen web app the
+app's background reaches under the status bar and the home indicator, and
+the app itself keeps clear of both.
 
 ## Building
 

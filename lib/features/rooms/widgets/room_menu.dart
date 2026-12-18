@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
@@ -231,13 +232,15 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
   final providers = ProviderScope.containerOf(host, listen: false);
   return [
     // A second chat beside the open one; Ctrl-click on the row does the same.
-    CardAction(
-      key: const Key('room_menu_open_beside'),
-      label: l10n.openBeside,
-      icon: Icons.vertical_split_outlined,
-      onTap: () =>
-          providers.read(splitViewProvider.notifier).openBeside(room.id),
-    ),
+    // A phone shows one chat at a time.
+    if (!isPhoneLayout(host))
+      CardAction(
+        key: const Key('room_menu_open_beside'),
+        label: l10n.openBeside,
+        icon: Icons.vertical_split_outlined,
+        onTap: () =>
+            providers.read(splitViewProvider.notifier).openBeside(room.id),
+      ),
     // A window of its own; Shift-click on the row does the same. Where
     // there are no chat windows (macOS), the room opens beside instead.
     if (!kIsWeb)

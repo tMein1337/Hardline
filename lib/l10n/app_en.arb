@@ -229,6 +229,7 @@
   "avatarSize": "Avatar size",
   "avatars": "Avatars",
   "away": "Away",
+  "back": "Back",
   "backCall": "Back to the call",
   "backHardline": "Back to Hardline",
   "backSign": "Back to sign in",
@@ -436,6 +437,7 @@
   "chat": "Chat",
   "chatBackground": "Chat background…",
   "chatBackground2": "Chat background",
+  "chats": "Chats",
   "chatSettings2": "Chat settings…",
   "chatWidthWhenWide": "Chat width when wide",
   "checkDeviceJustStarted": "Check that this is your device and that you just started the verification on it.",
@@ -2037,6 +2039,14 @@
   "media": "Media",
   "mediaFiles": "Media and files",
   "member": "Member",
+  "memberCount": "{count, plural, =1{1 member} other{{count} members}}",
+  "@memberCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "members": "Members",
   "membersInvited": "Members (invited)",
   "membersJoined": "Members (joined)",

@@ -56,3 +56,30 @@ class LayoutController extends Notifier<AppLayout> {
 final layoutProvider = NotifierProvider<LayoutController, AppLayout>(
   LayoutController.new,
 );
+
+/// Whether the phone layout is on screen (`phone_shell.dart`): one chat at a
+/// time, no split, no side card.
+class PhoneLayoutActive extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  // Shells that are on screen. A shell that replaces another in the same
+  // frame may say so before the old one says it is gone.
+  int _shells = 0;
+
+  /// A phone shell is on screen.
+  void enter() {
+    _shells++;
+    if (ref.mounted) state = true;
+  }
+
+  /// A phone shell is gone; also called when the app may be closing.
+  void leave() {
+    if (_shells > 0) _shells--;
+    if (ref.mounted) state = _shells > 0;
+  }
+}
+
+final phoneLayoutActiveProvider = NotifierProvider<PhoneLayoutActive, bool>(
+  PhoneLayoutActive.new,
+);

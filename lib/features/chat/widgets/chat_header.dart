@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../phone/phone_chat.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
 import '../../shell/floating/shell_prefs.dart';
@@ -47,6 +49,7 @@ class ChatHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isPhoneLayout(context)) return PhoneChatHeader(header: header);
     final colors = context.colors;
     final viewId = ChatWindowScope.viewIdOf(context);
     final inWindow = viewId != null;

@@ -24,6 +24,7 @@ import '../shell/floating/pinned_dms.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
+import '../../theme/app_layout.dart';
 import '../voice/calls_available.dart';
 
 /// Who a card is about.
@@ -187,8 +188,14 @@ class _PersonMenu extends ConsumerWidget {
 /// Pin or unpin a direct chat in each pin zone: the drag into a zone, for
 /// keyboards and for anyone who would rather not drag. The person menu and,
 /// for a chat with nobody else in it, the room menu both offer them.
+///
+/// The phone layout shows the dock's pins in its spaces sheet, but has no
+/// top zone.
 List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
-  for (final zone in const [PinZone.top, PinZone.dock])
+  for (final zone
+      in ref.watch(phoneLayoutActiveProvider)
+          ? const [PinZone.dock]
+          : const [PinZone.top, PinZone.dock])
     _pinAction(ref, zone, roomId),
 ];
 

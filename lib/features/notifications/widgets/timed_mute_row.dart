@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../phone/phone_layout.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
@@ -92,7 +93,7 @@ class _Pill extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: 24,
+        height: isPhoneLayout(context) ? kPhoneTouchTarget : 24,
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(

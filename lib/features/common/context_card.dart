@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
+import '../phone/phone_layout.dart';
+import '../phone/phone_sheet.dart';
 import 'hoverable.dart';
 import '../../l10n/l10n.dart';
 
@@ -75,6 +77,10 @@ Future<T?> showContextCard<T>(
   double width = 240,
   bool above = false,
 }) {
+  // A phone has no pointer to open at: the card is a sheet from the bottom.
+  if (isPhoneLayout(context)) {
+    return showPhoneSheet<T>(context, builder: builder);
+  }
   PointerTracker.ensure();
   final box = context.findRenderObject() as RenderBox?;
   final anchor =
@@ -87,6 +93,7 @@ Future<T?> showContextCard<T>(
           ? box.localToGlobal(box.size.center(Offset.zero))
           : Offset.zero);
 
+  final origin = rootOverlayOrigin(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
@@ -94,7 +101,7 @@ Future<T?> showContextCard<T>(
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 160),
     pageBuilder: (dialogContext, _, _) => _Placed(
-      anchor: anchor,
+      anchor: anchor - origin,
       width: width,
       above: above,
       child: builder(dialogContext),
@@ -114,6 +121,20 @@ Future<T?> showContextCard<T>(
       );
     },
   );
+}
+
+/// Where the root navigator's overlay starts on screen, in global
+/// coordinates.
+///
+/// Not always the corner of the window: in the browser the app is moved in
+/// from the screen's edges, clear of a notch or the status bar
+/// (`BrowserSafeArea`). A card placed in the overlay by a global position has
+/// to take this off first.
+Offset rootOverlayOrigin(BuildContext context) {
+  final overlay = Navigator.maybeOf(context, rootNavigator: true)?.overlay;
+  final box = overlay?.context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return Offset.zero;
+  return box.localToGlobal(Offset.zero);
 }
 
 class _Placed extends StatelessWidget {
@@ -206,6 +227,16 @@ class ContextCardSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In a phone's sheet, the sheet is the surface.
+    if (PhoneSheetScope.inSheet(context)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+          child: child,
+        ),
+      );
+    }
     final colors = context.colors;
     final shapes = context.shapes;
     final radius = (shapes.cardRadius * 0.8).clamp(4.0, 22.0).toDouble();
@@ -299,6 +330,7 @@ class ContextMenuRow extends StatelessWidget {
     final colors = context.colors;
     final shapes = context.shapes;
     final radius = (shapes.cardRadius * 0.5).clamp(3.0, 12.0).toDouble();
+    final phone = isPhoneLayout(context);
 
     return Hoverable(
       key: action.key,
@@ -317,7 +349,7 @@ class ContextMenuRow extends StatelessWidget {
             : colors.textPrimary;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: 32,
+          height: phone ? 48 : 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: ShapeDecoration(
             color: fill,
@@ -326,8 +358,8 @@ class ContextMenuRow extends StatelessWidget {
           child: Row(
             children: [
               if (action.icon case final icon?) ...[
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 10),
+                Icon(icon, size: phone ? 20 : 16, color: fg),
+                SizedBox(width: phone ? 14 : 10),
               ],
               Expanded(
                 child: Text(

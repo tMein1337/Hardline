@@ -69,7 +69,7 @@ class UserCard extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const _StatusButton(),
+                const OwnStatusButton(),
               ],
             ),
           ),
@@ -136,8 +136,8 @@ class CardIconButton extends StatelessWidget {
 /// Your status under your name; a click offers the others.
 ///
 /// The dot sits beside the text, not on the avatar.
-class _StatusButton extends ConsumerWidget {
-  const _StatusButton();
+class OwnStatusButton extends ConsumerWidget {
+  const OwnStatusButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

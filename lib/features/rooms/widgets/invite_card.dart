@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../invites_provider.dart';
@@ -38,6 +39,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
 
     final actions = ref.read(inviteActionsProvider);
     final invite = widget.invite;
+    final phone = isPhoneLayout(context);
 
     try {
       if (accept) {
@@ -49,9 +51,15 @@ class _InviteCardState extends ConsumerState<InviteCard> {
         if (invite.isSpace) {
           ref.read(selectedSpaceIdProvider.notifier).select(invite.roomId);
         } else {
+          // The phone shows this card whatever space is selected: the chat
+          // opens over that space's list, and Back returns there. Where the
+          // room belongs is not known yet, before the join has synced.
+          final spaceId = phone
+              ? ref.read(selectedSpaceIdProvider)
+              : kHomeSpaceId;
           ref
               .read(selectedRoomIdsProvider.notifier)
-              .select(spaceId: kHomeSpaceId, roomId: invite.roomId);
+              .select(spaceId: spaceId, roomId: invite.roomId);
         }
       } else {
         await actions.decline(invite.roomId);

@@ -15,6 +15,7 @@ import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
 import '../emoji_data.dart';
 import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
 
 /// A sticker from an image pack, ready to send.
 @immutable
@@ -457,7 +458,8 @@ class _SearchField extends StatelessWidget {
       child: TextField(
         key: const Key('emoji_picker_search'),
         controller: controller,
-        autofocus: true,
+        // On a phone the keyboard would come up over the emoji.
+        autofocus: !isPhoneLayout(context),
         onChanged: onChanged,
         onSubmitted: (_) => onSubmitted(),
         style: context.text.inputText,
