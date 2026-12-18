@@ -25,6 +25,7 @@ import '../shell/split_view.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
+import '../voice/calls_available.dart';
 
 /// Who a card is about.
 @immutable
@@ -237,7 +238,12 @@ class _ProfileCard extends ConsumerWidget {
           l10n.message,
           () => messagePerson(host, person.userId),
         ),
-        (Icons.call_outlined, l10n.call, () => callPerson(host, person.userId)),
+        if (callsAvailable)
+          (
+            Icons.call_outlined,
+            l10n.call,
+            () => callPerson(host, person.userId),
+          ),
       ],
       if (canMentionIn(client, openRoomId) && openRoomId != person.directRoomId)
         (

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -250,7 +251,14 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
                   await copySecret(_recoveryKey ?? '');
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.recoveryKeyCopied)),
+                    SnackBar(
+                      content: Text(
+                        // copySecret clears it again only on the desktop.
+                        kIsWeb
+                            ? l10n.recoveryKeyCopiedWeb
+                            : l10n.recoveryKeyCopied,
+                      ),
+                    ),
                   );
                 },
                 icon: const Icon(Icons.copy, size: 16),

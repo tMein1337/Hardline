@@ -28,6 +28,7 @@ import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
 import '../../accounts/account_windows.dart';
 import '../widgets/account_window_buttons.dart';
+import '../../voice/calls_available.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -662,7 +663,11 @@ class _HowOthersSeeYou extends StatelessWidget {
                 child: Row(
                   spacing: 8,
                   children: [
-                    for (final action in [l10n.message, l10n.call, l10n.more])
+                    for (final action in [
+                      l10n.message,
+                      if (callsAvailable) l10n.call,
+                      l10n.more,
+                    ])
                       Expanded(
                         child: Container(
                           height: 32,

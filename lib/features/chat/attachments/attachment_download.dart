@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -52,8 +50,8 @@ Future<bool> saveAttachment(
       event,
       onDownloadProgress: (bytes) => transfers.progress(transfer, bytes),
     );
-    await File(path).writeAsBytes(file.bytes, flush: true);
-    await markFromInternet(path);
+    await writeChosenFile(path, file.bytes);
+    if (!kIsWeb) await markFromInternet(path);
     transfers.finish(transfer, TransferState.done);
   } catch (_) {
     transfers.finish(transfer, TransferState.failed);

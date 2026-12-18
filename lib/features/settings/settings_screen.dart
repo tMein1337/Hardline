@@ -188,7 +188,7 @@ class _Sidebar extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           children: [
-            for (final section in SettingsSection.values)
+            for (final section in SettingsSection.shown)
               _SidebarItem(
                 section: section,
                 selected: section == selected,
@@ -218,7 +218,7 @@ class _Sidebar extends ConsumerWidget {
                       style: context.text.sectionHeader,
                     ),
                   ),
-                  for (final section in SettingsSection.values)
+                  for (final section in SettingsSection.shown)
                     if (section.group == group)
                       _SidebarItem(
                         section: section,
@@ -460,7 +460,7 @@ class _FloatingNav extends StatelessWidget {
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                for (final section in SettingsSection.values)
+                for (final section in SettingsSection.shown)
                   _FloatingNavItem(
                     section: section,
                     selected: section == selected,

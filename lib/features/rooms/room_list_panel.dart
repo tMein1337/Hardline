@@ -24,6 +24,7 @@ import 'widgets/room_list_header.dart';
 import 'widgets/room_list_tile.dart';
 import 'widgets/user_footer.dart';
 import '../../l10n/l10n.dart';
+import '../voice/calls_available.dart';
 
 /// The middle column: rooms of the selected space, plus the user footer.
 class RoomListPanel extends ConsumerWidget {
@@ -104,7 +105,8 @@ class RoomListPanel extends ConsumerWidget {
                             // and offering it on a channel with nobody in it
                             // would mean starting a call by mistiming a click.
                             onDoubleTap:
-                                doubleClickToJoin &&
+                                callsAvailable &&
+                                    doubleClickToJoin &&
                                     ref
                                         .watch(
                                           voiceParticipantsProvider(room.id),

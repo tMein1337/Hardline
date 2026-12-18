@@ -17,6 +17,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
+import '../core/platform/browser.dart'
+    if (dart.library.js_interop) '../core/platform/browser_web.dart';
+import '../core/storage/account_values.dart';
 import '../core/storage/hardline_store.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
@@ -61,8 +64,12 @@ Future<String> storageRootPath() async => (await _storageRoot()).path;
 /// rather than the client: `main()` asks whether it is encrypted before it can
 /// know whether to ask for a passphrase, and the security settings re-key the
 /// stores of accounts that are not currently open.
-Future<String> accountStorePath(String storageKey) async =>
-    p.join((await _storageRoot()).path, '${_clientNameFor(storageKey)}.sqlite');
+Future<String> accountStorePath(String storageKey) async => kIsWeb
+    ? _clientNameFor(storageKey)
+    : p.join(
+        (await _storageRoot()).path,
+        '${_clientNameFor(storageKey)}.sqlite',
+      );
 
 /// Builds the Matrix client for one account, including its persistent store.
 ///
@@ -85,6 +92,10 @@ Future<Client> buildMatrixClient({
   required String storageKey,
   String? storePassphrase,
 }) async {
+  if (kIsWeb) {
+    return _buildWebClient(storageKey);
+  }
+
   // Registers the FFI sqlite implementation used on desktop. Must precede any
   // openDatabase call.
   sqfliteFfiInit();
@@ -121,6 +132,55 @@ Future<Client> buildMatrixClient({
   // leftover directory is untidy, and failing to launch over it would not be.
   unawaited(_retireFileCache(root, storageKey));
 
+  return _client(
+    clientName,
+    database: database,
+    nativeImplementations: encryptionAvailable
+        // Moves Olm/Megolm work off the UI thread. The isolate has its own copy
+        // of the Rust library state, hence the per-call init hook.
+        ? NativeImplementationsIsolate(compute, vodozemacInit: () => vod.init())
+        : NativeImplementations.dummy,
+  );
+}
+
+/// The web build's client: its store is the SDK's own IndexedDB one.
+///
+/// None of the desktop store applies in a browser. There is no file to
+/// encrypt or lock, no system key store, and no SQLite with full-text search;
+/// what the browser keeps for a site is its own to protect. The SDK picks
+/// IndexedDB by itself when it is given no SQLite connection. Search and the
+/// attachment cache check for a [HardlineStore] and step aside without one.
+///
+/// No isolate either: a browser has none, and `compute` there would only run
+/// the same work on the same thread with extra copying.
+Future<Client> _buildWebClient(String storageKey) async {
+  final clientName = _clientNameFor(storageKey);
+  // Another tab of the site may have this account open.
+  await accountLocks.acquire(storageKey);
+  final MatrixSdkDatabase database;
+  try {
+    database = await MatrixSdkDatabase.init(
+      clientName,
+      maxFileSize: _maxCachedFileSize,
+    );
+  } catch (_) {
+    await accountLocks.release(storageKey);
+    rethrow;
+  }
+  return _client(
+    clientName,
+    database: database,
+    nativeImplementations: NativeImplementations.dummy,
+  );
+}
+
+/// The client itself, the same on every platform but for where it keeps its
+/// data and where its heavy cryptography runs.
+Client _client(
+  String clientName, {
+  required DatabaseApi database,
+  required NativeImplementations nativeImplementations,
+}) {
   return Client(
     clientName,
     database: database,
@@ -187,11 +247,7 @@ Future<Client> buildMatrixClient({
       KeyVerificationMethod.numbers,
       KeyVerificationMethod.qrShow,
     },
-    // Moves Olm/Megolm work off the UI thread. The isolate has its own copy of
-    // the Rust library state, hence the per-call init hook.
-    nativeImplementations: encryptionAvailable
-        ? NativeImplementationsIsolate(compute, vodozemacInit: () => vod.init())
-        : NativeImplementations.dummy,
+    nativeImplementations: nativeImplementations,
   );
 }
 
@@ -243,6 +299,16 @@ Future<void> _retireFileCache(Directory root, String storageKey) async {
 /// Failures are logged rather than thrown; leftover files are untidy, not
 /// broken, and this always runs during a teardown that has to complete.
 Future<void> deleteAccountStorage(String storageKey) async {
+  if (kIsWeb) {
+    // The account's IndexedDB database, which holds all of it. Deleted even
+    // when `Client.logout()` has emptied it: a sign-out that could not reach
+    // the server, or an account that was never signed in, leaves it full.
+    if (await accountLocks.isOpenElsewhere(storageKey)) return;
+    final clientName = _clientNameFor(storageKey);
+    await deleteBrowserDatabase(clientName);
+    removeBrowserValues(browserValuesPrefix(clientName));
+    return;
+  }
   // Another window is using it. Deleting its lock file would let a third
   // window open the account beside it, and on Windows the database could not
   // be deleted anyway.

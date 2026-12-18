@@ -248,7 +248,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
         suggestedName: '${stem.isEmpty ? 'sites' : stem}$kSiteGroupExtension',
       );
       if (path == null) return;
-      await File(path).writeAsString(siteGroupFile(group), flush: true);
+      await writeChosenText(path, siteGroupFile(group));
       messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
     } catch (error) {
       messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));

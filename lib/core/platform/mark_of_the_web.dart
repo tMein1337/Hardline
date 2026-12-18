@@ -22,7 +22,7 @@ const kZoneIdentifier = '[ZoneTransfer]\r\nZoneId=3\r\n';
 /// outside Windows, and nothing where the volume cannot hold the stream (FAT,
 /// exFAT, some network shares): the file is still there, just unmarked.
 Future<void> markFromInternet(String path) async {
-  if (!Platform.isWindows) return;
+  if (kIsWeb || !Platform.isWindows) return;
   await writeZoneIdentifier(path);
 }
 

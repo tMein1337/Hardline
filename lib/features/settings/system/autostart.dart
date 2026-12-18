@@ -24,7 +24,7 @@ abstract final class Autostart {
   static const _agentLabel = 'org.hardline.autostart';
 
   static bool get supported =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
   static String get _home => Platform.environment['HOME'] ?? '';
 

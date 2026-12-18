@@ -90,6 +90,7 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
               ],
             ),
       children: [
+        ..._webLanguage(),
         SettingsLabel(l10n.layout),
         const _FloatingLayout(),
         const SizedBox(height: 22),

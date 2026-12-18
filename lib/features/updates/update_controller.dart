@@ -232,7 +232,8 @@ final updateDriverProvider = Provider<void>((ref) {
   );
   // Switching channel changes the answer, so it starts a fresh round.
   ref.watch(updatePrefsProvider.select((prefs) => prefs.channel));
-  if (!enabled) return;
+  // The web app is updated by whoever runs the server it comes from.
+  if (!enabled || kIsWeb) return;
 
   final controller = ref.read(updateControllerProvider.notifier);
   void run() => unawaited(controller.check(automatic: true));

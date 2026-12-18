@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
-import 'package:path/path.dart' as p;
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -88,8 +86,10 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
     var next = _pack;
     try {
       for (final file in files) {
-        final bytes = await File(file.path).readAsBytes();
-        final name = p.basename(file.path);
+        // The XFile itself, not dart:io: in a browser it has a `blob:`
+        // address and no path, and its name only on the XFile.
+        final bytes = await file.readAsBytes();
+        final name = file.name;
         final mime = lookupMimeType(name, headerBytes: bytes) ?? 'image/png';
         final uri = await client.uploadContent(
           bytes,

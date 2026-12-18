@@ -152,7 +152,14 @@ Future<LoginOptions> discoverLoginOptions(Uri homeserver) async {
       // No next-gen auth on this server. Usually a 404 with M_UNRECOGNIZED,
       // but an older server behind a proxy may answer with an HTML page.
     }
-    return loginOptionsFrom(flows, authMetadata: metadata);
+    final options = loginOptionsFrom(flows, authMetadata: metadata);
+    // Browser sign-in comes back through a listener on 127.0.0.1, which a web
+    // page cannot open. Until the web build has its own redirect, it offers
+    // the password form only.
+    if (kIsWeb) {
+      return LoginOptions(password: options.password, sso: false, oauth: false);
+    }
+    return options;
   } finally {
     httpClient.close();
   }

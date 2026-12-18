@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 
@@ -25,6 +26,20 @@ enum SettingsSection {
   about(Icons.info_outline, group: SettingsGroup.about);
 
   const SettingsSection(this.icon, {required this.group});
+
+  /// The panes this build shows. The web build leaves out what a browser
+  /// cannot do rather than greying it out: calls (voice and video, and the
+  /// overlay that shows one), system-wide chords, System (the language, all
+  /// it would hold there, moves to Appearance), and the updater, since the
+  /// server that serves the web app is what updates it.
+  static List<SettingsSection> get shown => kIsWeb
+      ? [
+          for (final section in values)
+            if (!_notOnWeb.contains(section)) section,
+        ]
+      : values;
+
+  static const _notOnWeb = {voice, overlay, hotkeys, system, updates};
 
   String get label => switch (this) {
     SettingsSection.account => l10n.account,

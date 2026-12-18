@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
+import 'package:http/http.dart' as http;
+
+import '../core/platform/browser.dart'
+    if (dart.library.js_interop) '../core/platform/browser_web.dart';
 
 /// Initialises the vodozemac (Olm/Megolm) native library used for E2EE.
 ///
@@ -29,6 +35,14 @@ Future<bool>? _initialised;
 
 Future<bool> _load() async {
   try {
+    // In a browser the library is a script and a wasm file beside the app
+    // (`web/pkg/`, see docs/web.md). When the server lacks them the loader
+    // waits forever for a script that never runs, and the app would stay a
+    // blank page. So it is asked first whether the script is there; a slow
+    // download is then simply waited for.
+    if (kIsWeb && !await _webLibraryServed()) {
+      throw StateError('web/pkg/ is missing on the server');
+    }
     await vod.init();
     return true;
   } catch (error, stack) {
@@ -36,6 +50,28 @@ Future<bool> _load() async {
       'vodozemac failed to initialise; continuing without end-to-end '
       'encryption. Encrypted rooms will not be readable.\n$error\n$stack',
     );
+    return false;
+  }
+}
+
+/// Whether the server has the browser build of vodozemac next to the app.
+Future<bool> _webLibraryServed() async {
+  try {
+    // GET rather than HEAD, which not every static host answers; the
+    // browser caches the script for the loader that follows.
+    final response = await http
+        .get(browserBaseUri().resolve('pkg/vodozemac_bindings_dart.js'))
+        .timeout(const Duration(seconds: 60));
+    // A server that answers every path with the app's own page says 200 to
+    // a missing script too, so an HTML page does not count.
+    return response.statusCode == 200 &&
+        !response.body.trimLeft().startsWith('<');
+  } on TimeoutException {
+    // A minute for 80 KB: the wasm file, fifteen times larger, would not
+    // arrive either, and the loader would wait for it forever. Starting
+    // without encryption at least shows the app, and a reload tries again.
+    return false;
+  } catch (_) {
     return false;
   }
 }

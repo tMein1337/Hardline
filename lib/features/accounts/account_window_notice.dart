@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_web.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
@@ -85,10 +88,12 @@ class AccountWindowNotice extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(message, style: context.text.subtitle),
                 const SizedBox(height: 24),
+                // A tab cannot close itself; what it can do is start again,
+                // once the other tab is closed or the page is fixed.
                 FilledButton(
                   key: const Key('account_window_notice_close'),
-                  onPressed: closeAccountWindow,
-                  child: Text(l10n.close),
+                  onPressed: kIsWeb ? reloadPage : closeAccountWindow,
+                  child: Text(kIsWeb ? l10n.tryAgain : l10n.close),
                 ),
               ],
             ),

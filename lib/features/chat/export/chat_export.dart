@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -11,6 +10,7 @@ import '../../../core/util/display_name.dart';
 import '../message_grouping.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../attachments/attachment_picker_source.dart' show writeChosenText;
 
 /// What a chat export is written as.
 enum ExportFormat {
@@ -240,5 +240,7 @@ const _css =
     '@media(prefers-color-scheme:dark){body{background:#1e1f22;color:#ddd}}';
 
 /// Writes [contents] to [path].
+///
+/// A download of that name in a browser, see [writeChosenText].
 Future<void> saveExport(String path, String contents) =>
-    File(path).writeAsString(contents, flush: true);
+    writeChosenText(path, contents);

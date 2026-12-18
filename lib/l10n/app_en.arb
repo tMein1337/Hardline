@@ -3374,6 +3374,7 @@
   "recordingVoiceMessage": "Recording a voice message",
   "recoveryKey": "Recovery key",
   "recoveryKeyCopied": "Recovery key copied",
+  "recoveryKeyCopiedWeb": "Recovery key copied. Once it is saved, copy something else: the browser does not clear it.",
   "recoveryKeyLetsComputer": "Your recovery key lets this computer sign the result, so every app shows the session as verified.",
   "recoveryKeyNotAccepted": "That recovery key was not accepted. Check for a missing character — the spaces do not matter.",
   "reference": "Reference",
@@ -4628,6 +4629,10 @@
   "weekdayShortWed": "Wed",
   "weReSoExcited": "We're so excited to see you again",
   "websiteSeesIP": "the website sees your IP.\n",
+  "webNeedsHttps": "Hardline has to be opened over HTTPS here: only then can it make sure that one tab at a time uses an account. Ask whoever runs this server.",
+  "webNeedsHttpsTitle": "Not a secure page",
+  "webNoStorage": "Hardline can't store anything in this browser. Allow this site to keep data (not in a private window) and reload.",
+  "webNoStorageTitle": "Can't store data",
   "welcomeBack": "Welcome back!",
   "welcomeRoomName": "Welcome to #{roomName}",
   "@welcomeRoomName": {

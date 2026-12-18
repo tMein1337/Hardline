@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -15,6 +13,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 
 /// One step of taking a space apart, so the dialog can say where it got to.
 enum DismantleStep {
@@ -143,7 +142,8 @@ class RoomAdmin {
   /// The same, from a file the user picked.
   Future<void> setAvatarFromPath(String roomId, String path) async => setAvatar(
     roomId,
-    bytes: await File(path).readAsBytes(),
+    // XFile, not dart:io: in a browser the picked file is a `blob:` address.
+    bytes: await XFile(path).readAsBytes(),
     filename: p.basename(path),
   );
 

@@ -10,7 +10,10 @@ import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
 import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
+import '../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_web.dart';
 import '../../core/providers/injected_providers.dart';
+import '../../core/storage/account_values.dart';
 import 'account_entry.dart';
 import 'account_settings_store.dart';
 import 'account_registry.dart';
@@ -309,6 +312,13 @@ class AccountActions extends Notifier<AccountActionState> {
         // logout() clears local state in a finally block even when the server
         // call fails, so the session is gone either way.
         debugPrint('Logout request failed, session cleared locally: $error');
+      }
+      // In a browser the account's own values are beside its database, not
+      // in it, so `logout()` leaves them; and the client that stays for the
+      // login screen keeps the same name, which the next account would read
+      // them under.
+      if (kIsWeb) {
+        removeBrowserValues(browserValuesPrefix(active.client.clientName));
       }
       await ref
           .read(accountRegistryProvider.notifier)

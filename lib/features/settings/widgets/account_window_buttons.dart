@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +29,9 @@ class OpenInNewWindowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A window of its own is a second process of the desktop app. The web
+    // build has none to start (yet: a second tab would be its counterpart).
+    if (kIsWeb) return const SizedBox.shrink();
     return IconButton(
       key: Key('account_open_window_${entry.userId}'),
       tooltip: l10n.openInNewWindow,

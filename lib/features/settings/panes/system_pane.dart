@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,7 +29,7 @@ class SystemPane extends ConsumerWidget {
         SettingsLabel(l10n.language),
         const SettingsCard(
           key: Key('settings_system_language'),
-          child: _LanguageSettings(),
+          child: LanguageSettings(),
         ),
         const SizedBox(height: 22),
         if (Autostart.supported ||
@@ -42,25 +43,32 @@ class SystemPane extends ConsumerWidget {
           ),
           const SizedBox(height: 22),
         ],
-        SettingsLabel(l10n.proxy),
-        const SettingsCard(
-          key: Key('settings_system_proxy'),
-          child: _ProxySettings(),
-        ),
-        const SizedBox(height: 22),
-        SettingsLabel(l10n.settingsFile),
-        const SettingsCard(
-          key: Key('settings_system_transfer'),
-          child: SettingsTransferCard(),
-        ),
+        // In a browser the browser's own proxy applies, and the settings
+        // file is read and written through dart:io, which it does not have.
+        if (!kIsWeb) ...[
+          SettingsLabel(l10n.proxy),
+          const SettingsCard(
+            key: Key('settings_system_proxy'),
+            child: _ProxySettings(),
+          ),
+          const SizedBox(height: 22),
+          SettingsLabel(l10n.settingsFile),
+          const SettingsCard(
+            key: Key('settings_system_transfer'),
+            child: SettingsTransferCard(),
+          ),
+        ],
       ],
     );
   }
 }
 
 /// Which language the app is shown in: the system's, or one picked here.
-class _LanguageSettings extends ConsumerWidget {
-  const _LanguageSettings();
+///
+/// Under System on the desktop; in a browser, which has no System page, at
+/// the top of Appearance.
+class LanguageSettings extends ConsumerWidget {
+  const LanguageSettings({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

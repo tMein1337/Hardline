@@ -39,6 +39,7 @@ import '../voice/widgets/stream_badges.dart';
 import 'for_you.dart';
 import 'home_prefs.dart';
 import '../../l10n/l10n.dart';
+import '../voice/calls_available.dart';
 
 /// Widest the cards get, however wide the window.
 const kHomeMaxWidth = 720.0;
@@ -830,20 +831,22 @@ class _LiveRow extends ConsumerWidget {
           ],
         ],
       ),
-      trailing: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => controller.isInCallFor(room.id)
-            ? JoinPill(label: l10n.leave, onTap: controller.leave)
-            : JoinPill(
-                label: l10n.join,
-                onTap: () => joinFromActivity(
-                  context,
-                  ref,
-                  room.id,
-                  room.voiceJoinability,
-                ),
-              ),
-      ),
+      trailing: !callsAvailable
+          ? null
+          : ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => controller.isInCallFor(room.id)
+                  ? JoinPill(label: l10n.leave, onTap: controller.leave)
+                  : JoinPill(
+                      label: l10n.join,
+                      onTap: () => joinFromActivity(
+                        context,
+                        ref,
+                        room.id,
+                        room.voiceJoinability,
+                      ),
+                    ),
+            ),
     );
   }
 }

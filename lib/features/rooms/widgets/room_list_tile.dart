@@ -19,6 +19,7 @@ import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
 import '../../../l10n/l10n.dart';
+import '../../voice/calls_available.dart';
 
 /// One row in the channel column.
 ///
@@ -260,7 +261,9 @@ class _JoinCallIcon extends ConsumerWidget {
     // Live from sync: this is the same provider the participant list under the
     // row is built from, so the glyph and the faces cannot disagree.
     final live = ref.watch(voiceParticipantsProvider(room.id)).isNotEmpty;
-    if (!room.canStartVoice && !live) return const SizedBox.shrink();
+    if (!callsAvailable || (!room.canStartVoice && !live)) {
+      return const SizedBox.shrink();
+    }
 
     return ListenableBuilder(
       listenable: controller,

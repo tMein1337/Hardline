@@ -8,42 +8,43 @@
 /// another picker means rewriting this file and nothing else.
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../../l10n/l10n.dart';
+import '../../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_web.dart'
+    show downloadBytes;
+import 'attachment_staging.dart' show stagePicked;
 
-/// Opens the system file dialog and returns the chosen paths.
+/// Opens the file dialog and returns the picked files, for [stagePicked].
 ///
-/// Empty when the user cancels — a cancel is not an error and should leave the
-/// tray untouched.
-Future<List<String>> pickAttachmentPaths() async {
-  // No acceptedTypeGroups: a chat accepts anything, and an empty list is what
-  // shows "All files" rather than an empty dropdown.
-  final files = await openFiles();
-  return [for (final file in files) file.path];
-}
+/// Files rather than paths: in a browser a picked file has no path, only a
+/// `blob:` address that dart:io cannot open.
+Future<List<XFile>> pickAttachments({bool media = false}) =>
+    media ? _openMedia() : openFiles();
 
-/// Opens the system file dialog for photos and videos, with "All files" still
-/// on offer in the type list.
-Future<List<String>> pickMediaPaths() async {
-  final files = await openFiles(
-    acceptedTypeGroups: [
-      XTypeGroup(
-        label: l10n.photosVideos,
-        extensions: [
-          'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp', //
-          'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v',
-        ],
-      ),
-      XTypeGroup(label: l10n.allFiles),
-    ],
-  );
-  return [for (final file in files) file.path];
-}
+/// The file dialog for photos and videos, with "All files" still on offer
+/// in the type list.
+Future<List<XFile>> _openMedia() => openFiles(
+  acceptedTypeGroups: [
+    XTypeGroup(
+      label: l10n.photosVideos,
+      extensions: [
+        'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp', //
+        'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v',
+      ],
+    ),
+    XTypeGroup(label: l10n.allFiles),
+  ],
+);
 
 /// Opens the system file dialog filtered to images. Null when the user cancels.
 ///
-/// Used by the avatar picker rather than [pickAttachmentPaths] because a
+/// Used by the avatar picker rather than [pickAttachments] because a
 /// homeserver rejects a non-image avatar after the upload has already happened —
 /// filtering here turns that into a dialog that simply does not offer the file.
 Future<String?> pickImagePath() async {
@@ -58,8 +59,12 @@ Future<String?> pickImagePath() async {
   return file?.path;
 }
 
-/// Asks where to save a downloaded attachment. Null when the user cancels.
+/// Asks where to save a file. Null when the user cancels.
+///
+/// A browser has no save dialog: there the answer is [suggestedName], which
+/// [writeChosenFile] and [writeChosenText] turn into a download of that name.
 Future<String?> chooseSaveLocation({required String suggestedName}) async {
+  if (kIsWeb) return suggestedName;
   final location = await getSaveLocation(
     suggestedName: suggestedName,
     // Windows only appends an extension when a type group declares one, so a
@@ -70,6 +75,20 @@ Future<String?> chooseSaveLocation({required String suggestedName}) async {
   );
   return location?.path;
 }
+
+/// Writes [bytes] to [path], a place [chooseSaveLocation] returned: the file
+/// on the desktop, a download named [path] in a browser.
+Future<void> writeChosenFile(String path, Uint8List bytes) async {
+  if (kIsWeb) {
+    downloadBytes(bytes, path);
+    return;
+  }
+  await File(path).writeAsBytes(bytes, flush: true);
+}
+
+/// [writeChosenFile] for text, as UTF-8.
+Future<void> writeChosenText(String path, String text) =>
+    writeChosenFile(path, Uint8List.fromList(utf8.encode(text)));
 
 List<XTypeGroup> _typeGroupFor(String name) {
   final extension = p.extension(name).replaceFirst('.', '');

@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -29,6 +30,17 @@ final class OnDiskBytes extends AttachmentBytes {
 
   @override
   Future<Uint8List> read() => File(path).readAsBytes();
+}
+
+/// A file picked in a browser, which has no path but a `blob:` address that
+/// stays readable while the tab is open. Read lazily, like [OnDiskBytes].
+final class PickedFileBytes extends AttachmentBytes {
+  const PickedFileBytes(this.file);
+
+  final XFile file;
+
+  @override
+  Future<Uint8List> read() => file.readAsBytes();
 }
 
 /// A clipboard blob, which never had a path.

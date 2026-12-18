@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The web build: what a server serves so that Hardline runs in a browser, or
+# as a web app from an iPhone's home screen. See docs/web.md.
+#
+# Builds vodozemac for the browser (tool/web/build_vodozemac.sh), then the
+# Flutter web app, and uploads build/web as a zip to put on a server.
+name: web
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'web/**'
+      - 'tool/web/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      # Patched copies of flutter_webrtc and livekit_client.
+      - 'third_party/**'
+      # Bundled as assets; the app reads them at startup.
+      - 'LICENSE'
+      - 'PRIVACY.md'
+      - 'docs/privacy.md'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run for the previous commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          # Keep in step with the toolchain table in docs/releasing.md.
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # The codegen builds with nightly (-Z build-std), as flutter_rust_bridge
+      # requires for the web. The runner image ships rustup.
+      - name: Rust for WebAssembly
+        run: |
+          rustup toolchain install nightly --profile minimal
+          rustup +nightly component add rust-src
+          rustup +nightly target add wasm32-unknown-unknown
+
+      - name: wasm-pack and flutter_rust_bridge_codegen
+        run: |
+          bridge="$(awk '$0 == "  flutter_rust_bridge:" { f = 1 } f && /^    version:/ { gsub(/"/, "", $2); print $2; exit }' pubspec.lock)"
+          cargo install wasm-pack --version 0.15.2 --locked
+          cargo install flutter_rust_bridge_codegen --version "$bridge" --locked
+
+      - name: vodozemac for the browser
+        run: tool/web/build_vodozemac.sh
+
+      - name: Fallback fonts, served by the app itself
+        run: tool/web/fetch_fonts.sh
+
+      - name: Build
+        run: flutter build web --release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardline-web
+          path: build/web
+          if-no-files-found: error

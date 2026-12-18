@@ -85,7 +85,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
     );
     if (path == null) return;
     try {
-      await File(path).writeAsString(_log, flush: true);
+      await writeChosenText(path, _log);
       if (mounted) {
         setState(() {
           _logSaved = true;

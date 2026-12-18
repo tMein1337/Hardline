@@ -426,9 +426,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _pickFiles({bool media = false}) async {
-    final paths = media ? await pickMediaPaths() : await pickAttachmentPaths();
+    final picked = await pickAttachments(media: media);
     if (!mounted) return;
-    await stagePaths(ref, roomId: _scope, paths: paths);
+    await stagePicked(ref, roomId: _scope, files: picked);
   }
 
   /// Stages whatever a paste turned up. Returns false to let the normal text
@@ -831,7 +831,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                             // Instead of a send button with nothing to send, as in
                             // most chat clients: the microphone is offered only
                             // while the box is empty.
-                            if (!hasText &&
+                            if (canRecordVoiceMessages &&
+                                !hasText &&
                                 attachments.isEmpty &&
                                 poll == null &&
                                 target is! EditTarget)
@@ -1054,16 +1055,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                   tooltip: showBar ? l10n.hideFormatting : l10n.showFormatting,
                   icon: const Icon(Icons.text_format),
                 ),
-                IconButton(
-                  key: const Key('composer_voice'),
-                  onPressed: _sending || _editing
-                      ? null
-                      : () => unawaited(_startVoice()),
-                  iconSize: 20,
-                  color: colors.textMuted,
-                  tooltip: l10n.recordVoiceMessage,
-                  icon: const Icon(Icons.mic_none),
-                ),
+                if (canRecordVoiceMessages)
+                  IconButton(
+                    key: const Key('composer_voice'),
+                    onPressed: _sending || _editing
+                        ? null
+                        : () => unawaited(_startVoice()),
+                    iconSize: 20,
+                    color: colors.textMuted,
+                    tooltip: l10n.recordVoiceMessage,
+                    icon: const Icon(Icons.mic_none),
+                  ),
                 IconButton(
                   onPressed: _sending ? null : _pickFiles,
                   iconSize: 20,

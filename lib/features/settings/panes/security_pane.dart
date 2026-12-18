@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,10 +54,13 @@ class SecurityPane extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 32),
-        SettingsLabel(l10n.dataDevice),
-        const _DeviceEncryptionCard(),
-        const _Leftovers(),
+        // A browser's store is IndexedDB, which this cannot encrypt.
+        if (!kIsWeb) ...[
+          const SizedBox(height: 32),
+          SettingsLabel(l10n.dataDevice),
+          const _DeviceEncryptionCard(),
+          const _Leftovers(),
+        ],
       ],
     );
   }
@@ -92,10 +96,12 @@ class SecurityPane extends ConsumerWidget {
               ref.read(securityPrefsProvider.notifier).setConfirmLinks(value),
         ),
         if (prefs.confirmLinks) const _TrustedSites(),
-        const SizedBox(height: 22),
-        SettingsLabel(l10n.dataDevice),
-        const _DeviceEncryptionCard(),
-        const _Leftovers(),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 22),
+          SettingsLabel(l10n.dataDevice),
+          const _DeviceEncryptionCard(),
+          const _Leftovers(),
+        ],
       ],
     );
   }
@@ -413,7 +419,7 @@ class _DeviceEncryptionCard extends ConsumerWidget {
     // Where the system keeps a key, turning the passphrase off goes back to
     // that key rather than to readable files.
     final toSystemKey =
-        ref.read(systemKeyProvider) != null || Platform.isWindows;
+        ref.read(systemKeyProvider) != null || (!kIsWeb && Platform.isWindows);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {

@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
@@ -67,6 +68,31 @@ class AttachmentIntake {
       }
     }
 
+    return staged;
+  }
+
+  /// Stages files picked in a browser, where they have no path.
+  ///
+  /// Only their size is asked for here; the bytes are read at send time, so a
+  /// file over the server's limit is refused without being loaded.
+  Future<List<PendingAttachment>> fromPicked(Iterable<XFile> files) async {
+    final staged = <PendingAttachment>[];
+    for (final file in files) {
+      final size = await file.length();
+      if (size == 0) continue;
+      // A browser reports an unknown type as "", not as nothing.
+      final type = file.mimeType;
+      staged.add(
+        _stage(
+          name: file.name,
+          mimeType: type != null && type.isNotEmpty
+              ? type
+              : lookupMimeType(file.name) ?? _fallbackMimeType,
+          size: size,
+          source: PickedFileBytes(file),
+        ),
+      );
+    }
     return staged;
   }
 

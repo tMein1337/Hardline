@@ -33,7 +33,7 @@ Future<String?> exportTheme(ThemeEntry entry) async {
   );
   if (path == null) return null;
 
-  await File(path).writeAsString(encodeThemeFile(entry), flush: true);
+  await writeChosenText(path, encodeThemeFile(entry));
   return path;
 }
 

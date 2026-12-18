@@ -5,6 +5,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+// The web build's lock is a Web Lock: one per account, across the tabs of the
+// site.
+import '../../core/platform/browser.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+
 /// Thrown when an account's database is already open in another Hardline
 /// window.
 class AccountInUseElsewhere implements Exception {
@@ -42,6 +47,7 @@ class AccountLocks {
 
   final Future<String> Function(String storageKey) _lockPathFor;
   final Map<String, RandomAccessFile> _held = {};
+  final Set<String> _heldInBrowser = {};
 
   /// The last operation queued on each key, so that operations on one key
   /// run one after another.
@@ -61,13 +67,24 @@ class AccountLocks {
   }
 
   /// Whether this process holds [storageKey]'s lock.
-  bool holds(String storageKey) => _held.containsKey(storageKey);
+  bool holds(String storageKey) =>
+      _held.containsKey(storageKey) || _heldInBrowser.contains(storageKey);
 
   /// Takes [storageKey]'s lock, or returns false when another process has it.
   ///
   /// Taking a lock this process already holds succeeds and changes nothing.
   Future<bool> tryAcquire(String storageKey) =>
       _serialized(storageKey, () async {
+        // A browser has no files to lock. There the tabs of the site take
+        // turns through a Web Lock, which the browser drops with the tab.
+        if (kIsWeb) {
+          if (_heldInBrowser.contains(storageKey)) return true;
+          if (!await tryBrowserLock(_browserLockName(storageKey))) {
+            return false;
+          }
+          _heldInBrowser.add(storageKey);
+          return true;
+        }
         if (_held.containsKey(storageKey)) return true;
         final handle = await _lockedHandle(storageKey);
         if (handle == null) return false;
@@ -125,6 +142,10 @@ class AccountLocks {
 
   /// Gives [storageKey]'s lock back. Nothing happens if it is not held.
   Future<void> release(String storageKey) => _serialized(storageKey, () async {
+    if (_heldInBrowser.remove(storageKey)) {
+      await releaseBrowserLock(_browserLockName(storageKey));
+      return;
+    }
     final handle = _held.remove(storageKey);
     if (handle == null) return;
     await _unlockAndClose(storageKey, handle);
@@ -151,6 +172,13 @@ class AccountLocks {
   /// not give back a lock that someone in this process is relying on.
   Future<bool> isOpenElsewhere(String storageKey) =>
       _serialized(storageKey, () async {
+        // In a browser this is asked every few seconds while the accounts
+        // are on screen. Taking the lock to find out would, for that moment,
+        // refuse it to a tab that is just starting on the account.
+        if (kIsWeb) {
+          if (_heldInBrowser.contains(storageKey)) return false;
+          return browserLockHeld(_browserLockName(storageKey));
+        }
         if (_held.containsKey(storageKey)) return false;
         final handle = await _lockedHandle(storageKey);
         if (handle == null) return true;
@@ -158,3 +186,5 @@ class AccountLocks {
         return false;
       });
 }
+
+String _browserLockName(String storageKey) => 'hardline-account-$storageKey';
