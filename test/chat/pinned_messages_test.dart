@@ -556,6 +556,38 @@ void main() {
       expect(room.pinnedEventIds, [r'$a', r'$y', r'$z']);
     });
 
+    test('a later change by somebody else ends our writes', () async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$a']);
+      final container = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final sent = container.read(sentPinsProvider.notifier);
+      client.holdState = true;
+
+      await sent.setPinned(room, r'$x', pinned: true);
+      // Another moderator's change, after ours, comes first.
+      room.setState(
+        Event(
+          type: EventTypes.RoomPinnedEvents,
+          content: {
+            'pinned': [r'$a'],
+          },
+          senderId: '@mod:example.org',
+          stateKey: '',
+          eventId: r'$theirs',
+          originServerTs: DateTime.now(),
+          room: room,
+        ),
+      );
+      expect(sent.current(room), [r'$a']);
+
+      await sent.setPinned(room, r'$y', pinned: true);
+      client.heldState.removeAt(1)();
+      expect(room.pinnedEventIds, [r'$a', r'$y']);
+    });
+
     test('opening the pins again keeps the way back', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

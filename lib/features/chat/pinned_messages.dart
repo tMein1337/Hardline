@@ -85,6 +85,10 @@ class _Write {
   /// The state event the server made of it, once it has answered.
   String? eventId;
 
+  /// The room's pins event when the server answered: until the room has
+  /// another one, the sync has not brought anything past this write.
+  String? seenAt;
+
   /// Lets go of it if no sync ever shows [eventId].
   Timer? expiry;
 }
@@ -98,11 +102,18 @@ class _Write {
 /// the server applies them in the order they were made, each as a whole new
 /// list built at the moment it is sent. A write counts as arrived once the
 /// room's pins event is the one the server made of it (and every write
-/// before it with it); one that never shows, because somebody changed the
-/// pins again before the sync, is let go after a while.
+/// before it with it). When the room's pins event is instead one this account
+/// did not send, newer than a write's answer, somebody changed the pins after
+/// it: the answered writes are in the room's list by then (or overruled), and
+/// laying them over again would undo that change. Any write that still never
+/// shows is let go after a while.
 class SentPins extends Notifier<Map<String, int>> {
   final _writes = <String, List<_Write>>{};
   final _queues = <String, Future<void>>{};
+
+  /// The pins events this account made, by room, while it has writes: a
+  /// sync showing one of them is not somebody else's change.
+  final _own = <String, Set<String>>{};
 
   static const heldFor = Duration(seconds: 10);
 
@@ -128,13 +139,25 @@ class SentPins extends Notifier<Map<String, int>> {
     final arrived = event is Event
         ? writes.lastIndexWhere((write) => write.eventId == event.eventId)
         : -1;
-    if (arrived >= 0) {
-      for (final write in writes.take(arrived + 1)) {
-        write.expiry?.cancel();
-      }
-      writes.removeRange(0, arrived + 1);
+    if (arrived >= 0) _settle(writes, writes.take(arrived + 1).toList());
+    final stateId = event is Event ? event.eventId : null;
+    final foreign =
+        stateId != null && !(_own[room.id]?.contains(stateId) ?? false);
+    if (foreign) {
+      _settle(writes, [
+        for (final write in writes)
+          if (write.eventId != null && write.seenAt != stateId) write,
+      ]);
     }
+    if (writes.isEmpty) _own.remove(room.id);
     return writes;
+  }
+
+  static void _settle(List<_Write> writes, List<_Write> done) {
+    for (final write in done) {
+      write.expiry?.cancel();
+      writes.remove(write);
+    }
   }
 
   static List<String> _laid(Room room, Iterable<_Write> writes) {
@@ -166,6 +189,9 @@ class SentPins extends Notifier<Map<String, int>> {
         _changed(roomId);
         rethrow;
       }
+      final state = room.getState(EventTypes.RoomPinnedEvents);
+      write.seenAt = state is Event ? state.eventId : null;
+      (_own[roomId] ??= {}).add(write.eventId!);
       // The sync may have come with the answer.
       if (_pending(room).contains(write)) {
         write.expiry = Timer(heldFor, () {

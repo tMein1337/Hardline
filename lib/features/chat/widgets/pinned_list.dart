@@ -82,6 +82,10 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Timer? _undoTimer;
   bool _confirmAll = false;
 
+  /// While "Unpin all" is on its way: a second press would find nothing left
+  /// and leave an Undo that puts nothing back.
+  bool _unpinningAll = false;
+
   @override
   void didUpdateWidget(PinnedMessagesList old) {
     super.didUpdateWidget(old);
@@ -174,9 +178,12 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   Future<void> _unpinAll() async {
     final room = _room;
     if (room == null) return;
+    if (_unpinningAll) return;
     final before = List<String>.of(_current(room));
+    if (before.isEmpty) return;
     // What was shown goes; a pin somebody makes meanwhile stays.
     final gone = before.toSet();
+    setState(() => _unpinningAll = true);
     final done = await _send(
       room,
       (pins) => [
@@ -186,6 +193,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       pin: false,
     );
     if (!mounted) return;
+    setState(() => _unpinningAll = false);
     if (!done) {
       setState(() => _confirmAll = false);
       return;
@@ -210,13 +218,28 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     );
     // Failed: the offer comes back, so that what was unpinned is not lost
     // with it.
-    if (!done && mounted && _undo == null) {
-      _offerUndo(undo.before, undo.removed, all: undo.all);
+    // Anything unpinned meanwhile joins it.
+    if (!done && mounted) {
+      final meanwhile = _undo;
+      _undo = null;
+      _offerUndo(undo.before, {
+        ...undo.removed,
+        ...?meanwhile?.removed,
+      }, all: undo.all || (meanwhile?.all ?? false));
     }
   }
 
-  void _jump(String eventId, Event? event) {
+  Future<void> _jump(String eventId, Event? event) async {
     final roomId = widget.roomId;
+    // Not loaded yet: whether it sits in a thread decides where to go.
+    if (event == null) {
+      final controller = ref.read(timelineControllerProvider(roomId));
+      if (controller.timeline != null) {
+        await controller.fetchEvent(eventId);
+        if (!mounted) return;
+        event = controller.knownOriginal(eventId);
+      }
+    }
     // A message in a thread is read in its thread. Opened over the window,
     // so that the side card stays on the pins.
     final rootId = event == null ? null : threadRootIdOf(event);
@@ -457,7 +480,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
                         backgroundColor: colors.danger,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: _unpinAll,
+                      onPressed: _unpinningAll ? null : _unpinAll,
                       child: Text(l10n.unpinAll),
                     ),
                   ],
