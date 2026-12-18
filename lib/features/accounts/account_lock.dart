@@ -73,23 +73,24 @@ class AccountLocks {
   /// Takes [storageKey]'s lock, or returns false when another process has it.
   ///
   /// Taking a lock this process already holds succeeds and changes nothing.
-  Future<bool> tryAcquire(String storageKey) async {
-    // A browser has no files to lock. There the tabs of the site take turns
-    // through a Web Lock, which the browser drops with the tab.
-    if (kIsWeb) {
-      if (holds(storageKey)) return true;
-      if (!await tryBrowserLock(_browserLockName(storageKey))) return false;
-      _heldInBrowser.add(storageKey);
-      return true;
-    }
-    return _serialized(storageKey, () async {
-      if (_held.containsKey(storageKey)) return true;
-      final handle = await _lockedHandle(storageKey);
-      if (handle == null) return false;
-      _held[storageKey] = handle;
-      return true;
-    });
-  }
+  Future<bool> tryAcquire(String storageKey) =>
+      _serialized(storageKey, () async {
+        // A browser has no files to lock. There the tabs of the site take
+        // turns through a Web Lock, which the browser drops with the tab.
+        if (kIsWeb) {
+          if (_heldInBrowser.contains(storageKey)) return true;
+          if (!await tryBrowserLock(_browserLockName(storageKey))) {
+            return false;
+          }
+          _heldInBrowser.add(storageKey);
+          return true;
+        }
+        if (_held.containsKey(storageKey)) return true;
+        final handle = await _lockedHandle(storageKey);
+        if (handle == null) return false;
+        _held[storageKey] = handle;
+        return true;
+      });
 
   /// A new handle on [storageKey]'s lock file with the lock taken, or null
   /// when another process has it. Only called from inside [_serialized].
@@ -140,17 +141,15 @@ class AccountLocks {
   }
 
   /// Gives [storageKey]'s lock back. Nothing happens if it is not held.
-  Future<void> release(String storageKey) async {
+  Future<void> release(String storageKey) => _serialized(storageKey, () async {
     if (_heldInBrowser.remove(storageKey)) {
       await releaseBrowserLock(_browserLockName(storageKey));
       return;
     }
-    return _serialized(storageKey, () async {
-      final handle = _held.remove(storageKey);
-      if (handle == null) return;
-      await _unlockAndClose(storageKey, handle);
-    });
-  }
+    final handle = _held.remove(storageKey);
+    if (handle == null) return;
+    await _unlockAndClose(storageKey, handle);
+  });
 
   Future<void> _unlockAndClose(
     String storageKey,
@@ -171,22 +170,21 @@ class AccountLocks {
   ///
   /// The probe uses a handle of its own and never touches [_held], so it can
   /// not give back a lock that someone in this process is relying on.
-  Future<bool> isOpenElsewhere(String storageKey) async {
-    // In a browser this is asked every few seconds while the accounts are on
-    // screen. Taking the lock to find out would, for that moment, refuse it
-    // to a tab that is just starting on the account.
-    if (kIsWeb) {
-      if (holds(storageKey)) return false;
-      return browserLockHeld(_browserLockName(storageKey));
-    }
-    return _serialized(storageKey, () async {
-      if (_held.containsKey(storageKey)) return false;
-      final handle = await _lockedHandle(storageKey);
-      if (handle == null) return true;
-      await _unlockAndClose(storageKey, handle);
-      return false;
-    });
-  }
+  Future<bool> isOpenElsewhere(String storageKey) =>
+      _serialized(storageKey, () async {
+        // In a browser this is asked every few seconds while the accounts
+        // are on screen. Taking the lock to find out would, for that moment,
+        // refuse it to a tab that is just starting on the account.
+        if (kIsWeb) {
+          if (_heldInBrowser.contains(storageKey)) return false;
+          return browserLockHeld(_browserLockName(storageKey));
+        }
+        if (_held.containsKey(storageKey)) return false;
+        final handle = await _lockedHandle(storageKey);
+        if (handle == null) return true;
+        await _unlockAndClose(storageKey, handle);
+        return false;
+      });
 }
 
 String _browserLockName(String storageKey) => 'hardline-account-$storageKey';

@@ -58,7 +58,7 @@ hardline.example.org {
 	root * /srv/hardline-web
 	file_server
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
@@ -68,6 +68,8 @@ hardline.example.org {
 - `connect-src` names the homeservers the app may talk to. Listing only your
   own keeps the app from being pointed anywhere else. Add the LiveKit JWT
   service and SFU of your homeserver once calls are used.
+- `blob:` in `connect-src`: a file picked for sending or as a picture is
+  read through its `blob:` address.
 - `'unsafe-eval'` is needed by the loader of the encryption library
   (flutter_rust_bridge evaluates a short script to find it).
 The app asks no one but your server and your homeserver for anything. Flutter

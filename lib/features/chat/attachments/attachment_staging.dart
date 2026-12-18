@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,6 +52,24 @@ Future<bool> stageIncoming(
   ];
 
   return _stage(ref, roomId, staged);
+}
+
+/// Puts files picked in the file dialog into a room's tray: by path on the
+/// desktop, as picked files in a browser, where they have no path.
+Future<bool> stagePicked(
+  WidgetRef ref, {
+  required String roomId,
+  required List<XFile> files,
+}) async {
+  if (files.isEmpty) return false;
+  final intake = await ref.read(attachmentIntakeProvider.future);
+  return _stage(
+    ref,
+    roomId,
+    kIsWeb
+        ? await intake.fromPicked(files)
+        : await intake.fromPaths([for (final file in files) file.path]),
+  );
 }
 
 bool _stage(WidgetRef ref, String roomId, List<PendingAttachment> staged) {

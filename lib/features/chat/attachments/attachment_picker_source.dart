@@ -9,38 +9,16 @@
 library;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
-import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import '../../../l10n/l10n.dart';
-import 'attachment_staging.dart';
+import 'attachment_staging.dart' show stagePicked;
 
-/// Opens the file dialog and returns what was picked, ready for
-/// [stageIncoming]: paths on the desktop, the files' bytes in a browser,
-/// where a picked file has no path, only a `blob:` address that dart:io
-/// cannot open.
-Future<IncomingAttachments> pickAttachments({bool media = false}) async {
-  final files = media ? await _openMedia() : await openFiles();
-  if (!kIsWeb) {
-    return (
-      paths: [for (final file in files) file.path],
-      blobs: const <AttachmentBlob>[],
-    );
-  }
-  final blobs = <AttachmentBlob>[];
-  for (final file in files) {
-    final bytes = await file.readAsBytes();
-    blobs.add((
-      bytes: bytes,
-      mimeType:
-          file.mimeType ??
-          lookupMimeType(file.name, headerBytes: bytes) ??
-          'application/octet-stream',
-      name: file.name,
-    ));
-  }
-  return (paths: const <String>[], blobs: blobs);
-}
+/// Opens the file dialog and returns the picked files, for [stagePicked].
+///
+/// Files rather than paths: in a browser a picked file has no path, only a
+/// `blob:` address that dart:io cannot open.
+Future<List<XFile>> pickAttachments({bool media = false}) =>
+    media ? _openMedia() : openFiles();
 
 /// The file dialog for photos and videos, with "All files" still on offer
 /// in the type list.
