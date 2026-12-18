@@ -54,11 +54,31 @@ class DmDragState {
 class DmDragController extends Notifier<DmDragState?> {
   PointerRoute? _pointerUp;
 
-  /// The pointer last put down on a draggable chat: the one a drag that
-  /// starts next is carried by.
+  /// Pointers down on a draggable chat, and where they went down.
+  final _downs = <int, Offset>{};
+
+  /// The pointer carrying the drag.
   int? _pointer;
 
-  void notePointer(int pointer) => _pointer = pointer;
+  void notePointerDown(int pointer, Offset position) =>
+      _downs[pointer] = position;
+
+  void forgetPointer(int pointer) => _downs.remove(pointer);
+
+  /// A drag is starting where a pointer went down: that pointer carries it.
+  /// Both recognizers start a drag at the pointer's first position.
+  void claimPointerAt(Offset position) {
+    int? best;
+    var bestDistance = double.infinity;
+    for (final MapEntry(key: pointer, value: down) in _downs.entries) {
+      final distance = (down - position).distanceSquared;
+      if (distance < bestDistance) {
+        best = pointer;
+        bestDistance = distance;
+      }
+    }
+    _pointer = best;
+  }
 
   /// Whether the drag's pointer was cancelled rather than let go: the window
   /// lost the mouse, or the system took the touch. That is no drop outside
@@ -140,14 +160,19 @@ class DmDraggable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // A mouse picks the chat up at once. A finger has to hold it first, or
-    // every swipe through a scrolling list would start a drag.
     // Read now: the row may be rebuilt away before its pointer goes up.
     final drag = ref.read(dmDragProvider.notifier);
+    // A mouse picks the chat up after a few pixels. A finger has to hold it
+    // first, or every swipe through a scrolling list would start a drag.
     return Listener(
-      onPointerDown: (event) => drag.notePointer(event.pointer),
+      onPointerDown: (event) =>
+          drag.notePointerDown(event.pointer, event.position),
+      onPointerUp: (event) => drag.forgetPointer(event.pointer),
       // Seen before the Draggable hears of it.
-      onPointerCancel: (event) => drag.notePointerCancel(event.pointer),
+      onPointerCancel: (event) {
+        drag.notePointerCancel(event.pointer);
+        drag.forgetPointer(event.pointer);
+      },
       child: _draggable(
         context,
         ref,
@@ -165,6 +190,7 @@ class DmDraggable extends ConsumerWidget {
   }) {
     return _DeviceDraggable(
       touch: touch,
+      onPick: ref.read(dmDragProvider.notifier).claimPointerAt,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -214,6 +240,7 @@ class DmDraggable extends ConsumerWidget {
 class _DeviceDraggable extends Draggable<DmDragData> {
   const _DeviceDraggable({
     required this.touch,
+    required this.onPick,
     required super.child,
     required super.feedback,
     super.data,
@@ -226,6 +253,9 @@ class _DeviceDraggable extends Draggable<DmDragData> {
   });
 
   final bool touch;
+
+  /// Told where the drag starts, before it does.
+  final void Function(Offset position) onPick;
 
   static const _touchKinds = {
     PointerDeviceKind.touch,
@@ -240,17 +270,22 @@ class _DeviceDraggable extends Draggable<DmDragData> {
     if (touch) {
       return DelayedMultiDragGestureRecognizer(supportedDevices: _touchKinds)
         ..onStart = (position) {
+          onPick(position);
           final drag = onStart(position);
           if (drag != null) HapticFeedback.selectionClick();
           return drag;
         };
     }
     return _SlopMultiDragGestureRecognizer(
-      supportedDevices: {
-        for (final kind in PointerDeviceKind.values)
-          if (!_touchKinds.contains(kind)) kind,
-      },
-    )..onStart = onStart;
+        supportedDevices: {
+          for (final kind in PointerDeviceKind.values)
+            if (!_touchKinds.contains(kind)) kind,
+        },
+      )
+      ..onStart = (position) {
+        onPick(position);
+        return onStart(position);
+      };
   }
 }
 

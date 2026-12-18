@@ -968,6 +968,33 @@ void main() {
       expect(c.read(pinnedTopDmsProvider), [_dm]);
     });
 
+    testWidgets('the drag follows the pointer that picked the chat up', (
+      tester,
+    ) async {
+      await pump(tester);
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final row = tester.getCenter(find.byKey(const Key('room_tile_$_dm')));
+      final mouse = await tester.startGesture(
+        row,
+        kind: PointerDeviceKind.mouse,
+      );
+      // A finger lands on the same row before the mouse moves.
+      final finger = await tester.startGesture(row + const Offset(30, 0));
+      await mouse.moveBy(const Offset(20, 0));
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNotNull);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNotNull);
+      await mouse.moveTo(const Offset(900, 500));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNull);
+    });
+
     testWidgets('a finger swipe on a chat does not pick it up', (tester) async {
       await pump(tester);
       await showHome(tester);
