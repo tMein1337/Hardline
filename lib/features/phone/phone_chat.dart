@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
+import '../../core/util/display_name.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
@@ -238,7 +239,7 @@ class PhoneChatHeader extends ConsumerWidget {
     final spaceId = spaceIdOfRoom(client, header.id);
     final space = spaceId == null ? null : client.getRoomById(spaceId);
     return [
-      if (space != null) space.getLocalizedDisplayname(),
+      if (space != null) displaySafeName(space.getLocalizedDisplayname()),
       l10n.memberCount(count),
     ].join(' · ');
   }
