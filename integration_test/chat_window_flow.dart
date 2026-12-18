@@ -148,7 +148,7 @@ void main() {
       reason: 'the window to show once drawn',
     );
     final window = chatWindows.single;
-    expect(window.title, 'Lobby - Hardline');
+    expect(window.title, '#Lobby - Hardline');
 
     // Typed into there, and sent by the one client both windows share.
     final field = find.descendant(
