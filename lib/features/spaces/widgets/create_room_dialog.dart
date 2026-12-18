@@ -211,11 +211,13 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
 
     // The phone opens a chat over the list on screen: a room in no space
     // opens there, whether that is Home or "Other rooms".
-    final spaceId =
-        parentId ??
-        (ref.read(phoneLayoutActiveProvider)
-            ? ref.read(selectedSpaceIdProvider) ?? kHomeSpaceId
-            : kHomeSpaceId);
+    final String spaceId = switch (parentId) {
+      final parent? => parent,
+      _ when ref.read(phoneLayoutActiveProvider) => ref.read(
+        selectedSpaceIdProvider,
+      ),
+      _ => kHomeSpaceId,
+    };
     if (parentId != null) {
       ref.invalidate(spaceHierarchyProvider(parentId));
     }

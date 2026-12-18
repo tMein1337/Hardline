@@ -17,6 +17,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../phone/phone_layout.dart';
+import '../../phone/phone_sheet.dart';
 import '../../rooms/room_members.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../search/media_tab.dart';
@@ -112,6 +113,13 @@ class SideCard extends ConsumerWidget {
         : t.label;
 
     final roomId = ref.watch(selectedRoomIdProvider);
+    // Another chat opened from the sheet, from the activity or a member:
+    // the sheet was about the one before, and covers the new one.
+    if (inSheet) {
+      ref.listen(selectedRoomIdProvider, (previous, next) {
+        if (next != previous) _closeSheet(context);
+      });
+    }
     return card(
       key: Key(second ? 'side_card_second' : 'side_card'),
       child: SizedBox(
@@ -481,7 +489,25 @@ class _PinnedTab extends ConsumerWidget {
     if (roomId == null) {
       return _TabHint(l10n.openRoomSeePins);
     }
-    return PinnedMessagesList(key: ValueKey(roomId), roomId: roomId);
+    return PinnedMessagesList(
+      key: ValueKey(roomId),
+      roomId: roomId,
+      // In the phone's sheet the chat is under it: the sheet goes, so the
+      // message jumped to can be seen.
+      onJump: PhoneSheetScope.inSheet(context)
+          ? () => _closeSheet(context)
+          : null,
+    );
+  }
+}
+
+/// Closes the phone sheet [context] is in: that sheet, not whatever is open
+/// over it.
+void _closeSheet(BuildContext context) {
+  if (!PhoneSheetScope.inSheet(context)) return;
+  final route = ModalRoute.of(context);
+  if (route != null && route.isActive) {
+    Navigator.of(context).removeRoute(route);
   }
 }
 

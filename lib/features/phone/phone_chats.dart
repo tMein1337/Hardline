@@ -285,7 +285,13 @@ class _SpaceButton extends ConsumerWidget {
     final colors = context.colors;
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final entries = ref.watch(dockEntriesProvider).items;
-    final space = entries.where((e) => e.id == spaceId).firstOrNull;
+    // A subspace, opened from its parent's overview, has no dock entry.
+    final space =
+        entries.where((e) => e.id == spaceId).firstOrNull ??
+        switch (ref.watch(clientProvider).getRoomById(spaceId)) {
+          final room? => SpaceSummary.from(room),
+          null => null,
+        };
     final elsewhere = entries
         .where((e) => e.id != spaceId)
         .fold(0, (sum, e) => sum + e.highlightCount);

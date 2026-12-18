@@ -199,6 +199,23 @@ void main() {
       expect(find.byKey(const Key('space_overview')), findsNothing);
     });
 
+    testWidgets('a subspace is named in the Chats header', (tester) async {
+      client.addRoom('!sub:example.org', name: 'Raids', space: true);
+      client.child(_space, '!sub:example.org');
+      await pumpApp(tester, const PhoneShell());
+      containerOf(
+        tester,
+      ).read(selectedSpaceIdProvider.notifier).select('!sub:example.org');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('phone_space_name')),
+          matching: find.text('Raids'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('picking a space opens its list, not its last chat', (
       tester,
     ) async {
