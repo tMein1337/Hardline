@@ -61,7 +61,6 @@ class _PhoneMessageGesturesState extends ConsumerState<PhoneMessageGestures> {
     setState(() => _held = true);
     await showMessageSheet(
       context,
-      ref,
       original: widget.original,
       shown: widget.shown,
       reactions: widget.reactions,
@@ -151,19 +150,16 @@ class _PhoneMessageGesturesState extends ConsumerState<PhoneMessageGestures> {
 /// What can be done with a message, in a sheet: reactions along the top,
 /// then the actions the desktop puts in the hover bar and its "…" card.
 Future<void> showMessageSheet(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
   required Event original,
   required Event shown,
   required List<ReactionSummary> reactions,
 }) {
+  // Everything the actions need is taken now or from the sheet itself:
+  // the message may scroll out of the list while the sheet is open, and its
+  // context and ref go with it.
   final host = Navigator.of(context, rootNavigator: true).context;
-  final actions = messageSheetActions(
-    context,
-    ref,
-    original: original,
-    shown: shown,
-  );
+  final thread = ComposerScope.threadOf(context);
   // Read when a reaction is sent, not before: the chat behind has its
   // timeline open by then anyway.
   final provider = timelineControllerProvider(original.roomId!);
@@ -195,7 +191,19 @@ Future<void> showMessageSheet(
               await container.read(provider).react(original, key);
             },
           ),
-        Flexible(child: ContextMenuCard(actions: actions)),
+        Flexible(
+          child: Consumer(
+            builder: (context, sheetRef, _) => ContextMenuCard(
+              actions: messageSheetActions(
+                host,
+                sheetRef,
+                original: original,
+                shown: shown,
+                thread: thread,
+              ),
+            ),
+          ),
+        ),
       ],
     ),
   );

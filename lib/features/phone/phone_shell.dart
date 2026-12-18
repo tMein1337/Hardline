@@ -119,7 +119,10 @@ class _PhoneShellBody extends ConsumerWidget {
               ),
               child: roomId == null
                   ? const SizedBox.shrink(key: Key('phone_no_chat'))
-                  : _ChatLayer(key: ValueKey('phone_chat_$roomId')),
+                  : _ChatLayer(
+                      key: ValueKey('phone_chat_$roomId'),
+                      roomId: roomId,
+                    ),
             ),
           ),
         ],
@@ -131,26 +134,31 @@ class _PhoneShellBody extends ConsumerWidget {
 /// The open chat, on the base plate's background, so nothing of the tabs
 /// shows through behind its messages.
 class _ChatLayer extends StatelessWidget {
-  const _ChatLayer({super.key});
+  const _ChatLayer({super.key, required this.roomId});
+
+  final String roomId;
 
   @override
   Widget build(BuildContext context) {
-    return const Stack(
-      key: Key('phone_chat'),
+    return Stack(
+      key: const Key('phone_chat'),
       children: [
-        Positioned.fill(child: _Background()),
-        Positioned.fill(child: PhoneChatPage()),
+        Positioned.fill(child: _Background(roomId: roomId)),
+        Positioned.fill(child: PhoneChatPage(roomId: roomId)),
       ],
     );
   }
 }
 
 class _Background extends ConsumerWidget {
-  const _Background();
+  const _Background({this.roomId});
+
+  /// The chat's room; null behind the tabs, which show the global one.
+  final String? roomId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final roomId = ref.watch(selectedRoomIdProvider);
+    final roomId = this.roomId;
     final background = roomId == null
         ? ref.watch(chatBackgroundsProvider).global
         : ref.watch(roomChatBackgroundProvider(roomId));

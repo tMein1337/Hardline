@@ -289,16 +289,18 @@ class MessageActionButton extends StatelessWidget {
 /// The same rules decide what is offered, so a message cannot be pinned or
 /// edited on a phone where the bar would not allow it. Reactions are not
 /// here: the sheet shows them as a row of their own. [host] must outlive the
-/// sheet, which is closed by the time an action runs.
+/// sheet, which is closed by the time an action runs, and so must [ref]:
+/// the sheet's own, not the message's, which may scroll away meanwhile.
+/// [thread] is the thread the message is shown in, read where it is.
 List<CardAction> messageSheetActions(
   BuildContext host,
   WidgetRef ref, {
   required Event original,
   required Event shown,
+  required String? thread,
 }) {
   final canRelate = original.status.isSent;
   final text = copyableText(shown);
-  final thread = ComposerScope.threadOf(host);
   final scope = thread == null
       ? null
       : composerScopeKey(original.roomId!, threadRootId: thread);

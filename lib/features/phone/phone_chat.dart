@@ -9,6 +9,10 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
+import '../chat/chat_prefs.dart';
+import '../chat/pinned_messages.dart';
+import '../chat/widgets/pinned_banner.dart';
+import '../chat/widgets/transfer_progress.dart';
 import '../chat/typing_provider.dart';
 import '../chat/widgets/chat_more_menu.dart';
 import '../rooms/room_list_provider.dart';
@@ -32,7 +36,11 @@ void closePhoneChat(WidgetRef ref) {
 /// A chat on a phone: the whole screen, over the tabs. Back in the header
 /// leaves it, and so does a swipe from the left edge.
 class PhoneChatPage extends ConsumerStatefulWidget {
-  const PhoneChatPage({super.key});
+  const PhoneChatPage({super.key, required this.roomId});
+
+  /// Fixed, not read from the selection: a page sliding away after Back
+  /// keeps showing the chat that was left.
+  final String roomId;
 
   @override
   ConsumerState<PhoneChatPage> createState() => _PhoneChatPageState();
@@ -64,7 +72,7 @@ class _PhoneChatPageState extends ConsumerState<PhoneChatPage> {
                   : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               transform: Matrix4.translationValues(_dx, 0, 0),
-              child: const ChatPanel(),
+              child: ChatPanel(roomId: widget.roomId),
             ),
             Positioned(
               left: 0,
@@ -103,6 +111,9 @@ class PhoneChatHeader extends ConsumerWidget {
     final colors = context.colors;
     final typing = typingSentence(ref.watch(typingUsersProvider(header.id)));
     final about = typing ?? _about(ref);
+    final pinsButton =
+        !ref.watch(pinnedMessagesProvider(header.id)).isEmpty &&
+        !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner));
 
     return SizedBox(
       height: 56,
@@ -156,6 +167,20 @@ class PhoneChatHeader extends ConsumerWidget {
               ],
             ),
           ),
+          // Running uploads and downloads, and the pins when the strip
+          // under the header is switched off: as on the desktop, never
+          // nowhere.
+          SizedBox(
+            height: kPhoneTouchTarget,
+            child: Center(child: const TransfersButton()),
+          ),
+          if (pinsButton)
+            _HeaderButton(
+              key: const Key('chat_header_pins'),
+              icon: Icons.push_pin_outlined,
+              label: l10n.pinnedMessages,
+              onTap: () => showPinnedMessages(context, header.id),
+            ),
           _HeaderButton(
             key: const Key('phone_chat_search'),
             icon: Icons.search,
