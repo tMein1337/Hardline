@@ -1895,7 +1895,7 @@
   "sendReadReceipts": "Lesebestätigungen senden",
   "sendVoiceMessage": "Sprachnachricht senden",
   "sending": "Wird gesendet…",
-  "sendsAudioAllPrograms": "Sendet den Ton aller Programme außer Hardline, egal was du teilst: Der Desktop verrät nicht, was gewählt wurde. Kopfhörer vermeiden ein Echo.",
+  "sendsAudioAllPrograms": "Alle Programme außer Hardline. Kopfhörer vermeiden ein Echo.",
   "sendsAudioWhatShare": "Sendet den Ton dessen, was du teilst. Kopfhörer vermeiden ein Echo.",
   "sendsExactlyWhatWritten": "Sendet genau das, was hier steht, an alle im Raum. Vorsichtig verwenden: Ein falsches State-Event kann Leute aussperren.",
   "sendsStickerPack": "Wird als Sticker gesendet · {pack}",
