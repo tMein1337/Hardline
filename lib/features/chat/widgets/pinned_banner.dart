@@ -5,15 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
-import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/context_card.dart';
+import '../../shell/chat_window_scope.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../../shell/split_view.dart';
+import '../../voice/floating/side_call.dart';
 import '../../common/hoverable.dart';
 import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../timeline_provider.dart';
+import 'pinned_list.dart';
 import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
 
@@ -135,13 +139,36 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
           ),
           const SizedBox(width: 4),
           Builder(
-            builder: (context) => IconButton(
+            builder: (context) => Hoverable(
               key: const Key('pinned_banner_list'),
-              tooltip: l10n.allPinnedMessages,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.list, color: colors.textMuted),
-              onPressed: () => showPinnedMessages(context, widget.roomId),
+              onTap: () => showPinnedMessages(context, widget.roomId),
+              builder: (context, hovered) => AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: ShapeDecoration(
+                  color: hovered ? colors.listItemHover : null,
+                  shape: context.shapes.row(),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.list,
+                      size: 16,
+                      color: hovered ? colors.textHeader : colors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.viewAllPins,
+                      style: context.text.timestamp.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: hovered ? colors.textHeader : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -214,123 +241,43 @@ class PinnedMessagePreview extends ConsumerWidget {
   }
 }
 
-/// Every pin in the room, newest first, as a card under the pointer.
-Future<void> showPinnedMessages(BuildContext context, String roomId) =>
-    showContextCard<void>(
-      context,
-      width: 380,
-      builder: (context) => _PinnedList(roomId: roomId),
-    );
-
-class _PinnedList extends ConsumerWidget {
-  const _PinnedList({required this.roomId});
-
-  final String roomId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pins = ref.watch(pinnedMessagesProvider(roomId));
-    final colors = context.colors;
-    final room = ref.watch(clientProvider).getRoomById(roomId);
-
-    return ContextCardSurface(
+/// Every pin in the room, newest first.
+///
+/// Where the room is the one the side card is about, that is the card's
+/// "Pinned" tab: it stays open while the chat jumps from pin to pin. Elsewhere
+/// (the classic layout, a chat in its own window, the second of two chats)
+/// a card at the pointer shows the same list.
+Future<void> showPinnedMessages(BuildContext context, String roomId) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final sideCard =
+      context.shapes.floating &&
+      ChatWindowScope.viewIdOf(context) == null &&
+      container.read(activeRoomIdProvider) == roomId;
+  if (sideCard) {
+    await openPinnedTab(container);
+    return;
+  }
+  await showContextCard<void>(
+    context,
+    width: 380,
+    builder: (cardContext) => ContextCardSurface(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 420),
-        child: Column(
-          key: const Key('pinned_list'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: Text(
-                pins.ids.length == 1
-                    ? l10n.pinnedMessage2
-                    : l10n.idscountPinnedMessages(pins.ids.length),
-                style: context.text.sectionHeader,
-              ),
-            ),
-            if (pins.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                child: Text(
-                  l10n.nothingPinnedRoom,
-                  style: context.text.timestamp.copyWith(
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final id in pins.newestFirst)
-                    _PinnedRow(
-                      key: ValueKey(id),
-                      roomId: roomId,
-                      eventId: id,
-                      onUnpin: pins.canEdit && room != null
-                          ? () => pinOrReport(context, room, id, pinned: false)
-                          : null,
-                    ),
-                ],
-              ),
-            ),
-          ],
+        constraints: const BoxConstraints(maxHeight: 460),
+        child: PinnedMessagesList(
+          roomId: roomId,
+          onJump: () => Navigator.of(cardContext).pop(),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _PinnedRow extends ConsumerWidget {
-  const _PinnedRow({
-    super.key,
-    required this.roomId,
-    required this.eventId,
-    required this.onUnpin,
-  });
-
-  final String roomId;
-  final String eventId;
-  final VoidCallback? onUnpin;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    return Hoverable(
-      onTap: () {
-        Navigator.of(context).pop();
-        jumpToMessage(ref, roomId, eventId);
-      },
-      cursor: SystemMouseCursors.click,
-      builder: (context, hovered) => Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-        decoration: ShapeDecoration(
-          color: hovered ? colors.listItemHover : null,
-          shape: context.shapes.row(),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: PinnedMessagePreview(
-                roomId: roomId,
-                eventId: eventId,
-                maxLines: 3,
-              ),
-            ),
-            if (onUnpin case final unpin?)
-              IconButton(
-                key: Key('pinned_unpin_$eventId'),
-                tooltip: l10n.unpin,
-                iconSize: 16,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.push_pin, color: colors.textMuted),
-                onPressed: unpin,
-              ),
-          ],
-        ),
-      ),
-    );
+/// Opens the side card on its "Pinned" tab.
+Future<void> openPinnedTab(ProviderContainer container) async {
+  final shell = container.read(shellPrefsProvider.notifier);
+  container.read(sideChatShownProvider.notifier).set(false);
+  await shell.showTab(SideTab.pinned);
+  if (!container.read(sideCardShownProvider)) {
+    await shell.setSideCard(open: true);
   }
 }

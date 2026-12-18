@@ -11,6 +11,7 @@ import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
 import '../../chat/threads/threads_tab.dart';
+import '../../chat/widgets/pinned_list.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
@@ -143,6 +144,7 @@ class SideCard extends ConsumerWidget {
                       SideTab.members => const RoomMembersList(),
                       SideTab.media => const MediaTab(),
                       SideTab.threads => const _ThreadsTab(),
+                      SideTab.pinned => const _PinnedTab(),
                       SideTab.activity => const _ActivityTab(),
                     },
             ),
@@ -159,6 +161,7 @@ extension on SideTab {
     SideTab.members => Icons.people_outline,
     SideTab.media => Icons.image_outlined,
     SideTab.threads => Icons.forum_outlined,
+    SideTab.pinned => Icons.push_pin_outlined,
     SideTab.activity => Icons.show_chart,
   };
 }
@@ -408,6 +411,20 @@ class _ThreadsTab extends ConsumerWidget {
       return _TabHint(l10n.openRoomSeeThreads);
     }
     return ThreadsTab(key: ValueKey(roomId), roomId: roomId);
+  }
+}
+
+/// The open room's pinned messages.
+class _PinnedTab extends ConsumerWidget {
+  const _PinnedTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roomId = ref.watch(activeRoomIdProvider);
+    if (roomId == null) {
+      return _TabHint(l10n.openRoomSeePins);
+    }
+    return PinnedMessagesList(key: ValueKey(roomId), roomId: roomId);
   }
 }
 

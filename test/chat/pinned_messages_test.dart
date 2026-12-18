@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,8 @@ import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/pinned_messages.dart';
 import 'package:hardline/features/chat/widgets/message_actions.dart';
 import 'package:hardline/features/chat/widgets/pinned_banner.dart';
+import 'package:hardline/features/chat/widgets/pinned_list.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -173,10 +176,158 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2 pinned messages'), findsOneWidget);
 
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
       await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$2']);
       expect(find.text('1 pinned message'), findsOneWidget);
     });
   });
+
+  group('the overview', () {
+    Future<ProviderContainer> list(WidgetTester tester) => pump(
+      tester,
+      const SizedBox(
+        width: 340,
+        height: 700,
+        child: PinnedMessagesList(roomId: _room),
+      ),
+    );
+
+    testWidgets('shows the last pinned first and jumps on a click', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([r'$old', r'$new']);
+      final container = await list(tester);
+      await tester.pumpAndSettle();
+
+      final newY = tester
+          .getTopLeft(find.byKey(const Key(r'pinned_entry_$new')))
+          .dy;
+      final oldY = tester
+          .getTopLeft(find.byKey(const Key(r'pinned_entry_$old')))
+          .dy;
+      expect(newY, lessThan(oldY));
+
+      await tester.tap(find.byKey(const Key(r'pinned_entry_$old')));
+      await tester.pump();
+      expect(container.read(highlightedEventProvider)?.eventId, r'$old');
+    });
+
+    testWidgets('unpinning can be taken back', (tester) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2', r'$3']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$2')));
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$2')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, [r'$1', r'$3']);
+      expect(find.text('Unpinned for everyone'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, [r'$1', r'$2', r'$3']);
+      expect(find.byKey(const Key('pinned_undo')), findsNothing);
+    });
+
+    testWidgets('the undo offer goes away on its own', (tester) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('pinned_undo')), findsOneWidget);
+      await tester.pump(kUnpinUndoTime);
+      expect(find.byKey(const Key('pinned_undo')), findsNothing);
+    });
+
+    testWidgets('unpin all asks first', (tester) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('pinned_list_more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_unpin_all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Unpin all 2 messages?'), findsOneWidget);
+      expect(room.pinnedEventIds, hasLength(2));
+
+      await tester.tap(find.byKey(const Key('pinned_confirm_unpin_all')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, isEmpty);
+      expect(find.byKey(const Key('pinned_empty')), findsOneWidget);
+      expect(find.text('All pins removed for everyone'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, [r'$1', r'$2']);
+    });
+
+    testWidgets('without the right to pin, nothing can be unpinned', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([r'$1', r'$2']);
+      await list(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('pinned_read_only')), findsOneWidget);
+      expect(find.byKey(const Key('pinned_list_more')), findsNothing);
+      await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
+      expect(find.byKey(const Key(r'pinned_jump_$1')), findsOneWidget);
+      expect(find.byKey(const Key(r'pinned_unpin_$1')), findsNothing);
+    });
+
+    testWidgets('says so when nothing is pinned', (tester) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      await list(tester);
+      expect(find.byKey(const Key('pinned_empty')), findsOneWidget);
+      expect(find.text('Nothing pinned yet'), findsOneWidget);
+    });
+
+    testWidgets('gets a search field from six pins on', (tester) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < kPinnedSearchFrom; i++) '\$$i']);
+      await list(tester);
+      expect(find.byKey(const Key('pinned_search')), findsOneWidget);
+    });
+
+    testWidgets('has no search field below six pins', (tester) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < kPinnedSearchFrom - 1; i++) '\$$i']);
+      await list(tester);
+      expect(find.byKey(const Key('pinned_search')), findsNothing);
+    });
+
+    test('the side card opens on the pinned tab', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await openPinnedTab(container);
+      expect(container.read(shellPrefsProvider).sideTab, SideTab.pinned);
+      expect(container.read(sideCardShownProvider), isTrue);
+    });
+  });
+}
+
+Future<void> hover(WidgetTester tester, Finder target) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: tester.getCenter(target));
+  addTearDown(mouse.removePointer);
+  await tester.pump();
 }
