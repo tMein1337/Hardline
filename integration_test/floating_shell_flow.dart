@@ -145,6 +145,9 @@ void main() {
     expect(find.byKey(const Key('side_card')), findsOneWidget);
     expect(find.byKey(const Key('side_card_second')), findsOneWidget);
 
+    // Five tabs no longer fit the card's width: the row scrolls.
+    await tester.ensureVisible(find.byKey(const Key('side_tab_1_activity')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('side_tab_1_activity')));
     await tester.pumpAndSettle();
     final prefs = container.read(shellPrefsProvider);

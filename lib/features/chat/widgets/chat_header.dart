@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../../shell/floating/side_card_button.dart';
+import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_manage_dialog.dart';
 import '../../voice/widgets/call_view_toggle.dart';
@@ -22,6 +24,7 @@ import 'pinned_banner.dart';
 import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../voice/floating/side_call.dart';
 import '../../../l10n/l10n.dart';
 
 /// Title bar of the chat column: room name, topic when there is one, the way
@@ -52,9 +55,24 @@ class ChatHeader extends ConsumerWidget {
     final inWindow = viewId != null;
     // With the strip under the header switched off, the pins are a button
     // away instead — never nowhere.
+    //
+    // In the floating layouts the button stays whenever there are pins: it
+    // opens the side card's "Pinned" tab, which the strip only points to.
+    final pinCount = ref.watch(pinnedMessagesProvider(header.id)).ids.length;
+    ref.watch(callInSideCardProvider);
+    ref.watch(callStatusTickProvider);
+    ref.watch(activeRoomIdProvider);
+    final pinsInSideCard = pinsGoToSideCard(context, ref.read, header.id);
     final pinsButton =
-        !ref.watch(pinnedMessagesProvider(header.id)).isEmpty &&
-        !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner));
+        pinCount > 0 &&
+        (pinsInSideCard ||
+            !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner)));
+    final pinsTabOpen =
+        pinsInSideCard &&
+        ref.watch(sideCardShownProvider) &&
+        !(ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)) &&
+        ref.watch(shellPrefsProvider.select((p) => p.sideTab)) ==
+            SideTab.pinned;
 
     return Container(
       height: context.metrics.headerHeight + (floating ? 8 : 0),
@@ -133,13 +151,39 @@ class ChatHeader extends ConsumerWidget {
           // card has other tabs.
           if (pinsButton)
             Builder(
-              builder: (context) => IconButton(
-                key: const Key('chat_header_pins'),
-                tooltip: l10n.pinnedMessages,
-                iconSize: 18,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.push_pin_outlined, color: colors.textMuted),
-                onPressed: () => showPinnedMessages(context, header.id),
+              builder: (context) => AppTooltip(
+                message: pinCount == 1
+                    ? l10n.pinnedMessage2
+                    : l10n.idscountPinnedMessages(pinCount),
+                child: TextButton.icon(
+                  key: const Key('chat_header_pins'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    foregroundColor: pinsTabOpen
+                        ? colors.textHeader
+                        : colors.textMuted,
+                    backgroundColor: pinsTabOpen ? colors.cardSelected : null,
+                    shape: context.shapes.row(),
+                  ),
+                  icon: Icon(
+                    pinsTabOpen ? Icons.push_pin : Icons.push_pin_outlined,
+                    size: 17,
+                  ),
+                  label: Text(
+                    '$pinCount',
+                    style: context.text.timestamp.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: pinsTabOpen ? colors.textHeader : colors.textMuted,
+                    ),
+                  ),
+                  onPressed: pinsTabOpen
+                      ? () => closePinnedTab(
+                          ProviderScope.containerOf(context, listen: false),
+                        )
+                      : () => showPinnedMessages(context, header.id),
+                ),
               ),
             ),
           if (floating) const TransfersButton(),
