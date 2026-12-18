@@ -11,6 +11,7 @@ import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
 import '../../chat/threads/threads_tab.dart';
+import '../../chat/pinned_messages.dart';
 import '../../chat/widgets/pinned_list.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
@@ -81,6 +82,15 @@ class SideCard extends ConsumerWidget {
       );
     }
 
+    // The pins tab names how many there are, like the header's pin button.
+    final pinRoom = ref.watch(activeRoomIdProvider);
+    final pinCount = pinRoom == null
+        ? 0
+        : ref.watch(pinnedMessagesProvider(pinRoom)).ids.length;
+    String labelOf(SideTab t) => t == SideTab.pinned && pinCount > 0
+        ? '${t.label} · $pinCount'
+        : t.label;
+
     return FloatingCard(
       key: Key(second ? 'side_card_second' : 'side_card'),
       child: SizedBox(
@@ -109,7 +119,7 @@ class SideCard extends ConsumerWidget {
                           _TabButton(
                             key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
                             icon: t.icon,
-                            label: t.label,
+                            label: labelOf(t),
                             selected: t == tab && !chat,
                             onTap: () {
                               if (!second) {
