@@ -232,6 +232,18 @@ bool ChatWindow::OnCreate() {
 }
 
 void ChatWindow::OnDestroy() {
+  // The engine counts the top-level windows on screen for the app's
+  // lifecycle, and hears of this one only through the controller: told it is
+  // hidden while the controller still forwards, or a closed chat window would
+  // keep the app "inactive" rather than "hidden" once the main window is
+  // minimised.
+  if (controller_ != nullptr) {
+    if (HWND hwnd = GetHandle()) {
+      LRESULT result;
+      FlutterDesktopViewControllerHandleTopLevelWindowProc(
+          controller_, hwnd, WM_SHOWWINDOW, FALSE, 0, &result);
+    }
+  }
   // Forget the controller and the view id before anything else: taking the
   // view down sends this window focus and activation messages, and those
   // must not reach a controller that is halfway destroyed.
