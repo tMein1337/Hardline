@@ -530,8 +530,7 @@ class _SelectedLayout extends ConsumerWidget {
               style: context.text.timestamp.copyWith(color: colors.warning),
             ),
           ),
-        if (OverlayChannel.hasVideo)
-          _VideoSettings(layout: layout, onChanged: change),
+        _VideoSettings(layout: layout, onChanged: change),
         SettingsToggleRow(
           key: const Key('overlay_show_names'),
           value: layout.showNames,

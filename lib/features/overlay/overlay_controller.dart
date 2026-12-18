@@ -505,9 +505,12 @@ class OverlayController {
   /// Whatever was pushed before this may have been dropped, and there is no
   /// way to ask. Sending the state again costs one snapshot per engine start.
   void _onReady() {
-    // Video renderers stay as they are, also on a second announcement: the
-    // runner never replaces a working overlay engine, so their textures are
-    // still on the one that is listening.
+    // A second announcement is a new engine: the Linux runner starts a fresh
+    // one when a hide timed out. The renderers' textures were on the old one,
+    // and the runner disposed them with it; open them again on this one. A
+    // renderer opened between the new engine's start and this is reopened
+    // too, which costs a frame and nothing else.
+    final replaced = _engineSeen;
     _engineSeen = true;
     final since = _sinceShow;
     debugPrint(
@@ -519,7 +522,11 @@ class OverlayController {
     // The opacity too: on Linux it travels on the same channel and may have
     // been the message that was dropped (`OverlayOpacity`).
     _sentOpacity = null;
-    unawaited(_reconcile());
+    if (replaced && (_renderers.isNotEmpty || _failedFeeds.isNotEmpty)) {
+      unawaited(_closeVideos().then((_) => _reconcile()));
+    } else {
+      unawaited(_reconcile());
+    }
   }
 
   /// The overlay has put snapshot [serial] on screen.

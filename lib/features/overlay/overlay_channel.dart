@@ -96,13 +96,6 @@ class OverlayChannel {
   /// another's keys at all.
   static bool get hasGlobalPushToTalk => !kIsWeb && Platform.isWindows;
 
-  /// Whether the overlay can show call video.
-  ///
-  /// Windows only: the video is a texture that the patched flutter_webrtc
-  /// registers on the overlay engine (`FlutterWebRTCPluginSetOverlayRegistrar`
-  /// in the Windows runner). The Linux and macOS runners have no such hook.
-  static bool get hasVideo => !kIsWeb && Platform.isWindows;
-
   /// Whether the overlay can be kept out of screen captures.
   ///
   /// Windows has a window flag for it, and macOS had one. From macOS 15 on,

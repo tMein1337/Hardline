@@ -421,25 +421,26 @@ void main() {
       expect(channel.roster[_alice]!.videos.single.textureId, 2);
     }, skip: !onWindows);
 
-    test(
-      'keeps its renderers when the overlay announces itself again',
-      () async {
-        await setUpWith(cameras: true);
-        await controller.setParticipants(
-          inCall: true,
-          participants: [
-            _person(_alice, feeds: [_feed('a|cam')]),
-          ],
-        );
-        channel.say(const OverlayReady().encode());
-        channel.say(const OverlayReady().encode());
-        await pumpEventQueue();
-        expect(opened, hasLength(1));
-        expect(opened['1']!.disposed, isFalse);
-        expect(channel.roster[_alice]!.videos.single.textureId, 1);
-      },
-      skip: !onWindows,
-    );
+    test('keeps its renderers on the engine\'s first announcement and '
+        'reopens them on a new engine', () async {
+      await setUpWith(cameras: true);
+      await controller.setParticipants(
+        inCall: true,
+        participants: [
+          _person(_alice, feeds: [_feed('a|cam')]),
+        ],
+      );
+      channel.say(const OverlayReady().encode());
+      await pumpEventQueue();
+      expect(opened, hasLength(1));
+      expect(opened['1']!.disposed, isFalse);
+
+      // The Linux runner replaced the engine; the textures went with it.
+      channel.say(const OverlayReady().encode());
+      await pumpEventQueue();
+      expect(opened['1']!.disposed, isTrue);
+      expect(channel.roster[_alice]!.videos.single.textureId, 2);
+    }, skip: !onWindows);
 
     test('a failed feed is tried again after a camera switch', () async {
       await setUpWith(cameras: true);
@@ -686,6 +687,47 @@ void main() {
       await tester.pumpWidget(host(snapshot, speaking: const {_alice}));
       await tester.pumpAndSettle();
       expect(filter(), chromaSafeFilter(_palette.chromaKey));
+    });
+
+    testWidgets('with real alpha a quiet tile turns translucent', (
+      tester,
+    ) async {
+      const snapshot = OverlaySnapshot(
+        people: [
+          OverlayPerson(
+            userId: _alice,
+            name: 'Alice',
+            avatar: null,
+            videos: [OverlayVideo(textureId: 1, width: 16, height: 9)],
+          ),
+        ],
+        layout: OverlayLayout(id: 'a', name: 'A', idleOpacity: 0.55),
+        palette: _palette,
+        editing: false,
+      );
+      Widget unkeyed({Set<String> speaking = const {}}) => MaterialApp(
+        home: Material(
+          type: MaterialType.transparency,
+          child: OverlayHud(
+            snapshot: snapshot,
+            speaking: speaking,
+            keyed: false,
+          ),
+        ),
+      );
+      double opacity() => tester
+          .widget<Opacity>(find.byKey(const Key('overlay_video_picture')))
+          .opacity;
+
+      await tester.pumpWidget(unkeyed());
+      await tester.pumpAndSettle();
+      expect(opacity(), 0.55);
+      // No colour matrix where there is no key to keep off.
+      expect(find.byType(ColorFiltered), findsNothing);
+
+      await tester.pumpWidget(unkeyed(speaking: const {_alice}));
+      await tester.pumpAndSettle();
+      expect(opacity(), 1);
     });
 
     testWidgets('a quiet video wears the light edge, an avatar the plate', (

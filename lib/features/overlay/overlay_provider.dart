@@ -62,7 +62,7 @@ final overlayControllerProvider = Provider<OverlayController>((ref) {
       return fetchAvatarBytes(uri, ref.read(mediaRequestHeaders));
     },
     // Only where the overlay exists: the renderer lives on its engine.
-    openVideo: OverlayChannel.hasVideo ? openOverlayVideo : null,
+    openVideo: OverlayChannel.isSupported ? openOverlayVideo : null,
   );
 
   ref.onDispose(() => unawaited(controller.dispose()));

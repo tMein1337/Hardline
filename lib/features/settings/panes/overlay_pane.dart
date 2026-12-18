@@ -432,8 +432,7 @@ class _LayoutEditor extends ConsumerWidget {
               ),
             ),
           ),
-        if (OverlayChannel.hasVideo)
-          _VideoSettings(layout: layout, onChanged: onChanged),
+        _VideoSettings(layout: layout, onChanged: onChanged),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: layout.showNames,

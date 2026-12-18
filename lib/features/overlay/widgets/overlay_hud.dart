@@ -81,6 +81,7 @@ class OverlayHud extends StatelessWidget {
           layout: layout,
           palette: snapshot.palette,
           editing: editing,
+          keyed: keyed,
         );
 
         final hud = Stack(
@@ -412,6 +413,7 @@ class _Roster extends StatelessWidget {
     required this.layout,
     required this.palette,
     required this.editing,
+    required this.keyed,
   });
 
   final List<OverlayPerson> people;
@@ -419,6 +421,7 @@ class _Roster extends StatelessWidget {
   final OverlayLayout layout;
   final OverlayPalette palette;
   final bool editing;
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -434,6 +437,7 @@ class _Roster extends StatelessWidget {
           // set to, or arranging a HUD that is invisible by design would mean
           // arranging nothing.
           forceVisible: editing,
+          keyed: keyed,
         ),
     ];
 
@@ -455,6 +459,7 @@ class _Person extends StatelessWidget {
     required this.layout,
     required this.palette,
     required this.forceVisible,
+    required this.keyed,
   });
 
   final OverlayPerson person;
@@ -462,6 +467,7 @@ class _Person extends StatelessWidget {
   final OverlayLayout layout;
   final OverlayPalette palette;
   final bool forceVisible;
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -501,11 +507,10 @@ class _Person extends StatelessWidget {
               radius: radius,
               muted: person.muted,
               palette: palette,
-              // A quiet tile fades, its name does not. Towards the plate
-              // rather than towards the game, because nothing here can be
-              // half-transparent (see `kChromaKey`); the window itself stays
-              // up while video is on the HUD (`OverlayController`).
+              // A quiet tile fades, its name does not; the window itself
+              // stays up while video is on the HUD (`OverlayController`).
               brightness: speaking || forceVisible ? 1 : layout.idleOpacity,
+              keyed: keyed,
             ),
     );
 
@@ -683,6 +688,7 @@ class _Videos extends StatelessWidget {
     required this.muted,
     required this.palette,
     required this.brightness,
+    required this.keyed,
   });
 
   final List<OverlayVideo> videos;
@@ -693,8 +699,11 @@ class _Videos extends StatelessWidget {
   final bool muted;
   final OverlayPalette palette;
 
-  /// How much of the picture shows through the plate, 0 to 1.
+  /// How much of the picture shows, 0 to 1.
   final double brightness;
+
+  /// See [OverlayHud.keyed].
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -718,6 +727,7 @@ class _Videos extends StatelessWidget {
             muted: muted && i == 0,
             palette: palette,
             brightness: brightness,
+            keyed: keyed,
           ),
         ],
       ],
@@ -734,6 +744,7 @@ class _VideoTile extends StatelessWidget {
     required this.muted,
     required this.palette,
     required this.brightness,
+    required this.keyed,
   });
 
   final OverlayVideo video;
@@ -742,6 +753,7 @@ class _VideoTile extends StatelessWidget {
   final bool muted;
   final OverlayPalette palette;
   final double brightness;
+  final bool keyed;
 
   @override
   Widget build(BuildContext context) {
@@ -770,28 +782,45 @@ class _VideoTile extends StatelessWidget {
         width: width.roundToDouble(),
         height: height,
         // The plate behind the picture, for the frames before the first one
-        // and the bars of a video that does not fill the tile.
+        // and the bars of a video that does not fill the tile. Inside the
+        // fade where the window has real alpha, so a quiet tile is
+        // translucent as a whole.
         child: ColoredBox(
-          color: Color(palette.plate),
+          color: keyed ? Color(palette.plate) : const Color(0x00000000),
           child: Stack(
             fit: StackFit.expand,
             children: [
               if (video.isPlaceholder)
-                picture
+                keyed
+                    ? picture
+                    : ColoredBox(color: Color(palette.plate), child: picture)
               else
                 TweenAnimationBuilder<double>(
                   tween: Tween(end: brightness.clamp(0.0, 1.0)),
                   duration: _fade,
                   child: picture,
-                  builder: (context, value, picture) => ColorFiltered(
-                    key: const Key('overlay_video_picture'),
-                    colorFilter: chromaSafeFilter(
-                      palette.chromaKey,
-                      brightness: value,
-                      towards: palette.plate,
-                    ),
-                    child: picture!,
-                  ),
+                  // With real alpha (Linux, macOS) the tile itself turns
+                  // translucent, as the design has it. Colour-keyed (Windows)
+                  // nothing may be: the picture fades towards the plate
+                  // instead, and keeps off the key.
+                  builder: (context, value, picture) => !keyed
+                      ? Opacity(
+                          key: const Key('overlay_video_picture'),
+                          opacity: value,
+                          child: ColoredBox(
+                            color: Color(palette.plate),
+                            child: picture,
+                          ),
+                        )
+                      : ColorFiltered(
+                          key: const Key('overlay_video_picture'),
+                          colorFilter: chromaSafeFilter(
+                            palette.chromaKey,
+                            brightness: value,
+                            towards: palette.plate,
+                          ),
+                          child: picture!,
+                        ),
                 ),
               if (video.screen)
                 Positioned(
