@@ -451,7 +451,11 @@ class OverlayController {
   /// While video is on the HUD the window does not fade at all: the design
   /// keeps every name readable and fades only the quiet tiles, which the HUD
   /// does itself (`_Videos.brightness`) with the same setting.
-  int get _idleOpacityByte => _videoOnHud
+  ///
+  /// Except at an idle opacity of zero, which asks for the HUD to be gone in
+  /// silence: an entry faded to nothing on the colour-keyed Windows window
+  /// would be a block of plate, not a hole.
+  int get _idleOpacityByte => _videoOnHud && activeLayout.idleOpacity > 0
       ? _activeOpacityByte
       : (activeLayout.idleOpacity.clamp(0.0, 1.0) * 255).round();
 
@@ -550,12 +554,11 @@ class OverlayController {
   /// Whatever was pushed before this may have been dropped, and there is no
   /// way to ask. Sending the state again costs one snapshot per engine start.
   void _onReady() {
-    // A second announcement is a new engine: the Linux runner starts a fresh
-    // one when a hide timed out. The renderers' textures were on the old one,
-    // and the runner disposed them with it; open them again on this one. A
-    // renderer opened between the new engine's start and this is reopened
-    // too, which costs a frame and nothing else.
-    final replaced = _engineSeen;
+    // Video renderers stay as they are, also on a second announcement. A
+    // runner replaces the overlay's engine only inside `show` (Linux after a
+    // hide that timed out, Windows for one that broke), and the hide before
+    // it closed every renderer: any renderer open now was opened after that
+    // `show`, on the engine that is announcing itself.
     _engineSeen = true;
     final since = _sinceShow;
     debugPrint(
@@ -567,11 +570,7 @@ class OverlayController {
     // The opacity too: on Linux it travels on the same channel and may have
     // been the message that was dropped (`OverlayOpacity`).
     _sentOpacity = null;
-    if (replaced && (_renderers.isNotEmpty || _failedFeeds.isNotEmpty)) {
-      unawaited(_closeVideos().then((_) => _reconcile()));
-    } else {
-      unawaited(_reconcile());
-    }
+    unawaited(_reconcile());
   }
 
   /// The overlay has put snapshot [serial] on screen.

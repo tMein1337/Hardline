@@ -433,8 +433,12 @@ class _Roster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // With video on the HUD the window stays up (see `OverlayController`), so
-    // every quiet entry fades by itself, avatars too.
-    final fadeEach = people.any((person) => person.videos.isNotEmpty);
+    // every quiet entry fades by itself, avatars too. Not at an idle opacity
+    // of zero, where the window fades after all: faded to nothing on the
+    // colour-keyed window an entry would be a block of plate.
+    final fadeEach =
+        layout.idleOpacity > 0 &&
+        people.any((person) => person.videos.isNotEmpty);
     final entries = [
       for (final person in people)
         _Person(
@@ -495,7 +499,7 @@ class _Person extends StatelessWidget {
     final size = layout.avatarSize;
     final videos = person.videos;
     final radius = videos.isEmpty ? size * _avatarRadiusFraction : _videoRadius;
-    final brightness = speaking || held || forceVisible
+    final brightness = !fadeEach || speaking || held || forceVisible
         ? 1.0
         : layout.idleOpacity;
 
@@ -520,7 +524,7 @@ class _Person extends StatelessWidget {
       ),
       child: videos.isEmpty
           ? _Faded(
-              brightness: fadeEach ? brightness : 1,
+              brightness: brightness,
               keyed: keyed,
               palette: palette,
               child: _Avatar(

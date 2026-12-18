@@ -232,6 +232,31 @@ void main() {
       expect(opened.values.single.drawnSizes.last.width, 200);
     }, skip: !onWindows);
 
+    test(
+      'an idle opacity of zero still hides the window with video',
+      () async {
+        await setUpWith(cameras: true, idleOpacity: 0);
+        await controller.setParticipants(
+          inCall: true,
+          participants: [
+            _person(_alice, feeds: [_feed('a|cam')]),
+          ],
+        );
+        channel.say(
+          OverlayDrawn(overlaySerialOf(channel.shownWith.last)).encode(),
+        );
+        await pumpEventQueue();
+        controller.setSpeaking(
+          const SpeakingParticipants(roomId: '!r', userIds: {_alice}),
+        );
+        controller.setSpeaking(const SpeakingParticipants.silent());
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        expect(channel.roster[_alice]!.videos, hasLength(1));
+        expect(channel.opacities.last, 0);
+      },
+      skip: !onWindows,
+    );
+
     for (final cameras in [true, false]) {
       test('the window ${cameras ? 'stays up' : 'fades'} in silence '
           '${cameras ? 'with' : 'without'} video', () async {
@@ -422,26 +447,25 @@ void main() {
       expect(channel.roster[_alice]!.videos.single.textureId, 2);
     }, skip: !onWindows);
 
-    test('keeps its renderers on the engine\'s first announcement and '
-        'reopens them on a new engine', () async {
-      await setUpWith(cameras: true);
-      await controller.setParticipants(
-        inCall: true,
-        participants: [
-          _person(_alice, feeds: [_feed('a|cam')]),
-        ],
-      );
-      channel.say(const OverlayReady().encode());
-      await pumpEventQueue();
-      expect(opened, hasLength(1));
-      expect(opened['1']!.disposed, isFalse);
-
-      // The Linux runner replaced the engine; the textures went with it.
-      channel.say(const OverlayReady().encode());
-      await pumpEventQueue();
-      expect(opened['1']!.disposed, isTrue);
-      expect(channel.roster[_alice]!.videos.single.textureId, 2);
-    }, skip: !onWindows);
+    test(
+      'keeps its renderers when the overlay announces itself again',
+      () async {
+        await setUpWith(cameras: true);
+        await controller.setParticipants(
+          inCall: true,
+          participants: [
+            _person(_alice, feeds: [_feed('a|cam')]),
+          ],
+        );
+        channel.say(const OverlayReady().encode());
+        channel.say(const OverlayReady().encode());
+        await pumpEventQueue();
+        expect(opened, hasLength(1));
+        expect(opened['1']!.disposed, isFalse);
+        expect(channel.roster[_alice]!.videos.single.textureId, 1);
+      },
+      skip: !onWindows,
+    );
 
     test('a failed feed is tried again after a camera switch', () async {
       await setUpWith(cameras: true);
