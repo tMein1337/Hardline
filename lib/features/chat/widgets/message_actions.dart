@@ -157,12 +157,22 @@ class MessageActionBar extends ConsumerWidget {
                 key: const Key('message_action_more'),
                 icon: Icons.more_horiz,
                 tooltip: l10n.more,
-                onPressed: () => showContextCard<void>(
-                  context,
-                  width: 200,
-                  builder: (_) =>
-                      ContextMenuCard(actions: _moreActions(context, ref)),
-                ),
+                onPressed: () {
+                  // The card's barrier ends the hover, which takes this bar
+                  // (and [context] with it) away before an action runs. The
+                  // root navigator is where the follow-up dialogs open anyway,
+                  // and it stays. The actions are built now, while [ref] is
+                  // still live.
+                  final actions = _moreActions(
+                    Navigator.of(context, rootNavigator: true).context,
+                    ref,
+                  );
+                  showContextCard<void>(
+                    context,
+                    width: 200,
+                    builder: (_) => ContextMenuCard(actions: actions),
+                  );
+                },
               ),
             ),
           ],
@@ -173,8 +183,8 @@ class MessageActionBar extends ConsumerWidget {
 }
 
 extension on MessageActionBar {
-  /// The rarer actions, behind "…". [host] is the bar; the card is closed by
-  /// the time an action runs.
+  /// The rarer actions, behind "…". [host] must outlive the bar: the card
+  /// is closed, and the bar usually gone, by the time an action runs.
   List<CardAction> _moreActions(BuildContext host, WidgetRef ref) {
     final client = ref.read(clientProvider);
     final mine = original.senderId == client.userID;

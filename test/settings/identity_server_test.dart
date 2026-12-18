@@ -20,6 +20,13 @@ void main() {
     );
   });
 
+  test('the unhashed lookup address is the plain wire format', () {
+    expect(
+      plainThreePid(' Alice@Example.com ', 'email'),
+      'alice@example.com email',
+    );
+  });
+
   test('terms are read in English where offered', () {
     final terms = policiesFromTerms({
       'policies': {

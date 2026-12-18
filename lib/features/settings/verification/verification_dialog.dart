@@ -103,6 +103,18 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     }
   }
 
+  /// Sets up or unlocks encryption, then signs what the verification could
+  /// not, and shows the result.
+  Future<void> _fixIt({required bool needsSetup}) async {
+    if (needsSetup) {
+      await EncryptionSetupDialog.show(context);
+    } else {
+      await unlockWithRecoveryKey(context, ref);
+    }
+    await _session.signVerifiedKeys();
+    await _resolveSigned();
+  }
+
   Future<void> _resolveSigned() async {
     final signed = await _session.signedWithAccountKeys();
     if (mounted) setState(() => _signed = signed);
@@ -266,14 +278,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
           );
           right = _VerifyAction.primary(
             needsSetup ? l10n.setUpEncryption : l10n.useRecoveryKey,
-            () async {
-              if (needsSetup) {
-                await EncryptionSetupDialog.show(context);
-              } else {
-                await unlockWithRecoveryKey(context, ref);
-              }
-              await _resolveSigned();
-            },
+            () => _fixIt(needsSetup: needsSetup),
             key: const Key('verification_fix'),
           );
         } else {
@@ -478,14 +483,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     final needsSetup = ref.watch(encryptionStatusProvider).value?.needsSetup;
 
     return FilledButton(
-      onPressed: () async {
-        if (needsSetup ?? true) {
-          await EncryptionSetupDialog.show(context);
-        } else {
-          await unlockWithRecoveryKey(context, ref);
-        }
-        await _resolveSigned();
-      },
+      onPressed: () => _fixIt(needsSetup: needsSetup ?? true),
       child: Text(
         (needsSetup ?? true) ? l10n.setUpEncryption : l10n.useRecoveryKey,
       ),

@@ -255,17 +255,23 @@ class _SearchCardState extends ConsumerState<SearchCard> {
 
     setState(() => _searching = true);
     var local = <MessageResult>[];
-    final index = await ref.read(searchIndexProvider.future);
-    if (index != null) {
-      local = messageResults(
-        client,
-        await index.search(
-          query,
-          roomIds: rooms,
-          senderIds: senders,
-          limit: kSearchMessageMax,
-        ),
-      );
+    try {
+      final index = await ref.read(searchIndexProvider.future);
+      if (index != null) {
+        local = messageResults(
+          client,
+          await index.search(
+            query,
+            roomIds: rooms,
+            senderIds: senders,
+            limit: kSearchMessageMax,
+          ),
+        );
+      }
+    } catch (error) {
+      // A store that cannot be read (locked, broken) must not leave the
+      // spinner turning; rooms, people and the server can still answer.
+      debugPrint('search: index: $error');
     }
     if (!mounted || generation != _generation) return;
     setState(() {

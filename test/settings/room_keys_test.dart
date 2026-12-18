@@ -182,6 +182,18 @@ void main() {
       );
     });
 
+    test('refuses an absurd round count instead of running it', () {
+      final file = encryptRoomKeyFile('[]', 'pw', rounds: 10);
+      final lines = file.split('\n');
+      final body = base64.decode(lines[1]);
+      body.setRange(33, 37, [0xff, 0xff, 0xff, 0xff]);
+      lines[1] = base64.encode(body);
+      expect(
+        () => decryptRoomKeyFile(lines.join('\n'), 'pw'),
+        throwsA(isA<RoomKeyFileException>()),
+      );
+    });
+
     test('ignores Windows line endings and surrounding text', () {
       final file = _elementVectors[1].file.replaceAll('\n', '\r\n');
       expect(

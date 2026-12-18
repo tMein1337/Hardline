@@ -200,7 +200,9 @@ const _maxImageBytes = 5 * 1024 * 1024;
 /// redirect. Null when it may not be loaded or did not arrive.
 final previewImageProvider = FutureProvider.autoDispose.family<Uint8List?, Uri>(
   (ref, url) async {
-    final prefs = ref.watch(linkPreviewPrefsProvider);
+    // Not the closed previews: see [LinkPreviewPrefs.fetchSettings].
+    ref.watch(linkPreviewPrefsProvider.select((p) => p.fetchSettings));
+    final prefs = ref.read(linkPreviewPrefsProvider);
     try {
       final response = await fetchAllowed(
         ref.read(linkPreviewHttpProvider),
@@ -229,7 +231,9 @@ final linkPreviewProvider =
       ref,
       request,
     ) async {
-      final prefs = ref.watch(linkPreviewPrefsProvider);
+      // Not the closed previews: see [LinkPreviewPrefs.fetchSettings].
+      ref.watch(linkPreviewPrefsProvider.select((p) => p.fetchSettings));
+      final prefs = ref.read(linkPreviewPrefsProvider);
       final source = prefs.sourceFor(encrypted: request.encrypted);
       if (source == PreviewSource.off) return null;
 

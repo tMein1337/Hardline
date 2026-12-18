@@ -272,8 +272,13 @@ class LoopbackRedirect {
       ..headers.contentType = ContentType.html
       ..headers.set('Cache-Control', 'no-store')
       ..write(_page(error));
+    // Completed only once the page is out, so that closing the server does
+    // not cut it off. Checked again: a second visit or [cancel] can have
+    // completed it while the page was being sent.
     await response.close();
-    _result.complete(uri.replace(query: request.uri.query));
+    if (!_result.isCompleted) {
+      _result.complete(uri.replace(query: request.uri.query));
+    }
   }
 
   static String _page(String? error) {

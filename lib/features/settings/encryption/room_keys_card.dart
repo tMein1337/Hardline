@@ -82,6 +82,10 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
 
   Future<void> _export(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Not `ref` after an await: the card can be gone by the time the prompts
+    // and the picker return, and `ref` throws once it is. The container lives
+    // on.
+    final providers = ProviderScope.containerOf(context, listen: false);
     final passphrase = await promptForNewPassphrase(
       context,
       title: l10n.exportRoomKeys,
@@ -95,7 +99,7 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
 
     _setBusy(l10n.encryptingKeys);
     try {
-      final client = ref.read(clientProvider);
+      final client = providers.read(clientProvider);
       final export = await exportRoomKeys(client, passphrase);
       await File(path).writeAsString(export.file, flush: true);
       messenger.showSnackBar(
@@ -116,6 +120,8 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
 
   Future<void> _import(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
+    // The container, for the reason [_export] gives.
+    final providers = ProviderScope.containerOf(context, listen: false);
     final file = await openFile(
       acceptedTypeGroups: [
         XTypeGroup(label: l10n.roomKeys, extensions: ['txt']),
@@ -139,7 +145,7 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
     _setBusy(l10n.unlockingFile);
     try {
       final contents = await file.readAsString();
-      final client = ref.read(clientProvider);
+      final client = providers.read(clientProvider);
       final result = await importRoomKeys(
         client,
         contents,

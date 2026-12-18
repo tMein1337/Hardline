@@ -128,17 +128,85 @@ Map<String, Object?> mentionsBlock(Set<String> userIds) =>
 
 /// The people named in [body], as far as [candidates] can identify them.
 ///
-/// Display names are matched longest-first: "Alice Smith" and "Alice" can both
-/// be in a room, and matching the short one first would leave "Smith" dangling
-/// outside the pill.
+/// See [findMentions] for how a name is matched; this is the set that goes
+/// into `m.mentions`, and so the set that gets a push.
+///
+/// Two members can share a display name, and the text alone cannot say which
+/// one was meant, so a matched name mentions everyone who has it: pinging both
+/// is better than silently missing the person the sender picked.
 Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) {
-  final sorted = [...candidates]
-    ..sort((a, b) => b.displayName.length.compareTo(a.displayName.length));
-
-  final found = <String>{};
-  for (final candidate in sorted) {
-    if (candidate.displayName.isEmpty) continue;
-    if (body.contains('@${candidate.displayName}')) found.add(candidate.userId);
-  }
-  return found;
+  final names = {
+    for (final m in findMentions(body, candidates)) m.candidate.displayName,
+  };
+  return {
+    for (final c in candidates)
+      if (names.contains(c.displayName)) c.userId,
+  };
 }
+
+/// Every `@Name` in [body] that names one of [candidates], in body order.
+///
+/// Display names are matched longest-first and a match consumes its text:
+/// "Alice Smith" and "Alice" can both be in a room, and matching the short one
+/// as well would ping Alice for a message meant for Alice Smith — or, matched
+/// first, leave "Smith" dangling outside the pill. A match must also end where
+/// the name does, so `@Alice` does not ping a member called "Al".
+///
+/// Shared with `markdownToMatrixHtml`, so the pills a message shows and the
+/// people it notifies cannot disagree.
+List<({int start, int end, MentionCandidate candidate})> findMentions(
+  String body,
+  List<MentionCandidate> candidates,
+) {
+  final sorted = [
+    for (final c in candidates)
+      if (c.displayName.isNotEmpty) c,
+  ]..sort((a, b) => b.displayName.length.compareTo(a.displayName.length));
+
+  final claimed = List<bool>.filled(body.length, false);
+  final found = <({int start, int end, MentionCandidate candidate})>[];
+
+  for (final candidate in sorted) {
+    final needle = '@${candidate.displayName}';
+    var at = body.indexOf(needle);
+    while (at >= 0) {
+      final end = at + needle.length;
+      // Claimed runs are at least as long as this one, so an overlap must
+      // cover one of its ends.
+      final free = !claimed[at] && !claimed[end - 1];
+      if (free && !_continuesName(body, end, candidate.displayName)) {
+        claimed.fillRange(at, end, true);
+        found.add((start: at, end: end, candidate: candidate));
+        at = body.indexOf(needle, end);
+      } else {
+        at = body.indexOf(needle, at + 1);
+      }
+    }
+  }
+
+  return found..sort((a, b) => a.start.compareTo(b.start));
+}
+
+/// Whether the text at [end] carries on the name that ends just before it,
+/// so that the match there is only the start of a longer word.
+///
+/// A letter, digit or underscore continues a name — except in scripts that do
+/// not put spaces between words, or attach particles straight to a name
+/// (Chinese, Japanese, Korean, Thai and its neighbours): `@田中さん` and
+/// `@철수가` still name 田中 and 철수, and `@Aliceは` names Alice.
+bool _continuesName(String text, int end, String name) {
+  if (end >= text.length) return false;
+  if (_nameChar.matchAsPrefix(text, end) == null) return false;
+  final lastOfName = String.fromCharCode(name.runes.last);
+  return !_unspaced.hasMatch(lastOfName) &&
+      _unspaced.matchAsPrefix(text, end) == null;
+}
+
+final _nameChar = RegExp(r'[\p{L}\p{N}\p{M}_]', unicode: true);
+
+final _unspaced = RegExp(
+  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
+  r'\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}'
+  r'\p{Script=Myanmar}]',
+  unicode: true,
+);

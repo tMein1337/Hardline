@@ -47,7 +47,8 @@ class PortalSession {
   PortalSession& operator=(const PortalSession&) = delete;
 
   // Runs the whole exchange, including the user's choice. `done` is called
-  // exactly once, unless this object is destroyed first.
+  // exactly once; destroying this object first calls it as cancelled, from
+  // the destructor.
   void Start(StartedCallback done);
 
  private:

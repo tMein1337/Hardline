@@ -66,6 +66,16 @@ std::map<std::string, std::unique_ptr<Share>>& Shares() {
   return *shares;
 }
 
+// Takes a share out of the map, then destroys it. In that order because a
+// share still waiting for the user answers its `start` call from the portal
+// session's destructor, and that answer looks the share up: it has to find it
+// gone, not half-erased.
+void EraseShare(std::map<std::string, std::unique_ptr<Share>>::iterator it) {
+  std::unique_ptr<Share> share = std::move(it->second);
+  Shares().erase(it);
+  share.reset();
+}
+
 std::string NewSessionId() {
   static unsigned next = 1;
   return "portal:" + std::to_string(next++);
@@ -85,7 +95,7 @@ void SendEnded(const std::string& session_id) {
 void EndShare(const std::string& session_id, bool notify) {
   auto it = Shares().find(session_id);
   if (it == Shares().end()) return;
-  Shares().erase(it);
+  EraseShare(it);
   if (notify) SendEnded(session_id);
 }
 
@@ -123,7 +133,8 @@ void HandleStart(FlMethodCall* call) {
   portal->Start([call, session_id](PortalSession::Result result) {
     auto it = Shares().find(session_id);
     if (it == Shares().end()) {
-      // Stopped while the picker was open. Nothing to answer with.
+      // Stopped, or closed by the portal, while the picker was open: the
+      // portal session's destructor cancels. Nothing to answer with.
       if (result.fd >= 0) close(result.fd);
       Respond(call, FL_METHOD_RESPONSE(
                         fl_method_success_response_new(nullptr)));
@@ -181,7 +192,8 @@ void HandleStop(FlMethodCall* call) {
                     : nullptr;
   if (id != nullptr && fl_value_get_type(id) == FL_VALUE_TYPE_STRING) {
     // Stopped on request: no "ended" event, Dart already knows.
-    Shares().erase(fl_value_get_string(id));
+    auto it = Shares().find(fl_value_get_string(id));
+    if (it != Shares().end()) EraseShare(it);
   }
   Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr)));
 }

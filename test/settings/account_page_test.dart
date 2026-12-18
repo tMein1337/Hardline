@@ -10,6 +10,7 @@ import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/people/own_status.dart';
 import 'package:hardline/features/settings/panes/account_page.dart';
+import 'package:hardline/features/settings/profile_controller.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -27,43 +28,57 @@ class _FixedActiveClient extends ActiveClientController {
   ActiveClient build() => active;
 }
 
-void main() {
-  testWidgets('status and message only apply with Save', (tester) async {
-    tester.view.physicalSize = const Size(1300, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final client = FakeMatrixClient();
-    final container = ProviderContainer(
-      overrides: [
-        prefsProvider.overrideWithValue(prefs),
-        clientProvider.overrideWithValue(client),
-        ownProfileProvider.overrideWith(
-          (ref) async => Profile(userId: client.userID!, displayName: 'Kai'),
-        ),
-        activeClientProvider.overrideWith(
-          () => _FixedActiveClient(
-            ActiveClient(client: client, storageKey: kDefaultStorageKey),
-          ),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+class _BusyProfile extends ProfileController {
+  @override
+  AsyncValue<void> build() => const AsyncLoading();
+}
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
-          home: const Scaffold(body: FloatingAccountPane()),
+Future<ProviderContainer> _pumpPane(
+  WidgetTester tester, {
+  List<dynamic> overrides = const [],
+}) async {
+  tester.view.physicalSize = const Size(1300, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final client = FakeMatrixClient();
+  final container = ProviderContainer(
+    overrides: [
+      prefsProvider.overrideWithValue(prefs),
+      clientProvider.overrideWithValue(client),
+      ownProfileProvider.overrideWith(
+        (ref) async => Profile(userId: client.userID!, displayName: 'Kai'),
+      ),
+      activeClientProvider.overrideWith(
+        () => _FixedActiveClient(
+          ActiveClient(client: client, storageKey: kDefaultStorageKey),
         ),
       ),
-    );
+      ...overrides,
+    ],
+  );
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildThemeData(
+          AppPalettes.dark,
+          AppMetrics.standard,
+          floating: true,
+        ),
+        home: const Scaffold(body: FloatingAccountPane()),
+      ),
+    ),
+  );
+  return container;
+}
+
+void main() {
+  testWidgets('status and message only apply with Save', (tester) async {
+    final container = await _pumpPane(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account_preview')), findsOneWidget);
     expect(find.byKey(const Key('account_unsaved')), findsNothing);
@@ -93,5 +108,24 @@ void main() {
     await tester.pump();
     expect(find.text('Ignored people'), findsOneWidget);
     expect(find.byKey(const Key('account_password')), findsOneWidget);
+  });
+
+  testWidgets('Save waits while a picture is still uploading', (tester) async {
+    // The controller drops a request that arrives while another runs, so a
+    // name saved now would be lost yet reported as saved.
+    await _pumpPane(
+      tester,
+      overrides: [profileControllerProvider.overrideWith(_BusyProfile.new)],
+    );
+    // Not pumpAndSettle: the busy state keeps a progress indicator spinning.
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Away').first);
+    await tester.pump();
+    expect(find.byKey(const Key('account_unsaved')), findsOneWidget);
+    final save = tester.widget<FilledButton>(
+      find.byKey(const Key('account_save')),
+    );
+    expect(save.onPressed, isNull);
   });
 }

@@ -54,6 +54,23 @@ class EncryptionSetup {
   /// has to be opened before it can be reused or moved to a new key.
   final AskSecret askRecoveryKey;
 
+  /// A storage key an earlier run on this object created and then failed
+  /// before handing back, as (key ID, recovery key).
+  ///
+  /// The SDK stores the new cross-signing secrets under the new key before the
+  /// steps that can still fail after it (signing this device, the backup), so
+  /// a retry finds existing storage and would ask for a recovery key the user
+  /// was never shown. A retry answers that question with this instead.
+  (String, String)? _unshownKey;
+
+  /// The recovery key for storage key [keyId], from [_unshownKey] if it is
+  /// that one, otherwise asked for.
+  Future<String?> _recoveryKeyFor(String? keyId) async {
+    final unshown = _unshownKey;
+    if (unshown != null && unshown.$1 == keyId) return unshown.$2;
+    return askRecoveryKey();
+  }
+
   Encryption get _encryption {
     final encryption = client.encryption;
     if (encryption == null) {
@@ -109,6 +126,9 @@ class EncryptionSetup {
     // session guards against.
     BootstrapState? handled;
 
+    // Whether this run asked the SDK for a new storage key.
+    var createdKey = false;
+
     void run(Future<void> Function() step) {
       unawaited(
         Future(step).catchError((Object error, StackTrace stack) {
@@ -138,7 +158,7 @@ class EncryptionSetup {
 
         case BootstrapState.openExistingSsss:
           run(() async {
-            final key = await askRecoveryKey();
+            final key = await _recoveryKeyFor(bootstrap.newSsssKey!.keyId);
             if (key == null) throw const EncryptionSetupCancelled();
             await bootstrap.newSsssKey!.unlock(keyOrPassphrase: key.trim());
             await bootstrap.openExistingSsss();
@@ -146,30 +166,48 @@ class EncryptionSetup {
 
         case BootstrapState.askUnlockSsss:
           run(() async {
-            final key = await askRecoveryKey();
-            if (key == null) throw const EncryptionSetupCancelled();
             final oldKeys = bootstrap.oldSsssKeys?.values ?? const <OpenSSSS>[];
             // An account can carry secrets under an older storage key as well
             // as the current one. The recovery key only has to open whatever
             // holds what this app depends on: the SDK moves what it can open
             // and leaves the rest, still under its old key, untouched.
             final unlocked = <String>{};
-            for (final old in oldKeys) {
-              try {
-                await old.unlock(keyOrPassphrase: key.trim());
-                unlocked.add(old.keyId);
-              } on InvalidPassphraseException {
-                // Judged below, once every key has been tried.
+            Future<void> tryKey(String key) async {
+              for (final old in oldKeys) {
+                if (unlocked.contains(old.keyId)) continue;
+                try {
+                  await old.unlock(keyOrPassphrase: key.trim());
+                  unlocked.add(old.keyId);
+                } on InvalidPassphraseException {
+                  // Judged below, once every key has been tried.
+                }
               }
             }
-            final stranded = {
+
+            Set<String> stranded() => {
               for (final entry
                   in _encryption.ssss.analyzeEncryptedSecrets().entries)
                 if (_essentialSecrets.contains(entry.key) &&
                     entry.value.intersection(unlocked).isEmpty)
                   entry.key,
             };
-            if (unlocked.isEmpty || stranded.isNotEmpty) {
+
+            // A key an earlier, failed run made and never showed may be one
+            // of several here (changing the key leaves the old one beside
+            // it), so it is tried on its own first, and the user is only
+            // asked for what it does not open.
+            final unshown = _unshownKey;
+            if (unshown != null && oldKeys.any((k) => k.keyId == unshown.$1)) {
+              await tryKey(unshown.$2);
+            }
+            if (unlocked.isEmpty || stranded().isNotEmpty) {
+              final key = await _recoveryKeyFor(
+                oldKeys.length == 1 ? oldKeys.single.keyId : null,
+              );
+              if (key == null) throw const EncryptionSetupCancelled();
+              await tryKey(key);
+            }
+            if (unlocked.isEmpty || stranded().isNotEmpty) {
               throw EncryptionSetupException(l10n.recoveryKeyNotAccepted);
             }
             bootstrap.unlockedSsss();
@@ -206,6 +244,7 @@ class EncryptionSetup {
           // No passphrase: a recovery key is a full-strength random secret,
           // whereas a passphrase is whatever the user thought of, protecting
           // exactly the same thing.
+          createdKey = true;
           run(() => bootstrap.newSsss());
 
         case BootstrapState.askWipeCrossSigning:
@@ -238,11 +277,18 @@ class EncryptionSetup {
           } else {
             run(() async {
               await _cacheMasterKeyFrom(newKey);
+              _unshownKey = null;
               completer.complete(key);
             });
           }
 
         case BootstrapState.error:
+          // Only a key this run made is unshown; one it opened was typed in.
+          final newKey = bootstrap.newSsssKey;
+          final created = newKey?.recoveryKey;
+          if (newKey != null && created != null && createdKey) {
+            _unshownKey = (newKey.keyId, created);
+          }
           completer.completeError(
             EncryptionSetupException(
               bootstrap.errorResult?.error.toString() ??

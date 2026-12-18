@@ -96,9 +96,11 @@ enum MuteDuration {
 /// "14:30" today, "tomorrow 08:00", or a date further out.
 String formatMuteEnd(DateTime until, DateTime now) {
   final clock = formatClockTime(until);
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(until.year, until.month, until.day);
-  final days = day.difference(today).inHours ~/ 24;
+  // Calendar days, counted in UTC: two local midnights are 23 hours apart on
+  // the night the clocks go forward, which would turn "tomorrow" into today.
+  final today = DateTime.utc(now.year, now.month, now.day);
+  final day = DateTime.utc(until.year, until.month, until.day);
+  final days = day.difference(today).inDays;
   if (days <= 0) return clock;
   if (days == 1) return l10n.tomorrowClock(clock);
   return '${formatShortDate(until)} $clock';

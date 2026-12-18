@@ -132,10 +132,10 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
       final userId = await session.lookupEmail(email);
       if (userId != null) {
         label = '$email ($userId)';
-        await ref
-            .read(clientProvider)
-            .getRoomById(widget.roomId)
-            ?.invite(userId);
+        // As in _inviteId: a room that is gone must not read as "invited".
+        final room = ref.read(clientProvider).getRoomById(widget.roomId);
+        if (room == null) throw StateError(l10n.roomNoLongerHere);
+        await room.invite(userId);
       } else {
         await session.inviteEmail(widget.roomId, email);
         label = l10n.emailEmail(email);

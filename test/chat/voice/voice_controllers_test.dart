@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -94,6 +95,26 @@ void main() {
       expect(recording.phase, VoiceRecordingPhase.idle);
       expect(temp.listSync(), isEmpty);
       recording.dispose();
+    });
+
+    // Closing the composer while the directory is still being made must not
+    // leave a recorder running that nothing will ever stop.
+    test('disposed while starting opens no microphone', () async {
+      final fake = FakeRecorderFactory(
+        bytes: oggOpusFixture(granule: 48000 * 2),
+      );
+      final directory = Completer<Directory>();
+      final recording = VoiceRecording(
+        createRecorder: fake.call,
+        directory: () => directory.future,
+      );
+      final starting = recording.start();
+      recording.dispose();
+      directory.complete(temp);
+      await starting;
+
+      expect(fake.last, isNull);
+      expect(temp.listSync(), isEmpty);
     });
   });
 

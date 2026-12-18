@@ -220,8 +220,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // stream. An *added* account does not: the live client has not changed
     // until we say so.
     if (!ok || pending == null) return;
-    await accounts.completeAddAccount(pending);
-    if (mounted) Navigator.of(context).pop(true);
+    // False hands the pending login back to `addAccount`, which throws it
+    // away; the reason is on the account actions' error.
+    final added = await accounts.completeAddAccount(pending);
+    if (mounted) Navigator.of(context).pop(added);
   }
 
   @override

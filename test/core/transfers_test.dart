@@ -72,6 +72,38 @@ void main() {
     expect(transfers.all.single.state, TransferState.failed);
   });
 
+  // The count must follow what the connection has taken, not what was queued:
+  // a sink without backpressure read 100 % before the first byte had left,
+  // and cancelling then had nothing left to stop.
+  test(
+    'progress follows the consumer, and cancelling stops the body',
+    () async {
+      const size = 1024 * 1024;
+      final seenAfterFirstChunk = <int>[];
+      final client = ProgressHttpClient(
+        MockClient.streaming((request, body) async {
+          var chunks = 0;
+          await for (final _ in body) {
+            if (++chunks == 1) {
+              // Long enough for a producer that ignores backpressure to have
+              // queued all sixteen chunks.
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+              final transfer = transfers.all.single;
+              seenAfterFirstChunk.add(transfer.done);
+              transfers.cancel(transfer);
+            }
+          }
+          return http.StreamedResponse(const Stream.empty(), 200);
+        }),
+      );
+      transfers.expectUpload(roomId: '!r:x', name: 'big.bin', size: size);
+
+      await expectLater(client.send(upload(size)), throwsA(anything));
+      expect(seenAfterFirstChunk.single, lessThan(size));
+      expect(transfers.all.single.state, TransferState.cancelled);
+    },
+  );
+
   testWidgets('the Transfers card lists and clears what is finished', (
     tester,
   ) async {

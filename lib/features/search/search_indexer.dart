@@ -47,10 +47,17 @@ class IndexerState {
 /// while no search is open.
 class SearchIndexer extends Notifier<IndexerState> {
   final List<Event> _pending = [];
-  final List<StreamSubscription<Event>> _subscriptions = [];
+  final List<StreamSubscription<Object?>> _subscriptions = [];
   Timer? _flush;
   SearchIndex? _index;
-  bool _disposed = false;
+
+  /// Counts builds and disposals. Work started by one build carries its
+  /// number and stops at the next await once it no longer matches: a
+  /// rebuild (switch turned off, other account) must not let the old run go
+  /// on writing, least of all one client's messages into another's index.
+  int _generation = 0;
+
+  bool _live(int generation) => generation == _generation;
 
   /// How many messages per room the start-up pass takes from the store.
   static const backfillPerRoom = 500;
@@ -64,10 +71,12 @@ class SearchIndexer extends Notifier<IndexerState> {
     final client = ref.watch(clientProvider);
     final available = client.database is HardlineStore;
 
-    _disposed = false;
+    final generation = ++_generation;
+    _index = null;
     ref.onDispose(() {
-      _disposed = true;
+      _generation++;
       _flush?.cancel();
+      _flush = null;
       for (final s in _subscriptions) {
         unawaited(s.cancel());
       }
@@ -76,84 +85,133 @@ class SearchIndexer extends Notifier<IndexerState> {
     });
 
     if (available) {
-      unawaited(_start(client, enabled));
+      unawaited(_start(client, enabled, generation));
     }
     return IndexerState(enabled: enabled, available: available);
   }
 
-  Future<void> _start(Client client, bool enabled) async {
+  Future<void> _start(Client client, bool enabled, int generation) async {
     final index = await ref.read(searchIndexProvider.future);
-    if (_disposed || index == null) return;
+    if (!_live(generation) || index == null) return;
     _index = index;
-    await _refreshStats();
-    if (!enabled || _disposed) return;
+    // A room that was left takes its messages with it, whether or not the
+    // switch is on: what is no longer readable in the app should not stay
+    // findable on disk.
+    _subscriptions.add(
+      client.onSync.stream.listen((update) {
+        final left = update.rooms?.leave?.keys;
+        if (left == null || left.isEmpty) return;
+        unawaited(_removeRooms(index, left.toList(), generation));
+      }),
+    );
+    await _refreshStats(index, generation);
+    if (!enabled || !_live(generation)) return;
 
+    void queue(Event event) => _queue(event, index, generation);
     _subscriptions
-      ..add(client.onTimelineEvent.stream.listen(_queue))
-      ..add(client.onHistoryEvent.stream.listen(_queue));
-    await _backfill(client);
+      ..add(client.onTimelineEvent.stream.listen(queue))
+      ..add(client.onHistoryEvent.stream.listen(queue));
+    await _backfill(client, index, generation);
   }
 
   /// What the store already has: the recent history of every joined room.
-  Future<void> _backfill(Client client) async {
+  Future<void> _backfill(
+    Client client,
+    SearchIndex index,
+    int generation,
+  ) async {
     final database = client.database;
     for (final room in client.rooms) {
-      if (_disposed) return;
+      if (!_live(generation)) return;
       if (room.membership != Membership.join) continue;
       try {
         final events = await database.getEventList(
           room,
           limit: backfillPerRoom,
         );
-        await _apply(events);
+        await _apply(events, index, generation);
       } catch (error) {
         // One room's history not loading is not a reason to skip the rest.
         debugPrint('search index: ${room.id}: $error');
       }
     }
-    await _refreshStats();
+    await _refreshStats(index, generation);
   }
 
-  void _queue(Event event) {
+  void _queue(Event event, SearchIndex index, int generation) {
     _pending.add(event);
     _flush ??= Timer(const Duration(milliseconds: 600), () async {
       _flush = null;
       final batch = List<Event>.of(_pending);
       _pending.clear();
-      await _apply(batch);
-      await _refreshStats();
+      await _apply(batch, index, generation);
+      await _refreshStats(index, generation);
     });
   }
 
-  Future<void> _apply(List<Event> events) async {
-    final index = _index;
-    if (index == null || _disposed) return;
+  Future<void> _removeRooms(
+    SearchIndex index,
+    List<String> roomIds,
+    int generation,
+  ) async {
+    for (final id in roomIds) {
+      if (!_live(generation)) return;
+      await index.removeRoom(id);
+    }
+    await _refreshStats(index, generation);
+  }
+
+  Future<void> _apply(
+    List<Event> events,
+    SearchIndex index,
+    int generation,
+  ) async {
+    if (!_live(generation)) return;
     final rows = <IndexedMessage>[];
+    final edits = <Event>[];
+    final redacted = <String>[];
     for (final event in events) {
       if (event.type == EventTypes.Redaction) {
-        if (event.redacts case final id?) await index.remove(id);
+        if (event.redacts case final id?) redacted.add(id);
         continue;
       }
       if (event.relationshipType == RelationshipTypes.edit) {
-        final target = event.relationshipEventId;
-        final body = event.content
-            .tryGetMap<String, Object?>('m.new_content')
-            ?.tryGet<String>('body');
-        if (target != null && body != null) {
-          await index.replaceBody(target, body);
-        }
+        edits.add(event);
         continue;
       }
+      // Events of a room just left can still arrive with the sync that
+      // leaves it; they would come back right after the room was removed.
+      if (event.room.membership != Membership.join) continue;
       if (IndexedMessage.fromEvent(event) case final row?) rows.add(row);
     }
+    // Originals first: an edit or redaction often comes in the same batch
+    // as the message it is about (always so in the backfill), and would
+    // otherwise find nothing to change.
     await index.add(rows);
+    for (final edit in edits) {
+      if (!_live(generation)) return;
+      final target = edit.relationshipEventId;
+      final body = edit.content
+          .tryGetMap<String, Object?>('m.new_content')
+          ?.tryGet<String>('body');
+      if (target == null || body == null) continue;
+      await index.replaceBody(
+        target,
+        body,
+        sender: edit.senderId,
+        timestamp: edit.originServerTs.millisecondsSinceEpoch,
+      );
+    }
+    for (final id in redacted) {
+      if (!_live(generation)) return;
+      await index.remove(id);
+    }
   }
 
-  Future<void> _refreshStats() async {
-    final index = _index;
-    if (index == null || _disposed) return;
+  Future<void> _refreshStats(SearchIndex index, int generation) async {
+    if (!_live(generation)) return;
     final stats = await index.stats();
-    if (_disposed) return;
+    if (!_live(generation)) return;
     state = IndexerState(
       enabled: state.enabled,
       available: state.available,
@@ -164,10 +222,11 @@ class SearchIndexer extends Notifier<IndexerState> {
 
   /// Empties the index. New messages keep being added while the switch is on.
   Future<void> clear() async {
+    final generation = _generation;
     final index = _index ?? await ref.read(searchIndexProvider.future);
     if (index == null) return;
     await index.clear();
-    await _refreshStats();
+    await _refreshStats(index, generation);
   }
 }
 

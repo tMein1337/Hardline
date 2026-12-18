@@ -138,11 +138,75 @@ void main() {
 
   test('edits replace the text, redactions remove it', () async {
     await index.add([msg('1', 'tpyo here'), msg('2', 'secret')]);
-    await index.replaceBody(r'$1', 'typo here');
+    await index.replaceBody(
+      r'$1',
+      'typo here',
+      sender: '@kai:x',
+      timestamp: 2000,
+    );
     expect(await ids(const SearchQuery(text: 'tpyo')), isEmpty);
     expect(await ids(const SearchQuery(text: 'typo')), [r'$1']);
     await index.remove(r'$2');
     expect(await ids(const SearchQuery(text: 'secret')), isEmpty);
+  });
+
+  test('only the newest edit by the author counts', () async {
+    await index.add([msg('1', 'first')]);
+    // Somebody else cannot rewrite the message.
+    await index.replaceBody(r'$1', 'forged', sender: '@eve:x', timestamp: 5);
+    expect(await ids(const SearchQuery(text: 'forged')), isEmpty);
+    // Edits arriving newest first leave the newest text in place.
+    await index.replaceBody(r'$1', 'third', sender: '@kai:x', timestamp: 30);
+    await index.replaceBody(r'$1', 'second', sender: '@kai:x', timestamp: 20);
+    expect(await ids(const SearchQuery(text: 'second')), isEmpty);
+    expect(await ids(const SearchQuery(text: 'third')), [r'$1']);
+  });
+
+  test('an index from before ordered edits gains the column', () async {
+    final old = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(old.close);
+    await old.execute(
+      'CREATE TABLE hardline_search_events ('
+      'id INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, '
+      'room_id TEXT NOT NULL, sender TEXT NOT NULL, ts INTEGER NOT NULL, '
+      'kind TEXT NOT NULL, has_link INTEGER NOT NULL, body TEXT NOT NULL)',
+    );
+    final migrated = await SearchIndex.open(old);
+    await migrated.add([msg('1', 'before')]);
+    await migrated.replaceBody(r'$1', 'after', sender: '@kai:x', timestamp: 2);
+    final hits = await migrated.search(const SearchQuery(text: 'after'));
+    expect(hits.single.message.eventId, r'$1');
+    // Opening again does not try to add it twice.
+    await SearchIndex.open(old);
+  });
+
+  test('hit markers in a body are not taken for hits', () async {
+    await index.add([msg('1', 'plain')]);
+    await index.replaceBody(
+      r'$1',
+      'fake ${kHitStart}hit$kHitEnd here',
+      sender: '@kai:x',
+      timestamp: 2,
+    );
+    final hit = (await index.search(const SearchQuery(text: 'here'))).single;
+    expect(splitHits(hit.snippet).where((p) => p.$2).map((p) => p.$1), [
+      'here',
+    ]);
+    expect(
+      splitHits(
+        markWords('${kHitStart}fake$kHitEnd real', ['real']),
+      ).where((p) => p.$2).map((p) => p.$1),
+      ['real'],
+    );
+  });
+
+  test('removeRoom forgets only that room', () async {
+    await index.add([msg('1', 'a'), msg('2', 'b', room: '!b:x')]);
+    await index.removeRoom('!a:x');
+    expect(await index.stats(), (messages: 1, rooms: 1));
   });
 
   test('around gives the neighbours in the same room, oldest first', () async {

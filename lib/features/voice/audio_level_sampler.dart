@@ -144,6 +144,12 @@ class AudioLevelSampler {
   lk.Room? _room;
   Timer? _timer;
 
+  /// Bumped by [stop]. A tick started before it compares this after each of
+  /// its awaits, and gives up rather than attach the tap or start the
+  /// [CaptureKeeper] again on a call `stop` has already put away — with
+  /// nothing left that would ever release them.
+  int _run = 0;
+
   /// When remote levels were last read.
   DateTime? _lastRemoteAt;
 
@@ -226,6 +232,7 @@ class AudioLevelSampler {
   }
 
   Future<void> stop() async {
+    _run++;
     _timer?.cancel();
     _timer = null;
     _lastRemoteAt = null;
@@ -265,7 +272,7 @@ class AudioLevelSampler {
         // than a microphone tick, and the gate must not wait for it to open.
         unawaited(_sampleRemotesGuarded());
       }
-      await _sampleMicrophone();
+      await _sampleMicrophone(_run);
     } catch (error, stack) {
       debugPrint('[voice] audio level sampling failed: $error\n$stack');
     } finally {
@@ -273,7 +280,7 @@ class AudioLevelSampler {
     }
   }
 
-  Future<void> _sampleMicrophone() async {
+  Future<void> _sampleMicrophone(int run) async {
     final track = _localTrack();
     final settings = readGateSettings();
     final now = DateTime.now();
@@ -299,6 +306,11 @@ class AudioLevelSampler {
     _applyTalk(track, settings);
 
     await _tap.attach(track);
+    if (run != _run) {
+      // Attached after `stop` detached it. Nothing else would take it down.
+      await _tap.detach();
+      return;
+    }
 
     // The tap is preferred, but it is native code we do not control and it can
     // simply not be there. Statistics are the fallback, and they are a perfectly
@@ -313,6 +325,7 @@ class AudioLevelSampler {
       _lastStatsAt = now;
     }
     final raw = tapped ? _tap.takePeakDb() : await _statsDb(track);
+    if (run != _run) return;
 
     if (raw == null) {
       onMicLevel(const MicLevel.none());
@@ -388,7 +401,7 @@ class AudioLevelSampler {
         : (_liveGate = NoiseGate(thresholdDb: settings.thresholdDb));
 
     final open = gate.update(db, now);
-    await _setMicrophoneOpen(open);
+    await _setMicrophoneOpen(open, run: run);
 
     onMicLevel(
       MicLevel(
@@ -531,7 +544,7 @@ class AudioLevelSampler {
   /// A hard cut rather than a ramp is fine here, and that is the hold's doing:
   /// the gate closes [kGateHold] *after* the level drops, so the transition happens
   /// during silence rather than across a waveform. There is nothing to click.
-  Future<void> _setMicrophoneOpen(bool open) async {
+  Future<void> _setMicrophoneOpen(bool open, {int? run}) async {
     final track = _localTrack();
     if (track == null) return;
 
@@ -555,6 +568,13 @@ class AudioLevelSampler {
     // silently never comes back is not.
     if (!open && sender != null) {
       final kept = await _keeper.keep(track.mediaStreamTrack);
+      if (run != null && run != _run) {
+        // `stop` ran while the keeper was starting: it has reopened the
+        // sender and released the keeper, and shutting the one or keeping the
+        // other now would outlive the call.
+        await _keeper.release();
+        return;
+      }
       if (!kept) {
         if (_gateEffective) {
           debugPrint(

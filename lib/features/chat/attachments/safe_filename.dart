@@ -108,7 +108,14 @@ String safeFilename(String raw) {
   if (name == '.' || name == '..') name = '';
 
   // Windows strips these silently, so strip them visibly instead.
-  name = name.replaceAll(RegExp(r'[. ]+$'), '');
+  // A loop rather than `[. ]+$`: the regex retries from every dot or space in
+  // a long run that does not reach the end, which is quadratic, and this runs
+  // in build for every file row.
+  var end = name.length;
+  while (end > 0 && (name[end - 1] == '.' || name[end - 1] == ' ')) {
+    end--;
+  }
+  name = name.substring(0, end);
   name = name.trim();
 
   if (name.isEmpty) return kFallbackFilename;

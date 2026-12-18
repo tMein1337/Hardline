@@ -27,6 +27,9 @@ class UpdateBanner extends ConsumerWidget {
     final colors = context.colors;
     final text = context.text;
     final action = updateActionFor(ref, release);
+    // "Try again" repeats what failed: a failed check checks again rather
+    // than installing the release an earlier check found.
+    final retryCheck = status.phase == UpdatePhase.failed && status.checkFailed;
 
     final String message = switch (status.phase) {
       UpdatePhase.downloading => l10n.downloadingHardlineVersion(
@@ -79,8 +82,17 @@ class UpdateBanner extends ConsumerWidget {
                   const SizedBox(width: 4),
                   FilledButton.icon(
                     key: const Key('update_banner_action'),
-                    onPressed: status.busy ? null : action.run,
-                    icon: Icon(action.icon, size: 16),
+                    onPressed: status.busy
+                        ? null
+                        : retryCheck
+                        ? () => ref
+                              .read(updateControllerProvider.notifier)
+                              .check()
+                        : action.run,
+                    icon: Icon(
+                      retryCheck ? Icons.refresh : action.icon,
+                      size: 16,
+                    ),
                     label: Text(
                       status.phase == UpdatePhase.failed
                           ? l10n.tryAgain

@@ -105,6 +105,10 @@ PortalSession::PortalSession(ClosedCallback on_closed)
 
 PortalSession::~PortalSession() {
   alive_.reset();
+  // Destroyed with the user's choice still pending -- stopped, or the portal
+  // closed the session under the picker. Whoever is waiting on `done` holds a
+  // pending method call, which would otherwise never be answered.
+  Finish({Result::Status::kCancelled, -1, 0, {}});
   g_cancellable_cancel(cancellable_);
   if (connection_ != nullptr) {
     if (request_subscription_ != 0) {
