@@ -32,7 +32,10 @@ import 'package:matrix/matrix.dart';
 /// transaction waits for it before committing, so everything lands in one
 /// commit, in order. Unlike a separate transaction it is not atomic on its
 /// own: if it throws halfway, what it wrote before is committed with the
-/// outer one.
+/// outer one. Its future completes when its own work ends, not at the
+/// commit (a caller inside the outer work that awaited the commit would
+/// wait for itself); if the outer transaction then fails, the joined writes
+/// are lost with it, and a warning says so.
 ///
 /// Only a transaction that is still running its work can be joined. Work
 /// that was started inside one and outlives it (the fetch above usually
@@ -55,27 +58,36 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   @override
   Future<void> transaction(Future<void> Function() action) {
     final outer = Zone.current[_zoneKey];
-    if (outer is _Running && identical(outer, _running)) {
+    final ours = outer is _Running && identical(outer.store, this);
+    if (ours && identical(outer, _running)) {
       final joined = action();
       outer.joined.add(joined);
+      outer.hadJoined = true;
       return joined;
     }
-    final running = _Running();
-    Future<void> run() => super.transaction(() async {
-      _running = running;
-      try {
-        await runZoned(action, zoneValues: {_zoneKey: running});
-      } finally {
-        // Also when the work threw: what joined it must not go on writing
-        // once the lock is free.
-        await _awaitJoined(running);
-        _running = null;
-      }
-    });
-    // Started inside a transaction that is no longer running its work: the
-    // SDK would still count it as nested, during the commit, and let it
-    // through without the lock.
-    return outer is _Running ? Zone.root.run(run) : run();
+    final running = _Running(this);
+    Future<void> run() => super
+        .transaction(() async {
+          _running = running;
+          try {
+            await runZoned(action, zoneValues: {_zoneKey: running});
+          } finally {
+            // Also when the work threw: what joined it must not go on writing
+            // once the lock is free.
+            await _awaitJoined(running);
+            _running = null;
+          }
+        })
+        .catchError((Object error, StackTrace stack) {
+          if (running.hadJoined) {
+            Logs().w('Store work that joined a failed transaction is lost');
+          }
+          Error.throwWithStackTrace(error, stack);
+        });
+    // Started inside a transaction of this store that is no longer running
+    // its work: the SDK would still count it as nested, during the commit,
+    // and let it through without the lock.
+    return ours ? Zone.root.run(run) : run();
   }
 
   /// Waits for the work that joined [running], also work that joins while
@@ -100,5 +112,11 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
 }
 
 class _Running {
+  _Running(this.store);
+
+  /// Whose transaction this is. The zone key is shared by all stores, and
+  /// one store's transaction says nothing about another's.
+  final Object store;
   final joined = <Future<void>>[];
+  bool hadJoined = false;
 }
