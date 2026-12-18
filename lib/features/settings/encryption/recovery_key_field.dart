@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/context_card.dart';
 
 /// Characters in a recovery key: twelve groups of four.
 const kRecoveryKeyLength = 48;
@@ -24,7 +28,8 @@ String formatRecoveryKey(String raw) {
 
 /// A recovery key typed into boxes, one character each, so the whole key is
 /// in view and spaces never matter: typing or pasting one just fills the
-/// boxes with what is not a space.
+/// boxes with what is not a space. A pasted key that fills every box
+/// replaces what was typed; anything shorter is added at the end.
 ///
 /// [controller] gets the key in groups of four, ready for the SDK.
 class RecoveryKeyField extends StatefulWidget {
@@ -63,6 +68,41 @@ class _RecoveryKeyFieldState extends State<RecoveryKeyField> {
     final end = TextSelection.collapsed(offset: _raw.text.length);
     if (_raw.selection != end) _raw.selection = end;
     setState(() {});
+  }
+
+  /// Ctrl+V, Shift+Insert and the right-click card all land here. The hidden
+  /// field has no selection to paste into, so its own paste is off and this
+  /// one works on the boxes instead.
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final pasted = (data?.text ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    if (pasted.isEmpty) return;
+    final whole = pasted.length >= kRecoveryKeyLength;
+    final next = whole ? pasted : _raw.text + pasted;
+    _raw.text = next.substring(0, next.length.clamp(0, kRecoveryKeyLength));
+    _focus.requestFocus();
+  }
+
+  void _openMenu(TapUpDetails details) {
+    _focus.requestFocus();
+    unawaited(
+      showContextCard<void>(
+        context,
+        at: details.globalPosition,
+        width: 220,
+        builder: (context) => ContextMenuCard(
+          actions: [
+            CardAction(
+              key: const Key('recovery_key_paste'),
+              label: l10n.pasteClipboard,
+              icon: Icons.content_paste,
+              onTap: _paste,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -128,31 +168,45 @@ class _RecoveryKeyFieldState extends State<RecoveryKeyField> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _focus.requestFocus,
+      onSecondaryTapUp: _openMenu,
       child: MouseRegion(
         cursor: SystemMouseCursors.text,
         child: Stack(
           children: [
-            // What takes the keys, paste included. Not shown: the boxes are.
+            // What takes the keys. Not shown: the boxes are. Clicks go past
+            // it to the detector above, so a right-click between two boxes
+            // still opens the paste card.
             Positioned.fill(
-              child: Opacity(
-                opacity: 0,
-                child: TextField(
-                  key: const Key('recovery_key_input'),
-                  controller: _raw,
-                  focusNode: _focus,
-                  autofocus: widget.autofocus,
-                  showCursor: false,
-                  enableInteractiveSelection: false,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(RegExp(r'[^A-Za-z0-9]')),
-                    LengthLimitingTextInputFormatter(kRecoveryKeyLength),
-                  ],
-                  onSubmitted: (_) => widget.onSubmit?.call(),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0,
+                  child: Actions(
+                    actions: {
+                      PasteTextIntent: CallbackAction<PasteTextIntent>(
+                        onInvoke: (_) => _paste(),
+                      ),
+                    },
+                    child: TextField(
+                      key: const Key('recovery_key_input'),
+                      controller: _raw,
+                      focusNode: _focus,
+                      autofocus: widget.autofocus,
+                      showCursor: false,
+                      enableInteractiveSelection: false,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.deny(
+                          RegExp(r'[^A-Za-z0-9]'),
+                        ),
+                        LengthLimitingTextInputFormatter(kRecoveryKeyLength),
+                      ],
+                      onSubmitted: (_) => widget.onSubmit?.call(),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                    ),
                   ),
                 ),
               ),

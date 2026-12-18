@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/settings/encryption/recovery_key_prompt.dart';
 
@@ -95,5 +97,111 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(results, [null]);
+  });
+
+  group('pasting', () {
+    const key = 'EsTc abcd efgh ijkl mnop qrst uvwx yzAB CDEF GHIJ KLMN OPQR';
+
+    void clipboard(WidgetTester tester, String text) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => switch (call.method) {
+          'Clipboard.getData' => {'text': text},
+          'Clipboard.hasStrings' => {'value': true},
+          _ => null,
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+    }
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('recovery_key_confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'Ctrl+V fills the boxes',
+      (tester) async {
+        clipboard(tester, '  $key\n');
+        final results = await open(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        await confirm(tester);
+        expect(results, [key]);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      }),
+    );
+
+    testWidgets(
+      'Cmd+V fills the boxes on macOS',
+      (tester) async {
+        clipboard(tester, key);
+        final results = await open(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+        await confirm(tester);
+        expect(results, [key]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets('right-click offers to paste', (tester) async {
+      clipboard(tester, key);
+      final results = await open(tester);
+      await tester.tap(
+        // The middle of a group is the gap between two boxes: the click
+        // has to reach the field there too.
+        find.byKey(const Key('recovery_key_group_0')),
+        buttons: kSecondaryButton,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recovery_key_paste')));
+      await tester.pumpAndSettle();
+      await confirm(tester);
+      expect(results, [key]);
+    });
+
+    testWidgets('a whole key replaces what was typed, a part is added', (
+      tester,
+    ) async {
+      final results = await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('recovery_key_input')),
+        'XXXX',
+      );
+      clipboard(tester, key);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await confirm(tester);
+      expect(results, [key]);
+
+      final more = await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('recovery_key_input')),
+        'EsTc',
+      );
+      clipboard(tester, 'abcd efgh');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await confirm(tester);
+      expect(more, ['EsTc abcd efgh']);
+    });
   });
 }
