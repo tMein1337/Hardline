@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
@@ -52,8 +53,8 @@ final openThreadsProvider =
 /// Shows the thread under [rootId].
 ///
 /// In the floating layouts that is the Threads tab of the side card, which is
-/// opened for it. Where there is no side card to use — the legacy layout, or
-/// a call sitting in the side card — the thread opens as a card over the
+/// opened for it. Where there is no side card to use — the legacy layout, a
+/// chat window, or a call sitting in the side card — the thread opens as a card over the
 /// window instead. [focusComposer] is for "Reply in thread", which is a
 /// request to type.
 Future<void> openThread(
@@ -66,8 +67,12 @@ Future<void> openThread(
   final callInSide =
       ref.read(callInSideCardProvider) &&
       ref.read(callControllerProvider).isInCall;
-  // A phone has no side card to open it in: the thread opens on its own.
-  if (context.shapes.floating && !callInSide && !isPhoneLayout(context)) {
+  // A phone has no side card to open it in, and a chat window's would be
+  // the main window's: the thread opens on its own.
+  if (context.shapes.floating &&
+      !callInSide &&
+      !isPhoneLayout(context) &&
+      !ChatWindowScope.of(context)) {
     ref
         .read(openThreadsProvider.notifier)
         .open(roomId, rootId, focus: focusComposer);

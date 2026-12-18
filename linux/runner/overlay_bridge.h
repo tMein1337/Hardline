@@ -46,6 +46,8 @@ class OverlayBridge {
 
   FlMethodResponse* HandleCall(const gchar* method, FlValue* args);
 
+  // Destroys the overlay and its engine. See the definition.
+  void DropOverlay();
   bool EnsureOverlay(std::string* failure);
   void PushState(const gchar* payload);
   // `fade` numbers a fade to zero that the overlay must confirm; see

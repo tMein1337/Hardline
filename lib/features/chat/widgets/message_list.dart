@@ -11,6 +11,8 @@ import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
 import '../../../theme/theme_context.dart';
 import '../../home/for_you.dart';
+import '../../shell/chat_window_scope.dart';
+import '../../shell/chat_windows.dart';
 import '../chat_prefs.dart';
 import '../highlight_provider.dart';
 import '../message_item.dart';
@@ -94,6 +96,33 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// may not use `ref` any more by then.
   late final RoomsInView _inView;
 
+  /// The chat window this list is in, or null in the main window.
+  int? _windowViewId;
+
+  /// Whether this list's window is the app's window in front: the chat
+  /// window that is, or the main window while no chat window is. Each of
+  /// them counts as "resumed" while any has the focus.
+  bool get _windowInFront {
+    final entries = ref.read(chatWindowsProvider);
+    final viewId = _windowViewId;
+    if (viewId == null) {
+      return entries.isEmpty || ref.read(mainWindowStateProvider).active;
+    }
+    return entries.any((entry) => entry.viewId == viewId && entry.active);
+  }
+
+  /// Whether the window this list is in is on screen (not minimised).
+  bool _windowShown() {
+    final viewId = _windowViewId;
+    if (viewId == null) {
+      return ref.read(chatWindowsProvider).isEmpty ||
+          ref.read(mainWindowStateProvider).visible;
+    }
+    return ref
+        .read(chatWindowsProvider)
+        .any((entry) => entry.viewId == viewId && entry.visible);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -103,9 +132,11 @@ class _MessageListState extends ConsumerState<MessageList> {
     // switch replaces the whole state object rather than repointing it.
     _controller = ref.read(timelineControllerProvider(widget.roomId));
     _inView = ref.read(roomsInViewProvider);
+    _windowViewId = ChatWindowScope.viewIdOf(context);
     _receipts = ReadReceiptSender(
       client: ref.read(clientProvider),
       roomId: widget.roomId,
+      shown: _windowShown,
     );
     // The controller notifies on every timeline change, which is exactly when
     // "the newest event" can have moved.
@@ -191,7 +222,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     // that this room has been looked at, and is still being looked at.
     final looking =
         atBottom &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        _windowInFront &&
+        _windowShown();
     _inView.set(widget.roomId, this, looking: looking);
     if (looking) ref.read(forYouProvider.notifier).markRoomRead(widget.roomId);
   }
@@ -320,6 +353,11 @@ class _MessageListState extends ConsumerState<MessageList> {
     final showReadMarks = ref.watch(
       chatPrefsProvider.select((prefs) => prefs.showReadReceipts),
     );
+
+    // A chat window coming to the front, or going behind, moves "looking" as
+    // the app's lifecycle does for the app as a whole.
+    ref.listen(chatWindowsProvider, (_, _) => _markReadIfLooking());
+    ref.listen(mainWindowStateProvider, (_, _) => _markReadIfLooking());
 
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.

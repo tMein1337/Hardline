@@ -217,6 +217,18 @@ final class OverlayBridge: NSObject {
     self.panel = panel
     overlayController = controller
     toOverlay = channel
+
+    // Call video is drawn on this engine's textures: the patched
+    // flutter_webrtc creates the overlay's renderers there. By name, since the
+    // plugin is not a module the runner imports. The engine lives as long as
+    // the app, so it is never cleared.
+    let textures = controller.engine.registrar(forPlugin: "HardlineOverlayVideo").textures
+    let setter = NSSelectorFromString("hardlineSetOverlayTextureRegistry:")
+    if let plugin = NSClassFromString("FlutterWebRTCPlugin") as? NSObject.Type,
+      plugin.responds(to: setter)
+    {
+      _ = plugin.perform(setter, with: textures)
+    }
   }
 
   private func applyWindowState() {

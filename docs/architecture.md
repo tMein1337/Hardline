@@ -30,8 +30,8 @@ draws an always-on-top call overlay in its own native window.
 | `lib/features/<name>/` | One folder per feature (see below) |
 | `lib/theme/` | Palettes, colour roles, metrics, typography, theme files |
 | `lib/l10n/` | Translations (`app_en.arb`, `app_de.arb`), see [`translating.md`](translating.md) |
-| `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) |
-| `linux/runner/` | Native Linux host, including the overlay window (`overlay_window.cc`) |
+| `windows/runner/` | Native Windows host, including the overlay window (`overlay_window.cpp`) and chat windows (`chat_windows.cpp`) |
+| `linux/runner/` | Native Linux host, including the overlay window (`overlay_window.cc`) and chat windows (`chat_windows.cc`) |
 | `linux/screencast/` | Screen sharing on Wayland through PipeWire and the desktop portal |
 | `macos/` | macOS runner and entitlements, including the overlay (`Runner/OverlayBridge.swift`) |
 | `web/` | Web build: page, manifest, loader; see [`web.md`](web.md) |
@@ -103,7 +103,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `rooms` | Room list, members, room admin, tags, upgrades, directory |
 | `search` | Local full-text search over messages |
 | `settings` | All settings panes, encryption setup, verification, sessions, bug reports, settings export/import |
-| `shell` | Main window layout, two chats side by side, Ctrl+K switcher, shortcuts |
+| `shell` | Main window layout, two chats side by side, chats in windows of their own, Ctrl+K switcher, shortcuts |
 | `spaces` | Space rail, hierarchy, summaries |
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
@@ -137,8 +137,37 @@ no providers, no preferences. The app sends it snapshots over a message channel
 draws them. Why that is forced rather than chosen is explained at the top of
 `features/overlay/overlay_app.dart`.
 
+Video is the exception to "only snapshots": the app's flutter_webrtc creates
+renderers directly on the overlay engine's textures
+(`features/overlay/overlay_video.dart`, patch in
+[`third_party/`](../third_party/README.md)), and the overlay is only told the
+texture ids.
+
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
+
+## Chat windows (Windows, Linux)
+
+A chat can open in a window of its own (`features/shell/chat_windows.dart`).
+Unlike the overlay, that window has no engine of its own: the runner
+(`windows/runner/chat_windows.cpp`, `linux/runner/chat_windows.cc`) adds a
+second *view* to the app's engine, and the app draws into it through a `View`
+anchored beside the main window's tree (`chat_window_views.dart`). So both
+windows share one isolate, one client and one set of providers. Flutter's own
+windowing API is still experimental; this uses only the multi-view support of
+the embedders, which is stable. macOS is left out because its embedder enables
+several views only through an internal call; there "Open in new window"
+opens the room beside the current chat.
+
+The room stays selected in the main window, which shows a note in its place
+(`chat_in_window_note.dart`). Closing the window brings the chat back there.
+Each room's window frame is kept in the account's own store, so it opens
+where it was left. Before the main window closes on Windows, the runner asks
+the app to close every chat window first, so that the engine's own quit
+request still runs. The members card makes the window wider through the
+runner, which remembers how much it added and leaves that out of the saved
+frame. Which rooms had a window is kept in the same store, for the setting
+that reopens them at the next start.
 
 ## Theme
 

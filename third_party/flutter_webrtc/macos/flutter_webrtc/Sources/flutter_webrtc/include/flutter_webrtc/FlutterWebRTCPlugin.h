@@ -117,6 +117,12 @@ typedef void (^CapturerStopHandler)(CompletionHandler _Nonnull handler);
 /// +instanceForMessenger:.
 + (FlutterWebRTCPlugin* _Nullable)sharedSingleton;
 
+/// Hardline patch: the texture registry of the call overlay's engine, on
+/// which `hardlineOverlayRendererCreate` creates renderers. Setting it
+/// disposes every renderer on the previous one. The macOS runner calls this
+/// by name, so it needs no import of this plugin.
++ (void)hardlineSetOverlayTextureRegistry:(id<FlutterTextureRegistry> _Nullable)registry;
+
 /// The instance registered with the engine that owns `messenger` (any
 /// registrar's messenger from that engine works). Nil if that engine has no
 /// instance or has been detached.

@@ -22,6 +22,13 @@ FLUTTER_PLUGIN_EXPORT void FlutterWebRTCPluginRegisterWithRegistrar(
 
 FLUTTER_PLUGIN_EXPORT flutter_webrtc_plugin::FlutterWebRTC* FlutterWebRTCPluginSharedInstance();
 
+// Hardline patch: lets the app's video tracks be drawn by a second engine in
+// the same process (the call overlay). `registrar` is any plugin registrar of
+// that engine; null when the engine is about to go away, which releases every
+// texture created on it.
+FLUTTER_PLUGIN_EXPORT void FlutterWebRTCPluginSetOverlayRegistrar(
+    FlutterDesktopPluginRegistrarRef registrar);
+
 #if defined(__cplusplus)
 }  // extern "C"
 #endif

@@ -3,6 +3,9 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <set>
+#include <string>
+
 #include "resource.h"
 
 namespace {
@@ -55,7 +58,7 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
 
 }  // namespace
 
-// Manages the Win32Window's window class registration.
+// Manages the registration of the Win32Window window classes.
 class WindowClassRegistrar {
  public:
   ~WindowClassRegistrar() = default;
@@ -68,29 +71,29 @@ class WindowClassRegistrar {
     return instance_;
   }
 
-  // Returns the name of the window class, registering the class if it hasn't
-  // previously been registered.
-  const wchar_t* GetWindowClass();
+  // Returns |class_name|, registering the class if it hasn't previously been
+  // registered.
+  const wchar_t* GetWindowClass(const wchar_t* class_name);
 
-  // Unregisters the window class. Should only be called if there are no
-  // instances of the window.
-  void UnregisterWindowClass();
+  // Unregisters every class. Should only be called if there are no instances
+  // of the window.
+  void UnregisterWindowClasses();
 
  private:
   WindowClassRegistrar() = default;
 
   static WindowClassRegistrar* instance_;
 
-  bool class_registered_ = false;
+  std::set<std::wstring> registered_;
 };
 
 WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
-const wchar_t* WindowClassRegistrar::GetWindowClass() {
-  if (!class_registered_) {
+const wchar_t* WindowClassRegistrar::GetWindowClass(const wchar_t* class_name) {
+  if (registered_.count(class_name) == 0) {
     WNDCLASS window_class{};
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    window_class.lpszClassName = kWindowClassName;
+    window_class.lpszClassName = class_name;
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
@@ -101,14 +104,16 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     RegisterClass(&window_class);
-    class_registered_ = true;
+    registered_.insert(class_name);
   }
-  return kWindowClassName;
+  return class_name;
 }
 
-void WindowClassRegistrar::UnregisterWindowClass() {
-  UnregisterClass(kWindowClassName, nullptr);
-  class_registered_ = false;
+void WindowClassRegistrar::UnregisterWindowClasses() {
+  for (const std::wstring& class_name : registered_) {
+    UnregisterClass(class_name.c_str(), nullptr);
+  }
+  registered_.clear();
 }
 
 Win32Window::Win32Window() {
@@ -126,7 +131,7 @@ bool Win32Window::Create(const std::wstring& title,
   Destroy();
 
   const wchar_t* window_class =
-      WindowClassRegistrar::GetInstance()->GetWindowClass();
+      WindowClassRegistrar::GetInstance()->GetWindowClass(WindowClassName());
 
   const POINT target_point = {static_cast<LONG>(origin.x),
                               static_cast<LONG>(origin.y)};
@@ -252,13 +257,13 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_GETMINMAXINFO: {
-      // Below roughly this width the rail + room list + chat columns stop
-      // fitting side by side. Scaled by DPI so the limit is a logical size.
+      // Scaled by DPI so the limit is a logical size.
       const UINT dpi = FlutterDesktopGetDpiForHWND(hwnd);
       const double scale = dpi / 96.0;
+      const Size minimum = MinimumSize();
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-      info->ptMinTrackSize.x = static_cast<LONG>(940 * scale);
-      info->ptMinTrackSize.y = static_cast<LONG>(560 * scale);
+      info->ptMinTrackSize.x = static_cast<LONG>(minimum.width * scale);
+      info->ptMinTrackSize.y = static_cast<LONG>(minimum.height * scale);
       return 0;
     }
 
@@ -305,8 +310,24 @@ void Win32Window::Destroy() {
     window_handle_ = nullptr;
   }
   if (g_active_window_count == 0) {
-    WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
+    WindowClassRegistrar::GetInstance()->UnregisterWindowClasses();
   }
+}
+
+HWND Win32Window::DetachChildContent() {
+  HWND content = child_content_;
+  child_content_ = nullptr;
+  if (content != nullptr) {
+    // The keyboard stays with this window, not with content on its way out.
+    HWND focus = GetFocus();
+    if (focus != nullptr && (focus == content || IsChild(content, focus))) {
+      SetFocus(window_handle_);
+    }
+    // Hidden first: a visible child without a parent shows on the desktop.
+    ShowWindow(content, SW_HIDE);
+    SetParent(content, nullptr);
+  }
+  return content;
 }
 
 Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
@@ -314,7 +335,7 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
       GetWindowLongPtr(window, GWLP_USERDATA));
 }
 
-void Win32Window::SetChildContent(HWND content) {
+void Win32Window::SetChildContent(HWND content, bool focus) {
   child_content_ = content;
   SetParent(content, window_handle_);
   RECT frame = GetClientArea();
@@ -322,7 +343,7 @@ void Win32Window::SetChildContent(HWND content) {
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
 
-  SetFocus(child_content_);
+  if (focus) SetFocus(child_content_);
 }
 
 RECT Win32Window::GetClientArea() {
@@ -350,6 +371,16 @@ bool Win32Window::OnCreate() {
 
 void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
+}
+
+const wchar_t* Win32Window::WindowClassName() const {
+  return kWindowClassName;
+}
+
+Win32Window::Size Win32Window::MinimumSize() const {
+  // Below roughly this width the rail + room list + chat columns stop fitting
+  // side by side.
+  return Size(940, 560);
 }
 
 void Win32Window::UpdateTheme(HWND const window) {

@@ -221,6 +221,13 @@ FlBinaryMessenger* OverlayWindow::messenger() const {
                           : nullptr;
 }
 
+FlPluginRegistrar* OverlayWindow::NewRegistrar() const {
+  return view_ != nullptr
+             ? fl_plugin_registry_get_registrar_for_plugin(
+                   FL_PLUGIN_REGISTRY(view_), "HardlineOverlayVideo")
+             : nullptr;
+}
+
 bool OverlayWindow::Show() {
   if (window_ == nullptr) return false;
   // Not while there is no compositor to make it see-through. Not wanted

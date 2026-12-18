@@ -4,6 +4,7 @@
 #include "overlay_bridge.h"
 
 #include <flutter/standard_method_codec.h>
+#include <flutter_webrtc/flutter_web_r_t_c_plugin.h>
 #include <psapi.h>
 
 #include <cwctype>
@@ -199,6 +200,10 @@ OverlayBridge::~OverlayBridge() {
     // Any hotkey still registered dies with the window it was registered on.
     ::DestroyWindow(message_window_);
   }
+  // Before the overlay engine goes: any video texture still on it is released
+  // while its registrar exists. Usually there is none left -- the app engine
+  // is destroyed first and releases them itself.
+  if (overlay_) FlutterWebRTCPluginSetOverlayRegistrar(nullptr);
   overlay_ = nullptr;
   g_bridge = nullptr;
 }
@@ -223,6 +228,13 @@ bool OverlayBridge::CreateMessageWindow() {
 bool OverlayBridge::EnsureOverlay(std::string* failure) {
   if (overlay_ && overlay_->ok()) return true;
 
+  // A broken engine is replaced below. Its video textures go first, while
+  // the registrar they were made on still exists.
+  if (overlay_) {
+    FlutterWebRTCPluginSetOverlayRegistrar(nullptr);
+    overlay_ = nullptr;
+  }
+
   auto overlay = std::make_unique<OverlayWindow>(project_);
   if (!overlay->Create(failure)) return false;
   overlay_ = std::move(overlay);
@@ -237,6 +249,11 @@ bool OverlayBridge::EnsureOverlay(std::string* failure) {
   // that is nothing keyed at all: an opaque sheet, on the first call after
   // launch and no other.
   overlay_->SetChromaKey(pending_chroma_key_);
+
+  // Video. The app engine's flutter_webrtc creates the overlay's video
+  // textures directly on this engine, so a call's frames go from the decoder
+  // to the overlay's raster thread without crossing into Dart.
+  FlutterWebRTCPluginSetOverlayRegistrar(overlay_->registrar());
 
   to_overlay_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       overlay_->messenger(), kOverlayChannel,

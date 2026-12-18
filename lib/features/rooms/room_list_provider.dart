@@ -12,6 +12,7 @@ import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/snapshot_list.dart';
 import '../spaces/space_summary.dart';
 import 'room_list_item.dart';
+import '../voice/voice_joinability.dart';
 import '../../core/util/display_name.dart';
 
 /// The rooms shown in the channel column for a given space.
@@ -65,6 +66,7 @@ class RoomHeader {
     required this.topic,
     required this.isEncrypted,
     required this.isDirect,
+    this.voiceJoinability = VoiceJoinability.notJoined,
   });
 
   final String id;
@@ -73,12 +75,16 @@ class RoomHeader {
   final bool isEncrypted;
   final bool isDirect;
 
+  /// Whether a call can be started here, for a chat window's call button.
+  final VoiceJoinability voiceJoinability;
+
   factory RoomHeader.from(Room room) => RoomHeader(
     id: room.id,
     name: displaySafeName(room.getLocalizedDisplayname()),
     topic: room.topic,
     isEncrypted: room.encrypted,
     isDirect: room.isDirectChat,
+    voiceJoinability: joinabilityOf(room),
   );
 
   @override
@@ -89,8 +95,10 @@ class RoomHeader {
           name == other.name &&
           topic == other.topic &&
           isEncrypted == other.isEncrypted &&
-          isDirect == other.isDirect;
+          isDirect == other.isDirect &&
+          voiceJoinability == other.voiceJoinability;
 
   @override
-  int get hashCode => Object.hash(id, name, topic, isEncrypted, isDirect);
+  int get hashCode =>
+      Object.hash(id, name, topic, isEncrypted, isDirect, voiceJoinability);
 }

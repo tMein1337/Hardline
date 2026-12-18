@@ -68,6 +68,11 @@ class OverlayWindow {
 
   FlBinaryMessenger* messenger() const;
 
+  // A registrar on the overlay's engine, for its texture registrar: call
+  // video is drawn there (see FlutterVideoRendererManager in the patched
+  // flutter_webrtc). New reference, or null without a view.
+  FlPluginRegistrar* NewRegistrar() const;
+
   // False when there is no compositor to make the window see-through; it is
   // then not shown, rather than shown as an opaque sheet.
   bool Show();

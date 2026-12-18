@@ -43,12 +43,24 @@ class PendingLogin {
 
 @immutable
 class AccountActionState {
-  const AccountActionState({this.busy = false, this.message, this.error});
+  const AccountActionState({
+    this.busy = false,
+    this.keepsClient = false,
+    this.message,
+    this.error,
+  });
 
   /// Blocks the shell and shows a splash. Switching accounts tears down every
   /// provider that reads the client; letting the user click during that is
   /// asking for a request against a disposed client.
   final bool busy;
+
+  /// Busy with another account than the one shown, which stays as it is:
+  /// signing out one that is not open.
+  final bool keepsClient;
+
+  /// Whether the account shown is being swapped, emptied or replaced.
+  bool get swapping => busy && !keepsClient;
 
   /// What is happening, for the splash.
   final String? message;
@@ -57,11 +69,13 @@ class AccountActionState {
 
   AccountActionState copyWith({
     bool? busy,
+    bool? keepsClient,
     String? message,
     String? error,
     bool clearError = false,
   }) => AccountActionState(
     busy: busy ?? this.busy,
+    keepsClient: keepsClient ?? this.keepsClient,
     message: message ?? this.message,
     error: clearError ? null : error ?? this.error,
   );
@@ -383,6 +397,7 @@ class AccountActions extends Notifier<AccountActionState> {
 
     state = AccountActionState(
       busy: true,
+      keepsClient: true,
       message: l10n.signingOutLabel(entry.label),
     );
     try {

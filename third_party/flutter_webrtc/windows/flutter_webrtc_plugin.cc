@@ -35,6 +35,9 @@ class FlutterWebRTCPluginImpl : public FlutterWebRTCPlugin {
   }
 
   virtual ~FlutterWebRTCPluginImpl() {
+    // Hardline patch: FlutterWebRTCPluginSetOverlayRegistrar may be called
+    // after this engine is gone, and must not find a dangling instance.
+    if (g_shared_instance == webrtc_.get()) g_shared_instance = nullptr;
     // Members are destroyed in reverse order, which would free task_runner_
     // before webrtc_. FlutterWebRTC posts events through the task runner
     // while it is torn down, so destroy it first.
@@ -94,4 +97,20 @@ void FlutterWebRTCPluginRegisterWithRegistrar(
 
 flutter_webrtc_plugin::FlutterWebRTC* FlutterWebRTCPluginSharedInstance() {
   return g_shared_instance;
-} 
+}
+
+// Hardline patch: the call overlay's engine, whose texture registrar overlay
+// renderers are created on. See
+// FlutterVideoRendererManager::SetOverlayTextureRegistrar.
+void FlutterWebRTCPluginSetOverlayRegistrar(
+    FlutterDesktopPluginRegistrarRef registrar) {
+  flutter::TextureRegistrar* textures = nullptr;
+  if (registrar) {
+    // The manager keeps one wrapper per engine registrar and drops it when
+    // that engine is destroyed, which is why the runner clears this first.
+    textures = flutter::PluginRegistrarManager::GetInstance()
+                   ->GetRegistrar<flutter::PluginRegistrarWindows>(registrar)
+                   ->texture_registrar();
+  }
+  if (g_shared_instance) g_shared_instance->SetOverlayTextureRegistrar(textures);
+}

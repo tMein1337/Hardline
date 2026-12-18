@@ -13,6 +13,9 @@ import '../activity/activity_page.dart';
 import '../home/home_view.dart';
 import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
+import '../shell/chat_in_window_note.dart';
+import '../shell/chat_window_scope.dart';
+import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/space_home.dart';
@@ -57,6 +60,19 @@ class ChatPanel extends ConsumerWidget {
     final header = ref.watch(roomHeaderProvider(roomId));
     if (header == null) return const EmptyChatView();
 
+    // In a window of its own: here only a note that says so. Not inside that
+    // window itself, which draws this same panel.
+    if (!ChatWindowScope.of(context)) {
+      final windowed = ref.watch(
+        chatWindowsProvider.select(
+          (entries) => entries.where((e) => e.roomId == roomId).firstOrNull,
+        ),
+      );
+      if (windowed != null) {
+        return ChatInWindowNote(entry: windowed, onClose: onClose);
+      }
+    }
+
     // The call takes the column, rather than sharing it with a shrunken
     // timeline. A grid of faces and screens is the thing being looked at while
     // it is up, and splitting the height between the two leaves both too small
@@ -78,7 +94,8 @@ class ChatPanel extends ConsumerWidget {
     // `ListenableBuilder`: it holds the keyed `MessageList`, and rebuilding
     // that on every LiveKit event would throw its scroll position away several
     // times a second while somebody was talking.
-    final conversation = ChatDropTarget(
+    final conversation = _dropTarget(
+      context,
       // Covers the message list and the composer, so a file can be dropped
       // anywhere in the chat area. Deliberately excludes the header — dropping
       // on a room title means nothing — and the call grid, whose native video
@@ -135,6 +152,19 @@ class ChatPanel extends ConsumerWidget {
   }
 }
 
+/// Files dropped on the chat go into the composer; not in a chat window,
+/// though, where the drop plugin cannot tell where in the window a drop
+/// lands (it only looks at the main window).
+Widget _dropTarget(
+  BuildContext context, {
+  required String roomId,
+  required String roomName,
+  required Widget child,
+}) {
+  if (ChatWindowScope.of(context)) return child;
+  return ChatDropTarget(roomId: roomId, roomName: roomName, child: child);
+}
+
 /// The chat in the floating layouts: the messages are the base plate and run
 /// the full height, with the header and the composer as cards over them.
 ///
@@ -186,7 +216,8 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
     final margin = phone ? 8.0 : kCardMargin;
     final safe = phone ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
 
-    final conversation = ChatDropTarget(
+    final conversation = _dropTarget(
+      context,
       roomId: roomId,
       roomName: header.name,
       child: Stack(

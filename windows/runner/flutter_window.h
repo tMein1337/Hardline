@@ -11,6 +11,7 @@
 #include <memory>
 #include <utility>
 
+#include "chat_windows.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -71,6 +72,15 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Chats in windows of their own, drawn by this window's engine. Declared
+  // after the controller so that, members going in reverse order, it goes
+  // first: each of its windows removes a view from the engine on the way
+  // out. (OnDestroy resets it first as well.)
+  std::unique_ptr<ChatWindowHost> chat_windows_;
+
+  // While the chat windows are being closed before this one.
+  bool closing_chat_windows_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

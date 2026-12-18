@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,7 @@ import '../../notifications/notification_rules.dart';
 import '../../notifications/widgets/timed_mute_row.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
@@ -235,6 +237,20 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
         icon: Icons.vertical_split_outlined,
         onTap: () =>
             providers.read(splitViewProvider.notifier).openBeside(room.id),
+      ),
+    // A window of its own; Shift-click on the row does the same. Where
+    // there are no chat windows (macOS), the room opens beside instead.
+    if (!kIsWeb)
+      CardAction(
+        key: const Key('room_menu_open_window'),
+        label: l10n.openInNewWindow,
+        icon: Icons.open_in_new,
+        onTap: () => providers
+            .read(chatWindowsProvider.notifier)
+            .open(
+              room.id,
+              roomName: displaySafeName(room.getLocalizedDisplayname()),
+            ),
       ),
     if (unread)
       CardAction(

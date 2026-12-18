@@ -10,6 +10,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "utils.h"
 
 namespace {
 
@@ -22,6 +23,10 @@ constexpr UINT kTrayMenuQuit = 2;
 // Moving or resizing sends a stream of messages; Dart hears about the frame
 // once it has stayed put this long.
 constexpr UINT_PTR kGeometryTimerId = 0x4C;
+// How long closing waits for Dart to close the chat windows: past it, they
+// close without, rather than the app staying open.
+constexpr UINT_PTR kCloseChatWindowsTimerId = 0x4D;
+constexpr UINT kCloseChatWindowsTimeoutMs = 4000;
 constexpr UINT kGeometryReportDelayMs = 500;
 
 // An int from Dart, which arrives as 32 or 64 bits depending on its size.
@@ -32,19 +37,6 @@ std::optional<int64_t> IntFrom(const flutter::EncodableMap& map,
   if (const auto* value = std::get_if<int32_t>(&it->second)) return *value;
   if (const auto* value = std::get_if<int64_t>(&it->second)) return *value;
   return std::nullopt;
-}
-
-std::wstring Utf16FromUtf8(const std::string& utf8) {
-  if (utf8.empty()) return {};
-  const int length = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                                           utf8.data(),
-                                           static_cast<int>(utf8.size()),
-                                           nullptr, 0);
-  if (length <= 0) return {};
-  std::wstring utf16(static_cast<size_t>(length), L'\0');
-  ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
-                        static_cast<int>(utf8.size()), utf16.data(), length);
-  return utf16;
 }
 
 }  // namespace
@@ -131,6 +123,8 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+  chat_windows_ = std::make_unique<ChatWindowHost>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -151,10 +145,14 @@ void FlutterWindow::OnDestroy() {
     before_engine_destroyed_ = nullptr;
     callback();
   }
-  if (HWND hwnd = GetHandle()) ::KillTimer(hwnd, kGeometryTimerId);
+  if (HWND hwnd = GetHandle()) {
+    ::KillTimer(hwnd, kGeometryTimerId);
+    ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+  }
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
   windows_channel_ = nullptr;
+  chat_windows_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -166,6 +164,49 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Closing (not to the tray) while chat windows are open: they go first,
+  // then this window closes again as the only one. Before the engine sees
+  // it, since the engine asks the app whether it may quit only when the last
+  // window closes, and with chat windows open this is not it.
+  if (message == WM_CLOSE && !tray_enabled_ && chat_windows_ &&
+      chat_windows_->HasWindows()) {
+    if (!closing_chat_windows_) {
+      closing_chat_windows_ = true;
+      ::SetTimer(hwnd, kCloseChatWindowsTimerId, kCloseChatWindowsTimeoutMs,
+                 nullptr);
+      chat_windows_->CloseAll([this, hwnd]() {
+        ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+        closing_chat_windows_ = false;
+        ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+      });
+    }
+    return 0;
+  }
+
+  // Whether this window is in front and on screen, for the chat windows'
+  // sake (ChatWindowHost::ReportMainState). Only reported, never handled.
+  if (chat_windows_) {
+    switch (message) {
+      case WM_ACTIVATE:
+        // Activated while minimised (HIWORD) is not in front.
+        chat_windows_->ReportMainState(
+            LOWORD(wparam) != WA_INACTIVE && HIWORD(wparam) == 0,
+            ::IsWindowVisible(hwnd) && !::IsIconic(hwnd));
+        break;
+      case WM_SIZE:
+        chat_windows_->ReportMainState(
+            ::GetActiveWindow() == hwnd && wparam != SIZE_MINIMIZED,
+            ::IsWindowVisible(hwnd) && wparam != SIZE_MINIMIZED);
+        break;
+      case WM_SHOWWINDOW:
+        // Into the tray and back: no WM_SIZE for those.
+        chat_windows_->ReportMainState(
+            wparam != FALSE && ::GetActiveWindow() == hwnd,
+            wparam != FALSE && !::IsIconic(hwnd));
+        break;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
@@ -211,6 +252,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
 
     case WM_TIMER:
+      if (wparam == kCloseChatWindowsTimerId) {
+        ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+        if (chat_windows_) chat_windows_->FinishCloseAll();
+        return 0;
+      }
       if (wparam == kGeometryTimerId) {
         ::KillTimer(hwnd, kGeometryTimerId);
         ReportGeometry();

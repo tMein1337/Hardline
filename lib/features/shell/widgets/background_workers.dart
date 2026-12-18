@@ -24,6 +24,7 @@ import '../../home/for_you.dart';
 import '../../chat/viewer/open_copies.dart';
 import '../../accounts/account_settings_store.dart';
 import '../../accounts/account_windows.dart';
+import '../chat_windows.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -73,6 +74,8 @@ class BackgroundWorkers extends ConsumerWidget {
     // Push to talk belongs to the call, and each window has its own, so it
     // runs in every window. It watches nothing outside a call.
     ref.watch(pushToTalkBinderProvider);
+    // Last time's chat windows, when Settings › System says so.
+    ref.watch(chatWindowsReopenProvider);
     // Applies the saved status to the first sync, whatever the layout.
     ref.watch(ownStatusProvider);
     // Ends rooms muted for a while, and switches "Do not disturb" on and off

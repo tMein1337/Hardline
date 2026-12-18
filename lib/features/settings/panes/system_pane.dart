@@ -13,6 +13,7 @@ import '../system/system_prefs.dart';
 import '../system/window_geometry.dart';
 import '../transfer/settings_transfer.dart';
 import '../widgets/settings_layout.dart';
+import '../../shell/chat_windows.dart';
 import '../../../l10n/l10n.dart';
 
 /// How Hardline sits on this computer: starting with it, the tray, and the
@@ -34,7 +35,8 @@ class SystemPane extends ConsumerWidget {
         const SizedBox(height: 22),
         if (Autostart.supported ||
             trayAvailable ||
-            windowGeometrySupported) ...[
+            windowGeometrySupported ||
+            chatWindowsSupported) ...[
           SettingsLabel(l10n.startingClosing),
           const SettingsCard(
             key: Key('settings_system_start'),
@@ -206,6 +208,13 @@ class _StartSettingsState extends ConsumerState<_StartSettings> {
             value: prefs.rememberWindow,
             title: l10n.rememberWindowSizePosition,
             onChanged: (on) => update((p) => p.copyWith(rememberWindow: on)),
+          ),
+        if (chatWindowsSupported)
+          SettingsSwitchTile(
+            key: const Key('settings_reopen_chat_windows'),
+            value: prefs.reopenChatWindows,
+            title: l10n.reopenChatWindows,
+            onChanged: (on) => update((p) => p.copyWith(reopenChatWindows: on)),
           ),
       ],
     );

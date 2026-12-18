@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/app_layout.dart';
+import '../rooms/room_list_provider.dart';
+import 'chat_windows.dart';
 import 'selection_providers.dart';
 
 /// A second chat beside the first, in the same window.
@@ -20,10 +22,8 @@ import 'selection_providers.dart';
 /// about a particular pane (the side card, room search, the media tab) follows
 /// it through [activeRoomIdProvider].
 ///
-/// Not a second window: Flutter's stable channel has no way yet for one
-/// process to show its widgets in two windows, and a second process cannot
-/// open an account another one has open (`account_lock.dart`). Once Flutter
-/// can, a window of its own is this second pane put somewhere else.
+/// A chat can also go into a window of its own (`chat_windows.dart`); that is
+/// a separate list, and a pane showing that room shows a note instead.
 @immutable
 class SplitViewState {
   const SplitViewState({this.roomId, this.secondFocused = false});
@@ -124,7 +124,8 @@ final activeRoomIdProvider = Provider<String?>((ref) {
   return ref.watch(selectedRoomIdProvider);
 });
 
-/// Every room on screen right now: one or two.
+/// Every room on screen in the main window right now: one or two. Chat
+/// windows have their own (`roomsInFrontProvider` in `chat_windows.dart`).
 final visibleRoomIdsProvider = Provider<Set<String>>((ref) {
   final first = ref.watch(selectedRoomIdProvider);
   if (ref.watch(phoneLayoutActiveProvider)) return {?first};
@@ -141,13 +142,26 @@ bool opensBeside() {
       : keyboard.isControlPressed;
 }
 
-/// What a click on a room in a list does: beside the chat with Ctrl
-/// ([opensBeside]), otherwise in the pane that has the focus.
+/// What a click on a room in a list does: brings its window forward when it
+/// has one, in a window of its own with Shift ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in
+/// the pane that has the focus.
 void pickRoomFromList(
   WidgetRef ref, {
   required String spaceId,
   required String roomId,
 }) {
+  final windows = ref.read(chatWindowsProvider.notifier);
+  // A room in a window of its own: that window comes forward.
+  if (windows.entryFor(roomId) case final entry?) {
+    windows.show(entry.viewId);
+    return;
+  }
+  // Where there are no chat windows (macOS), beside the current chat.
+  if (opensInWindow() && !kIsWeb) {
+    final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
+    windows.open(roomId, roomName: name);
+    return;
+  }
   final split = ref.read(splitViewProvider.notifier);
   if (opensBeside()) return split.openBeside(roomId);
   split.openFromList(spaceId: spaceId, roomId: roomId);

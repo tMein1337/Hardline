@@ -3,6 +3,8 @@
 
 #include "overlay_bridge.h"
 
+#include <flutter_webrtc/flutter_web_r_t_c_plugin.h>
+
 #include <unistd.h>
 
 #include <cstdio>
@@ -237,7 +239,7 @@ OverlayBridge::~OverlayBridge() {
   }
 #endif
   CancelHide();
-  overlay_ = nullptr;
+  DropOverlay();
   g_clear_object(&to_overlay_);
   g_clear_object(&events_);
   g_clear_object(&control_);
@@ -280,9 +282,15 @@ void OverlayBridge::OnOverlayCall(FlMethodChannel* channel, FlMethodCall* call,
 
 bool OverlayBridge::EnsureOverlay(std::string* failure) {
   if (overlay_ && overlay_->ok()) return true;
+  DropOverlay();
   auto overlay = std::make_unique<OverlayWindow>();
   if (!overlay->Create(failure)) return false;
   overlay_ = std::move(overlay);
+  // Call video is drawn on this engine's textures. See DropOverlay.
+  if (FlPluginRegistrar* registrar = overlay_->NewRegistrar()) {
+    flutter_webrtc_plugin_set_overlay_registrar(registrar);
+    g_object_unref(registrar);
+  }
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   to_overlay_ = fl_method_channel_new(overlay_->messenger(), kOverlayChannel,
@@ -290,6 +298,14 @@ bool OverlayBridge::EnsureOverlay(std::string* failure) {
   fl_method_channel_set_method_call_handler(to_overlay_, OnOverlayCall, this,
                                             nullptr);
   return true;
+}
+
+// Every way the overlay's engine ends goes through here, so that the video
+// renderers on its textures are disposed while it still runs. flutter_webrtc
+// lives as long as the app engine, longer than this one.
+void OverlayBridge::DropOverlay() {
+  if (overlay_) flutter_webrtc_plugin_set_overlay_registrar(nullptr);
+  overlay_ = nullptr;
 }
 
 void OverlayBridge::PushState(const gchar* payload) {
@@ -359,7 +375,7 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
       // fresh one, which announces itself and is sent everything again.
       stale_ = false;
       g_clear_object(&to_overlay_);
-      overlay_ = nullptr;
+      DropOverlay();
       if (!EnsureOverlay(&failure)) {
         return FL_METHOD_RESPONSE(fl_method_error_response_new(
             "overlay_unavailable", failure.c_str(), nullptr));

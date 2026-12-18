@@ -7,6 +7,7 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include "chat_windows.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "overlay_bridge.h"
 #include "screencast/screencast_plugin.h"
@@ -29,6 +30,8 @@ struct _MyApplication {
   gint normal_y;
   gboolean has_normal_position;
   guint geometry_timer;
+  // `hardline/chat_windows`: chats in windows of their own.
+  ChatWindowHost* chat_windows;
   // The call overlay's control channel and its window, once shown
   // (overlay_bridge.h). Lives as long as the app's engine.
   OverlayBridge* overlay_bridge;
@@ -145,6 +148,17 @@ static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
   self->window_state = event->new_window_state;
   schedule_geometry_report(self);
   return FALSE;
+}
+
+// Closing the main window while chat windows are open: they close first,
+// through Dart, then this window closes again. Connected before the view is
+// realized, so it runs before the engine's own handler, which asks the app
+// whether it may quit.
+static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
+                                 gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  return self->chat_windows != nullptr &&
+         chat_window_host_close_all_first(self->chat_windows);
 }
 
 static void window_destroy_cb(GtkWidget* widget, gpointer user_data) {
@@ -304,6 +318,7 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb),
                    self);
   g_signal_connect(window, "destroy", G_CALLBACK(window_destroy_cb), self);
+  g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -334,6 +349,11 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->windows_channel, windows_method_call_cb, self, nullptr);
 
+  self->chat_windows = chat_window_host_new(
+      fl_view_get_engine(view), window,
+      undecorated      ? WindowFrame::kNone
+      : use_header_bar ? WindowFrame::kHeaderBar
+                       : WindowFrame::kSystem);
   self->overlay_bridge = new OverlayBridge(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)));
 
@@ -388,6 +408,7 @@ static void my_application_dispose(GObject* object) {
     self->geometry_timer = 0;
   }
   g_clear_object(&self->windows_channel);
+  g_clear_pointer(&self->chat_windows, chat_window_host_free);
   delete self->overlay_bridge;
   self->overlay_bridge = nullptr;
   self->window = nullptr;

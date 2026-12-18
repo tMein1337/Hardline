@@ -30,7 +30,8 @@
 // process-global `g_shared_instance` that the most recent registration
 // overwrites, so registering it twice would leave the app's own calls talking
 // to the overlay's plugin instance. The overlay needs nothing but the message
-// channel the bridge gives it.
+// channel the bridge gives it -- and, for video, its texture registrar, which
+// the app engine's flutter_webrtc creates renderers on (see `registrar()`).
 // The colour the overlay treats as "show the game through here", until Dart
 // says otherwise.
 //
@@ -73,6 +74,12 @@ class OverlayWindow {
   // The overlay engine's messenger, for the bridge to relay state over.
   // Null until Create has succeeded.
   flutter::BinaryMessenger* messenger() const;
+
+  // A plugin registrar of the overlay engine, for the app engine's
+  // flutter_webrtc to create video textures on. The overlay draws them with a
+  // plain `Texture` widget; the frames never pass through Dart. Null until
+  // Create has succeeded.
+  FlutterDesktopPluginRegistrarRef registrar() const;
 
   void Show();
   void Hide();

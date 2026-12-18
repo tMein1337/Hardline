@@ -110,6 +110,10 @@ class OverlayModel extends ChangeNotifier {
   Set<String> get speaking => _speaking;
   Set<String> _speaking = const {};
 
+  /// See [OverlaySpeaking.held].
+  Set<String> get held => _held;
+  Set<String> _held = const {};
+
   /// How opaque the HUD paints itself, 0..255; see [OverlayOpacity]. Stays
   /// at full where the window does the fading.
   int get opacity => _opacity;
@@ -158,8 +162,12 @@ class OverlayModel extends ChangeNotifier {
     } else if (message is OverlaySpeaking) {
       // The hot path. A set of ids, several times a second, and nothing else —
       // avatars are kilobytes and do not belong in a message sent at that rate.
-      if (setEquals(_speaking, message.userIds)) return;
+      if (setEquals(_speaking, message.userIds) &&
+          setEquals(_held, message.held)) {
+        return;
+      }
       _speaking = message.userIds;
+      _held = message.held;
       notifyListeners();
     }
   }
@@ -262,6 +270,7 @@ class OverlayRoot extends StatelessWidget {
                         editing: snapshot.editing,
                       ),
                 speaking: model.speaking,
+                held: model.held,
                 onDrag: snapshot.editing ? model.drag : null,
                 onDragEnd: snapshot.editing ? model.commitDrag : null,
                 onEditDone: snapshot.editing ? model.finishEditing : null,

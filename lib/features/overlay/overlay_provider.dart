@@ -11,6 +11,7 @@ import '../voice/call_controller_provider.dart';
 import 'overlay_channel.dart';
 import 'overlay_controller.dart';
 import 'overlay_prefs_controller.dart';
+import 'overlay_video.dart';
 
 /// The one channel to the runner, shared by everything that talks to it.
 ///
@@ -60,6 +61,8 @@ final overlayControllerProvider = Provider<OverlayController>((ref) {
       );
       return fetchAvatarBytes(uri, ref.read(mediaRequestHeaders));
     },
+    // Only where the overlay exists: the renderer lives on its engine.
+    openVideo: OverlayChannel.isSupported ? openOverlayVideo : null,
   );
 
   ref.onDispose(() => unawaited(controller.dispose()));
@@ -107,6 +110,8 @@ final overlayDriverProvider = Provider<void>((ref) {
       plate: palette.floatingSurface,
       accent: palette.accent,
       onAccent: palette.textOnAccent,
+      quietRing: palette.textMuted,
+      danger: palette.voiceControlDanger,
     ),
   );
 

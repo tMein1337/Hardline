@@ -171,7 +171,7 @@ class SideCard extends ConsumerWidget {
               child: chat
                   ? const SideChatView()
                   : switch (tab) {
-                      SideTab.members => const _MembersTab(),
+                      SideTab.members => const RoomMembersList(),
                       SideTab.media => const MediaTab(),
                       SideTab.threads => const _ThreadsTab(),
                       SideTab.activity => const _ActivityTab(),
@@ -227,15 +227,18 @@ class _TabChip extends StatelessWidget {
   }
 }
 
-/// Who is in the open room.
-class _MembersTab extends ConsumerStatefulWidget {
-  const _MembersTab();
+/// Who is in [roomId], or in the open room: the side card's members tab,
+/// and the members card of a chat window.
+class RoomMembersList extends ConsumerStatefulWidget {
+  const RoomMembersList({super.key, this.roomId});
+
+  final String? roomId;
 
   @override
-  ConsumerState<_MembersTab> createState() => _MembersTabState();
+  ConsumerState<RoomMembersList> createState() => _RoomMembersListState();
 }
 
-class _MembersTabState extends ConsumerState<_MembersTab> {
+class _RoomMembersListState extends ConsumerState<RoomMembersList> {
   final _search = TextEditingController();
 
   @override
@@ -246,7 +249,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
 
   @override
   Widget build(BuildContext context) {
-    final roomId = ref.watch(activeRoomIdProvider);
+    final roomId = widget.roomId ?? ref.watch(activeRoomIdProvider);
     if (roomId == null) {
       return _TabHint(l10n.openRoomSeeWho);
     }
