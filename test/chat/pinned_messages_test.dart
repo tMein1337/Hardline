@@ -624,31 +624,36 @@ void main() {
       expect(sent.current(room), [r'$a', r'$w', r'$x']);
     });
 
-    test('a limited sync without a newer pins event keeps ours', () async {
+    test('a limited sync asked for before our answer keeps ours', () async {
       final room = client.addRoom(_room, levels: {client.me: 50});
-      pin([r'$a']);
+      pin([r'$a', r'$b']);
       final container = ProviderContainer(
         overrides: [clientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
       final sent = container.read(sentPinsProvider.notifier);
       client.holdState = true;
+      MatrixEvent theirs(String id) => MatrixEvent(
+        type: EventTypes.RoomPinnedEvents,
+        content: {
+          'pinned': [r'$a', r'$b'],
+        },
+        senderId: '@mod:example.org',
+        stateKey: '',
+        eventId: id,
+        originServerTs: DateTime.now(),
+      );
 
       await sent.setPinned(room, r'$a', pinned: false);
-      client.stateEvent(
-        room,
-        MatrixEvent(
-          type: EventTypes.RoomName,
-          content: {'name': 'Room'},
-          senderId: '@mod:example.org',
-          stateKey: '',
-          eventId: r'$name',
-          originServerTs: DateTime.now(),
-        ),
-        limited: true,
-      );
+      // Made before our write was stored: ours is still to come.
+      client.stateEvent(room, theirs(r'$t1'), limited: true);
       await pumpEventQueue();
-      expect(sent.current(room), isEmpty);
+      expect(sent.current(room), [r'$b']);
+
+      // Asked for after the answer, and without ours: ours was older.
+      client.stateEvent(room, theirs(r'$t2'), limited: true);
+      await pumpEventQueue();
+      expect(sent.current(room), [r'$a', r'$b']);
     });
 
     test('pins taken from the second card go back there', () async {

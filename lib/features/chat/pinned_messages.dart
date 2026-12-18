@@ -85,6 +85,10 @@ class _Write {
   /// The state event the server made of it, once it has answered.
   String? eventId;
 
+  /// How many syncs had come when the server answered. The one after that
+  /// may have been asked for, and made, before the write was stored.
+  int answeredAfterSyncs = 0;
+
   /// Lets go of it if no sync ever brings [eventId].
   Timer? expiry;
 }
@@ -102,10 +106,10 @@ class _Write {
 /// (every write before it with it). Syncs come in the server's order, so
 /// what somebody else changed before it is under it, and what they changed
 /// after it is in the room's list by then: either way the room's list is
-/// right from there on. A limited sync leaves out what came in between, so
-/// a write it does not bring was older than a pins event of somebody else's
-/// that it shows. Any write that
-/// still never comes back is let go after a while.
+/// right from there on. A limited sync leaves out what came in between, so a
+/// write it does not bring is older than it, provided the sync was asked for
+/// after the answer. Any write that still never comes back is let go after
+/// a while.
 class SentPins extends Notifier<Map<String, int>> {
   final _writes = <String, List<_Write>>{};
   final _queues = <String, Future<void>>{};
@@ -114,8 +118,8 @@ class SentPins extends Notifier<Map<String, int>> {
   /// server's answer to the request.
   final _seen = <String, List<String>>{};
 
-  /// The pins events the server made of this account's writes, by room.
-  final _ownIds = <String, Set<String>>{};
+  /// Syncs heard so far. The client asks for each only once the last is in.
+  int _syncs = 0;
 
   static const heldFor = Duration(minutes: 2);
   static const _seenKept = 50;
@@ -130,6 +134,11 @@ class SentPins extends Notifier<Map<String, int>> {
           write.expiry?.cancel();
         }
       }
+      // Another account, or none: nothing of this one's may linger.
+      _writes.clear();
+      _queues.clear();
+      _seen.clear();
+      _syncs = 0;
     });
     return const {};
   }
@@ -144,6 +153,7 @@ class SentPins extends Notifier<Map<String, int>> {
   }
 
   void _onSync(SyncUpdate sync) {
+    _syncs++;
     final joined = sync.rooms?.join;
     if (joined == null) return;
     for (final MapEntry(key: roomId, value: update) in joined.entries) {
@@ -160,21 +170,18 @@ class SentPins extends Notifier<Map<String, int>> {
         if (seen.length > _seenKept) seen.removeAt(0);
         if (writes != null) changed |= _arrive(writes, event.eventId);
       }
-      // Only past a pins event of somebody else's: a limited sync computed
-      // before our write was stored can still come after its answer.
-      final skipped =
-          (update.timeline?.limited ?? false) &&
-          events.any((e) => !(_ownIds[roomId]?.contains(e.eventId) ?? false));
-      if (skipped && writes != null) {
-        final answered = [
-          for (final write in writes)
-            if (write.eventId != null) write,
+      if (update.timeline?.limited ?? false) {
+        // Asked for after the answer, so made after the write was stored.
+        final skipped = [
+          for (final write in writes ?? const <_Write>[])
+            if (write.eventId != null && _syncs > write.answeredAfterSyncs + 1)
+              write,
         ];
-        for (final write in answered) {
+        for (final write in skipped) {
           write.expiry?.cancel();
-          writes.remove(write);
+          writes!.remove(write);
         }
-        changed |= answered.isNotEmpty;
+        changed |= skipped.isNotEmpty;
       }
       if (changed) _changed(roomId);
     }
@@ -210,10 +217,9 @@ class SentPins extends Notifier<Map<String, int>> {
       }
       try {
         final eventId = await room.setPinnedEvents(next);
-        write.eventId = eventId;
-        final own = _ownIds[roomId] ??= {};
-        own.add(eventId);
-        if (own.length > _seenKept) own.remove(own.first);
+        write
+          ..eventId = eventId
+          ..answeredAfterSyncs = _syncs;
       } catch (_) {
         writes.remove(write);
         _changed(roomId);
