@@ -222,6 +222,20 @@ void main() {
             .alpha,
         7,
       );
+      final numbered =
+          decodeOverlayMessage('{"kind":"opacity","alpha":0,"fade":3}')!
+              as OverlayOpacity;
+      expect(numbered.fade, 3);
+    });
+
+    test('faded keeps the pattern the Linux runner reads back', () {
+      // linux/runner/overlay_bridge.cc matches it with a fixed sscanf format.
+      expect(const OverlayFaded(12).encode(), '{"kind":"faded","fade":12}');
+      expect(
+        (decodeOverlayMessage(const OverlayFaded(12).encode())! as OverlayFaded)
+            .fade,
+        12,
+      );
     });
   });
 }

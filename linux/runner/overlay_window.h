@@ -73,16 +73,6 @@ class OverlayWindow {
   void Hide();
   bool visible() const { return visible_; }
 
-  // Whether the window may be mapped. The bridge holds it back on the first
-  // show of a session, until the overlay has drawn the call it was shown
-  // for, so nothing drawn before the first fade arrived is on screen. Later
-  // shows map it at once; see OverlayBridge::FinishHide for why that is
-  // safe and why it has to be.
-  void SetRevealed(bool revealed);
-
-  // Whether the window has been on screen at least once.
-  bool mapped_before() const { return mapped_before_; }
-
   // Whether the mouse falls through to whatever is underneath. Off while the
   // HUD is being dragged into place.
   void SetClickThrough(bool click_through);
@@ -94,7 +84,7 @@ class OverlayWindow {
   static std::vector<Monitor> EnumerateMonitors();
 
  private:
-  // Maps or unmaps the window to match `wanted_`, `revealed_` and whether
+  // Maps or unmaps the window to match `wanted_` and whether
   // anything composites.
   void Update();
   // The input region: none while click-through, the whole window otherwise.
@@ -120,8 +110,6 @@ class OverlayWindow {
   // that quits takes the window down, and one that comes back puts it up
   // again, without Dart knowing either happened.
   bool wanted_ = false;
-  bool revealed_ = false;
-  bool mapped_before_ = false;
   bool click_through_ = true;
   std::string monitor_id_;
   guint raise_timer_ = 0;

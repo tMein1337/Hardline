@@ -48,7 +48,9 @@ class OverlayBridge {
 
   bool EnsureOverlay(std::string* failure);
   void PushState(const gchar* payload);
-  void PushOpacity(int alpha);
+  // `fade` numbers a fade to zero that the overlay must confirm; see
+  // `OverlayOpacity.fade` in lib/features/overlay/overlay_wire.dart.
+  void PushOpacity(int alpha, unsigned fade = 0);
   void Emit(const gchar* method, FlValue* arguments);
 
   // A hide in two steps: the overlay fades itself out, then the window is
@@ -73,6 +75,12 @@ class OverlayBridge {
   std::unique_ptr<OverlayWindow> overlay_;
   bool hiding_ = false;
   guint hide_timer_ = 0;
+  // The fade the current hide waits for, out of a running count.
+  unsigned hide_fade_ = 0;
+  unsigned fade_serial_ = 0;
+  // A hide gave up waiting, so the window may still hold the last call's
+  // roster. The next show replaces the overlay rather than map that.
+  bool stale_ = false;
 
   // X11: the root window's events are watched (focus changes, hotkeys).
   bool x11_ = false;

@@ -450,10 +450,12 @@ void main() {
       await tester.pumpWidget(OverlayRoot(model: overlay));
       for (var i = 0; i < 2; i++) {
         said.clear();
-        overlay.receive(const OverlayOpacity(0).encode());
+        overlay.receive(OverlayOpacity(0, fade: i + 7).encode());
         expect(said, isEmpty);
         await tester.pump();
-        expect(decoded().single, isA<OverlayFaded>());
+        // Echoes which fade it answers, so a late answer to an earlier one
+        // cannot end a hide early.
+        expect((decoded().single! as OverlayFaded).fade, i + 7);
       }
     });
 

@@ -311,14 +311,22 @@ class OverlayEditDone {
 /// its own pixels instead. Windows and macOS fade the window and never send it.
 @immutable
 class OverlayOpacity {
-  const OverlayOpacity(this.alpha);
+  const OverlayOpacity(this.alpha, {this.fade = 0});
 
-  factory OverlayOpacity.fromJson(Map<String, Object?> json) =>
-      OverlayOpacity(json['alpha'] is int ? json['alpha']! as int : 255);
+  factory OverlayOpacity.fromJson(Map<String, Object?> json) => OverlayOpacity(
+    json['alpha'] is int ? json['alpha']! as int : 255,
+    fade: json['fade'] is int ? json['fade']! as int : 0,
+  );
 
   final int alpha;
 
-  String encode() => jsonEncode({'kind': 'opacity', 'alpha': alpha});
+  /// Which fade to zero this is, echoed back in [OverlayFaded]. The runner
+  /// numbers the fade that a hide starts, so a late answer to an earlier
+  /// idle fade cannot end the hide before the empty frame is drawn.
+  final int fade;
+
+  String encode() =>
+      jsonEncode({'kind': 'opacity', 'alpha': alpha, 'fade': fade});
 }
 
 /// The overlay isolate saying it has drawn itself invisible.
@@ -331,9 +339,17 @@ class OverlayOpacity {
 /// while the window is unmapped, so that call would never draw.
 @immutable
 class OverlayFaded {
-  const OverlayFaded();
+  const OverlayFaded([this.fade = 0]);
 
-  String encode() => jsonEncode({'kind': 'faded'});
+  factory OverlayFaded.fromJson(Map<String, Object?> json) =>
+      OverlayFaded(json['fade'] is int ? json['fade']! as int : 0);
+
+  /// The [OverlayOpacity.fade] this answers.
+  final int fade;
+
+  /// Field order matters: linux/runner/overlay_bridge.cc reads it back with a
+  /// fixed pattern.
+  String encode() => jsonEncode({'kind': 'faded', 'fade': fade});
 }
 
 /// The overlay isolate saying it is listening.
@@ -405,7 +421,7 @@ Object? decodeOverlayMessage(String? payload) {
       'edit' => OverlayEdit.fromJson(json),
       'editDone' => const OverlayEditDone(),
       'opacity' => OverlayOpacity.fromJson(json),
-      'faded' => const OverlayFaded(),
+      'faded' => OverlayFaded.fromJson(json),
       'ready' => const OverlayReady(),
       'drawn' => OverlayDrawn.fromJson(json),
       _ => null,

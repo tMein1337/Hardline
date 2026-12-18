@@ -226,15 +226,10 @@ void OverlayWindow::Hide() {
   Update();
 }
 
-void OverlayWindow::SetRevealed(bool revealed) {
-  revealed_ = revealed;
-  Update();
-}
-
 void OverlayWindow::Update() {
   if (window_ == nullptr) return;
   const bool show =
-      wanted_ && revealed_ && gdk_screen_is_composited(screen_);
+      wanted_ && gdk_screen_is_composited(screen_);
   if (show == visible_) return;
   visible_ = show;
   if (!show) {
@@ -246,7 +241,6 @@ void OverlayWindow::Update() {
     return;
   }
   gtk_widget_show(GTK_WIDGET(window_));
-  mapped_before_ = true;
   ApplyInputRegion();
   if (!layer_shell_) {
     GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window_));

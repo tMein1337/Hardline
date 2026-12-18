@@ -74,6 +74,11 @@ void runOverlayApp() {
   // thread that is running it.
   final model = OverlayModel(
     send: (payload) => _channel.invokeMethod<void>('event', payload),
+    // On Linux the HUD does its own fading, and the window is mapped the
+    // moment the first call shows it: start invisible, so nothing is on
+    // screen until the app reveals what has been drawn. Elsewhere the window
+    // fades and the HUD always paints at full.
+    initialOpacity: !kIsWeb && Platform.isLinux ? 0 : 255,
   );
   _channel.setMethodCallHandler((call) async {
     if (call.method == 'state') model.receive(call.arguments as String?);
@@ -90,7 +95,8 @@ void runOverlayApp() {
 /// see [runOverlayApp] — and so the conversation with the app can be tested
 /// without a second engine to have it in.
 class OverlayModel extends ChangeNotifier {
-  OverlayModel({required this.send});
+  OverlayModel({required this.send, int initialOpacity = 255})
+    : _opacity = initialOpacity;
 
   /// Hands a message to the app. Failures are the caller's to ignore: there
   /// is nobody in this isolate to report them to.
@@ -107,7 +113,7 @@ class OverlayModel extends ChangeNotifier {
   /// How opaque the HUD paints itself, 0..255; see [OverlayOpacity]. Stays
   /// at full where the window does the fading.
   int get opacity => _opacity;
-  int _opacity = 255;
+  int _opacity;
 
   /// The layout as the user is dragging it, before the app has written it back.
   ///
@@ -148,7 +154,7 @@ class OverlayModel extends ChangeNotifier {
         notifyListeners();
       }
       // Confirmed even when nothing changed: the runner is waiting for it.
-      if (alpha == 0) _confirmFadedAfterFrame();
+      if (alpha == 0) _confirmFadedAfterFrame(message.fade);
     } else if (message is OverlaySpeaking) {
       // The hot path. A set of ids, several times a second, and nothing else —
       // avatars are kilobytes and do not belong in a message sent at that rate.
@@ -178,9 +184,9 @@ class OverlayModel extends ChangeNotifier {
     binding.scheduleFrame();
   }
 
-  void _confirmFadedAfterFrame() {
+  void _confirmFadedAfterFrame(int fade) {
     final binding = SchedulerBinding.instance;
-    binding.addPostFrameCallback((_) => _send(const OverlayFaded().encode()));
+    binding.addPostFrameCallback((_) => _send(OverlayFaded(fade).encode()));
     binding.scheduleFrame();
   }
 

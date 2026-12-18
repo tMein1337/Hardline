@@ -23,8 +23,10 @@ constexpr char kControlChannel[] = "hardline/overlay";
 constexpr char kEventChannel[] = "hardline/overlay_events";
 constexpr char kOverlayChannel[] = "hardline/overlay_state";
 
-// `OverlayFaded.encode()` in lib/features/overlay/overlay_wire.dart.
-constexpr char kFadedEvent[] = "{\"kind\":\"faded\"}";
+// `OverlayFaded.encode()` in lib/features/overlay/overlay_wire.dart, which
+// names the fade it answers (`OverlayOpacity.fade`).
+constexpr char kFadedPattern[] = "{\"kind\":\"faded\",\"fade\":%u}";
+constexpr char kFadedPrefix[] = "{\"kind\":\"faded\"";
 
 // How long a hide waits for the overlay to report it has faded before the
 // window is unmapped anyway.
@@ -258,9 +260,16 @@ void OverlayBridge::OnOverlayCall(FlMethodChannel* channel, FlMethodCall* call,
   if (g_strcmp0(fl_method_call_get_name(call), "event") == 0 &&
       args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
     // `OverlayFaded`, the overlay's answer to a hide, is this file's own
-    // business; see FinishHide.
-    if (g_strcmp0(fl_value_get_string(args), kFadedEvent) == 0) {
-      if (bridge->hiding_) bridge->FinishHide();
+    // business; see FinishHide. Only the answer to the hide's own fade ends
+    // it: an answer to an earlier idle fade to zero can arrive late, while
+    // the overlay was since drawn at full again.
+    const gchar* event = fl_value_get_string(args);
+    if (g_str_has_prefix(event, kFadedPrefix)) {
+      unsigned fade = 0;
+      if (bridge->hiding_ && std::sscanf(event, kFadedPattern, &fade) == 1 &&
+          fade == bridge->hide_fade_) {
+        bridge->FinishHide();
+      }
     } else {
       bridge->Emit("overlayEvent", args);
     }
@@ -291,16 +300,12 @@ void OverlayBridge::PushState(const gchar* payload) {
 }
 
 // `OverlayOpacity` in lib/features/overlay/overlay_wire.dart.
-void OverlayBridge::PushOpacity(int alpha) {
+void OverlayBridge::PushOpacity(int alpha, unsigned fade) {
   alpha = alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha);
-  // The first value above zero after `show` is the app's reveal: see
-  // OverlayWindow::SetRevealed. Zero after that is only a fade (an idle
-  // opacity of 0), and the window stays mapped through it — mapping it
-  // again would make a new layer surface each time somebody spoke.
-  if (overlay_ && alpha > 0) overlay_->SetRevealed(true);
-  char payload[48];
-  std::snprintf(payload, sizeof(payload), "{\"kind\":\"opacity\",\"alpha\":%d}",
-                alpha);
+  char payload[72];
+  std::snprintf(payload, sizeof(payload),
+                "{\"kind\":\"opacity\",\"alpha\":%d,\"fade\":%u}", alpha,
+                fade);
   PushState(payload);
 }
 
@@ -347,18 +352,31 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
           "overlay_unavailable", failure.c_str(), nullptr));
     }
     CancelHide();
+    if (stale_) {
+      // The last hide timed out, so the window may still hold the last
+      // call's roster, and mapping it would put that on screen. An engine
+      // that did not answer in time is not worth keeping either: start a
+      // fresh one, which announces itself and is sent everything again.
+      stale_ = false;
+      g_clear_object(&to_overlay_);
+      overlay_ = nullptr;
+      if (!EnsureOverlay(&failure)) {
+        return FL_METHOD_RESPONSE(fl_method_error_response_new(
+            "overlay_unavailable", failure.c_str(), nullptr));
+      }
+    }
     overlay_->SetMonitor(StringArg(args, "monitor"));
     overlay_->SetClickThrough(BoolArg(args, "clickThrough", true));
     // Before the state, so the frame that draws it is already at this
     // opacity. The overlay engine may not be listening yet on the first
     // show; it then announces itself and the app sends everything again.
     const int opacity = IntArg(args, "opacity", 255);
-    // Unmapped until revealed only before the window has ever been on
-    // screen. After that it holds an empty frame (see FinishHide), and it has
-    // to be mapped for the engine to draw at all: GTK stops its frames while
-    // the window is unmapped, so the call would never be drawn and never
-    // revealed.
-    overlay_->SetRevealed(opacity > 0 || overlay_->mapped_before());
+    // Mapped at once, whatever the opacity: GTK stops the engine's frames
+    // while the window is unmapped, so a window held back until the call had
+    // been drawn would never be drawn. Nothing stale shows meanwhile. A new
+    // overlay paints nothing until it is told an opacity (see `OverlayModel`
+    // in overlay_app.dart), and a hidden one was left holding an empty frame
+    // (see FinishHide).
     PushOpacity(opacity);
     if (!overlay_->Show()) {
       return FL_METHOD_RESPONSE(fl_method_error_response_new(
@@ -374,8 +392,9 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
       // frame the window holds when it is mapped for the next call is not
       // this call's roster. See FinishHide.
       hiding_ = true;
+      hide_fade_ = ++fade_serial_;
       overlay_->SetClickThrough(true);
-      PushOpacity(0);
+      PushOpacity(0, hide_fade_);
       if (hide_timer_ != 0) g_source_remove(hide_timer_);
       hide_timer_ = g_timeout_add(kHideTimeoutMs, OnHideTimeout, this);
     } else if (overlay_) {
@@ -453,6 +472,8 @@ gboolean OverlayBridge::OnHideTimeout(gpointer self) {
   auto* bridge = static_cast<OverlayBridge*>(self);
   // Removed by returning; FinishHide must not remove it again.
   bridge->hide_timer_ = 0;
+  // Unmapped without the empty frame: see `stale_`.
+  bridge->stale_ = true;
   bridge->FinishHide();
   return G_SOURCE_REMOVE;
 }
