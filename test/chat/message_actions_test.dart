@@ -99,4 +99,41 @@ void main() {
 
     expect(find.byKey(const Key('message_action_copy')), findsNothing);
   });
+
+  testWidgets('copies a link to the message from the more menu', (
+    tester,
+  ) async {
+    await pumpBar(
+      tester,
+      message({'msgtype': MessageTypes.Text, 'body': 'hi'}),
+    );
+
+    await tester.tap(find.byKey(const Key('message_action_more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('message_action_copy_link')));
+    await tester.pumpAndSettle();
+
+    expect(copied, [
+      'https://matrix.to/#/!a%3Aexample.org/%241?via=example.org',
+    ]);
+    expect(find.text('Link copied.'), findsOneWidget);
+  });
+
+  testWidgets('a message still being sent offers no link', (tester) async {
+    final pending = Event(
+      content: {'msgtype': MessageTypes.Text, 'body': 'hi'},
+      type: EventTypes.Message,
+      eventId: 'local-1',
+      senderId: '@alice:example.org',
+      originServerTs: DateTime(2026),
+      room: room,
+      status: EventStatus.sending,
+    );
+    await pumpBar(tester, pending);
+
+    await tester.tap(find.byKey(const Key('message_action_more')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('message_action_copy_link')), findsNothing);
+  });
 }

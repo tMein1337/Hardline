@@ -17,6 +17,7 @@ import '../composer_target.dart';
 import '../forwarding.dart';
 import '../message_content.dart';
 import '../message_deletion.dart';
+import '../message_permalink.dart';
 import 'delete_message.dart';
 import '../threads/open_thread.dart';
 import '../threads/thread_summary.dart';
@@ -189,6 +190,14 @@ extension on MessageActionBar {
     final client = ref.read(clientProvider);
     final mine = original.senderId == client.userID;
     return [
+      // A message still on its way has no id a link could point at.
+      if (original.status.isSent)
+        CardAction(
+          key: const Key('message_action_copy_link'),
+          label: l10n.copyLink,
+          icon: Icons.link,
+          onTap: () => copyMessageLink(host, original),
+        ),
       CardAction(
         key: const Key('message_action_source'),
         label: l10n.viewSource,
