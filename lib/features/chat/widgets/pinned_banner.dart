@@ -149,6 +149,7 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
             builder: (context) => Hoverable(
               key: const Key('pinned_banner_list'),
               onTap: () => showPinnedMessages(context, widget.roomId),
+              focusable: true,
               builder: (context, hovered) => AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 height: 32,
@@ -306,7 +307,9 @@ class PinnedTabReturn {
     required this.chat,
   });
 
-  final SideTab tab;
+  /// Null when the card already showed the pins: closing then picks
+  /// another tab.
+  final SideTab? tab;
   final bool close;
 
   /// Whether the card showed the call's chat.
@@ -315,7 +318,17 @@ class PinnedTabReturn {
 
 class PinnedTabReturnNotifier extends Notifier<PinnedTabReturn?> {
   @override
-  PinnedTabReturn? build() => null;
+  PinnedTabReturn? build() {
+    // Whoever leaves the pins by hand (another tab, the card closed) has
+    // made the way back their own; a later toggle starts from there.
+    ref.listen(shellPrefsProvider.select((prefs) => prefs.sideTab), (_, tab) {
+      if (tab != SideTab.pinned) state = null;
+    });
+    ref.listen(sideCardShownProvider, (_, shown) {
+      if (!shown) state = null;
+    });
+    return null;
+  }
 
   void set(PinnedTabReturn? value) => state = value;
 }
@@ -331,11 +344,15 @@ Future<void> openPinnedTab(ProviderContainer container) async {
   final before = container.read(shellPrefsProvider).sideTab;
   final wasOpen = container.read(sideCardShownProvider);
   final chat = container.read(sideChatShownProvider);
-  if (before != SideTab.pinned || chat) {
-    container
-        .read(pinnedTabReturnProvider.notifier)
-        .set(PinnedTabReturn(tab: before, close: !wasOpen, chat: chat));
-  }
+  container
+      .read(pinnedTabReturnProvider.notifier)
+      .set(
+        PinnedTabReturn(
+          tab: before == SideTab.pinned ? null : before,
+          close: !wasOpen,
+          chat: chat,
+        ),
+      );
   container.read(sideChatShownProvider.notifier).set(false);
   await shell.showTab(SideTab.pinned);
   if (!wasOpen) await shell.setSideCard(open: true);

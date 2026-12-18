@@ -96,6 +96,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
 
   @override
   void dispose() {
+    _listened?.removeListener(_onTimeline);
     _undoTimer?.cancel();
     _search.dispose();
     super.dispose();
@@ -204,16 +205,40 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   final Set<String> _prefetched = {};
 
   /// Fetches every pin, so that search finds the ones the list has not
-  /// drawn yet. Each answer rebuilds the list once.
+  /// drawn yet. Each answer rebuilds the list once. Nothing is asked before
+  /// the room's timeline has opened; a pin that could not be found is
+  /// asked for again after a while, as the controller allows.
   void _prefetch(TimelineController controller, List<String> ids) {
+    if (controller.timeline == null) return;
     for (final id in ids) {
-      if (!_prefetched.add(id) || controller.knownEvent(id) != null) continue;
+      if (controller.knownEvent(id) != null || !_prefetched.add(id)) continue;
       unawaited(
-        controller.fetchEvent(id).then((_) {
-          if (mounted) setState(() {});
+        controller.fetchEvent(id).then((event) {
+          if (!mounted) return;
+          if (event == null) {
+            Timer(_refetchAfter, () => _prefetched.remove(id));
+          }
+          setState(() {});
         }),
       );
     }
+  }
+
+  static const _refetchAfter = Duration(seconds: 30);
+
+  /// The timeline listened to, so that search sees the room once it has
+  /// opened and what it loads later.
+  TimelineController? _listened;
+
+  void _listen(TimelineController controller) {
+    if (identical(controller, _listened)) return;
+    _listened?.removeListener(_onTimeline);
+    _listened = controller..addListener(_onTimeline);
+  }
+
+  void _onTimeline() {
+    final pins = ref.read(pinnedMessagesProvider(widget.roomId)).newestFirst;
+    if (pins.length >= kPinnedSearchFrom && mounted) setState(() {});
   }
 
   @override
@@ -225,6 +250,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final searching = count >= kPinnedSearchFrom;
     final query = searching ? _search.text.trim().toLowerCase() : '';
     final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    _listen(controller);
     if (searching) _prefetch(controller, order);
     final shown = query.isEmpty
         ? order
@@ -456,25 +482,50 @@ class PinnedEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(timelineControllerProvider(roomId));
-    final loaded = controller.loadedDisplayEvent(eventId);
-    if (loaded != null) return _card(context, ref, loaded, done: true);
-    return FutureBuilder<Event?>(
-      future: controller.fetchEvent(eventId),
-      builder: (context, snapshot) => _card(
-        context,
-        ref,
-        snapshot.data,
-        done: snapshot.connectionState == ConnectionState.done,
-      ),
+    // Heard, not only read: until the room's timeline has opened there is
+    // nothing to fetch with, and edits arrive as it changes.
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final loaded = controller.loadedDisplayEvent(eventId);
+        if (loaded != null) {
+          return _card(context, ref, controller, loaded, done: true);
+        }
+        if (controller.timeline == null) {
+          return _card(
+            context,
+            ref,
+            controller,
+            null,
+            done: controller.status == TimelineStatus.error,
+          );
+        }
+        return FutureBuilder<Event?>(
+          future: controller.fetchEvent(eventId),
+          builder: (context, snapshot) => _card(
+            context,
+            ref,
+            controller,
+            snapshot.data,
+            done: snapshot.connectionState == ConnectionState.done,
+          ),
+        );
+      },
     );
   }
 
   Widget _card(
     BuildContext context,
     WidgetRef ref,
+    TimelineController controller,
     Event? event, {
     required bool done,
   }) {
+    // The message as sent: what a reply, its thread and its time go by. The
+    // edited form in [event] is only for what is read.
+    final original = event == null
+        ? null
+        : controller.knownOriginal(eventId) ?? event;
     final colors = context.colors;
     final shapes = context.shapes;
     final deleted = event?.redacted ?? false;
@@ -485,7 +536,7 @@ class PinnedEntry extends ConsumerWidget {
         : displaySafeName(event.senderFromMemoryOrFallback.calcDisplayname());
     final date = event == null
         ? ''
-        : formatMessageTimestamp(event.originServerTs.toLocal());
+        : formatMessageTimestamp(original!.originServerTs.toLocal());
     final kind = event == null || deleted ? null : attachmentKindOf(event);
     final text = event == null || deleted || missing
         ? ''
@@ -497,6 +548,7 @@ class PinnedEntry extends ConsumerWidget {
     void openMenu(BuildContext anchor) {
       final host = Navigator.of(anchor, rootNavigator: true).context;
       final shown = event;
+      final sent = original;
       showContextCard<void>(
         anchor,
         width: 220,
@@ -507,24 +559,24 @@ class PinnedEntry extends ConsumerWidget {
                 key: const Key('pinned_menu_jump'),
                 label: l10n.jumpToMessage,
                 icon: Icons.arrow_forward,
-                onTap: () => onJump(event),
+                onTap: () => onJump(original),
               ),
-            if (shown != null && !deleted && !missing) ...[
+            if (shown != null && sent != null && !deleted && !missing) ...[
               CardAction(
                 key: const Key('pinned_menu_reply'),
                 label: l10n.reply,
                 icon: Icons.reply,
                 onTap: () {
-                  final root = threadRootIdOf(shown);
+                  final root = threadRootIdOf(sent);
                   ref
                       .read(composerTargetsProvider.notifier)
                       .replyTo(
-                        shown,
+                        sent,
                         scope: root == null
                             ? null
                             : composerScopeKey(roomId, threadRootId: root),
                       );
-                  onJump(shown);
+                  onJump(sent);
                 },
               ),
               CardAction(
@@ -550,8 +602,9 @@ class PinnedEntry extends ConsumerWidget {
     return Builder(
       builder: (anchor) => Hoverable(
         key: Key('pinned_entry_$eventId'),
-        onTap: deleted ? null : () => onJump(event),
+        onTap: deleted ? null : () => onJump(original),
         onSecondaryTap: () => openMenu(anchor),
+        focusable: true,
         cursor: deleted ? SystemMouseCursors.basic : SystemMouseCursors.click,
         builder: (context, hovered) => Semantics(
           button: !deleted,
@@ -631,6 +684,7 @@ class PinnedEntry extends ConsumerWidget {
                           child: Hoverable(
                             key: Key('pinned_more_$eventId'),
                             onTap: onToggleExpanded,
+                            focusable: true,
                             builder: (context, moreHovered) => Container(
                               height: 26,
                               padding: const EdgeInsets.fromLTRB(4, 0, 8, 0),
@@ -688,7 +742,7 @@ class PinnedEntry extends ConsumerWidget {
                                 key: Key('pinned_jump_$eventId'),
                                 icon: Icons.arrow_forward,
                                 tooltip: l10n.jumpToMessage,
-                                onTap: () => onJump(event),
+                                onTap: () => onJump(original),
                               ),
                             if (onUnpin case final unpin?)
                               _SmallIconButton(
@@ -930,6 +984,7 @@ class _SmallIconButton extends StatelessWidget {
         label: tooltip,
         child: Hoverable(
           onTap: onTap,
+          focusable: true,
           builder: (context, hovered) => Container(
             width: 26,
             height: 26,

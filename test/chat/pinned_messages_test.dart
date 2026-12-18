@@ -3,6 +3,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -353,6 +354,53 @@ void main() {
         expect(container.read(sideCardShownProvider), isTrue);
       },
     );
+
+    testWidgets('the keyboard reaches an entry and its actions', (
+      tester,
+    ) async {
+      final room = client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1']);
+      await list(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key(r'pinned_unpin_$1')), findsNothing);
+
+      // The ⋯ menu, then the entry itself.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(find.byKey(const Key(r'pinned_unpin_$1')), findsOneWidget);
+
+      // On to Jump, then Unpin, and the bar stays while focus is inside.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(find.byKey(const Key(r'pinned_unpin_$1')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(room.pinnedEventIds, isEmpty);
+    });
+
+    test('a tab picked by hand makes the way back its own', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+      );
+      addTearDown(container.dispose);
+      final shell = container.read(shellPrefsProvider.notifier);
+
+      // Opened from a closed card, then left and come back to by hand.
+      await openPinnedTab(container);
+      await shell.showTab(SideTab.threads);
+      await shell.showTab(SideTab.pinned);
+
+      await closePinnedTab(container);
+      expect(container.read(shellPrefsProvider).sideTab, isNot(SideTab.pinned));
+      expect(container.read(sideCardShownProvider), isTrue);
+    });
 
     test('undo puts back only what it took away', () {
       expect(

@@ -272,10 +272,26 @@ class TimelineController extends ChangeNotifier {
   /// What [fetchEvent] has found so far, for code that cannot wait.
   final _found = <String, Event>{};
 
+  /// The events behind [_found], as first sent.
+  final _foundOriginals = <String, Event>{};
+
   /// [eventId] as far as it is known without asking: in the loaded timeline,
   /// or fetched earlier.
   Event? knownEvent(String eventId) =>
       loadedDisplayEvent(eventId) ?? _found[eventId];
+
+  /// [eventId] as first sent, without its edits, as far as it is known
+  /// without asking. What a reply, a thread and the timestamp go by; the
+  /// edited form from [knownEvent] is only for what is drawn.
+  Event? knownOriginal(String eventId) {
+    final timeline = _timeline;
+    if (timeline != null) {
+      for (final event in timeline.events) {
+        if (event.eventId == eventId) return event;
+      }
+    }
+    return _foundOriginals[eventId];
+  }
 
   /// Fetches a message that is not in the loaded timeline.
   ///
@@ -290,6 +306,7 @@ class TimelineController extends ChangeNotifier {
         final event = await timeline.getEventById(eventId);
         if (event == null || _disposed) return event;
         final shown = event.getDisplayEvent(timeline);
+        _foundOriginals[eventId] = event;
         _found[eventId] = shown;
         return shown;
       } catch (error) {
