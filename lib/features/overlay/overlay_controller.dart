@@ -524,6 +524,10 @@ class OverlayController {
                   '`overlayMain` is missing from the library that holds '
                   '`main`.'}',
       );
+      // An overlay that never draws has no Done button either, and in edit
+      // mode the window takes the mouse over the whole monitor. Where there
+      // is no chord (Wayland, or none bound) nothing else would get out.
+      if (_editing) setEditing(false);
     });
   }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/overlay/overlay_layout.dart';
 import 'package:hardline/features/overlay/overlay_wire.dart';
@@ -235,21 +236,22 @@ void main() {
   });
 
   group('edit mode', () {
-    Widget editHost(OverlayLayout layout) => MaterialApp(
-      home: Material(
-        type: MaterialType.transparency,
-        child: SizedBox(
-          width: 800,
-          height: 600,
-          child: OverlayHud(
-            snapshot: snapshot(layout: layout, editing: true),
-            speaking: const {},
-            onEditDone: () {},
-            keyed: false,
+    Widget editHost(OverlayLayout layout, {VoidCallback? onDone}) =>
+        MaterialApp(
+          home: Material(
+            type: MaterialType.transparency,
+            child: SizedBox(
+              width: 800,
+              height: 600,
+              child: OverlayHud(
+                snapshot: snapshot(layout: layout, editing: true),
+                speaking: const {},
+                onEditDone: onDone ?? () {},
+                keyed: false,
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
 
     final done = find.byKey(const Key('overlay_edit_done'));
 
@@ -299,6 +301,19 @@ void main() {
       final rect = tester.getRect(done);
       expect(rect.top, greaterThan(tester.getBottomLeft(rowOf(alice)).dy));
       expect(rect.bottom, lessThanOrEqualTo(600));
+    });
+
+    testWidgets('Escape leaves edit mode like Done', (tester) async {
+      var finished = 0;
+      await tester.pumpWidget(
+        editHost(
+          const OverlayLayout(id: 'a', name: 'A', x: 0.1, y: 0.5),
+          onDone: () => finished++,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(finished, 1);
     });
   });
 }

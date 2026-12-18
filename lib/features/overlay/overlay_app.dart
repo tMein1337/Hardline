@@ -185,8 +185,16 @@ class OverlayModel extends ChangeNotifier {
   }
 
   void _confirmFadedAfterFrame(int fade) {
+    // Two frames, not one. A post-frame callback runs once the empty scene is
+    // handed to the engine, before it is on screen, and the runner unmaps the
+    // window on this answer: the window could keep the roster as its last
+    // picture and show it again on the next call. By the end of the frame
+    // after, the empty one has been presented.
     final binding = SchedulerBinding.instance;
-    binding.addPostFrameCallback((_) => _send(OverlayFaded(fade).encode()));
+    binding.addPostFrameCallback((_) {
+      binding.addPostFrameCallback((_) => _send(OverlayFaded(fade).encode()));
+      binding.scheduleFrame();
+    });
     binding.scheduleFrame();
   }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/util/initials.dart';
 import '../overlay_layout.dart';
@@ -80,7 +81,7 @@ class OverlayHud extends StatelessWidget {
           editing: editing,
         );
 
-        return Stack(
+        final hud = Stack(
           children: [
             if (editing) _EditVeil(palette: snapshot.palette, keyed: keyed),
             Positioned.fill(
@@ -139,6 +140,15 @@ class OverlayHud extends StatelessWidget {
               ),
             ),
           ],
+        );
+        final done = onEditDone;
+        if (!editing || done == null) return hud;
+        // Escape does what Done does. The window has the keyboard while it is
+        // being arranged, and a key is a way out that does not depend on
+        // finding the button.
+        return CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): done},
+          child: Focus(autofocus: true, child: hud),
         );
       },
     );

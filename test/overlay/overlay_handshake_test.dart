@@ -66,6 +66,9 @@ class _SilentChannel extends OverlayChannel {
   Future<void> setClickThrough(bool value) async {}
 
   @override
+  Future<void> setChromaKey(int argb) async {}
+
+  @override
   Future<void> pushState(String state) async => pushed.add(state);
 }
 
@@ -235,6 +238,26 @@ void main() {
 
       channel.say(OverlayDrawn(shownSerial()).encode());
       expect(channel.opacities.last, 255);
+    }, skip: !onWindows);
+
+    // Edit mode takes the mouse over the whole monitor. An overlay that never
+    // draws has no Done button, and on Wayland there is no chord: leave.
+    testWidgets('edit mode is left when nothing is ever drawn', (tester) async {
+      await controller.setPrefs(
+        const OverlayPrefsState(
+          enabled: true,
+          layouts: [
+            OverlayLayout(id: kDefaultOverlayLayoutId, name: 'Default'),
+          ],
+        ),
+      );
+      controller.setEditing(true);
+      await tester.pump(const Duration(seconds: 1));
+      expect(channel.shown, isTrue);
+      expect(controller.editing, isTrue);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.editing, isFalse);
     }, skip: !onWindows);
 
     group('when the overlay announces itself', () {
@@ -451,6 +474,10 @@ void main() {
       for (var i = 0; i < 2; i++) {
         said.clear();
         overlay.receive(OverlayOpacity(0, fade: i + 7).encode());
+        expect(said, isEmpty);
+        // Not after the frame that draws it empty, but the one after: only
+        // then is the empty frame certain to be on screen.
+        await tester.pump();
         expect(said, isEmpty);
         await tester.pump();
         // Echoes which fade it answers, so a late answer to an earlier one
