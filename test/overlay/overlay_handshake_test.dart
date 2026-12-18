@@ -372,6 +372,7 @@ void main() {
         fetchAvatar: (_, _) async => null,
       );
       addTearDown(dragging.dispose);
+      dragging.setEditing(true);
 
       channel.say(
         const OverlayEdit(
@@ -383,6 +384,17 @@ void main() {
       expect(persisted?.y, 0.25);
       // Only the position comes back; the id is the active layout's.
       expect(persisted?.id, kDefaultOverlayLayoutId);
+
+      // A drag released after edit mode ended is dropped: the active layout
+      // may no longer be the one that was being moved.
+      dragging.setEditing(false);
+      persisted = null;
+      channel.say(
+        const OverlayEdit(
+          OverlayLayout(id: 'ignored', name: 'ignored', x: 0.9, y: 0.9),
+        ).encode(),
+      );
+      expect(persisted, isNull);
     });
   });
 

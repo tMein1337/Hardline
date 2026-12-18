@@ -584,6 +584,11 @@ class OverlayController {
         // Only position comes back from a drag; everything else about the
         // layout is edited in settings, where there is room for labelled
         // controls.
+        //
+        // Not once edit mode has ended: a drag released after Escape or the
+        // chord would land on whatever layout is active by then, which is no
+        // longer the one that was being moved.
+        if (!_editing) return;
         persistLayout(activeLayout.copyWith(x: layout.x, y: layout.y));
       case OverlayEditDone():
         setEditing(false);
