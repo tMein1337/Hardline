@@ -34,15 +34,22 @@ import 'package:matrix/matrix.dart';
 /// own: if it throws halfway, what it wrote before is committed with the
 /// outer one.
 ///
-/// Only a transaction that is still running can be joined. Work that was
-/// started inside one and outlives it (the fetch above usually does) carries
-/// the zone along; when it opens a transaction later, it waits for the lock
-/// and gets a commit of its own like any other.
+/// Only a transaction that is still running its work can be joined. Work
+/// that was started inside one and outlives it (the fetch above usually
+/// does) carries the zone along; when it opens a transaction later, it is
+/// moved out of that zone, so that it waits for the lock and gets a commit
+/// of its own like any other.
+///
+/// The wait for joined work is bounded by [_joinedWorkLimit], so that joined
+/// work that waits for something only the end of the outer transaction
+/// would bring cannot hold the lock for good.
 mixin JoinsNestedTransactions on MatrixSdkDatabase {
   static final _zoneKey = Object();
 
-  /// The transaction that holds the store's lock and has not finished its
-  /// work yet, or null.
+  static const _joinedWorkLimit = Duration(seconds: 10);
+
+  /// The transaction that holds the store's lock and is still running its
+  /// work, or null.
   _Running? _running;
 
   @override
@@ -54,24 +61,41 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
       return joined;
     }
     final running = _Running();
-    return super.transaction(() async {
+    Future<void> run() => super.transaction(() async {
       _running = running;
       try {
         await runZoned(action, zoneValues: {_zoneKey: running});
-        // Joined work can still be writing after the outer action returned.
-        // Its errors belong to whoever started it, who gets them from the
-        // future returned above.
-        while (running.joined.isNotEmpty) {
-          final pending = List.of(running.joined);
-          running.joined.clear();
-          await Future.wait(
-            pending.map((f) => f.then((_) {}, onError: (_) {})),
-          );
-        }
       } finally {
+        // Also when the work threw: what joined it must not go on writing
+        // once the lock is free.
+        await _awaitJoined(running);
         _running = null;
       }
     });
+    // Started inside a transaction that is no longer running its work: the
+    // SDK would still count it as nested, during the commit, and let it
+    // through without the lock.
+    return outer is _Running ? Zone.root.run(run) : run();
+  }
+
+  /// Waits for the work that joined [running], also work that joins while
+  /// this waits. Its errors belong to whoever started it, who gets them from
+  /// the future [transaction] returned.
+  Future<void> _awaitJoined(_Running running) async {
+    final deadline = DateTime.now().add(_joinedWorkLimit);
+    while (running.joined.isNotEmpty) {
+      final pending = List.of(running.joined);
+      running.joined.clear();
+      final left = deadline.difference(DateTime.now());
+      try {
+        await Future.wait(
+          pending.map((f) => f.then((_) {}, onError: (_) {})),
+        ).timeout(left.isNegative ? Duration.zero : left);
+      } on TimeoutException {
+        Logs().w('Committing without joined store work that is still running');
+        return;
+      }
+    }
   }
 }
 
