@@ -184,8 +184,7 @@ class _PersonMenu extends ConsumerWidget {
           kContextDivider,
           // The drag into a pin zone, for keyboards and for anyone who would
           // rather not drag.
-          for (final zone in const [PinZone.top, PinZone.dock])
-            _pinAction(ref, zone, roomId),
+          ...dmPinActions(ref, roomId),
           if (client.getRoomById(roomId) case final room?)
             ...roomListActions(host, room).where((a) => a != kContextDivider),
           CardAction(
@@ -199,8 +198,14 @@ class _PersonMenu extends ConsumerWidget {
   }
 }
 
-/// Pins a direct chat to [zone], or unpins it: the drag into a pin zone, for
-/// keyboards and for anyone who would rather not drag.
+/// Pin or unpin a direct chat in each pin zone: the drag into a zone, for
+/// keyboards and for anyone who would rather not drag. The person menu and,
+/// for a chat with nobody else in it, the room menu both offer them.
+List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
+  for (final zone in const [PinZone.top, PinZone.dock])
+    _pinAction(ref, zone, roomId),
+];
+
 CardAction _pinAction(WidgetRef ref, PinZone zone, String roomId) {
   // Read now: the card is gone by the time an action runs.
   final pins = ref.read(pinsOf(zone).notifier);

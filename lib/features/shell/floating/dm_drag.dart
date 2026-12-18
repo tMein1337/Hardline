@@ -230,7 +230,7 @@ class _DeviceDraggable extends Draggable<DmDragData> {
           return drag;
         };
     }
-    return ImmediateMultiDragGestureRecognizer(
+    return _SlopMultiDragGestureRecognizer(
       supportedDevices: {
         for (final kind in PointerDeviceKind.values)
           if (!_touchKinds.contains(kind)) kind,
@@ -375,4 +375,37 @@ class _DashPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DashPainter old) =>
       old.color != color || old.shape != shape;
+}
+
+/// How far a mouse has to move with the button down before a click becomes
+/// a drag. Flutter's own mouse slop is 1 px, which turns a slightly shaky
+/// click into a drag.
+const _kMouseDragSlop = 6.0;
+
+class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
+  _SlopMultiDragGestureRecognizer({super.supportedDevices})
+    : super(debugOwner: null);
+
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
+      _SlopPointerState(event.position, event.kind, gestureSettings);
+
+  @override
+  String get debugDescription => 'dm drag';
+}
+
+class _SlopPointerState extends MultiDragPointerState {
+  _SlopPointerState(super.initialPosition, super.kind, super.gestureSettings);
+
+  @override
+  void checkForResolutionAfterMove() {
+    if (pendingDelta!.distance > _kMouseDragSlop) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) {
+    starter(initialPosition);
+  }
 }

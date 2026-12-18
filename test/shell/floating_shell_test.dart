@@ -926,6 +926,24 @@ void main() {
       expect(c.read(dmDragProvider), isNull);
     });
 
+    testWidgets('a shaky click on a chat still opens it', (tester) async {
+      await pump(tester);
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(3, 2));
+      await tester.pump();
+      expect(c.read(dmDragProvider), isNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), _dm);
+    });
+
     testWidgets('a finger swipe on a chat does not pick it up', (tester) async {
       await pump(tester);
       await showHome(tester);
