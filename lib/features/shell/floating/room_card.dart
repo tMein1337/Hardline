@@ -29,6 +29,8 @@ import '../split_view.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import '../../home/home_prefs.dart';
+import 'dm_drag.dart';
+import 'pin_zones.dart';
 import 'pinned_dms.dart';
 import 'shell_prefs.dart';
 import 'user_card.dart';
@@ -65,7 +67,13 @@ class RoomCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
-    final rooms = ref.watch(floatingRoomListProvider(spaceId)).items;
+    final isHome = spaceId == kHomeSpaceId;
+    final pinnedTop = isHome ? ref.watch(pinnedTopDmsProvider) : const [];
+    // Chats pinned to the top of Home are not listed a second time.
+    final rooms = [
+      for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
+        if (!pinnedTop.contains(room.id)) room,
+    ];
     final roomsTitle = spaceId == kHomeSpaceId
         ? l10n.directMessages
         : l10n.rooms;
@@ -77,8 +85,7 @@ class RoomCard extends ConsumerWidget {
     final doubleClickToJoin = ref.watch(
       voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
     );
-    final isHome = spaceId == kHomeSpaceId;
-    final pinned = ref.watch(pinnedDmsProvider);
+    final pinnedToDock = ref.watch(pinnedDmsProvider);
 
     return FloatingCard(
       child: SizedBox(
@@ -102,8 +109,11 @@ class RoomCard extends ConsumerWidget {
               ))
                 for (final invite in ref.watch(roomInvitesProvider).items)
                   InviteCard(key: ValueKey(invite.roomId), invite: invite),
+              const TopPinZone(),
             ],
-            if (entries.isEmpty) ...[
+            if (entries.isEmpty && pinnedTop.isNotEmpty)
+              const Spacer()
+            else if (entries.isEmpty) ...[
               CardSectionTitle(roomsTitle),
               Expanded(child: _EmptyRooms(spaceId: spaceId)),
             ] else
@@ -121,38 +131,42 @@ class RoomCard extends ConsumerWidget {
                       );
                     }
                     final room = entry as RoomListItem;
+                    final tile = RoomListTile(
+                      room: room,
+                      selected: visible.contains(room.id),
+                      pinnedToDock: pinnedToDock.contains(room.id),
+                      onTap: () => pickRoomFromList(
+                        ref,
+                        spaceId: spaceId,
+                        roomId: room.id,
+                      ),
+                      // As in the legacy column: only bound when it does
+                      // something, or every tap waits for it.
+                      onDoubleTap:
+                          callsAvailable &&
+                              doubleClickToJoin &&
+                              ref
+                                  .watch(voiceParticipantsProvider(room.id))
+                                  .isNotEmpty
+                          ? () => joinVoiceCall(
+                              context,
+                              room.id,
+                              room.voiceJoinability,
+                            )
+                          : null,
+                    );
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        RoomListTile(
-                          room: room,
-                          selected: visible.contains(room.id),
-                          pinned: pinned.contains(room.id),
-                          onTogglePin: room.isDirect
-                              ? () => ref
-                                    .read(pinnedDmsProvider.notifier)
-                                    .toggle(room.id)
-                              : null,
-                          onTap: () => pickRoomFromList(
-                            ref,
-                            spaceId: spaceId,
-                            roomId: room.id,
-                          ),
-                          // As in the legacy column: only bound when it does
-                          // something, or every tap waits for it.
-                          onDoubleTap:
-                              callsAvailable &&
-                                  doubleClickToJoin &&
-                                  ref
-                                      .watch(voiceParticipantsProvider(room.id))
-                                      .isNotEmpty
-                              ? () => joinVoiceCall(
-                                  context,
-                                  room.id,
-                                  room.voiceJoinability,
-                                )
-                              : null,
-                        ),
+                        // A direct chat can be dragged into a pin zone.
+                        if (room.isDirect)
+                          DmDraggable(
+                            key: Key('room_drag_${room.id}'),
+                            data: DmDragData.of(room),
+                            child: tile,
+                          )
+                        else
+                          tile,
                         VoiceChannelParticipants(roomId: room.id),
                       ],
                     );

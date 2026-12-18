@@ -153,6 +153,35 @@ void main() {
       expect(c.read(pinnedDockDmsProvider).items, isEmpty);
     });
 
+    test('the two pin zones are independent', () async {
+      final c = await container();
+      await c.read(pinnedDmsProvider.notifier).place(_dm, 0);
+      await c.read(pinnedTopDmsProvider.notifier).place(_dm, 0);
+      expect(c.read(pinnedZoneDmsProvider(PinZone.dock)).items, hasLength(1));
+      expect(c.read(pinnedZoneDmsProvider(PinZone.top)).items, hasLength(1));
+      await c.read(pinnedDmsProvider.notifier).unpin(_dm);
+      expect(c.read(pinnedDockDmsProvider).items, isEmpty);
+      expect(c.read(pinnedTopDmsProvider), [_dm]);
+      expect(
+        c
+            .read(prefsProvider)
+            .getStringList('pinned_dms_top_v1:@me:example.org'),
+        [_dm],
+      );
+    });
+
+    test('placing a pinned chat again moves it', () async {
+      final c = await container();
+      final pins = c.read(pinnedTopDmsProvider.notifier);
+      await pins.place('!a:x', 0);
+      await pins.place('!b:x', 1);
+      await pins.place('!c:x', 2);
+      await pins.place('!c:x', 0);
+      expect(c.read(pinnedTopDmsProvider), ['!c:x', '!a:x', '!b:x']);
+      await pins.place('!a:x', 99);
+      expect(c.read(pinnedTopDmsProvider), ['!c:x', '!b:x', '!a:x']);
+    });
+
     test('rooms are found where each layout files them', () async {
       expect(placeOfRoom(client, _dm, AppLayout.simple), kHomeSpaceId);
       expect(placeOfRoom(client, _loose, AppLayout.simple), kOtherRoomsId);
@@ -725,6 +754,104 @@ void main() {
         },
       );
       expect(find.byKey(const Key('dock_dm_$_dm')), findsOneWidget);
+    });
+
+    Future<void> showHome(WidgetTester tester) async {
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('chats pinned to the top sit above the others, once', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'pinned_dms_top_v1:@me:example.org': [_dm],
+        },
+      );
+      await showHome(tester);
+      expect(find.byKey(const Key('top_pin_zone')), findsOneWidget);
+      expect(find.byKey(const Key('top_dm_$_dm')), findsOneWidget);
+      expect(find.byKey(const Key('room_tile_$_dm')), findsNothing);
+    });
+
+    testWidgets('no pins, no drag: the zones take no room', (tester) async {
+      await pump(tester);
+      await showHome(tester);
+      expect(find.byKey(const Key('top_pin_zone')), findsNothing);
+      expect(find.byKey(const Key('dock_pin_zone')), findsNothing);
+    });
+
+    testWidgets('dragging a chat into the dock pins it there', (tester) async {
+      await pump(tester);
+      await showHome(tester);
+      expect(dockOpacity(tester), 0);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pumpAndSettle();
+      // The hidden dock comes out, both zones show.
+      expect(dockOpacity(tester), 1);
+      expect(find.byKey(const Key('dock_pin_zone')), findsOneWidget);
+      expect(find.byKey(const Key('top_pin_empty')), findsOneWidget);
+      expect(find.byKey(const Key('dm_drag_ghost')), findsOneWidget);
+
+      await gesture.moveTo(
+        tester.getCenter(find.byKey(const Key('dock_pin_zone'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pin to the dock'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      expect(c.read(pinnedDmsProvider), [_dm]);
+      expect(find.byKey(const Key('dock_dm_$_dm')), findsOneWidget);
+      // Still listed, with a pin saying where else it is.
+      expect(find.byKey(const Key('room_pinned_dock_$_dm')), findsOneWidget);
+    });
+
+    testWidgets('dragging a chat out of a zone unpins it, with Undo', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        values: {
+          'pinned_dms_top_v1:@me:example.org': [_dm],
+        },
+      );
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('top_dm_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pumpAndSettle();
+      // Still over its own zone: letting go here would keep it.
+      expect(find.text('Move here'), findsOneWidget);
+      await gesture.moveTo(const Offset(900, 500));
+      await tester.pumpAndSettle();
+      expect(find.text('Release to unpin'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(pinnedTopDmsProvider), isEmpty);
+      expect(find.byKey(const Key('room_tile_$_dm')), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(c.read(pinnedTopDmsProvider), [_dm]);
     });
 
     testWidgets('narrow windows pin nothing', (tester) async {

@@ -6,41 +6,95 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/login_state_provider.dart';
 
-/// Per account: which direct chats one person pinned is nobody else's
-/// business on a shared computer.
-String _prefsKeyFor(String userId) => 'pinned_dms_v1:$userId';
+/// The two places a direct chat can be pinned to. They are independent: one
+/// person can be pinned in both.
+enum PinZone {
+  /// The spaces dock, below Home and Other rooms, above the spaces: one click
+  /// away from anywhere.
+  dock('pinned_dms_v1'),
 
-/// Direct chats pinned to the spaces dock, in the order they were pinned.
-///
-/// Direct chats live under Home; a pinned one also gets an entry of its own
-/// in the dock, so the people you talk to most are one click away from
-/// anywhere.
-class PinnedDmsController extends Notifier<List<String>> {
+  /// The top of Home's room card, above all other direct chats.
+  top('pinned_dms_top_v1');
+
+  const PinZone(this.prefix);
+
+  /// Per account: which direct chats one person pinned is nobody else's
+  /// business on a shared computer.
+  final String prefix;
+
+  String keyFor(String userId) => '$prefix:$userId';
+}
+
+/// Direct chats pinned to one [PinZone], in the order they sit there.
+abstract class PinnedDmsBase extends Notifier<List<String>> {
+  PinZone get zone;
+
   @override
   List<String> build() {
     // See `VoicePrefsController`: the client never changes, the login does.
     ref.watch(loginStateProvider);
     final userId = ref.watch(clientProvider).userID;
     if (userId == null) return const [];
-    return ref.watch(prefsProvider).getStringList(_prefsKeyFor(userId)) ??
+    return ref.watch(prefsProvider).getStringList(zone.keyFor(userId)) ??
         const [];
   }
 
   bool isPinned(String roomId) => state.contains(roomId);
 
-  Future<void> toggle(String roomId) async {
+  /// Pins [roomId] at [index], or moves it there when it is pinned already.
+  Future<void> place(String roomId, int index) {
+    final rest = [
+      for (final id in state)
+        if (id != roomId) id,
+    ];
+    rest.insert(index.clamp(0, rest.length), roomId);
+    return _save(rest);
+  }
+
+  Future<void> unpin(String roomId) => _save([
+    for (final id in state)
+      if (id != roomId) id,
+  ]);
+
+  Future<void> toggle(String roomId) =>
+      isPinned(roomId) ? unpin(roomId) : place(roomId, state.length);
+
+  Future<void> _save(List<String> next) async {
     final userId = ref.read(clientProvider).userID;
     if (userId == null) return;
-    state = isPinned(roomId)
-        ? [
-            for (final id in state)
-              if (id != roomId) id,
-          ]
-        : [...state, roomId];
-    await ref.read(prefsProvider).setStringList(_prefsKeyFor(userId), state);
+    state = next;
+    await ref.read(prefsProvider).setStringList(zone.keyFor(userId), next);
   }
+}
+
+/// Direct chats pinned to the spaces dock.
+///
+/// Direct chats live under Home; a pinned one also gets an entry of its own
+/// in the dock, so the people you talk to most are one click away from
+/// anywhere.
+class PinnedDmsController extends PinnedDmsBase {
+  @override
+  PinZone get zone => PinZone.dock;
+}
+
+/// Direct chats pinned to the top of Home, above all the others.
+class PinnedTopDmsController extends PinnedDmsBase {
+  @override
+  PinZone get zone => PinZone.top;
 }
 
 final pinnedDmsProvider = NotifierProvider<PinnedDmsController, List<String>>(
   PinnedDmsController.new,
 );
+
+final pinnedTopDmsProvider =
+    NotifierProvider<PinnedTopDmsController, List<String>>(
+      PinnedTopDmsController.new,
+    );
+
+/// The provider holding [zone]'s pins.
+NotifierProvider<PinnedDmsBase, List<String>> pinsOf(PinZone zone) =>
+    switch (zone) {
+      PinZone.dock => pinnedDmsProvider,
+      PinZone.top => pinnedTopDmsProvider,
+    };

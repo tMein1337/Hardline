@@ -52,16 +52,22 @@ final floatingRoomListProvider = Provider.family((ref, String spaceId) {
   );
 });
 
-/// The pinned direct chats that still exist, in the order they were pinned.
-final pinnedDockDmsProvider = Provider<ListSnapshot<RoomListItem>>((ref) {
-  final pinned = ref.watch(pinnedDmsProvider);
-  if (pinned.isEmpty) return const ListSnapshot.empty();
-  final byId = {
-    for (final room in ref.watch(roomListProvider(kDirectRoomsId)).items)
-      room.id: room,
-  };
-  return ListSnapshot([for (final id in pinned) ?byId[id]]);
-});
+/// The direct chats pinned to [zone] that still exist, in their order there.
+final pinnedZoneDmsProvider =
+    Provider.family<ListSnapshot<RoomListItem>, PinZone>((ref, zone) {
+      final pinned = ref.watch(pinsOf(zone));
+      if (pinned.isEmpty) return const ListSnapshot.empty();
+      final byId = {
+        for (final room in ref.watch(roomListProvider(kDirectRoomsId)).items)
+          room.id: room,
+      };
+      return ListSnapshot([for (final id in pinned) ?byId[id]]);
+    });
+
+/// The direct chats pinned to the dock that still exist.
+final pinnedDockDmsProvider = Provider<ListSnapshot<RoomListItem>>(
+  (ref) => ref.watch(pinnedZoneDmsProvider(PinZone.dock)),
+);
 
 int _sum(Iterable<Room> rooms, int Function(Room) selector) =>
     rooms.fold(0, (total, room) => total + selector(room));

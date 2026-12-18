@@ -1,0 +1,620 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../l10n/l10n.dart';
+import '../../../theme/theme_context.dart';
+import '../../activity/widgets/user_context_menu.dart';
+import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
+import '../../common/mx_avatar.dart';
+import '../../common/unread_badge.dart';
+import '../../rooms/room_list_item.dart';
+import '../../spaces/space_summary.dart';
+import '../selection_providers.dart';
+import '../split_view.dart';
+import 'dm_drag.dart';
+import 'dock_entries_provider.dart';
+import 'floating_card.dart';
+import 'pinned_dms.dart';
+
+/// Height of one entry in the dock zone, gap included.
+const _kDockStep = 50.0;
+
+/// Height of one tile in the top zone.
+const _kTileHeight = 72.0;
+
+/// Tiles per row in the top zone.
+const _kTilesPerRow = 4;
+
+/// The right-click menu of a pinned direct chat: the person, with pinning.
+void _openPersonMenu(BuildContext context, RoomListItem room) {
+  final userId = room.directUserId;
+  if (userId == null) return;
+  UserContextMenu.show(
+    context,
+    userId: userId,
+    displayName: room.name,
+    avatarMxc: room.avatarMxc,
+    roomId: room.id,
+  );
+}
+
+/// What a drop target needs to know about the drag over it.
+///
+/// [hidden] is the pinned entry the drag would duplicate: the same person
+/// dragged here from elsewhere. [lifted] is the one being dragged out of
+/// this zone, which is still built (a [Draggable] has to stay mounted) but
+/// takes no room.
+({String? hidden, String? lifted, bool over}) _dragHere(
+  DmDragState? drag,
+  PinZone zone,
+) {
+  if (drag == null) return (hidden: null, lifted: null, over: false);
+  final over = drag.over == zone;
+  final id = drag.data.roomId;
+  return (
+    hidden: over && drag.data.from != zone ? id : null,
+    lifted: drag.data.from == zone ? id : null,
+    over: over,
+  );
+}
+
+/// Base for both zones: one [DragTarget] that works out where a drop would
+/// go from the pointer, and keeps a gap open there.
+abstract class _PinZoneState<T extends ConsumerStatefulWidget>
+    extends ConsumerState<T> {
+  PinZone get zone;
+
+  /// Where the items are laid out, to turn the pointer into an index.
+  final itemsKey = GlobalKey();
+
+  /// The gap's place among the entries that stay, while a drag is over.
+  int? slot;
+
+  /// Index among the [count] entries that stay for a pointer at [local].
+  int indexAt(Offset local, int count);
+
+  void _move(DragTargetDetails<DmDragData> details, int count) {
+    ref.read(dmDragProvider.notifier).hover(zone);
+    final box = itemsKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final next = indexAt(
+      box.globalToLocal(details.offset),
+      count,
+    ).clamp(0, count);
+    if (next != slot) setState(() => slot = next);
+  }
+
+  void _leave() {
+    ref.read(dmDragProvider.notifier).leave(zone);
+    if (slot != null) setState(() => slot = null);
+  }
+
+  /// Puts the dragged chat before [staying]'s entry at the gap.
+  void _accept(DmDragData data, List<String> staying) {
+    final index = slot ?? staying.length;
+    setState(() => slot = null);
+    final pins = ref.read(pinsOf(zone).notifier);
+    final all = ref.read(pinsOf(zone));
+    // The stored list may hold chats that are gone and not shown; place
+    // before the entry the gap is in front of, wherever that is stored.
+    final rest = [
+      for (final id in all)
+        if (id != data.roomId) id,
+    ];
+    final at = index < staying.length
+        ? rest.indexOf(staying[index])
+        : rest.length;
+    pins.place(data.roomId, at < 0 ? rest.length : at);
+  }
+
+  Widget target({
+    required List<String> staying,
+    required Widget Function(BuildContext context, bool over) builder,
+  }) {
+    return DragTarget<DmDragData>(
+      onWillAcceptWithDetails: (_) => true,
+      onMove: (details) => _move(details, staying.length),
+      onLeave: (_) => _leave(),
+      onAcceptWithDetails: (details) => _accept(details.data, staying),
+      builder: (context, candidates, _) =>
+          builder(context, candidates.isNotEmpty),
+    );
+  }
+}
+
+/// Pin zone in the spaces dock: below Home and Other rooms, above the spaces.
+///
+/// Takes no room while nothing is pinned and nothing is dragged.
+class DockPinZone extends ConsumerStatefulWidget {
+  const DockPinZone({super.key});
+
+  @override
+  ConsumerState<DockPinZone> createState() => _DockPinZoneState();
+}
+
+class _DockPinZoneState extends _PinZoneState<DockPinZone> {
+  @override
+  PinZone get zone => PinZone.dock;
+
+  @override
+  int indexAt(Offset local, int count) =>
+      ((local.dy - 6) / _kDockStep + 0.5).floor();
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = ref.watch(dmDragProvider);
+    final dms = ref.watch(pinnedDockDmsProvider).items;
+    if (drag == null && dms.isEmpty) return const SizedBox.shrink();
+
+    final here = _dragHere(drag, zone);
+    final shown = [
+      for (final dm in dms)
+        if (dm.id != here.hidden) dm,
+    ];
+    final staying = [
+      for (final dm in shown)
+        if (dm.id != here.lifted) dm.id,
+    ];
+    final selectedId = ref.watch(selectedSpaceIdProvider);
+    final openRoomId = ref.watch(selectedRoomIdProvider);
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final radius = (shapes.cardRadius * 0.7).clamp(6.0, 21.0) + 3;
+
+    return Semantics(
+      container: true,
+      label: l10n.pinnedToDockZone,
+      child: target(
+        staying: staying,
+        builder: (context, over) {
+          final gapAt = over ? slot : null;
+          final children = <Widget>[];
+          var visible = 0;
+          for (final dm in shown) {
+            if (dm.id != here.lifted) {
+              if (gapAt == visible) children.add(_DockSlot(hot: true));
+              visible++;
+            }
+            children.add(
+              DmDraggable(
+                key: Key('dock_dm_drag_${dm.id}'),
+                data: DmDragData.of(dm, from: zone),
+                child: PinnedDmButton(
+                  key: Key('dock_dm_${dm.id}'),
+                  room: dm,
+                  selected: selectedId == kHomeSpaceId && openRoomId == dm.id,
+                ),
+              ),
+            );
+          }
+          if (gapAt != null && gapAt >= visible) {
+            children.add(_DockSlot(hot: true));
+          } else if (drag != null && visible == 0 && gapAt == null) {
+            children.add(const _DockSlot(hot: false));
+          }
+
+          final dragging = drag != null;
+          final zoneShape = shapes.rounded(radius.toDouble());
+          final body = AnimatedContainer(
+            key: const Key('dock_pin_zone'),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            width: 54,
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            decoration: ShapeDecoration(
+              color: over
+                  ? colors.listItemHover
+                  : colors.listItemHover.withValues(
+                      alpha: colors.listItemHover.a * 0.5,
+                    ),
+              shape: zoneShape.copyWith(
+                side: over
+                    ? BorderSide(color: colors.textHeader, width: 1.5)
+                    : BorderSide.none,
+              ),
+            ),
+            child: Column(
+              key: itemsKey,
+              mainAxisSize: MainAxisSize.min,
+              children: children,
+            ),
+          );
+          // Same tree while dragging or not, so the lifted entry's
+          // Draggable stays mounted.
+          return Center(
+            child: DashedOutline(
+              shape: zoneShape,
+              color: dragging && !over ? colors.textMuted : Colors.transparent,
+              child: body,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Where a drop in the dock zone would land.
+class _DockSlot extends StatelessWidget {
+  const _DockSlot({required this.hot});
+
+  final bool hot;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    const size = 42.0;
+    return SizedBox(
+      key: const Key('dock_pin_slot'),
+      height: _kDockStep,
+      child: Center(
+        child: DashedOutline(
+          shape: context.shapes.avatar(size),
+          color: hot ? colors.textHeader : colors.textMuted,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: ShapeDecoration(
+              color: hot ? colors.listItemHover : null,
+              shape: context.shapes.avatar(size),
+            ),
+            child: Icon(
+              Icons.push_pin_outlined,
+              size: 16,
+              color: hot ? colors.textHeader : colors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A direct chat pinned to the dock: opens it under Home.
+class PinnedDmButton extends ConsumerWidget {
+  const PinnedDmButton({super.key, required this.room, required this.selected});
+
+  final RoomListItem room;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    const size = 42.0;
+    return AppTooltip(
+      side: TooltipSide.right,
+      message: room.name,
+      child: Hoverable(
+        onTap: () {
+          ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+          ref
+              .read(selectedRoomIdsProvider.notifier)
+              .select(spaceId: kHomeSpaceId, roomId: room.id);
+        },
+        onSecondaryTap: () => _openPersonMenu(context, room),
+        builder: (context, hovered) => SizedBox(
+          height: _kDockStep,
+          child: Center(
+            child: AnimatedScale(
+              scale: hovered ? 1.1 : 1,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    decoration: selected
+                        ? ShapeDecoration(
+                            shape: context.shapes
+                                .avatar(size + 4)
+                                .copyWith(
+                                  side: BorderSide(
+                                    color: colors.textHeader,
+                                    width: 2,
+                                  ),
+                                ),
+                          )
+                        : null,
+                    padding: const EdgeInsets.all(2),
+                    child: MxAvatar(
+                      name: room.name,
+                      seed: room.id,
+                      mxcUri: room.avatarMxc,
+                      size: size - 4,
+                    ),
+                  ),
+                  if (room.notificationCount > 0)
+                    Positioned(
+                      top: -5,
+                      right: -7,
+                      child: UnreadBadge(
+                        count: room.notificationCount,
+                        borderColor: colors.cardSurface,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pin zone at the top of Home's room card: "Pinned", above all other direct
+/// chats, as a grid of faces.
+///
+/// Takes no room while nothing is pinned and nothing is dragged.
+class TopPinZone extends ConsumerStatefulWidget {
+  const TopPinZone({super.key});
+
+  @override
+  ConsumerState<TopPinZone> createState() => _TopPinZoneState();
+}
+
+class _TopPinZoneState extends _PinZoneState<TopPinZone> {
+  @override
+  PinZone get zone => PinZone.top;
+
+  double _tileWidth = 64;
+
+  @override
+  int indexAt(Offset local, int count) {
+    final col = (local.dx / _tileWidth).floor().clamp(0, _kTilesPerRow - 1);
+    final row = (local.dy / _kTileHeight).floor().clamp(0, 1 << 20);
+    return row * _kTilesPerRow + col;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = ref.watch(dmDragProvider);
+    final dms = ref.watch(pinnedZoneDmsProvider(zone)).items;
+    if (drag == null && dms.isEmpty) return const SizedBox.shrink();
+
+    final here = _dragHere(drag, zone);
+    final shown = [
+      for (final dm in dms)
+        if (dm.id != here.hidden) dm,
+    ];
+    final staying = [
+      for (final dm in shown)
+        if (dm.id != here.lifted) dm.id,
+    ];
+    final visibleRooms = ref.watch(visibleRoomIdsProvider);
+    final colors = context.colors;
+    final shapes = context.shapes;
+
+    return Semantics(
+      container: true,
+      label: l10n.pinnedToTopZone,
+      child: target(
+        staying: staying,
+        builder: (context, over) {
+          final dragging = drag != null;
+          final gapAt = over ? slot : null;
+          final zoneShape = shapes.row();
+
+          // One shape for every state: the lifted tile's Draggable has to
+          // stay mounted until the drag ends, or it never hears the drop.
+          final content = LayoutBuilder(
+            builder: (context, constraints) {
+              _tileWidth = constraints.maxWidth / _kTilesPerRow;
+              final tiles = <Widget>[
+                if (staying.isEmpty && dragging)
+                  SizedBox(
+                    width: constraints.maxWidth,
+                    child: _EmptyTopSlot(hot: gapAt != null),
+                  ),
+              ];
+              var visible = 0;
+              for (final dm in shown) {
+                if (dm.id != here.lifted) {
+                  if (gapAt == visible) tiles.add(_tileSlot());
+                  visible++;
+                }
+                tiles.add(
+                  DmDraggable(
+                    key: Key('top_dm_drag_${dm.id}'),
+                    data: DmDragData.of(dm, from: zone),
+                    child: SizedBox(
+                      width: _tileWidth,
+                      child: _PinnedTile(
+                        key: Key('top_dm_${dm.id}'),
+                        room: dm,
+                        selected: visibleRooms.contains(dm.id),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              if (staying.isNotEmpty && gapAt != null && gapAt >= visible) {
+                tiles.add(_tileSlot());
+              }
+              return Wrap(key: itemsKey, children: tiles);
+            },
+          );
+
+          final body = AnimatedContainer(
+            key: const Key('top_pin_zone'),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+            padding: const EdgeInsets.only(bottom: 6),
+            decoration: ShapeDecoration(
+              color: over ? colors.listItemHover : null,
+              shape: zoneShape.copyWith(
+                side: over
+                    ? BorderSide(color: colors.textHeader, width: 1.5)
+                    : BorderSide.none,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [CardSectionTitle(l10n.pinnedSection), content],
+            ),
+          );
+          return DashedOutline(
+            shape: zoneShape,
+            color: dragging && !over ? colors.textMuted : Colors.transparent,
+            child: body,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _tileSlot() {
+    final colors = context.colors;
+    return SizedBox(
+      key: const Key('top_pin_slot'),
+      width: _tileWidth,
+      height: _kTileHeight,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: DashedOutline(
+            shape: context.shapes.avatar(44),
+            color: colors.textHeader,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: ShapeDecoration(
+                color: colors.listItemHover,
+                shape: context.shapes.avatar(44),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The top zone with nothing in it, while a drag runs.
+class _EmptyTopSlot extends StatelessWidget {
+  const _EmptyTopSlot({required this.hot});
+
+  final bool hot;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fg = hot ? colors.textHeader : colors.textMuted;
+    return Padding(
+      key: const Key('top_pin_empty'),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: DashedOutline(
+        shape: context.shapes.row(),
+        color: fg,
+        child: Container(
+          height: 64,
+          decoration: ShapeDecoration(
+            color: hot ? colors.listItemHover : null,
+            shape: context.shapes.row(),
+          ),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.push_pin_outlined, size: 15, color: fg),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l10n.dropHereToPinTop,
+                  style: context.text.subtitle.copyWith(
+                    fontSize: context.text.sized(12.5),
+                    color: fg,
+                  ),
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One face in the top zone: avatar, name, unread count.
+class _PinnedTile extends ConsumerWidget {
+  const _PinnedTile({super.key, required this.room, required this.selected});
+
+  final RoomListItem room;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final unread = room.notificationCount > 0;
+    return AppTooltip(
+      message: room.name,
+      child: Hoverable(
+        onTap: () =>
+            pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),
+        onSecondaryTap: () => _openPersonMenu(context, room),
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: _kTileHeight,
+          padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+          decoration: ShapeDecoration(
+            color: selected
+                ? colors.cardSelected
+                : (hovered ? colors.listItemHover : null),
+            shape: context.shapes.row(),
+          ),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  MxAvatar(
+                    name: room.name,
+                    seed: room.id,
+                    mxcUri: room.avatarMxc,
+                    size: 44,
+                  ),
+                  if (unread)
+                    Positioned(
+                      top: -4,
+                      right: -8,
+                      child: UnreadBadge(
+                        count: room.notificationCount,
+                        borderColor: colors.cardSurface,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                room.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: context.text.username.copyWith(
+                  fontSize: context.text.sized(11.5),
+                  fontWeight: unread || selected
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: selected || hovered || unread
+                      ? colors.textHeader
+                      : colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
