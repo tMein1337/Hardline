@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,6 +154,12 @@ void main() {
     await pump(tester, const SpaceHome(spaceId: _space));
     expect(find.text('Lobby'), findsOneWidget);
 
+    // The button shows on the row's hover, as for a person with a mouse.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('Lobby')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('space_remove_$_room')));
     await tester.pumpAndSettle();
     client.hierarchyPages[_space] = [[]];
