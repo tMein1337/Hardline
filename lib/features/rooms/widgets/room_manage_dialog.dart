@@ -700,7 +700,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                     if (room == null) return;
                     // Left open until it is done: the flow reports into
                     // this dialog's context.
-                    await followTombstone(context, ref, room);
+                    await followTombstone(context, room);
                     if (context.mounted) Navigator.of(context).pop();
                   },
                   child: Text(l10n.goNewOne),
@@ -713,7 +713,6 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
                       : () async {
                           final upgraded = await upgradeRoomFlow(
                             context,
-                            ref,
                             widget.roomId,
                           );
                           if (upgraded && context.mounted) {

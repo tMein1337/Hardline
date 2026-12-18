@@ -84,6 +84,14 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   bool _busy = false;
   String? _error;
 
+  /// The room already made by an earlier press, when adding it to the space
+  /// failed afterwards.
+  ///
+  /// Create stays on offer after that failure, and pressing it again must
+  /// retry only the step that failed: making the room a second time would
+  /// leave two rooms of the same name, one of them outside the space.
+  String? _createdRoomId;
+
   @override
   void dispose() {
     _name.dispose();
@@ -92,6 +100,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   }
 
   bool get _isSpace => widget.kind == CreateKind.space;
+
+  /// Whether what the form describes can still change: not while a request
+  /// runs, and not once the room exists, where an edit would be ignored.
+  bool get _locked => _busy || _createdRoomId != null;
 
   Future<void> _create() async {
     final name = _name.text.trim();
@@ -106,7 +118,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       final client = ref.read(clientProvider);
       final topic = _topic.text.trim();
 
-      final roomId = _isSpace
+      final roomId = _createdRoomId ??= _isSpace
           ? await client.createSpace(
               name: name,
               topic: topic.isEmpty ? null : topic,
@@ -130,20 +142,22 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
                     type: EventTypes.Encryption,
                     content: {'algorithm': 'm.megolm.v1.aes-sha2'},
                   ),
-                // Calls need `org.matrix.msc3401.call.member` to be sendable
-                // by ordinary members. Synapse's default `state_default: 50`
-                // means only moderators could join a call in a room made here
-                // — the exact situation issue #7.1 was about, arriving fresh
-                // in every new room. Set at creation, where it costs nothing
-                // and needs nobody's consent, rather than left for the first
-                // person who tries to call.
-                StateEvent(
-                  type: EventTypes.RoomPowerLevels,
-                  content: {
-                    'events': {'org.matrix.msc3401.call.member': 0},
-                  },
-                ),
               ],
+              // Calls need `org.matrix.msc3401.call.member` to be sendable
+              // by ordinary members. Synapse's default `state_default: 50`
+              // means only moderators could join a call in a room made here
+              // — the exact situation issue #7.1 was about, arriving fresh
+              // in every new room. Set at creation, where it costs nothing
+              // and needs nobody's consent, rather than left for the first
+              // person who tries to call.
+              //
+              // As an override, not as `initial_state`: a power-levels event
+              // there replaces the preset's whole event rather than merging
+              // into it, so the creator lost their 100 and nobody could
+              // administer the room. The override is merged.
+              powerLevelContentOverride: {
+                'events': {'org.matrix.msc3401.call.member': 0},
+              },
             );
 
       // Adding it to the space is a second request, and one that can fail on
@@ -215,7 +229,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              enabled: !_busy,
+              enabled: !_locked,
               style: context.text.inputText,
               decoration: InputDecoration(labelText: l10n.name),
               onSubmitted: (_) => _create(),
@@ -223,7 +237,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _topic,
-              enabled: !_busy,
+              enabled: !_locked,
               style: context.text.inputText,
               maxLines: 2,
               decoration: InputDecoration(labelText: l10n.topicOptional),
@@ -236,7 +250,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
                   ? l10n.willListedHomeserverS
                   : l10n.onlyPeopleInvitedCan,
               contentPadding: EdgeInsets.zero,
-              onChanged: _busy
+              onChanged: _locked
                   ? null
                   : (value) => setState(() {
                       _public = value;
@@ -255,7 +269,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
                     ? l10n.offPublicRoomJoining
                     : l10n.cannotTurnedOffOnce,
                 contentPadding: EdgeInsets.zero,
-                onChanged: _busy || _public
+                onChanged: _locked || _public
                     ? null
                     : (value) => setState(() => _encrypted = value),
               ),

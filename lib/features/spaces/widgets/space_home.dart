@@ -5,9 +5,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Membership;
 
 import '../../../core/matrix/room_capabilities.dart';
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
@@ -51,7 +53,12 @@ class SpaceHome extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: _maxContentWidth),
           child: children.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => _Message(text: l10n.couldNotReadWhat(error)),
+            error: (error, _) => _Message(
+              text: l10n.couldNotReadWhat(error),
+              // The provider keeps its result, failures included, so without
+              // a way to ask again one dropped request lasts until restart.
+              onRetry: () => ref.invalidate(spaceHierarchyProvider(spaceId)),
+            ),
             data: (contents) => contents.children.isEmpty
                 ? _Message(text: l10n.spaceEmptyContentsNot)
                 : _List(
@@ -112,7 +119,21 @@ class SpaceRoomsList extends ConsumerWidget {
               ),
             ),
           ),
-          error: (error, _) => note(l10n.couldNotReadWhatSpace),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              note(l10n.couldNotReadWhatSpace),
+              // See SpaceHome: the failure is cached until asked again.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: TextButton(
+                  onPressed: () =>
+                      ref.invalidate(spaceHierarchyProvider(spaceId)),
+                  child: Text(l10n.tryAgain),
+                ),
+              ),
+            ],
+          ),
           data: (contents) => contents.children.isEmpty
               ? note(l10n.nothingSpaceCanSee)
               : Column(
@@ -143,17 +164,23 @@ class SpaceRoomsList extends ConsumerWidget {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.text});
+  const _Message({required this.text, this.onRetry});
 
   final String text;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(40),
-    child: Text(
-      text,
-      style: context.text.subtitle,
-      textAlign: TextAlign.center,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(text, style: context.text.subtitle, textAlign: TextAlign.center),
+        if (onRetry case final retry?) ...[
+          const SizedBox(height: 12),
+          TextButton(onPressed: retry, child: Text(l10n.tryAgain)),
+        ],
+      ],
     ),
   );
 }
@@ -258,6 +285,22 @@ class _Row extends ConsumerStatefulWidget {
 class _RowState extends ConsumerState<_Row> {
   bool _joining = false;
   String? _error;
+
+  /// Whether this account is in the room now, from sync rather than from
+  /// [SpaceChild.joined].
+  ///
+  /// The hierarchy is fetched once and kept, so its flag goes stale the
+  /// moment the room is joined or left anywhere but this row — from another
+  /// client, the room list, an invite. Watched once, at the top of build.
+  bool _watchJoined() {
+    final client = ref.watch(clientProvider);
+    final roomId = widget.room.roomId;
+    return ref.watch(
+      matrixTickProvider.select(
+        (_) => client.getRoomById(roomId)?.membership == Membership.join,
+      ),
+    );
+  }
 
   /// Takes the room out of the space, and nothing else.
   ///
@@ -383,17 +426,18 @@ class _RowState extends ConsumerState<_Row> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) return _floating(context);
+    final joined = _watchJoined();
+    if (context.shapes.floating) return _floating(context, joined);
     final colors = context.colors;
     final room = widget.room;
 
     return Hoverable(
-      cursor: room.joined ? SystemMouseCursors.click : MouseCursor.defer,
-      onTap: room.joined ? _open : null,
+      cursor: joined ? SystemMouseCursors.click : MouseCursor.defer,
+      onTap: joined ? _open : null,
       builder: (context, hovered) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: hovered && room.joined
+          color: hovered && joined
               ? colors.listItemHover
               : colors.elevatedSurface,
           borderRadius: BorderRadius.circular(context.metrics.rowRadius * 3),
@@ -444,7 +488,7 @@ class _RowState extends ConsumerState<_Row> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                _action(context),
+                _action(context, joined),
                 // Only when the server would accept it, like the invite
                 // button above. It is a change to the space, so being able
                 // to do anything in the room listed is beside the point.
@@ -482,7 +526,7 @@ class _RowState extends ConsumerState<_Row> {
   }
 
   /// A row on the overview's Rooms card: like the other rows there.
-  Widget _floating(BuildContext context) {
+  Widget _floating(BuildContext context, bool joined) {
     final colors = context.colors;
     final room = widget.room;
     final open = room.isSpace ? _openSpace : _open;
@@ -491,14 +535,14 @@ class _RowState extends ConsumerState<_Row> {
 
     return Hoverable(
       key: Key('space_room_${room.roomId}'),
-      cursor: room.joined ? SystemMouseCursors.click : MouseCursor.defer,
-      onTap: room.joined ? open : null,
+      cursor: joined ? SystemMouseCursors.click : MouseCursor.defer,
+      onTap: joined ? open : null,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         margin: const EdgeInsets.symmetric(horizontal: 6),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: ShapeDecoration(
-          color: hovered && room.joined ? colors.listItemHover : null,
+          color: hovered && joined ? colors.listItemHover : null,
           shape: context.shapes.row(),
         ),
         child: Row(
@@ -568,7 +612,7 @@ class _RowState extends ConsumerState<_Row> {
                 ),
               )
             else ...[
-              if (!room.joined)
+              if (!joined)
                 _Pill(
                   key: Key('space_join_${room.roomId}'),
                   label: room.isSpace ? l10n.joinSpace : l10n.join,
@@ -606,7 +650,7 @@ class _RowState extends ConsumerState<_Row> {
     );
   }
 
-  Widget _action(BuildContext context) {
+  Widget _action(BuildContext context, bool joined) {
     if (_joining) {
       return const SizedBox(
         width: 18,
@@ -615,7 +659,7 @@ class _RowState extends ConsumerState<_Row> {
       );
     }
 
-    if (widget.room.joined) {
+    if (joined) {
       return widget.room.isSpace
           ? TextButton(onPressed: _openSpace, child: Text(l10n.open))
           : TextButton(onPressed: _open, child: Text(l10n.open));

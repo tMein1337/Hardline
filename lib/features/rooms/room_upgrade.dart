@@ -15,15 +15,16 @@ import '../../l10n/l10n.dart';
 ///
 /// The server that sent the tombstone is asked to route the join: it was in
 /// the old room, so it is the one most likely to be in the new.
-Future<void> followTombstone(
-  BuildContext context,
-  WidgetRef ref,
-  Room room,
-) async {
+///
+/// Takes no WidgetRef: the join waits for the homeserver and a sync, and the
+/// tile or dialog it was started from may be gone by then — a disposed ref
+/// would throw and report a failure for a join that worked.
+Future<void> followTombstone(BuildContext context, Room room) async {
   final tombstone = room.getState(EventTypes.RoomTombstone);
   final target = tombstone?.content.tryGet<String>('replacement_room');
   if (tombstone == null || target == null) return;
-  final client = ref.read(clientProvider);
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final client = providers.read(clientProvider);
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     if (client.getRoomById(target)?.membership != Membership.join) {
@@ -31,7 +32,7 @@ Future<void> followTombstone(
       await client.joinRoom(target, via: [?server]);
       await client.waitForRoomInSync(target, join: true);
     }
-    openRoom(ref, target);
+    openRoomIn(providers, target);
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(content: Text(l10n.couldNotJoinNew(error))),
@@ -56,12 +57,12 @@ Future<({String preferred, List<String> stable})> serverRoomVersions(
 /// Asks which version to move to and upgrades: the server makes a new room,
 /// copies the important state over, and leaves a tombstone in the old one
 /// pointing at it. Opens the new room afterwards. True when it upgraded.
-Future<bool> upgradeRoomFlow(
-  BuildContext context,
-  WidgetRef ref,
-  String roomId,
-) async {
-  final client = ref.read(clientProvider);
+///
+/// Takes no WidgetRef, for the same reason as [followTombstone]: the upgrade
+/// and the invites take long enough for the dialog it came from to close.
+Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final client = providers.read(clientProvider);
   final room = client.getRoomById(roomId);
   if (room == null) return false;
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -101,7 +102,7 @@ Future<bool> upgradeRoomFlow(
         }
       }
     }
-    openRoom(ref, newId);
+    openRoomIn(providers, newId);
     messenger?.showSnackBar(
       SnackBar(content: Text(l10n.upgradedRoomVersionVersion(choice.version))),
     );
