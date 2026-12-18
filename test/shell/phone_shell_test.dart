@@ -12,6 +12,7 @@ import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/phone/phone_theme.dart';
+import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -129,6 +130,30 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(kPhoneTouchTarget));
         expect(size.height, greaterThanOrEqualTo(kPhoneTouchTarget));
       }
+    });
+
+    testWidgets('a chat pinned to the dock is in the spaces sheet', (
+      tester,
+    ) async {
+      const dm = '!dm:example.org';
+      const friend = '@friend:example.org';
+      client.addRoom(dm, members: [friend]);
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          friend: [dm],
+        },
+      );
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await c.read(pinnedDmsProvider.notifier).toggle(dm);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final cell = find.byKey(const Key('phone_pinned_dm_$dm'));
+      expect(cell, findsOneWidget);
+      await tester.tap(cell);
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), dm);
     });
 
     testWidgets('the space name opens the spaces as a sheet', (tester) async {

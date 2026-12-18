@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
+import '../activity/widgets/user_context_menu.dart';
 import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../home/home_prefs.dart';
@@ -396,6 +397,21 @@ class _SpacesGrid extends ConsumerWidget {
     final entries = ref.watch(dockEntriesProvider).items;
     final invites = ref.watch(spaceInvitesProvider).items;
     final selectedId = ref.watch(selectedSpaceIdProvider);
+    // The direct chats pinned to the dock, right after Home, as in the dock.
+    final pinnedDms = ref.watch(pinnedDockDmsProvider).items;
+    final selectedRoomId = ref.watch(selectedRoomIdProvider);
+    Widget spaceCell(SpaceSummary space) => _SpaceCell(
+      space: space,
+      selected: space.id == selectedId,
+      onTap: () {
+        Navigator.of(context).pop();
+        final ids = ref.read(selectedSpaceIdProvider.notifier);
+        ids.select(space.id);
+        // A space opens on its list of rooms, not on whichever
+        // chat was last open there: that is a tap away.
+        ref.read(selectedRoomIdsProvider.notifier).clear(space.id);
+      },
+    );
 
     return Column(
       key: const Key('phone_spaces'),
@@ -414,18 +430,15 @@ class _SpacesGrid extends ConsumerWidget {
             childAspectRatio: 0.82,
             children: [
               for (final space in entries)
-                _SpaceCell(
-                  space: space,
-                  selected: space.id == selectedId,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    final ids = ref.read(selectedSpaceIdProvider.notifier);
-                    ids.select(space.id);
-                    // A space opens on its list of rooms, not on whichever
-                    // chat was last open there: that is a tap away.
-                    ref.read(selectedRoomIdsProvider.notifier).clear(space.id);
-                  },
+                if (space.isHome) spaceCell(space),
+              for (final room in pinnedDms)
+                _PinnedDmCell(
+                  room: room,
+                  selected:
+                      selectedId == kHomeSpaceId && selectedRoomId == room.id,
                 ),
+              for (final space in entries)
+                if (!space.isHome) spaceCell(space),
               for (final invite in invites)
                 Center(child: SpaceInviteButton(invite: invite)),
             ],
@@ -521,6 +534,93 @@ class _SpaceCell extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             space.name,
+            style: context.text.timestamp.copyWith(
+              color: selected ? colors.textHeader : colors.textPrimary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A direct chat pinned to the dock, in the spaces sheet: a tap opens it,
+/// holding it opens the person, where it is unpinned.
+class _PinnedDmCell extends ConsumerWidget {
+  const _PinnedDmCell({required this.room, required this.selected});
+
+  final RoomListItem room;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    const size = 56.0;
+    return InkWell(
+      key: Key('phone_pinned_dm_${room.id}'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        Navigator.of(context).pop();
+        ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+        ref
+            .read(selectedRoomIdsProvider.notifier)
+            .select(spaceId: kHomeSpaceId, roomId: room.id);
+      },
+      onLongPress: () {
+        final userId = room.directUserId;
+        if (userId == null) {
+          openRoomMenu(context, room.id);
+          return;
+        }
+        UserContextMenu.show(
+          context,
+          userId: userId,
+          displayName: room.name,
+          avatarMxc: room.avatarMxc,
+          roomId: room.id,
+        );
+      },
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: ShapeDecoration(
+                  shape: context.shapes
+                      .avatar(size + 6)
+                      .copyWith(
+                        side: BorderSide(
+                          color: selected
+                              ? colors.textHeader
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                ),
+                child: MxAvatar(
+                  name: room.name,
+                  seed: room.id,
+                  mxcUri: room.avatarMxc,
+                  size: size,
+                ),
+              ),
+              if (room.notificationCount > 0)
+                Positioned(
+                  right: -4,
+                  top: -4,
+                  child: UnreadBadge(count: room.notificationCount),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            room.name,
             style: context.text.timestamp.copyWith(
               color: selected ? colors.textHeader : colors.textPrimary,
             ),

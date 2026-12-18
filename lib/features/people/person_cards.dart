@@ -202,7 +202,7 @@ class _PersonMenu extends ConsumerWidget {
 /// for a chat with nobody else in it, the room menu both offer them.
 ///
 /// Only the floating layouts draw the zones, so the legacy column gets none.
-/// The phone layout draws the floating dock, in its spaces sheet, but has no
+/// The phone layout shows the dock's pins in its spaces sheet, but has no
 /// top zone.
 List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
   if (ref.watch(placementLayoutProvider).isFloating)
