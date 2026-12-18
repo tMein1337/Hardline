@@ -74,6 +74,7 @@ const kAccountSettings = <String, PrefType>{
   'activity_prefs_v1': PrefType.string,
   'own_status_v1': PrefType.string,
   'pinned_dms_v1': PrefType.stringList,
+  'pinned_dms_top_v1': PrefType.stringList,
   'quiet_hours_claim_v1': PrefType.string,
   'voice_prefs_v1': PrefType.string,
 };

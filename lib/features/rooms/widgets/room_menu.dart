@@ -15,6 +15,7 @@ import '../../chat/backgrounds/background_picker.dart';
 import '../../common/context_card.dart';
 import '../../notifications/notification_rules.dart';
 import '../../notifications/widgets/timed_mute_row.dart';
+import '../../people/person_cards.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../shell/chat_windows.dart';
@@ -82,6 +83,12 @@ class _RoomMenu extends ConsumerWidget {
         ],
       ),
       actions: [
+        // A direct chat opens this menu, not the person's, when the other
+        // person is unknown (they left): pinning has to work here too.
+        if (room.isDirectChat) ...[
+          ...dmPinActions(ref, roomId),
+          kContextDivider,
+        ],
         if (!isSpace) ...roomListActions(host, room),
         CardAction(
           label: l10n.copyLink,
