@@ -385,6 +385,13 @@ List<CardAction> messageSheetActions(
         danger: true,
         onTap: () => deleteMessageFromBar(host, original),
       ),
+    if (canRelate)
+      CardAction(
+        key: const Key('message_sheet_copy_link'),
+        label: l10n.copyLink,
+        icon: Icons.link,
+        onTap: () => copyMessageLink(host, original),
+      ),
     CardAction(
       key: const Key('message_sheet_source'),
       label: l10n.viewSource,

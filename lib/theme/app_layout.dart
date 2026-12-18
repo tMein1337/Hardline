@@ -64,9 +64,20 @@ class PhoneLayoutActive extends Notifier<bool> {
   @override
   bool build() => false;
 
-  /// Also called once the shell is gone, when the app may be closing.
-  void set(bool value) {
-    if (ref.mounted) state = value;
+  // Shells that are on screen. A shell that replaces another in the same
+  // frame may say so before the old one says it is gone.
+  int _shells = 0;
+
+  /// A phone shell is on screen.
+  void enter() {
+    _shells++;
+    if (ref.mounted) state = true;
+  }
+
+  /// A phone shell is gone; also called when the app may be closing.
+  void leave() {
+    if (_shells > 0) _shells--;
+    if (ref.mounted) state = _shells > 0;
   }
 }
 

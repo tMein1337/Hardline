@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/app_layout.dart';
-import '../../theme/shapes.dart';
 import '../../theme/theme_context.dart';
 import '../chat/backgrounds/chat_background.dart';
 import '../home/home_view.dart';
@@ -15,6 +14,7 @@ import '../../l10n/l10n.dart';
 import 'phone_chat.dart';
 import 'phone_chats.dart';
 import 'phone_layout.dart';
+import 'phone_theme.dart';
 import 'phone_you.dart';
 
 /// The three tabs of the phone layout.
@@ -48,6 +48,7 @@ class PhoneShell extends ConsumerStatefulWidget {
 
 class _PhoneShellState extends ConsumerState<PhoneShell> {
   late final PhoneLayoutActive _active;
+  bool _entered = false;
 
   @override
   void initState() {
@@ -57,32 +58,26 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // build: providers may not change then.
     _active = ref.read(phoneLayoutActiveProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _active.set(true);
+      if (!mounted) return;
+      _entered = true;
+      _active.enter();
     });
   }
 
   @override
   void dispose() {
     final active = _active;
-    WidgetsBinding.instance.addPostFrameCallback((_) => active.set(false));
+    if (_entered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => active.leave());
+    }
     super.dispose();
   }
 
+  // Also above the navigator (app.dart); here too for a shell built without
+  // it, as in tests.
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final shapes = theme.extension<AppShapes>();
-    final floating = shapes == null || shapes.floating
-        ? theme
-        : theme.copyWith(
-            extensions: [
-              for (final e in theme.extensions.values)
-                if (e is! AppShapes) e,
-              shapes.copyWith(floating: true),
-            ],
-          );
-    return Theme(data: floating, child: const _PhoneShellBody());
-  }
+  Widget build(BuildContext context) =>
+      const PhoneTheme(child: _PhoneShellBody());
 }
 
 class _PhoneShellBody extends ConsumerWidget {

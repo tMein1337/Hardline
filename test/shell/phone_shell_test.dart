@@ -10,12 +10,16 @@ import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/phone/phone_theme.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_context.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -229,8 +233,63 @@ void main() {
     );
     addTearDown(c.dispose);
     expect(c.read(placementLayoutProvider), AppLayout.legacy);
-    c.read(phoneLayoutActiveProvider.notifier).set(true);
+    c.read(phoneLayoutActiveProvider.notifier).enter();
     expect(c.read(placementLayoutProvider), AppLayout.simple);
+  });
+
+  test('a shell that replaces another keeps the phone layout on', () {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final active = c.read(phoneLayoutActiveProvider.notifier);
+    active.enter();
+    active.enter();
+    active.leave();
+    expect(c.read(phoneLayoutActiveProvider), isTrue);
+    active.leave();
+    expect(c.read(phoneLayoutActiveProvider), isFalse);
+  });
+
+  testWidgets('pages above the shell are floating too, even with Legacy', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late bool floating;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildThemeData(
+          AppPalettes.dark,
+          AppMetrics.standard,
+          floating: false,
+        ),
+        home: PhoneTheme(
+          child: Builder(
+            builder: (context) {
+              floating = context.shapes.floating;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(floating, isTrue);
+  });
+
+  testWidgets('the members sheet opens on the members and keeps its tab to '
+      'itself', (tester) async {
+    await pumpApp(tester, const SideCard(inSheet: true));
+    final c = containerOf(tester);
+    c
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _loose);
+    c.read(shellPrefsProvider.notifier).showTab(SideTab.media);
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomMembersList), findsOneWidget);
+    await tester.tap(find.byKey(const Key('side_tab_1_threads')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomMembersList), findsNothing);
+    expect(c.read(shellPrefsProvider).sideTab, SideTab.media);
   });
 
   test('a split left from a wider window is not on screen on a phone', () {
@@ -243,7 +302,7 @@ void main() {
         .select(spaceId: kHomeSpaceId, roomId: _loose);
     c.read(splitViewProvider.notifier).openBeside(_inSpace);
     expect(c.read(visibleRoomIdsProvider), {_loose, _inSpace});
-    c.read(phoneLayoutActiveProvider.notifier).set(true);
+    c.read(phoneLayoutActiveProvider.notifier).enter();
     expect(c.read(visibleRoomIdsProvider), {_loose});
     expect(c.read(activeRoomIdProvider), _loose);
   });

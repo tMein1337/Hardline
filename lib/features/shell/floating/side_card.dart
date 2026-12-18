@@ -56,7 +56,13 @@ class SideCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(shellPrefsProvider);
-    final tab = second ? prefs.secondTab : prefs.sideTab;
+    // The sheet opens on the members, from its Members button, and keeps
+    // its tab to itself: the side card on a wider window is not changed.
+    final tab = inSheet
+        ? ref.watch(_sheetTabProvider)
+        : second
+        ? prefs.secondTab
+        : prefs.sideTab;
     final width = inSheet ? double.infinity : prefs.sideCardWidth;
     Widget card({required Key key, required Widget child}) => inSheet
         ? KeyedSubtree(key: key, child: child)
@@ -139,9 +145,15 @@ class SideCard extends ConsumerWidget {
                                         .read(sideChatShownProvider.notifier)
                                         .set(false);
                                   }
-                                  ref
-                                      .read(shellPrefsProvider.notifier)
-                                      .showTab(t, second: second);
+                                  if (inSheet) {
+                                    ref
+                                        .read(_sheetTabProvider.notifier)
+                                        .show(t);
+                                  } else {
+                                    ref
+                                        .read(shellPrefsProvider.notifier)
+                                        .showTab(t, second: second);
+                                  }
                                 },
                               ),
                             ),
@@ -183,6 +195,18 @@ class SideCard extends ConsumerWidget {
     );
   }
 }
+
+/// The tab of the phone layout's sheet, for as long as it is open.
+class _SheetTab extends Notifier<SideTab> {
+  @override
+  SideTab build() => SideTab.members;
+
+  void show(SideTab tab) => state = tab;
+}
+
+final _sheetTabProvider = NotifierProvider.autoDispose<_SheetTab, SideTab>(
+  _SheetTab.new,
+);
 
 class _TabChip extends StatelessWidget {
   const _TabChip({
