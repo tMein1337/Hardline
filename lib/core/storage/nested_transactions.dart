@@ -61,20 +61,35 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
     final outer = Zone.current[_zoneKey];
     if (outer != null && identical(outer, _running)) return action();
 
+    return _queued(
+      () => super.transaction(() async {
+        final running = _running = Object();
+        try {
+          await runZoned(action, zoneValues: {_zoneKey: running});
+        } finally {
+          _running = null;
+        }
+      }),
+    );
+  }
+
+  // These take the SDK's lock directly. In the queue too, or they could get
+  // the lock ahead of a transaction that was queued before them.
+
+  @override
+  Future<void> close() => _queued(super.close);
+
+  @override
+  Future<void> clear() => _queued(super.clear);
+
+  @override
+  Future<void> delete() => _queued(super.delete);
+
+  /// Runs [step] once everything queued on this store before it is done.
+  Future<void> _queued(Future<void> Function() step) {
     final previous = _last;
     final done = Completer<void>();
     _last = done.future;
-    return previous
-        .then(
-          (_) => super.transaction(() async {
-            final running = _running = Object();
-            try {
-              await runZoned(action, zoneValues: {_zoneKey: running});
-            } finally {
-              _running = null;
-            }
-          }),
-        )
-        .whenComplete(done.complete);
+    return previous.then((_) => step()).whenComplete(done.complete);
   }
 }
