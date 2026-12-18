@@ -33,8 +33,15 @@ Future<T?> showPhoneSheet<T>(
       maxHeight: height * 0.9,
       minHeight: tall ? height * 0.75 : 0,
     ),
-    builder: (sheetContext) => PhoneSheetScope(
-      child: SafeArea(top: false, child: builder(sheetContext)),
+    // Above the keyboard, so a search field in the sheet and what it finds
+    // stay in view.
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+      ),
+      child: PhoneSheetScope(
+        child: SafeArea(top: false, child: builder(sheetContext)),
+      ),
     ),
   );
 }

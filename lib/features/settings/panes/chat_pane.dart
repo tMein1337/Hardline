@@ -10,7 +10,6 @@ import '../../chat/message_drafts.dart';
 import '../../chat/packs/pack_editor.dart';
 import '../../chat/packs/pack_store.dart';
 import '../../chat/spellcheck/spell_check.dart';
-import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
 import 'keyword_settings.dart';
@@ -32,7 +31,7 @@ class ChatPane extends ConsumerWidget {
     Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
         ref.read(chatPrefsProvider.notifier).update(change);
 
-    final floating = ref.watch(layoutProvider).isFloating;
+    final floating = context.shapes.floating;
     return SettingsPane(
       title: l10n.chat,
       description: floating

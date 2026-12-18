@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../phone/phone_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -122,30 +123,25 @@ class ActivityPane extends ConsumerWidget {
           onChanged: controller.setShowMessages,
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            SizedBox(
-              width: 170,
-              child: Text(
-                l10n.howFarBack,
-                style: context.text.messageBody.copyWith(
-                  color: context.colors.textHeader,
-                ),
-              ),
-            ),
-            Expanded(
-              child: SettingsChoice<Duration>(
-                key: const Key('activity_window'),
-                values: kRecentWindowChoices,
-                selected: _nearestChoice(prefs.recentWindow),
-                labelOf: _labelOf,
-                onChanged: controller.setRecentWindow,
-              ),
-            ),
-          ],
+        SettingsLabeledRow(
+          label: l10n.howFarBack,
+          labelWidth: 170,
+          style: context.text.messageBody.copyWith(
+            color: context.colors.textHeader,
+          ),
+          child: SettingsChoice<Duration>(
+            key: const Key('activity_window'),
+            values: kRecentWindowChoices,
+            selected: _nearestChoice(prefs.recentWindow),
+            labelOf: _labelOf,
+            onChanged: controller.setRecentWindow,
+          ),
         ),
         Padding(
-          padding: const EdgeInsets.only(left: 170, top: 6),
+          padding: EdgeInsets.only(
+            left: isPhoneLayout(context) ? 0 : 170,
+            top: 6,
+          ),
           child: Text(l10n.onlyChangesWhatShown, style: note),
         ),
         const SizedBox(height: 22),

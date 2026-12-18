@@ -61,6 +61,7 @@ class _PhoneChatPageState extends ConsumerState<PhoneChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final gone = ref.watch(roomHeaderProvider(widget.roomId)) == null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -72,7 +73,25 @@ class _PhoneChatPageState extends ConsumerState<PhoneChatPage> {
                   : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               transform: Matrix4.translationValues(_dx, 0, 0),
-              child: ChatPanel(roomId: widget.roomId),
+              child: gone
+                  // A room that was left, or cannot be read any more, has no
+                  // header and so no Back of its own.
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          height: 56,
+                          child: _HeaderButton(
+                            key: const Key('phone_chat_back'),
+                            icon: Icons.arrow_back_ios_new,
+                            label: l10n.back,
+                            onTap: () => closePhoneChat(ref),
+                          ),
+                        ),
+                        Expanded(child: ChatPanel(roomId: widget.roomId)),
+                      ],
+                    )
+                  : ChatPanel(roomId: widget.roomId),
             ),
             Positioned(
               left: 0,

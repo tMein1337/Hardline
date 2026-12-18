@@ -23,8 +23,11 @@ Future<String?> showReactionPicker(
   if (isPhoneLayout(context)) {
     return showPhoneSheet<String>(
       context,
-      builder: (_) =>
-          const SizedBox(height: 440, child: ReactionPicker(autofocus: false)),
+      // At most: with the keyboard up, the sheet has less room.
+      builder: (_) => ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 440),
+        child: const ReactionPicker(autofocus: false),
+      ),
     );
   }
   return showGeneralDialog<String>(

@@ -14,7 +14,6 @@ import '../../overlay/overlay_prefs_controller.dart';
 import '../../overlay/overlay_prefs_state.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../../core/util/initials.dart';
-import '../../../theme/app_layout.dart';
 import '../../overlay/overlay_wire.dart';
 import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
@@ -42,7 +41,7 @@ class OverlayPane extends ConsumerWidget {
     if (!OverlayChannel.isSupported && !debugAssumeSupported) {
       return const _Unsupported();
     }
-    if (ref.watch(layoutProvider).isFloating) return const _FloatingOverlay();
+    if (context.shapes.floating) return const _FloatingOverlay();
 
     final prefs = ref.watch(overlayPrefsProvider);
     final notifier = ref.read(overlayPrefsProvider.notifier);

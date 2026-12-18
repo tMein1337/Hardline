@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../phone/phone_layout.dart';
 import '../../common/app_tooltip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +43,7 @@ class AppearancePane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(layoutProvider).isFloating) {
+    if (context.shapes.floating) {
       return const _FloatingAppearance();
     }
     final theme = ref.watch(themeControllerProvider);
@@ -59,7 +60,7 @@ class AppearancePane extends ConsumerWidget {
         SettingsLabel(l10n.layout),
         const _LayoutCard(),
         const SizedBox(height: 24),
-        if (ref.watch(layoutProvider).isFloating) ...[
+        if (context.shapes.floating) ...[
           SettingsLabel(l10n.chatBackground2),
           const _ChatBackgroundCard(),
           const SizedBox(height: 24),
@@ -85,7 +86,7 @@ class AppearancePane extends ConsumerWidget {
             const _BuiltInNote(),
             const SizedBox(height: 12),
           ],
-          if (ref.watch(layoutProvider).isFloating)
+          if (context.shapes.floating)
             _ColorViews(
               entry: active,
               onEdit: (slot) => _edit(context, ref, active.id, slot),

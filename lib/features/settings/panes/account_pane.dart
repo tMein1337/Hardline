@@ -17,7 +17,6 @@ import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
-import '../../../theme/app_layout.dart';
 import 'account_page.dart';
 import '../../../l10n/l10n.dart';
 import '../../accounts/account_windows.dart';
@@ -30,7 +29,7 @@ class AccountPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(layoutProvider).isFloating) {
+    if (context.shapes.floating) {
       return const FloatingAccountPane();
     }
     final userId = ref.watch(ownUserIdProvider);

@@ -373,15 +373,19 @@ class SettingsLabeledRow extends StatelessWidget {
     required this.label,
     required this.labelWidth,
     required this.child,
+    this.style,
   });
 
   final String label;
   final double labelWidth;
   final Widget child;
 
+  /// The label's style; the message body's by default.
+  final TextStyle? style;
+
   @override
   Widget build(BuildContext context) {
-    final text = Text(label, style: context.text.messageBody);
+    final text = Text(label, style: style ?? context.text.messageBody);
     if (isPhoneLayout(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

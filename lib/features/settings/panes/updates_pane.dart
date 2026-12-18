@@ -13,7 +13,6 @@ import '../../updates/update_installer.dart';
 import '../../updates/update_prefs.dart';
 import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
-import '../../../theme/app_layout.dart';
 import 'update_versions.dart';
 import '../../../l10n/l10n.dart';
 
@@ -72,7 +71,7 @@ class UpdatesPane extends ConsumerWidget {
             ],
           ),
         ),
-        if (ref.watch(layoutProvider).isFloating) ...[
+        if (context.shapes.floating) ...[
           const SizedBox(height: 32),
           SettingsLabel(l10n.versions),
           const UpdateVersions(),

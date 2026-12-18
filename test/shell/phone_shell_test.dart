@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/features/phone/phone_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
@@ -290,6 +291,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RoomMembersList), findsNothing);
     expect(c.read(shellPrefsProvider).sideTab, SideTab.media);
+  });
+
+  testWidgets('a chat whose room is gone still has a way back', (tester) async {
+    await pumpApp(tester, const PhoneChatPage(roomId: '!gone:example.org'));
+    final c = containerOf(tester);
+    c
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: '!gone:example.org');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('phone_chat_back')));
+    await tester.pumpAndSettle();
+    expect(c.read(selectedRoomIdProvider), isNull);
   });
 
   test('a split left from a wider window is not on screen on a phone', () {

@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../voice/audio_devices_provider.dart';
 import '../../hotkeys/hotkey.dart';
@@ -45,7 +44,7 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
-    final floating = ref.watch(layoutProvider).isFloating;
+    final floating = context.shapes.floating;
 
     List<Widget> moreOrInline(bool fold, List<Widget> children) => fold
         ? [

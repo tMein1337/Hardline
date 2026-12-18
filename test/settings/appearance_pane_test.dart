@@ -74,7 +74,8 @@ void main() {
     expect(container.read(shellPrefsProvider).showLiveNow, isFalse);
 
     await tester.tap(find.text('Legacy'));
-    await tester.pump();
+    // The pane follows the theme, which changes shape over an animation.
+    await tester.pumpAndSettle();
     expect(dock, findsNothing);
   });
 

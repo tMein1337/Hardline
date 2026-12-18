@@ -145,20 +145,30 @@ class RoomListTile extends StatelessWidget {
                 // that does not notify for everything.
                 if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
                 _InWindowIcon(roomId: room.id),
-                if (onTogglePin case final toggle? when hovered || pinned) ...[
+                // A finger cannot hover: on a phone the pin is always there.
+                if (onTogglePin case final toggle?
+                    when hovered || pinned || phone) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
                     message: pinned ? l10n.unpinSpacesDock : l10n.pinSpacesDock,
                     child: Hoverable(
                       key: Key('room_pin_${room.id}'),
                       onTap: toggle,
-                      builder: (context, iconHovered) => Icon(
-                        pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                        size: 14,
-                        color: iconHovered
-                            ? colors.textHeader
-                            : colors.textFaint,
-                      ),
+                      builder: (context, iconHovered) {
+                        final icon = Icon(
+                          pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                          size: phone ? 18 : 14,
+                          color: iconHovered
+                              ? colors.textHeader
+                              : colors.textFaint,
+                        );
+                        return phone
+                            ? SizedBox.square(
+                                dimension: kPhoneTouchTarget,
+                                child: Center(child: icon),
+                              )
+                            : icon;
+                      },
                     ),
                   ),
                 ],
