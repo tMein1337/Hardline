@@ -223,11 +223,19 @@ class PhoneSpaceOverview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // This page, not whatever is open over it: a sheet or a dialog on top
     // stays, and the page under it goes.
-    ref.listen(selectedRoomIdProvider, (_, roomId) {
+    void leave() {
       final route = ModalRoute.of(context);
-      if (roomId != null && route != null && route.isActive) {
+      if (route != null && route.isActive) {
         Navigator.of(context).removeRoute(route);
       }
+    }
+
+    ref.listen(selectedRoomIdProvider, (_, roomId) {
+      if (roomId != null) leave();
+    });
+    // A subspace opened from here: its list is under this page.
+    ref.listen(selectedSpaceIdProvider, (_, selected) {
+      if (selected != spaceId) leave();
     });
     final colors = context.colors;
     return Scaffold(
