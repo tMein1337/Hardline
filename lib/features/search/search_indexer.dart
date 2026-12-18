@@ -65,8 +65,11 @@ class SearchIndexer extends Notifier<IndexerState> {
   @override
   IndexerState build() {
     // Only the floating layouts can search, so only they index: the legacy
-    // layout stays exactly as it was.
-    final floating = ref.watch(layoutProvider.select((l) => l.isFloating));
+    // layout stays exactly as it was. The phone layout searches as they do,
+    // whichever layout was chosen.
+    final floating = ref.watch(
+      placementLayoutProvider.select((l) => l.isFloating),
+    );
     final enabled = ref.watch(searchIndexEnabledProvider) && floating;
     final client = ref.watch(clientProvider);
     final available = client.database is HardlineStore;
