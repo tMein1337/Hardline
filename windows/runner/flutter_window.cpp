@@ -182,8 +182,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   static const UINT taskbar_created =
       ::RegisterWindowMessageW(L"TaskbarCreated");
   if (message == taskbar_created && taskbar_created != 0) {
-    if (tray_enabled_ && ::Shell_NotifyIconW(NIM_ADD, &tray_icon_) == FALSE) {
-      // Same as switching the tray off: show the window rather than strand it.
+    // The message also comes when the icon survived (a taskbar or DPI
+    // change), and then adding fails because it is still there: updating it
+    // in place is the answer to that case. Only when neither works is the
+    // icon really gone, and then the window is shown rather than stranded.
+    if (tray_enabled_ && ::Shell_NotifyIconW(NIM_ADD, &tray_icon_) == FALSE &&
+        ::Shell_NotifyIconW(NIM_MODIFY, &tray_icon_) == FALSE) {
       SetTrayEnabled(false);
     }
     return 0;

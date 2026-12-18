@@ -149,6 +149,7 @@ class AccountActions extends Notifier<AccountActionState> {
         replaced.storageKey != pending.storageKey &&
         await accountLocks.isOpenElsewhere(replaced.storageKey)) {
       state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
+      await _signOutAbandoned(pending);
       return false;
     }
 
@@ -196,15 +197,19 @@ class AccountActions extends Notifier<AccountActionState> {
         } catch (error) {
           debugPrint('Could not restore the account list: $error');
         }
-        // The session on the homeserver goes with it rather than staying
-        // behind as a stray device.
-        try {
-          await pending.client.logout();
-        } catch (error) {
-          debugPrint('Could not sign the abandoned login out: $error');
-        }
+        await _signOutAbandoned(pending);
       }
       return adopted;
+    }
+  }
+
+  /// Signs a login the caller is about to throw away out on the homeserver,
+  /// so it does not stay behind there as a stray device. Best effort.
+  Future<void> _signOutAbandoned(PendingLogin pending) async {
+    try {
+      await pending.client.logout();
+    } catch (error) {
+      debugPrint('Could not sign the abandoned login out: $error');
     }
   }
 
