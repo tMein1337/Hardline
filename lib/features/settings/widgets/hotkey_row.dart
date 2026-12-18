@@ -138,9 +138,9 @@ class HotkeyRowState extends State<HotkeyRow> {
         _refused = null;
       });
       _focus.unfocus();
-      // The floating page has no unbind button: there, as its description
-      // says, Esc clears the chord.
-      if (context.shapes.floating && widget.hotkey.isBound) {
+      // There is no unbind button: as the page's description says, Esc
+      // clears the chord.
+      if (widget.hotkey.isBound) {
         widget.onChanged(const Hotkey.none());
       }
       return KeyEventResult.handled;
@@ -312,78 +312,6 @@ class HotkeyRowState extends State<HotkeyRow> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) return _floating(context);
-    final colors = context.colors;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: context.text.subtitle.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-              _listening(
-                Focus(
-                  focusNode: _focus,
-                  onKeyEvent: _onKey,
-                  onFocusChange: (focused) {
-                    if (!focused && _capturing) {
-                      setState(() => _capturing = false);
-                    }
-                  },
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _capturing = true;
-                        _refused = null;
-                      });
-                      _focus.requestFocus();
-                    },
-                    child: Text(
-                      _capturing
-                          ? widget.prompt ?? l10n.pressChord
-                          : widget.labelOf(widget.hotkey),
-                      style: TextStyle(
-                        color: _capturing ? colors.accent : colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.hotkey.isBound) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: l10n.unbind,
-                  iconSize: 16,
-                  icon: Icon(Icons.close, color: colors.textFaint),
-                  onPressed: () => widget.onChanged(const Hotkey.none()),
-                ),
-              ],
-            ],
-          ),
-          if ((_refused ?? widget.problem) case final warning?)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                warning,
-                style: context.text.timestamp.copyWith(color: colors.warning),
-              ),
-            )
-          else if (widget.hint != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(widget.hint!, style: context.text.timestamp),
-            ),
-        ],
-      ),
-    );
+    return _floating(context);
   }
 }

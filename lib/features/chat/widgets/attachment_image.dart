@@ -13,7 +13,6 @@ import '../../../theme/theme_context.dart';
 import '../../../theme/color_slots.dart';
 import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
-import 'image_viewer.dart';
 import '../viewer/attachment_viewer.dart';
 import '../../common/bounded_image.dart';
 import '../../../core/matrix/media_limit.dart';
@@ -88,24 +87,16 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final floating = context.shapes.floating;
-    final size = _boxFor(widget.event, max: floating ? _floatingMax : null);
+    final size = _boxFor(widget.event, max: _floatingMax);
 
     // Not clickable while it is still uploading: there is nothing on the
     // server to fetch at full size yet, and the viewer would open onto its own
-    // error message. The floating layouts' viewer takes videos too.
-    final openable =
-        !widget.isPending &&
-        widget.event.hasAttachment &&
-        (widget.kind == AttachmentKind.image || floating);
+    // error message. The viewer takes videos too.
+    final openable = !widget.isPending && widget.event.hasAttachment;
 
     return GestureDetector(
       onTap: openable
-          ? () => unawaited(
-              floating
-                  ? AttachmentViewer.open(context, ref, widget.event)
-                  : ImageViewer.open(context, widget.event),
-            )
+          ? () => unawaited(AttachmentViewer.open(context, ref, widget.event))
           : null,
       child: MouseRegion(
         cursor: openable ? SystemMouseCursors.click : MouseCursor.defer,
@@ -115,15 +106,13 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   }
 
   Widget _body(BuildContext context, AppPalette colors, Size size) {
-    final length =
-        widget.kind == AttachmentKind.video && context.shapes.floating
+    final length = widget.kind == AttachmentKind.video
         ? _durationOf(widget.event)
         : null;
+
     return ClipPath(
       clipper: ShapeBorderClipper(
-        shape: context.shapes.floating
-            ? context.shapes.rounded(context.shapes.rowRadius + 4)
-            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: context.shapes.rounded(context.shapes.rowRadius + 4),
       ),
       child: SizedBox(
         width: size.width,

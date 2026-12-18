@@ -221,7 +221,7 @@ void main() {
     );
 
     await bind(tester, HotkeyAction.overlayEdit, LogicalKeyboardKey.f9);
-    expect(find.text('Ctrl + Alt + Shift + F9'), findsOneWidget);
+    expect(find.text('Ctrl+Alt+Shift+F9'), findsOneWidget);
     await pumpUntil(
       tester,
       () => _free(_f8) && !_free(_f9),
@@ -258,13 +258,12 @@ void main() {
     await pumpPane(tester, enabled: true);
     await pumpUntil(tester, () => !_free(_f7), reason: 'the toggle chord');
 
-    final unbind = find.descendant(
-      of: find.byKey(Key('hotkey_${HotkeyAction.overlayToggle.name}')),
-      matching: find.byTooltip('Unbind'),
-    );
-    await tester.ensureVisible(unbind);
+    // Esc while recording clears the chord: the page has no unbind button.
+    await tester.ensureVisible(chordButton(HotkeyAction.overlayToggle));
     await tester.pumpAndSettle();
-    await tester.tap(unbind);
+    await tester.tap(chordButton(HotkeyAction.overlayToggle));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
     await pumpUntil(tester, () => _free(_f7), reason: 'the chord to be freed');
@@ -342,27 +341,6 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('Windows refused this chord'), findsNothing);
-
-    await unmount(tester);
-  });
-
-  // With the overlay off its chords are not registered, and the pane says so
-  // instead of leaving somebody to wonder why theirs does nothing.
-  testWidgets('says the chords are not bound while the overlay is off', (
-    tester,
-  ) async {
-    await pumpPane(tester);
-    expect(
-      find.textContaining('Not held while the overlay is off'),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('Show the overlay during calls'));
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Held while the overlay is switched on'),
-      findsOneWidget,
-    );
 
     await unmount(tester);
   });

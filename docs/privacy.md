@@ -174,7 +174,7 @@ is a JSON file inside the same application data directory:
 | `last_homeserver` | The homeserver address last typed at the sign-in screen |
 | `app_theme_v1` | Selected theme, tooltip delay |
 | `theme_library_v1` | Your themes, including any you imported |
-| `app_layout_v1` | Which window layout is in use (Simple, Information-rich or Legacy) |
+| `app_layout_v1` | Which window layout is in use (Simple or Information-rich) |
 | `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |

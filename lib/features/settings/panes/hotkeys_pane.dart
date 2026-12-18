@@ -10,7 +10,6 @@ import '../../hotkeys/hotkey_action.dart';
 import '../../hotkeys/hotkey_provider.dart';
 import '../../hotkeys/hotkeys_controller.dart';
 import '../../hotkeys/share_hotkey.dart';
-import '../../overlay/overlay_prefs_controller.dart';
 import '../../search/search_prefs.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
@@ -26,91 +25,8 @@ class HotkeysPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final overlayOn = ref.watch(overlayPrefsProvider).enabled;
     final target = ref.watch(shareHotkeyTargetProvider);
-    if (context.shapes.floating) return _floating(context, ref, target);
-
-    return SettingsPane(
-      title: l10n.hotkeys,
-      description: l10n.clickHotkeyRecordNew,
-      children: [
-        SettingsLabel(l10n.app),
-        const SettingsCard(child: _AppChords()),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.callsSystemWide),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(l10n.workWhileAnotherProgram, style: context.text.timestamp),
-              const SizedBox(height: 8),
-              for (final (index, action) in HotkeyAction.alwaysOn.indexed) ...[
-                if (index > 0) const SettingsDivider(),
-                _ChordRow(action: action),
-                if (action == HotkeyAction.startScreenShare)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 160,
-                          child: Text(
-                            l10n.hotkeyShares,
-                            style: context.text.messageBody,
-                          ),
-                        ),
-                        Expanded(
-                          child: SettingsChoice<ShareHotkeyTarget>(
-                            key: const Key('share_hotkey_target'),
-                            values: ShareHotkeyTarget.values,
-                            selected: target,
-                            labelOf: (t) => t.label,
-                            onChanged: ref
-                                .read(shareHotkeyTargetProvider.notifier)
-                                .set,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              if (target != ShareHotkeyTarget.ask)
-                Text(
-                  target == ShareHotkeyTarget.focusedScreen
-                      ? l10n.opensPickerMoreScreens
-                      : l10n.opensPickerCannotTell,
-                  style: context.text.timestamp,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.overlaySystemWide),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                overlayOn
-                    ? l10n.heldWhileOverlaySwitched
-                    : l10n.notHeldWhileOverlay,
-                style: context.text.timestamp,
-              ),
-              const SizedBox(height: 8),
-              _ChordRow(
-                action: HotkeyAction.overlayToggle,
-                hint: l10n.hidesOverlayWithoutSwitching,
-              ),
-              const SettingsDivider(),
-              _ChordRow(
-                action: HotkeyAction.overlayEdit,
-                hint: l10n.holdDragOverlayInto,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    return _floating(context, ref, target);
   }
 
   /// The design board's page: one row per chord, notes only where a row
@@ -196,10 +112,9 @@ class HotkeysPane extends ConsumerWidget {
 /// One chord, bound through the shared registry, naming a refused or doubly
 /// bound chord.
 class _ChordRow extends ConsumerWidget {
-  const _ChordRow({required this.action, this.hint, this.inline});
+  const _ChordRow({required this.action, this.inline});
 
   final HotkeyAction action;
-  final String? hint;
   final String? inline;
 
   @override
@@ -214,7 +129,6 @@ class _ChordRow extends ConsumerWidget {
       builder: (context, rejected, _) => HotkeyRow(
         key: Key('hotkey_${action.name}'),
         label: action.label,
-        hint: hint,
         inline: inline,
         problem: hotkeyProblem(bindings, rejected, action),
         hotkey: bindings[action] ?? const Hotkey.none(),
@@ -233,12 +147,10 @@ class _AppChords extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bindings = ref.watch(appHotkeysProvider);
-    final floating = context.shapes.floating;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, action) in AppHotkey.values.indexed) ...[
-          if (index > 0 && !floating) const SettingsDivider(),
+        for (final action in AppHotkey.values) ...[
           HotkeyRow(
             key: Key('app_hotkey_${action.name}'),
             label: action.label,

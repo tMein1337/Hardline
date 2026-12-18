@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
 
 import '../../../core/providers/injected_providers.dart';
-import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
@@ -169,14 +168,9 @@ class _IncomingVerificationListenerState
     ref.listen(incomingVerificationProvider, (_, next) {
       final request = next.value;
       if (request == null || _showing || _pending != null) return;
-      if (ref.read(layoutProvider).isFloating) {
-        setState(() {
-          _pending = VerificationSession(request)
-            ..addListener(_onPendingChanged);
-        });
-      } else {
-        _show(request);
-      }
+      setState(() {
+        _pending = VerificationSession(request)..addListener(_onPendingChanged);
+      });
     });
 
     final pending = _pending;
@@ -229,9 +223,6 @@ class _IncomingVerificationListenerState
     await session.accept();
     await _present(session);
   }
-
-  Future<void> _show(KeyVerification request) =>
-      _present(VerificationSession(request));
 
   Future<void> _present(VerificationSession session) async {
     _showing = true;

@@ -8,10 +8,9 @@ import '../l10n/l10n.dart';
 
 /// Which arrangement of the main window is in use.
 ///
-/// [simple] and [informationRich] are the floating layouts: the conversation
-/// as a base plate with cards laid over it. [legacy] is the three fixed
-/// columns Hardline had before 1.0, kept exactly as they were for anyone who
-/// prefers them.
+/// Both are floating layouts: the conversation as a base plate with cards laid
+/// over it. The fixed columns Hardline had before 1.0 are gone; a setting
+/// still naming them opens [simple].
 enum AppLayout {
   /// Spaces dock and room card run the full height, the account sits in the
   /// room card, one side card. The default.
@@ -19,30 +18,30 @@ enum AppLayout {
 
   /// Shorter dock and room card, the account in a card of its own, and the
   /// "Live now" and "For you" cards in the space that frees up.
-  informationRich,
-
-  /// The fixed columns: space rail, room list, chat.
-  legacy;
-
-  bool get isFloating => this != legacy;
+  informationRich;
 
   String get label => switch (this) {
     simple => l10n.simple,
     informationRich => 'Information-rich',
-    legacy => l10n.legacy,
   };
 }
 
-const _prefsKey = 'app_layout_v1';
+/// Where the chosen layout is stored.
+const kLayoutPrefsKey = 'app_layout_v1';
+
+/// What [kLayoutPrefsKey] holds for someone who last used the fixed columns
+/// removed after 1.0. Read as [AppLayout.simple].
+const kRemovedLegacyLayout = 'legacy';
 
 /// The chosen layout, per computer rather than per account: it is about the
 /// screen in front of you, like the text size.
 class LayoutController extends Notifier<AppLayout> {
   @override
   AppLayout build() {
-    final raw = ref.watch(prefsProvider).getString(_prefsKey);
+    final raw = ref.watch(prefsProvider).getString(kLayoutPrefsKey);
     // Unknown or missing names fall back to the default rather than failing,
     // so a value written by a newer build cannot keep the window from opening.
+    // That includes "legacy", the fixed columns removed after 1.0.
     return AppLayout.values.where((l) => l.name == raw).firstOrNull ??
         AppLayout.simple;
   }
@@ -50,7 +49,7 @@ class LayoutController extends Notifier<AppLayout> {
   Future<void> set(AppLayout layout) async {
     if (layout == state) return;
     state = layout;
-    await ref.read(prefsProvider).setString(_prefsKey, layout.name);
+    await ref.read(prefsProvider).setString(kLayoutPrefsKey, layout.name);
   }
 }
 

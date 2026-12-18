@@ -4,11 +4,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
-import '../../theme/app_layout.dart';
 import '../rooms/room_list_item.dart';
-import '../rooms/room_list_provider.dart';
 import '../rooms/room_tags.dart';
-import '../spaces/space_list_provider.dart';
 import '../spaces/space_summary.dart';
 import 'floating/dock_entries_provider.dart';
 import 'floating/pinned_dms.dart';
@@ -99,21 +96,11 @@ RoomPlace? nextUnread(
   return null;
 }
 
-/// The rooms of every entry of the rail (legacy) or dock (floating), in the
-/// order they are drawn.
+/// The rooms of every entry of the dock, in the order they are drawn.
 List<SpaceRooms> visibleRoomLists(T Function<T>(ProviderListenable<T>) read) {
-  if (read(layoutProvider).isFloating) {
-    return [
-      for (final entry in read(dockEntriesProvider).items)
-        (spaceId: entry.id, rooms: _floatingDrawnOrder(read, entry.id)),
-    ];
-  }
   return [
-    for (final space in read(spaceListProvider).items)
-      (
-        spaceId: space.id,
-        rooms: drawnOrder(read(roomListProvider(space.id)).items),
-      ),
+    for (final entry in read(dockEntriesProvider).items)
+      (spaceId: entry.id, rooms: _floatingDrawnOrder(read, entry.id)),
   ];
 }
 

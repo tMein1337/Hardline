@@ -9,9 +9,8 @@ import '../../l10n/l10n.dart';
 /// Identifier for the pseudo-space holding rooms that belong to no real space.
 const kHomeSpaceId = '@home';
 
-/// Identifier for the floating layouts' "Other rooms" entry: rooms that belong
-/// to no space and are not direct chats. In those layouts Home holds the
-/// direct chats; the legacy rail keeps both in Home.
+/// Identifier for the "Other rooms" entry of the dock: rooms that belong to no
+/// space and are not direct chats. Home holds the direct chats.
 const kOtherRoomsId = '@other';
 
 /// One entry in the left icon rail.

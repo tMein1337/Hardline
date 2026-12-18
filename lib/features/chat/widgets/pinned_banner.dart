@@ -87,15 +87,11 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
     final index = _index % order.length;
     final eventId = order[index];
     final colors = context.colors;
-    final floating = context.shapes.floating;
 
     return Container(
       key: const Key('pinned_banner'),
       decoration: BoxDecoration(
-        color: floating ? null : colors.timelineBackground,
-        border: floating
-            ? Border(top: BorderSide(color: colors.divider))
-            : Border(bottom: BorderSide(color: colors.dividerStrong)),
+        border: Border(top: BorderSide(color: colors.divider)),
       ),
       padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
       child: Row(
@@ -288,15 +284,13 @@ Future<void> showPinnedMessages(BuildContext context, String roomId) async {
 }
 
 /// Whether the pins of [roomId] open in the side card's "Pinned" tab rather
-/// than in a card at the pointer: in the floating layouts, in the main
-/// window, for the room the side card is about, and while no call fills the
-/// side card.
+/// than in a card at the pointer: in the main window, for the room the side
+/// card is about, and while no call fills the side card.
 bool pinsGoToSideCard(
   BuildContext context,
   T Function<T>(ProviderListenable<T>) read,
   String roomId,
 ) =>
-    context.shapes.floating &&
     ChatWindowScope.viewIdOf(context) == null &&
     read(activeRoomIdProvider) == roomId &&
     !(read(callInSideCardProvider) && read(callControllerProvider).isInCall);

@@ -39,7 +39,6 @@ void main() {
   Future<void> pump(
     WidgetTester tester,
     Widget Function(BuildContext) child, {
-    bool floating = true,
     List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -59,11 +58,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: floating,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(body: Builder(builder: child)),
         ),
       ),
@@ -102,20 +97,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(activityPrefsProvider).isFollowing(_alice), isTrue);
     expect(find.byType(ContextMenuCard), findsNothing);
-  });
-
-  testWidgets('the legacy layout keeps its dialog', (tester) async {
-    await pump(
-      tester,
-      (_) => opener(
-        (context) =>
-            UserContextMenu.show(context, userId: _alice, displayName: 'Alice'),
-      ),
-      floating: false,
-    );
-    await tester.tap(find.byKey(const Key('open')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
   });
 
   testWidgets('a card near the corner opens towards the window', (

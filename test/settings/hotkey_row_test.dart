@@ -15,18 +15,11 @@ import 'package:hardline/theme/theme_builder.dart';
 void main() {
   const bound = Hotkey(modifiers: 0x0003, key: 0x76);
 
-  Future<List<Hotkey>> pump(
-    WidgetTester tester, {
-    required bool floating,
-  }) async {
+  Future<List<Hotkey>> pump(WidgetTester tester) async {
     final changes = <Hotkey>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildThemeData(
-          AppPalettes.dark,
-          AppMetrics.standard,
-          floating: floating,
-        ),
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
         home: Scaffold(
           body: HotkeyRow(
             label: 'Mute or unmute yourself',
@@ -39,8 +32,8 @@ void main() {
     return changes;
   }
 
-  testWidgets('floating: Esc while recording clears the chord', (tester) async {
-    final changes = await pump(tester, floating: true);
+  testWidgets('Esc while recording clears the chord', (tester) async {
+    final changes = await pump(tester);
     expect(find.byTooltip('Unbind'), findsNothing);
 
     await tester.tap(find.byType(OutlinedButton));
@@ -50,19 +43,6 @@ void main() {
     await tester.pump();
 
     expect(changes, [const Hotkey.none()]);
-  });
-
-  testWidgets('legacy: Esc only stops recording', (tester) async {
-    final changes = await pump(tester, floating: false);
-    expect(find.byTooltip('Unbind'), findsOneWidget);
-
-    await tester.tap(find.byType(OutlinedButton));
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-
-    expect(changes, isEmpty);
-    expect(find.text('Press a chord…'), findsNothing);
   });
 
   group('single key, for push to talk', () {

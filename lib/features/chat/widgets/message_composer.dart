@@ -262,9 +262,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.
     if (poll != null && !poll.isComplete) return;
-    // In the floating card every message of a send answers the reply; the
-    // legacy composer keeps answering it once.
-    final replyEach = context.shapes.floating;
 
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
@@ -300,13 +297,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           threadRootId: widget.threadRootId,
         );
       } else {
-        await _sendAttachments(
-          controller,
-          attachments,
-          text,
-          inReplyTo,
-          replyEach: replyEach,
-        );
+        await _sendAttachments(controller, attachments, text, inReplyTo);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -389,9 +380,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     TimelineController controller,
     List<PendingAttachment> attachments,
     String caption,
-    Event? inReplyTo, {
-    bool replyEach = false,
-  }) async {
+    Event? inReplyTo,
+  ) async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -419,7 +409,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         files,
         caption: caption,
         inReplyTo: inReplyTo,
-        replyEach: replyEach,
+        // Every message of a send answers the reply.
+        replyEach: true,
         threadRootId: widget.threadRootId,
       ),
     );
@@ -586,8 +577,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final metrics = context.metrics;
     final attachments = ref.watch(roomAttachmentsProvider(_scope));
     final blocked = attachments.any((attachment) => !attachment.isValid);
 
@@ -604,41 +593,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    if (context.shapes.floating) {
-      return _floatingCard(context, target, suggestions, attachments, blocked);
-    }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        metrics.contentPadding,
-        0,
-        metrics.contentPadding,
-        24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Above the box rather than floating over the timeline: an overlay
-          // would need a `CompositedTransformFollower` and would still be
-          // wrong the moment the composer grew to two lines. This just pushes
-          // the input down, which is what every other client does.
-          if (suggestions.isNotEmpty)
-            _MentionList(
-              suggestions: suggestions,
-              selected: _mentionIndex.clamp(0, suggestions.length - 1),
-              onPick: _accept,
-            ),
-          if (target != null)
-            _TargetBanner(
-              target: target,
-              onCancel: () =>
-                  ref.read(composerTargetsProvider.notifier).clear(_scope),
-            ),
-          _inputBox(context, colors, attachments, blocked),
-        ],
-      ),
-    );
+    return _floatingCard(context, target, suggestions, attachments, blocked);
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {
@@ -997,166 +952,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (!mounted || text == null || text.isEmpty) return;
     _insert(text);
   }
-
-  Widget _inputBox(
-    BuildContext context,
-    AppPalette colors,
-    List<PendingAttachment> attachments,
-    bool blocked,
-  ) {
-    final showBar = ref.watch(
-      chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.inputBackground,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AttachmentTray(roomId: _scope),
-          if (showBar)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: FormattingBar(onFormat: _format),
-            ),
-          if (_recordingVoice)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: VoiceRecorderBar(
-                recording: _voice,
-                onSend: () => unawaited(_stopAndSendVoice()),
-              ),
-            )
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: _textField(
-                    context,
-                    colors,
-                    _editing
-                        ? l10n.editMessage
-                        : attachments.isEmpty
-                        ? (widget.threadRootId != null
-                              ? l10n.replyThread
-                              : l10n.messageRoomHint(widget.roomName))
-                        : l10n.addCaption2,
-                  ),
-                ),
-                IconButton(
-                  key: const Key('composer_formatting'),
-                  onPressed: _toggleFormattingBar,
-                  iconSize: 20,
-                  color: showBar ? colors.textHeader : colors.textMuted,
-                  tooltip: showBar ? l10n.hideFormatting : l10n.showFormatting,
-                  icon: const Icon(Icons.text_format),
-                ),
-                if (canRecordVoiceMessages)
-                  IconButton(
-                    key: const Key('composer_voice'),
-                    onPressed: _sending || _editing
-                        ? null
-                        : () => unawaited(_startVoice()),
-                    iconSize: 20,
-                    color: colors.textMuted,
-                    tooltip: l10n.recordVoiceMessage,
-                    icon: const Icon(Icons.mic_none),
-                  ),
-                IconButton(
-                  onPressed: _sending ? null : _pickFiles,
-                  iconSize: 20,
-                  color: colors.textMuted,
-                  tooltip: l10n.attachFile,
-                  icon: const Icon(Icons.attach_file),
-                ),
-                IconButton(
-                  onPressed: _sending || blocked ? null : _send,
-                  iconSize: 20,
-                  color: colors.textMuted,
-                  tooltip: blocked ? l10n.removeFilesServerWill : l10n.send,
-                  icon: _sending
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colors.textMuted,
-                          ),
-                        )
-                      : const Icon(Icons.send),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// What the next send is about, drawn as a strip above the input.
-class _TargetBanner extends StatelessWidget {
-  const _TargetBanner({required this.target, required this.onCancel});
-
-  final ComposerTarget target;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final event = target.event;
-    final name = displaySafeName(
-      event.senderFromMemoryOrFallback.calcDisplayname(),
-    );
-
-    final (icon, label) = switch (target) {
-      ReplyTarget() => (Icons.reply, l10n.replyingName(name)),
-      EditTarget() => (Icons.edit_outlined, l10n.editingMessage),
-    };
-
-    return Container(
-      key: const Key('composer_target_banner'),
-      decoration: BoxDecoration(
-        color: colors.inputBackgroundAlt,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: colors.textMuted),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: context.text.timestamp.copyWith(
-              color: colors.textHeader,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              messageSnippet(event),
-              style: context.text.timestamp.copyWith(color: colors.textMuted),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          IconButton(
-            key: const Key('composer_target_cancel'),
-            onPressed: onCancel,
-            tooltip: l10n.cancelEsc,
-            icon: const Icon(Icons.close),
-            iconSize: 16,
-            color: colors.textMuted,
-            visualDensity: VisualDensity.compact,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// The `@` completion, drawn above the composer.
@@ -1196,9 +991,7 @@ class _MentionList extends StatelessWidget {
               onTap: () => onPick(candidate),
               builder: (context, hovered) => Container(
                 color: index == selected
-                    ? (context.shapes.floating
-                          ? colors.cardSelected
-                          : colors.listItemSelected)
+                    ? colors.cardSelected
                     : hovered
                     ? colors.listItemHover
                     : Colors.transparent,

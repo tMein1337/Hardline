@@ -312,11 +312,7 @@ void main() {
             clientProvider.overrideWithValue(client),
           ],
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: const Scaffold(body: HomeView()),
           ),
         ),
@@ -425,11 +421,7 @@ void main() {
             clientProvider.overrideWithValue(client),
           ],
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: const Scaffold(body: HomeView(spaceId: space)),
           ),
         ),

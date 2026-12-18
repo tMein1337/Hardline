@@ -112,10 +112,6 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
           ..onTap = onTap
           ..onSecondaryTapUp = link == null
               ? null
-              // A right-click card only in the floating layouts; legacy
-              // keeps the message's own menu.
-              : !context.shapes.floating
-              ? null
               : (details) =>
                     showLinkMenu(context, ref, link, details.globalPosition);
       },

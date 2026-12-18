@@ -16,7 +16,7 @@ const kMaxAutoLoadMb = 100;
 
 /// Settings › Chat › Media and files: whether pictures, videos and text
 /// files show a preview in the timeline, and how large a file may be for it
-/// to load on its own. The floating layouts only; legacy keeps its rules.
+/// to load on its own.
 @immutable
 class MediaPrefs {
   const MediaPrefs({

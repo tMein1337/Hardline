@@ -25,7 +25,6 @@ ThemeData buildThemeData(
   Duration tooltipDelay = kDefaultTooltipDelay,
   double textScale = kDefaultTextScale,
   ThemeShape shape = ThemeShape.standard,
-  bool floating = false,
 }) {
   // Both, together. Scaling the type alone would grow the text inside rows
   // whose height is a fixed number of pixels — the channel row is 34, the
@@ -34,7 +33,7 @@ ThemeData buildThemeData(
   // this was the intent.
   final metrics = baseMetrics.scaled(textScale);
   final typography = AppTypography.from(colors, textScale);
-  final shapes = AppShapes.from(shape, floating: floating, metrics: metrics);
+  final shapes = AppShapes.from(shape);
   final brightness = colors.isDark ? Brightness.dark : Brightness.light;
 
   final scheme =

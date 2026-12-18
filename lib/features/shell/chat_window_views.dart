@@ -172,7 +172,6 @@ class _WindowBody extends ConsumerWidget {
             entries.any((e) => e.viewId == entry.viewId && e.membersOpen),
       ),
     );
-    final floating = context.shapes.floating;
     final members = RoomMembersList(roomId: entry.roomId);
     // The same Row either way, so the chat keeps its scroll position and
     // composer when the card comes and goes.
@@ -180,9 +179,7 @@ class _WindowBody extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: chat),
-        if (!membersOpen)
-          const SizedBox.shrink()
-        else if (floating)
+        if (membersOpen)
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
             child: SizedBox(
@@ -190,16 +187,6 @@ class _WindowBody extends ConsumerWidget {
               width: kMembersCardWidth,
               child: FloatingCard(radius: 16, child: members),
             ),
-          )
-        else
-          Container(
-            key: const Key('chat_window_members_card'),
-            width: kMembersCardWidth + 10,
-            decoration: BoxDecoration(
-              color: context.colors.roomSidebar,
-              border: Border(left: BorderSide(color: context.colors.divider)),
-            ),
-            child: members,
           ),
       ],
     );

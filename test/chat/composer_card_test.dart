@@ -127,7 +127,7 @@ void main() {
       client.addRoom(_room, name: 'Lobby');
     });
 
-    Future<void> pump(WidgetTester tester, {bool floating = true}) async {
+    Future<void> pump(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1000, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -144,11 +144,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: floating,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: const Scaffold(
               body: Align(
                 alignment: Alignment.bottomCenter,
@@ -160,12 +156,6 @@ void main() {
       );
       await tester.pump();
     }
-
-    testWidgets('is not used by the legacy layout', (tester) async {
-      await pump(tester, floating: false);
-      expect(find.byKey(const Key('composer_card')), findsNothing);
-      expect(find.byKey(const Key('composer_add')), findsNothing);
-    });
 
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,

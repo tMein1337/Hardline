@@ -11,13 +11,9 @@ import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 
-Widget _app(Widget child, {bool floating = true}) => ProviderScope(
+Widget _app(Widget child) => ProviderScope(
   child: MaterialApp(
-    theme: buildThemeData(
-      AppPalettes.dark,
-      AppMetrics.standard,
-      floating: floating,
-    ),
+    theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
     home: Scaffold(
       body: Center(child: SizedBox(width: 420, child: child)),
     ),
@@ -25,16 +21,12 @@ Widget _app(Widget child, {bool floating = true}) => ProviderScope(
 );
 
 void main() {
-  for (final floating in [true, false]) {
-    testWidgets('offers export and import (floating: $floating)', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_app(const RoomKeysCard(), floating: floating));
-      expect(find.text('Room keys'), findsOneWidget);
-      expect(find.byKey(const Key('room_keys_export')), findsOneWidget);
-      expect(find.byKey(const Key('room_keys_import')), findsOneWidget);
-    });
-  }
+  testWidgets('offers export and import', (tester) async {
+    await tester.pumpWidget(_app(const RoomKeysCard()));
+    expect(find.text('Room keys'), findsOneWidget);
+    expect(find.byKey(const Key('room_keys_export')), findsOneWidget);
+    expect(find.byKey(const Key('room_keys_import')), findsOneWidget);
+  });
 
   testWidgets('export asks for a passphrase twice, and cancel does nothing', (
     tester,

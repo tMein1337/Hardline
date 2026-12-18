@@ -53,8 +53,8 @@ void main() {
     final container = tester.widget<AnimatedContainer>(
       find.byType(AnimatedContainer),
     );
-    final decoration = container.decoration as BoxDecoration?;
-    return decoration?.border?.top.color;
+    final decoration = container.decoration as ShapeDecoration?;
+    return (decoration?.shape as OutlinedBorder?)?.side.color;
   }
 
   setUp(() => builds = 0);

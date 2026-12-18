@@ -155,11 +155,7 @@ void main() {
         'shell_prefs_v1': jsonEncode({'sideCardOpen': false}),
       });
       final prefs = await SharedPreferences.getInstance();
-      final theme = buildThemeData(
-        AppPalettes.dark,
-        AppMetrics.standard,
-        floating: true,
-      );
+      final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

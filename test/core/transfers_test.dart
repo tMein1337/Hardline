@@ -114,11 +114,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildThemeData(
-          AppPalettes.dark,
-          AppMetrics.standard,
-          floating: true,
-        ),
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
         home: const Scaffold(body: Center(child: TransfersCard())),
       ),
     );

@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
-import 'app_layout.dart';
 import 'app_theme_state.dart';
 import 'color_slots.dart';
 import 'metrics.dart';
@@ -136,6 +135,5 @@ final themeDataProvider = Provider<ThemeData>(
       themeControllerProvider.select((state) => state.textScale),
     ),
     shape: ref.watch(themeShapeProvider),
-    floating: ref.watch(layoutProvider).isFloating,
   ),
 );

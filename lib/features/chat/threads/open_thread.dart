@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/theme_context.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_controller_provider.dart';
@@ -51,12 +50,12 @@ final openThreadsProvider =
 
 /// Shows the thread under [rootId].
 ///
-/// In the floating layouts that is the Threads tab of the side card, which is
-/// opened for it. Where there is no side card to use — the legacy layout, a
-/// chat window, or a call sitting in the side card — the thread opens as a card over the
-/// window instead. [focusComposer] is for "Reply in thread", which is a
-/// request to type. [overWindow] opens the card over the window in any case,
-/// for callers that need the side card to stay as it is.
+/// That is the Threads tab of the side card, which is opened for it. Where
+/// there is no side card to use — a chat window, or a call sitting in the side
+/// card — the thread opens as a card over the window instead. [focusComposer]
+/// is for "Reply in thread", which is a request to type. [overWindow] opens
+/// the card over the window in any case, for callers that need the side card
+/// to stay as it is.
 Future<void> openThread(
   BuildContext context,
   WidgetRef ref, {
@@ -70,10 +69,7 @@ Future<void> openThread(
       ref.read(callControllerProvider).isInCall;
   // A chat window has no side card: the main window's would open instead,
   // behind it, on whatever room that window shows.
-  if (context.shapes.floating &&
-      !overWindow &&
-      !callInSide &&
-      !ChatWindowScope.of(context)) {
+  if (!overWindow && !callInSide && !ChatWindowScope.of(context)) {
     ref
         .read(openThreadsProvider.notifier)
         .open(roomId, rootId, focus: focusComposer);

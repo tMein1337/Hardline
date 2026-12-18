@@ -9,16 +9,6 @@ import '../../core/util/initials.dart';
 import '../../theme/theme_context.dart';
 import 'bounded_image.dart';
 
-/// Corner radius as a fraction of the avatar's edge, used when a caller does
-/// not name one. Rounded squares, not circles: it is the shape the space rail,
-/// the room list and the attachment cards all share, and the one thing that
-/// most decides the interface's silhouette.
-///
-/// Public because anything drawn *around* an avatar has to match it. A ring
-/// with its own idea of the corner radius does not read as a slightly wrong
-/// ring; it reads as a box somebody drew badly.
-const kAvatarRadiusFraction = 0.28;
-
 /// An avatar for a room, space or user.
 ///
 /// Falls back to initials on a deterministic color whenever there is no avatar,
@@ -45,22 +35,17 @@ class MxAvatar extends ConsumerWidget {
   final String? mxcUri;
   final double size;
 
-  /// Defaults to a rounded square of [kAvatarRadiusFraction]. Callers override it
-  /// only where a different shape is part of the surrounding design.
+  /// Defaults to the theme's avatar shape. Callers override it only where a
+  /// different shape is part of the surrounding design.
   final BorderRadius? borderRadius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // A caller's own radius wins. Otherwise the floating layouts use the
-    // theme's avatar shape, and the legacy layout its rounded squares.
+    // A caller's own radius wins. Otherwise the theme's avatar shape.
     final shapes = context.shapes;
     final ShapeBorder shape = borderRadius != null
         ? RoundedRectangleBorder(borderRadius: borderRadius!)
-        : shapes.floating
-        ? shapes.avatar(size)
-        : RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(size * kAvatarRadiusFraction),
-          );
+        : shapes.avatar(size);
     final fallback = _Fallback(
       name: name,
       seed: seed,
@@ -127,14 +112,12 @@ class _Fallback extends StatelessWidget {
       width: size,
       height: size,
       decoration: ShapeDecoration(
-        color: context.shapes.floating
-            ? colors.avatarColorAwayFromAccent(seed)
-            : colors.avatarColorFor(seed),
+        color: colors.avatarColorAwayFromAccent(seed),
         shape: shape,
       ),
       alignment: Alignment.center,
       child: Text(
-        context.shapes.floating ? floatingInitialsOf(name) : initialsOf(name),
+        floatingInitialsOf(name),
         style: TextStyle(
           color: colors.textOnAccent,
           fontSize: size * 0.36,

@@ -7,24 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../common/context_card.dart';
-import '../rooms/room_list_panel.dart';
 import '../settings/verification/incoming_verification.dart';
-import '../spaces/space_rail.dart';
 import '../updates/update_banner.dart';
 import '../voice/direct_calls/direct_call_card.dart';
-import '../spaces/space_summary.dart';
 import 'app_shortcuts.dart';
 import 'floating/floating_shell.dart';
-import 'selection_providers.dart';
-import 'split_chat_area.dart';
 import 'widgets/background_workers.dart';
-import 'widgets/shell_divider.dart';
 
-/// The main window: the floating layouts, or the legacy three columns (space
-/// rail, room list, chat).
+/// The main window: the conversation with the floating cards over it.
 ///
-/// Watches nothing sync-related itself — each column or card subscribes to
-/// its own provider, so a change in one cannot repaint the others.
+/// Watches nothing sync-related itself — each card subscribes to its own
+/// provider, so a change in one cannot repaint the others.
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
@@ -33,14 +26,6 @@ class HomeShell extends ConsumerWidget {
     // Context cards open where the pointer went down.
     PointerTracker.ensure();
     final layout = ref.watch(layoutProvider);
-    // "Other rooms" exists only in the floating layouts; the legacy rail
-    // files those rooms under Home.
-    ref.listen(layoutProvider, (_, next) {
-      if (!next.isFloating &&
-          ref.read(selectedSpaceIdProvider) == kOtherRoomsId) {
-        ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
-      }
-    });
 
     // Wraps the whole shell so a verification started on another device is
     // answerable from any screen, not only from the settings pane that lists
@@ -59,19 +44,7 @@ class HomeShell extends ConsumerWidget {
               // layout does not restart it.
               const BackgroundWorkers(),
               Expanded(
-                child: AppShortcuts(
-                  child: layout.isFloating
-                      ? FloatingShell(layout: layout)
-                      : const Row(
-                          children: [
-                            SpaceRail(),
-                            ShellDivider(),
-                            RoomListPanel(),
-                            ShellDivider(),
-                            Expanded(child: SplitChatArea()),
-                          ],
-                        ),
-                ),
+                child: AppShortcuts(child: FloatingShell(layout: layout)),
               ),
             ],
           ),

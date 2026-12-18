@@ -290,11 +290,7 @@ void main() {
             callControllerProvider.overrideWithValue(call),
           ],
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: const Scaffold(body: CallStage(roomId: _room)),
           ),
         ),
@@ -429,11 +425,7 @@ void main() {
             callControllerProvider.overrideWithValue(call),
           ],
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: Scaffold(
               body: Builder(
                 builder: (context) =>

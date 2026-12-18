@@ -3,12 +3,12 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
-import 'package:hardline/features/chat/widgets/chat_header.dart';
-import 'package:hardline/features/rooms/room_list_provider.dart';
+import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/features/spaces/widgets/space_home.dart';
@@ -261,10 +261,10 @@ void main() {
       expect(client.listed, contains(_room));
       expect(
         tester
-            .widget<SwitchListTile>(
+            .widget<SettingsToggleRow>(
               find.descendant(
                 of: listed,
-                matching: find.byType(SwitchListTile),
+                matching: find.byType(SettingsToggleRow),
               ),
             )
             .value,
@@ -380,6 +380,12 @@ void main() {
       expect(find.text('Lobby'), findsOneWidget);
       expect(find.text('1 room in here.'), findsOneWidget);
 
+      // The button shows under the pointer, on the row's hover.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.text('Lobby')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('space_remove_$_room')));
       await settle(tester);
       // The overview is a fetch; once the room is gone the server stops
@@ -617,44 +623,6 @@ void main() {
 
       expect(row(_alice), findsOneWidget);
       expect(find.byKey(const Key('room_manage_error')), findsOneWidget);
-    });
-
-    testWidgets('the chat header opens straight onto this page', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        const ChatHeader(
-          header: RoomHeader(
-            id: _room,
-            name: 'Lobby',
-            topic: '',
-            isEncrypted: false,
-            isDirect: false,
-          ),
-        ),
-      );
-
-      await tester.tap(find.byKey(const Key('chat_header_members')));
-      await settle(tester);
-
-      expect(find.byKey(const Key('room_members_search')), findsOneWidget);
-    });
-
-    testWidgets('and is not there for a direct chat', (tester) async {
-      await pump(
-        tester,
-        const ChatHeader(
-          header: RoomHeader(
-            id: _room,
-            name: 'Alice',
-            topic: '',
-            isEncrypted: false,
-            isDirect: true,
-          ),
-        ),
-      );
-      expect(find.byKey(const Key('chat_header_members')), findsNothing);
     });
   });
 

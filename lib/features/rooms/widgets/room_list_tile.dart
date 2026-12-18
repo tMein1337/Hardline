@@ -80,9 +80,7 @@ class RoomListTile extends StatelessWidget {
             ),
       builder: (context, hovered) {
         final background = selected
-            ? (context.shapes.floating
-                  ? colors.cardSelected
-                  : colors.listItemSelected)
+            ? colors.cardSelected
             : hovered
             ? colors.listItemHover
             : Colors.transparent;
@@ -130,9 +128,8 @@ class RoomListTile extends StatelessWidget {
                     child: Icon(Icons.lock, size: 12, color: colors.textFaint),
                   ),
                 ],
-                // Legacy stays as it was; the floating layouts show a room
-                // that does not notify for everything.
-                if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
+                // A room that does not notify for everything says so.
+                _NotifyLevelIcon(roomId: room.id),
                 _InWindowIcon(roomId: room.id),
                 if (pinnedToDock) ...[
                   const SizedBox(width: 4),
@@ -148,14 +145,10 @@ class RoomListTile extends StatelessWidget {
                 ],
                 const SizedBox(width: 4),
                 _JoinCallIcon(room: room, rowHovered: hovered),
-                // The floating layouts count every unread message, as a number
-                // like the dock does; the legacy column badges mentions only.
-                if (shapes.floating && room.notificationCount > 0) ...[
+                // Every unread message counts, as a number like the dock has.
+                if (room.notificationCount > 0) ...[
                   const SizedBox(width: 6),
                   UnreadBadge(count: room.notificationCount),
-                ] else if (!shapes.floating && room.hasMention) ...[
-                  const SizedBox(width: 6),
-                  UnreadBadge(count: room.highlightCount),
                 ] else if (room.markedUnread) ...[
                   // Marked unread by hand: nothing to count, so a dot.
                   const SizedBox(width: 6),

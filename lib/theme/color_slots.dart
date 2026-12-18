@@ -38,9 +38,8 @@ abstract final class ColorSlot {
   static const menuSurface = 'menuSurface';
   static const menuHighlight = 'menuHighlight';
 
-  /// The selected row inside a card (a room, a space, a tab). Legacy keeps
-  /// [listItemSelected]; this one follows the card, so a selection on a card
-  /// is a lighter card rather than the legacy cockpit tint.
+  /// The selected row inside a card (a room, a space, a tab). Follows the
+  /// card, so a selection on a card is a lighter card rather than a tint.
   static const cardSelected = 'cardSelected';
 
   // Interaction states.

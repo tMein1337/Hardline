@@ -47,33 +47,7 @@ class SettingsPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) return _floating(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(40, 60, 40, 80),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: maxContentWidth),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: context.text.title.copyWith(
-                  fontSize: context.text.sized(20),
-                ),
-              ),
-              if (description case final text?) ...[
-                const SizedBox(height: 6),
-                Text(text, style: context.text.subtitle),
-              ],
-              const SizedBox(height: 24),
-              ...children,
-            ],
-          ),
-        ),
-      ),
-    );
+    return _floating(context);
   }
 
   Widget _floating(BuildContext context) {
@@ -169,23 +143,17 @@ class SettingsLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          text.toUpperCase(),
-          style: context.text.fieldLabel.copyWith(
-            fontSize: context.text.sized(12),
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.72,
-            color: context.colors.textMuted,
-          ),
-        ),
-      );
-    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text.toUpperCase(), style: context.text.fieldLabel),
+      child: Text(
+        text.toUpperCase(),
+        style: context.text.fieldLabel.copyWith(
+          fontSize: context.text.sized(12),
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.72,
+          color: context.colors.textMuted,
+        ),
+      ),
     );
   }
 }
@@ -206,36 +174,17 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     // The floating design has no boxes around a section: the rows sit on the
     // page under their label, and only a row being hovered gets a fill.
-    if (context.shapes.floating) {
-      return Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: child,
-        ),
-      );
-    }
     return Material(
-      color: colors.elevatedSurface,
-      // `shape` draws the fill and the outline together, so the border does not
-      // need a second box of its own.
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(context.metrics.rowRadius * 2),
-        side: BorderSide(color: colors.divider),
-      ),
-      child: Padding(
-        padding: padding ?? const EdgeInsets.all(16),
-        child: child,
-      ),
+      type: MaterialType.transparency,
+      child: Padding(padding: const EdgeInsets.only(bottom: 14), child: child),
     );
   }
 }
 
-/// A boxed card in the floating layouts' second column (the design's
-/// "Encryption", "Preview" and the like); a plain [SettingsCard] in legacy.
+/// A boxed card in a pane's second column (the design's "Encryption",
+/// "Preview" and the like).
 class SettingsAsideCard extends StatelessWidget {
   const SettingsAsideCard({super.key, required this.child, this.padding});
 
@@ -244,9 +193,6 @@ class SettingsAsideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.shapes.floating) {
-      return SettingsCard(padding: padding, child: child);
-    }
     final colors = context.colors;
     return Container(
       padding: padding ?? const EdgeInsets.all(16),
@@ -304,22 +250,18 @@ class SettingsRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: context.shapes.floating
-                    ? context.text.messageBody.copyWith(
-                        color: context.colors.textHeader,
-                      )
-                    : context.text.username,
+                style: context.text.messageBody.copyWith(
+                  color: context.colors.textHeader,
+                ),
               ),
               if (subtitle case final text?) ...[
                 const SizedBox(height: 2),
                 Text(
                   text,
-                  style: context.shapes.floating
-                      ? context.text.timestamp.copyWith(
-                          fontSize: context.text.sized(12),
-                          color: context.colors.textMuted,
-                        )
-                      : context.text.subtitle,
+                  style: context.text.timestamp.copyWith(
+                    fontSize: context.text.sized(12),
+                    color: context.colors.textMuted,
+                  ),
                 ),
               ],
               if (details case final text?) SettingsDetails(text),
@@ -374,34 +316,14 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) {
-      return SettingsToggleRow(
-        value: value,
-        title: title,
-        subtitle: subtitle,
-        details: details,
-        hint: hint,
-        onChanged: onChanged,
-      );
-    }
-    final tile = SwitchListTile(
-      contentPadding: contentPadding,
+    return SettingsToggleRow(
       value: value,
-      title: Text(title, style: context.text.messageBody),
-      subtitle: subtitle == null && details == null
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (subtitle case final line?)
-                  Text(line, style: context.text.timestamp),
-                if (details case final text?) SettingsDetails(text),
-              ],
-            ),
+      title: title,
+      subtitle: subtitle,
+      details: details,
+      hint: hint,
       onChanged: onChanged,
     );
-
-    return hint == null ? tile : SettingsHint(message: hint!, child: tile);
   }
 }
 
@@ -440,8 +362,7 @@ class SettingsChoice<T> extends StatelessWidget {
   final Color? Function(T)? dotOf;
 
   Widget _segments(BuildContext context) => LayoutBuilder(
-    // In a row that gives no width (where the legacy chips simply wrapped),
-    // each segment takes its label's width.
+    // In a row that gives no width, each segment takes its label's width.
     builder: (context, constraints) =>
         _segmentsFor(context, compact || !constraints.hasBoundedWidth),
   );
@@ -475,38 +396,7 @@ class SettingsChoice<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (context.shapes.floating) return _segments(context);
-    final radius = BorderRadius.circular(context.metrics.rowRadius);
-
-    return Wrap(
-      spacing: 8,
-      children: [
-        for (final value in values)
-          Material(
-            color: value == selected ? colors.accent : colors.floatingSurface,
-            borderRadius: radius,
-            child: InkWell(
-              onTap: () => onChanged(value),
-              borderRadius: radius,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: Text(
-                  labelOf(value),
-                  style: context.text.buttonLabel.copyWith(
-                    color: value == selected
-                        ? colors.textOnAccent
-                        : colors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+    return _segments(context);
   }
 }
 
@@ -576,12 +466,10 @@ class _SettingsDetailsState extends State<SettingsDetails> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final text = context.text;
-    final style = context.shapes.floating
-        ? text.timestamp.copyWith(
-            fontSize: text.sized(12),
-            color: colors.textMuted,
-          )
-        : text.timestamp;
+    final style = text.timestamp.copyWith(
+      fontSize: text.sized(12),
+      color: colors.textMuted,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -620,9 +508,7 @@ class SettingsDivider extends StatelessWidget {
   const SettingsDivider({super.key});
 
   @override
-  Widget build(BuildContext context) => context.shapes.floating
-      ? const SizedBox(height: 8)
-      : Divider(height: 32, color: context.colors.divider);
+  Widget build(BuildContext context) => const SizedBox(height: 8);
 }
 
 /// A "More" row that folds away the settings few people change.
@@ -645,43 +531,15 @@ class _SettingsMoreState extends State<SettingsMore> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (context.shapes.floating) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsMoreHeader(
-            open: _open,
-            label: widget.label,
-            onTap: () => setState(() => _open = !_open),
-          ),
-          if (_open) ...[const SizedBox(height: 8), ...widget.children],
-        ],
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _open = !_open),
-            icon: AnimatedRotation(
-              turns: _open ? 0.25 : 0,
-              duration: const Duration(milliseconds: 160),
-              child: Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: colors.textMuted,
-              ),
-            ),
-            label: Text(
-              _open ? l10n.showLess : widget.label,
-              style: context.text.subtitle.copyWith(color: colors.textMuted),
-            ),
-          ),
+        SettingsMoreHeader(
+          open: _open,
+          label: widget.label,
+          onTap: () => setState(() => _open = !_open),
         ),
-        if (_open) ...widget.children,
+        if (_open) ...[const SizedBox(height: 8), ...widget.children],
       ],
     );
   }

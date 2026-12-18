@@ -70,11 +70,7 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 void main() {
   late _Call call;
 
-  Future<void> pump(
-    WidgetTester tester, {
-    required bool floating,
-    String? selectedRoom,
-  }) async {
+  Future<void> pump(WidgetTester tester, {String? selectedRoom}) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     final client = FakeMatrixClient()..addRoom(_room, name: 'Lounge');
@@ -88,11 +84,7 @@ void main() {
           selectedRoomIdProvider.overrideWithValue(selectedRoom),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: floating,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: const Scaffold(
             body: Align(
               alignment: Alignment.bottomLeft,
@@ -105,8 +97,8 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('floating layouts show a tile whose buttons act', (tester) async {
-    await pump(tester, floating: true);
+  testWidgets('a tile whose buttons act', (tester) async {
+    await pump(tester);
     expect(find.byKey(const Key('call_tile')), findsOneWidget);
     expect(find.textContaining('Lounge'), findsOneWidget);
 
@@ -122,14 +114,8 @@ void main() {
   testWidgets('the tile steps aside while the call fills the view', (
     tester,
   ) async {
-    await pump(tester, floating: true, selectedRoom: _room);
+    await pump(tester, selectedRoom: _room);
     expect(find.byKey(const Key('call_tile')), findsNothing);
     expect(find.byIcon(Icons.call_end), findsNothing);
-  });
-
-  testWidgets('the legacy layout keeps its bar', (tester) async {
-    await pump(tester, floating: false);
-    expect(find.byKey(const Key('call_tile')), findsNothing);
-    expect(find.byType(IconButton), findsNWidgets(5));
   });
 }

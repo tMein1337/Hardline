@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_slots.dart';
-import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/shapes.dart';
 import 'package:hardline/theme/theme_entry.dart';
@@ -121,29 +120,8 @@ void main() {
   });
 
   group('AppShapes', () {
-    test('the legacy layout keeps its own corners whatever the theme', () {
-      final shapes = AppShapes.from(
-        custom,
-        floating: false,
-        metrics: AppMetrics.standard,
-      );
-
-      expect(shapes.cardRadius, AppMetrics.standard.rowRadius);
-      expect(shapes.cardBackground, CardBackground.solid);
-      expect(
-        shapes.avatar(34),
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppMetrics.standard.avatarRadius),
-        ),
-      );
-    });
-
-    test('a floating layout follows the theme', () {
-      final shapes = AppShapes.from(
-        ThemeShape.standard,
-        floating: true,
-        metrics: AppMetrics.standard,
-      );
+    test('follows the theme', () {
+      final shapes = AppShapes.from(ThemeShape.standard);
 
       expect(shapes.rounded(), isA<RoundedSuperellipseBorder>());
       expect(shapes.avatar(34), const CircleBorder());
@@ -171,12 +149,19 @@ void main() {
 
     test('is remembered', () async {
       final container = await open();
-      await container.read(layoutProvider.notifier).set(AppLayout.legacy);
+      await container
+          .read(layoutProvider.notifier)
+          .set(AppLayout.informationRich);
 
       expect(
         container.read(prefsProvider).getString('app_layout_v1'),
-        'legacy',
+        'informationRich',
       );
+    });
+
+    test('the removed column layout opens Simple', () async {
+      final container = await open({'app_layout_v1': 'legacy'});
+      expect(container.read(layoutProvider), AppLayout.simple);
     });
 
     test('an unknown stored value falls back to the default', () async {

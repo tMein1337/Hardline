@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import '../../common/app_tooltip.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -14,7 +13,6 @@ import '../../overlay/overlay_prefs_controller.dart';
 import '../../overlay/overlay_prefs_state.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../../core/util/initials.dart';
-import '../../../theme/app_layout.dart';
 import '../../overlay/overlay_wire.dart';
 import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
@@ -42,91 +40,7 @@ class OverlayPane extends ConsumerWidget {
     if (!OverlayChannel.isSupported && !debugAssumeSupported) {
       return const _Unsupported();
     }
-    if (ref.watch(layoutProvider).isFloating) return const _FloatingOverlay();
-
-    final prefs = ref.watch(overlayPrefsProvider);
-    final notifier = ref.read(overlayPrefsProvider.notifier);
-
-    return SettingsPane(
-      title: l10n.callOverlay,
-      description: l10n.showsWhoTalkingTopFull,
-      children: [
-        const _UnavailableNotice(),
-        SettingsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Column(
-            children: [
-              SwitchListTile(
-                value: prefs.enabled,
-                onChanged: notifier.setEnabled,
-                activeThumbColor: context.colors.accent,
-                title: Text(
-                  l10n.showOverlayDuringCalls,
-                  style: context.text.subtitle.copyWith(
-                    color: context.colors.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.appearsWhileCallStays,
-                  style: context.text.timestamp,
-                ),
-              ),
-              if (OverlayChannel.canExcludeFromCapture)
-                SwitchListTile(
-                  value: prefs.excludeFromCapture,
-                  onChanged: notifier.setExcludeFromCapture,
-                  activeThumbColor: context.colors.accent,
-                  title: Text(
-                    l10n.hideScreenShares,
-                    style: context.text.subtitle.copyWith(
-                      color: context.colors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    l10n.overlayExistsSoCan,
-                    style: context.text.timestamp,
-                  ),
-                ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-        // Stated here rather than left to be discovered, because the failure is
-        // silent: the overlay is running correctly and simply cannot be seen.
-        SettingsCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline, size: 16, color: context.colors.warning),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l10n.overlayCanOnlyDrawn,
-                  style: context.text.subtitle,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.fading),
-        SettingsCard(child: _LingerCard(linger: prefs.linger)),
-
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.placement),
-        SettingsCard(child: _MonitorPicker(prefs: prefs)),
-
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.layouts),
-        _LayoutList(prefs: prefs),
-
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.whichLayoutEachGame),
-        _Assignments(prefs: prefs),
-      ],
-    );
+    return const _FloatingOverlay();
   }
 }
 
@@ -135,28 +49,15 @@ class _Unsupported extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) {
-      return SettingsPane(
-        title: l10n.overlay,
-        description: l10n.showsWhoTalkingTop,
-        children: [
-          Text(
-            l10n.windowsOnlyNow,
-            style: context.text.timestamp.copyWith(
-              color: context.colors.textMuted,
-              height: 1.6,
-            ),
-          ),
-        ],
-      );
-    }
     return SettingsPane(
-      title: l10n.callOverlay,
+      title: l10n.overlay,
+      description: l10n.showsWhoTalkingTop,
       children: [
-        SettingsCard(
-          child: Text(
-            l10n.callOverlayOnlyAvailable,
-            style: context.text.subtitle,
+        Text(
+          l10n.windowsOnlyNow,
+          style: context.text.timestamp.copyWith(
+            color: context.colors.textMuted,
+            height: 1.6,
           ),
         ),
       ],
@@ -231,234 +132,6 @@ class _MonitorPickerState extends ConsumerState<_MonitorPicker> {
   }
 }
 
-class _LayoutList extends ConsumerWidget {
-  const _LayoutList({required this.prefs});
-
-  final OverlayPrefsState prefs;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final notifier = ref.read(overlayPrefsProvider.notifier);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final layout in prefs.layouts) ...[
-          SettingsCard(
-            child: _LayoutEditor(
-              layout: layout,
-              prefs: prefs,
-              onChanged: (next, {bool write = true}) {
-                notifier.updateLayout(next, write: write);
-                // On release, not on every frame of the drag — `write` is
-                // false while a slider is being dragged, which is the same
-                // split the write itself uses.
-                //
-                // Handed the layout rather than merely poked, because the
-                // write above only reaches the controller a rebuild later:
-                // asking it to re-evaluate here would compute the old value,
-                // and the new one would not land until something else caused
-                // a reconcile.
-                if (write) {
-                  ref.read(overlayControllerProvider).applyLayoutNow(next);
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => notifier.addLayout(
-              l10n.layoutLayoutsCount(prefs.layouts.length + 1),
-              copyOf: prefs.layoutById(prefs.defaultLayoutId),
-            ),
-            icon: Icon(Icons.add, size: 16, color: colors.accent),
-            label: Text(
-              l10n.newLayout2,
-              style: TextStyle(color: colors.accent),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LayoutEditor extends ConsumerWidget {
-  const _LayoutEditor({
-    required this.layout,
-    required this.prefs,
-    required this.onChanged,
-  });
-
-  final OverlayLayout layout;
-  final OverlayPrefsState prefs;
-  final void Function(OverlayLayout layout, {bool write}) onChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final notifier = ref.read(overlayPrefsProvider.notifier);
-    final isDefault = prefs.defaultLayoutId == layout.id;
-    final users = prefs.executablesFor(layout.id);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                initialValue: layout.name,
-                style: context.text.subtitle.copyWith(
-                  color: colors.textPrimary,
-                ),
-                decoration: const InputDecoration(isDense: true),
-                onChanged: (value) =>
-                    onChanged(layout.copyWith(name: value), write: false),
-                onFieldSubmitted: (value) =>
-                    onChanged(layout.copyWith(name: value)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (isDefault)
-              AppTooltip(
-                message: l10n.anythingWithoutLayoutOwn,
-                child: Icon(Icons.star, size: 16, color: colors.accent),
-              )
-            else
-              TextButton(
-                onPressed: () => notifier.setDefaultLayout(layout.id),
-                child: Text(
-                  l10n.makeDefault,
-                  style: TextStyle(
-                    color: colors.textMuted,
-                    fontSize: context.text.sized(12),
-                  ),
-                ),
-              ),
-            _MoveOverlayButton(layoutId: layout.id),
-            IconButton(
-              tooltip: l10n.duplicate,
-              iconSize: 16,
-              icon: Icon(Icons.copy, color: colors.textFaint),
-              onPressed: () => notifier.addLayout(
-                l10n.layoutCopy(layout.label),
-                copyOf: layout,
-              ),
-            ),
-            IconButton(
-              tooltip: prefs.layouts.length <= 1
-                  ? l10n.lastLayoutCannotDeleted
-                  : l10n.delete,
-              iconSize: 16,
-              icon: Icon(
-                Icons.delete_outline,
-                color: colors.voiceControlDanger,
-              ),
-              onPressed: prefs.layouts.length <= 1
-                  ? null
-                  : () => notifier.removeLayout(layout.id),
-            ),
-          ],
-        ),
-        if (users.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 6),
-            child: Text(
-              l10n.usedUsers(users.join(', ')),
-              style: context.text.timestamp,
-            ),
-          ),
-        _Slider(
-          label: l10n.avatarSize,
-          value: layout.avatarSize,
-          min: kMinOverlayAvatar,
-          max: kMaxOverlayAvatar,
-          format: (value) => '${value.round()} px',
-          onChanged: (value) =>
-              onChanged(layout.copyWith(avatarSize: value), write: false),
-          onCommit: (value) => onChanged(layout.copyWith(avatarSize: value)),
-        ),
-        _Slider(
-          label: l10n.visibleWhenTalking,
-          value: layout.activeOpacity,
-          min: 0,
-          max: 1,
-          // Zero is allowed and is not a mistake: "never show me anything"
-          // with the overlay still switched on is a coherent thing to want
-          // while it is set up, or while a particular game needs the screen.
-          format: (value) =>
-              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
-          onChanged: (value) =>
-              onChanged(layout.copyWith(activeOpacity: value), write: false),
-          onCommit: (value) => onChanged(layout.copyWith(activeOpacity: value)),
-        ),
-        _Slider(
-          label: l10n.visibleWhenSilent,
-          value: layout.idleOpacity,
-          min: 0,
-          max: 1,
-          // "Nothing at all", not "Invisible", because that is now literally
-          // what happens. The fade is applied to the whole window rather than
-          // to the individual entries — a layered window has no per-pixel
-          // transparency to give them — so at zero the overlay does not dim,
-          // it disappears, and somebody who switched the feature on and sees
-          // an empty screen has no way to tell that from it being broken.
-          format: (value) =>
-              value == 0 ? l10n.nothingAll : '${(value * 100).round()}%',
-          onChanged: (value) =>
-              onChanged(layout.copyWith(idleOpacity: value), write: false),
-          onCommit: (value) => onChanged(layout.copyWith(idleOpacity: value)),
-        ),
-        if (layout.activeOpacity == 0 || layout.idleOpacity == 0)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              // Both at zero is the state worth naming loudest: the feature is
-              // switched on, the window is up, and nothing will ever be drawn
-              // — which from the outside is indistinguishable from it being
-              // broken.
-              layout.activeOpacity == 0 && layout.idleOpacity == 0
-                  ? l10n.bothZeroSoOverlay
-                  : layout.activeOpacity == 0
-                  ? l10n.zeroOverlayStaysHidden
-                  : l10n.zeroWholeOverlayVanishes,
-              style: context.text.timestamp.copyWith(
-                color: context.colors.warning,
-              ),
-            ),
-          ),
-        _VideoSettings(layout: layout, onChanged: onChanged),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: layout.showNames,
-          activeThumbColor: colors.accent,
-          onChanged: (value) => onChanged(layout.copyWith(showNames: value)),
-          title: Text(
-            l10n.showNames,
-            style: context.text.subtitle.copyWith(color: colors.textPrimary),
-          ),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: layout.horizontal,
-          activeThumbColor: colors.accent,
-          onChanged: (value) => onChanged(layout.copyWith(horizontal: value)),
-          title: Text(
-            l10n.layPeopleOutAcross,
-            style: context.text.subtitle.copyWith(color: colors.textPrimary),
-          ),
-        ),
-        Text(l10n.positionMoveDragDone, style: context.text.timestamp),
-      ],
-    );
-  }
-}
-
 /// Puts the overlay into the mode where it can be dragged into place.
 ///
 /// The chord does the same from inside a game. This is the way in where there
@@ -466,9 +139,6 @@ class _LayoutEditor extends ConsumerWidget {
 ///
 /// Moves the layout in whose row it sits, not whichever the program in front
 /// uses — with the settings open, that would be Hardline's own.
-///
-/// A compact text button in the floating layouts, an icon beside Duplicate
-/// and Delete in the legacy one.
 class _MoveOverlayButton extends ConsumerWidget {
   const _MoveOverlayButton({required this.layoutId});
 
@@ -484,20 +154,11 @@ class _MoveOverlayButton extends ConsumerWidget {
               .setEditing(true, layoutId: layoutId)
         : null;
     final key = Key('overlay_move_$layoutId');
-    if (context.shapes.floating) {
-      return TextButton(
-        key: key,
-        style: _compactButton(context),
-        onPressed: onPressed,
-        child: Text(l10n.moveOverlay),
-      );
-    }
-    return IconButton(
+    return TextButton(
       key: key,
-      tooltip: l10n.moveOverlay,
-      iconSize: 16,
-      icon: Icon(Icons.open_with, color: context.colors.textMuted),
+      style: _compactButton(context),
       onPressed: onPressed,
+      child: Text(l10n.moveOverlay),
     );
   }
 }
@@ -573,12 +234,8 @@ class _Slider extends StatelessWidget {
             min: min,
             max: max,
             // The floating settings theme brings its own, neutral slider.
-            activeColor: context.shapes.floating
-                ? null
-                : colors.volumeSliderActive,
-            inactiveColor: context.shapes.floating
-                ? null
-                : colors.volumeSliderTrack,
+            activeColor: null,
+            inactiveColor: null,
             // Live while dragging, written on release: a continuous gesture
             // emits far faster than a write is worth, and only the last value
             // is a decision. The same split the volume sliders use.
@@ -593,123 +250,6 @@ class _Slider extends StatelessWidget {
             style: context.text.timestamp,
             textAlign: TextAlign.right,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Which executable gets which layout, and the control that adds one.
-class _Assignments extends ConsumerWidget {
-  const _Assignments({required this.prefs});
-
-  final OverlayPrefsState prefs;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final notifier = ref.read(overlayPrefsProvider.notifier);
-    final controller = ref.watch(overlayControllerProvider);
-    final entries = prefs.assignments.keys.toList()..sort();
-
-    return SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (entries.isEmpty)
-            Text(
-              l10n.everyApplicationUsesDefault,
-              style: context.text.subtitle,
-            ),
-          for (final executable in entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      executable,
-                      style: context.text.subtitle.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  DropdownButton<String>(
-                    value: prefs.assignments[executable],
-                    dropdownColor: colors.floatingSurface,
-                    underline: const SizedBox.shrink(),
-                    style: context.text.subtitle.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                    items: [
-                      for (final layout in prefs.layouts)
-                        DropdownMenuItem(
-                          value: layout.id,
-                          child: Text(layout.label),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) notifier.assign(executable, value);
-                    },
-                  ),
-                  IconButton(
-                    tooltip: l10n.backDefaultLayout,
-                    iconSize: 16,
-                    icon: Icon(Icons.close, color: colors.textFaint),
-                    onPressed: () => notifier.unassign(executable),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 8),
-          // The only way to name an application without asking somebody to type
-          // an executable name from memory: whatever they last had in front of
-          // them. Which, on the way back from a game, is the game.
-          _AssignForeground(
-            prefs: prefs,
-            executable: controller.foregroundExecutable,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AssignForeground extends ConsumerWidget {
-  const _AssignForeground({required this.prefs, required this.executable});
-
-  final OverlayPrefsState prefs;
-  final String executable;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-
-    if (executable.isEmpty || prefs.assignments.containsKey(executable)) {
-      return Text(l10n.switchGameBackThen, style: context.text.timestamp);
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            l10n.lastApplicationWereExecutable(executable),
-            style: context.text.subtitle,
-          ),
-        ),
-        DropdownButton<String>(
-          hint: Text(l10n.assign, style: TextStyle(color: colors.accent)),
-          value: null,
-          dropdownColor: colors.floatingSurface,
-          underline: const SizedBox.shrink(),
-          items: [
-            for (final layout in prefs.layouts)
-              DropdownMenuItem(value: layout.id, child: Text(layout.label)),
-          ],
-          onChanged: (value) {
-            if (value == null) return;
-            ref.read(overlayPrefsProvider.notifier).assign(executable, value);
-          },
         ),
       ],
     );

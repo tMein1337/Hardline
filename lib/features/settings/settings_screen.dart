@@ -6,11 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
-import '../accounts/account_actions.dart';
 import '../accounts/account_windows.dart';
 import '../shell/floating/floating_card.dart';
-import '../shell/widgets/shell_divider.dart';
-import '../../theme/app_layout.dart';
 import 'panes/about_pane.dart';
 import 'panes/account_pane.dart';
 import 'panes/activity_pane.dart';
@@ -69,8 +66,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-
     return CallbackShortcuts(
       // Nothing inside wants Esc for itself — the pickers and prompts are
       // dialogs, which take the key first because they are the focused route.
@@ -78,35 +73,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             Navigator.of(context).maybePop(),
       },
-      child: Focus(
-        autofocus: true,
-        child: context.shapes.floating
-            ? _floating(context)
-            : Scaffold(
-                backgroundColor: colors.timelineBackground,
-                body: Row(
-                  children: [
-                    _Sidebar(
-                      selected: _section,
-                      onSelect: (section) => setState(() => _section = section),
-                    ),
-                    const ShellDivider(),
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          Positioned.fill(child: _paneFor(_section)),
-                          Positioned(
-                            top: 20,
-                            right: 20,
-                            child: const _CloseButton(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-      ),
+      child: Focus(autofocus: true, child: _floating(context)),
     );
   }
 
@@ -166,183 +133,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     SettingsSection.updates => const UpdatesPane(),
     SettingsSection.about => const AboutPane(),
   };
-}
-
-class _Sidebar extends ConsumerWidget {
-  const _Sidebar({required this.selected, required this.onSelect});
-
-  final SettingsSection selected;
-  final ValueChanged<SettingsSection> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    // The floating layouts list the pages flat; Log out sits beside each
-    // account on the Account page.
-    if (ref.watch(layoutProvider).isFloating) {
-      return Container(
-        key: const Key('settings_nav'),
-        width: 220,
-        color: colors.roomSidebar,
-        padding: const EdgeInsets.only(top: 60, bottom: 16),
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          children: [
-            for (final section in SettingsSection.shown)
-              _SidebarItem(
-                section: section,
-                selected: section == selected,
-                onTap: () => onSelect(section),
-              ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      width: 232,
-      color: colors.roomSidebar,
-      padding: const EdgeInsets.only(top: 60, bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              children: [
-                for (final group in SettingsGroup.values) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-                    child: Text(
-                      group.label.toUpperCase(),
-                      style: context.text.sectionHeader,
-                    ),
-                  ),
-                  for (final section in SettingsSection.shown)
-                    if (section.group == group)
-                      _SidebarItem(
-                        section: section,
-                        selected: section == selected,
-                        onTap: () => onSelect(section),
-                      ),
-                  const SizedBox(height: 8),
-                ],
-              ],
-            ),
-          ),
-          Divider(color: colors.divider, height: 17),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: _SignOutItem(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SidebarItem extends StatelessWidget {
-  const _SidebarItem({
-    required this.section,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final SettingsSection section;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final radius = BorderRadius.circular(
-      context.shapes.floating
-          ? context.shapes.rowRadius
-          : context.metrics.rowRadius,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected
-            ? (context.shapes.floating
-                  ? colors.cardSelected
-                  : colors.listItemSelected)
-            : Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          hoverColor: colors.listItemHover,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              children: [
-                Icon(
-                  section.icon,
-                  size: 18,
-                  color: selected ? colors.textHeader : colors.textMuted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    section.label,
-                    style: selected
-                        ? context.text.channelNameActive
-                        : context.text.channelName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Signing out closes settings on its own, because the router replaces
-/// everything below this route the moment the session goes.
-class _SignOutItem extends ConsumerWidget {
-  const _SignOutItem();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final radius = BorderRadius.circular(context.metrics.rowRadius);
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(
-        borderRadius: radius,
-        hoverColor: colors.danger.withValues(alpha: 0.12),
-        onTap: () async {
-          final choice = await confirmSignOut(context);
-          if (choice == null || !context.mounted) return;
-          Navigator.of(context).pop();
-          await ref
-              .read(accountActionsProvider.notifier)
-              .signOutActive(keepSettings: choice.keepSettings);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Icon(Icons.logout, size: 18, color: colors.danger),
-              const SizedBox(width: 10),
-              Text(
-                l10n.logOut,
-                style: context.text.channelName.copyWith(color: colors.danger),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Shared by the sidebar and the account pane, so the warning is worded once.
@@ -406,26 +196,6 @@ class SignOutChoice {
   const SignOutChoice({required this.keepSettings});
 
   final bool keepSettings;
-}
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Column(
-      children: [
-        IconButton(
-          tooltip: l10n.closeSettings,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: Icon(Icons.close, color: colors.textMuted),
-        ),
-        Text('ESC', style: context.text.fieldLabel),
-      ],
-    );
-  }
 }
 
 /// The page list in the floating layouts: a card with the title "Settings"
