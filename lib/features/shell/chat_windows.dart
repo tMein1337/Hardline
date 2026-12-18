@@ -4,12 +4,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FlutterView, PlatformDispatcher, Size;
+import 'dart:ui' show AppExitResponse, FlutterView, PlatformDispatcher, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show BuildContext, WidgetsBinding;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, BuildContext, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -437,7 +438,21 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     ) {
       if (busy && session.views.isNotEmpty) unawaited(closeAll());
     });
+    // The app quits. The taskbar's "Close all windows" may have closed every
+    // chat window, each as if by hand, before the main window: they still
+    // count as open at the next start.
+    final exit = AppLifecycleListener(
+      onExitRequested: () async {
+        session.closingAll = true;
+        await session.unforgetRecent().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+        return AppExitResponse.exit;
+      },
+    );
     ref.onDispose(() {
+      exit.dispose();
       final platform = session.platform;
       if (platform == null) return;
       platform.onCloseRequested = null;
@@ -522,11 +537,17 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     }
     if (!_opening.add(roomId)) return true;
     final session = _session;
-    // Still the account the room is from, and not being swapped: after a
-    // switch the notifier lives on with a new session.
+    // A window opening means the app stays: an earlier close of the main
+    // window did not happen after all.
+    session.closingAll = false;
+    // Still the account the room is from, not being swapped, and the main
+    // window not closing: after a switch the notifier lives on with a new
+    // session, and a closing main window takes every chat window along,
+    // including one that is not in the state yet.
     bool current() =>
         ref.mounted &&
         identical(_session, session) &&
+        !session.closingAll &&
         !ref.read(accountActionsProvider).swapping;
     try {
       final platform = _platform;
@@ -626,6 +647,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final session = _session;
     final afterFrame = ref.read(chatWindowAfterFrameProvider);
     session.views.remove(viewId);
+    session.closing.add(viewId);
     state = [
       for (final e in state)
         if (e.viewId != viewId) e,
@@ -634,6 +656,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     final frame = await platform.frameOf(viewId);
     final closed = Completer<void>();
     afterFrame(() {
+      session.closing.remove(viewId);
       closed.complete(platform.close(viewId));
     });
     await Future.wait([
@@ -684,6 +707,8 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   void _closeRequested(int viewId) {
     final entry = _entryOf(viewId);
     if (entry == null) {
+      // Closing already: it goes once its view is out of the tree.
+      if (_session.closing.contains(viewId)) return;
       // A window this side does not know (yet, or any more): no view of it
       // is in the tree, so it can simply go.
       unawaited(_platform.close(viewId));
@@ -710,6 +735,8 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   /// out counts as open at the next start.
   Future<void> closeAll({bool mainWindowCloses = false}) async {
     final session = _session;
+    // A window still on its way stops there ([open]); the runner closes it
+    // with the rest.
     if (mainWindowCloses) session.closingAll = true;
     await Future.wait([
       for (final entry in state) _close(entry.viewId, forget: false),
@@ -798,6 +825,10 @@ class _Session {
   /// The view ids of the state.
   final views = <int>{};
 
+  /// Views out of the state whose window has not been asked to close yet:
+  /// their view may still be in the tree.
+  final closing = <int>{};
+
   Future<Map<String, ChatWindowFrame>>? _frames;
 
   /// The rooms with a window open, for [ChatWindows.reopen]. Written one
@@ -823,8 +854,9 @@ class _Session {
   /// taskbar), and when: see [unforgetRecent].
   final _forgotten = <String, DateTime>{};
 
-  /// Set once the main window closes: from then on no window counts as
-  /// closed by hand.
+  /// Set once the main window closes or the app quits: from then on no
+  /// window counts as closed by hand. Cleared when a window opens, which
+  /// means the app stayed after all.
   bool closingAll = false;
 
   void noteClosedByRunner(String roomId) => _forgotten[roomId] = DateTime.now();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -321,6 +322,36 @@ void main() {
     expect(platform.calls.last, 'close 9');
   });
 
+  test('a second close request waits for the first', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    await c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo');
+    platform.closeHandler!(1);
+    platform.closeHandler!(1);
+    await pumpEventQueue();
+    // The view is still in the tree until the frame.
+    expect(platform.calls, isNot(contains('close 1')));
+    await settleClose();
+    expect(platform.calls.where((call) => call == 'close 1'), hasLength(1));
+  });
+
+  test(
+    'a window still opening when the main window closes is closed',
+    () async {
+      final platform = _FakePlatform()..holdOpen = Completer<void>();
+      final c = await container(platform);
+      final opened = c
+          .read(chatWindowsProvider.notifier)
+          .open(_b, roomName: 'Bravo');
+      await pumpEventQueue();
+      await platform.closeAllHandler!();
+      platform.holdOpen!.complete();
+      expect(await opened, isFalse);
+      expect(c.read(chatWindowsProvider), isEmpty);
+      expect(platform.calls.last, 'close 1');
+    },
+  );
+
   test('closed while the main window is in the tray, it stays there', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
@@ -589,6 +620,27 @@ void main() {
       final closing = platform.closeAllHandler!();
       await settleClose();
       await closing;
+
+      final next = _FakePlatform();
+      final c2 = await container(next);
+      await turnOn(c2);
+      await c2.read(chatWindowsProvider.notifier).reopen();
+      expect(c2.read(chatWindowsProvider).map((e) => e.roomId), [_b]);
+    });
+
+    test('every window closed by the taskbar before the main window, still '
+        'open', () async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      final windows = c.read(chatWindowsProvider.notifier);
+      await windows.open(_b, roomName: 'Bravo');
+      platform.closeHandler!(1);
+      await settleClose();
+      // No chat window left, so the main window closes straight away.
+      expect(
+        await WidgetsBinding.instance.handleRequestAppExit(),
+        AppExitResponse.exit,
+      );
 
       final next = _FakePlatform();
       final c2 = await container(next);

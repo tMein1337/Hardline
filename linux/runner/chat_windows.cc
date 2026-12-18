@@ -202,21 +202,6 @@ void resize_by(GtkWindow* window, gint by) {
   gtk_window_resize(window, MAX(1, width + by), height);
 }
 
-// Back from maximised or full screen: what the members card asked for
-// meanwhile.
-gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
-                         gpointer user_data) {
-  GtkWindow* window = GTK_WINDOW(widget);
-  const gint pending = int_data(window, kPendingWidth);
-  if (pending != 0 &&
-      (event->new_window_state &
-       (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) == 0) {
-    set_int_data(window, kPendingWidth, 0);
-    resize_by(window, pending);
-  }
-  return FALSE;
-}
-
 // Where the window was and how big while not maximised or full screen: what
 // getFrame reports while it is, as Windows' normal placement does.
 struct NormalFrame {
@@ -231,6 +216,29 @@ gboolean configure_cb(GtkWidget* widget, GdkEvent* event, gpointer user_data) {
   gtk_window_get_position(window, &frame->x, &frame->y);
   gtk_window_get_size(window, &frame->width, &frame->height);
   g_object_set_data_full(G_OBJECT(window), kNormalFrame, frame, g_free);
+  return FALSE;
+}
+
+// Back from maximised or full screen: what the members card asked for
+// meanwhile. Added to the size from before, which is what the window goes
+// back to: its size right now may still be the maximised one.
+gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event,
+                         gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(widget);
+  const gint pending = int_data(window, kPendingWidth);
+  if (pending != 0 &&
+      (event->new_window_state &
+       (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN)) == 0) {
+    set_int_data(window, kPendingWidth, 0);
+    const auto* normal = static_cast<const NormalFrame*>(
+        g_object_get_data(G_OBJECT(window), kNormalFrame));
+    if (normal == nullptr) {
+      resize_by(window, pending);
+    } else {
+      gtk_window_resize(window, MAX(1, normal->width + pending),
+                        normal->height);
+    }
+  }
   return FALSE;
 }
 
