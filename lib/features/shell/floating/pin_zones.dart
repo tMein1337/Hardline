@@ -464,9 +464,13 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
                 CardSectionTitle(l10n.pinnedSection),
                 // Many pins scroll here instead of pushing the list out of
                 // the card.
+                // A short window gives it less, so the card never overflows.
                 ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxHeight: _kTopZoneMaxHeight,
+                  constraints: BoxConstraints(
+                    maxHeight: (MediaQuery.sizeOf(context).height * 0.2).clamp(
+                      _kTileHeight,
+                      _kTopZoneMaxHeight,
+                    ),
                   ),
                   child: SingleChildScrollView(child: content),
                 ),

@@ -68,7 +68,14 @@ class RoomCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
     final isHome = spaceId == kHomeSpaceId;
-    final pinnedTop = isHome ? ref.watch(pinnedTopDmsProvider) : const [];
+    // Only those the top zone can show; any other stays in the list.
+    final pinnedTop = isHome
+        ? {
+            for (final dm
+                in ref.watch(pinnedZoneDmsProvider(PinZone.top)).items)
+              dm.id,
+          }
+        : const <String>{};
     // Chats pinned to the top of Home are not listed a second time.
     final rooms = [
       for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)

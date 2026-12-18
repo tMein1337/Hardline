@@ -903,6 +903,29 @@ void main() {
       expect(find.byKey(const Key('dock_pin_zone')), findsNothing);
     });
 
+    testWidgets('another pointer going up leaves the drag running', (
+      tester,
+    ) async {
+      await pump(tester);
+      await showHome(tester);
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pumpAndSettle();
+      final other = await tester.startGesture(const Offset(900, 500));
+      await other.up();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNotNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(dmDragProvider), isNull);
+    });
+
     testWidgets('a finger swipe on a chat does not pick it up', (tester) async {
       await pump(tester);
       await showHome(tester);

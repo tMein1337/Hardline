@@ -126,7 +126,7 @@ List<RoomListItem> _floatingDrawnOrder(
   final listed = read(floatingRoomListProvider(spaceId)).items;
   if (spaceId != kHomeSpaceId) return drawnOrder(listed);
   final pinned = read(pinnedZoneDmsProvider(PinZone.top)).items;
-  final pinnedIds = read(pinsOf(PinZone.top)).toSet();
+  final pinnedIds = {for (final dm in pinned) dm.id};
   return [
     ...pinned,
     ...drawnOrder([

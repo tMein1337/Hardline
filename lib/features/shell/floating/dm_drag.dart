@@ -54,6 +54,12 @@ class DmDragState {
 class DmDragController extends Notifier<DmDragState?> {
   PointerRoute? _pointerUp;
 
+  /// The pointer last put down on a draggable chat: the one a drag that
+  /// starts next is carried by.
+  int? _pointer;
+
+  void notePointer(int pointer) => _pointer = pointer;
+
   @override
   DmDragState? build() {
     ref.onDispose(_stopWatching);
@@ -67,7 +73,9 @@ class DmDragController extends Notifier<DmDragState?> {
     // and the zones out for good. So the pointer going up ends it too, once
     // the Draggable has seen it.
     _stopWatching();
+    final pointer = _pointer;
     final route = _pointerUp = (event) {
+      if (pointer != null && event.pointer != pointer) return;
       if (event is PointerUpEvent || event is PointerCancelEvent) {
         _stopWatching();
         scheduleMicrotask(() {
@@ -123,11 +131,15 @@ class DmDraggable extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // A mouse picks the chat up at once. A finger has to hold it first, or
     // every swipe through a scrolling list would start a drag.
-    return _draggable(
-      context,
-      ref,
-      touch: true,
-      child: _draggable(context, ref, touch: false, child: child),
+    return Listener(
+      onPointerDown: (event) =>
+          ref.read(dmDragProvider.notifier).notePointer(event.pointer),
+      child: _draggable(
+        context,
+        ref,
+        touch: true,
+        child: _draggable(context, ref, touch: false, child: child),
+      ),
     );
   }
 
