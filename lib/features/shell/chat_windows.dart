@@ -438,21 +438,8 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     ) {
       if (busy && session.views.isNotEmpty) unawaited(closeAll());
     });
-    // The app quits. The taskbar's "Close all windows" may have closed every
-    // chat window, each as if by hand, before the main window: they still
-    // count as open at the next start.
-    final exit = AppLifecycleListener(
-      onExitRequested: () async {
-        session.closingAll = true;
-        await session.unforgetRecent().timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {},
-        );
-        return AppExitResponse.exit;
-      },
-    );
     ref.onDispose(() {
-      exit.dispose();
+      session.exitListener?.dispose();
       final platform = session.platform;
       if (platform == null) return;
       platform.onCloseRequested = null;
@@ -493,6 +480,19 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       }),
     );
     platform.onCloseAll = () => closeAll(mainWindowCloses: true);
+    // The app quits. The taskbar's "Close all windows" may have closed every
+    // chat window, each as if by hand, before the main window: they still
+    // count as open at the next start.
+    session.exitListener = AppLifecycleListener(
+      onExitRequested: () async {
+        session.closingAll = true;
+        await session.unforgetRecent().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+        return AppExitResponse.exit;
+      },
+    );
     return session.platform = platform;
   }
 
@@ -537,9 +537,15 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     }
     if (!_opening.add(roomId)) return true;
     final session = _session;
-    // A window opening means the app stays: an earlier close of the main
-    // window did not happen after all.
-    session.closingAll = false;
+    if (session.closingAll) {
+      // Quitting: nothing opens by itself any more. A window the person
+      // asks for means the app stays after all.
+      if (!beside) {
+        _opening.remove(roomId);
+        return false;
+      }
+      session.closingAll = false;
+    }
     // Still the account the room is from, not being swapped, and the main
     // window not closing: after a switch the notifier lives on with a new
     // session, and a closing main window takes every chat window along,
@@ -718,6 +724,20 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     bringBack(viewId, showMain: ref.read(mainWindowStateProvider).visible);
   }
 
+  /// The runner destroyed the window on its own (no answer from here in
+  /// time, say), and the engine its view: only the entry is left to go.
+  void viewGone(int viewId) {
+    final entry = _entryOf(viewId);
+    if (entry == null) return;
+    final session = _session;
+    session.views.remove(viewId);
+    state = [
+      for (final e in state)
+        if (e.viewId != viewId) e,
+    ];
+    if (!session.closingAll) unawaited(session.markOpen(entry.roomId, false));
+  }
+
   void closeRoom(String roomId) {
     final entry = entryFor(roomId);
     if (entry != null) close(entry.viewId);
@@ -773,6 +793,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     if (!ref.mounted || !identical(_session, session)) return;
     for (final roomId in await session.openRooms()) {
       if (!ref.mounted || !identical(_session, session)) return;
+      if (session.closingAll) return;
       final room = client.getRoomById(roomId);
       if (room == null) {
         await session.markOpen(roomId, false);
@@ -821,6 +842,7 @@ class _Session {
   /// Whether a frame for this room may still be written.
   final bool Function(String roomId) keep;
   ChatWindowPlatform? platform;
+  AppLifecycleListener? exitListener;
 
   /// The view ids of the state.
   final views = <int>{};

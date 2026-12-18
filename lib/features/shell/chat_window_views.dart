@@ -21,11 +21,43 @@ import 'floating/side_card.dart';
 /// Hung beside the main window's tree with a [ViewAnchor] in `app.dart`, so it
 /// sits under the same `ProviderScope`: the windows read the same client and
 /// the same state as the main window, not a copy.
-class ChatWindowViews extends ConsumerWidget {
+class ChatWindowViews extends ConsumerStatefulWidget {
   const ChatWindowViews({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChatWindowViews> createState() => _ChatWindowViewsState();
+}
+
+class _ChatWindowViewsState extends ConsumerState<ChatWindowViews>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Also called when a view goes. One whose window the runner destroyed on
+  /// its own takes its entry along, or the main window would keep pointing
+  /// at a window that is not there.
+  @override
+  void didChangeMetrics() {
+    final dispatcher = WidgetsBinding.instance.platformDispatcher;
+    final windows = ref.read(chatWindowsProvider.notifier);
+    for (final entry in ref.read(chatWindowsProvider)) {
+      if (dispatcher.view(id: entry.viewId) == null) {
+        windows.viewGone(entry.viewId);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final entries = ref.watch(chatWindowsProvider);
     // The binding's, not `PlatformDispatcher.instance`: under test it wraps
     // each view, as tests expect to find them.

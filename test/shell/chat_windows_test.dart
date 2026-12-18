@@ -352,6 +352,33 @@ void main() {
     },
   );
 
+  test('a window the runner destroyed on its own leaves the state', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    windows.viewGone(1);
+    expect(c.read(chatWindowsProvider), isEmpty);
+    expect(windows.entryFor(_b), isNull);
+  });
+
+  test('while the app quits, nothing opens by itself', () async {
+    final platform = _FakePlatform();
+    final c = await container(platform);
+    final windows = c.read(chatWindowsProvider.notifier);
+    await windows.open(_b, roomName: 'Bravo');
+    final closing = platform.closeAllHandler!();
+    await settleClose();
+    await closing;
+    expect(await windows.open(_c, roomName: 'Charlie', beside: false), isFalse);
+    expect(
+      platform.calls.where((call) => call.startsWith('open')),
+      hasLength(1),
+    );
+    // The person asking for one means the app stays.
+    expect(await windows.open(_c, roomName: 'Charlie'), isTrue);
+  });
+
   test('closed while the main window is in the tray, it stays there', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
