@@ -9,7 +9,9 @@ import '../rooms/room_list_item.dart';
 import '../rooms/room_list_provider.dart';
 import '../rooms/room_tags.dart';
 import '../spaces/space_list_provider.dart';
+import '../spaces/space_summary.dart';
 import 'floating/dock_entries_provider.dart';
+import 'floating/pinned_dms.dart';
 import 'selection_providers.dart';
 
 /// The rooms of one rail or dock entry, in the order the list draws them.
@@ -103,10 +105,7 @@ List<SpaceRooms> visibleRoomLists(T Function<T>(ProviderListenable<T>) read) {
   if (read(placementLayoutProvider).isFloating) {
     return [
       for (final entry in read(dockEntriesProvider).items)
-        (
-          spaceId: entry.id,
-          rooms: drawnOrder(read(floatingRoomListProvider(entry.id)).items),
-        ),
+        (spaceId: entry.id, rooms: _floatingDrawnOrder(read, entry.id)),
     ];
   }
   return [
@@ -115,6 +114,25 @@ List<SpaceRooms> visibleRoomLists(T Function<T>(ProviderListenable<T>) read) {
         spaceId: space.id,
         rooms: drawnOrder(read(roomListProvider(space.id)).items),
       ),
+  ];
+}
+
+/// A floating room card's rooms, top to bottom. Home draws the chats pinned
+/// to its top first, and does not list them again below.
+List<RoomListItem> _floatingDrawnOrder(
+  T Function<T>(ProviderListenable<T>) read,
+  String spaceId,
+) {
+  final listed = read(floatingRoomListProvider(spaceId)).items;
+  if (spaceId != kHomeSpaceId) return drawnOrder(listed);
+  final pinned = read(pinnedZoneDmsProvider(PinZone.top)).items;
+  final pinnedIds = {for (final dm in pinned) dm.id};
+  return [
+    ...pinned,
+    ...drawnOrder([
+      for (final room in listed)
+        if (!pinnedIds.contains(room.id)) room,
+    ]),
   ];
 }
 

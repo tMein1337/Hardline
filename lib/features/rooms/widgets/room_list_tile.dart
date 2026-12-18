@@ -35,8 +35,7 @@ class RoomListTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onDoubleTap,
-    this.pinned = false,
-    this.onTogglePin,
+    this.pinnedToDock = false,
   });
 
   final RoomListItem room;
@@ -51,12 +50,10 @@ class RoomListTile extends StatelessWidget {
   /// switching rooms feel slow for everybody who never asked for this.
   final VoidCallback? onDoubleTap;
 
-  /// Whether this direct chat is pinned to the spaces dock.
-  final bool pinned;
-
-  /// Pins or unpins it. Null where pinning is not offered: the legacy column,
-  /// and anything that is not a direct chat.
-  final VoidCallback? onTogglePin;
+  /// Whether this direct chat is pinned to the spaces dock: a small pin says
+  /// so. Pinning itself is done by dragging the row into a pin zone, or from
+  /// the person menu.
+  final bool pinnedToDock;
 
   @override
   Widget build(BuildContext context) {
@@ -145,30 +142,15 @@ class RoomListTile extends StatelessWidget {
                 // that does not notify for everything.
                 if (shapes.floating) _NotifyLevelIcon(roomId: room.id),
                 _InWindowIcon(roomId: room.id),
-                // A finger cannot hover: on a phone the pin is always there.
-                if (onTogglePin case final toggle?
-                    when hovered || pinned || phone) ...[
+                if (pinnedToDock) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
-                    message: pinned ? l10n.unpinSpacesDock : l10n.pinSpacesDock,
-                    child: Hoverable(
-                      key: Key('room_pin_${room.id}'),
-                      onTap: toggle,
-                      builder: (context, iconHovered) {
-                        final icon = Icon(
-                          pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                          size: phone ? 18 : 14,
-                          color: iconHovered
-                              ? colors.textHeader
-                              : colors.textFaint,
-                        );
-                        return phone
-                            ? SizedBox.square(
-                                dimension: kPhoneTouchTarget,
-                                child: Center(child: icon),
-                              )
-                            : icon;
-                      },
+                    message: l10n.pinnedToDockZone,
+                    child: Icon(
+                      Icons.push_pin_outlined,
+                      key: Key('room_pinned_dock_${room.id}'),
+                      size: 13,
+                      color: colors.textMuted,
                     ),
                   ),
                 ],

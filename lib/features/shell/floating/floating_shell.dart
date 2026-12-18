@@ -18,6 +18,7 @@ import 'floating_card.dart';
 import 'room_card.dart';
 import 'shell_prefs.dart';
 import 'side_card.dart';
+import 'dm_drag.dart';
 import 'space_dock.dart';
 import 'user_card.dart';
 
@@ -149,9 +150,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final wide = shape == WindowShape.ultrawide;
         final dockPinned =
             !portrait && !(wide ? prefs.dockAutoHideWide : prefs.dockAutoHide);
-        final dockOut = dockPinned || _peek || _clickOpen;
+        // A direct chat on its way to a pin zone brings the dock out too.
+        final dragging = ref.watch(dmDragProvider.select((d) => d != null));
+        final dockOut = dockPinned || _peek || _clickOpen || dragging;
         // In portrait the room card comes and goes with the dock.
-        final roomOut = !portrait || _peek || _clickOpen;
+        final roomOut = !portrait || _peek || _clickOpen || dragging;
         final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.

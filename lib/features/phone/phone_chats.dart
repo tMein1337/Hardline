@@ -155,12 +155,7 @@ class PhoneChatsTab extends ConsumerWidget {
                       RoomListTile(
                         room: room,
                         selected: false,
-                        pinned: pinned.contains(room.id),
-                        onTogglePin: room.isDirect
-                            ? () => ref
-                                  .read(pinnedDmsProvider.notifier)
-                                  .toggle(room.id)
-                            : null,
+                        pinnedToDock: pinned.contains(room.id),
                         onTap: () => ref
                             .read(selectedRoomIdsProvider.notifier)
                             .select(spaceId: spaceId, roomId: room.id),

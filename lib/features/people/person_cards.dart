@@ -22,9 +22,11 @@ import '../rooms/widgets/room_manage_dialog.dart';
 import '../rooms/widgets/room_menu.dart';
 import '../settings/settings_screen.dart';
 import '../shell/chat_windows.dart';
+import '../shell/floating/pinned_dms.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
+import '../../theme/app_layout.dart';
 import '../voice/calls_available.dart';
 
 /// Who a card is about.
@@ -181,8 +183,7 @@ class _PersonMenu extends ConsumerWidget {
         ],
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,
-          // The row is a person and a chat; what you do with the chat in
-          // your own list is offered here too, as on a channel's menu.
+          ...dmPinActions(ref, roomId),
           if (client.getRoomById(roomId) case final room?)
             ...roomListActions(host, room).where((a) => a != kContextDivider),
           CardAction(
@@ -194,6 +195,40 @@ class _PersonMenu extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Pin or unpin a direct chat in each pin zone: the drag into a zone, for
+/// keyboards and for anyone who would rather not drag. The person menu and,
+/// for a chat with nobody else in it, the room menu both offer them.
+///
+/// Only the floating layouts draw the zones, so the legacy column gets none.
+/// The phone layout draws the floating dock, in its spaces sheet, but has no
+/// top zone.
+List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
+  if (ref.watch(placementLayoutProvider).isFloating)
+    for (final zone
+        in ref.watch(phoneLayoutActiveProvider)
+            ? const [PinZone.dock]
+            : const [PinZone.top, PinZone.dock])
+      _pinAction(ref, zone, roomId),
+];
+
+CardAction _pinAction(WidgetRef ref, PinZone zone, String roomId) {
+  // Read now: the card is gone by the time an action runs.
+  final pins = ref.read(pinsOf(zone).notifier);
+  final pinned = ref.watch(pinsOf(zone)).contains(roomId);
+  final top = zone == PinZone.top;
+  return CardAction(
+    key: Key('person_menu_${pinned ? 'unpin' : 'pin'}_${zone.name}'),
+    label: switch ((pinned, top)) {
+      (true, true) => l10n.unpinFromTop,
+      (true, false) => l10n.unpinFromDock,
+      (false, true) => l10n.pinToTop,
+      (false, false) => l10n.pinToDock,
+    },
+    icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+    onTap: () => pinned ? pins.unpin(roomId) : pins.toggle(roomId),
+  );
 }
 
 /// Avatar, name, id, presence, status, role and rooms in common, then
