@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bootstrap/app_router.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/phone/browser_safe_area.dart';
-import 'features/phone/phone_theme.dart';
 import 'features/shell/chat_window_views.dart';
 import 'features/shell/chat_windows.dart';
 import 'features/settings/system/system_prefs.dart';
@@ -62,11 +61,8 @@ class HardlineApp extends ConsumerWidget {
           locale: ref.watch(appLocaleProvider),
           supportedLocales: kSupportedLocales,
           localizationsDelegates: kLocalizationsDelegates,
-          builder: (context, child) => L10nScope(
-            child: kIsWeb
-                ? BrowserSafeArea(child: PhoneTheme(child: child!))
-                : child,
-          ),
+          builder: (context, child) =>
+              L10nScope(child: kIsWeb ? BrowserSafeArea(child: child!) : child),
           home: const AppRouter(),
         ),
       ),

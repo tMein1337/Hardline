@@ -14,7 +14,6 @@ import '../../l10n/l10n.dart';
 import 'phone_chat.dart';
 import 'phone_chats.dart';
 import 'phone_layout.dart';
-import 'phone_theme.dart';
 import 'phone_you.dart';
 
 /// The three tabs of the phone layout.
@@ -53,9 +52,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   @override
   void initState() {
     super.initState();
-    // Rooms opened from search or a notification are filed by the floating
-    // rules while this is on screen (`placementLayoutProvider`). Not during
-    // build: providers may not change then.
+    // The split view and the pin menus know a phone is on screen
+    // (`phoneLayoutActiveProvider`). Not during build: providers may not
+    // change then.
     _active = ref.read(phoneLayoutActiveProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -73,11 +72,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     super.dispose();
   }
 
-  // Also above the navigator (app.dart); here too for a shell built without
-  // it, as in tests.
   @override
-  Widget build(BuildContext context) =>
-      const PhoneTheme(child: _PhoneShellBody());
+  Widget build(BuildContext context) => const _PhoneShellBody();
 }
 
 class _PhoneShellBody extends ConsumerStatefulWidget {

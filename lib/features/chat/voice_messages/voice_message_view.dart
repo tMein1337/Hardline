@@ -37,15 +37,10 @@ class VoiceMessageView extends ConsumerWidget {
     final shapes = context.shapes;
     final waveform = voiceWaveformOf(event.content);
     final duration = voiceDurationOf(event.content);
-    final shape = shapes.floating
-        ? shapes.rounded(
-            shapes.rowRadius + 4,
-            BorderSide(color: colors.attachmentCardBorder),
-          )
-        : RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: colors.attachmentCardBorder),
-          );
+    final shape = shapes.rounded(
+      shapes.rowRadius + 4,
+      BorderSide(color: colors.attachmentCardBorder),
+    );
 
     return ListenableBuilder(
       listenable: playback,

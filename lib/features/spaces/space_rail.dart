@@ -3,7 +3,6 @@
 
 import '../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../common/hoverable.dart';
@@ -12,151 +11,9 @@ import '../rooms/directory/explore_rooms_card.dart';
 import '../rooms/directory/room_directory.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/widgets/invite_card.dart';
-import '../shell/selection_providers.dart';
-import 'space_list_provider.dart';
-import 'space_summary.dart';
 import 'widgets/create_room_dialog.dart';
 import 'widgets/join_space_dialog.dart';
-import '../rooms/widgets/room_manage_dialog.dart';
-import 'widgets/space_rail_button.dart';
 import '../../l10n/l10n.dart';
-
-/// The leftmost column: Home, then one icon per joined space.
-class SpaceRail extends ConsumerWidget {
-  const SpaceRail({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final metrics = context.metrics;
-    final spaces = ref.watch(spaceListProvider);
-    final selectedId = ref.watch(selectedSpaceIdProvider);
-    // Below the spaces and above the create tile: an invitation is a space
-    // that is not yours yet, so it belongs where a space would be, without
-    // being mixed in among the ones you are actually in.
-    final invites = ref.watch(spaceInvitesProvider).items;
-
-    return Container(
-      width: metrics.railWidth,
-      color: colors.spaceRail,
-      child: ScrollConfiguration(
-        // The rail is narrow; a scrollbar here would crowd the icons.
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: ListView.separated(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          // The spaces, then any pending invitations, then one past the end
-          // for the "create a space" tile — a rail that can only ever show
-          // spaces somebody else made is a rail that cannot be started from.
-          itemCount: spaces.length + invites.length + 1,
-          separatorBuilder: (context, index) {
-            // Home is separated from real spaces by a rule.
-            if (index != 0) return const SizedBox(height: 8);
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Divider(color: colors.dividerStrong, height: 2),
-            );
-          },
-          itemBuilder: (context, index) {
-            if (index < spaces.length) {
-              final space = spaces[index];
-              return SpaceRailButton(
-                space: space,
-                selected: space.id == selectedId,
-                onTap: () => _onTap(ref, space.id, selectedId),
-                // Home is a bucket for rooms belonging to no space, not a
-                // room of its own — there is nothing to rename, invite to or
-                // delete.
-                onSecondaryTap: space.isHome
-                    ? null
-                    : () => RoomManageDialog.show(context, space.id),
-              );
-            }
-
-            final inviteIndex = index - spaces.length;
-            if (inviteIndex < invites.length) {
-              return SpaceInviteButton(invite: invites[inviteIndex]);
-            }
-
-            return const _CreateSpaceButton();
-          },
-        ),
-      ),
-    );
-  }
-
-  /// Selects [spaceId], or goes back to the activity summary when Home is
-  /// tapped while Home is already open.
-  ///
-  /// Without the second half, tapping Home from inside a direct message did
-  /// **nothing at all**: it set `selectedSpaceId` to the value it already held,
-  /// Riverpod short-circuited on `==`, and the DM stayed on screen. The
-  /// activity page shows only when Home has no room selected, and nothing ever
-  /// cleared that — so the one screen the app opens on became unreachable for
-  /// the rest of the session.
-  ///
-  /// Only Home behaves this way *here*. A space rail button is a place, and
-  /// tapping the place you are already in should not throw away which channel
-  /// you had open there — where Home's screen is the activity summary, which
-  /// has no channel to lose.
-  ///
-  /// Spaces have a screen of their own too, and reaching it is what
-  /// `RoomListHeader`'s title is for: the rail says "go to this space, where I
-  /// left it", the name says "show me this space". Two affordances because
-  /// they are two different intentions, and folding them into one would mean
-  /// losing your place every time you reached for the rail.
-  void _onTap(WidgetRef ref, String spaceId, String selectedId) {
-    if (spaceId == kHomeSpaceId && selectedId == kHomeSpaceId) {
-      ref.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
-      return;
-    }
-    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-  }
-}
-
-/// The last tile on the rail: get another space.
-///
-/// Drawn like a rail tile rather than as a floating action button, because it
-/// is one more place in the same column — the shape of the rail is what says
-/// what it is for.
-///
-/// Opens a chooser rather than going straight to one of them: there are two
-/// ways to end up with a space you did not have, and picking one on somebody's
-/// behalf would hide the other.
-class _CreateSpaceButton extends StatelessWidget {
-  const _CreateSpaceButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final metrics = context.metrics;
-
-    return AppTooltip(
-      side: TooltipSide.right,
-      message: l10n.addSpace,
-      child: Hoverable(
-        onTap: () => AddSpaceDialog.show(context),
-        builder: (context, hovered) => SizedBox(
-          height: metrics.railIconSize + 8,
-          child: Center(
-            child: Container(
-              width: metrics.railIconSize,
-              height: metrics.railIconSize,
-              decoration: BoxDecoration(
-                color: hovered ? colors.railHover : colors.railIdle,
-                borderRadius: BorderRadius.circular(metrics.railIconRadius),
-              ),
-              child: Icon(
-                Icons.add,
-                size: 20,
-                color: hovered ? colors.accent : colors.textMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// A space somebody has invited this account to.
 ///

@@ -31,34 +31,29 @@ class ChatPane extends ConsumerWidget {
     Future<void> update(ChatPrefsState Function(ChatPrefsState) change) =>
         ref.read(chatPrefsProvider.notifier).update(change);
 
-    final floating = context.shapes.floating;
     return SettingsPane(
       title: l10n.chat,
-      description: floating
-          ? l10n.howFilesMediaLinks
-          : l10n.howMessagesWrittenSent,
-      aside: floating ? const ChatPreviewAside() : null,
+      description: l10n.howFilesMediaLinks,
+      aside: const ChatPreviewAside(),
       children: [
-        if (floating) ...[
-          SettingsLabel(l10n.mediaFiles),
-          const MediaSettings(),
+        SettingsLabel(l10n.mediaFiles),
+        const MediaSettings(),
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.linkPreviews),
+        const LinkPreviewSettings(),
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.more),
+        SettingsMore(
+          key: Key('chat_more'),
+          label: l10n.templatesWhichSitesHardline,
+          children: [ChatMore()],
+        ),
+        const SizedBox(height: 22),
+        // The index lives in the desktop's database; a browser has none.
+        if (!kIsWeb) ...[
+          SettingsLabel(l10n.search),
+          const SearchSettings(),
           const SizedBox(height: 22),
-          SettingsLabel(l10n.linkPreviews),
-          const LinkPreviewSettings(),
-          const SizedBox(height: 22),
-          SettingsLabel(l10n.more),
-          SettingsMore(
-            key: Key('chat_more'),
-            label: l10n.templatesWhichSitesHardline,
-            children: [ChatMore()],
-          ),
-          const SizedBox(height: 22),
-          // The index lives in the desktop's database; a browser has none.
-          if (!kIsWeb) ...[
-            SettingsLabel(l10n.search),
-            const SearchSettings(),
-            const SizedBox(height: 22),
-          ],
         ],
         SettingsLabel(l10n.drafts),
         SettingsCard(

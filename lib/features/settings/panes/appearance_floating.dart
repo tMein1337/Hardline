@@ -3,12 +3,11 @@
 
 part of 'appearance_pane.dart';
 
-/// Appearance in the floating layouts, after the design board: layout, theme
-/// tiles, colours, chat background, card background, text and shape on the
-/// left; a live preview and the colour editor on the right.
+/// Appearance, after the design board: layout, theme tiles, colours, chat
+/// background, card background, text and shape on the left; a live preview
+/// and the colour editor on the right.
 ///
-/// Everything rarely changed sits behind a "more" row. The legacy layout keeps
-/// [AppearancePane]'s own column.
+/// Everything rarely changed sits behind a "more" row.
 class _FloatingAppearance extends ConsumerStatefulWidget {
   const _FloatingAppearance();
 
@@ -265,7 +264,6 @@ class _FloatingLayout extends ConsumerWidget {
         Text(switch (layout) {
           AppLayout.simple => l10n.defaultSpacesDockRoom,
           AppLayout.informationRich => l10n.shorterCardsExtraCards,
-          AppLayout.legacy => l10n.columnLayoutBeforeColors,
         }, style: note),
         if (layout == AppLayout.informationRich) ...[
           const SizedBox(height: 4),
@@ -1166,9 +1164,7 @@ class _LivePreview extends ConsumerWidget {
     final backdrop = ref.watch(chatBackgroundsProvider.select((b) => b.global));
     final rich = layout == AppLayout.informationRich;
 
-    final scene = layout == AppLayout.legacy
-        ? _legacy(context)
-        : _cards(context, rich: rich, prefs: prefs);
+    final scene = _cards(context, rich: rich, prefs: prefs);
 
     return Container(
       key: const Key('live_preview'),
@@ -1192,12 +1188,10 @@ class _LivePreview extends ConsumerWidget {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: layout == AppLayout.legacy
-                        ? ColoredBox(color: colors.timelineBackground)
-                        : ChatBackdropView(
-                            background: backdrop,
-                            base: colors.timelineBackground,
-                          ),
+                    child: ChatBackdropView(
+                      background: backdrop,
+                      base: colors.timelineBackground,
+                    ),
                   ),
                   ...scene,
                 ],
@@ -1548,95 +1542,6 @@ class _LivePreview extends ConsumerWidget {
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _legacy(BuildContext context) {
-    final colors = context.colors;
-    final small = context.text.timestamp.copyWith(
-      fontSize: 10,
-      color: colors.textMuted,
-    );
-    final bold = small.copyWith(
-      fontWeight: FontWeight.w700,
-      color: colors.textHeader,
-      fontSize: 11,
-    );
-    Widget square(Color color) => Container(
-      width: 20,
-      height: 20,
-      margin: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(4),
-      ),
-    );
-    return [
-      Positioned.fill(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 34,
-              color: colors.spaceRail,
-              padding: const EdgeInsets.only(top: 8),
-              child: Column(
-                children: [square(colors.accent), square(colors.listItemHover)],
-              ),
-            ),
-            Container(
-              width: 130,
-              color: colors.roomSidebar,
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                    child: Text('Hardline Dev', style: bold),
-                  ),
-                  Container(
-                    height: 18,
-                    color: colors.listItemSelected,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '# general',
-                      style: small.copyWith(color: colors.textHeader),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 3, 6, 0),
-                    child: Text('# windows-builds', style: small),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    height: 26,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.centerLeft,
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: colors.divider)),
-                    ),
-                    child: Text('# general', style: bold),
-                  ),
-                  const Spacer(),
-                  Container(
-                    height: 26,
-                    margin: const EdgeInsets.all(8),
-                    color: colors.inputBackground,
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),

@@ -50,67 +50,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.shapes.floating) return _floating(context);
-    final sessions = ref.watch(sessionsProvider);
-    final encryptionAvailable = ref.watch(encryptionAvailableProvider);
-
-    return SettingsPane(
-      title: l10n.sessions,
-      description: l10n.everyDeviceSignedAccount,
-      children: [
-        if (!encryptionAvailable)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _Banner(
-              icon: Icons.lock_open,
-              color: context.colors.warning,
-              message: l10n.encryptionUnavailableBuildSo,
-            ),
-          )
-        else ...[
-          const _EncryptionCard(),
-          const SizedBox(height: 32),
-          const _SasDisplayCard(),
-          const SizedBox(height: 32),
-          // Exporting keys needs a file and an isolate, neither of which the
-          // web build has yet.
-          if (!kIsWeb) ...[const RoomKeysCard(), const SizedBox(height: 32)],
-          SettingsLabel(l10n.sessions),
-        ],
-        sessions.when(
-          // Keep the list on screen while `/devices` is re-fetched; only a
-          // first load has nothing to show.
-          skipLoadingOnReload: true,
-          loading: () => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-          error: (error, _) => _Banner(
-            icon: Icons.error_outline,
-            color: context.colors.danger,
-            message: l10n.couldNotReadSession(error),
-          ),
-          data: (items) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final session in items) ...[
-                _SessionCard(session: session),
-                const SizedBox(height: 12),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => ref.invalidate(deviceListProvider),
-            icon: const Icon(Icons.refresh, size: 18),
-            label: Text(l10n.refresh),
-          ),
-        ),
-      ],
-    );
+    return _floating(context);
   }
 
   /// The design's Sessions page: this session, the others, and a summary of

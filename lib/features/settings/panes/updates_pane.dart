@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/app_info.dart';
 import '../../../theme/theme_context.dart';
 import '../../updates/release_feed.dart';
-import '../../updates/update_actions.dart';
 import '../../updates/update_controller.dart';
 import '../../updates/update_installer.dart';
 import '../../updates/update_prefs.dart';
@@ -23,94 +22,9 @@ class UpdatesPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(updatePrefsProvider);
-    final prefsController = ref.read(updatePrefsProvider.notifier);
     final status = ref.watch(updateControllerProvider);
     final method = ref.watch(updateInstallerProvider).method;
-    if (context.shapes.floating) {
-      return _floating(context, ref, prefs, status, method);
-    }
-
-    return SettingsPane(
-      title: l10n.updates,
-      description: l10n.newVersionsPublishedReleases,
-      children: [
-        SettingsLabel(l10n.version2),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsRow(
-                title: 'Hardline $kVersionLine',
-                subtitle: _statusLine(status),
-                trailing: FilledButton(
-                  key: const Key('updates_check_now'),
-                  onPressed: status.busy
-                      ? null
-                      : () =>
-                            ref.read(updateControllerProvider.notifier).check(),
-                  child: Text(
-                    status.phase == UpdatePhase.checking
-                        ? l10n.checking
-                        : l10n.checkNow,
-                  ),
-                ),
-              ),
-              if (status.release case final release?) ...[
-                const SettingsDivider(),
-                _ReleaseCard(release: release, status: status),
-              ] else if (status.phase == UpdatePhase.failed &&
-                  status.error != null) ...[
-                const SettingsDivider(),
-                _ErrorLine(status.error!),
-              ],
-              const SettingsDivider(),
-              Text(
-                installMethodDescription(method),
-                style: context.text.timestamp,
-              ),
-            ],
-          ),
-        ),
-        if (context.shapes.floating) ...[
-          const SizedBox(height: 32),
-          SettingsLabel(l10n.versions),
-          const UpdateVersions(),
-        ],
-        const SizedBox(height: 32),
-        SettingsLabel(l10n.settings),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsSwitchTile(
-                contentPadding: EdgeInsets.zero,
-                value: prefs.checkAutomatically,
-                title: l10n.checkUpdatesAutomatically,
-                subtitle: l10n.asksApiGithubCom,
-                onChanged: prefsController.setCheckAutomatically,
-              ),
-              const SettingsDivider(),
-              SettingsRow(
-                title: l10n.updateChannel,
-                subtitle: prefs.channel == UpdateChannel.stable
-                    ? l10n.onlyFinishedReleases
-                    : l10n.alsoPreReleasesThey,
-              ),
-              const SizedBox(height: 8),
-              SettingsChoice<UpdateChannel>(
-                values: UpdateChannel.values,
-                selected: prefs.channel,
-                labelOf: (channel) => channel.label,
-                onChanged: (channel) async {
-                  await prefsController.setChannel(channel);
-                  await ref.read(updateControllerProvider.notifier).check();
-                },
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    return _floating(context, ref, prefs, status, method);
   }
 
   /// The design board's page: this version as a card, two settings, and
@@ -297,92 +211,6 @@ class UpdatesPane extends ConsumerWidget {
     InstallMethod.nix => l10n.nixSystemConfigurationUpdates,
     InstallMethod.manual => l10n.copyCannotReplaceItself,
   };
-
-  static String _statusLine(UpdateStatus status) => switch (status.phase) {
-    // A failed download still has its release; the error is shown with it.
-    UpdatePhase.failed when status.release != null =>
-      l10n.newerVersionAvailable,
-    UpdatePhase.idle => l10n.notCheckedYet,
-    UpdatePhase.checking => l10n.askingGitHub,
-    UpdatePhase.upToDate => l10n.upDate,
-    UpdatePhase.available ||
-    UpdatePhase.downloading ||
-    UpdatePhase.handedOver => l10n.newerVersionAvailable,
-    UpdatePhase.failed => l10n.somethingWentWrong2,
-  };
-}
-
-class _ReleaseCard extends ConsumerWidget {
-  const _ReleaseCard({required this.release, required this.status});
-
-  final ReleaseInfo release;
-  final UpdateStatus status;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = context.text;
-    final action = updateActionFor(ref, release);
-    final published = release.publishedAt?.toLocal();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    release.title ?? 'Hardline ${release.version}',
-                    style: text.username,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    [
-                      if (release.preRelease) 'Pre-release',
-                      if (published != null)
-                        l10n.publishedYearPadLeftPadLeft2(
-                          published.year,
-                          published.month.toString().padLeft(2, '0'),
-                          published.day.toString().padLeft(2, '0'),
-                        ),
-                    ].join(', '),
-                    style: text.subtitle,
-                  ),
-                ],
-              ),
-            ),
-            if (!action.opensReleasePage) ...[
-              TextButton(
-                onPressed: () => openReleasePage(release),
-                child: Text(l10n.releaseNotes),
-              ),
-              const SizedBox(width: 8),
-            ],
-            FilledButton.icon(
-              key: const Key('updates_install'),
-              onPressed: status.busy ? null : action.run,
-              icon: Icon(action.icon, size: 16),
-              label: Text(action.label),
-            ),
-          ],
-        ),
-        if (status.phase == UpdatePhase.downloading) ...[
-          const SizedBox(height: 10),
-          LinearProgressIndicator(value: status.progress),
-        ],
-        if (status.phase == UpdatePhase.handedOver) ...[
-          const SizedBox(height: 10),
-          Text(l10n.diskImageOpenQuit, style: text.subtitle),
-        ],
-        if (status.phase == UpdatePhase.failed && status.error != null) ...[
-          const SizedBox(height: 10),
-          _ErrorLine(status.error!),
-        ],
-      ],
-    );
-  }
 }
 
 class _ErrorLine extends StatelessWidget {

@@ -56,25 +56,13 @@ class DocumentViewer extends StatelessWidget {
     String? externalUrl,
     String? stopAfter,
   }) {
-    if (context.shapes.floating) {
-      return showDialog<void>(
-        context: context,
-        builder: (_) => _FloatingDocument(
-          title: title,
-          assetPath: assetPath,
-          externalUrl: externalUrl,
-          stopAfter: stopAfter,
-        ),
-      );
-    }
-    return Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => DocumentViewer(
-          title: title,
-          assetPath: assetPath,
-          externalUrl: externalUrl,
-          stopAfter: stopAfter,
-        ),
+    return showDialog<void>(
+      context: context,
+      builder: (_) => _FloatingDocument(
+        title: title,
+        assetPath: assetPath,
+        externalUrl: externalUrl,
+        stopAfter: stopAfter,
       ),
     );
   }

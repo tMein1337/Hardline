@@ -30,7 +30,7 @@ class VoiceStatusFooter extends ConsumerWidget {
     final controller = ref.watch(callControllerProvider);
     // The big call view brings its own controls; the tile is for when you
     // look at something else and the call carries on out of sight.
-    final onStage = context.shapes.floating && ref.watch(callOnStageProvider);
+    final onStage = ref.watch(callOnStageProvider);
 
     return ListenableBuilder(
       listenable: controller,
@@ -53,64 +53,11 @@ class VoiceStatusFooter extends ConsumerWidget {
 
         final roomName = _roomName(ref, controller.roomId);
 
-        if (context.shapes.floating) {
-          return _FloatingCallTile(
-            controller: controller,
-            label: label,
-            color: color,
-            roomName: roomName,
-          );
-        }
-
-        return Container(
-          color: colors.voiceControlBar,
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    controller.status == CallStatus.failed
-                        ? Icons.error_outline
-                        : Icons.signal_cellular_alt,
-                    size: 16,
-                    color: color,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    // The detail hangs off a tooltip rather than the line
-                    // itself: this row is one clipped line in a narrow
-                    // sidebar, and a sentence long enough to say which half of
-                    // the stack gave up would be ellipsised to nothing.
-                    child: AppTooltip(
-                      message: controller.errorDetail ?? label,
-                      child: Text(
-                        label,
-                        style: context.text.subtitle.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (roomName != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  roomName,
-                  style: context.text.timestamp,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              const SizedBox(height: 6),
-              _Controls(controller: controller),
-            ],
-          ),
+        return _FloatingCallTile(
+          controller: controller,
+          label: label,
+          color: color,
+          roomName: roomName,
         );
       },
     );
@@ -153,7 +100,7 @@ class _CallButton {
   final _Tone tone;
   final VoidCallback? onPressed;
 
-  /// The legacy bar's colour slot for this state, where it has its own.
+  /// The colour slot for this state, where it has its own.
   final Color? color;
 }
 
@@ -225,62 +172,7 @@ List<_CallButton> _callButtons(
   ];
 }
 
-class _Controls extends ConsumerWidget {
-  const _Controls({required this.controller});
-
-  final LiveKitCallController controller;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      children: [
-        for (final button in _callButtons(context, ref, controller))
-          Expanded(
-            child: _ControlButton(
-              icon: button.icon,
-              tooltip: button.tooltip,
-              color: button.color!,
-              onPressed: button.onPressed,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ControlButton extends StatelessWidget {
-  const _ControlButton({
-    required this.icon,
-    required this.tooltip,
-    required this.color,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final Color color;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTooltip(
-      message: tooltip,
-      child: IconButton(
-        onPressed: onPressed,
-        icon: Icon(
-          icon,
-          size: 18,
-          color: onPressed == null ? context.colors.textFaint : color,
-        ),
-        visualDensity: VisualDensity.compact,
-        splashRadius: 18,
-      ),
-    );
-  }
-}
-
-/// The call status in the floating layouts: a tile in the room card like the
-/// account below it, rather than the legacy bar laid across the card.
+/// The call status: a tile in the room card like the account below it.
 ///
 /// Status and room on top, then round buttons as in the call's own control
 /// bar: soft when idle, tinted red while you are muted or deafened, and a

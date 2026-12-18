@@ -44,22 +44,19 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
-    final floating = context.shapes.floating;
 
-    List<Widget> moreOrInline(bool fold, List<Widget> children) => fold
-        ? [
-            const SizedBox(height: 16),
-            SettingsMore(
-              key: const Key('voice_more'),
-              label: l10n.barsHiddenVideoVideo,
-              children: [const InCallMoreSettings(), ...children],
-            ),
-          ]
-        : children;
+    List<Widget> more(List<Widget> children) => [
+      const SizedBox(height: 16),
+      SettingsMore(
+        key: const Key('voice_more'),
+        label: l10n.barsHiddenVideoVideo,
+        children: [const InCallMoreSettings(), ...children],
+      ),
+    ];
 
     return SettingsPane(
-      title: floating ? l10n.voiceVideo : l10n.voiceVideo2,
-      description: floating ? l10n.devicesHowCallsLook : null,
+      title: l10n.voiceVideo,
+      description: l10n.devicesHowCallsLook,
       children: [
         devices.when(
           loading: () => const Padding(
@@ -104,10 +101,6 @@ class VoicePane extends ConsumerWidget {
                     await ref.read(callControllerProvider).applyAudioDevices();
                   },
                 ),
-                if (!floating) ...[
-                  const SizedBox(height: 8),
-                  SettingsDetails(l10n.changingMicrophoneDuringCall),
-                ],
               ],
             ),
           ),
@@ -155,9 +148,6 @@ class VoicePane extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (!floating) ...[
-                SettingsDetails(l10n.gainMovesMeasurementOnly),
-              ],
               const SizedBox(height: 12),
               SettingsHint(
                 message: l10n.whereStopBeingBackground,
@@ -293,12 +283,10 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
-        if (floating) ...[
-          const SizedBox(height: 24),
-          SettingsLabel(l10n.call2),
-          const InCallSettings(),
-        ],
-        // Outside "more" in both layouts: whether a call makes a sound is
+        const SizedBox(height: 24),
+        SettingsLabel(l10n.call2),
+        const InCallSettings(),
+        // Outside "more": whether a call makes a sound is
         // something people look for, not a detail.
         const SizedBox(height: 24),
         SettingsLabel(l10n.sounds),
@@ -334,7 +322,7 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
-        ...moreOrInline(floating, [
+        ...more([
           const SizedBox(height: 24),
           SettingsLabel(l10n.screenSharing),
           SettingsCard(

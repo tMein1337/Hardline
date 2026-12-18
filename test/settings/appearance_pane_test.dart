@@ -48,13 +48,13 @@ void main() {
   testWidgets('switches the layout', (tester) async {
     await pump(tester);
 
-    await tester.tap(find.text('Legacy'));
+    await tester.tap(find.text('Information-rich'));
     await tester.pump();
 
-    expect(container.read(layoutProvider), AppLayout.legacy);
+    expect(container.read(layoutProvider), AppLayout.informationRich);
   });
 
-  testWidgets('the floating layouts have their own options', (tester) async {
+  testWidgets('each layout has its own options', (tester) async {
     await pump(tester);
     final dock = find.byKey(const Key('layout_dock_pinned'));
     expect(dock, findsNothing);
@@ -72,11 +72,6 @@ void main() {
     await tester.tap(find.byKey(const Key('layout_show_live_now')));
     await tester.pump();
     expect(container.read(shellPrefsProvider).showLiveNow, isFalse);
-
-    await tester.tap(find.text('Legacy'));
-    // The pane follows the theme, which changes shape over an animation.
-    await tester.pumpAndSettle();
-    expect(dock, findsNothing);
   });
 
   testWidgets('a theme tile selects the theme', (tester) async {

@@ -5,58 +5,43 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-import 'metrics.dart';
 import 'theme_shape.dart';
 
 /// The shapes widgets draw with, attached to [ThemeData.extensions] and read
 /// through `context.shapes`.
 ///
-/// Built from the active theme's [ThemeShape] in the floating layouts, and
-/// from the fixed metrics in the legacy one, which keeps its square-cornered
-/// look whatever the theme says. A widget never asks which layout it is in to
-/// pick a corner: it asks this.
+/// Built from the active theme's [ThemeShape]. A widget never works out a
+/// corner itself: it asks this.
 @immutable
 class AppShapes extends ThemeExtension<AppShapes> {
   const AppShapes({
-    required this.floating,
     required this.cornerStyle,
     required this.cardRadius,
     required this.rowRadius,
     required this.avatarShape,
-    required this.legacyAvatarRadius,
     required this.cardBackground,
     required this.callBackground,
     required this.translucency,
   });
 
-  /// The shapes for [shape] in a floating layout, or the legacy ones.
-  factory AppShapes.from(
-    ThemeShape shape, {
-    required bool floating,
-    required AppMetrics metrics,
-  }) => AppShapes(
-    floating: floating,
-    cornerStyle: floating ? shape.cornerStyle : CornerStyle.circular,
-    cardRadius: floating ? shape.cardRadius : metrics.rowRadius,
+  /// The shapes for [shape].
+  factory AppShapes.from(ThemeShape shape) => AppShapes(
+    cornerStyle: shape.cornerStyle,
+    cardRadius: shape.cardRadius,
     // Rows inside a card follow the card, at a little under half its radius,
     // so a "very round" card does not hold square rows and a square card
     // does not hold pills.
-    rowRadius: floating ? (shape.cardRadius * 0.45).clamp(2, 12) : 2,
+    rowRadius: (shape.cardRadius * 0.45).clamp(2, 12).toDouble(),
     avatarShape: shape.avatarShape,
-    legacyAvatarRadius: metrics.avatarRadius,
-    cardBackground: floating ? shape.cardBackground : CardBackground.solid,
+    cardBackground: shape.cardBackground,
     callBackground: shape.callBackground,
     translucency: shape.translucency,
   );
-
-  /// Whether a floating layout is in use. False in the legacy columns.
-  final bool floating;
 
   final CornerStyle cornerStyle;
   final double cardRadius;
   final double rowRadius;
   final AvatarShape avatarShape;
-  final double legacyAvatarRadius;
   final CardBackground cardBackground;
   final CallCardBackground callBackground;
   final double translucency;
@@ -82,15 +67,7 @@ class AppShapes extends ThemeExtension<AppShapes> {
       rounded(rowRadius, side);
 
   /// The outline of an avatar [size] pixels across.
-  ///
-  /// The legacy layout keeps its rounded squares; the avatar setting is part
-  /// of the floating look.
   OutlinedBorder avatar(double size) {
-    if (!floating) {
-      return RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(legacyAvatarRadius),
-      );
-    }
     return switch (avatarShape) {
       AvatarShape.round => const CircleBorder(),
       AvatarShape.squircle => RoundedSuperellipseBorder(
@@ -111,22 +88,18 @@ class AppShapes extends ThemeExtension<AppShapes> {
 
   @override
   AppShapes copyWith({
-    bool? floating,
     CornerStyle? cornerStyle,
     double? cardRadius,
     double? rowRadius,
     AvatarShape? avatarShape,
-    double? legacyAvatarRadius,
     CardBackground? cardBackground,
     CallCardBackground? callBackground,
     double? translucency,
   }) => AppShapes(
-    floating: floating ?? this.floating,
     cornerStyle: cornerStyle ?? this.cornerStyle,
     cardRadius: cardRadius ?? this.cardRadius,
     rowRadius: rowRadius ?? this.rowRadius,
     avatarShape: avatarShape ?? this.avatarShape,
-    legacyAvatarRadius: legacyAvatarRadius ?? this.legacyAvatarRadius,
     cardBackground: cardBackground ?? this.cardBackground,
     callBackground: callBackground ?? this.callBackground,
     translucency: translucency ?? this.translucency,
@@ -149,24 +122,20 @@ class AppShapes extends ThemeExtension<AppShapes> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AppShapes &&
-          floating == other.floating &&
           cornerStyle == other.cornerStyle &&
           cardRadius == other.cardRadius &&
           rowRadius == other.rowRadius &&
           avatarShape == other.avatarShape &&
-          legacyAvatarRadius == other.legacyAvatarRadius &&
           cardBackground == other.cardBackground &&
           callBackground == other.callBackground &&
           translucency == other.translucency;
 
   @override
   int get hashCode => Object.hash(
-    floating,
     cornerStyle,
     cardRadius,
     rowRadius,
     avatarShape,
-    legacyAvatarRadius,
     cardBackground,
     callBackground,
     translucency,

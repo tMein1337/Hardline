@@ -3,9 +3,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hardline/features/activity/activity_prefs_controller.dart';
 import 'package:hardline/features/chat/widgets/message_list.dart';
 import 'package:hardline/features/common/unread_badge.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:matrix/matrix.dart' show Room;
 
@@ -15,14 +16,14 @@ import 'support/win32.dart';
 
 // Two people, against a real homeserver.
 //
-// The activity summary needs somebody else: you cannot follow yourself,
-// your own typing is not shown to you, and a mention you send does not badge
-// your own room. So this suite has two accounts.
+// Mentions and read receipts need somebody else: a mention you send does not
+// badge your own room, and your own receipt is not news to you. So this suite
+// has two accounts.
 //
 //  * **A is the app.** The real `HardlineApp`, in this window, signed in
 //    through the real login form, with its data in a temp directory.
 //  * **B is a second client** in the same process, driven from the test: it
-//    types, it writes, and it is the one who watches A's read receipt move —
+//    writes, and it is the one who watches A's read receipt move —
 //    which is what "Element shows your read receipt moving" was asking.
 //
 // **Opt-in, and it has to be.** It signs two accounts in to a homeserver,
@@ -41,75 +42,21 @@ void main() {
 
   if (liveSkip == null) requireOwnDesktop();
 
-  testWidgets('typing, mentions and read receipts between two people', (
-    tester,
-  ) async {
+  testWidgets('mentions and read receipts between two people', (tester) async {
     final live = await LiveSession.start(tester);
     addTearDown(live.close);
     final client = live.a;
     final container = live.container;
     final aId = live.aId;
-    final bId = live.bId;
 
     final id = await live.roomWithBoth();
     final bRoom = live.b.getRoomById(id)!;
-    await container.read(activityPrefsProvider.notifier).follow(bId);
+    // Accepting the invitation opened the room, as it should. A mention has
+    // to arrive while it is *not* open, so go back to the overview of the
+    // dock entry that lists it, the way a second click on that entry does.
+    container.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+    container.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);
     await tester.pump(const Duration(milliseconds: 300));
-
-    // ------------------------------------------------------------------
-    // Typing.
-    // ------------------------------------------------------------------
-    // A short timeout and no "stopped" afterwards: the badge has to clear
-    // on its own when the homeserver lets the typing lapse, with nothing
-    // else arriving to prompt it.
-    //
-    // Accepting the invitation opened the room, as it should. The summary is
-    // what Home shows with no room selected, so go there the way a person
-    // would: Home on the rail, pressed while already on Home.
-    await tester.tap(find.byTooltip('Home'));
-    await pumpUntil(
-      tester,
-      () => find.text('Activity').evaluate().isNotEmpty,
-      reason: 'the activity summary on Home',
-    );
-
-    await bRoom.setTyping(true, timeout: 5000);
-    // Two waits rather than one, so a failure says which half it was: the
-    // homeserver not delivering the typing, or the summary not drawing it.
-    await pumpUntil(
-      tester,
-      () => client.getRoomById(id)!.typingUsers.any((u) => u.id == bId),
-      reason: 'A\'s client to receive B\'s typing notification',
-      timeout: const Duration(seconds: 30),
-    );
-    await pumpUntil(
-      tester,
-      () => find.text('typing…').evaluate().isNotEmpty,
-      reason: 'B typing to show on A\'s activity summary',
-      timeout: const Duration(seconds: 30),
-    );
-    final typingSeen = Stopwatch()..start();
-    await pumpUntil(
-      tester,
-      () => find.text('typing…').evaluate().isEmpty,
-      reason: 'the typing badge to clear on its own',
-      timeout: const Duration(seconds: 40),
-    );
-    debugPrint(
-      '[two users] typing cleared ${typingSeen.elapsedMilliseconds}ms after '
-      'it was shown',
-    );
-
-    // Sending switches the row to a time, and the message lands in the feed.
-    const hello = 'Hello from the second user';
-    await bRoom.sendTextEvent(hello);
-    await pumpUntil(
-      tester,
-      () => find.text(hello).evaluate().isNotEmpty,
-      reason: 'B\'s message to land in A\'s recent messages',
-      timeout: const Duration(seconds: 30),
-    );
-    expect(find.text('typing…'), findsNothing);
 
     // ------------------------------------------------------------------
     // Mentions and read receipts.

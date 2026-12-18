@@ -10,7 +10,6 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
-import '../../../theme/shapes.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../common/context_card.dart';
@@ -31,12 +30,9 @@ import '../../../l10n/l10n.dart';
 
 /// Right-click on a room or space.
 ///
-/// The floating layouts open a card at the mouse with the everyday actions
-/// and a way into the full settings; the legacy layout keeps opening the
-/// settings dialog straight away, as it always did.
+/// A card at the mouse with the everyday actions and a way into the full
+/// settings.
 Future<void> openRoomMenu(BuildContext context, String roomId) {
-  final floating = Theme.of(context).extension<AppShapes>()?.floating ?? false;
-  if (!floating) return RoomManageDialog.show(context, roomId);
   return showContextCard(
     context,
     width: 232,

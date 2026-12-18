@@ -43,8 +43,8 @@ class UserCard extends ConsumerWidget {
           : ShapeDecoration(color: colors.listItemHover, shape: shapes.row()),
       child: Row(
         children: [
-          // Rings while your microphone picks you up, as in the legacy
-          // footer: this card is on screen for as long as the app is.
+          // Rings while your microphone picks you up: this card is on screen
+          // for as long as the app is.
           SpeakingRing(
             userId: userId,
             size: 32,

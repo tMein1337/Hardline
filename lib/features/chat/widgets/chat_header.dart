@@ -14,8 +14,6 @@ import '../../shell/floating/shell_prefs.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
-import '../../rooms/widgets/room_manage_dialog.dart';
-import '../../voice/widgets/call_view_toggle.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../voice/voice_joinability.dart';
@@ -53,7 +51,6 @@ class ChatHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (isPhoneLayout(context)) return PhoneChatHeader(header: header);
     final colors = context.colors;
-    final floating = context.shapes.floating;
     final viewId = ChatWindowScope.viewIdOf(context);
     final inWindow = viewId != null;
     // With the strip under the header switched off, the pins are a button
@@ -78,15 +75,9 @@ class ChatHeader extends ConsumerWidget {
             SideTab.pinned;
 
     return Container(
-      height: context.metrics.headerHeight + (floating ? 8 : 0),
+      height: context.metrics.headerHeight + 8,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      // On a floating card the card is the surface.
-      decoration: floating
-          ? null
-          : BoxDecoration(
-              color: colors.timelineBackground,
-              border: Border(bottom: BorderSide(color: colors.dividerStrong)),
-            ),
+      // On a floating card: the card is the surface.
       child: Row(
         children: [
           // Everything that describes the room, in a row of its own, so the
@@ -122,12 +113,9 @@ class ChatHeader extends ConsumerWidget {
                 // Before the topic, and outside the `Expanded` that holds it:
                 // a control that slides sideways as the topic is edited is a
                 // control people stop trusting themselves to hit.
-                // The floating layouts switch to the chat from the call's
-                // control bar, so only the way back is offered here.
-                if (context.shapes.floating)
-                  BackToCallPill(roomId: header.id)
-                else
-                  CallViewToggle(roomId: header.id),
+                // The call's control bar switches to the chat, so only the
+                // way back is offered here.
+                BackToCallPill(roomId: header.id),
                 if (header.topic.isNotEmpty) ...[
                   const SizedBox(width: 12),
                   Container(width: 1, height: 20, color: colors.divider),
@@ -145,13 +133,9 @@ class ChatHeader extends ConsumerWidget {
               ],
             ),
           ),
-          // Who is in here. At the far end, where it stays put whatever the
-          // name and the topic do. Not for a direct chat: that has one other
-          // person in it and they are already in the title.
-          //
-          // The floating layouts show members in the side card instead, and
-          // this button opens and closes it — for direct chats too, since the
-          // card has other tabs.
+          // Members are in the side card, and its button (at the far end,
+          // where it stays put whatever the name and the topic do) opens and
+          // closes it — for direct chats too, since the card has other tabs.
           if (pinsButton)
             Builder(
               builder: (context) => AppTooltip(
@@ -189,28 +173,14 @@ class ChatHeader extends ConsumerWidget {
                 ),
               ),
             ),
-          if (floating) const TransfersButton(),
+          const TransfersButton(),
           // A chat window's header has its own four buttons, after the
           // design's "Popout" board: call, members, on top, back.
           if (inWindow)
             ..._chatWindowButtons(context, ref, viewId)
           else ...[
             ChatMoreButton(roomId: header.id),
-            if (floating)
-              const SideCardButton(key: Key('chat_header_side_card'))
-            else if (!header.isDirect)
-              IconButton(
-                key: const Key('chat_header_members'),
-                tooltip: l10n.members,
-                iconSize: 18,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.group_outlined, color: colors.textMuted),
-                onPressed: () => RoomManageDialog.show(
-                  context,
-                  header.id,
-                  section: RoomManageSection.members,
-                ),
-              ),
+            const SideCardButton(key: Key('chat_header_side_card')),
             ..._openWindowButton(ref),
           ],
           if (onSwap case final swap?)

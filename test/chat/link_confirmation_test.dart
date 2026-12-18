@@ -22,6 +22,9 @@ void main() {
   /// to survive it being pushed and popped.
   Future<List<bool?>> host(WidgetTester tester, SharedPreferences prefs) async {
     final answers = <bool?>[];
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -52,8 +55,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Open this link?'), findsOneWidget);
-    expect(find.text('example.org'), findsOneWidget);
-    expect(find.text(url.toString()), findsOneWidget);
+    // The whole address, its site in bold.
+    final address = tester.widget<SelectableText>(
+      find.descendant(
+        of: find.byKey(const Key('link_prompt')),
+        matching: find.byType(SelectableText),
+      ),
+    );
+    expect(address.textSpan!.toPlainText(), url.toString());
+    expect(
+      address.textSpan!.children!
+          .whereType<TextSpan>()
+          .where((span) => span.style?.fontWeight == FontWeight.w700)
+          .map((span) => span.text),
+      ['example.org'],
+    );
     expect(answers, isEmpty);
   });
 
@@ -75,7 +91,7 @@ void main() {
 
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open link'));
+    await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
     expect(answers, [true]);
@@ -105,9 +121,9 @@ void main() {
 
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.byKey(const Key('link_stop_asking')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open link'));
+    await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
     expect(answers, [true]);
@@ -130,7 +146,7 @@ void main() {
 
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.byKey(const Key('link_stop_asking')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

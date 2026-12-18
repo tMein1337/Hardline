@@ -155,11 +155,7 @@ void main() {
           ...overrides.cast(),
         ],
         child: MaterialApp(
-          theme: buildThemeData(
-            AppPalettes.dark,
-            AppMetrics.standard,
-            floating: true,
-          ),
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(body: SizedBox(width: 300, height: 600, child: child)),
         ),
       ),
@@ -181,6 +177,37 @@ void main() {
     expect(container.read(searchIndexEnabledProvider), isFalse);
     // No store of ours behind the fake client: nothing to count or delete.
     expect(find.byKey(const Key('search_index_delete')), findsNothing);
+  });
+
+  group('the search index switch, coming from the column layout', () {
+    Future<ProviderContainer> open(Map<String, Object> stored) async {
+      SharedPreferences.setMockInitialValues(stored);
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('starts off, and stays off after a new layout is picked', () async {
+      final container = await open({'app_layout_v1': 'legacy'});
+      expect(container.read(searchIndexEnabledProvider), isFalse);
+      final prefs = container.read(prefsProvider);
+      expect(prefs.getBool('search_index_v1'), isFalse);
+
+      await prefs.setString('app_layout_v1', 'simple');
+      container.invalidate(searchIndexEnabledProvider);
+      expect(container.read(searchIndexEnabledProvider), isFalse);
+    });
+
+    test('a choice made before is kept', () async {
+      final container = await open({
+        'app_layout_v1': 'legacy',
+        'search_index_v1': true,
+      });
+      expect(container.read(searchIndexEnabledProvider), isTrue);
+    });
   });
 
   testWidgets('the media tab lists the open room by kind', (tester) async {

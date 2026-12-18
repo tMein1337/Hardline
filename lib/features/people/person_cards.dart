@@ -10,11 +10,9 @@ import '../../core/matrix/room_permissions.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/providers/own_profile_provider.dart';
-import '../../theme/shapes.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_prefs_controller.dart';
 import '../activity/shared_rooms_provider.dart';
-import '../activity/widgets/user_context_menu.dart';
 import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
@@ -48,19 +46,9 @@ class PersonRef {
   final String? directRoomId;
 }
 
-/// A left click on a person: the profile card in the floating layouts, the
-/// dialog the legacy layout always had.
-Future<void> openPerson(BuildContext context, PersonRef person) {
-  final floating = Theme.of(context).extension<AppShapes>()?.floating ?? false;
-  if (floating) return showProfileCard(context, person);
-  return UserContextMenu.show(
-    context,
-    userId: person.userId,
-    displayName: person.displayName,
-    avatarMxc: person.avatarMxc,
-    roomId: person.directRoomId,
-  );
-}
+/// A left click on a person: the profile card.
+Future<void> openPerson(BuildContext context, PersonRef person) =>
+    showProfileCard(context, person);
 
 /// The right-click card for a person, at the mouse.
 Future<void> showPersonMenu(BuildContext context, PersonRef person) =>
@@ -201,16 +189,14 @@ class _PersonMenu extends ConsumerWidget {
 /// keyboards and for anyone who would rather not drag. The person menu and,
 /// for a chat with nobody else in it, the room menu both offer them.
 ///
-/// Only the floating layouts draw the zones, so the legacy column gets none.
 /// The phone layout shows the dock's pins in its spaces sheet, but has no
 /// top zone.
 List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
-  if (ref.watch(placementLayoutProvider).isFloating)
-    for (final zone
-        in ref.watch(phoneLayoutActiveProvider)
-            ? const [PinZone.dock]
-            : const [PinZone.top, PinZone.dock])
-      _pinAction(ref, zone, roomId),
+  for (final zone
+      in ref.watch(phoneLayoutActiveProvider)
+          ? const [PinZone.dock]
+          : const [PinZone.top, PinZone.dock])
+    _pinAction(ref, zone, roomId),
 ];
 
 CardAction _pinAction(WidgetRef ref, PinZone zone, String roomId) {
@@ -451,11 +437,7 @@ class _ProfileButton extends StatelessWidget {
         duration: const Duration(milliseconds: 140),
         height: 52,
         decoration: ShapeDecoration(
-          color: hovered
-              ? (context.shapes.floating
-                    ? colors.cardSelected
-                    : colors.listItemSelected)
-              : colors.listItemHover,
+          color: hovered ? colors.cardSelected : colors.listItemHover,
           shape: shapes.row(),
         ),
         child: Column(

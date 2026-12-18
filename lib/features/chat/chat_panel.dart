@@ -4,25 +4,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../theme/theme_context.dart';
 import '../common/measure_size.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/side_card_button.dart';
 import '../phone/phone_layout.dart';
-import '../activity/activity_page.dart';
 import '../home/home_view.dart';
-import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
 import '../shell/chat_in_window_note.dart';
 import '../shell/chat_window_scope.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
-import '../spaces/widgets/space_home.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/floating/call_stage.dart';
-import '../voice/widgets/call_grid.dart';
 import 'widgets/chat_drop_target.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/empty_chat_view.dart';
@@ -31,7 +26,7 @@ import 'widgets/typing_indicator.dart';
 import 'widgets/message_list.dart';
 import 'widgets/pinned_banner.dart';
 
-/// The right-hand column: header, messages, composer.
+/// The conversation: header, messages, composer.
 ///
 /// Shows the room selected in the room list, or, as the second of two chats
 /// side by side (`split_view.dart`), the fixed [roomId] with a way to close it.
@@ -73,81 +68,11 @@ class ChatPanel extends ConsumerWidget {
       }
     }
 
-    // The call takes the column, rather than sharing it with a shrunken
-    // timeline. A grid of faces and screens is the thing being looked at while
-    // it is up, and splitting the height between the two leaves both too small
-    // to be worth having — a screen share unreadable, the conversation three
-    // lines deep. `CallViewToggle` in the header is the way back.
-    final controller = ref.watch(callControllerProvider);
-    final timeline = ref.watch(timelinePreferredProvider);
-
-    if (context.shapes.floating) {
-      return _FloatingChat(
-        roomId: roomId,
-        header: header,
-        onClose: onClose,
-        onSwap: onSwap,
-      );
-    }
-
-    // The timeline subtree is built once and captured, not built inside the
-    // `ListenableBuilder`: it holds the keyed `MessageList`, and rebuilding
-    // that on every LiveKit event would throw its scroll position away several
-    // times a second while somebody was talking.
-    final conversation = _dropTarget(
-      context,
-      // Covers the message list and the composer, so a file can be dropped
-      // anywhere in the chat area. Deliberately excludes the header — dropping
-      // on a room title means nothing — and the call grid, whose native video
-      // views swallow hit tests.
+    return _FloatingChat(
       roomId: roomId,
-      roomName: header.name,
-      child: Column(
-        children: [
-          Expanded(
-            // Keyed by room so switching rooms rebuilds the list state (scroll
-            // position, controller) instead of reusing the old one.
-            child: MessageList(
-              key: ValueKey(roomId),
-              roomId: roomId,
-              roomName: header.name,
-            ),
-          ),
-          TypingIndicator(roomId: roomId),
-          MessageComposer(
-            // Per room, like `MessageList` above. Without it the same `State`
-            // — and so the same `TextEditingController` — was reused across
-            // rooms, and a draft typed in one appeared in the next.
-            key: ValueKey(roomId),
-            roomId: roomId,
-            roomName: header.name,
-          ),
-        ],
-      ),
-    );
-
-    return Container(
-      color: context.colors.timelineBackground,
-      child: Column(
-        children: [
-          ChatHeader(header: header, onClose: onClose, onSwap: onSwap),
-          PinnedBanner(roomId: roomId),
-          Expanded(
-            // `isInCallFor` lives on a `ChangeNotifier`, not in provider state,
-            // so watching the provider would settle the answer once at build
-            // and never move again — joining a call would leave the column on
-            // the timeline until something unrelated rebuilt it.
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, child) =>
-                  controller.isInCallFor(roomId) && !timeline
-                  ? CallGrid(roomId: roomId)
-                  : child!,
-              child: conversation,
-            ),
-          ),
-        ],
-      ),
+      header: header,
+      onClose: onClose,
+      onSwap: onSwap,
     );
   }
 }
@@ -301,30 +226,20 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
   }
 }
 
-/// What fills the column when no room is open.
-///
-/// On Home that is the activity summary, which is the whole point of following
-/// people: the moment you have nothing else to look at is the moment you want
-/// to know where everyone is. Inside a space it is what the space contains —
-/// the summary spans every room, so scoping it to one space would either lie
-/// about what it covers or repeat itself on every rail entry, whereas "what is
-/// in here" is a question only this space can answer.
+/// What fills the base plate when no room is open: the Home view, of
+/// everything or of the selected space.
 class _NoRoomView extends ConsumerWidget {
   const _NoRoomView();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final spaceId = ref.watch(selectedSpaceIdProvider);
-    final floating = ref.watch(layoutProvider.select((l) => l.isFloating));
     final view = switch (spaceId) {
-      kHomeSpaceId when floating => const HomeView(),
-      kHomeSpaceId => const ActivityPage(),
+      kHomeSpaceId => const HomeView(),
       // "Other rooms" is a list, not a space: there is no overview of it.
       kOtherRoomsId => const EmptyChatView(),
-      _ when floating => HomeView(spaceId: spaceId),
-      _ => SpaceHome(spaceId: spaceId),
+      _ => HomeView(spaceId: spaceId),
     };
-    if (!floating) return view;
     // No header here, so the side card's button sits on its own where the
     // header would have it.
     return Stack(

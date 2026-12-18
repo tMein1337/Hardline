@@ -9,7 +9,6 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../chat/chat_prefs.dart';
-import '../../theme/app_layout.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
 import '../shell/chat_windows.dart';
@@ -48,11 +47,7 @@ final appFocusedProvider = Provider<bool Function()>(
 /// `openRoom` in `activity_navigation.dart` makes, from a provider rather than
 /// a widget.
 void _openRoom(Ref ref, String roomId) {
-  final spaceId = placeOfRoom(
-    ref.read(clientProvider),
-    roomId,
-    ref.read(placementLayoutProvider),
-  );
+  final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
   ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
   ref
       .read(selectedRoomIdsProvider.notifier)

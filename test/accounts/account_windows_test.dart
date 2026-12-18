@@ -194,11 +194,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: buildThemeData(
-              AppPalettes.dark,
-              AppMetrics.standard,
-              floating: true,
-            ),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: const Scaffold(body: FloatingAccountPane()),
           ),
         ),

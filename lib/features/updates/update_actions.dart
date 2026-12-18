@@ -108,11 +108,3 @@ UpdateAction downgradeActionFor(
 
 Future<void> openReleasePage(ReleaseInfo release) =>
     launchUrl(release.pageUrl, mode: LaunchMode.externalApplication);
-
-/// What happens after the button, in one sentence, for the settings pane.
-String installMethodDescription(InstallMethod method) => switch (method) {
-  InstallMethod.windowsSetup => l10n.updatesDownloadedCheckedAgainst,
-  InstallMethod.macosImage => l10n.chooseWhereSaveDisk,
-  InstallMethod.nix => l10n.copyComesNixStore,
-  InstallMethod.manual => l10n.copyNotInstalledHardline,
-};
