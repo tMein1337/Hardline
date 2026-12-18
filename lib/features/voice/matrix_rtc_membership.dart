@@ -344,6 +344,7 @@ class MatrixRtcMembership {
   static MatrixRtcMembership? fromContent({
     required Map<String, Object?> content,
     required String userId,
+    DateTime? sentAt,
   }) {
     if (content.isEmpty) return null;
 
@@ -356,9 +357,11 @@ class MatrixRtcMembership {
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the
-        // event's origin_server_ts. Treating it as "now" keeps the membership
-        // live rather than instantly expiring it.
-        : DateTime.now();
+        // event's origin_server_ts ([sentAt]). Without either, "now" keeps
+        // the membership live rather than instantly expiring it — but only as
+        // a last resort: it differs on every read, and the call key manager
+        // takes a changed timestamp for a new session of that device.
+        : sentAt ?? DateTime.now();
 
     final expiresRaw = content['expires'];
     final expires = expiresRaw is int && expiresRaw > 0
@@ -479,6 +482,10 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
       userId: sender,
+      sentAt: switch (entry.value) {
+        final Event event => event.originServerTs,
+        _ => null,
+      },
     );
     if (membership == null) continue;
     if (!membership.isCall || membership.isExpired) continue;

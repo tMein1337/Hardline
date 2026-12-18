@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/voice/call_encryption_manager.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 
 import '../support/fake_matrix.dart';
@@ -64,6 +65,26 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    // Element Call can leave created_ts out of a first publish. The event's
+    // own time stands in, so the membership reads the same every time and
+    // the call key manager does not take it for a new session.
+    test('without created_ts the send time is used', () {
+      final sentAt = DateTime.now().subtract(const Duration(minutes: 5));
+      final content = contentFixture()..remove('created_ts');
+      final a = MatrixRtcMembership.fromContent(
+        content: content,
+        userId: '@alice:example.org',
+        sentAt: sentAt,
+      )!;
+      final b = MatrixRtcMembership.fromContent(
+        content: content,
+        userId: '@alice:example.org',
+        sentAt: sentAt,
+      )!;
+      expect(a.createdTs, sentAt);
+      expect(memberSession(a), memberSession(b));
     });
 
     test('a membership past created_ts + expires is expired', () {

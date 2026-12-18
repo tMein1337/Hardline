@@ -130,8 +130,19 @@ Map<String, Object?> mentionsBlock(Set<String> userIds) =>
 ///
 /// See [findMentions] for how a name is matched; this is the set that goes
 /// into `m.mentions`, and so the set that gets a push.
-Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) =>
-    {for (final m in findMentions(body, candidates)) m.candidate.userId};
+///
+/// Two members can share a display name, and the text alone cannot say which
+/// one was meant, so a matched name mentions everyone who has it: pinging both
+/// is better than silently missing the person the sender picked.
+Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) {
+  final names = {
+    for (final m in findMentions(body, candidates)) m.candidate.displayName,
+  };
+  return {
+    for (final c in candidates)
+      if (names.contains(c.displayName)) c.userId,
+  };
+}
 
 /// Every `@Name` in [body] that names one of [candidates], in body order.
 ///

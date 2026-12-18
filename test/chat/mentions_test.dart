@@ -148,6 +148,17 @@ void main() {
       expect(mentionedUserIds('hi @Al, @Al!', const [al]), {al.userId});
     });
 
+    test('a name two members share mentions both', () {
+      const otherAlice = MentionCandidate(
+        userId: '@alice:other.org',
+        displayName: 'Alice',
+      );
+      expect(mentionedUserIds('hi @Alice', const [_alice, otherAlice]), {
+        _alice.userId,
+        otherAlice.userId,
+      });
+    });
+
     // Scripts without spaces between words, or with particles written
     // straight after a name, have no boundary to wait for.
     test('a name can be followed directly by CJK text', () {
