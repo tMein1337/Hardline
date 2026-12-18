@@ -46,6 +46,22 @@ if(SCREENCAST_DEPS_FOUND AND TARGET flutter_webrtc_plugin)
     "${WEBRTC_PLUGIN_DIR}/../third_party/libwebrtc/lib/libwebrtc.so"
   )
   message(STATUS "hardline: Wayland screen sharing enabled")
+
+  # The sound of other programs alongside the picture (app_audio.h), through
+  # the PulseAudio API that PipeWire also serves. Without it shares are
+  # silent, as they were before.
+  pkg_check_modules(SCREENCAST_AUDIO IMPORTED_TARGET libpulse)
+  if(SCREENCAST_AUDIO_FOUND)
+    target_sources(hardline_screencast PRIVATE "app_audio.cc")
+    target_compile_definitions(hardline_screencast PRIVATE
+      HARDLINE_SCREENCAST_AUDIO)
+    target_link_libraries(hardline_screencast PRIVATE
+      PkgConfig::SCREENCAST_AUDIO)
+    message(STATUS "hardline: Wayland screen share audio enabled")
+  else()
+    message(WARNING "hardline: libpulse not found -- Wayland screen shares "
+      "carry no sound.")
+  endif()
 else()
   message(WARNING "hardline: libpipewire-0.3, egl, glesv2 or gio-unix-2.0 "
     "not found -- screen sharing on Wayland disabled.")

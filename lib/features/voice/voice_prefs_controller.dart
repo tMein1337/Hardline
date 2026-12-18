@@ -60,6 +60,9 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setShareSystemAudio(bool share) =>
       _persist(state.copyWith(shareSystemAudio: share));
 
+  Future<void> setShareAllProgramsAudio(bool share) =>
+      _persist(state.copyWith(shareAllProgramsAudio: share));
+
   Future<void> setVerboseCallLog(bool verbose) =>
       _persist(state.copyWith(verboseCallLog: verbose));
 

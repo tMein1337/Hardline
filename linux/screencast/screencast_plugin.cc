@@ -13,6 +13,9 @@
 #include <map>
 #include <memory>
 
+#ifdef HARDLINE_SCREENCAST_AUDIO
+#include "app_audio.h"
+#endif
 #include "pipewire_capture.h"
 #include "portal_session.h"
 #include "webrtc_bridge.h"
@@ -52,11 +55,14 @@ using hardline_screencast::PipeWireCapture;
 using hardline_screencast::PortalSession;
 
 struct Share {
-  // Destroyed in reverse order: the capture stops before the portal session
+  // Destroyed in reverse order: the captures stop before the portal session
   // is closed.
   std::unique_ptr<PortalSession> portal;
   InjectedTrack track;
   std::unique_ptr<PipeWireCapture> capture;
+#ifdef HARDLINE_SCREENCAST_AUDIO
+  std::unique_ptr<hardline_screencast::AppAudioCapture> audio;
+#endif
 };
 
 // Every share, by session id, including ones still waiting for the user.
@@ -117,11 +123,44 @@ void EndShareSoon(const std::string& session_id, bool notify = true) {
       pending);
 }
 
+// Whether the call to "start" asked for the sound of other programs.
+bool WantsAudio(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* audio = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                       ? fl_value_lookup_string(args, "audio")
+                       : nullptr;
+  return audio != nullptr && fl_value_get_type(audio) == FL_VALUE_TYPE_BOOL &&
+         fl_value_get_bool(audio);
+}
+
+// Adds the sound of other programs to a started share. A share without
+// sound is still a share, so a failure here is only logged: the picture
+// goes out either way, as on Windows when nothing plays.
+void StartAudio(Share* share) {
+#ifdef HARDLINE_SCREENCAST_AUDIO
+  std::string error;
+  if (!hardline_screencast::AddInjectedAudio(&share->track, &error)) {
+    g_warning("[screencast] no audio: %s", error.c_str());
+    return;
+  }
+  share->audio = std::make_unique<hardline_screencast::AppAudioCapture>(
+      share->track.audio_source);
+  if (!share->audio->Start(&error)) {
+    g_warning("[screencast] no audio: %s", error.c_str());
+    share->audio.reset();
+    hardline_screencast::RemoveInjectedAudio(&share->track);
+  }
+#else
+  (void)share;
+#endif
+}
+
 void HandleStart(FlMethodCall* call) {
   if (!IsWaylandSession()) {
     RespondError(call, "unavailable", "not a Wayland session");
     return;
   }
+  const bool with_audio = WantsAudio(call);
   const std::string session_id = NewSessionId();
   auto share = std::make_unique<Share>();
   share->portal = std::make_unique<PortalSession>(
@@ -130,7 +169,7 @@ void HandleStart(FlMethodCall* call) {
   Shares()[session_id] = std::move(share);
 
   g_object_ref(call);
-  portal->Start([call, session_id](PortalSession::Result result) {
+  portal->Start([call, session_id, with_audio](PortalSession::Result result) {
     auto it = Shares().find(session_id);
     if (it == Shares().end()) {
       // Stopped, or closed by the portal, while the picker was open: the
@@ -172,6 +211,7 @@ void HandleStart(FlMethodCall* call) {
       g_object_unref(call);
       return;
     }
+    if (with_audio) StartAudio(share);
 
     g_autoptr(FlValue) value = fl_value_new_map();
     fl_value_set_string_take(value, "sessionId",
@@ -180,6 +220,16 @@ void HandleStart(FlMethodCall* call) {
         value, "streamId", fl_value_new_string(share->track.stream_id.c_str()));
     fl_value_set_string_take(
         value, "trackId", fl_value_new_string(share->track.track_id.c_str()));
+#ifdef HARDLINE_SCREENCAST_AUDIO
+    if (share->audio) {
+      fl_value_set_string_take(
+          value, "audioStreamId",
+          fl_value_new_string(share->track.audio_stream_id.c_str()));
+      fl_value_set_string_take(
+          value, "audioTrackId",
+          fl_value_new_string(share->track.audio_track_id.c_str()));
+    }
+#endif
     Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(value)));
     g_object_unref(call);
   });
@@ -195,6 +245,24 @@ void HandleStop(FlMethodCall* call) {
     auto it = Shares().find(fl_value_get_string(id));
     if (it != Shares().end()) EraseShare(it);
   }
+  Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr)));
+}
+
+// Stops a share's sound and keeps its picture: the sound could not be sent,
+// and recording every program for nothing would only cost.
+void HandleStopAudio(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* id = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                    ? fl_value_lookup_string(args, "sessionId")
+                    : nullptr;
+#ifdef HARDLINE_SCREENCAST_AUDIO
+  if (id != nullptr && fl_value_get_type(id) == FL_VALUE_TYPE_STRING) {
+    auto it = Shares().find(fl_value_get_string(id));
+    if (it != Shares().end()) it->second->audio.reset();
+  }
+#else
+  (void)id;
+#endif
   Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr)));
 }
 
@@ -219,6 +287,10 @@ void HandleMethodCall(FlMethodChannel*, FlMethodCall* call, gpointer) {
   }
   if (strcmp(method, "stop") == 0) {
     HandleStop(call);
+    return;
+  }
+  if (strcmp(method, "stopAudio") == 0) {
+    HandleStopAudio(call);
     return;
   }
 #endif
