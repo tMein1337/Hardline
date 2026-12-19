@@ -131,6 +131,23 @@ class _FloatingAboutState extends State<_FloatingAbout> {
           selected: false,
           onTap: () => showBugReport(context),
         ),
+        // The phone layout has no tour: its cards are not where it points.
+        if (!isPhoneLayout(context))
+          _LegalRow(
+            key: const Key('about_take_tour'),
+            badge: '→',
+            title: l10n.takeTheTour,
+            subtitle: l10n.takeTheTourSubtitle,
+            selected: false,
+            onTap: () {
+              final tour = ProviderScope.containerOf(
+                context,
+                listen: false,
+              ).read(tourProvider.notifier);
+              Navigator.of(context).maybePop();
+              tour.start();
+            },
+          ),
         const SizedBox(height: 22),
         SettingsLabel(l10n.build),
         SettingsAsideCard(

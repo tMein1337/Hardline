@@ -7,11 +7,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../split_chat_area.dart';
 import '../../voice/floating/pip_card.dart';
 import 'fill_cards.dart';
+import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
@@ -68,6 +70,20 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
 
   Timer? _openTimer;
   Timer? _closeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // The first time the window opens after a first sign-in here, the tour
+    // starts once the cards it points at are laid out.
+    if (firstStartTourPending(ref.read(prefsProvider))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(tourProvider) == null) {
+          ref.read(tourProvider.notifier).start();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -153,8 +169,15 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         // A direct chat on its way to a pin zone brings the dock out too.
         final dragging = ref.watch(dmDragProvider.select((d) => d != null));
         final dockOut = dockPinned || _peek || _clickOpen || dragging;
-        // In portrait the room card comes and goes with the dock.
-        final roomOut = !portrait || _peek || _clickOpen || dragging;
+        // In portrait the room card comes and goes with the dock. The tour
+        // brings it out while it points at something on it.
+        final tourStep = ref.watch(tourProvider);
+        final tourOnLeft =
+            tourStep != null &&
+            tourStep != TourStep.sideCard &&
+            tourStep != TourStep.attach;
+        final roomOut =
+            !portrait || _peek || _clickOpen || dragging || tourOnLeft;
         final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.
@@ -217,6 +240,33 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
               // The base plate's background reaches every edge; only what is
               // on it keeps clear of the pinned cards.
               const Positioned.fill(child: _BasePlateBackground()),
+              // A handle on the left edge while the dock is away, where the
+              // pointer brings it out.
+              Positioned(
+                left: 3,
+                top: 0,
+                bottom: 0,
+                width: 4,
+                child: IgnorePointer(
+                  child: Center(
+                    child: AnimatedOpacity(
+                      key: const Key('dock_edge_handle'),
+                      opacity: dockOut ? 0 : 1,
+                      duration: const Duration(milliseconds: 200),
+                      child: Container(
+                        width: 4,
+                        height: 120,
+                        decoration: ShapeDecoration(
+                          color: context.colors.textHeader.withValues(
+                            alpha: 0.4,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
@@ -351,6 +401,8 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 ),
               // The call, small, while it is not on screen.
               const PipCard(),
+              // The first-start tour, over everything else.
+              const Positioned.fill(child: TourLayer()),
             ],
           ),
         );

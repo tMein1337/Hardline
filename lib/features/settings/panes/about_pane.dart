@@ -3,12 +3,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/build_info.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
+import '../../phone/phone_layout.dart';
+import '../../shell/floating/first_start_tour.dart';
 import '../bug_report/bug_report_dialog.dart';
 import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';

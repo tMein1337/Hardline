@@ -1,0 +1,665 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:ui' show FlutterView;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
+import '../../../theme/theme_context.dart';
+import '../../common/hoverable.dart';
+import '../../hotkeys/hotkey_keys.dart';
+import '../../search/search_prefs.dart';
+import 'shell_prefs.dart';
+
+/// The first-start tour: five cards, each pointing at the thing it explains.
+///
+/// It runs once, the first time the main window opens after somebody signed
+/// in on this computer, and again from Settings › About. Nothing is dimmed
+/// and nothing is blocked: the card sits beside what it explains, and the
+/// rest of the window keeps working.
+enum TourStep {
+  /// The space name in the room card: the dock with the other spaces.
+  spaces,
+
+  /// Search in the room card: jumping to a room by its name.
+  jump,
+
+  /// The side card's tabs, or the button that opens the side card.
+  sideCard,
+
+  /// The composer's plus.
+  attach,
+
+  /// The settings button next to the account.
+  settings,
+}
+
+const _prefsKey = 'first_start_tour_v1';
+const _pending = 'pending';
+const _done = 'done';
+
+/// Remembers that the tour is still to be shown: called when the sign-in
+/// screen comes up. Somebody already signed in when the tour was added never
+/// passes through it, so updating does not bring the tour up; a first sign-in
+/// on this computer does. Once the tour has run, it stays done.
+Future<void> markFirstStartTour(SharedPreferences prefs) async {
+  if (prefs.getString(_prefsKey) == null) {
+    await prefs.setString(_prefsKey, _pending);
+  }
+}
+
+/// Whether the tour has yet to run on this computer.
+bool firstStartTourPending(SharedPreferences prefs) =>
+    prefs.getString(_prefsKey) == _pending;
+
+/// The step on screen, or null while the tour is not running.
+class TourController extends Notifier<TourStep?> {
+  @override
+  TourStep? build() => null;
+
+  void start() => state = TourStep.values.first;
+
+  void next() {
+    final step = state;
+    if (step == null) return;
+    if (step == TourStep.values.last) return finish();
+    state = TourStep.values[step.index + 1];
+  }
+
+  void back() {
+    final step = state;
+    if (step == null || step.index == 0) return;
+    state = TourStep.values[step.index - 1];
+  }
+
+  /// Done or skipped: either way it does not come back by itself.
+  void finish() {
+    state = null;
+    final prefs = ref.read(prefsProvider);
+    if (prefs.getString(_prefsKey) != _done) {
+      prefs.setString(_prefsKey, _done).ignore();
+    }
+  }
+}
+
+final tourProvider = NotifierProvider<TourController, TourStep?>(
+  TourController.new,
+);
+
+/// Where the targets of the tour are. Each [TourTarget] puts itself here
+/// while it is mounted; the tour's card follows the one for its step. The
+/// state only counts changes, so the card knows to look again.
+class TourTargets extends Notifier<int> {
+  final _entries = <_TourTargetState>[];
+  bool _scheduled = false;
+
+  @override
+  int build() => 0;
+
+  void _add(_TourTargetState target) {
+    _entries.add(target);
+    _changed();
+  }
+
+  void _remove(_TourTargetState target) {
+    _entries.remove(target);
+    _changed();
+  }
+
+  /// Targets come and go while the tree is being built, where the card may
+  /// not rebuild: it hears about them after the frame.
+  void _changed() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (ref.mounted) state++;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// The target the card points at for [step] in [view]: one that is on
+  /// screen there, a main one before a stand-in. Null when none is: the
+  /// card then stands on its own.
+  ({LayerLink link, bool standIn})? find(TourStep step, FlutterView view) {
+    _TourTargetState? best;
+    for (final target in _entries) {
+      if (!target.mounted || target.widget.step != step) continue;
+      if (View.maybeOf(target.context) != view) continue;
+      // Kept but not shown, like a page under the one on top.
+      if (!TickerMode.getValuesNotifier(target.context).value.enabled) continue;
+      // Not painted, like the closed side card's tabs: nothing to point at.
+      if (target.link.leader == null) continue;
+      if (best == null || (best.widget.standIn && !target.widget.standIn)) {
+        best = target;
+      }
+    }
+    if (best == null) return null;
+    return (link: best.link, standIn: best.widget.standIn);
+  }
+}
+
+final tourTargetsProvider = NotifierProvider<TourTargets, int>(TourTargets.new);
+
+/// Marks [child] as what the tour shows for [step], and rings it while that
+/// step is on screen.
+///
+/// A [standIn] is only pointed at when the main target is not there: the
+/// side card's button while the side card, with its tabs, is closed.
+class TourTarget extends ConsumerStatefulWidget {
+  const TourTarget({
+    super.key,
+    required this.step,
+    required this.child,
+    this.standIn = false,
+    this.radius = 10,
+  });
+
+  final TourStep step;
+  final bool standIn;
+
+  /// The ring's corners.
+  final double radius;
+  final Widget child;
+
+  @override
+  ConsumerState<TourTarget> createState() => _TourTargetState();
+}
+
+class _TourTargetState extends ConsumerState<TourTarget> {
+  final link = LayerLink();
+  late final TourTargets _targets;
+
+  @override
+  void initState() {
+    super.initState();
+    _targets = ref.read(tourTargetsProvider.notifier).._add(this);
+  }
+
+  @override
+  void dispose() {
+    _targets._remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = ref.watch(tourProvider.select((s) => s == widget.step));
+    // Always the same two widgets, so the child keeps its state when the
+    // ring comes and goes.
+    return CustomPaint(
+      foregroundPainter: active
+          ? _RingPainter(
+              color: context.colors.textHeader.withValues(alpha: 0.55),
+              radius: widget.radius,
+            )
+          : null,
+      child: CompositedTransformTarget(link: link, child: widget.child),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(1),
+        Radius.circular(radius + 1),
+      ),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.color != color || old.radius != radius;
+}
+
+/// Which side of its target the card sits on.
+enum _Side { left, right, above, below }
+
+/// Where the card goes for each step, after the design board: beside the
+/// space name and the settings button, below the search button, left of the
+/// side card's tabs (below the button that stands in for them), above the
+/// plus.
+({Alignment target, Alignment card, _Side side, bool far}) _placement(
+  TourStep step, {
+  required bool standIn,
+}) => switch (step) {
+  TourStep.spaces => (
+    target: Alignment.centerRight,
+    card: Alignment.topLeft,
+    side: _Side.right,
+    far: false,
+  ),
+  TourStep.jump => (
+    target: Alignment.bottomCenter,
+    card: Alignment.topLeft,
+    side: _Side.below,
+    far: false,
+  ),
+  TourStep.sideCard when standIn => (
+    target: Alignment.bottomCenter,
+    card: Alignment.topRight,
+    side: _Side.below,
+    far: true,
+  ),
+  TourStep.sideCard => (
+    target: Alignment.centerLeft,
+    card: Alignment.topRight,
+    side: _Side.left,
+    far: false,
+  ),
+  TourStep.attach => (
+    target: Alignment.topCenter,
+    card: Alignment.bottomLeft,
+    side: _Side.above,
+    far: false,
+  ),
+  TourStep.settings => (
+    target: Alignment.centerRight,
+    card: Alignment.bottomLeft,
+    side: _Side.right,
+    far: true,
+  ),
+};
+
+/// Gap between the card and its target.
+const _gap = 14.0;
+
+/// How far along its edge the arrow's middle is, from the card's corner.
+const _arrowAt = 28.0;
+const _arrowSize = 12.0;
+const kTourCardWidth = 300.0;
+
+/// The tour's card, over the whole shell. It takes no room and catches no
+/// clicks outside the card itself.
+///
+/// Which target is on screen only shows once it has been painted, so after
+/// each frame it looks again, and moves when the answer changed: the side
+/// card opening under the tour, say.
+class TourLayer extends ConsumerStatefulWidget {
+  const TourLayer({super.key});
+
+  @override
+  ConsumerState<TourLayer> createState() => _TourLayerState();
+}
+
+class _TourLayerState extends ConsumerState<TourLayer> {
+  LayerLink? _shown;
+
+  void _recheck(TourStep step) {
+    if (!mounted || ref.read(tourProvider) != step) return;
+    final now = ref
+        .read(tourTargetsProvider.notifier)
+        .find(step, View.of(context))
+        ?.link;
+    if (now != _shown) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final step = ref.watch(tourProvider);
+    if (step == null) {
+      _shown = null;
+      return const SizedBox.shrink();
+    }
+    ref.watch(tourTargetsProvider);
+    // Opening or closing the side card changes what step 3 points at.
+    ref.watch(sideCardShownProvider);
+    final found = ref
+        .read(tourTargetsProvider.notifier)
+        .find(step, View.of(context));
+    _shown = found?.link;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recheck(step));
+
+    if (found == null) {
+      // Nothing to point at (no chat open, say): the card on its own.
+      return Center(
+        child: _TourCard(key: Key('tour_card_${step.name}'), step: step),
+      );
+    }
+
+    final place = _placement(step, standIn: found.standIn);
+    // The arrow's middle lines up with the target's middle.
+    final along = place.far ? _arrowAt : -_arrowAt;
+    final offset = switch (place.side) {
+      _Side.right => Offset(_gap, along),
+      _Side.left => Offset(-_gap, along),
+      _Side.below => Offset(along, _gap),
+      _Side.above => Offset(along, -_gap),
+    };
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          child: CompositedTransformFollower(
+            link: found.link,
+            showWhenUnlinked: false,
+            targetAnchor: place.target,
+            followerAnchor: place.card,
+            offset: offset,
+            child: _TourCard(
+              key: Key('tour_card_${step.name}'),
+              step: step,
+              arrow: place.side,
+              arrowFar: place.far,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TourCard extends ConsumerWidget {
+  const _TourCard({
+    super.key,
+    required this.step,
+    this.arrow,
+    this.arrowFar = false,
+  });
+
+  final TourStep step;
+
+  /// Which side of its target the card is on, so the arrow is on the
+  /// opposite edge of the card. Null: no arrow.
+  final _Side? arrow;
+
+  /// The arrow sits near the far end of its edge (the bottom or the right)
+  /// instead of near the start.
+  final bool arrowFar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final text = context.text;
+    final shapes = context.shapes;
+    final tour = ref.read(tourProvider.notifier);
+    final count = TourStep.values.length;
+    final last = step == TourStep.values.last;
+    ref.watch(tourTargetsProvider);
+    final (title, body) = _words(
+      step,
+      ref,
+      standIn:
+          step == TourStep.sideCard &&
+          ref
+                  .read(tourTargetsProvider.notifier)
+                  .find(step, View.of(context))
+                  ?.standIn ==
+              true,
+    );
+    final surface = colors.menuSurface.withValues(alpha: 1);
+    final radius = (shapes.cardRadius * 0.85).clamp(4.0, 18.0).toDouble();
+
+    final card = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: surface,
+        shape: shapes.rounded(radius, BorderSide(color: colors.cardBorder)),
+        shadows: [
+          BoxShadow(
+            color: colors.scrim.withValues(alpha: 0.45),
+            blurRadius: 40,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.tourStepOf(step.index + 1, count),
+              style: text.timestamp.copyWith(
+                fontSize: text.sized(11.5),
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              style: text.username.copyWith(
+                fontSize: text.sized(14),
+                color: colors.textHeader,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              body,
+              style: text.timestamp.copyWith(
+                fontSize: text.sized(12.5),
+                color: colors.textMuted,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final s in TourStep.values)
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(right: 4, bottom: 10),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: s == step
+                          ? colors.textHeader
+                          : colors.textMuted.withValues(alpha: 0.35),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                // Long words or large text wrap the buttons onto a second
+                // line rather than past the card's edge.
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (!last)
+                        _TourButton(
+                          key: const Key('tour_skip'),
+                          label: l10n.tourSkip,
+                          onTap: tour.finish,
+                          kind: _ButtonKind.quiet,
+                        ),
+                      if (step.index > 0)
+                        _TourButton(
+                          key: const Key('tour_back'),
+                          label: l10n.back,
+                          onTap: tour.back,
+                          kind: _ButtonKind.secondary,
+                        ),
+                      _TourButton(
+                        key: const Key('tour_next'),
+                        label: last ? l10n.done : l10n.tourNext,
+                        onTap: tour.next,
+                        kind: _ButtonKind.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final side = arrow;
+    Widget result = SizedBox(width: kTourCardWidth, child: card);
+    if (side != null) {
+      // A small square turned on its corner, half under the card's edge.
+      const half = _arrowSize / 2;
+      const inset = _arrowAt - half;
+      final diamond = Transform.rotate(
+        angle: 0.785398,
+        child: Container(width: _arrowSize, height: _arrowSize, color: surface),
+      );
+      final positioned = switch (side) {
+        _Side.right => Positioned(
+          left: -half,
+          top: arrowFar ? null : inset,
+          bottom: arrowFar ? inset : null,
+          child: diamond,
+        ),
+        _Side.left => Positioned(
+          right: -half,
+          top: arrowFar ? null : inset,
+          bottom: arrowFar ? inset : null,
+          child: diamond,
+        ),
+        _Side.below => Positioned(
+          top: -half,
+          left: arrowFar ? null : inset,
+          right: arrowFar ? inset : null,
+          child: diamond,
+        ),
+        _Side.above => Positioned(
+          bottom: -half,
+          left: arrowFar ? null : inset,
+          right: arrowFar ? inset : null,
+          child: diamond,
+        ),
+      };
+      result = Stack(clipBehavior: Clip.none, children: [positioned, result]);
+    }
+
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return Semantics(
+      container: true,
+      label: l10n.tourStepOf(step.index + 1, count),
+      child: TweenAnimationBuilder<double>(
+        // A fresh fade for every step.
+        key: ValueKey(step),
+        tween: Tween(begin: reduceMotion ? 1 : 0, end: 1),
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, child) => Opacity(opacity: t, child: child),
+        child: result,
+      ),
+    );
+  }
+
+  static (String, String) _words(
+    TourStep step,
+    WidgetRef ref, {
+    required bool standIn,
+  }) {
+    switch (step) {
+      case TourStep.spaces:
+        return (l10n.tourSpacesTitle, l10n.tourSpacesBody);
+      case TourStep.jump:
+        final keys = ref.watch(appHotkeysProvider);
+        return (
+          l10n.tourJumpTitle,
+          l10n.tourJumpBody(
+            hotkeyLabel(keys[AppHotkey.searchEverywhere]!),
+            hotkeyLabel(keys[AppHotkey.previousRoom]!),
+            hotkeyLabel(keys[AppHotkey.nextRoom]!),
+          ),
+        );
+      case TourStep.sideCard:
+        return (
+          l10n.tourSideCardTitle,
+          standIn ? l10n.tourSideCardClosedBody : l10n.tourSideCardBody,
+        );
+      case TourStep.attach:
+        return (l10n.tourAttachTitle, l10n.tourAttachBody);
+      case TourStep.settings:
+        return (
+          l10n.tourSettingsTitle,
+          l10n.tourSettingsBody(
+            '${l10n.settings} › ${l10n.appearance}',
+            '${l10n.settings} › ${l10n.about}',
+          ),
+        );
+    }
+  }
+}
+
+enum _ButtonKind { primary, secondary, quiet }
+
+/// The tour card's small buttons: orange only for the one that goes on.
+class _TourButton extends StatelessWidget {
+  const _TourButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.kind,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final _ButtonKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    return Hoverable(
+      onTap: onTap,
+      builder: (context, hovered) {
+        final (fill, ink) = switch (kind) {
+          _ButtonKind.primary => (
+            hovered
+                ? Color.lerp(colors.accent, colors.textHeader, 0.12)!
+                : colors.accent,
+            colors.textOnAccent,
+          ),
+          _ButtonKind.secondary => (
+            hovered
+                ? colors.listItemHover
+                : colors.textHeader.withValues(alpha: 0.06),
+            colors.textHeader,
+          ),
+          _ButtonKind.quiet => (
+            hovered ? colors.listItemHover : Colors.transparent,
+            colors.textMuted,
+          ),
+        };
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: context.shapes.rounded(8),
+          ),
+          child: Text(
+            label,
+            style: text.timestamp.copyWith(
+              fontSize: text.sized(12.5),
+              fontWeight: kind == _ButtonKind.primary
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+              color: ink,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

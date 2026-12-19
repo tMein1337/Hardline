@@ -47,6 +47,7 @@ import '../voice_messages/voice_playback.dart';
 import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
 import '../../../l10n/l10n.dart';
+import '../../shell/floating/first_start_tour.dart';
 
 /// The message input.
 ///
@@ -753,15 +754,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                           spacing: 6,
                           children: [
                             Builder(
-                              builder: (buttonContext) => ComposerIconButton(
-                                key: const Key('composer_add'),
-                                icon: Icons.add,
-                                tooltip: l10n.add,
-                                selected: _addMenuOpen,
-                                turns: _addMenuOpen ? 0.125 : 0,
-                                onPressed: _sending || target is EditTarget
-                                    ? null
-                                    : () => _openAddMenu(buttonContext),
+                              builder: (buttonContext) => TourTarget(
+                                step: TourStep.attach,
+                                child: ComposerIconButton(
+                                  key: const Key('composer_add'),
+                                  icon: Icons.add,
+                                  tooltip: l10n.add,
+                                  selected: _addMenuOpen,
+                                  turns: _addMenuOpen ? 0.125 : 0,
+                                  onPressed: _sending || target is EditTarget
+                                      ? null
+                                      : () => _openAddMenu(buttonContext),
+                                ),
                               ),
                             ),
                             Expanded(child: _textField(context, colors, hint)),

@@ -21,6 +21,7 @@ import 'login_controller.dart';
 import 'login_form_state.dart';
 import 'password_reset_screen.dart';
 import 'register_screen.dart';
+import '../shell/floating/first_start_tour.dart';
 import '../../l10n/l10n.dart';
 
 /// The sign-in card's buttons, rounder than the app's square ones, as the
@@ -75,6 +76,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       text: ref.read(prefsProvider).getString(_lastHomeserverKey) ?? '',
     );
     _homeserver.addListener(_homeserverChanged);
+    // Signing in here for the first time: the tour follows. Not when this
+    // screen adds a second account to a window that is already open.
+    if (widget.pending == null) {
+      markFirstStartTour(ref.read(prefsProvider)).ignore();
+    }
     // A remembered server is asked about straight away. Through the timer
     // anyway, because changing a provider from initState is not allowed.
     _discovered = _homeserver.text.trim();

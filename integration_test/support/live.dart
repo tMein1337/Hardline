@@ -105,6 +105,8 @@ class LiveSession {
       // English whatever the test machine's language: the suites find
       // buttons by their English text.
       'system_prefs_v1': '{"language":"en"}',
+      // The first-start tour would sit over the cards the suites click.
+      'first_start_tour_v1': 'done',
     });
     final prefs = await SharedPreferences.getInstance();
 

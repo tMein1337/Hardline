@@ -90,6 +90,7 @@ const kNotTransferred = <String, String>{
   'home_for_you_v1': 'message text from your rooms',
   'network_prefs_v1': "this computer's network; may hold a proxy password",
   'window_geometry_v1': "this computer's screens",
+  'first_start_tour_v1': 'whether the tour has run on this computer',
   'last_homeserver': 'the last address typed on the sign-in screen',
 };
 
