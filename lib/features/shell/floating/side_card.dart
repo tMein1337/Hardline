@@ -26,6 +26,7 @@ import '../selection_providers.dart';
 import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
+import 'first_start_tour.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import 'user_card.dart';
@@ -132,40 +133,43 @@ class SideCard extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: _TabStrip(
-                      children: [
-                        if (offersChat)
-                          _TabButton(
-                            key: const Key('side_tab_1_chat'),
-                            icon: Icons.chat_bubble_outline,
-                            label: l10n.chat,
-                            selected: chat,
-                            onTap: () => ref
-                                .read(sideChatShownProvider.notifier)
-                                .set(true),
-                          ),
-                        for (final t in SideTab.shown)
-                          _TabButton(
-                            key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
-                            icon: t.icon,
-                            label: labelOf(t),
-                            selected: t == tab && !chat,
-                            onTap: () {
-                              if (!second) {
-                                ref
-                                    .read(sideChatShownProvider.notifier)
-                                    .set(false);
-                              }
-                              if (inSheet) {
-                                ref.read(_sheetTabProvider.notifier).show(t);
-                              } else {
-                                ref
-                                    .read(shellPrefsProvider.notifier)
-                                    .showTab(t, second: second);
-                              }
-                            },
-                          ),
-                      ],
+                    child: _tourTarget(
+                      second: second,
+                      child: _TabStrip(
+                        children: [
+                          if (offersChat)
+                            _TabButton(
+                              key: const Key('side_tab_1_chat'),
+                              icon: Icons.chat_bubble_outline,
+                              label: l10n.chat,
+                              selected: chat,
+                              onTap: () => ref
+                                  .read(sideChatShownProvider.notifier)
+                                  .set(true),
+                            ),
+                          for (final t in SideTab.shown)
+                            _TabButton(
+                              key: Key('side_tab_${second ? 2 : 1}_${t.name}'),
+                              icon: t.icon,
+                              label: labelOf(t),
+                              selected: t == tab && !chat,
+                              onTap: () {
+                                if (!second) {
+                                  ref
+                                      .read(sideChatShownProvider.notifier)
+                                      .set(false);
+                                }
+                                if (inSheet) {
+                                  ref.read(_sheetTabProvider.notifier).show(t);
+                                } else {
+                                  ref
+                                      .read(shellPrefsProvider.notifier)
+                                      .showTab(t, second: second);
+                                }
+                              },
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   if (inSheet && roomId != null) ...[
@@ -230,6 +234,10 @@ extension on SideTab {
     SideTab.activity => Icons.show_chart,
   };
 }
+
+/// The first card's tabs are what the tour shows for the side card.
+Widget _tourTarget({required bool second, required Widget child}) =>
+    second ? child : TourTarget(step: TourStep.sideCard, child: child);
 
 /// The side card's tabs on one shared strip, always all of them in view.
 ///

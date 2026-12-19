@@ -173,6 +173,9 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     key: ValueKey(roomId),
                     roomId: roomId,
                     roomName: header.name,
+                    // Not in a chat window: the tour's card is in the main
+                    // window, and the ring would show there without it.
+                    tourTarget: !ChatWindowScope.of(context),
                   ),
                 ],
               ),

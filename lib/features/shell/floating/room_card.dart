@@ -27,6 +27,7 @@ import '../../voice/widgets/voice_status_footer.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import 'dock_entries_provider.dart';
+import 'first_start_tour.dart';
 import 'floating_card.dart';
 import '../../home/home_prefs.dart';
 import 'dm_drag.dart';
@@ -263,55 +264,61 @@ class _RoomCardHeader extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Hoverable(
-              key: const Key('room_card_space_name'),
-              onTap: onSpaceName,
-              builder: (context, hovered) => AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: ShapeDecoration(
-                  color: hovered ? colors.listItemHover : null,
-                  shape: shapes.row(),
-                ),
-                child: Row(
-                  children: [
-                    if (dockHidden && space != null) ...[
-                      _SpaceGlyph(space: space),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Text(
-                        name,
-                        style: context.text.title.copyWith(
-                          fontSize: context.text.sized(16),
-                          fontWeight: FontWeight.w700,
+            child: TourTarget(
+              step: TourStep.spaces,
+              child: Hoverable(
+                key: const Key('room_card_space_name'),
+                onTap: onSpaceName,
+                builder: (context, hovered) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: ShapeDecoration(
+                    color: hovered ? colors.listItemHover : null,
+                    shape: shapes.row(),
+                  ),
+                  child: Row(
+                    children: [
+                      if (dockHidden && space != null) ...[
+                        _SpaceGlyph(space: space),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          name,
+                          style: context.text.title.copyWith(
+                            fontSize: context.text.sized(16),
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    if (dockHidden && elsewhere > 0) ...[
-                      const SizedBox(width: 8),
-                      AppTooltip(
-                        message: l10n.unreadOtherSpaces,
-                        child: UnreadBadge(count: elsewhere),
-                      ),
+                      if (dockHidden && elsewhere > 0) ...[
+                        const SizedBox(width: 8),
+                        AppTooltip(
+                          message: l10n.unreadOtherSpaces,
+                          child: UnreadBadge(count: elsewhere),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-          CardIconButton(
-            key: const Key('room_card_search'),
-            icon: Icons.search,
-            tooltip: l10n.searchSearchEverywhere(
-              hotkeyLabel(
-                ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!,
+          TourTarget(
+            step: TourStep.jump,
+            child: CardIconButton(
+              key: const Key('room_card_search'),
+              icon: Icons.search,
+              tooltip: l10n.searchSearchEverywhere(
+                hotkeyLabel(
+                  ref.watch(appHotkeysProvider)[AppHotkey.searchEverywhere]!,
+                ),
               ),
+              onTap: () => showSearchCard(context, ref),
             ),
-            onTap: () => showSearchCard(context, ref),
           ),
           CardIconButton(
             key: const Key('room_card_explore'),

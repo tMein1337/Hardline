@@ -4105,6 +4105,8 @@
     }
   },
   "takesEffectNextTime": "Takes effect the next time Hardline starts.",
+  "takeTheTour": "Take the tour",
+  "takeTheTourSubtitle": "Five short cards on where things are",
   "taskbarDockRatherThan": "In the taskbar or dock rather than in front.",
   "templateDocsTooltip": "The file format, examples and how to share templates, on GitHub",
   "templateNeedsMatch": "A template needs a “match”.",
@@ -4203,6 +4205,43 @@
   "tooltipsAppearImmediately": "Tooltips appear immediately.",
   "topic": "Topic",
   "topicOptional": "Topic (optional)",
+  "tourAttachBody": "Attach with +. Right-click a message to reply, react or forward it.",
+  "tourAttachTitle": "Files, polls and more",
+  "tourJumpBody": "Press {search} and type a few letters. {previous} and {next} go to the room above or below.",
+  "@tourJumpBody": {
+    "placeholders": {
+      "search": {},
+      "previous": {},
+      "next": {}
+    }
+  },
+  "tourJumpTitle": "Jump to any room",
+  "tourNext": "Next",
+  "tourSettingsBody": "Layout, colours and background are in {appearance}. The tour is in {about}.",
+  "@tourSettingsBody": {
+    "placeholders": {
+      "appearance": {},
+      "about": {}
+    }
+  },
+  "tourSettingsTitle": "Make it yours",
+  "tourSideCardBody": "Members, shared media and activity. Drag the card’s inner edge to make it wider.",
+  "tourSideCardClosedBody": "Members, shared media and activity, in a card of their own. This button opens it.",
+  "tourSideCardTitle": "More about this room",
+  "tourSkip": "Skip",
+  "tourSpacesBody": "Click the space name, or move the mouse to the left edge.",
+  "tourSpacesTitle": "Your other spaces are here",
+  "tourStepOf": "{step} of {count}",
+  "@tourStepOf": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "transfers": "Transfers",
   "transfersRunning": "{count, plural, =1{1 transfer} other{{count} transfers}} running",
   "@transfersRunning": {

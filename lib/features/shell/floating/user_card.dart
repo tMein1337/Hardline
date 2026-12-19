@@ -14,6 +14,7 @@ import '../../common/mx_avatar.dart';
 import '../../people/own_status.dart';
 import '../../settings/settings_screen.dart';
 import '../../voice/widgets/speaking_ring.dart';
+import 'first_start_tour.dart';
 import '../../../l10n/l10n.dart';
 
 /// The signed-in account: avatar, name, and the way into settings.
@@ -73,11 +74,14 @@ class UserCard extends ConsumerWidget {
               ],
             ),
           ),
-          CardIconButton(
-            key: const Key('user_card_settings'),
-            icon: Icons.settings_outlined,
-            tooltip: l10n.settings,
-            onTap: () => SettingsScreen.open(context),
+          TourTarget(
+            step: TourStep.settings,
+            child: CardIconButton(
+              key: const Key('user_card_settings'),
+              icon: Icons.settings_outlined,
+              tooltip: l10n.settings,
+              onTap: () => SettingsScreen.open(context),
+            ),
           ),
         ],
       ),

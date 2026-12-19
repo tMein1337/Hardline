@@ -1,0 +1,432 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/accounts/account_windows.dart';
+import 'package:hardline/features/shell/app_shortcuts.dart';
+import 'package:hardline/features/shell/floating/first_start_tour.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/l10n/l10n.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _space = '!space:example.org';
+const _inSpace = '!inspace:example.org';
+const _tourKey = 'first_start_tour_v1';
+
+void main() {
+  late FakeMatrixClient client;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_space, name: 'Games', space: true);
+    client.addRoom(_inSpace, name: 'Lobby');
+    client.child(_space, _inSpace);
+  });
+
+  group('first start', () {
+    test('the sign-in screen marks the tour, once', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      expect(firstStartTourPending(prefs), isFalse);
+
+      await markFirstStartTour(prefs);
+      expect(firstStartTourPending(prefs), isTrue);
+
+      await prefs.setString(_tourKey, 'done');
+      await markFirstStartTour(prefs);
+      expect(firstStartTourPending(prefs), isFalse);
+    });
+  });
+
+  group('tour', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester, {
+      Map<String, Object> values = const {},
+      AppLayout layout = AppLayout.simple,
+      String? windowAccount,
+    }) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues(values);
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+            windowAccountProvider.overrideWithValue(windowAccount),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: AppShortcuts(child: FloatingShell(layout: layout)),
+            ),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      container.read(selectedSpaceIdProvider.notifier).select(_space);
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    Finder card(TourStep step) => find.byKey(Key('tour_card_${step.name}'));
+
+    testWidgets('does not start for somebody already signed in', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      expect(c.read(tourProvider), isNull);
+      expect(find.byKey(const Key('tour_next')), findsNothing);
+      // Signing out and in again later does not bring it up either.
+      final prefs = c.read(prefsProvider);
+      await markFirstStartTour(prefs);
+      expect(firstStartTourPending(prefs), isFalse);
+    });
+
+    testWidgets('starts after a first sign-in, beside the space name', (
+      tester,
+    ) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      expect(c.read(tourProvider), TourStep.spaces);
+      expect(find.text(l10n.tourSpacesTitle), findsOneWidget);
+      expect(find.text(l10n.tourStepOf(1, 5)), findsOneWidget);
+
+      final name = tester.getRect(
+        find.byKey(const Key('room_card_space_name')),
+      );
+      final shown = tester.getRect(card(TourStep.spaces));
+      expect(shown.left, greaterThan(name.right));
+      // The arrow lines up with the middle of the space name.
+      expect(shown.top + 28, moreOrLessEquals(name.center.dy, epsilon: 1));
+      // The first step cannot go back.
+      expect(find.byKey(const Key('tour_back')), findsNothing);
+    });
+
+    testWidgets('does not start in a window opened for another account', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        values: {_tourKey: 'pending'},
+        windowAccount: 'account-2',
+      );
+      expect(c.read(tourProvider), isNull);
+      expect(find.byKey(const Key('tour_next')), findsNothing);
+    });
+
+    testWidgets('walks through all five steps and is then done', (
+      tester,
+    ) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      final seen = <TourStep>[];
+      while (true) {
+        final step = c.read(tourProvider);
+        if (step == null) break;
+        seen.add(step);
+        expect(card(step), findsOneWidget);
+        await tester.tap(find.byKey(const Key('tour_next')));
+        await tester.pumpAndSettle();
+      }
+      expect(seen, TourStep.values);
+      expect(find.byKey(const Key('tour_next')), findsNothing);
+      final prefs = c.read(prefsProvider);
+      expect(prefs.getString(_tourKey), 'done');
+    });
+
+    testWidgets('Back goes one step back', (tester) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      await tester.tap(find.byKey(const Key('tour_next')));
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.jump);
+      // Below the search button.
+      final search = tester.getRect(find.byKey(const Key('room_card_search')));
+      expect(tester.getRect(card(TourStep.jump)).top, greaterThan(search.top));
+
+      await tester.tap(find.byKey(const Key('tour_back')));
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.spaces);
+    });
+
+    testWidgets('Skip ends it for good', (tester) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      await tester.tap(find.byKey(const Key('tour_skip')));
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
+      expect(c.read(prefsProvider).getString(_tourKey), 'done');
+    });
+
+    testWidgets('the last step has Done and no Skip', (tester) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier).start();
+      for (var i = 0; i < 4; i++) {
+        c.read(tourProvider.notifier).next();
+      }
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.settings);
+      expect(find.byKey(const Key('tour_skip')), findsNothing);
+      expect(find.text(l10n.done), findsOneWidget);
+      // Beside the settings button, its bottom near the button.
+      final gear = tester.getRect(find.byKey(const Key('user_card_settings')));
+      final shown = tester.getRect(card(TourStep.settings));
+      expect(shown.left, greaterThan(gear.right));
+      expect(shown.bottom - 28, moreOrLessEquals(gear.center.dy, epsilon: 1));
+    });
+
+    testWidgets('a closed side card: the card points at its button', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier)
+        ..start()
+        ..next()
+        ..next();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+      final button = tester.getRect(
+        find.byKey(const Key('overview_side_card')),
+      );
+      final shown = tester.getRect(card(TourStep.sideCard));
+      expect(shown.top, greaterThan(button.bottom));
+      expect(shown.right - 28, moreOrLessEquals(button.center.dx, epsilon: 1));
+    });
+
+    testWidgets('an open side card: the card points at its tabs', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      c.read(tourProvider.notifier)
+        ..start()
+        ..next()
+        ..next();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardBody), findsOneWidget);
+      final tabs = tester.getRect(find.byKey(const Key('side_tab_1_members')));
+      expect(
+        tester.getRect(card(TourStep.sideCard)).right,
+        lessThan(tabs.left),
+      );
+      expect(c.read(shellPrefsProvider).sideCardOpen, isTrue);
+    });
+
+    testWidgets('the side card opening and closing under step 3 moves it', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier)
+        ..start()
+        ..next()
+        ..next();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+
+      // The tabs fade in: only once they are painted is there something to
+      // point at, frames after the change that opened the card.
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardBody), findsOneWidget);
+      final tabs = tester.getRect(find.byKey(const Key('side_tab_1_members')));
+      expect(
+        tester.getRect(card(TourStep.sideCard)).right,
+        lessThan(tabs.left),
+      );
+
+      // Fading out, the tabs stop being painted: the card goes back to the
+      // button rather than vanishing with them. (The button is under the
+      // tour's card now, so the card is closed the way its own close does.)
+      await c.read(shellPrefsProvider.notifier).setSideCard(open: false);
+      await tester.pumpAndSettle();
+      expect(c.read(shellPrefsProvider).sideCardOpen, isFalse);
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+      final button = tester.getRect(
+        find.byKey(const Key('overview_side_card')),
+      );
+      expect(
+        tester.getRect(card(TourStep.sideCard)).top,
+        greaterThan(button.bottom),
+      );
+    });
+
+    testWidgets('with no chat open, the plus step stands on its own', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier).start();
+      for (var i = 0; i < 3; i++) {
+        c.read(tourProvider.notifier).next();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('composer_add')), findsNothing);
+      expect(find.text(l10n.tourAttachTitle), findsOneWidget);
+      final shown = tester.getCenter(card(TourStep.attach));
+      expect(shown.dx, moreOrLessEquals(720, epsilon: 1));
+    });
+
+    testWidgets('the cards around it still work while it runs', (tester) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(c.read(shellPrefsProvider).sideCardOpen, isTrue);
+      expect(c.read(tourProvider), TourStep.spaces);
+    });
+
+    testWidgets('a portrait window brings the room card out for it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({_tourKey: 'pending'});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: const Scaffold(
+              body: AppShortcuts(
+                child: FloatingShell(layout: AppLayout.simple),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final room = find.byKey(const Key('room_card_space_name'));
+      final opacity = tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(of: room, matching: find.byType(AnimatedOpacity))
+                .first,
+          )
+          .opacity;
+      expect(opacity, 1);
+
+      // Once it is over, the room card goes again.
+      await tester.tap(find.byKey(const Key('tour_skip')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find
+                  .ancestor(of: room, matching: find.byType(AnimatedOpacity))
+                  .first,
+            )
+            .opacity,
+        0,
+      );
+    });
+  });
+
+  group('narrow window', () {
+    testWidgets('the card stays inside the window', (tester) async {
+      tester.view.physicalSize = const Size(460, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({_tourKey: 'pending'});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: const Scaffold(
+              body: AppShortcuts(
+                child: FloatingShell(layout: AppLayout.simple),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      const window = Rect.fromLTWH(0, 0, 460, 800);
+      for (final step in [TourStep.spaces, TourStep.settings]) {
+        while (c.read(tourProvider) != step) {
+          c.read(tourProvider.notifier).next();
+        }
+        await tester.pumpAndSettle();
+        final shown = tester.getRect(find.byKey(Key('tour_card_${step.name}')));
+        expect(window.contains(shown.topLeft), isTrue, reason: '$step');
+        expect(
+          window.contains(shown.bottomRight - const Offset(1, 1)),
+          isTrue,
+          reason: '$step',
+        );
+        await tester.tap(find.byKey(const Key('tour_next')));
+        await tester.pumpAndSettle();
+      }
+    });
+  });
+
+  group('dock handle', () {
+    testWidgets('shows on the left edge while the dock is away', (
+      tester,
+    ) async {
+      Future<double> handleOpacity(Map<String, Object> values) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        SharedPreferences.setMockInitialValues(values);
+        final prefs = await SharedPreferences.getInstance();
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              prefsProvider.overrideWithValue(prefs),
+              clientProvider.overrideWithValue(client),
+            ],
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: const Scaffold(
+                body: FloatingShell(layout: AppLayout.simple),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return tester
+            .widget<AnimatedOpacity>(find.byKey(const Key('dock_edge_handle')))
+            .opacity;
+      }
+
+      expect(await handleOpacity({}), 1);
+      expect(
+        await handleOpacity({
+          'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+        }),
+        0,
+      );
+    });
+  });
+}

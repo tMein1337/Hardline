@@ -47,6 +47,7 @@ import '../voice_messages/voice_playback.dart';
 import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
 import '../../../l10n/l10n.dart';
+import '../../shell/floating/first_start_tour.dart';
 
 /// The message input.
 ///
@@ -60,10 +61,15 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.roomName,
     this.threadRootId,
     this.autofocus = false,
+    this.tourTarget = false,
   });
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
+
+  /// Whether the first-start tour points at this composer's plus: the room's
+  /// own chat, not a thread, a call's chat or a search preview beside it.
+  final bool tourTarget;
 
   final String roomId;
   final String roomName;
@@ -753,16 +759,24 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                           spacing: 6,
                           children: [
                             Builder(
-                              builder: (buttonContext) => ComposerIconButton(
-                                key: const Key('composer_add'),
-                                icon: Icons.add,
-                                tooltip: l10n.add,
-                                selected: _addMenuOpen,
-                                turns: _addMenuOpen ? 0.125 : 0,
-                                onPressed: _sending || target is EditTarget
-                                    ? null
-                                    : () => _openAddMenu(buttonContext),
-                              ),
+                              builder: (buttonContext) {
+                                final add = ComposerIconButton(
+                                  key: const Key('composer_add'),
+                                  icon: Icons.add,
+                                  tooltip: l10n.add,
+                                  selected: _addMenuOpen,
+                                  turns: _addMenuOpen ? 0.125 : 0,
+                                  onPressed: _sending || target is EditTarget
+                                      ? null
+                                      : () => _openAddMenu(buttonContext),
+                                );
+                                return widget.tourTarget
+                                    ? TourTarget(
+                                        step: TourStep.attach,
+                                        child: add,
+                                      )
+                                    : add;
+                              },
                             ),
                             Expanded(child: _textField(context, colors, hint)),
                             ComposerIconButton(
