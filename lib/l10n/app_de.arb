@@ -1070,6 +1070,8 @@
   "loadOlderMessages": "Ältere Nachrichten laden",
   "location": "Standort",
   "lockfile": "Lockfile",
+  "pingMs": "{ms} ms",
+  "pingTooltip": "Über LiveKit verbunden · {ms} ms Umlaufzeit",
   "signIn": "Anmelden",
   "log2": "Protokoll",
   "logCallConnectionDetails": "Details zur Anrufverbindung protokollieren",

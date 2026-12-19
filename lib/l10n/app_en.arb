@@ -1989,6 +1989,18 @@
   "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",
+  "pingMs": "{ms} ms",
+  "@pingMs": {
+    "placeholders": {
+      "ms": {}
+    }
+  },
+  "pingTooltip": "Connected via LiveKit · {ms} ms round trip",
+  "@pingTooltip": {
+    "placeholders": {
+      "ms": {}
+    }
+  },
   "signIn": "Sign in",
   "log2": "Log",
   "logCallConnectionDetails": "Log call connection details",

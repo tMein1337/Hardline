@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show StatsReport;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:logging/logging.dart';
 
@@ -157,4 +158,57 @@ class CallStepTimer {
     debugPrint('[voice] $label: $step took ${now - _last} ms (at $now ms)');
     _last = now;
   }
+}
+
+/// The round trip to the SFU in milliseconds, as WebRTC measures it on the
+/// connection in use, or null before one is up.
+///
+/// For the ping in the call's top bar. Reads the same `@internal` transports
+/// as [logIceCandidates], for the same reason: there is no public way to the
+/// peer connections. The subscriber first: it carries the call while we only
+/// listen, and the publisher has no media flowing until we unmute.
+Future<int?> currentRoundTripMs(lk.Room? room) async {
+  if (room == null) return null;
+  final transports = [
+    // ignore: invalid_use_of_internal_member
+    room.engine.subscriber,
+    // ignore: invalid_use_of_internal_member
+    room.engine.publisher,
+  ];
+  for (final transport in transports) {
+    if (transport == null) continue;
+    try {
+      // ignore: invalid_use_of_internal_member
+      final rtt = roundTripOf(await transport.pc.getStats());
+      if (rtt != null) return rtt;
+    } catch (_) {
+      // Torn down between the check and the call: no figure this time.
+    }
+  }
+  return null;
+}
+
+/// The current round trip of the selected candidate pair in [reports], in
+/// milliseconds. Browsers name the pair on the transport report; native
+/// WebRTC marks it `selected` or, failing that, `nominated`.
+@visibleForTesting
+int? roundTripOf(List<StatsReport> reports) {
+  String? selectedId;
+  final pairs = <String, StatsReport>{};
+  StatsReport? chosen;
+  for (final report in reports) {
+    final values = report.values;
+    if (report.type == 'transport') {
+      selectedId = values['selectedCandidatePairId'] as String? ?? selectedId;
+    } else if (report.type == 'candidate-pair') {
+      pairs[report.id] = report;
+      final selected = values['selected'] == true;
+      final nominated = values['nominated'] == true;
+      if (selected || (nominated && chosen == null)) chosen = report;
+    }
+  }
+  if (selectedId != null) chosen = pairs[selectedId] ?? chosen;
+  final seconds = chosen?.values['currentRoundTripTime'];
+  if (seconds is! num) return null;
+  return (seconds * 1000).round();
 }
