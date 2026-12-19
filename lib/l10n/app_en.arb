@@ -437,8 +437,13 @@
   "chat": "Chat",
   "chatBackground": "Chat background…",
   "chatBackground2": "Chat background",
+  "chatMessagesMore": "Drafts, deleted and pinned messages, spelling, opened files",
+  "chatMessagesMoreNoSpelling": "Drafts, deleted and pinned messages, opened files",
+  "chatMessagesMoreWeb": "Drafts, deleted and pinned messages",
+  "chatPrivacyMore": "Typing and online status",
   "chats": "Chats",
   "chatSettings2": "Chat settings…",
+  "chatTimelineMore": "Joins and leaves, name changes, hidden events",
   "chatWidthWhenWide": "Chat width when wide",
   "checkDeviceJustStarted": "Check that this is your device and that you just started the verification on it.",
   "checkInbox": "Check your inbox",
@@ -2115,6 +2120,12 @@
   "moveDown": "Move down",
   "moveHere": "Move here",
   "moveLowPriority": "Move to low priority",
+  "notificationsDescription": "What reaches you outside the open room.",
+  "notificationsDesktop": "Desktop",
+  "notificationsNone": "No notifications",
+  "notificationsNoneBadge": "Mentions still show as a badge on the room.",
+  "notificationsPerRoom": "Per room: right-click a room › Notify me about.",
+  "notificationsSampleText": "Calls tonight at 8?",
   "positionMoveDragDone": "Position: “Move the overlay”, drag it, then click Done.",
   "moveOverlay": "Move the overlay",
   "moveUp": "Move up",
@@ -2920,6 +2931,19 @@
       "room": {}
     }
   },
+  "quietHoursPreview": "From {start} your status becomes Do not disturb; at {end} your old status comes back.",
+  "@quietHoursPreview": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "searchIndexKept": "Kept in the account database, encrypted with it.",
+  "searchIndexTitle": "Search index",
   "showWindow": "Show window",
   "reopenChatWindows": "Reopen chat windows when Hardline starts",
   "showMembers": "Show members",
@@ -4594,29 +4618,5 @@
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
-  "zoomOut": "Zoom out",
-  "notificationsDescription": "What reaches you outside the open room.",
-  "notificationsDesktop": "Desktop",
-  "notificationsPerRoom": "Per room: right-click a room › Notify me about.",
-  "notificationsNone": "No notifications",
-  "notificationsNoneBadge": "Mentions still show as a badge on the room.",
-  "notificationsSampleText": "Calls tonight at 8?",
-  "quietHoursPreview": "From {start} your status becomes Do not disturb; at {end} your old status comes back.",
-  "@quietHoursPreview": {
-    "placeholders": {
-      "start": {
-        "type": "String"
-      },
-      "end": {
-        "type": "String"
-      }
-    }
-  },
-  "chatMessagesMore": "Drafts, deleted and pinned messages, spelling, opened files",
-  "chatMessagesMoreNoSpelling": "Drafts, deleted and pinned messages, opened files",
-  "chatMessagesMoreWeb": "Drafts, deleted and pinned messages",
-  "chatTimelineMore": "Joins and leaves, name changes, hidden events",
-  "chatPrivacyMore": "Typing and online status",
-  "searchIndexTitle": "Search index",
-  "searchIndexKept": "Kept in the account database, encrypted with it."
+  "zoomOut": "Zoom out"
 }
