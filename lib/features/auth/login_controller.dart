@@ -92,17 +92,27 @@ class LoginController extends Notifier<LoginFormState> {
   /// Asks [homeserver] which ways of signing in it offers, for the form to
   /// show the right ones. Quietly forgets what it knew when the server cannot
   /// be asked: the form then falls back to a password, and a real attempt
-  /// reports the actual problem.
+  /// reports the actual problem. [LoginFormState.check] follows along, for
+  /// the note under the homeserver field.
   Future<void> discover(String homeserver) async {
     final ticket = ++_discovery;
-    state = state.copyWith(clearOptions: true);
-    if (homeserver.trim().isEmpty) return;
+    final empty = homeserver.trim().isEmpty;
+    state = state.copyWith(
+      clearOptions: true,
+      check: empty ? HomeserverCheck.none : HomeserverCheck.checking,
+    );
+    if (empty) return;
     try {
       final uri = normalizeHomeserver(homeserver);
       final options = await ref.read(loginOptionsLoaderProvider)(uri);
-      if (ticket == _discovery) state = state.copyWith(options: options);
+      if (ticket == _discovery) {
+        state = state.copyWith(options: options, check: HomeserverCheck.found);
+      }
     } catch (_) {
-      // See above.
+      // See above. The note under the field still says so.
+      if (ticket == _discovery) {
+        state = state.copyWith(check: HomeserverCheck.unreachable);
+      }
     }
   }
 

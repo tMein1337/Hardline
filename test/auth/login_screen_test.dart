@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,7 +90,7 @@ void main() {
     // Non-empty, because remembering the homeserver is what reaches for
     // preferences after the await.
     await tester.enterText(find.byType(TextField).first, 'matrix.example');
-    await tester.tap(find.text('Log In'));
+    await tester.tap(find.byKey(const Key('login_submit')));
     await tester.pump();
 
     // What the router does while the login request is still in flight.
@@ -161,9 +162,64 @@ void main() {
 
       expect(find.byType(TextField), findsNWidgets(3));
       expect(find.byKey(const Key('login_submit')), findsOneWidget);
-      expect(find.text('or'), findsOneWidget);
+      expect(
+        find.text('Found. Password and single sign-on both work here.'),
+        findsOneWidget,
+      );
       expect(find.text('Continue with GitHub'), findsOneWidget);
       expect(find.text('Continue with GitLab'), findsOneWidget);
     });
+
+    testWidgets('a server that cannot be reached says so under the field', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'last_homeserver': 'nowhere.example',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            encryptionAvailableProvider.overrideWithValue(true),
+            loginOptionsLoaderProvider.overrideWithValue(
+              (_) async => throw const SocketException('no route'),
+            ),
+          ],
+          child: MaterialApp(theme: theme, home: const LoginScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Could not reach that homeserver. Check the address.'),
+        findsOneWidget,
+      );
+      // Still a password form, so a real attempt can name the problem.
+      expect(find.byKey(const Key('login_submit')), findsOneWidget);
+    });
+  });
+
+  testWidgets('the card reads Sign in to Hardline, not Welcome back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          encryptionAvailableProvider.overrideWithValue(true),
+        ],
+        child: MaterialApp(theme: theme, home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign in to Hardline'), findsOneWidget);
+    expect(find.text('Welcome back!'), findsNothing);
+    expect(find.byKey(const Key('login_homeserver_note')), findsNothing);
+    expect(find.text('No account?'), findsOneWidget);
+    expect(find.text('Create one'), findsOneWidget);
   });
 }

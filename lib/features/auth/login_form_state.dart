@@ -5,6 +5,21 @@ import 'package:flutter/foundation.dart';
 
 import 'browser_login.dart';
 
+/// How far the form has got asking the homeserver it names.
+enum HomeserverCheck {
+  /// Nothing typed yet.
+  none,
+
+  /// Asked, no answer yet.
+  checking,
+
+  /// Answered: [LoginFormState.options] says how it takes a sign-in.
+  found,
+
+  /// Not a server, or not reachable.
+  unreachable,
+}
+
 /// Transient state of the login form.
 ///
 /// Deliberately does not hold the typed credentials — those live in the
@@ -17,6 +32,7 @@ class LoginFormState {
     this.error,
     this.options,
     this.waitingForBrowser = false,
+    this.check = HomeserverCheck.none,
   });
 
   /// True while a homeserver check or login request is in flight.
@@ -34,6 +50,9 @@ class LoginFormState {
   /// send the user back.
   final bool waitingForBrowser;
 
+  /// Where asking the typed homeserver stands, for the note under its field.
+  final HomeserverCheck check;
+
   LoginFormState copyWith({
     bool? busy,
     String? error,
@@ -41,11 +60,13 @@ class LoginFormState {
     LoginOptions? options,
     bool clearOptions = false,
     bool? waitingForBrowser,
+    HomeserverCheck? check,
   }) => LoginFormState(
     busy: busy ?? this.busy,
     error: clearError ? null : (error ?? this.error),
     options: clearOptions ? null : (options ?? this.options),
     waitingForBrowser: waitingForBrowser ?? this.waitingForBrowser,
+    check: check ?? this.check,
   );
 
   @override
@@ -55,8 +76,10 @@ class LoginFormState {
           busy == other.busy &&
           error == other.error &&
           options == other.options &&
-          waitingForBrowser == other.waitingForBrowser;
+          waitingForBrowser == other.waitingForBrowser &&
+          check == other.check;
 
   @override
-  int get hashCode => Object.hash(busy, error, options, waitingForBrowser);
+  int get hashCode =>
+      Object.hash(busy, error, options, waitingForBrowser, check);
 }

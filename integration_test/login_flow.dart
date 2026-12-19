@@ -59,50 +59,51 @@ void main() {
 
   final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
 
-  testWidgets('filling in the form and tapping Log In submits what was typed', (
-    tester,
-  ) async {
-    // Mocked, so this run never reads or writes the developer's real
-    // preferences or account list.
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final prefs = await SharedPreferences.getInstance();
+  testWidgets(
+    'filling in the form and tapping Sign in submits what was typed',
+    (tester) async {
+      // Mocked, so this run never reads or writes the developer's real
+      // preferences or account list.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
 
-    final calls = <({String homeserver, String username, String password})>[];
+      final calls = <({String homeserver, String username, String password})>[];
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          prefsProvider.overrideWithValue(prefs),
-          encryptionAvailableProvider.overrideWithValue(true),
-          loginControllerProvider.overrideWith(
-            () => _RecordingLoginController(calls),
-          ),
-          // A password server, without asking the network.
-          loginOptionsLoaderProvider.overrideWithValue(
-            (_) async =>
-                const LoginOptions(password: true, sso: false, oauth: false),
-          ),
-        ],
-        child: MaterialApp(theme: theme, home: const LoginScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            encryptionAvailableProvider.overrideWithValue(true),
+            loginControllerProvider.overrideWith(
+              () => _RecordingLoginController(calls),
+            ),
+            // A password server, without asking the network.
+            loginOptionsLoaderProvider.overrideWithValue(
+              (_) async =>
+                  const LoginOptions(password: true, sso: false, oauth: false),
+            ),
+          ],
+          child: MaterialApp(theme: theme, home: const LoginScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    // Order on screen: Homeserver, Username, Password.
-    final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(3));
-    await tester.enterText(fields.at(0), 'matrix.example');
-    await tester.enterText(fields.at(1), 'alice');
-    await tester.enterText(fields.at(2), 'correct horse');
+      // Order on screen: Homeserver, Username, Password.
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(3));
+      await tester.enterText(fields.at(0), 'matrix.example');
+      await tester.enterText(fields.at(1), 'alice');
+      await tester.enterText(fields.at(2), 'correct horse');
 
-    await tester.tap(find.text('Log In'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pumpAndSettle();
 
-    expect(calls, hasLength(1));
-    expect(calls.single.homeserver, 'matrix.example');
-    expect(calls.single.username, 'alice');
-    expect(calls.single.password, 'correct horse');
-  });
+      expect(calls, hasLength(1));
+      expect(calls.single.homeserver, 'matrix.example');
+      expect(calls.single.username, 'alice');
+      expect(calls.single.password, 'correct horse');
+    },
+  );
 
   testWidgets('a next-gen-auth server signs in through the browser button', (
     tester,
