@@ -1599,6 +1599,7 @@
   "jumpToMessageFromName": "Zur Nachricht von {name} springen",
   "jumpToMessageFrom": "Zur Nachricht von {name} springen, {date}",
   "showMore": "Mehr anzeigen",
+  "verificationRequestSetAside": "Verifizierungsanfrage zurückgestellt.",
   "viewAllPins": "Alle anzeigen",
   "jumpToLatest": "Zu den neuesten",
   "placeholder": "Platzhalter",

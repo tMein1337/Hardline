@@ -52,6 +52,14 @@ class _FakeSession extends ChangeNotifier implements VerificationSession {
   @override
   Future<bool> signedWithAccountKeys() async => true;
 
+  @override
+  String? canceledCode;
+  @override
+  String? get cancelReason => canceledCode;
+  int cancelled = 0;
+  @override
+  Future<void> cancel() async => cancelled++;
+
   void go(KeyVerificationState next) {
     state = next;
     notifyListeners();
@@ -246,4 +254,101 @@ void main() {
       }
     },
   );
+
+  testWidgets('"Later" puts the request away, "Show" brings it back', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    var later = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: VerificationRequestCard(
+                session: _FakeSession(KeyVerificationState.askAccept),
+                onAccept: () {},
+                onDecline: () {},
+                onLater: () => later++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('verification_request_later')));
+    expect(later, 1);
+
+    var shown = 0;
+    var closed = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: VerificationLaterNotice(
+                onShow: () => shown++,
+                onClose: () => closed++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Verification request set aside.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('verification_later_show')));
+    await tester.tap(find.byKey(const Key('verification_later_close')));
+    expect((shown, closed), (1, 1));
+  });
+
+  testWidgets('a failed verification offers to try again', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    final session = _FakeSession(KeyVerificationState.error)
+      ..canceledCode = 'm.mismatched_sas';
+    VerificationSession? restarted;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => VerificationDialog.show(
+                  context,
+                  session,
+                  restart: (ended) async {
+                    restarted = ended;
+                    return null;
+                  },
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Verification stopped'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('verification_try_again')));
+    await tester.pumpAndSettle();
+    expect(restarted, same(session));
+    expect(find.byKey(const Key('verification_card')), findsNothing);
+  });
+
+  testWidgets('no "Try again" when another device answered', (tester) async {
+    final session = _FakeSession(KeyVerificationState.error)
+      ..canceledCode = 'm.accepted';
+    await pump(tester, session);
+    expect(find.byKey(const Key('verification_close')), findsOneWidget);
+    expect(find.byKey(const Key('verification_try_again')), findsNothing);
+  });
 }

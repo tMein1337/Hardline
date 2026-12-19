@@ -7,6 +7,8 @@ import 'package:matrix/encryption.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/app_tooltip.dart';
+import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
 import '../encryption/encryption_status.dart';
@@ -32,11 +34,15 @@ class VerificationRequestCard extends StatelessWidget {
     required this.session,
     required this.onAccept,
     required this.onDecline,
+    this.onLater,
   });
 
   final VerificationSession session;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
+
+  /// Puts the card away without answering; see [VerificationLaterNotice].
+  final VoidCallback? onLater;
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +105,14 @@ class VerificationRequestCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onLater case final later?) ...[
+                  const SizedBox(width: 6),
+                  _SmallClose(
+                    key: const Key('verification_request_later'),
+                    tooltip: l10n.later,
+                    onTap: later,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
@@ -124,6 +138,82 @@ class VerificationRequestCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What is left of a request card put away with "Later": one line in the
+/// same corner, to bring the card back while the request is still open.
+class VerificationLaterNotice extends StatelessWidget {
+  const VerificationLaterNotice({
+    super.key,
+    required this.onShow,
+    required this.onClose,
+  });
+
+  final VoidCallback onShow;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: FloatingCard(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        child: Row(
+          key: const Key('verification_later_notice'),
+          children: [
+            Expanded(
+              child: Text(
+                l10n.verificationRequestSetAside,
+                style: context.text.subtitle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            VerificationButton(
+              key: const Key('verification_later_show'),
+              label: l10n.showLabel,
+              compact: true,
+              neutral: true,
+              onPressed: onShow,
+            ),
+            const SizedBox(width: 4),
+            _SmallClose(
+              key: const Key('verification_later_close'),
+              tooltip: l10n.close,
+              onTap: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The small × in the corner of the request card and its notice.
+class _SmallClose extends StatelessWidget {
+  const _SmallClose({super.key, required this.tooltip, required this.onTap});
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppTooltip(
+      message: tooltip,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hovered) => Container(
+          width: 24,
+          height: 24,
+          decoration: ShapeDecoration(
+            color: hovered ? colors.cardSelected : null,
+            shape: context.shapes.rounded(7),
+          ),
+          child: Icon(Icons.close, size: 13, color: colors.textMuted),
         ),
       ),
     );
@@ -156,6 +246,14 @@ class _IncomingVerificationListenerState
   /// layouts only: there the request does not take the window over.
   VerificationSession? _pending;
 
+  /// The request card was put away with "Later": only the notice shows.
+  bool _later = false;
+
+  /// The notice was closed too. The request stays open until it times out
+  /// or the other side gives up, but nothing shows it, so a new request may
+  /// take its place.
+  bool _hidden = false;
+
   @override
   void dispose() {
     _pending?.removeListener(_onPendingChanged);
@@ -167,14 +265,19 @@ class _IncomingVerificationListenerState
   Widget build(BuildContext context) {
     ref.listen(incomingVerificationProvider, (_, next) {
       final request = next.value;
-      if (request == null || _showing || _pending != null) return;
+      if (request == null || _showing) return;
+      if (_pending != null) {
+        if (!_hidden) return;
+        // Left unanswered: it goes on waiting for its timeout unseen.
+        _dropPending()?.dispose();
+      }
       setState(() {
         _pending = VerificationSession(request)..addListener(_onPendingChanged);
       });
     });
 
     final pending = _pending;
-    if (pending == null) return widget.child;
+    if (pending == null || _hidden) return widget.child;
     return Stack(
       children: [
         widget.child,
@@ -182,11 +285,17 @@ class _IncomingVerificationListenerState
           top: 16,
           right: 16,
           width: 340,
-          child: VerificationRequestCard(
-            session: pending,
-            onAccept: () => _answer(accept: true),
-            onDecline: () => _answer(accept: false),
-          ),
+          child: _later
+              ? VerificationLaterNotice(
+                  onShow: () => setState(() => _later = false),
+                  onClose: () => setState(() => _hidden = true),
+                )
+              : VerificationRequestCard(
+                  session: pending,
+                  onAccept: () => _answer(accept: true),
+                  onDecline: () => _answer(accept: false),
+                  onLater: () => setState(() => _later = true),
+                ),
         ),
       ],
     );
@@ -207,7 +316,13 @@ class _IncomingVerificationListenerState
   VerificationSession? _dropPending() {
     final pending = _pending;
     pending?.removeListener(_onPendingChanged);
-    if (mounted) setState(() => _pending = null);
+    if (mounted) {
+      setState(() {
+        _pending = null;
+        _later = false;
+        _hidden = false;
+      });
+    }
     return pending;
   }
 
