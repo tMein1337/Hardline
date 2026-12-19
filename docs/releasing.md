@@ -357,6 +357,15 @@ it names that is not the pushed one, and a `*-nixos` tag that it does not name.
 A tag without the stamp still builds; its Nix package just says `unknown`.
 The flake also refuses a tag that does not start with `v<pubspec version>`.
 
+## Web image
+
+Nothing to do by hand either: `.github/workflows/web.yml` builds every `v*`
+tag and pushes the Docker image `ghcr.io/tmein1337/hardline-web:<version>`,
+plus `latest` for a version without a pre-release suffix (see
+[`web.md`](web.md#docker)). `*-nixos` tags push no image. A new package on the
+registry is private: after the first push, set it to public once in the
+package's settings on GitHub.
+
 ## 10. Keep it available
 
 For as long as any binary of a version is downloadable:

@@ -13,3 +13,8 @@ updates:
     groups:
       actions:
         patterns: [ '*' ]
+  # The base image of the web build's Docker image, pinned to a digest.
+  - package-ecosystem: docker
+    directory: /tool/web/docker
+    schedule:
+      interval: weekly

@@ -33,6 +33,12 @@ release also contains components that are not resolved through
   web engine falls back to for emoji and other scripts.
   `tool/web/fetch_fonts.sh` copies them from Google Fonts
   so the web app serves them itself.
+- Only in the web build's Docker image: **nginx**
+  (BSD-2-Clause) and the **Alpine Linux** base system
+  under it (each package under its own licence, among them
+  GPL-2.0 for BusyBox), from the unmodified upstream image
+  `nginxinc/nginx-unprivileged`, which is built
+  from <https://github.com/nginx/docker-nginx-unprivileged>.
 - **SQLite** (public domain), reached through
   `sqflite_common_ffi`. The library actually shipped is the
   **SQLite3 Multiple Ciphers** build of it (MIT, for its own
