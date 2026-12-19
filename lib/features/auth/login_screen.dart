@@ -602,8 +602,10 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// A quiet text link, brightening on hover: "Forgot it?", "Create one".
-class _LinkButton extends StatefulWidget {
+/// A quiet text link, brightening on hover and keyboard focus: "Forgot it?",
+/// "Create one". A [TextButton] underneath, so Tab reaches it and Enter or
+/// Space press it.
+class _LinkButton extends StatelessWidget {
   const _LinkButton({
     super.key,
     required this.label,
@@ -616,41 +618,42 @@ class _LinkButton extends StatefulWidget {
   final bool bold;
 
   @override
-  State<_LinkButton> createState() => _LinkButtonState();
-}
-
-class _LinkButtonState extends State<_LinkButton> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final enabled = widget.onPressed != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 150),
-            style: context.text.subtitle.copyWith(
-              fontSize: context.text.sized(12.5),
-              fontWeight: widget.bold ? FontWeight.w600 : FontWeight.w400,
-              color: !enabled
-                  ? colors.textFaint
-                  : _hover
-                  ? colors.textPrimary
-                  : colors.textMuted,
-            ),
-            child: Text(widget.label),
+    return TextButton(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size.zero),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        ),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: colors.inputBorderFocused)
+              : BorderSide.none,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? colors.textFaint
+              : states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.focused)
+              ? colors.textPrimary
+              : colors.textMuted,
+        ),
+        textStyle: WidgetStatePropertyAll(
+          context.text.subtitle.copyWith(
+            fontSize: context.text.sized(12.5),
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           ),
         ),
       ),
+      child: Text(label),
     );
   }
 }

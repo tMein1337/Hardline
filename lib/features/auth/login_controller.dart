@@ -155,11 +155,12 @@ class LoginController extends Notifier<LoginFormState> {
         initialDeviceDisplayName: _deviceDisplayName,
       );
 
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return true;
     } catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: state.check,
         error: describeAuthError(error),
       );
       return false;
@@ -245,14 +246,15 @@ class LoginController extends Notifier<LoginFormState> {
         );
       }
 
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return true;
     } on BrowserLoginCancelled {
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return false;
     } on MatrixException catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: state.check,
         // "Incorrect username or password" would be nonsense here.
         error: error.error == MatrixError.M_FORBIDDEN
             ? l10n.homeserverDidNotAccept
@@ -262,6 +264,7 @@ class LoginController extends Notifier<LoginFormState> {
     } catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: state.check,
         error: describeAuthError(error),
       );
       return false;

@@ -5,8 +5,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/auth/browser_login.dart';
@@ -18,6 +21,8 @@ import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
 
 /// A `signIn` whose completion this test controls.
 ///
@@ -221,5 +226,80 @@ void main() {
     expect(find.byKey(const Key('login_homeserver_note')), findsNothing);
     expect(find.text('No account?'), findsOneWidget);
     expect(find.text('Create one'), findsOneWidget);
+  });
+  test('a failed sign-in keeps the note under the homeserver field', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(
+          FakeMatrixClient(
+            httpClient: MockClient(
+              (_) async => http.Response('{"errcode":"M_UNKNOWN"}', 500),
+            ),
+          ),
+        ),
+        loginOptionsLoaderProvider.overrideWithValue(
+          (_) async =>
+              const LoginOptions(password: true, sso: false, oauth: false),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final login = container.read(loginControllerProvider.notifier);
+
+    await login.discover('matrix.example');
+    expect(
+      container.read(loginControllerProvider).check,
+      HomeserverCheck.found,
+    );
+
+    // Every request to the homeserver fails, so the sign-in does too.
+    final ok = await login.signIn(
+      homeserver: 'matrix.example',
+      username: 'alice',
+      password: 'wrong',
+    );
+    expect(ok, isFalse);
+    final state = container.read(loginControllerProvider);
+    expect(state.error, isNotNull);
+    expect(state.check, HomeserverCheck.found);
+  });
+
+  testWidgets('Forgot it? and Create one are buttons the keyboard reaches', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          encryptionAvailableProvider.overrideWithValue(true),
+        ],
+        child: MaterialApp(theme: theme, home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tab through the whole card and note which links took focus.
+    final reached = <String>{};
+    for (var i = 0; i < 12; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focused = FocusManager.instance.primaryFocus?.context;
+      for (final key in ['login_forgot_password', 'login_create_account']) {
+        final button = find.byKey(Key(key));
+        if (focused != null &&
+            find
+                .descendant(of: button, matching: find.byWidget(focused.widget))
+                .evaluate()
+                .isNotEmpty) {
+          reached.add(key);
+        }
+      }
+    }
+    expect(reached, {'login_forgot_password', 'login_create_account'});
   });
 }
