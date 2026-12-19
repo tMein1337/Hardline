@@ -324,6 +324,52 @@ void main() {
     });
   });
 
+  group('narrow window', () {
+    testWidgets('the card stays inside the window', (tester) async {
+      tester.view.physicalSize = const Size(460, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({_tourKey: 'pending'});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: const Scaffold(
+              body: AppShortcuts(
+                child: FloatingShell(layout: AppLayout.simple),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      const window = Rect.fromLTWH(0, 0, 460, 800);
+      for (final step in [TourStep.spaces, TourStep.settings]) {
+        while (c.read(tourProvider) != step) {
+          c.read(tourProvider.notifier).next();
+        }
+        await tester.pumpAndSettle();
+        final shown = tester.getRect(find.byKey(Key('tour_card_${step.name}')));
+        expect(window.contains(shown.topLeft), isTrue, reason: '$step');
+        expect(
+          window.contains(shown.bottomRight - const Offset(1, 1)),
+          isTrue,
+          reason: '$step',
+        );
+        await tester.tap(find.byKey(const Key('tour_next')));
+        await tester.pumpAndSettle();
+      }
+    });
+  });
+
   group('dock handle', () {
     testWidgets('shows on the left edge while the dock is away', (
       tester,

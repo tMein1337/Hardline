@@ -101,13 +101,13 @@ class TourTargets extends Notifier<int> {
   int build() => 0;
 
   void _add(_TourTargetState target) {
+    if (_entries.contains(target)) return;
     _entries.add(target);
     _changed();
   }
 
   void _remove(_TourTargetState target) {
-    _entries.remove(target);
-    _changed();
+    if (_entries.remove(target)) _changed();
   }
 
   /// Targets come and go while the tree is being built, where the card may
@@ -178,6 +178,20 @@ class _TourTargetState extends ConsumerState<TourTarget> {
   void initState() {
     super.initState();
     _targets = ref.read(tourTargetsProvider.notifier).._add(this);
+  }
+
+  // Out of the list while taken out of the tree: the card may build in the
+  // same frame, and looking up a deactivated element's ancestors throws.
+  @override
+  void deactivate() {
+    _targets._remove(this);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _targets._add(this);
   }
 
   @override
@@ -302,6 +316,14 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   LayerLink? _shown;
   bool _recheckScheduled = false;
 
+  /// Where the card would stand beside its target, unmoved.
+  final _cardKey = GlobalKey();
+
+  /// How far the card is moved to stay inside the window: a target near an
+  /// edge of a narrow window would otherwise put part of the card, and its
+  /// buttons, past it.
+  Offset _nudge = Offset.zero;
+
   /// Looks again after the next frame, whatever was built in it: a target
   /// fading in or out (the room card in portrait, the side card's tabs)
   /// only gains or loses its leader frames after the change that started
@@ -326,9 +348,38 @@ class _TourLayerState extends ConsumerState<TourLayer> {
         ?.link;
     if (now != _shown) {
       setState(() {});
-    } else {
-      _scheduleRecheck();
+      return;
     }
+    if (now != null) {
+      final nudge = _fit();
+      if (nudge != null && (nudge - _nudge).distance > 0.5) {
+        setState(() => _nudge = nudge);
+        return;
+      }
+    }
+    _scheduleRecheck();
+  }
+
+  /// The move that keeps the card, as it was last painted, inside this
+  /// layer. Null while either has not been laid out and painted.
+  Offset? _fit() {
+    final card = _cardKey.currentContext?.findRenderObject();
+    final layer = context.findRenderObject();
+    if (card is! RenderBox || layer is! RenderBox) return null;
+    if (!card.attached || !card.hasSize || !layer.hasSize) return null;
+    // The unmoved place: the key sits on the transform that does the moving,
+    // whose own origin is not moved by it.
+    final at = card.localToGlobal(Offset.zero, ancestor: layer);
+    double fit(double start, double size, double room) {
+      if (start < 0 || size >= room) return -start;
+      if (start + size > room) return room - size - start;
+      return 0;
+    }
+
+    return Offset(
+      fit(at.dx, card.size.width, layer.size.width),
+      fit(at.dy, card.size.height, layer.size.height),
+    );
   }
 
   @override
@@ -336,6 +387,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     final step = ref.watch(tourProvider);
     if (step == null) {
       _shown = null;
+      _nudge = Offset.zero;
       return const SizedBox.shrink();
     }
     ref.watch(tourTargetsProvider);
@@ -374,11 +426,16 @@ class _TourLayerState extends ConsumerState<TourLayer> {
             targetAnchor: place.target,
             followerAnchor: place.card,
             offset: offset,
-            child: _TourCard(
-              key: Key('tour_card_${step.name}'),
-              step: step,
-              arrow: place.side,
-              arrowFar: place.far,
+            child: Transform.translate(
+              key: _cardKey,
+              offset: _nudge,
+              child: _TourCard(
+                key: Key('tour_card_${step.name}'),
+                step: step,
+                // Moved off its place, the arrow would point past the target.
+                arrow: _nudge == Offset.zero ? place.side : null,
+                arrowFar: place.far,
+              ),
             ),
           ),
         ),
