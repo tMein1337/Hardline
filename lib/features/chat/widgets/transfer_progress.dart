@@ -307,6 +307,10 @@ class _TransferRow extends StatelessWidget {
     final t = transfer;
     final verb = t.kind == TransferKind.upload ? l10n.upload : l10n.download;
     final status = switch (t.state) {
+      TransferState.running when t.paused =>
+        t.total > 0
+            ? l10n.doneTotalPaused(formatBytes(t.done), formatBytes(t.total))
+            : l10n.paused,
       TransferState.running =>
         t.total > 0
             ? l10n.doneTotal(formatBytes(t.done), formatBytes(t.total))
@@ -351,7 +355,8 @@ class _TransferRow extends StatelessWidget {
                       value: t.fraction,
                       minHeight: 3,
                       backgroundColor: colors.attachmentPlaceholder,
-                      color: colors.accent,
+                      // Grey while paused, as the board draws it.
+                      color: t.paused ? colors.textMuted : colors.accent,
                     ),
                   ),
                 ],
@@ -363,6 +368,20 @@ class _TransferRow extends StatelessWidget {
               ],
             ),
           ),
+          if (t.running && t.pausable)
+            IconButton(
+              key: Key('transfer_pause_${t.id}'),
+              tooltip: t.paused ? l10n.resume : l10n.pause,
+              iconSize: 16,
+              visualDensity: VisualDensity.compact,
+              color: colors.textMuted,
+              onPressed: () => t.paused
+                  ? Transfers.instance.resume(t)
+                  : Transfers.instance.pause(t),
+              icon: Icon(
+                t.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              ),
+            ),
           if (t.running && t.onCancel != null)
             IconButton(
               tooltip: l10n.cancel,

@@ -1116,6 +1116,13 @@
       "roomName": {}
     }
   },
+  "doneTotalPaused": "{done} of {total} · paused",
+  "@doneTotalPaused": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
   "doNotDisturb": "Do not disturb",
   "doNotHavePermission": "You do not have permission to upload here.",
   "doNotHavePermissionJoin": "You do not have permission to join calls in this room.",
@@ -1989,6 +1996,7 @@
   "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",
+  "paused": "Paused",
   "pingMs": "{ms} ms",
   "@pingMs": {
     "placeholders": {
@@ -2001,6 +2009,7 @@
       "ms": {}
     }
   },
+  "resume": "Resume",
   "signIn": "Sign in",
   "log2": "Log",
   "logCallConnectionDetails": "Log call connection details",

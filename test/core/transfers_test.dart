@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -126,5 +127,113 @@ void main() {
     await tester.pump();
     expect(find.text('report.pdf'), findsNothing);
     expect(find.text('video.mp4'), findsOneWidget);
+  });
+
+  test('a paused upload holds its bytes back until resumed', () async {
+    const size = 512 * 1024;
+    final seen = <int>[];
+    final client = ProgressHttpClient(
+      MockClient.streaming((request, body) async {
+        var chunks = 0;
+        await for (final _ in body) {
+          if (++chunks == 1) {
+            final transfer = transfers.all.single;
+            expect(transfer.pausable, isTrue);
+            transfers.pause(transfer);
+            // The consumer goes on asking; the producer must not answer.
+            unawaited(
+              Future<void>.delayed(const Duration(milliseconds: 50), () {
+                seen.add(transfer.done);
+                transfers.resume(transfer);
+              }),
+            );
+          }
+        }
+        return http.StreamedResponse(const Stream.empty(), 200);
+      }),
+    );
+    transfers.expectUpload(roomId: '!r:x', name: 'big.bin', size: size);
+
+    final response = await client.send(upload(size));
+    expect(response.statusCode, 200);
+    // One chunk out, then nothing while paused.
+    expect(seen.single, 64 * 1024);
+    expect(transfers.all.single.state, TransferState.done);
+  });
+
+  test('a paused download stops reading until resumed', () async {
+    final transfer = transfers.downloadStarted(name: 'clip.mkv', total: 30);
+    final client = ProgressHttpClient(
+      MockClient.streaming(
+        (request, body) async => http.StreamedResponse(
+          Stream.fromIterable([
+            List.filled(10, 1),
+            List.filled(10, 2),
+            List.filled(10, 3),
+          ]),
+          200,
+        ),
+      ),
+    );
+    final url = Uri.parse(
+      'https://example.org/_matrix/client/v1/media/download/x/abc',
+    );
+
+    final response = await Transfers.downloading(
+      transfer,
+      () => client.send(http.Request('GET', url)),
+    );
+    expect(transfer.pausable, isTrue);
+    transfers.pause(transfer);
+    expect(transfer.paused, isTrue);
+
+    var received = 0;
+    final done = response.stream
+        .listen((chunk) => received += chunk.length)
+        .asFuture<void>();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(received, 0);
+
+    transfers.resume(transfer);
+    await done;
+    expect(received, 30);
+  });
+
+  test('a download outside a transfer is passed straight through', () async {
+    final client = ProgressHttpClient(
+      MockClient((request) async => http.Response('abc', 200)),
+    );
+    final response = await client.send(
+      http.Request(
+        'GET',
+        Uri.parse('https://example.org/_matrix/media/v3/thumbnail/x/abc'),
+      ),
+    );
+    expect(await response.stream.bytesToString(), 'abc');
+    expect(transfers.all, isEmpty);
+  });
+
+  testWidgets('a running transfer pauses and resumes from its row', (
+    tester,
+  ) async {
+    final running = transfers.downloadStarted(name: 'video.mp4', total: 4000)
+      ..pausable = true;
+    transfers.progress(running, 1000);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+        home: const Scaffold(body: Center(child: TransfersCard())),
+      ),
+    );
+    final button = find.byKey(Key('transfer_pause_${running.id}'));
+    await tester.tap(button);
+    await tester.pump();
+    expect(running.paused, isTrue);
+    expect(find.textContaining('paused'), findsOneWidget);
+
+    await tester.tap(button);
+    await tester.pump();
+    expect(running.paused, isFalse);
   });
 }
