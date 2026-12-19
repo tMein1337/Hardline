@@ -111,7 +111,7 @@ and leaving a room removes that room's messages.
 
 Indexing runs in the Simple and Information-rich layouts and is on by default.
 `Settings → Chat → Index messages on this computer` turns it off; what is
-already indexed stays until `Delete index…` next to it is used.
+already indexed stays until `Delete index…`, in the row under it, is used.
 
 ### "For you" on Home
 
@@ -150,7 +150,7 @@ on Windows a minute after opening at the earliest, as soon as no program holds
 the file open (a program that reads the file and lets go at once, such as
 Notepad or Photos, loses it then while its window stays); everywhere, the folder
 is emptied when Hardline starts and when it quits, except for files opened in
-the last minute. With `Settings → Chat →
+the last minute. With `Settings → Chat → Messages →
 Keep opened files` the file goes to a folder you choose instead (by default
 `Downloads\Hardline`), like a download, and Hardline neither deletes nor
 overwrites it.
