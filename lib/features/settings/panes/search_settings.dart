@@ -19,46 +19,53 @@ class SearchSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final indexer = ref.watch(searchIndexerProvider);
     final enabled = ref.watch(searchIndexEnabledProvider);
-    final text = context.text;
 
-    return SettingsCard(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsSwitchTile(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: SettingsSwitchTile(
             key: const Key('search_index_switch'),
             value: enabled,
             title: l10n.indexMessagesComputer,
             subtitle: l10n.neededSearchEncryptedRooms,
             onChanged: ref.read(searchIndexEnabledProvider.notifier).set,
           ),
-          if (indexer.available)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      indexer.messages == 0
-                          ? l10n.indexEmpty
-                          : l10n.indexStats(indexer.messages, indexer.rooms),
-                      key: const Key('search_index_stats'),
-                      style: text.timestamp,
-                    ),
-                  ),
-                  TextButton(
+        ),
+        // What the index holds is the "more" row's label; behind it, the
+        // way to throw it away.
+        if (indexer.available)
+          SettingsMore(
+            key: const Key('search_index_more'),
+            label: indexer.messages == 0
+                ? l10n.indexEmpty
+                : l10n.indexStats(indexer.messages, indexer.rooms),
+            children: [
+              SettingsCard(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: SettingsRow(
+                  title: l10n.searchIndexTitle,
+                  subtitle: l10n.searchIndexKept,
+                  trailing: TextButton(
                     key: const Key('search_index_delete'),
                     onPressed: indexer.messages == 0
                         ? null
                         : () => _confirmDelete(context, ref),
-                    child: Text(l10n.deleteIndex),
+                    child: Text(
+                      l10n.deleteIndex,
+                      style: TextStyle(
+                        color: indexer.messages == 0
+                            ? null
+                            : context.colors.danger,
+                      ),
+                    ),
                   ),
-                ],
+                ),
               ),
-            ),
-        ],
-      ),
+            ],
+          ),
+      ],
     );
   }
 

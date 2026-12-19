@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/settings/panes/chat_pane.dart';
+import 'package:hardline/features/settings/panes/notifications_pane.dart';
+import 'package:hardline/features/settings/settings_section.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+void main() {
+  Future<void> pump(WidgetTester tester, Widget pane) async {
+    tester.view.physicalSize = const Size(1400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(FakeMatrixClient()),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(body: pane),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  test('Notifications has a page of its own, right after Chat', () {
+    final sections = SettingsSection.values;
+    expect(
+      sections.indexOf(SettingsSection.notifications),
+      sections.indexOf(SettingsSection.chat) + 1,
+    );
+    expect(sections, hasLength(13));
+  });
+
+  testWidgets('the preview follows the notification switches', (tester) async {
+    await pump(tester, const NotificationsPane());
+    final card = find.byKey(const Key('notifications_preview_card'));
+    expect(
+      find.descendant(of: card, matching: find.text('Calls tonight at 8?')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Show message text in notifications'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: card, matching: find.text('New message')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Show desktop notifications'));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(find.byKey(const Key('notifications_preview_none')), findsOneWidget);
+
+    expect(find.byKey(const Key('notifications_preview_quiet')), findsNothing);
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('notifications_preview_quiet')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Chat keeps what few people change behind "more" rows', (
+    tester,
+  ) async {
+    await pump(tester, const ChatPane());
+    expect(find.byKey(const Key('settings_ctrl_enter')), findsOneWidget);
+    expect(find.byKey(const Key('settings_24_hour')), findsOneWidget);
+    expect(find.byKey(const Key('settings_public_receipts')), findsOneWidget);
+    expect(find.byKey(const Key('settings_notify')), findsNothing);
+
+    for (final (more, inside) in [
+      ('chat_messages_more', 'settings_show_deleted'),
+      ('chat_timeline_more', 'settings_show_join_leave'),
+      ('chat_privacy_more', 'settings_send_typing'),
+    ]) {
+      expect(find.byKey(Key(inside)), findsNothing);
+      final row = find.descendant(
+        of: find.byKey(Key(more)),
+        matching: find.byIcon(Icons.chevron_right),
+      );
+      await tester.ensureVisible(row.first);
+      await tester.tap(row.first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key(inside)), findsOneWidget);
+    }
+  });
+}

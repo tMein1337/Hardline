@@ -20,6 +20,7 @@ import 'panes/security_pane.dart';
 import 'panes/updates_pane.dart';
 import 'panes/sessions_pane.dart';
 import 'panes/chat_pane.dart';
+import 'panes/notifications_pane.dart';
 import 'panes/voice_pane.dart';
 import 'settings_section.dart';
 import '../../l10n/l10n.dart';
@@ -173,6 +174,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     SettingsSection.account => const AccountPane(),
     SettingsSection.sessions => const SessionsPane(),
     SettingsSection.chat => const ChatPane(),
+    SettingsSection.notifications => const NotificationsPane(),
     SettingsSection.voice => const VoicePane(),
     SettingsSection.overlay => const OverlayPane(),
     SettingsSection.hotkeys => const HotkeysPane(),

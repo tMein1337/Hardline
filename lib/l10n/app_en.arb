@@ -437,8 +437,13 @@
   "chat": "Chat",
   "chatBackground": "Chat background…",
   "chatBackground2": "Chat background",
+  "chatMessagesMore": "Drafts, deleted and pinned messages, spelling, opened files",
+  "chatMessagesMoreNoSpelling": "Drafts, deleted and pinned messages, opened files",
+  "chatMessagesMoreWeb": "Drafts, deleted and pinned messages",
+  "chatPrivacyMore": "Typing and online status",
   "chats": "Chats",
   "chatSettings2": "Chat settings…",
+  "chatTimelineMore": "Joins and leaves, name changes, hidden events",
   "chatWidthWhenWide": "Chat width when wide",
   "checkDeviceJustStarted": "Check that this is your device and that you just started the verification on it.",
   "checkInbox": "Check your inbox",
@@ -1552,7 +1557,7 @@
   "hoverMe": "Hover me",
   "howFARBACK": "HOW FAR BACK",
   "howFarBack": "How far back",
-  "howFilesMediaLinks": "How files, media and links show up in the timeline.",
+  "howFilesMediaLinks": "How files, media, links and messages show up.",
   "howMuchVoiceSent": "Higher sounds fuller, lower copes better with a weak connection. From the next call.",
   "howOthersSee": "How others see you",
   "howToWriteTemplates": "How to write templates",
@@ -2121,6 +2126,12 @@
   "moveDown": "Move down",
   "moveHere": "Move here",
   "moveLowPriority": "Move to low priority",
+  "notificationsDescription": "What reaches you outside the open room.",
+  "notificationsDesktop": "Desktop",
+  "notificationsNone": "No notifications",
+  "notificationsNoneBadge": "Mentions still show as a badge on the room.",
+  "notificationsPerRoom": "Per room: right-click a room › Notify me about.",
+  "notificationsSampleText": "Calls tonight at 8?",
   "positionMoveDragDone": "Position: “Move the overlay”, drag it, then click Done.",
   "moveOverlay": "Move the overlay",
   "moveUp": "Move up",
@@ -2926,6 +2937,19 @@
       "room": {}
     }
   },
+  "quietHoursPreview": "From {start} your status becomes Do not disturb; at {end} your old status comes back.",
+  "@quietHoursPreview": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "searchIndexKept": "Kept in the account database, encrypted with it.",
+  "searchIndexTitle": "Search index",
   "showWindow": "Show window",
   "reopenChatWindows": "Reopen chat windows when Hardline starts",
   "showMembers": "Show members",

@@ -10,7 +10,7 @@ import '../../common/hoverable.dart';
 import '../../notifications/notification_rules.dart';
 import '../../../l10n/l10n.dart';
 
-/// Settings › Chat › Notifications › Keywords: words that notify like a
+/// Settings › Notifications › Keywords: words that notify like a
 /// mention, kept as push rules on the homeserver.
 class KeywordSettings extends ConsumerStatefulWidget {
   const KeywordSettings({super.key});
@@ -93,11 +93,6 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l10n.keywords,
-            style: context.text.messageBody.copyWith(color: colors.textHeader),
-          ),
-          const SizedBox(height: 2),
           Text(l10n.messageContainingOneThese, style: note),
           const SizedBox(height: 8),
           Row(
