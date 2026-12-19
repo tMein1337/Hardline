@@ -11,7 +11,7 @@ import '../../common/hoverable.dart';
 import '../../notifications/quiet_hours.dart';
 import '../widgets/settings_layout.dart';
 
-/// Settings › Chat › Notifications: a weekly span that switches to "Do not
+/// Settings › Notifications › Quiet hours: a weekly span that switches to "Do not
 /// disturb" by itself.
 class QuietHoursSettings extends ConsumerWidget {
   const QuietHoursSettings({super.key});

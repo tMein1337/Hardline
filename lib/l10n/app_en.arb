@@ -1546,7 +1546,7 @@
   "hoverMe": "Hover me",
   "howFARBACK": "HOW FAR BACK",
   "howFarBack": "How far back",
-  "howFilesMediaLinks": "How files, media and links show up in the timeline.",
+  "howFilesMediaLinks": "How files, media, links and messages show up.",
   "howMuchVoiceSent": "Higher sounds fuller, lower copes better with a weak connection. From the next call.",
   "howOthersSee": "How others see you",
   "howToWriteTemplates": "How to write templates",
@@ -4594,5 +4594,29 @@
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "notificationsDescription": "What reaches you outside the open room.",
+  "notificationsDesktop": "Desktop",
+  "notificationsPerRoom": "Per room: right-click a room › Notify me about.",
+  "notificationsNone": "No notifications",
+  "notificationsNoneBadge": "Mentions still show as a badge on the room.",
+  "notificationsSampleText": "Calls tonight at 8?",
+  "quietHoursPreview": "From {start} your status becomes Do not disturb; at {end} your old status comes back.",
+  "@quietHoursPreview": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMessagesMore": "Drafts, deleted and pinned messages, spelling, opened files",
+  "chatMessagesMoreNoSpelling": "Drafts, deleted and pinned messages, opened files",
+  "chatMessagesMoreWeb": "Drafts, deleted and pinned messages",
+  "chatTimelineMore": "Joins and leaves, name changes, hidden events",
+  "chatPrivacyMore": "Typing and online status",
+  "searchIndexTitle": "Search index",
+  "searchIndexKept": "Kept in the account database, encrypted with it."
 }

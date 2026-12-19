@@ -494,7 +494,7 @@ feature:
 | **Clipboard** | When you paste into the composer or use `Paste from clipboard`, or copy from the app. | Read only on an explicit paste. |
 | **Drag and drop** | When you drop a file onto the window. | Reads the dropped file, including virtual files that have no path on disk. |
 | **File dialogs** | When you attach a file or save one. | Only the files you pick. |
-| **Notifications** | When a message arrives that your push rules say should notify you, unless you turned notifications off under Settings → Chat. | The room name, the sender and — unless you turned previews off — the start of the message are handed to the operating system, which may keep them in its notification history (Windows Action Center, macOS Notification Center, your Linux desktop's notification daemon), outside Hardline's encryption. On Windows, the first notification registers Hardline's app id under `HKCU\Software\Classes\AppUserModelId`. macOS asks for permission the first time. |
+| **Notifications** | When a message arrives that your push rules say should notify you, unless you turned notifications off under Settings → Notifications. | The room name, the sender and — unless you turned previews off — the start of the message are handed to the operating system, which may keep them in its notification history (Windows Action Center, macOS Notification Center, your Linux desktop's notification daemon), outside Hardline's encryption. On Windows, the first notification registers Hardline's app id under `HKCU\Software\Classes\AppUserModelId`. macOS asks for permission the first time. |
 
 Hardline does not run in the background, does not register a startup entry, and
 does not capture audio, video or the screen when you have not started a call, a

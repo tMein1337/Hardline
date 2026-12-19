@@ -4,7 +4,6 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,9 +19,8 @@ import 'link_preview_settings.dart';
 import 'preview_template_settings.dart';
 import '../../../l10n/l10n.dart';
 
-/// Settings › Chat › Media and files, as on the design board: file previews,
-/// how large a file may be to load on its own, and where "Open with default
-/// app" puts its files.
+/// Settings › Chat › Media and files, as on the design board: file previews
+/// and how large a file may be to load on its own.
 class MediaSettings extends ConsumerStatefulWidget {
   const MediaSettings({super.key});
 
@@ -141,25 +139,44 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
         Text(l10n.largerFilesShowCard, style: note),
         const SizedBox(height: 4),
         Text(l10n.filesSendEncryptedRooms, style: note),
-        const SizedBox(height: 10),
-        // "Open with default app" does not exist in a browser, so neither
-        // does a folder to keep what it opened.
-        if (!kIsWeb)
-          SettingsToggleRow(
-            key: const Key('media_keep_opened'),
-            value: prefs.keepOpenedIn != null,
-            title: l10n.keepOpenedFiles,
-            inline: l10n.keepOpenedFilesInline,
-            onChanged: (value) async {
-              final folder = value ? await _defaultKeepFolder() : null;
-              await controller.update(
-                (p) => p.copyWith(keepOpenedIn: () => folder),
-              );
-            },
-          ),
-        if (prefs.keepOpenedIn case final folder? when !kIsWeb)
-          SizedBox(
+      ],
+    );
+  }
+}
+
+/// Where "Open with default app" puts its files, if anywhere. Under Chat ›
+/// Messages' "more" row. Not built in a browser, which has no default app to
+/// open with.
+class KeepOpenedFilesSetting extends ConsumerWidget {
+  const KeepOpenedFilesSetting({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(mediaPrefsProvider);
+    final controller = ref.read(mediaPrefsProvider.notifier);
+    final note = context.text.timestamp.copyWith(
+      color: context.colors.textMuted,
+      height: 1.6,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsToggleRow(
+          key: const Key('media_keep_opened'),
+          value: prefs.keepOpenedIn != null,
+          title: l10n.keepOpenedFiles,
+          inline: l10n.keepOpenedFilesInline,
+          onChanged: (value) async {
+            final folder = value ? await _defaultKeepFolder() : null;
+            await controller.update(
+              (p) => p.copyWith(keepOpenedIn: () => folder),
+            );
+          },
+        ),
+        if (prefs.keepOpenedIn case final folder?)
+          Container(
             height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
                 Expanded(
