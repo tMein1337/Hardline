@@ -11,6 +11,7 @@ import '../../../core/build_info.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
 import '../../phone/phone_layout.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../bug_report/bug_report_dialog.dart';
 import '../widgets/hardline_mark.dart';

@@ -132,7 +132,9 @@ class _FloatingAboutState extends State<_FloatingAbout> {
           onTap: () => showBugReport(context),
         ),
         // The phone layout has no tour: its cards are not where it points.
-        if (!isPhoneLayout(context))
+        // Nor has a chat window: the tour would run in the main window,
+        // behind this one.
+        if (!isPhoneLayout(context) && !ChatWindowScope.of(context))
           _LegalRow(
             key: const Key('about_take_tour'),
             badge: '→',

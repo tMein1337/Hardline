@@ -97,8 +97,20 @@ class TourTargets extends Notifier<int> {
   final _entries = <_TourTargetState>[];
   bool _scheduled = false;
 
+  /// The target the card points at right now, set by [TourLayer]. Only that
+  /// one is ringed: not a stand-in while the main target is there, not the
+  /// second chat's plus beside the first, and nothing while no card is shown
+  /// (the phone layout, which has no tour layer).
+  LayerLink? _pointed;
+
   @override
   int build() => 0;
+
+  void _point(LayerLink? link) {
+    if (link == _pointed) return;
+    _pointed = link;
+    _changed();
+  }
 
   void _add(_TourTargetState target) {
     if (_entries.contains(target)) return;
@@ -202,7 +214,11 @@ class _TourTargetState extends ConsumerState<TourTarget> {
 
   @override
   Widget build(BuildContext context) {
-    final active = ref.watch(tourProvider.select((s) => s == widget.step));
+    final current = ref.watch(tourProvider.select((s) => s == widget.step));
+    final pointed = ref.watch(
+      tourTargetsProvider.select((_) => _targets._pointed == link),
+    );
+    final active = current && pointed;
     // Always the same two widgets, so the child keeps its state when the
     // ring comes and goes.
     return CustomPaint(
@@ -315,6 +331,21 @@ class TourLayer extends ConsumerStatefulWidget {
 class _TourLayerState extends ConsumerState<TourLayer> {
   LayerLink? _shown;
   bool _recheckScheduled = false;
+  late final TourTargets _targets;
+
+  @override
+  void initState() {
+    super.initState();
+    _targets = ref.read(tourTargetsProvider.notifier);
+  }
+
+  // Gone (the window turned into the phone layout, say): nothing is ringed
+  // without the card that explains it.
+  @override
+  void dispose() {
+    _targets._point(null);
+    super.dispose();
+  }
 
   /// Where the card would stand beside its target, unmoved.
   final _cardKey = GlobalKey();
@@ -388,15 +419,15 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     if (step == null) {
       _shown = null;
       _nudge = Offset.zero;
+      _targets._point(null);
       return const SizedBox.shrink();
     }
     ref.watch(tourTargetsProvider);
     // Opening or closing the side card changes what step 3 points at.
     ref.watch(sideCardShownProvider);
-    final found = ref
-        .read(tourTargetsProvider.notifier)
-        .find(step, View.of(context));
+    final found = _targets.find(step, View.of(context));
     _shown = found?.link;
+    _targets._point(found?.link);
     _scheduleRecheck();
 
     if (found == null) {
