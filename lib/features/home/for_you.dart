@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import '../../l10n/l10n.dart';
+import '../chat/message_content.dart';
 
 /// Most entries kept.
 const kForYouKept = 30;
@@ -435,3 +436,37 @@ class ForYouLog extends Notifier<ForYouState> {
 }
 
 final forYouProvider = NotifierProvider<ForYouLog, ForYouState>(ForYouLog.new);
+
+/// Answers [entry] from Home, without opening its room: "Reply here" in For
+/// you. A reply to the message, in its thread when it is in one, and naming
+/// its sender so their client notifies them, as the composer does. False when
+/// the message cannot be found any more.
+Future<bool> replyFromHome(
+  Client client,
+  ForYouEntry entry,
+  String text,
+) async {
+  final body = text.trim();
+  if (body.isEmpty) return false;
+  final room = client.getRoomById(entry.roomId);
+  if (room == null) return false;
+  try {
+    final event = await room.getEventById(entry.eventId);
+    if (event == null) return false;
+    final thread = event.relationshipType == RelationshipTypes.thread
+        ? event.relationshipEventId
+        : null;
+    await room.sendEvent(
+      textMessageContent(
+        body,
+        alsoMention: {if (event.senderId != client.userID) event.senderId},
+      ),
+      inReplyTo: event,
+      threadRootEventId: thread,
+    );
+    return true;
+  } catch (error) {
+    debugPrint('Could not reply from Home in ${entry.roomId}: $error');
+    return false;
+  }
+}

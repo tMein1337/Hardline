@@ -414,6 +414,22 @@ class FakeMatrixClient extends Client {
     return '\$event${++_events}';
   }
 
+  /// Events the server knows by id, for `/rooms/{id}/event/{eventId}`.
+  final Map<String, MatrixEvent> roomEvents = {};
+
+  @override
+  Future<MatrixEvent> getOneRoomEvent(String roomId, String eventId) async {
+    _request('event $roomId $eventId');
+    final event = roomEvents[eventId];
+    if (event == null) {
+      throw MatrixException.fromJson({
+        'errcode': 'M_NOT_FOUND',
+        'error': 'Event not found',
+      });
+    }
+    return event;
+  }
+
   @override
   Future<Uri> uploadContent(
     Uint8List file, {
@@ -606,6 +622,10 @@ class _NoDatabase extends Fake implements DatabaseApi {
 
   @override
   Future<User?> getUser(String userId, Room room) async => null;
+
+  /// Nothing stored: an event is asked of the server.
+  @override
+  Future<Event?> getEventById(String eventId, Room room) async => null;
 
   @override
   Future<void> storeEventUpdate(

@@ -361,6 +361,59 @@ void main() {
       expect(find.text('All caught up.'), findsOneWidget);
     });
 
+    testWidgets('a row opens to "Reply here", which answers in place', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'General');
+      client.roomEvents[r'$hi'] = MatrixEvent(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': 'sounds good'},
+        senderId: _friend,
+        eventId: r'$hi',
+        originServerTs: DateTime.now(),
+      );
+      final c = await pump(tester);
+      final entry = ForYouEntry(
+        eventId: r'$hi',
+        roomId: _room,
+        senderId: _friend,
+        kind: ForYouKind.reply,
+        text: 'sounds good',
+        time: DateTime.now(),
+      );
+      c.read(forYouProvider.notifier).record(entry);
+      await tester.pumpAndSettle();
+
+      // A click opens the row; it stays unread and on the list.
+      await tester.tap(find.text('sounds good'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reply here'), findsOneWidget);
+      expect(find.text('Open in General'), findsOneWidget);
+      expect(c.read(forYouProvider).isRead(entry), isFalse);
+
+      await tester.tap(find.text('Reply here'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key(r'home_for_you_reply_field_$hi')),
+        'see you there',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+
+      final sent = client.sentMessages.single;
+      expect(sent.roomId, _room);
+      // After the SDK's quote of the message it answers.
+      expect(sent.content['body'], endsWith('see you there'));
+      final relates = sent.content['m.relates_to'] as Map<String, Object?>;
+      expect(relates['m.in_reply_to'], {'event_id': r'$hi'});
+      expect((sent.content['m.mentions'] as Map<String, Object?>)['user_ids'], [
+        _friend,
+      ]);
+      // Answered: read, and gone from the list.
+      expect(c.read(forYouProvider).isRead(entry), isTrue);
+      expect(find.text('sounds good'), findsNothing);
+    });
+
     testWidgets('Customize hides a card and adds it back', (tester) async {
       final c = await pump(tester);
       await tester.tap(find.byKey(const Key('home_customize')));
