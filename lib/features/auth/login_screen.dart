@@ -7,17 +7,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/app_info.dart';
 import '../../core/providers/injected_providers.dart';
+import '../../theme/palettes.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/active_client.dart';
+import '../chat/backgrounds/chat_background.dart';
+import '../settings/widgets/hardline_mark.dart';
+import '../shell/floating/floating_card.dart';
 import 'browser_login.dart';
 import 'login_controller.dart';
+import 'login_form_state.dart';
 import 'password_reset_screen.dart';
 import 'register_screen.dart';
-import 'widgets/login_card.dart';
-import 'widgets/login_text_field.dart';
 import '../../l10n/l10n.dart';
+
+/// The sign-in card's buttons, rounder than the app's square ones, as the
+/// design draws them.
+final _buttonShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.circular(9),
+);
 
 /// Remembered so signing back in after a logout does not mean retyping the
 /// server every time.
@@ -151,11 +161,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return primary
           ? FilledButton(
               key: key,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(36),
+                shape: _buttonShape,
+              ),
               onPressed: busy ? null : onPressed,
               child: child,
             )
-          : OutlinedButton(
+          : FilledButton(
               key: key,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(36),
+                shape: _buttonShape,
+                backgroundColor: colors.textPrimary.withValues(alpha: 0.07),
+                foregroundColor: colors.textPrimary,
+              ),
               onPressed: busy ? null : onPressed,
               child: child,
             );
@@ -238,106 +258,119 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // that said it takes none.
     final showPassword =
         options == null || options.password || !options.browser;
+    final primaryButton = FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(36),
+      shape: _buttonShape,
+    );
 
-    return Scaffold(
-      backgroundColor: colors.timelineBackground,
-      body: LoginCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              adding ? l10n.addAccount : l10n.welcomeBack,
-              textAlign: TextAlign.center,
-              style: context.text.title.copyWith(
-                fontSize: context.text.sized(24),
-              ),
+    final card = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Center(child: HardlineMark(size: 56)),
+        const SizedBox(height: 12),
+        Text(
+          adding ? l10n.addAccount : l10n.signInHardline,
+          key: const Key('login_title'),
+          textAlign: TextAlign.center,
+          style: context.text.title.copyWith(
+            fontSize: context.text.sized(22),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (adding) ...[
+          const SizedBox(height: 6),
+          Text(
+            l10n.signingHereDoesNot,
+            textAlign: TextAlign.center,
+            style: context.text.subtitle,
+          ),
+        ],
+        const SizedBox(height: 22),
+
+        if (state.error != null) ...[
+          _ErrorBanner(message: state.error!),
+          const SizedBox(height: 16),
+        ],
+
+        _Field(
+          label: l10n.homeserver,
+          controller: _homeserver,
+          hintText: 'matrix.org',
+          autofocus: true,
+          enabled: !state.busy,
+          check: state.check,
+          note: _homeserverNote(state),
+        ),
+        if (showPassword) ...[
+          const SizedBox(height: 18),
+          _Field(
+            label: l10n.username,
+            controller: _username,
+            hintText: 'alice',
+            enabled: !state.busy,
+          ),
+          const SizedBox(height: 18),
+          _Field(
+            label: l10n.password,
+            controller: _password,
+            obscureText: true,
+            enabled: !state.busy,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            labelTrailing: _LinkButton(
+              key: const Key('login_forgot_password'),
+              label: l10n.forgotIt,
+              onPressed: state.busy
+                  ? null
+                  : () => PasswordResetScreen.open(
+                      context,
+                      homeserver: _homeserver.text.trim(),
+                    ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              adding ? l10n.signingHereDoesNot : l10n.weReSoExcited,
-              textAlign: TextAlign.center,
-              style: context.text.subtitle,
-            ),
-            const SizedBox(height: 24),
+          ),
+          const SizedBox(height: 22),
+          FilledButton(
+            key: const Key('login_submit'),
+            style: primaryButton,
+            onPressed: state.busy ? null : _submit,
+            child: state.busy && !_viaBrowser
+                ? _spinner(colors.textOnAccent)
+                : Text(l10n.signIn),
+          ),
+        ] else
+          const SizedBox(height: 22),
 
-            if (state.error != null) ...[
-              _ErrorBanner(message: state.error!),
-              const SizedBox(height: 16),
-            ],
+        if (state.waitingForBrowser) ...[
+          const SizedBox(height: 16),
+          _BrowserWait(
+            onCancel: ref
+                .read(loginControllerProvider.notifier)
+                .cancelBrowserSignIn,
+          ),
+        ] else if (options != null && options.browser) ...[
+          if (showPassword) const SizedBox(height: 10),
+          ..._browserButtons(options, state.busy, primary: !showPassword),
+        ],
 
-            LoginTextField(
-              label: l10n.homeserver,
-              controller: _homeserver,
-              hintText: 'matrix.org',
-              autofocus: true,
-              enabled: !state.busy,
-            ),
-            if (showPassword) ...[
-              const SizedBox(height: 20),
-              LoginTextField(
-                label: l10n.username,
-                controller: _username,
-                hintText: 'alice',
-                enabled: !state.busy,
+        // Not offered while adding an account to an app already signed
+        // in: that flow is "sign this second account in", and registering
+        // a brand new one from inside it is a different errand that would
+        // land somewhere the caller is not expecting.
+        if (!adding) ...[
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                l10n.noAccount,
+                style: context.text.subtitle.copyWith(color: colors.textFaint),
               ),
-              const SizedBox(height: 20),
-              LoginTextField(
-                label: l10n.password,
-                controller: _password,
-                obscureText: true,
-                enabled: !state.busy,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: const Key('login_forgot_password'),
-                  onPressed: state.busy
-                      ? null
-                      : () => PasswordResetScreen.open(
-                          context,
-                          homeserver: _homeserver.text.trim(),
-                        ),
-                  child: Text(l10n.forgotPassword),
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              FilledButton(
-                key: const Key('login_submit'),
-                onPressed: state.busy ? null : _submit,
-                child: state.busy && !_viaBrowser
-                    ? _spinner(colors.textOnAccent)
-                    : Text(l10n.log),
-              ),
-            ] else
-              const SizedBox(height: 24),
-
-            if (state.waitingForBrowser) ...[
-              const SizedBox(height: 16),
-              _BrowserWait(
-                onCancel: ref
-                    .read(loginControllerProvider.notifier)
-                    .cancelBrowserSignIn,
-              ),
-            ] else if (options != null && options.browser) ...[
-              if (showPassword) ...[
-                const SizedBox(height: 16),
-                const _OrDivider(),
-                const SizedBox(height: 16),
-              ],
-              ..._browserButtons(options, state.busy, primary: !showPassword),
-            ],
-
-            // Not offered while adding an account to an app already signed
-            // in: that flow is "sign this second account in", and registering
-            // a brand new one from inside it is a different errand that would
-            // land somewhere the caller is not expecting.
-            if (!adding) ...[
-              const SizedBox(height: 8),
-              TextButton(
+              const SizedBox(width: 6),
+              _LinkButton(
+                key: const Key('login_create_account'),
+                label: l10n.createOne,
+                bold: true,
                 onPressed: state.busy
                     ? null
                     // A next-gen-auth server registers on its own pages; the
@@ -345,44 +378,296 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     : options != null && options.oauthRegistration
                     ? () => _submitInBrowser(register: true)
                     : () => RegisterScreen.open(context),
-                child: Text(l10n.createAccount),
               ),
             ],
+          ),
+        ],
 
-            if (adding) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: state.busy
-                    ? null
-                    : () => Navigator.of(context).pop(false),
+        if (adding) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: state.busy
+                ? null
+                : () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          ),
+        ],
+
+        if (!encryptionAvailable) ...[
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.lock_open, size: 16, color: colors.warning),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
-                  l10n.cancel,
-                  style: TextStyle(color: colors.textMuted),
+                  l10n.encryptionUnavailableBuildEncrypted,
+                  style: context.text.subtitle.copyWith(color: colors.warning),
                 ),
               ),
             ],
+          ),
+        ],
+      ],
+    );
 
-            if (!encryptionAvailable) ...[
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.lock_open, size: 16, color: colors.warning),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l10n.encryptionUnavailableBuildEncrypted,
-                      style: context.text.subtitle.copyWith(
-                        color: colors.warning,
-                      ),
-                    ),
-                  ),
-                ],
+    return Scaffold(
+      backgroundColor: ChatBackdropColors.auroraBase,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The same aurora a chat can have behind it, so the first thing
+          // the app shows is the look it has once signed in.
+          ChatBackdropView(
+            background: const ChatBackground(),
+            base: colors.timelineBackground,
+          ),
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 32, 16, 56),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: FloatingCard(
+                  key: const Key('login_card'),
+                  radius: 22,
+                  padding: const EdgeInsets.all(32),
+                  child: card,
+                ),
               ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 20,
+            child: Text(
+              'Hardline $kAppVersion · Matrix',
+              textAlign: TextAlign.center,
+              style: context.text.subtitle.copyWith(
+                fontSize: context.text.sized(12),
+                color: Colors.white.withValues(alpha: 0.55),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The line under the homeserver field: whether it was found, and what it
+  /// takes. Null while nothing is typed.
+  String? _homeserverNote(LoginFormState state) {
+    final options = state.options;
+    return switch (state.check) {
+      HomeserverCheck.none => null,
+      HomeserverCheck.checking => l10n.homeserverChecking,
+      HomeserverCheck.unreachable => l10n.homeserverUnreachable,
+      HomeserverCheck.found when options == null => null,
+      HomeserverCheck.found when options!.password && options.browser =>
+        l10n.homeserverFoundBoth,
+      HomeserverCheck.found when options!.browser =>
+        l10n.homeserverFoundBrowser,
+      HomeserverCheck.found => l10n.homeserverFoundPassword,
+    };
+  }
+}
+
+/// A labelled input on the sign-in card: the label above, with room on its
+/// right for a link, and for the homeserver a status dot inside the field and
+/// a note below it.
+class _Field extends StatelessWidget {
+  const _Field({
+    required this.label,
+    required this.controller,
+    this.hintText,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.enabled = true,
+    this.textInputAction = TextInputAction.next,
+    this.onSubmitted,
+    this.labelTrailing,
+    this.check,
+    this.note,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String? hintText;
+  final bool obscureText;
+  final bool autofocus;
+  final bool enabled;
+  final TextInputAction textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? labelTrailing;
+
+  /// Set for the homeserver field only.
+  final HomeserverCheck? check;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final unreachable = check == HomeserverCheck.unreachable;
+    final dot = switch (check) {
+      null || HomeserverCheck.none => null,
+      HomeserverCheck.checking => colors.textFaint,
+      HomeserverCheck.found => colors.success,
+      HomeserverCheck.unreachable => colors.danger,
+    };
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.text.subtitle.copyWith(
+                    fontSize: context.text.sized(12.5),
+                    fontWeight: FontWeight.w600,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+              if (labelTrailing != null)
+                // After the field, not before it as reading order would have
+                // it: Enter in the username field moves on to the password.
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(2),
+                  child: labelTrailing!,
+                ),
             ],
+          ),
+          const SizedBox(height: 6),
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(1),
+            child: TextField(
+              controller: controller,
+              obscureText: obscureText,
+              autofocus: autofocus,
+              enabled: enabled,
+              style: context.text.inputText,
+              textInputAction: textInputAction,
+              onSubmitted: onSubmitted,
+              decoration: InputDecoration(
+                hintText: hintText,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                border: border(colors.inputBorder),
+                enabledBorder: border(
+                  unreachable
+                      ? colors.danger.withValues(alpha: 0.7)
+                      : colors.inputBorder,
+                ),
+                focusedBorder: border(
+                  unreachable ? colors.danger : colors.inputBorderFocused,
+                  1.5,
+                ),
+                disabledBorder: border(
+                  colors.inputBorder.withValues(alpha: 0.5),
+                ),
+                suffixIcon: dot == null
+                    ? null
+                    : Center(
+                        widthFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Container(
+                            key: const Key('login_homeserver_dot'),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: dot,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              note!,
+              key: const Key('login_homeserver_note'),
+              style: context.text.subtitle.copyWith(
+                fontSize: context.text.sized(12),
+                color: unreachable ? colors.danger : colors.textFaint,
+              ),
+            ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A quiet text link, brightening on hover and keyboard focus: "Forgot it?",
+/// "Create one". A [TextButton] underneath, so Tab reaches it and Enter or
+/// Space press it.
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.bold = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return TextButton(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size.zero),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        ),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: colors.inputBorderFocused)
+              : BorderSide.none,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? colors.textFaint
+              : states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.focused)
+              ? colors.textPrimary
+              : colors.textMuted,
+        ),
+        textStyle: WidgetStatePropertyAll(
+          context.text.subtitle.copyWith(
+            fontSize: context.text.sized(12.5),
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
       ),
+      child: Text(label),
     );
   }
 }
@@ -425,27 +710,6 @@ class _BrowserWait extends StatelessWidget {
           onPressed: onCancel,
           child: Text(l10n.stopWaiting),
         ),
-      ],
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final line = Expanded(child: Divider(color: colors.divider, height: 1));
-
-    return Row(
-      children: [
-        line,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(l10n.or, style: context.text.subtitle),
-        ),
-        line,
       ],
     );
   }

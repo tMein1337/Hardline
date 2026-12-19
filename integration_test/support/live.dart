@@ -153,7 +153,7 @@ class LiveSession {
     await tester.enterText(fields.at(0), Uri.parse(homeserver).host);
     await tester.enterText(fields.at(1), accountA['user']! as String);
     await tester.enterText(fields.at(2), accountA['password']! as String);
-    await tester.tap(find.text('Log In'));
+    await tester.tap(find.byKey(const Key('login_submit')));
     await pumpUntil(
       tester,
       () => find.byType(LoginScreen).evaluate().isEmpty,

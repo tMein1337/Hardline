@@ -4,7 +4,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -77,6 +79,14 @@ String describeAuthError(Object error) {
   return error.toString();
 }
 
+/// Whether [error], from asking a homeserver what it offers, means it could
+/// not be reached at all.
+bool _unreachable(Object error) =>
+    error is SocketException ||
+    error is TimeoutException ||
+    // A browser hides the socket behind a plain ClientException.
+    (kIsWeb && error is http.ClientException);
+
 class LoginController extends Notifier<LoginFormState> {
   @override
   LoginFormState build() => const LoginFormState();
@@ -92,17 +102,41 @@ class LoginController extends Notifier<LoginFormState> {
   /// Asks [homeserver] which ways of signing in it offers, for the form to
   /// show the right ones. Quietly forgets what it knew when the server cannot
   /// be asked: the form then falls back to a password, and a real attempt
-  /// reports the actual problem.
+  /// reports the actual problem. [LoginFormState.check] follows along, for
+  /// the note under the homeserver field.
   Future<void> discover(String homeserver) async {
     final ticket = ++_discovery;
-    state = state.copyWith(clearOptions: true);
-    if (homeserver.trim().isEmpty) return;
+    final empty = homeserver.trim().isEmpty;
+    state = state.copyWith(
+      clearOptions: true,
+      check: empty ? HomeserverCheck.none : HomeserverCheck.checking,
+    );
+    if (empty) return;
+    final Uri uri;
     try {
-      final uri = normalizeHomeserver(homeserver);
+      uri = normalizeHomeserver(homeserver);
+    } on FormatException {
+      // No address at all, so nothing to reach.
+      state = state.copyWith(check: HomeserverCheck.unreachable);
+      return;
+    }
+    try {
       final options = await ref.read(loginOptionsLoaderProvider)(uri);
-      if (ticket == _discovery) state = state.copyWith(options: options);
-    } catch (_) {
-      // See above.
+      if (ticket == _discovery) {
+        state = state.copyWith(options: options, check: HomeserverCheck.found);
+      }
+    } catch (error) {
+      // See above. The note under the field says "could not reach" only for
+      // no connection at all. A rejected certificate (the connection *was*
+      // made, see describeAuthError) or an answer that is not Matrix leaves
+      // the field without a note, and a real attempt names the problem.
+      if (ticket == _discovery) {
+        state = state.copyWith(
+          check: _unreachable(error)
+              ? HomeserverCheck.unreachable
+              : HomeserverCheck.none,
+        );
+      }
     }
   }
 
@@ -145,15 +179,32 @@ class LoginController extends Notifier<LoginFormState> {
         initialDeviceDisplayName: _deviceDisplayName,
       );
 
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return true;
     } catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: _checkAfter(error),
         error: describeAuthError(error),
       );
+      // The server was reached after all, though asking it what it offers
+      // had failed (say, at a start before the network was up): ask again,
+      // for the note and any browser sign-in it has.
+      if (!_unreachable(error) && state.check != HomeserverCheck.found) {
+        unawaited(discover(homeserver));
+      }
       return false;
     }
+  }
+
+  /// What a failed attempt showed about the homeserver, for the note under
+  /// its field, so the note never contradicts the error above it.
+  HomeserverCheck _checkAfter(Object error) {
+    if (_unreachable(error)) return HomeserverCheck.unreachable;
+    // Any other failure came after a connection was made: a refusal, a
+    // rejected certificate, a server that is not Matrix.
+    if (state.check == HomeserverCheck.unreachable) return HomeserverCheck.none;
+    return state.check;
   }
 
   /// Signs in on the homeserver's own login page, in the system browser.
@@ -235,14 +286,15 @@ class LoginController extends Notifier<LoginFormState> {
         );
       }
 
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return true;
     } on BrowserLoginCancelled {
-      state = LoginFormState(options: state.options);
+      state = LoginFormState(options: state.options, check: state.check);
       return false;
     } on MatrixException catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: _checkAfter(error),
         // "Incorrect username or password" would be nonsense here.
         error: error.error == MatrixError.M_FORBIDDEN
             ? l10n.homeserverDidNotAccept
@@ -252,6 +304,7 @@ class LoginController extends Notifier<LoginFormState> {
     } catch (error) {
       state = LoginFormState(
         options: state.options,
+        check: _checkAfter(error),
         error: describeAuthError(error),
       );
       return false;
