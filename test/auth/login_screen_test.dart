@@ -401,6 +401,28 @@ void main() {
       expect(state.options?.sso, isTrue);
     });
 
+    test('a rejected certificate clears "could not reach"', () async {
+      var asked = 0;
+      final (container, login) = await setUpWith(
+        (_) async => throw const HandshakeException('bad certificate'),
+        (_) async => throw asked++ == 0
+            ? const SocketException('network not up yet')
+            : const HandshakeException('bad certificate'),
+      );
+
+      await login.discover('matrix.example');
+      await login.signIn(
+        homeserver: 'matrix.example',
+        username: 'alice',
+        password: 'secret',
+      );
+      await pumpEventQueue();
+      expect(
+        container.read(loginControllerProvider).check,
+        HomeserverCheck.none,
+      );
+    });
+
     test('the connection went away: unreachable', () async {
       final (container, login) = await setUpWith(
         (_) async => throw const SocketException('network gone'),
