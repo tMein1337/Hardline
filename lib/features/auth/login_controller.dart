@@ -184,11 +184,28 @@ class LoginController extends Notifier<LoginFormState> {
     } catch (error) {
       state = LoginFormState(
         options: state.options,
-        check: state.check,
+        check: _checkAfter(error),
         error: describeAuthError(error),
       );
+      // The server answered after all, though asking it what it offers had
+      // failed (say, at a start before the network was up): ask again, for
+      // the note and any browser sign-in it has.
+      if (error is MatrixException && state.check != HomeserverCheck.found) {
+        unawaited(discover(homeserver));
+      }
       return false;
     }
+  }
+
+  /// What a failed attempt showed about the homeserver, for the note under
+  /// its field, so the note never contradicts the error above it.
+  HomeserverCheck _checkAfter(Object error) {
+    if (_unreachable(error)) return HomeserverCheck.unreachable;
+    if (error is MatrixException &&
+        state.check == HomeserverCheck.unreachable) {
+      return HomeserverCheck.none;
+    }
+    return state.check;
   }
 
   /// Signs in on the homeserver's own login page, in the system browser.
@@ -278,7 +295,7 @@ class LoginController extends Notifier<LoginFormState> {
     } on MatrixException catch (error) {
       state = LoginFormState(
         options: state.options,
-        check: state.check,
+        check: _checkAfter(error),
         // "Incorrect username or password" would be nonsense here.
         error: error.error == MatrixError.M_FORBIDDEN
             ? l10n.homeserverDidNotAccept
@@ -288,7 +305,7 @@ class LoginController extends Notifier<LoginFormState> {
     } catch (error) {
       state = LoginFormState(
         options: state.options,
-        check: state.check,
+        check: _checkAfter(error),
         error: describeAuthError(error),
       );
       return false;

@@ -351,4 +351,78 @@ void main() {
     expect(find.byKey(const Key('login_homeserver_note')), findsNothing);
     expect(find.byKey(const Key('login_homeserver_dot')), findsNothing);
   });
+
+  group('a failed sign-in corrects the note when it learned otherwise', () {
+    Future<(ProviderContainer, LoginController)> setUpWith(
+      Future<http.Response> Function(http.Request) server,
+      Future<LoginOptions> Function(Uri) loader,
+    ) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(
+            FakeMatrixClient(httpClient: MockClient(server)),
+          ),
+          loginOptionsLoaderProvider.overrideWithValue(loader),
+        ],
+      );
+      addTearDown(container.dispose);
+      return (container, container.read(loginControllerProvider.notifier));
+    }
+
+    test('the server answered after all: asked again, found', () async {
+      var asked = 0;
+      final (container, login) = await setUpWith(
+        (_) async =>
+            http.Response('{"errcode":"M_FORBIDDEN","error":"no"}', 403),
+        (_) async {
+          if (asked++ == 0) throw const SocketException('network not up yet');
+          return const LoginOptions(password: true, sso: true, oauth: false);
+        },
+      );
+
+      await login.discover('matrix.example');
+      expect(
+        container.read(loginControllerProvider).check,
+        HomeserverCheck.unreachable,
+      );
+
+      await login.signIn(
+        homeserver: 'matrix.example',
+        username: 'alice',
+        password: 'wrong',
+      );
+      await pumpEventQueue();
+      final state = container.read(loginControllerProvider);
+      expect(state.error, isNotNull);
+      expect(state.check, HomeserverCheck.found);
+      expect(state.options?.sso, isTrue);
+    });
+
+    test('the connection went away: unreachable', () async {
+      final (container, login) = await setUpWith(
+        (_) async => throw const SocketException('network gone'),
+        (_) async =>
+            const LoginOptions(password: true, sso: false, oauth: false),
+      );
+
+      await login.discover('matrix.example');
+      expect(
+        container.read(loginControllerProvider).check,
+        HomeserverCheck.found,
+      );
+
+      await login.signIn(
+        homeserver: 'matrix.example',
+        username: 'alice',
+        password: 'secret',
+      );
+      expect(
+        container.read(loginControllerProvider).check,
+        HomeserverCheck.unreachable,
+      );
+    });
+  });
 }
