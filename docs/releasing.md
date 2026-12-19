@@ -362,7 +362,7 @@ The flake also refuses a tag that does not start with `v<pubspec version>`.
 Nothing to do by hand either: `.github/workflows/web.yml` builds every `v*`
 tag and pushes the Docker image `ghcr.io/tmein1337/hardline-web:<version>`,
 plus `latest` for a version without a pre-release suffix (see
-[`web.md`](web.md#docker)). `*-nixos` tags push no image. A new package on the
+[`docker.md`](docker.md)). `*-nixos` tags push no image. A new package on the
 registry is private: after the first push, set it to public once in the
 package's settings on GitHub.
 

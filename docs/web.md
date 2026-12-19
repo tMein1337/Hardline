@@ -43,33 +43,10 @@ up the new version when they are reloaded.
 
 ## Docker
 
-Each release is also an image on the GitHub Container Registry: nginx with
-the files and the headers under [Serving](#serving), as an unprivileged user
-on port 8080.
-
-```sh
-docker run -d --name hardline-web --restart unless-stopped \
-  -p 127.0.0.1:8080:8080 \
-  -e HARDLINE_CONNECT_SRC="https://matrix.example.org" \
-  ghcr.io/tmein1337/hardline-web:<version>
-```
-
-- The container speaks plain HTTP. Put it behind the reverse proxy that
-  already does HTTPS for the homeserver, for example Caddy with
-  `reverse_proxy 127.0.0.1:8080`.
-- `HARDLINE_CONNECT_SRC` is the `connect-src` of the CSP below, the servers
-  the app may talk to, separated by spaces. Without it the app may talk to
-  any server over HTTPS.
-- Tags: the version of each release from 1.0.0-beta.5 on, such as
-  `1.0.0-beta.5`, and `latest` for the newest release that is not a
-  pre-release. To update, pull the new tag and recreate the container.
-
-To build the image yourself, build the app as under [Building](#building),
-then:
-
-```sh
-docker build --build-context app=build/web -t hardline-web tool/web/docker
-```
+Each release is also a Docker image, `ghcr.io/tmein1337/hardline-web`: nginx
+with the files and the headers under [Serving](#serving), on port 8080
+behind your HTTPS proxy. Setup, Compose example and settings:
+[`docker.md`](docker.md).
 
 ## On a phone
 
