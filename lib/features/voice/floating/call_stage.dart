@@ -893,6 +893,8 @@ class _TopBar extends ConsumerWidget {
                 ],
               ),
             ),
+            const _PingChip(),
+            const SizedBox(width: 6),
             // The side card is the main window's; a chat window has none.
             if (!ChatWindowScope.of(context))
               _BarIcon(
@@ -921,6 +923,87 @@ class _TopBar extends ConsumerWidget {
     );
   }
 }
+
+/// How long a packet takes to the call server and back, as a chip in the top
+/// bar: "24 ms", green while it is good, amber when talk starts to lag, red
+/// when it does. Hidden until WebRTC has measured a round trip.
+class _PingChip extends ConsumerStatefulWidget {
+  const _PingChip();
+
+  @override
+  ConsumerState<_PingChip> createState() => _PingChipState();
+}
+
+class _PingChipState extends ConsumerState<_PingChip> {
+  /// WebRTC refreshes the figure about once a second; every two is plenty
+  /// for a number people glance at.
+  static const _every = Duration(seconds: 2);
+
+  Timer? _timer;
+  int? _ms;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_sample());
+    _timer = Timer.periodic(_every, (_) => unawaited(_sample()));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _sample() async {
+    final ms = await ref.read(callControllerProvider).roundTripMs();
+    if (mounted && ms != _ms) setState(() => _ms = ms);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = _ms;
+    if (ms == null) return const SizedBox.shrink();
+    final colors = context.colors;
+    final color = pingColor(ms, colors.success, colors.warning, colors.danger);
+    return AppTooltip(
+      message: l10n.pingTooltip(ms),
+      child: Container(
+        key: const Key('call_top_ping'),
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: 0.12),
+          shape: const StadiumBorder(),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.signal_cellular_alt_rounded, size: 13, color: color),
+            const SizedBox(width: 6),
+            Text(
+              l10n.pingMs(ms),
+              style: context.text.timestamp.copyWith(
+                fontSize: context.text.sized(12),
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Green up to 150 ms, where people stop noticing a delay; amber up to
+/// 300 ms, where they start talking over each other; red beyond.
+@visibleForTesting
+Color pingColor(int ms, Color good, Color fair, Color poor) => ms <= 150
+    ? good
+    : ms <= 300
+    ? fair
+    : poor;
 
 /// A plain icon button in the top bar, like the chat header's.
 class _BarIcon extends StatelessWidget {

@@ -134,6 +134,9 @@ class VerificationSession extends ChangeNotifier {
   /// Why it ended, in the SDK's words. Null unless it was cancelled.
   String? get cancelReason => request.canceledReason ?? request.canceledCode;
 
+  /// The spec's code for how it ended, `m.mismatched_sas` and the like.
+  String? get canceledCode => request.canceledCode;
+
   Future<void> accept() => _guard(request.acceptVerification);
 
   Future<void> reject() => _guard(request.rejectVerification);
@@ -315,7 +318,7 @@ class VerificationSession extends ChangeNotifier {
 
 /// Plain-language endings, because `m.mismatched_sas` is not an explanation.
 String describeVerificationEnd(VerificationSession session) {
-  final code = session.request.canceledCode;
+  final code = session.canceledCode;
   return switch (code) {
     'm.mismatched_sas' => l10n.codesDidNotMatch,
     'm.user' => l10n.cancelled2,

@@ -32,20 +32,60 @@ class VerificationDialog extends ConsumerStatefulWidget {
   final VerificationSession session;
 
   /// Takes ownership of [session] and disposes it when the dialog closes.
+  ///
+  /// "Try again" after a failure closes the card with `true`: the old request
+  /// is over for good, so a new one goes out to the same person or session
+  /// and the card opens again on that.
   static Future<void> show(
     BuildContext context,
-    VerificationSession session,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      // Dismissing by clicking away would silently abandon a verification the
-      // other side is still waiting on. Every exit goes through a button that
-      // cancels properly.
-      barrierDismissible: false,
-      builder: (_) => VerificationDialog(session: session),
-    );
-    await session.cancel();
-    session.dispose();
+    VerificationSession session, {
+    @visibleForTesting
+    Future<KeyVerification?> Function(VerificationSession ended)? restart,
+  }) async {
+    var current = session;
+    while (true) {
+      final retry = await showDialog<bool>(
+        context: context,
+        // Dismissing by clicking away would silently abandon a verification
+        // the other side is still waiting on. Every exit goes through a
+        // button that cancels properly.
+        barrierDismissible: false,
+        builder: (_) => VerificationDialog(session: current),
+      );
+      await current.cancel();
+      final ended = current;
+      if (retry != true || !context.mounted) {
+        ended.dispose();
+        return;
+      }
+
+      // The card is gone by now: a new request that cannot go out says so
+      // rather than leaving "Try again" without an answer.
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      void failed() => messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.verificationFailed)),
+      );
+      final KeyVerification? next;
+      try {
+        next = await (restart ?? (s) => restartVerification(s.request))(ended);
+      } catch (error) {
+        debugPrint('Starting the verification again failed: $error');
+        failed();
+        return;
+      } finally {
+        ended.dispose();
+      }
+      if (next == null) {
+        failed();
+        return;
+      }
+      if (!context.mounted) {
+        await next.cancel();
+        next.dispose();
+        return;
+      }
+      current = VerificationSession(next);
+    }
   }
 
   @override
@@ -293,6 +333,15 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
           close,
           key: const Key('verification_close'),
         );
+        // Answered on another device: that one carries on, there is nothing
+        // to try again here.
+        if (_session.canceledCode != 'm.accepted') {
+          right = _VerifyAction.primary(
+            l10n.tryAgain,
+            () => Navigator.of(context).pop(true),
+            key: const Key('verification_try_again'),
+          );
+        }
       case _:
         body = _VerifyWaiting(
           state == KeyVerificationState.waitingSas
@@ -324,6 +373,21 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
     if (key.replaceAll(RegExp(r'\s'), '').length < 8) return;
     await _session.unlockSsss(key);
   }
+}
+
+/// A new request to whoever [ended] was with: the same session of ours, or
+/// the same person. Null when their keys are no longer known.
+Future<KeyVerification?> restartVerification(KeyVerification ended) async {
+  final client = ended.client;
+  final keys = client.userDeviceKeys[ended.userId];
+  if (keys == null) return null;
+  if (ended.userId == client.userID) {
+    // A request to all our sessions has '*' here; a single one, its id.
+    if (keys.deviceKeys[ended.deviceId] case final device?) {
+      return device.startVerification();
+    }
+  }
+  return keys.startVerification();
 }
 
 String _qrScannedQuestion(String other) => l10n.codeScannedDoesOther(other);

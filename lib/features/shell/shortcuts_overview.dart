@@ -41,6 +41,7 @@ class ShortcutsOverview extends ConsumerWidget {
         [
           for (final action in AppHotkey.values)
             if (app[action]!.isBound) (action.label, _chordLabel(app[action]!)),
+          (l10n.switcherOpenBeside, '$mod + Enter'),
         ],
       ),
       (

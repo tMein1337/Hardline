@@ -75,6 +75,9 @@ class FakeCallController extends ChangeNotifier
   bool get screenSharing => false;
 
   @override
+  Future<int?> roundTripMs() async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

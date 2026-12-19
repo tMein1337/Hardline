@@ -270,6 +270,12 @@
   "beginningConversation": "This is the beginning of this conversation.",
   "beingCallChangeRoom": "Being in a call is a change to the room, so it needs permission of its own or it inherits the one for settings.",
   "belowSideCardOwn": "Below the side card, own tabs",
+  "besideHint": "{key}↵ beside",
+  "@besideHint": {
+    "placeholders": {
+      "key": {}
+    }
+  },
   "block": "Block",
   "bold": "Bold",
   "bothSessionsTrustEach": "Both sessions trust each other. Every app sees {peer} as verified.",
@@ -898,6 +904,7 @@
       "error": {}
     }
   },
+  "couldNotSendReply": "Could not send the reply.",
   "couldNotShareLocation": "Could not share the location: {error}",
   "@couldNotShareLocation": {
     "placeholders": {
@@ -1114,6 +1121,13 @@
   "@dmRoomName": {
     "placeholders": {
       "roomName": {}
+    }
+  },
+  "doneTotalPaused": "{done} of {total} · paused",
+  "@doneTotalPaused": {
+    "placeholders": {
+      "done": {},
+      "total": {}
     }
   },
   "doNotDisturb": "Do not disturb",
@@ -1989,6 +2003,33 @@
   "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",
+  "openInRoom": "Open in {room}",
+  "@openInRoom": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "paused": "Paused",
+  "pingMs": "{ms} ms",
+  "@pingMs": {
+    "placeholders": {
+      "ms": {}
+    }
+  },
+  "pingTooltip": "Connected via LiveKit · {ms} ms round trip",
+  "@pingTooltip": {
+    "placeholders": {
+      "ms": {}
+    }
+  },
+  "replyHere": "Reply here",
+  "replyToName": "Reply to {name}",
+  "@replyToName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "resume": "Resume",
   "signIn": "Sign in",
   "log2": "Log",
   "logCallConnectionDetails": "Log call connection details",
@@ -3139,6 +3180,7 @@
   "nothingPinnedHintCanPin": "Hover over a message and click the pin icon. Everyone in this room will see it here.",
   "nothingPinnedHintCannotPin": "Moderators can pin important messages. They will show up here.",
   "onlyModeratorsCanPin": "Only moderators can pin and unpin here.",
+  "switcherOpenBeside": "Open beside, in the quick switcher",
   "unpinAllEllipsis": "Unpin all…",
   "unpinAllCountMessages": "Unpin all {count} messages?",
   "@unpinAllCountMessages": {"placeholders": {"count": {"type": "int"}}},
@@ -3157,6 +3199,7 @@
   "jumpToMessageFrom": "Jump to the message from {name}, {date}",
   "@jumpToMessageFrom": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
   "showMore": "Show more",
+  "verificationRequestSetAside": "Verification request set aside.",
   "viewAllPins": "View all",
   "jumpToLatest": "Jump to latest",
   "placeholder": "Placeholder",

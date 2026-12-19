@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
 import 'chat_windows.dart';
@@ -141,6 +142,10 @@ bool opensBeside() {
       ? keyboard.isMetaPressed
       : keyboard.isControlPressed;
 }
+
+/// The modifier of [opensBeside], as a shortcut hint writes it.
+String get besideKeyLabel =>
+    defaultTargetPlatform == TargetPlatform.macOS ? '⌘' : '${l10n.ctrl}+';
 
 /// What a click on a room in a list does: brings its window forward when it
 /// has one, in a window of its own with Shift ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in

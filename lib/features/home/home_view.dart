@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../phone/phone_layout.dart';
@@ -711,6 +712,8 @@ class _Row extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.below,
+    this.selected = false,
   });
 
   final Widget leading;
@@ -718,6 +721,12 @@ class _Row extends StatelessWidget {
   final Widget? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Under the subtitle, in the same column: the buttons of an opened row.
+  final Widget? below;
+
+  /// Opened: tinted like a hovered row, so it reads as one with [below].
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -729,10 +738,15 @@ class _Row extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 6),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: ShapeDecoration(
-          color: hovered && onTap != null ? colors.listItemHover : null,
+          color: selected || (hovered && onTap != null)
+              ? colors.listItemHover
+              : null,
           shape: context.shapes.row(),
         ),
         child: Row(
+          crossAxisAlignment: below == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           children: [
             leading,
             const SizedBox(width: 10),
@@ -755,6 +769,7 @@ class _Row extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       child: sub,
                     ),
+                  ?below,
                 ],
               ),
             ),
@@ -885,20 +900,78 @@ class _ForYouBody extends ConsumerWidget {
     return Column(
       children: [
         for (final (entry, read) in entries.take(kHomeListMax))
-          _ForYouRow(entry: entry, read: read),
+          // Keyed by the entry: a row's state (opened, a reply being typed)
+          // must not pass to another entry when one above leaves or arrives.
+          _ForYouRow(key: ValueKey(entry.eventId), entry: entry, read: read),
       ],
     );
   }
 }
 
-class _ForYouRow extends ConsumerWidget {
-  const _ForYouRow({required this.entry, required this.read});
+class _ForYouRow extends ConsumerStatefulWidget {
+  const _ForYouRow({super.key, required this.entry, required this.read});
 
   final ForYouEntry entry;
   final bool read;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ForYouRow> createState() => _ForYouRowState();
+}
+
+/// A click opens the row rather than leaving Home: "Reply here" answers in
+/// place, "Open in #room" goes there. Read only once answered or visited,
+/// because a read entry leaves the list.
+class _ForYouRowState extends ConsumerState<_ForYouRow> {
+  bool _open = false;
+  bool _replying = false;
+  bool _sending = false;
+  final _reply = TextEditingController();
+  final _replyFocus = FocusNode();
+
+  ForYouEntry get _entry => widget.entry;
+
+  @override
+  void dispose() {
+    _reply.dispose();
+    _replyFocus.dispose();
+    super.dispose();
+  }
+
+  void _visit() {
+    ref.read(forYouProvider.notifier).markRead(_entry);
+    if (_entry.kind == ForYouKind.reaction) {
+      openRoom(ref, _entry.roomId);
+    } else {
+      jumpToMessage(ref, _entry.roomId, _entry.eventId);
+    }
+  }
+
+  void _startReply() {
+    setState(() => _replying = true);
+    _replyFocus.requestFocus();
+  }
+
+  Future<void> _send() async {
+    if (_sending || _reply.text.trim().isEmpty) return;
+    setState(() => _sending = true);
+    final client = ref.read(clientProvider);
+    final notifier = ref.read(forYouProvider.notifier);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final sent = await replyFromHome(client, _entry, _reply.text);
+    if (!mounted) return;
+    if (sent) {
+      // Answered: it has been dealt with, and leaves the list.
+      notifier.markRead(_entry);
+    } else {
+      setState(() => _sending = false);
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.couldNotSendReply)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = _entry;
+    final read = widget.read;
     final colors = context.colors;
     final client = ref.watch(clientProvider);
     final room = client.getRoomById(entry.roomId);
@@ -906,17 +979,16 @@ class _ForYouRow extends ConsumerWidget {
     final name = displaySafeName(
       user?.calcDisplayname() ?? localpartOf(entry.senderId),
     );
+    // A reaction is on a message of yours: nothing of theirs to answer.
+    final canReply = entry.kind != ForYouKind.reaction && room != null;
 
     return _Row(
       key: Key('home_for_you_${entry.eventId}'),
-      onTap: () {
-        ref.read(forYouProvider.notifier).markRead(entry);
-        if (entry.kind == ForYouKind.reaction) {
-          openRoom(ref, entry.roomId);
-        } else {
-          jumpToMessage(ref, entry.roomId, entry.eventId);
-        }
-      },
+      selected: _open,
+      onTap: () => setState(() {
+        _open = !_open;
+        if (!_open) _replying = false;
+      }),
       leading: MxAvatar(
         name: name,
         seed: entry.senderId,
@@ -939,6 +1011,32 @@ class _ForYouRow extends ConsumerWidget {
         entry.text,
         style: TextStyle(color: read ? colors.textMuted : colors.textPrimary),
       ),
+      below: !_open
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 2),
+              child: _replying
+                  ? _replyField(context, name)
+                  : Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (canReply)
+                          _PillButton(
+                            key: Key('home_for_you_reply_${entry.eventId}'),
+                            label: l10n.replyHere,
+                            onTap: _startReply,
+                          ),
+                        _PillButton(
+                          key: Key('home_for_you_open_${entry.eventId}'),
+                          label: room == null
+                              ? l10n.open
+                              : l10n.openInRoom(_roomName(room)),
+                          onTap: _visit,
+                        ),
+                      ],
+                    ),
+            ),
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -953,6 +1051,35 @@ class _ForYouRow extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _replyField(BuildContext context, String name) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            setState(() => _replying = false),
+      },
+      child: TextField(
+        key: Key('home_for_you_reply_field_${_entry.eventId}'),
+        controller: _reply,
+        focusNode: _replyFocus,
+        enabled: !_sending,
+        style: context.text.inputText,
+        textInputAction: TextInputAction.send,
+        onSubmitted: (_) => _send(),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: l10n.replyToName(name),
+          suffixIcon: IconButton(
+            key: Key('home_for_you_send_${_entry.eventId}'),
+            tooltip: l10n.send,
+            iconSize: 16,
+            onPressed: _sending ? null : _send,
+            icon: const Icon(Icons.send_rounded),
+          ),
+        ),
       ),
     );
   }

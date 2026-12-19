@@ -331,6 +331,10 @@ class LiveKitCallController extends ChangeNotifier {
   /// The live LiveKit room, for UI that renders participants and tracks.
   lk.Room? get liveKitRoom => _room;
 
+  /// The round trip to the SFU in milliseconds, for the ping in the top bar.
+  /// Null outside a call or before WebRTC has measured one.
+  Future<int?> roundTripMs() => currentRoundTripMs(_room);
+
   /// Joins the call in [matrixRoomId], switching rooms if already in another.
   ///
   /// Switching is a leave followed by a join rather than two overlapping

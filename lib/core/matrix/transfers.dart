@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../l10n/l10n.dart';
+import 'media_limit.dart';
 
 enum TransferKind { upload, download }
 
@@ -37,7 +38,19 @@ class Transfer {
   /// Set by whoever can stop it.
   VoidCallback? onCancel;
 
+  /// Whether the bytes are held back for now. Still [running]: a paused
+  /// transfer has not ended, it waits for [Transfers.resume].
+  bool get paused => _resumed != null;
+  Completer<void>? _resumed;
+
+  /// Set once the bytes pass through [ProgressHttpClient], which is what
+  /// holds them back; a file the SDK had cached never gets that far.
+  bool pausable = false;
+
   bool get running => state == TransferState.running;
+
+  /// Completes at once unless paused, otherwise when resumed or ended.
+  Future<void> whilePaused() => _resumed?.future ?? Future.value();
 
   /// 0–1, or null when the size is unknown.
   double? get fraction =>
@@ -106,8 +119,29 @@ class Transfers extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Holds [transfer]'s bytes back until [resume]. The connection stays
+  /// open; the server may give up on it after a long pause, and the transfer
+  /// then fails like any other.
+  void pause(Transfer transfer) {
+    if (!transfer.running || !transfer.pausable || transfer.paused) return;
+    transfer._resumed = Completer<void>();
+    notifyListeners();
+  }
+
+  void resume(Transfer transfer) {
+    final resumed = transfer._resumed;
+    if (resumed == null) return;
+    transfer._resumed = null;
+    resumed.complete();
+    notifyListeners();
+  }
+
   void finish(Transfer transfer, TransferState state) {
     if (!transfer.running) return;
+    // Whatever waits for the bytes goes on and finds the transfer ended.
+    final resumed = transfer._resumed;
+    transfer._resumed = null;
+    resumed?.complete();
     transfer.state = state;
     if (state == TransferState.done && transfer.total > 0) {
       transfer.done = transfer.total;
@@ -120,6 +154,15 @@ class Transfers extends ChangeNotifier {
     transfer.onCancel?.call();
     finish(transfer, TransferState.cancelled);
   }
+
+  /// Runs [body] with the media downloads it starts counted as [transfer]'s,
+  /// so that [ProgressHttpClient] can hold their bytes back on [pause]. A
+  /// zone value rather than a lookup by URL: the SDK builds the URL, and the
+  /// same file may be fetched for a thumbnail at the same time.
+  static Future<T> downloading<T>(
+    Transfer transfer,
+    Future<T> Function() body,
+  ) => runZoned(body, zoneValues: {_downloadKey: transfer});
 
   void clearFinished() {
     _all.removeWhere((t) => !t.running);
@@ -151,6 +194,8 @@ class Transfers extends ChangeNotifier {
   }
 }
 
+final _downloadKey = Object();
+
 /// Wraps the SDK's HTTP client to count the bytes of media uploads as they
 /// go out, which the SDK itself does not.
 class ProgressHttpClient extends http.BaseClient {
@@ -162,6 +207,27 @@ class ProgressHttpClient extends http.BaseClient {
 
   static const _chunk = 64 * 1024;
 
+  /// How often a paused download says it is still there; well under the
+  /// SDK's 35 s default timeout for a response stream.
+  @visibleForTesting
+  static Duration keepAlive = const Duration(seconds: 10);
+
+  /// Waits until [transfer] is no longer paused, or [after] has passed:
+  /// true when it is still paused then.
+  static Future<bool> _pausedFor(Transfer transfer, Duration after) {
+    final result = Completer<bool>();
+    final timer = Timer(after, () {
+      if (!result.isCompleted) result.complete(true);
+    });
+    unawaited(
+      transfer.whilePaused().then((_) {
+        timer.cancel();
+        if (!result.isCompleted) result.complete(false);
+      }),
+    );
+    return result.future;
+  }
+
   static bool _isUpload(http.BaseRequest request) =>
       request.method == 'POST' &&
       (request.url.path.endsWith('/media/v3/upload') ||
@@ -169,6 +235,11 @@ class ProgressHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (Zone.current[_downloadKey] case final Transfer transfer
+        when request.method == 'GET' &&
+            MediaLimitHttpClient.isMediaDownload(request.url)) {
+      return _download(request, transfer);
+    }
     if (request is! http.Request || !_isUpload(request)) {
       return _inner.send(request);
     }
@@ -183,8 +254,10 @@ class ProgressHttpClient extends http.BaseClient {
     // backpressure, so every chunk would be queued at once, the count would
     // read 100 % before the first byte left, and cancelling would find nothing
     // left to stop. A generator only runs on when the socket asks for more.
+    transfer.pausable = true;
     Stream<List<int>> body() async* {
       for (var at = 0; at < bytes.length; at += _chunk) {
+        await transfer.whilePaused();
         if (cancelled) throw const _UploadCancelled();
         final end = math.min(at + _chunk, bytes.length);
         yield Uint8List.sublistView(bytes, at, end);
@@ -214,6 +287,40 @@ class ProgressHttpClient extends http.BaseClient {
       );
       rethrow;
     }
+  }
+
+  /// A media download for [transfer]: its body is read only while the
+  /// transfer is not paused. An `await for` stops reading the socket while
+  /// its body waits, so a pause reaches the server as TCP backpressure.
+  Future<http.StreamedResponse> _download(
+    http.BaseRequest request,
+    Transfer transfer,
+  ) async {
+    final response = await _inner.send(request);
+    transfer.pausable = true;
+    Stream<List<int>> body() async* {
+      await for (final chunk in response.stream) {
+        // The SDK wraps this client in a `FixedTimeoutHttpClient`, which
+        // fails a response stream that goes [keepAlive] without an event.
+        // An empty chunk now and then keeps a long pause from counting as a
+        // dead connection; it adds no bytes.
+        while (transfer.paused) {
+          if (await _pausedFor(transfer, keepAlive)) yield const <int>[];
+        }
+        yield chunk;
+      }
+    }
+
+    return http.StreamedResponse(
+      http.ByteStream(body()),
+      response.statusCode,
+      contentLength: response.contentLength,
+      request: response.request,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+    );
   }
 
   @override

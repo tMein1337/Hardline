@@ -135,6 +135,18 @@ void main() {
     expect((actions.single as OpenRoomAction).roomId, _lobby);
   });
 
+  testWidgets('Ctrl+Enter opens the room beside the chat', (tester) async {
+    await pump(tester);
+    await type(tester, 'lob');
+    expect(find.textContaining('beside'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(actions.single, isA<OpenBesideAction>());
+    expect((actions.single as OpenBesideAction).roomId, _lobby);
+  });
+
   testWidgets('messages from the index, narrowed by scope', (tester) async {
     await pump(tester);
     await type(tester, 'deploy');

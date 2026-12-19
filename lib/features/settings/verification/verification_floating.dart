@@ -812,6 +812,7 @@ class VerificationButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.danger = false,
+    this.neutral = false,
     this.compact = false,
   });
 
@@ -821,6 +822,9 @@ class VerificationButton extends StatelessWidget {
   /// Red and quiet; otherwise the strong primary button.
   final bool danger;
 
+  /// Quiet and grey, like "Show" on the notice.
+  final bool neutral;
+
   /// 32 px high, for the request card.
   final bool compact;
 
@@ -829,6 +833,8 @@ class VerificationButton extends StatelessWidget {
     return _VerifyButton(
       danger
           ? _VerifyAction.danger(label, onPressed)
+          : neutral
+          ? _VerifyAction.neutral(label, onPressed)
           : _VerifyAction.primary(label, onPressed),
       height: compact ? 32 : 38,
     );

@@ -111,6 +111,12 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   @override
   ReceiveLimit receiveLimitFor(String userId) => ReceiveLimit.none;
 
+  /// The ping the top bar shows; null hides it.
+  int? rtt;
+
+  @override
+  Future<int?> roundTripMs() async => rtt;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -338,6 +344,37 @@ void main() {
       expect(call.left, isTrue);
       // The clock.
       await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('the top bar shows the ping once there is one', (tester) async {
+      await pump(
+        tester,
+        prefs: {
+          'call_view_v1': jsonEncode(
+            const CallViewPrefs(hideBars: false).toJson(),
+          ),
+        },
+      );
+      expect(find.byKey(const Key('call_top_ping')), findsNothing);
+
+      call.rtt = 24;
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const Key('call_top_ping')), findsOneWidget);
+      expect(find.text('24 ms'), findsOneWidget);
+
+      call.rtt = 180;
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('180 ms'), findsOneWidget);
+    });
+
+    test('the ping turns amber, then red, as the round trip grows', () {
+      const good = Color(0xFF00FF00);
+      const fair = Color(0xFFFFFF00);
+      const poor = Color(0xFFFF0000);
+      expect(pingColor(24, good, fair, poor), good);
+      expect(pingColor(150, good, fair, poor), good);
+      expect(pingColor(220, good, fair, poor), fair);
+      expect(pingColor(450, good, fair, poor), poor);
     });
 
     testWidgets('the call moves into the side card and back', (tester) async {
