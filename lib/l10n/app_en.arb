@@ -3117,6 +3117,12 @@
   "allPinsRemovedForEveryone": "All pins removed for everyone",
   "jumpToMessage": "Jump to message",
   "unpinForEveryone": "Unpin for everyone",
+  "jumpToMessageFromName": "Jump to the message from {name}",
+  "@jumpToMessageFromName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "jumpToMessageFrom": "Jump to the message from {name}, {date}",
   "@jumpToMessageFrom": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
   "showMore": "Show more",
@@ -3413,6 +3419,7 @@
   },
   "replyThread": "Reply in thread",
   "replyThread2": "Reply in thread…",
+  "replyToLead": "Reply to ",
   "replyingToLead": "Replying to ",
   "report": "Report",
   "report2": "Report…",
