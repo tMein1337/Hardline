@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/accounts/account_windows.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/first_start_tour.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
@@ -55,6 +56,7 @@ void main() {
       WidgetTester tester, {
       Map<String, Object> values = const {},
       AppLayout layout = AppLayout.simple,
+      String? windowAccount,
     }) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
@@ -67,6 +69,7 @@ void main() {
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
+            windowAccountProvider.overrideWithValue(windowAccount),
           ],
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
@@ -111,6 +114,18 @@ void main() {
       expect(shown.top + 28, moreOrLessEquals(name.center.dy, epsilon: 1));
       // The first step cannot go back.
       expect(find.byKey(const Key('tour_back')), findsNothing);
+    });
+
+    testWidgets('does not start in a window opened for another account', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        values: {_tourKey: 'pending'},
+        windowAccount: 'account-2',
+      );
+      expect(c.read(tourProvider), isNull);
+      expect(find.byKey(const Key('tour_next')), findsNothing);
     });
 
     testWidgets('walks through all five steps and is then done', (

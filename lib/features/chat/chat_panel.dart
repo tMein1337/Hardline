@@ -173,6 +173,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     key: ValueKey(roomId),
                     roomId: roomId,
                     roomName: header.name,
+                    tourTarget: true,
                   ),
                 ],
               ),

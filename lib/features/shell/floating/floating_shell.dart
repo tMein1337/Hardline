@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
+import '../../accounts/account_windows.dart';
 import '../split_chat_area.dart';
 import '../../voice/floating/pip_card.dart';
 import 'fill_cards.dart';
@@ -75,8 +76,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   void initState() {
     super.initState();
     // The first time the window opens after a first sign-in here, the tour
-    // starts once the cards it points at are laid out.
-    if (firstStartTourPending(ref.read(prefsProvider))) {
+    // starts once the cards it points at are laid out. Only in the main
+    // window: one opened with "Open in new window" reads the same setting,
+    // and would show it a second time beside the first.
+    if (!ref.read(isAccountWindowProvider) &&
+        firstStartTourPending(ref.read(prefsProvider))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(tourProvider) == null) {
           ref.read(tourProvider.notifier).start();
