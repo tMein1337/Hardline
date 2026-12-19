@@ -42,6 +42,7 @@ Map<String, List<String>> get advancedColorGroups => <String, List<String>>{
   ],
   l10n.accentStates: [
     ColorSlot.accent,
+    ColorSlot.switchOn,
     ColorSlot.danger,
     ColorSlot.success,
     ColorSlot.warning,

@@ -480,10 +480,10 @@ class FloatingSettingsTheme extends StatelessWidget {
           ),
         ),
         switchTheme: SwitchThemeData(
-          thumbColor: WidgetStatePropertyAll(colors.textHeader),
+          thumbColor: WidgetStatePropertyAll(colors.switchThumb),
           trackColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? colors.accent
+                ? colors.switchOn
                 : colors.textHeader.withValues(alpha: 0.16),
           ),
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),

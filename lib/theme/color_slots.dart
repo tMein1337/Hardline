@@ -42,6 +42,12 @@ abstract final class ColorSlot {
   /// card, so a selection on a card is a lighter card rather than a tint.
   static const cardSelected = 'cardSelected';
 
+  /// The track of a switch that is on. Inherited: a light neutral worked out
+  /// from the text colour, so on and off differ by lightness rather than by
+  /// hue and the accent stays for the one main action. A theme can set it
+  /// back to the accent.
+  static const switchOn = 'switchOn';
+
   // Interaction states.
   static const messageHover = 'messageHover';
   static const listItemHover = 'listItemHover';
@@ -134,6 +140,7 @@ abstract final class ColorSlot {
     menuSurface,
     menuHighlight,
     cardSelected,
+    switchOn,
     messageHover,
     listItemHover,
     listItemSelected,
@@ -201,6 +208,7 @@ abstract final class ColorSlot {
     menuSurface: [cardSurface, textHeader],
     menuHighlight: [accent],
     cardSelected: [cardSurface, textHeader],
+    switchOn: [textHeader, cardSurface],
   };
 
   static bool isInherited(String slot) => inherited.containsKey(slot);
@@ -222,6 +230,11 @@ abstract final class ColorSlot {
         return read(accent);
       case cardSelected:
         return Color.lerp(read(cardSurface), read(textHeader), 0.10)!;
+      case switchOn:
+        // #C9C9CE-ish on the default dark theme: light, but far enough from
+        // the text colour that the knob (see [AppPalette.switchThumb]) stands
+        // out on it.
+        return Color.lerp(read(textHeader), read(cardSurface), 0.20)!;
     }
     throw ArgumentError.value(slot, 'slot', 'is not an inherited slot');
   }
@@ -239,6 +252,7 @@ abstract final class ColorSlot {
     menuSurface => l10n.colorSlotMenuSurface,
     menuHighlight => l10n.colorSlotMenuHighlight,
     cardSelected => l10n.colorSlotCardSelected,
+    switchOn => l10n.colorSlotSwitchOn,
     messageHover => l10n.colorSlotMessageHover,
     listItemHover => l10n.colorSlotListItemHover,
     listItemSelected => l10n.colorSlotListItemSelected,
@@ -388,6 +402,25 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get menuSurface => slot(ColorSlot.menuSurface);
   Color get menuHighlight => slot(ColorSlot.menuHighlight);
   Color get cardSelected => slot(ColorSlot.cardSelected);
+  Color get switchOn => slot(ColorSlot.switchOn);
+
+  /// The knob of a switch: the lighter of the text and card colours, so it is
+  /// a light knob on a dark theme and a light theme alike, and the track
+  /// behind it (light or dark, on or off) decides the state.
+  Color get switchThumb =>
+      textHeader.computeLuminance() >= cardSurface.computeLuminance()
+      ? textHeader
+      : cardSurface;
+
+  /// Text on a [switchOn] fill (a day chip that is on, say): whichever of the
+  /// text and card colours stands further from it in lightness.
+  Color get textOnSwitchOn {
+    final fill = switchOn.computeLuminance();
+    return (textHeader.computeLuminance() - fill).abs() >=
+            (cardSurface.computeLuminance() - fill).abs()
+        ? textHeader
+        : cardSurface;
+  }
 
   Color get messageHover => slot(ColorSlot.messageHover);
   Color get listItemHover => slot(ColorSlot.listItemHover);

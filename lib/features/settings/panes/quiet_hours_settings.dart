@@ -186,7 +186,7 @@ class _DayToggle extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered) {
         final fill = on
-            ? colors.accent
+            ? colors.switchOn
             : hovered
             ? Color.alphaBlend(
                 colors.textHeader.withValues(alpha: 0.08),
@@ -208,7 +208,7 @@ class _DayToggle extends StatelessWidget {
               fontSize: context.text.sized(12),
               fontWeight: FontWeight.w600,
               color: on
-                  ? colors.textOnAccent
+                  ? colors.textOnSwitchOn
                   : hovered
                   ? colors.textHeader
                   : colors.textPrimary,
