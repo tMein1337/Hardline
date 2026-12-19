@@ -136,6 +136,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # All tags, to tell whether this one is the newest release.
+          fetch-depth: 0
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -149,7 +151,10 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hardline-web"
           version="${GITHUB_REF_NAME#v}"
           tags=(-t "$image:$version")
-          if [[ "$version" != *-* ]]; then
+          # `latest` only moves forward: a fix for an older line, tagged
+          # after a newer release, does not take it.
+          newest="$(git tag -l 'v*' | sed 's/^v//' | awk '!/-/' | sort -V | tail -n 1)"
+          if [[ "$version" != *-* && "$version" == "$newest" ]]; then
             tags+=(-t "$image:latest")
           fi
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

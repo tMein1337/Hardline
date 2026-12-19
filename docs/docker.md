@@ -87,14 +87,15 @@ temporary files, inside the container, and needs no volume.
 - `latest`: the newest release that is not a pre-release. There is none yet.
 
 Each image is built for `linux/amd64` and `linux/arm64` by the release's CI
-run, from the release tag. To update:
+run, from the release tag. To update, set the new version in `compose.yaml`
+(with `latest` there, skip that), then:
 
 ```sh
 docker compose pull && docker compose up -d
 ```
 
-or, without Compose, remove the container and run the new tag. Open tabs
-switch to the new version when they are reloaded.
+Without Compose, remove the container and run it again with the new tag.
+Open tabs switch to the new version when they are reloaded.
 
 ## Building the image yourself
 
