@@ -96,8 +96,11 @@ individual rule below.
 
 Hardline's look is deliberate: a black panel, an orange accent, square-cut
 markers, and instrument colours that mean the same thing everywhere — green for
-normal, amber for caution, red for warning. If you are changing visual design,
-say in the pull request how the change fits that language.
+normal, amber for caution, red for warning. The accent is kept for the one
+main button of a page; switches and other on/off controls are neutral, light
+when on and dark when off (colour slot "Switch on", which a theme can set back
+to the accent). If you are changing visual design, say in the pull request how
+the change fits that language.
 
 ## License headers
 
