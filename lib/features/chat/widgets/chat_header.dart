@@ -21,7 +21,6 @@ import '../../voice/voice_participants_provider.dart';
 import 'chat_more_menu.dart';
 import 'transfer_progress.dart';
 import 'pinned_banner.dart';
-import '../chat_prefs.dart';
 import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
@@ -53,20 +52,15 @@ class ChatHeader extends ConsumerWidget {
     final colors = context.colors;
     final viewId = ChatWindowScope.viewIdOf(context);
     final inWindow = viewId != null;
-    // With the strip under the header switched off, the pins are a button
-    // away instead — never nowhere.
-    //
-    // In the floating layouts the button stays whenever there are pins: it
-    // opens the side card's "Pinned" tab, which the strip only points to.
+    // The pins are a button away whenever there are any: the strip under the
+    // header shows one at a time, the button all of them (in the floating
+    // layouts as the side card's "Pinned" tab).
     final pinCount = ref.watch(pinnedMessagesProvider(header.id)).ids.length;
     ref.watch(callInSideCardProvider);
     ref.watch(callStatusTickProvider);
     ref.watch(activeRoomIdProvider);
     final pinsInSideCard = pinsGoToSideCard(context, ref.read, header.id);
-    final pinsButton =
-        pinCount > 0 &&
-        (pinsInSideCard ||
-            !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner)));
+    final pinsButton = pinCount > 0;
     final pinsTabOpen =
         pinsInSideCard &&
         ref.watch(sideCardShownProvider) &&

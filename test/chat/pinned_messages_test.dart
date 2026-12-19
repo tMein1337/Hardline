@@ -171,14 +171,34 @@ void main() {
       expect(find.byKey(const Key('pinned_banner')), findsNothing);
     });
 
-    testWidgets('lists every pin, and a moderator can unpin from there', (
+    testWidgets('has no list button: that is the header\'s pin button', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([r'$1', r'$2']);
+      await pump(tester, const PinnedBanner(roomId: _room));
+      expect(find.byKey(const Key('pinned_banner')), findsOneWidget);
+      expect(find.byIcon(Icons.list), findsNothing);
+      expect(find.text('View all'), findsNothing);
+    });
+
+    testWidgets('the list shows every pin, and a moderator can unpin there', (
       tester,
     ) async {
       final room = client.addRoom(_room, levels: {client.me: 50});
       pin([r'$1', r'$2']);
-      await pump(tester, const PinnedBanner(roomId: _room));
+      await pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            key: const Key('open_pins'),
+            onPressed: () => showPinnedMessages(context, _room),
+            child: const Text('Pins'),
+          ),
+        ),
+      );
 
-      await tester.tap(find.byKey(const Key('pinned_banner_list')));
+      await tester.tap(find.byKey(const Key('open_pins')));
       await tester.pumpAndSettle();
       expect(find.text('2 pinned messages'), findsOneWidget);
 
@@ -695,7 +715,7 @@ void main() {
           .showTab(SideTab.threads);
 
       await openPinnedTab(container);
-      // "View all" in the banner while they are already open.
+      // The header's pin button while they are already open.
       await openPinnedTab(container);
       await closePinnedTab(container);
       expect(container.read(shellPrefsProvider).sideTab, SideTab.threads);
