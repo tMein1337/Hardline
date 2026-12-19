@@ -244,18 +244,24 @@ ThemeData buildThemeData(
       titleTextStyle: typography.messageBody,
       subtitleTextStyle: typography.subtitle,
     ),
+    // Neutral, like the settings' own switch: on is a light track, off a dark
+    // one, and the knob carries a shadow so it shows on either.
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? colors.accent
+            ? colors.switchThumb
             : colors.textMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? colors.accent.withValues(alpha: 0.35)
+            ? colors.switchOn
             : colors.inputBackground,
       ),
-      trackOutlineColor: WidgetStatePropertyAll(colors.inputBorder),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : colors.inputBorder,
+      ),
     ),
     sliderTheme: SliderThemeData(
       activeTrackColor: colors.volumeSliderActive,

@@ -271,6 +271,65 @@ void main() {
       }
     });
   });
+
+  // The concept's rule: on is a light neutral track, off a dark one, told
+  // apart by lightness rather than colour; the accent stays for the one main
+  // button of a page.
+  group('switches', () {
+    test('on is a light neutral on the default theme, not the accent', () {
+      const colors = AppPalettes.dark;
+      expect(colors.hasOwn(ColorSlot.switchOn), isFalse);
+      expect(colors.switchOn, isNot(colors.accent));
+      final hsv = HSVColor.fromColor(colors.switchOn);
+      expect(hsv.saturation, lessThan(0.05));
+      expect(hsv.value, closeTo(0.79, 0.03)); // #C9C9CE
+      expect(colors.switchThumb, colors.textHeader);
+    });
+
+    for (final entry in AppPalettes.byIdMap.entries) {
+      test('"${entry.key}" tells on from off by lightness', () {
+        final colors = entry.value;
+        final off = Color.alphaBlend(
+          colors.textHeader.withValues(alpha: 0.16),
+          colors.cardSurface,
+        );
+        expect(
+          _contrast(colors.switchOn, off),
+          greaterThanOrEqualTo(3.0),
+          reason: 'on track against off track',
+        );
+        // The knob is the lighter of text and card on purpose, so it is light
+        // on the light track of a dark theme and on the off track of a light
+        // one; its shadow carries the edge there, as in the concept.
+        expect(
+          colors.switchThumb.computeLuminance(),
+          greaterThanOrEqualTo(colors.switchOn.computeLuminance()),
+          reason: 'a light knob',
+        );
+        expect(
+          _contrast(colors.textOnSwitchOn, colors.switchOn),
+          greaterThanOrEqualTo(4.5),
+          reason: 'text on a chip that is on',
+        );
+      });
+    }
+
+    test('follows the text colour until a theme sets it', () {
+      const white = Color(0xFFFFFFFF);
+      final brighter = AppPalettes.dark.copyWith(
+        slots: {ColorSlot.textHeader: white},
+      );
+      expect(brighter.switchOn, isNot(AppPalettes.dark.switchOn));
+
+      final accented = AppPalettes.dark.applyOverrides({
+        ColorSlot.switchOn: AppPalettes.dark.accent.toARGB32(),
+      });
+      expect(accented.switchOn, AppPalettes.dark.accent);
+      expect(accented.diffFrom(AppPalettes.dark), {
+        ColorSlot.switchOn: AppPalettes.dark.accent.toARGB32(),
+      });
+    });
+  });
 }
 
 /// The WCAG contrast ratio of two opaque colours.

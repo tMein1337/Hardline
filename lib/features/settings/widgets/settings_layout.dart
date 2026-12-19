@@ -777,7 +777,9 @@ class SettingsToggleRow extends StatelessWidget {
   }
 }
 
-/// The design's switch: 38 by 22, accent when on.
+/// The design's switch: 38 by 22, a light neutral track when on
+/// ([AppPalette.switchOn]) and a dark one when off, so the state reads by
+/// lightness and the accent stays for the page's main button.
 class CompactSwitch extends StatelessWidget {
   const CompactSwitch({super.key, required this.value, this.onChanged});
 
@@ -800,7 +802,7 @@ class CompactSwitch extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             color: value
-                ? colors.accent
+                ? colors.switchOn
                 : colors.textHeader.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(11),
           ),
@@ -813,8 +815,17 @@ class CompactSwitch extends StatelessWidget {
               height: 18,
               margin: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                color: colors.textHeader,
+                color: colors.switchThumb,
                 shape: BoxShape.circle,
+                // Light knob on a light track: the shadow is what keeps its
+                // edge visible when the switch is on.
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x99000000),
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ),
           ),
