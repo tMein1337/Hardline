@@ -75,7 +75,9 @@ Name your homeserver there, so that the page cannot be used against any
 other. If your Matrix IDs use another domain than the homeserver
 (`@you:example.org` on `matrix.example.org`), list that domain too: the app
 looks the homeserver up there. Example:
-`"https://matrix.example.org https://example.org"`.
+`"https://matrix.example.org https://example.org"`. The container checks
+the value at start: it stops on anything but addresses separated by spaces,
+and warns in its log while the default is in use.
 
 The container listens on port **8080** and runs as the unprivileged user
 `nginx` (uid 101). It writes only its configuration at start and nginx's

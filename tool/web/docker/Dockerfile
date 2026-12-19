@@ -25,7 +25,9 @@ LABEL org.opencontainers.image.title="Hardline (web)" \
 # The default allows any server over HTTPS.
 ENV HARDLINE_CONNECT_SRC="https:"
 
-# nginx's entrypoint fills in the variable and writes conf.d/default.conf.
+# nginx's entrypoint runs the check of the variable, then fills it in and
+# writes conf.d/default.conf.
+COPY --chmod=755 15-hardline-connect-src.sh /docker-entrypoint.d/
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=app . /srv/hardline/
 
