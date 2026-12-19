@@ -521,83 +521,97 @@ class _Field extends StatelessWidget {
           borderSide: BorderSide(color: color, width: width),
         );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: context.text.subtitle.copyWith(
-                  fontSize: context.text.sized(12.5),
-                  fontWeight: FontWeight.w600,
-                  color: colors.textMuted,
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.text.subtitle.copyWith(
+                    fontSize: context.text.sized(12.5),
+                    fontWeight: FontWeight.w600,
+                    color: colors.textMuted,
+                  ),
                 ),
               ),
-            ),
-            ?labelTrailing,
-          ],
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          obscureText: obscureText,
-          autofocus: autofocus,
-          enabled: enabled,
-          style: context.text.inputText,
-          textInputAction: textInputAction,
-          onSubmitted: onSubmitted,
-          decoration: InputDecoration(
-            hintText: hintText,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 9,
-            ),
-            border: border(colors.inputBorder),
-            enabledBorder: border(
-              unreachable
-                  ? colors.danger.withValues(alpha: 0.7)
-                  : colors.inputBorder,
-            ),
-            focusedBorder: border(
-              unreachable ? colors.danger : colors.inputBorderFocused,
-              1.5,
-            ),
-            disabledBorder: border(colors.inputBorder.withValues(alpha: 0.5)),
-            suffixIcon: dot == null
-                ? null
-                : Center(
-                    widthFactor: 1,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Container(
-                        key: const Key('login_homeserver_dot'),
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: dot,
-                          shape: BoxShape.circle,
+              if (labelTrailing != null)
+                // After the field, not before it as reading order would have
+                // it: Enter in the username field moves on to the password.
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(2),
+                  child: labelTrailing!,
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(1),
+            child: TextField(
+              controller: controller,
+              obscureText: obscureText,
+              autofocus: autofocus,
+              enabled: enabled,
+              style: context.text.inputText,
+              textInputAction: textInputAction,
+              onSubmitted: onSubmitted,
+              decoration: InputDecoration(
+                hintText: hintText,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                border: border(colors.inputBorder),
+                enabledBorder: border(
+                  unreachable
+                      ? colors.danger.withValues(alpha: 0.7)
+                      : colors.inputBorder,
+                ),
+                focusedBorder: border(
+                  unreachable ? colors.danger : colors.inputBorderFocused,
+                  1.5,
+                ),
+                disabledBorder: border(
+                  colors.inputBorder.withValues(alpha: 0.5),
+                ),
+                suffixIcon: dot == null
+                    ? null
+                    : Center(
+                        widthFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Container(
+                            key: const Key('login_homeserver_dot'),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: dot,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-          ),
-        ),
-        if (note != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            note!,
-            key: const Key('login_homeserver_note'),
-            style: context.text.subtitle.copyWith(
-              fontSize: context.text.sized(12),
-              color: unreachable ? colors.danger : colors.textFaint,
+              ),
             ),
           ),
+          if (note != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              note!,
+              key: const Key('login_homeserver_note'),
+              style: context.text.subtitle.copyWith(
+                fontSize: context.text.sized(12),
+                color: unreachable ? colors.danger : colors.textFaint,
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

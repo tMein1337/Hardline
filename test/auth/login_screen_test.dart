@@ -267,7 +267,7 @@ void main() {
     expect(state.check, HomeserverCheck.found);
   });
 
-  testWidgets('Forgot it? and Create one are buttons the keyboard reaches', (
+  testWidgets('Tab goes through the fields first, then the links', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -283,23 +283,72 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tab through the whole card and note which links took focus.
-    final reached = <String>{};
-    for (var i = 0; i < 12; i++) {
+    final stops = <String, Finder>{
+      'homeserver': find.byType(TextField).at(0),
+      'username': find.byType(TextField).at(1),
+      'password': find.byType(TextField).at(2),
+      'forgot': find.byKey(const Key('login_forgot_password')),
+      'submit': find.byKey(const Key('login_submit')),
+      'create': find.byKey(const Key('login_create_account')),
+    };
+    String? focused() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) return null;
+      for (final MapEntry(:key, :value) in stops.entries) {
+        final inside = find.descendant(
+          of: value,
+          matching: find.byWidget(context.widget),
+        );
+        if (inside.evaluate().isNotEmpty) return key;
+      }
+      return null;
+    }
+
+    // The homeserver field has focus from the start.
+    final order = [focused()];
+    for (var i = 0; i < 5; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      final focused = FocusManager.instance.primaryFocus?.context;
-      for (final key in ['login_forgot_password', 'login_create_account']) {
-        final button = find.byKey(Key(key));
-        if (focused != null &&
-            find
-                .descendant(of: button, matching: find.byWidget(focused.widget))
-                .evaluate()
-                .isNotEmpty) {
-          reached.add(key);
-        }
-      }
+      order.add(focused());
     }
-    expect(reached, {'login_forgot_password', 'login_create_account'});
+    // Username straight to password, as Enter in the username field does;
+    // the links are buttons the keyboard reaches after.
+    expect(order, [
+      'homeserver',
+      'username',
+      'password',
+      'forgot',
+      'submit',
+      'create',
+    ]);
+    expect(
+      find.descendant(of: stops['forgot']!, matching: find.byType(TextButton)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a rejected certificate is not "could not reach"', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'last_homeserver': 'matrix.example',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          encryptionAvailableProvider.overrideWithValue(true),
+          loginOptionsLoaderProvider.overrideWithValue(
+            (_) async => throw const HandshakeException('bad certificate'),
+          ),
+        ],
+        child: MaterialApp(theme: theme, home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('login_homeserver_note')), findsNothing);
+    expect(find.byKey(const Key('login_homeserver_dot')), findsNothing);
   });
 }

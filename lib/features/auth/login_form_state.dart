@@ -16,7 +16,7 @@ enum HomeserverCheck {
   /// Answered: [LoginFormState.options] says how it takes a sign-in.
   found,
 
-  /// Not a server, or not reachable.
+  /// Not an address, or no connection to it.
   unreachable,
 }
 

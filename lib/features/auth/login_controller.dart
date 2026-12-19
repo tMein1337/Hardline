@@ -4,7 +4,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -77,6 +79,14 @@ String describeAuthError(Object error) {
   return error.toString();
 }
 
+/// Whether [error], from asking a homeserver what it offers, means it could
+/// not be reached at all.
+bool _unreachable(Object error) =>
+    error is SocketException ||
+    error is TimeoutException ||
+    // A browser hides the socket behind a plain ClientException.
+    (kIsWeb && error is http.ClientException);
+
 class LoginController extends Notifier<LoginFormState> {
   @override
   LoginFormState build() => const LoginFormState();
@@ -102,16 +112,30 @@ class LoginController extends Notifier<LoginFormState> {
       check: empty ? HomeserverCheck.none : HomeserverCheck.checking,
     );
     if (empty) return;
+    final Uri uri;
     try {
-      final uri = normalizeHomeserver(homeserver);
+      uri = normalizeHomeserver(homeserver);
+    } on FormatException {
+      // No address at all, so nothing to reach.
+      state = state.copyWith(check: HomeserverCheck.unreachable);
+      return;
+    }
+    try {
       final options = await ref.read(loginOptionsLoaderProvider)(uri);
       if (ticket == _discovery) {
         state = state.copyWith(options: options, check: HomeserverCheck.found);
       }
-    } catch (_) {
-      // See above. The note under the field still says so.
+    } catch (error) {
+      // See above. The note under the field says "could not reach" only for
+      // no connection at all. A rejected certificate (the connection *was*
+      // made, see describeAuthError) or an answer that is not Matrix leaves
+      // the field without a note, and a real attempt names the problem.
       if (ticket == _discovery) {
-        state = state.copyWith(check: HomeserverCheck.unreachable);
+        state = state.copyWith(
+          check: _unreachable(error)
+              ? HomeserverCheck.unreachable
+              : HomeserverCheck.none,
+        );
       }
     }
   }
