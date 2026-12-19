@@ -59,16 +59,26 @@ class VerificationDialog extends ConsumerStatefulWidget {
         return;
       }
 
+      // The card is gone by now: a new request that cannot go out says so
+      // rather than leaving "Try again" without an answer.
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      void failed() => messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.verificationFailed)),
+      );
       final KeyVerification? next;
       try {
         next = await (restart ?? (s) => restartVerification(s.request))(ended);
       } catch (error) {
         debugPrint('Starting the verification again failed: $error');
+        failed();
         return;
       } finally {
         ended.dispose();
       }
-      if (next == null) return;
+      if (next == null) {
+        failed();
+        return;
+      }
       if (!context.mounted) {
         await next.cancel();
         next.dispose();

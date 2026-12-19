@@ -342,6 +342,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(restarted, same(session));
     expect(find.byKey(const Key('verification_card')), findsNothing);
+    // No new request could go out: said so, not left silent.
+    expect(find.text('Verification failed.'), findsOneWidget);
   });
 
   testWidgets('no "Try again" when another device answered', (tester) async {

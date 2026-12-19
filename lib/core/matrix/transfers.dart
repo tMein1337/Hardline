@@ -207,6 +207,27 @@ class ProgressHttpClient extends http.BaseClient {
 
   static const _chunk = 64 * 1024;
 
+  /// How often a paused download says it is still there; well under the
+  /// SDK's 35 s default timeout for a response stream.
+  @visibleForTesting
+  static Duration keepAlive = const Duration(seconds: 10);
+
+  /// Waits until [transfer] is no longer paused, or [after] has passed:
+  /// true when it is still paused then.
+  static Future<bool> _pausedFor(Transfer transfer, Duration after) {
+    final result = Completer<bool>();
+    final timer = Timer(after, () {
+      if (!result.isCompleted) result.complete(true);
+    });
+    unawaited(
+      transfer.whilePaused().then((_) {
+        timer.cancel();
+        if (!result.isCompleted) result.complete(false);
+      }),
+    );
+    return result.future;
+  }
+
   static bool _isUpload(http.BaseRequest request) =>
       request.method == 'POST' &&
       (request.url.path.endsWith('/media/v3/upload') ||
@@ -279,7 +300,13 @@ class ProgressHttpClient extends http.BaseClient {
     transfer.pausable = true;
     Stream<List<int>> body() async* {
       await for (final chunk in response.stream) {
-        await transfer.whilePaused();
+        // The SDK wraps this client in a `FixedTimeoutHttpClient`, which
+        // fails a response stream that goes [keepAlive] without an event.
+        // An empty chunk now and then keeps a long pause from counting as a
+        // dead connection; it adds no bytes.
+        while (transfer.paused) {
+          if (await _pausedFor(transfer, keepAlive)) yield const <int>[];
+        }
         yield chunk;
       }
     }

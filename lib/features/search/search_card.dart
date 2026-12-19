@@ -14,6 +14,7 @@ import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
+import '../shell/chat_windows.dart';
 import '../shell/floating/floating_card.dart';
 import '../phone/phone_layout.dart';
 import '../shell/split_view.dart';
@@ -116,7 +117,13 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
     case OpenRoomAction(:final roomId):
       openRoom(ref, roomId);
     case OpenBesideAction(:final roomId):
-      ref.read(splitViewProvider.notifier).openBeside(roomId);
+      // A room in a window of its own is read there, as a Ctrl-click in the
+      // room list has it: that window comes forward.
+      if (ref.read(chatWindowsProvider.notifier).entryFor(roomId) != null) {
+        openRoom(ref, roomId);
+      } else {
+        ref.read(splitViewProvider.notifier).openBeside(roomId);
+      }
     case JumpAction(:final roomId, :final eventId):
       jumpToMessage(ref, roomId, eventId);
     case JoinCallAction(:final call):

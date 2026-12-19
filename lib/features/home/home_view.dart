@@ -900,14 +900,16 @@ class _ForYouBody extends ConsumerWidget {
     return Column(
       children: [
         for (final (entry, read) in entries.take(kHomeListMax))
-          _ForYouRow(entry: entry, read: read),
+          // Keyed by the entry: a row's state (opened, a reply being typed)
+          // must not pass to another entry when one above leaves or arrives.
+          _ForYouRow(key: ValueKey(entry.eventId), entry: entry, read: read),
       ],
     );
   }
 }
 
 class _ForYouRow extends ConsumerStatefulWidget {
-  const _ForYouRow({required this.entry, required this.read});
+  const _ForYouRow({super.key, required this.entry, required this.read});
 
   final ForYouEntry entry;
   final bool read;

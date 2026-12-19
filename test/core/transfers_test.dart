@@ -13,6 +13,7 @@ import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:matrix/matrix.dart' show FixedTimeoutHttpClient;
 
 void main() {
   final transfers = Transfers.instance;
@@ -197,6 +198,44 @@ void main() {
     transfers.resume(transfer);
     await done;
     expect(received, 30);
+  });
+
+  test('a long pause does not trip the SDK\'s stream timeout', () async {
+    final before = ProgressHttpClient.keepAlive;
+    ProgressHttpClient.keepAlive = const Duration(milliseconds: 10);
+    addTearDown(() => ProgressHttpClient.keepAlive = before);
+    final transfer = transfers.downloadStarted(name: 'clip.mkv', total: 20);
+    // What the SDK puts around the client it is given.
+    final client = FixedTimeoutHttpClient(
+      ProgressHttpClient(
+        MockClient.streaming(
+          (request, body) async => http.StreamedResponse(
+            Stream.fromIterable([List.filled(10, 1), List.filled(10, 2)]),
+            200,
+          ),
+        ),
+      ),
+      const Duration(milliseconds: 40),
+    );
+    final url = Uri.parse(
+      'https://example.org/_matrix/client/v1/media/download/x/abc',
+    );
+
+    final response = await Transfers.downloading(
+      transfer,
+      () => client.send(http.Request('GET', url)),
+    );
+    transfers.pause(transfer);
+    var received = 0;
+    final done = response.stream
+        .listen((chunk) => received += chunk.length)
+        .asFuture<void>();
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(received, 0);
+
+    transfers.resume(transfer);
+    await done;
+    expect(received, 20);
   });
 
   test('a download outside a transfer is passed straight through', () async {
