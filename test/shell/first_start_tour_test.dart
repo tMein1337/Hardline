@@ -212,6 +212,44 @@ void main() {
       expect(c.read(shellPrefsProvider).sideCardOpen, isTrue);
     });
 
+    testWidgets('the side card opening and closing under step 3 moves it', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier)
+        ..start()
+        ..next()
+        ..next();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+
+      // The tabs fade in: only once they are painted is there something to
+      // point at, frames after the change that opened the card.
+      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.tourSideCardBody), findsOneWidget);
+      final tabs = tester.getRect(find.byKey(const Key('side_tab_1_members')));
+      expect(
+        tester.getRect(card(TourStep.sideCard)).right,
+        lessThan(tabs.left),
+      );
+
+      // Fading out, the tabs stop being painted: the card goes back to the
+      // button rather than vanishing with them. (The button is under the
+      // tour's card now, so the card is closed the way its own close does.)
+      await c.read(shellPrefsProvider.notifier).setSideCard(open: false);
+      await tester.pumpAndSettle();
+      expect(c.read(shellPrefsProvider).sideCardOpen, isFalse);
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+      final button = tester.getRect(
+        find.byKey(const Key('overview_side_card')),
+      );
+      expect(
+        tester.getRect(card(TourStep.sideCard)).top,
+        greaterThan(button.bottom),
+      );
+    });
+
     testWidgets('with no chat open, the plus step stands on its own', (
       tester,
     ) async {

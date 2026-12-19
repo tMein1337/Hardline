@@ -300,14 +300,35 @@ class TourLayer extends ConsumerStatefulWidget {
 
 class _TourLayerState extends ConsumerState<TourLayer> {
   LayerLink? _shown;
+  bool _recheckScheduled = false;
 
-  void _recheck(TourStep step) {
-    if (!mounted || ref.read(tourProvider) != step) return;
+  /// Looks again after the next frame, whatever was built in it: a target
+  /// fading in or out (the room card in portrait, the side card's tabs)
+  /// only gains or loses its leader frames after the change that started
+  /// the fade, while nothing here rebuilds. One callback at a time, and none
+  /// once the tour is over.
+  void _scheduleRecheck() {
+    if (_recheckScheduled) return;
+    _recheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recheckScheduled = false;
+      _recheck();
+    });
+  }
+
+  void _recheck() {
+    if (!mounted) return;
+    final step = ref.read(tourProvider);
+    if (step == null) return;
     final now = ref
         .read(tourTargetsProvider.notifier)
         .find(step, View.of(context))
         ?.link;
-    if (now != _shown) setState(() {});
+    if (now != _shown) {
+      setState(() {});
+    } else {
+      _scheduleRecheck();
+    }
   }
 
   @override
@@ -324,7 +345,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
         .read(tourTargetsProvider.notifier)
         .find(step, View.of(context));
     _shown = found?.link;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _recheck(step));
+    _scheduleRecheck();
 
     if (found == null) {
       // Nothing to point at (no chat open, say): the card on its own.
