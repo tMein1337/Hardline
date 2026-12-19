@@ -104,7 +104,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `rooms` | Room list, members, room admin, tags, upgrades, directory |
 | `search` | Local full-text search over messages |
 | `settings` | All settings panes, encryption setup, verification, sessions, bug reports, settings export/import |
-| `shell` | Main window layout, two chats side by side, chats in windows of their own, Ctrl+K switcher, shortcuts |
+| `shell` | Main window layout, two chats side by side, chats in windows of their own, Ctrl+K switcher, shortcuts, first-start tour |
 | `spaces` | Space rail, hierarchy, summaries |
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |

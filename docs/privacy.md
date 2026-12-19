@@ -176,6 +176,7 @@ is a JSON file inside the same application data directory:
 | `theme_library_v1` | Your themes, including any you imported |
 | `app_layout_v1` | Which window layout is in use (Simple or Information-rich) |
 | `shell_prefs_v1` | How the floating layouts are arranged: dock auto-hide, card sizes, which side cards are open |
+| `first_start_tour_v1` | Whether the first-start tour is still to be shown or has run |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
 | `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
