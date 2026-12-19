@@ -179,11 +179,6 @@ class MessageTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (replyTo != null)
-                      ReplyPreview(
-                        roomId: event.roomId!,
-                        replyToEventId: replyTo,
-                      ),
                     if (showHeader) ...[
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -214,6 +209,11 @@ class MessageTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                     ],
+                    if (replyTo != null)
+                      ReplyPreview(
+                        roomId: event.roomId!,
+                        replyToEventId: replyTo,
+                      ),
                     MessageBody(
                       event: event,
                       isPending: isPending,
