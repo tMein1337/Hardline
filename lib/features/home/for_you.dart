@@ -456,7 +456,9 @@ Future<bool> replyFromHome(
     final thread = event.relationshipType == RelationshipTypes.thread
         ? event.relationshipEventId
         : null;
-    await room.sendEvent(
+    // The SDK answers null rather than throwing for most server refusals and
+    // for a send that ran out of retries: that is a failure too.
+    final sentId = await room.sendEvent(
       textMessageContent(
         body,
         alsoMention: {if (event.senderId != client.userID) event.senderId},
@@ -464,7 +466,7 @@ Future<bool> replyFromHome(
       inReplyTo: event,
       threadRootEventId: thread,
     );
-    return true;
+    return sentId != null;
   } catch (error) {
     debugPrint('Could not reply from Home in ${entry.roomId}: $error');
     return false;
