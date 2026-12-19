@@ -79,8 +79,7 @@ looks the homeserver up there. Example:
 
 The container listens on port **8080** and runs as the unprivileged user
 `nginx` (uid 101). It writes only its configuration at start and nginx's
-temporary files, inside the container, and
-needs no volume.
+temporary files, inside the container, and needs no volume.
 
 ## Tags and updates
 
