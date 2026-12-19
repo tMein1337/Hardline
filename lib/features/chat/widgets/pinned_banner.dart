@@ -60,9 +60,9 @@ Future<bool> pinOrReport(
 ///
 /// One message at a time, newest pin first. Clicking it jumps to that message
 /// and moves the strip on to the next one, so clicking through it walks every
-/// pin and comes back round. The list button at the end shows them all at
-/// once. Nothing at all when the room has no pins, or the strip is switched
-/// off in the chat settings.
+/// pin and comes back round. All of them at once are behind the pin button
+/// in the chat header. Nothing at all when the room has no pins, or the strip
+/// is switched off in the chat settings.
 class PinnedBanner extends ConsumerStatefulWidget {
   const PinnedBanner({super.key, required this.roomId});
 
@@ -138,41 +138,6 @@ class _PinnedBannerState extends ConsumerState<PinnedBanner> {
                             eventId: eventId,
                           ),
                         ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Builder(
-            builder: (context) => Hoverable(
-              key: const Key('pinned_banner_list'),
-              onTap: () => showPinnedMessages(context, widget.roomId),
-              focusable: true,
-              builder: (context, hovered) => AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: ShapeDecoration(
-                  color: hovered ? colors.listItemHover : null,
-                  shape: context.shapes.row(),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.list,
-                      size: 16,
-                      color: hovered ? colors.textHeader : colors.textMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      l10n.viewAllPins,
-                      style: context.text.timestamp.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: hovered ? colors.textHeader : colors.textMuted,
                       ),
                     ),
                   ],

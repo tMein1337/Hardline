@@ -10,7 +10,6 @@ import '../../core/util/display_name.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
-import '../chat/chat_prefs.dart';
 import '../chat/pinned_messages.dart';
 import '../chat/widgets/pinned_banner.dart';
 import '../chat/widgets/transfer_progress.dart';
@@ -131,9 +130,7 @@ class PhoneChatHeader extends ConsumerWidget {
     final colors = context.colors;
     final typing = typingSentence(ref.watch(typingUsersProvider(header.id)));
     final about = typing ?? _about(ref);
-    final pinsButton =
-        !ref.watch(pinnedMessagesProvider(header.id)).isEmpty &&
-        !ref.watch(chatPrefsProvider.select((p) => p.pinnedBanner));
+    final pinsButton = !ref.watch(pinnedMessagesProvider(header.id)).isEmpty;
 
     return SizedBox(
       height: 56,
@@ -187,9 +184,8 @@ class PhoneChatHeader extends ConsumerWidget {
               ],
             ),
           ),
-          // Running uploads and downloads, and the pins when the strip
-          // under the header is switched off: as on the desktop, never
-          // nowhere.
+          // Running uploads and downloads, and all the pins: as on the
+          // desktop.
           SizedBox(
             height: kPhoneTouchTarget,
             child: Center(child: const TransfersButton()),
