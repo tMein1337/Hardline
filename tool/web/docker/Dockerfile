@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Mein1337
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The web build in nginx: static files, served on port 8080 as an unprivileged
+# user, with the headers from docs/web.md. HTTPS comes from a reverse proxy in
+# front of it. See "Docker" in docs/web.md.
+#
+# The app itself is not built here but passed in as the build context `app`,
+# the output of `flutter build web --release`:
+#
+#   docker build --build-context app=build/web -t hardline-web tool/web/docker
+#
+# No RUN step, so the image builds for every platform the base image has
+# without emulation.
+
+FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+
+LABEL org.opencontainers.image.title="Hardline (web)" \
+      org.opencontainers.image.description="Hardline, a Matrix client, as a web app" \
+      org.opencontainers.image.source="https://github.com/tMein1337/Hardline" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+
+# The servers the app may connect to, for the Content-Security-Policy's
+# connect-src: your homeserver, for example "https://matrix.example.org".
+# The default allows any server over HTTPS.
+ENV HARDLINE_CONNECT_SRC="https:"
+
+# nginx's entrypoint runs the check of the variable, then fills it in and
+# writes conf.d/default.conf.
+COPY --chmod=755 15-hardline-connect-src.sh /docker-entrypoint.d/
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=app . /srv/hardline/
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s \
+  CMD wget -q --spider http://127.0.0.1:8080/ || exit 1

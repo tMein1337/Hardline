@@ -41,6 +41,13 @@ An account is open in one tab at a time; a second tab says so.
 To update, replace the folder's contents with a newer build. Open tabs pick
 up the new version when they are reloaded.
 
+## Docker
+
+Each release is also a Docker image, `ghcr.io/tmein1337/hardline-web`: nginx
+with the files and the headers under [Serving](#serving), on port 8080
+behind your HTTPS proxy. Setup, Compose example and settings:
+[`docker.md`](docker.md).
+
 ## On a phone
 
 - **iPhone and iPad:** open the address in Safari, tap Share, then
@@ -97,8 +104,11 @@ hardline.example.org {
 ```
 
 - `connect-src` names the homeservers the app may talk to. Listing only your
-  own keeps the app from being pointed anywhere else. Add the LiveKit JWT
-  service and SFU of your homeserver once calls are used.
+  own keeps the app from being pointed anywhere else. If your Matrix IDs use
+  another domain than the homeserver (`@you:example.org` on
+  `matrix.example.org`), list that domain too: the app looks the homeserver
+  up there. Add the LiveKit JWT service and SFU of your homeserver once calls
+  are used.
 - `blob:` in `connect-src`: a file picked for sending or as a picture is
   read through its `blob:` address.
 - `'unsafe-eval'` is needed by the loader of the encryption library

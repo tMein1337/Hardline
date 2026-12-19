@@ -194,7 +194,7 @@ GitHub Actions in `.github/workflows/`:
 - `windows.yml`: build, installer and zip, and the integration tests on a real
   Windows desktop
 - `macos.yml`: build and `.dmg`
-- `web.yml`: the web build, see [`web.md`](web.md)
+- `web.yml`: the web build, see [`web.md`](web.md), and on `v*` tags its Docker image, see [`docker.md`](docker.md)
 - `nix.yml`: Nix build with the locked inputs and against current nixpkgs
 - `retry-unassigned.yml`: restarts macOS runs that never got a runner
 

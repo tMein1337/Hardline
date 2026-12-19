@@ -56,6 +56,9 @@ the browser, served from your own server:
    `file_server`.
 3. Open the address. On an iPhone: Safari → Share → **Add to Home Screen**.
 
+Or run the Docker image `ghcr.io/tmein1337/hardline-web` behind your HTTPS
+proxy, see [`docs/docker.md`](docs/docker.md).
+
 Server setup, recommended headers and what works in the browser:
 [`docs/web.md`](docs/web.md).
 
