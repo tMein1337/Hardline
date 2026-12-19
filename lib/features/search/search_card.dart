@@ -15,6 +15,7 @@ import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/floating/floating_card.dart';
+import '../phone/phone_layout.dart';
 import '../shell/split_view.dart';
 import '../shell/recent_rooms.dart';
 import 'search_engine.dart';
@@ -77,6 +78,12 @@ class OpenRoomAction extends SearchAction {
   final String roomId;
 }
 
+/// Ctrl+Enter, or Ctrl-click: the room beside the open chat.
+class OpenBesideAction extends SearchAction {
+  const OpenBesideAction(this.roomId);
+  final String roomId;
+}
+
 class JumpAction extends SearchAction {
   const JumpAction(this.roomId, this.eventId);
   final String roomId;
@@ -108,6 +115,8 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   switch (action) {
     case OpenRoomAction(:final roomId):
       openRoom(ref, roomId);
+    case OpenBesideAction(:final roomId):
+      ref.read(splitViewProvider.notifier).openBeside(roomId);
     case JumpAction(:final roomId, :final eventId):
       jumpToMessage(ref, roomId, eventId);
     case JoinCallAction(:final call):
@@ -341,7 +350,17 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     setState(() => _selected = (_selected + by).clamp(0, count - 1));
   }
 
+  /// Rooms may open beside the chat, except on a phone, which shows one
+  /// chat at a time.
+  bool get _besideAllowed => !isPhoneLayout(context);
+
   void _open(SearchResult result) {
+    if (opensBeside() && _besideAllowed) {
+      if (result case RoomResult(:final room)) {
+        _finish(OpenBesideAction(room.id));
+        return;
+      }
+    }
     final action = switch (result) {
       RoomResult(:final room) => OpenRoomAction(room.id),
       // Where calls are missing, a running call is still a room to open.
@@ -1165,7 +1184,12 @@ class _ResultRow extends StatelessWidget {
                 duration: const Duration(milliseconds: 120),
                 child: Padding(
                   padding: const EdgeInsets.only(left: 8),
-                  child: Text('↵ $action', style: text.timestamp),
+                  child: Text(
+                    result is RoomResult && !isPhoneLayout(context)
+                        ? '↵ $action · ${l10n.besideHint(besideKeyLabel)}'
+                        : '↵ $action',
+                    style: text.timestamp,
+                  ),
                 ),
               ),
             ],
