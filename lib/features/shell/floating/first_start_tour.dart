@@ -56,6 +56,16 @@ Future<void> markFirstStartTour(SharedPreferences prefs) async {
 bool firstStartTourPending(SharedPreferences prefs) =>
     prefs.getString(_prefsKey) == _pending;
 
+/// Called when the shell opens. Nothing remembered means nobody came through
+/// the sign-in screen since the tour was added: somebody who was already
+/// signed in. They know the app, so the tour is done for them, and signing
+/// out and in again later (or a session that ran out) does not bring it up.
+void settleFirstStartTour(SharedPreferences prefs) {
+  if (prefs.getString(_prefsKey) == null) {
+    prefs.setString(_prefsKey, _done).ignore();
+  }
+}
+
 /// The step on screen, or null while the tour is not running.
 class TourController extends Notifier<TourStep?> {
   @override

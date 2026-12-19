@@ -75,12 +75,13 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   @override
   void initState() {
     super.initState();
+    final prefs = ref.read(prefsProvider);
+    settleFirstStartTour(prefs);
     // The first time the window opens after a first sign-in here, the tour
     // starts once the cards it points at are laid out. Only in the main
     // window: one opened with "Open in new window" reads the same setting,
     // and would show it a second time beside the first.
-    if (!ref.read(isAccountWindowProvider) &&
-        firstStartTourPending(ref.read(prefsProvider))) {
+    if (!ref.read(isAccountWindowProvider) && firstStartTourPending(prefs)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(tourProvider) == null) {
           ref.read(tourProvider.notifier).start();

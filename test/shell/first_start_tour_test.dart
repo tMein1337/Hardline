@@ -95,6 +95,10 @@ void main() {
       final c = await pump(tester);
       expect(c.read(tourProvider), isNull);
       expect(find.byKey(const Key('tour_next')), findsNothing);
+      // Signing out and in again later does not bring it up either.
+      final prefs = c.read(prefsProvider);
+      await markFirstStartTour(prefs);
+      expect(firstStartTourPending(prefs), isFalse);
     });
 
     testWidgets('starts after a first sign-in, beside the space name', (
