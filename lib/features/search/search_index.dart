@@ -200,11 +200,13 @@ class SearchIndex {
   }
 
   /// When the newest message of [roomId] in the index was sent, in
-  /// milliseconds since the epoch; null for a room with none.
-  Future<int?> newest(String roomId) async {
+  /// milliseconds since the epoch, of those sent before [below] if given;
+  /// null for a room with none.
+  Future<int?> newest(String roomId, {int? below}) async {
     final rows = await _db.rawQuery(
-      'SELECT max(ts) AS ts FROM $_rows WHERE room_id = ?',
-      [roomId],
+      'SELECT max(ts) AS ts FROM $_rows WHERE room_id = ?'
+      '${below == null ? '' : ' AND ts < ?'}',
+      [roomId, ?below],
     );
     return rows.first['ts'] as int?;
   }

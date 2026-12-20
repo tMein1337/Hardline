@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,11 +120,18 @@ class SearchIndexer extends Notifier<IndexerState> {
           final gap = timeline?.prevBatch;
           final history = _histories[id];
           if ((timeline?.limited ?? false) && gap != null && history != null) {
-            // Asked now, before this sync's own messages reach the index
-            // (they wait in the queue): the newest from before the gap.
+            // The newest message from before the gap: older than this
+            // sync's own, which may be in the index already.
+            final times = [
+              for (final e in timeline!.events ?? const <MatrixEvent>[])
+                e.originServerTs.millisecondsSinceEpoch,
+            ];
+            final below = times.isEmpty ? null : times.reduce(min);
             history.gaps.add((
               token: gap,
-              before: index.newest(id).catchError((Object _) => null),
+              before: index
+                  .newest(id, below: below)
+                  .catchError((Object _) => null),
             ));
             // So a tab that saw the start of the room asks again.
             _bumpEpochs([id]);

@@ -391,13 +391,37 @@ void main() {
     await load(_room);
     await load(_room);
 
+    // The sync's own message, in the index before the sync is reported.
+    final index0 = (await container.read(searchIndexProvider.future))!;
+    await index0.add([
+      const IndexedMessage(
+        eventId: r'$live',
+        roomId: _room,
+        senderId: '@kai:example.org',
+        timestamp: 6000,
+        body: 'live.jpg',
+        kind: IndexedKind.image,
+      ),
+    ]);
     client.onSync.add(
       SyncUpdate(
         nextBatch: 'n',
         rooms: RoomsUpdate(
           join: {
             _room: JoinedRoomUpdate(
-              timeline: TimelineUpdate(limited: true, prevBatch: 'g1'),
+              timeline: TimelineUpdate(
+                limited: true,
+                prevBatch: 'g1',
+                events: [
+                  MatrixEvent(
+                    type: 'm.room.message',
+                    eventId: r'$live',
+                    senderId: '@kai:example.org',
+                    originServerTs: DateTime.fromMillisecondsSinceEpoch(6000),
+                    content: {'msgtype': 'm.image', 'body': 'live.jpg'},
+                  ),
+                ],
+              ),
             ),
           },
         ),
