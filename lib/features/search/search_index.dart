@@ -199,6 +199,16 @@ class SearchIndex {
     return added;
   }
 
+  /// When the newest message of [roomId] in the index was sent, in
+  /// milliseconds since the epoch; null for a room with none.
+  Future<int?> newest(String roomId) async {
+    final rows = await _db.rawQuery(
+      'SELECT max(ts) AS ts FROM $_rows WHERE room_id = ?',
+      [roomId],
+    );
+    return rows.first['ts'] as int?;
+  }
+
   /// Which of [eventIds] are in the index.
   Future<Set<String>> existing(Iterable<String> eventIds) async {
     final ids = eventIds.toSet().toList();

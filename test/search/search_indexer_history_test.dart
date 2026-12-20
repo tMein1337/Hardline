@@ -367,6 +367,63 @@ void main() {
     expect(requestedFrom, ['t1']);
   });
 
+  test('a gap the chat already began is still filled to its end', () async {
+    Map<String, Object?> image(String id, int ts) => {
+      'type': 'm.room.message',
+      'event_id': id,
+      'room_id': _room,
+      'sender': '@kai:example.org',
+      'origin_server_ts': ts,
+      'content': {'msgtype': 'm.image', 'body': '$id.jpg', 'url': 'mxc://x/y'},
+    };
+    pages['g1'] = {
+      'start': 'g1',
+      'end': 'g2',
+      'chunk': [image(r'$new', 5000)],
+    };
+    pages['g2'] = {
+      'start': 'g2',
+      'end': 'g3',
+      'chunk': [image(r'$mid', 4000), (pages['t1']!['chunk']! as List).first],
+    };
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    await load(_room);
+    await load(_room);
+
+    client.onSync.add(
+      SyncUpdate(
+        nextBatch: 'n',
+        rooms: RoomsUpdate(
+          join: {
+            _room: JoinedRoomUpdate(
+              timeline: TimelineUpdate(limited: true, prevBatch: 'g1'),
+            ),
+          },
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    // The chat scrolled up and indexed the gap's newest message itself.
+    final index = (await container.read(searchIndexProvider.future))!;
+    await index.add([
+      const IndexedMessage(
+        eventId: r'$new',
+        roomId: _room,
+        senderId: '@kai:example.org',
+        timestamp: 5000,
+        body: 'new.jpg',
+        kind: IndexedKind.image,
+      ),
+    ]);
+
+    expect(await load(_room), isTrue);
+    expect(await load(_room), isTrue);
+    expect(await photos(container), contains(r'$mid'));
+    expect(await load(_room), isFalse);
+    expect(requestedFrom, ['t1', 't2', 'g1', 'g2']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
     expect(await container.read(loadOlderMediaProvider)(_room), isNull);
