@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/account_values.dart';
+import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/home/for_you.dart';
 import 'package:hardline/features/home/home_prefs.dart';
 import 'package:hardline/features/home/home_view.dart';
@@ -361,17 +363,8 @@ void main() {
       expect(find.text('All caught up.'), findsOneWidget);
     });
 
-    testWidgets('a row opens to "Reply here", which answers in place', (
-      tester,
-    ) async {
+    testWidgets('a click opens the message in its room', (tester) async {
       client.addRoom(_room, name: 'General');
-      client.roomEvents[r'$hi'] = MatrixEvent(
-        type: EventTypes.Message,
-        content: {'msgtype': 'm.text', 'body': 'sounds good'},
-        senderId: _friend,
-        eventId: r'$hi',
-        originServerTs: DateTime.now(),
-      );
       final c = await pump(tester);
       final entry = ForYouEntry(
         eventId: r'$hi',
@@ -384,34 +377,113 @@ void main() {
       c.read(forYouProvider.notifier).record(entry);
       await tester.pumpAndSettle();
 
-      // A click opens the row; it stays unread and on the list.
       await tester.tap(find.text('sounds good'));
       await tester.pumpAndSettle();
-      expect(find.text('Reply here'), findsOneWidget);
-      expect(find.text('Open in General'), findsOneWidget);
-      expect(c.read(forYouProvider).isRead(entry), isFalse);
-
-      await tester.tap(find.text('Reply here'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key(r'home_for_you_reply_field_$hi')),
-        'see you there',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.pumpAndSettle();
-
-      final sent = client.sentMessages.single;
-      expect(sent.roomId, _room);
-      // After the SDK's quote of the message it answers.
-      expect(sent.content['body'], endsWith('see you there'));
-      final relates = sent.content['m.relates_to'] as Map<String, Object?>;
-      expect(relates['m.in_reply_to'], {'event_id': r'$hi'});
-      expect((sent.content['m.mentions'] as Map<String, Object?>)['user_ids'], [
-        _friend,
-      ]);
-      // Answered: read, and gone from the list.
+      final jump = c.read(highlightedEventProvider);
+      expect(jump?.roomId, _room);
+      expect(jump?.eventId, r'$hi');
+      // Visited: read, and gone from the list, with no menu in between.
       expect(c.read(forYouProvider).isRead(entry), isTrue);
+      expect(find.text('Reply directly'), findsNothing);
       expect(find.text('sounds good'), findsNothing);
+    });
+
+    testWidgets(
+      'a right-click offers "Reply directly", which answers in place',
+      (tester) async {
+        client.addRoom(_room, name: 'General');
+        client.roomEvents[r'$hi'] = MatrixEvent(
+          type: EventTypes.Message,
+          content: {'msgtype': 'm.text', 'body': 'sounds good'},
+          senderId: _friend,
+          eventId: r'$hi',
+          originServerTs: DateTime.now(),
+        );
+        final c = await pump(tester);
+        final entry = ForYouEntry(
+          eventId: r'$hi',
+          roomId: _room,
+          senderId: _friend,
+          kind: ForYouKind.reply,
+          text: 'sounds good',
+          time: DateTime.now(),
+        );
+        c.read(forYouProvider.notifier).record(entry);
+        await tester.pumpAndSettle();
+
+        // A right-click opens the menu; the entry stays unread and on the list.
+        await tester.tap(find.text('sounds good'), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        expect(find.text('Reply directly'), findsOneWidget);
+        expect(find.text('Open in General'), findsOneWidget);
+        expect(find.text('Mark as read'), findsOneWidget);
+        expect(c.read(forYouProvider).isRead(entry), isFalse);
+
+        await tester.tap(find.text('Reply directly'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key(r'home_for_you_reply_field_$hi')),
+          'see you there',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pumpAndSettle();
+
+        final sent = client.sentMessages.single;
+        expect(sent.roomId, _room);
+        // After the SDK's quote of the message it answers.
+        expect(sent.content['body'], endsWith('see you there'));
+        final relates = sent.content['m.relates_to'] as Map<String, Object?>;
+        expect(relates['m.in_reply_to'], {'event_id': r'$hi'});
+        expect(
+          (sent.content['m.mentions'] as Map<String, Object?>)['user_ids'],
+          [_friend],
+        );
+        // Answered: read, and gone from the list.
+        expect(c.read(forYouProvider).isRead(entry), isTrue);
+        expect(find.text('sounds good'), findsNothing);
+      },
+    );
+
+    testWidgets('a click on a row being answered closes the reply field', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'General');
+      final c = await pump(tester);
+      final entry = ForYouEntry(
+        eventId: r'$hi',
+        roomId: _room,
+        senderId: _friend,
+        kind: ForYouKind.reply,
+        text: 'sounds good',
+        time: DateTime.now(),
+      );
+      c.read(forYouProvider.notifier).record(entry);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('sounds good'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reply directly'));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key(r'home_for_you_reply_field_$hi'));
+      expect(field, findsOneWidget);
+      // Ready to type: the field has the keyboard once the menu is gone.
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      expect(find.text('Enter sends · Esc closes'), findsOneWidget);
+
+      // Not a visit: the draft is not thrown away by leaving Home.
+      await tester.tap(find.text('sounds good'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(c.read(highlightedEventProvider), isNull);
+      expect(c.read(forYouProvider).isRead(entry), isFalse);
     });
 
     testWidgets('Customize hides a card and adds it back', (tester) async {
