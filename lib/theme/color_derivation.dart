@@ -8,6 +8,7 @@ library;
 import 'package:flutter/painting.dart';
 
 import 'color_slots.dart';
+import 'palettes.dart';
 import '../l10n/l10n.dart';
 
 /// The four colours Simple shows, with the names it shows them by.
@@ -72,11 +73,16 @@ Color _lightness(Color color, double delta) {
 ///
 /// Hover and selection only move a little toward the text colour, so text
 /// on them keeps its contrast.
+///
+/// [current] is the theme being edited. Where it has a mention wash of its
+/// own, one that neither its bases nor a built-in theme gave it, the wash is
+/// left out, so a colour picked under Advanced survives a change in Simple.
 Map<String, Color> deriveFromBases({
   required Color accent,
   required Color background,
   required Color cards,
   required Color text,
+  AppPalette? current,
 }) {
   final onAccent =
       (accent.computeLuminance() - text.computeLuminance()).abs() >
@@ -99,10 +105,11 @@ Map<String, Color> deriveFromBases({
     ColorSlot.inputBackground: _toward(background, text, 0.05),
     ColorSlot.messageHover: _toward(background, text, 0.03),
     // The only mark a mention gets, so it follows a changed background
-    // instead of clashing with it. Like every slot here, Simple sets it
-    // whenever a base changes.
-    ColorSlot.mentionBackground: wash.rest,
-    ColorSlot.mentionHoverBackground: wash.hover,
+    // instead of clashing with it.
+    if (current == null || !_ownMentionWash(current)) ...{
+      ColorSlot.mentionBackground: wash.rest,
+      ColorSlot.mentionHoverBackground: wash.hover,
+    },
 
     ColorSlot.cardSurface: cards,
     ColorSlot.cardBorder: _toward(cards, text, 0.1),
@@ -118,4 +125,15 @@ Map<String, Color> deriveFromBases({
     ColorSlot.divider: _toward(background, text, 0.1),
     ColorSlot.dividerStrong: _toward(background, text, 0.18),
   };
+}
+
+/// Whether [palette]'s mention wash was picked by hand: not the one its own
+/// bases derive, and not a built-in theme's.
+bool _ownMentionWash(AppPalette palette) {
+  final rest = palette.mentionBackground.toARGB32();
+  final derived = mentionWash(palette.accent, palette.timelineBackground);
+  if (rest == derived.rest.toARGB32()) return false;
+  return !AppPalettes.byIdMap.values.any(
+    (builtIn) => builtIn.mentionBackground.toARGB32() == rest,
+  );
 }

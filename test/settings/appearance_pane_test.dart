@@ -219,4 +219,23 @@ void main() {
       expect(derived[ColorSlot.menuHighlight], const Color(0xFFFF7A18));
     }
   });
+
+  test('Simple keeps a mention wash picked by hand', () {
+    Map<String, Color> derive(AppPalette current) => deriveFromBases(
+      accent: const Color(0xFF00FF00),
+      background: current.timelineBackground,
+      cards: current.cardSurface,
+      text: current.textHeader,
+      current: current,
+    );
+
+    // A built-in's wash follows the new accent.
+    expect(derive(AppPalettes.dark), contains(ColorSlot.mentionBackground));
+    // One picked under Advanced stays.
+    final own = AppPalettes.dark.copyWith(
+      slots: {ColorSlot.mentionBackground: const Color(0xFF123456)},
+    );
+    expect(derive(own), isNot(contains(ColorSlot.mentionBackground)));
+    expect(derive(own), isNot(contains(ColorSlot.mentionHoverBackground)));
+  });
 }
