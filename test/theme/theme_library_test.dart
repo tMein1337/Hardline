@@ -404,6 +404,9 @@ void main() {
       final custom = copy
           .copyAs(id: 'own', name: 'Own')
           .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
+      final faint = copy
+          .copyAs(id: 'faint', name: 'Faint')
+          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF18181A});
       final json = {
         ...ThemeLibraryState.seeded()
             .copyWith(
@@ -412,6 +415,7 @@ void main() {
                 copy,
                 light,
                 custom,
+                faint,
               ],
             )
             .toJson(),
@@ -446,6 +450,8 @@ void main() {
       hasWash('mine', const Color(0xFFFF00FF), plate);
       hasWash('light', const Color(0xFF00FF00), const Color(0xFFF0F0F0));
       expect(read().byId('mine')!.toColors().accent, const Color(0xFF00FF00));
+      // A wash of its own that was only visible beside the bar follows too.
+      hasWash('faint', const Color(0xFF00FF00), plate);
       // A wash somebody chose stays theirs.
       expect(
         read().byId('own')!.toColors().mentionBackground,

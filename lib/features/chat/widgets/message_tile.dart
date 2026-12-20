@@ -107,11 +107,13 @@ class MessageTile extends StatelessWidget {
     final tile = Hoverable(
       cursor: SystemMouseCursors.basic,
       builder: (context, hovered) {
-        // Deliberately not the mention slots. "Someone said your name" and
-        // "this is the message you asked for" are different facts, and sharing
-        // a colour would make a jump look like a mention.
+        // The jump target is washed in the text colour and outlined, as in
+        // the design concept: never the accent. "Someone said your name" and
+        // "this is the message you asked for" are different facts, and the
+        // mention wash follows the accent, so sharing it would make a jump
+        // look like a mention.
         final background = highlighted
-            ? colors.accent.withValues(alpha: hovered ? 0.22 : 0.16)
+            ? colors.textPrimary.withValues(alpha: hovered ? 0.11 : 0.08)
             : isMention
             ? (hovered
                   ? colors.mentionHoverBackground
@@ -128,7 +130,14 @@ class MessageTile extends StatelessWidget {
           curve: Curves.easeOut,
           margin: EdgeInsets.symmetric(horizontal: inset),
           decoration: ShapeDecoration(
-            shape: context.shapes.row(),
+            // The outline keeps the jump target findable while scrolling past.
+            shape: context.shapes.row(
+              highlighted
+                  ? BorderSide(
+                      color: colors.textPrimary.withValues(alpha: 0.18),
+                    )
+                  : BorderSide.none,
+            ),
             color: background,
           ),
           padding: EdgeInsets.only(
@@ -144,10 +153,7 @@ class MessageTile extends StatelessWidget {
             children: [
               // A message that mentions you (which includes a reply to you,
               // where the sender's client lists you in m.mentions) is marked
-              // by its light wash alone. The jump target also gets a double
-              // rule down its left edge, so it stays findable while scrolling
-              // past.
-              if (highlighted) _MentionRule(color: colors.accent),
+              // by its light wash alone.
               SizedBox(
                 width: metrics.avatarSize,
                 child: showHeader
@@ -327,43 +333,6 @@ class _SenderTarget extends StatelessWidget {
         avatarMxc: sender.avatarUrl?.toString(),
       ),
       child: child,
-    );
-  }
-}
-
-/// Two hairlines with a gap between them, down the left edge of a message.
-///
-/// A single solid bar is the obvious way to mark a row and is what most clients
-/// draw; the split rule reads as a panel marking instead, and stays legible at
-/// the accent's brightness where a 2px block of it would glare.
-class _MentionRule extends StatelessWidget {
-  const _MentionRule({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    // Same box as a plain bar would occupy — only the paint differs — so the
-    // row's layout does not depend on which marker is showing.
-    return Container(
-      width: 4,
-      constraints: const BoxConstraints(minHeight: 20),
-      margin: const EdgeInsets.only(right: 8),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          stops: const [0.0, 0.25, 0.25, 0.75, 0.75, 1.0],
-          colors: [
-            color,
-            color,
-            color.withValues(alpha: 0),
-            color.withValues(alpha: 0),
-            color,
-            color,
-          ],
-        ),
-      ),
     );
   }
 }

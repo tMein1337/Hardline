@@ -351,21 +351,53 @@ ThemeEntry withNewMentionWash(ThemeEntry entry, {int? bar}) {
               slot: now.slot(slot).toARGB32(),
         },
       );
-      next = next
-          .withoutColor(ColorSlot.mentionBackground)
-          .withoutColor(ColorSlot.mentionHoverBackground);
-      final palette = next.toColors();
-      if (bar == null || bar == palette.accent.toARGB32()) return next;
-      final wash = mentionWash(Color(bar), palette.timelineBackground);
-      return next.copyWith(
-        colors: {
-          ColorSlot.mentionBackground: wash.rest.toARGB32(),
-          ColorSlot.mentionHoverBackground: wash.hover.toARGB32(),
-        },
+      return _followOrBar(
+        next
+            .withoutColor(ColorSlot.mentionBackground)
+            .withoutColor(ColorSlot.mentionHoverBackground),
+        bar,
       );
     }
   }
+  // Any other wash that barely differs from the timeline was
+  // leaning on the bar, too: alone it would hide mentions.
+  if (_faint(entry.toColors())) {
+    return _followOrBar(
+      entry
+          .withoutColor(ColorSlot.mentionBackground)
+          .withoutColor(ColorSlot.mentionHoverBackground),
+      bar,
+    );
+  }
   return entry;
+}
+
+/// [entry], whose wash follows the accent, with a wash from its former [bar]
+/// instead where that bar had a colour of its own.
+ThemeEntry _followOrBar(ThemeEntry entry, int? bar) {
+  final palette = entry.toColors();
+  if (bar == null || bar == palette.accent.toARGB32()) return entry;
+  final wash = mentionWash(Color(bar), palette.timelineBackground);
+  return entry.copyWith(
+    colors: {
+      ColorSlot.mentionBackground: wash.rest.toARGB32(),
+      ColorSlot.mentionHoverBackground: wash.hover.toARGB32(),
+    },
+  );
+}
+
+/// Whether [palette]'s resting mention wash is too close to its timeline to
+/// see without a bar beside it. The faintest built-in wash before 1.0 was
+/// about 17 apart in RGB; today's are 25 and more.
+bool _faint(AppPalette palette) {
+  final a = palette.mentionBackground;
+  final b = palette.timelineBackground;
+  double d(double x, double y) => (x - y) * 255;
+  final distance =
+      d(a.r, b.r) * d(a.r, b.r) +
+      d(a.g, b.g) * d(a.g, b.g) +
+      d(a.b, b.b) * d(a.b, b.b);
+  return distance < 20 * 20;
 }
 
 /// Whether [entry] is the built-in [pristine] as this version ships it, or as
