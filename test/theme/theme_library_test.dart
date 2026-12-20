@@ -350,6 +350,40 @@ void main() {
       expect(read(), ThemeLibraryState.seeded());
     });
 
+    // A copy made before the bar went still has the faint wash meant to sit
+    // beside it, which alone would hide mentions: it takes today's.
+    test('a copy with an old built-in mention wash gets the new one', () async {
+      final copy = ThemeLibraryState.seeded()
+          .byId('hardline_dark')!
+          .copyAs(id: 'mine', name: 'Mine')
+          .copyWith(
+            colors: {
+              ...formerBuiltInColors['hardline_dark']!.first,
+              ColorSlot.accent: 0xFF00FF00,
+            },
+          );
+      final custom = copy
+          .copyAs(id: 'own', name: 'Own')
+          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
+      final stored = ThemeLibraryState.seeded().copyWith(
+        entries: [...ThemeLibraryState.seeded().entries, copy, custom],
+      );
+      await open({'theme_library_v1': jsonEncode(stored.toJson())});
+
+      final mine = read().byId('mine')!.toColors();
+      expect(mine.mentionBackground, AppPalettes.dark.mentionBackground);
+      expect(
+        mine.mentionHoverBackground,
+        AppPalettes.dark.mentionHoverBackground,
+      );
+      expect(mine.accent, const Color(0xFF00FF00));
+      // A mention colour somebody chose stays theirs.
+      expect(
+        read().byId('own')!.toColors().mentionBackground,
+        const Color(0xFF123456),
+      );
+    });
+
     // Somebody who had their edited built-in selected keeps seeing their edit.
     test('the selection follows an edited built-in to its copy', () async {
       final edited = ThemeLibraryState.seeded().copyWith(

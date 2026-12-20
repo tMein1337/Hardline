@@ -279,7 +279,42 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
     previous = id;
   }
 
-  return (library.copyWith(entries: entries), moved);
+  return (
+    library.copyWith(entries: [for (final e in entries) _newMentionWash(e)]),
+    moved,
+  );
+}
+
+/// [entry] with today's mention wash where it still has the wash of a
+/// built-in theme as an earlier version shipped it.
+///
+/// That wash was drawn beside a bar and is too faint to mark a mention on its
+/// own. A copy or an edited built-in still carrying it unchanged was never
+/// given a mention colour of its own, so it takes the wash its source has
+/// now. Built-ins themselves are already as shipped.
+ThemeEntry _newMentionWash(ThemeEntry entry) {
+  if (AppPalettes.byIdMap.containsKey(entry.id)) return entry;
+  final colors = entry.colors;
+  for (final MapEntry(key: id, value: formers) in formerBuiltInColors.entries) {
+    final now = AppPalettes.byIdMap[id]!;
+    final rest = now.mentionBackground.toARGB32();
+    final hover = now.mentionHoverBackground.toARGB32();
+    for (final former in formers) {
+      final oldRest = former[ColorSlot.mentionBackground] ?? rest;
+      final oldHover = former[ColorSlot.mentionHoverBackground] ?? hover;
+      if ((oldRest, oldHover) == (rest, hover)) continue;
+      if (colors[ColorSlot.mentionBackground] == oldRest &&
+          colors[ColorSlot.mentionHoverBackground] == oldHover) {
+        return entry.copyWith(
+          colors: {
+            ColorSlot.mentionBackground: rest,
+            ColorSlot.mentionHoverBackground: hover,
+          },
+        );
+      }
+    }
+  }
+  return entry;
 }
 
 /// Whether [entry] is the built-in [pristine] as this version ships it, or as
