@@ -288,6 +288,8 @@ void main() {
     expect(find.text('https://example.org/a'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('media_search')), 'zzz');
+    // Asks for older history first (none here: no index of ours).
+    await settle();
     await settle();
     expect(find.byKey(const Key('media_empty')), findsOneWidget);
   });
@@ -307,8 +309,9 @@ void main() {
 
     Future<void> open(
       WidgetTester tester,
-      Future<bool?> Function(String roomId) loadOlder,
-    ) async {
+      Future<bool?> Function(String roomId) loadOlder, {
+      List<IndexedMessage> seed = const [],
+    }) async {
       client = FakeMatrixClient()..addRoom(_room, name: 'Room');
       final db = await tester.runAsync(
         () => databaseFactoryFfi.openDatabase(
@@ -318,6 +321,7 @@ void main() {
       );
       addTearDown(() => tester.runAsync(db!.close));
       index = (await tester.runAsync(() => SearchIndex.open(db!)))!;
+      await tester.runAsync(() => index.add(seed));
       await pumpIn(
         tester,
         const MediaTab(),
@@ -451,17 +455,20 @@ void main() {
       tester,
     ) async {
       var calls = 0;
-      await open(tester, (roomId) async {
-        calls++;
-        return false;
-      });
-      await tester.runAsync(
-        () => index.add([
+      await open(
+        tester,
+        (roomId) async {
+          calls++;
+          return false;
+        },
+        seed: [
           for (var i = 0; i < kMediaTabMax + 5; i++) photo('\$p$i', 1000 + i),
-        ]),
+        ],
       );
-      await settle(tester, rounds: 2);
+      await settle(tester, rounds: 8);
       expect(find.byKey(const Key(r'media_photo_$p0')), findsNothing);
+      // Nothing past the first page happens without scrolling.
+      expect(calls, 0);
 
       for (var i = 0; i < 10; i++) {
         await tester.drag(

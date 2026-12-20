@@ -89,6 +89,17 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     _waitingOn = null;
     _burst = kMediaHistoryBurst;
     _limit = kMediaTabMax;
+    _atEnd = false;
+  }
+
+  /// Whether the list is scrolled to (near) its end.
+  bool _atEnd = false;
+
+  bool _scrolled(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.vertical) return false;
+    final atEnd = metrics.extentAfter < 300;
+    if (atEnd != _atEnd) setState(() => _atEnd = atEnd);
+    return false;
   }
 
   /// Whether older history may still turn up, now or later.
@@ -195,6 +206,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     onTap: () => setState(() {
                       _kind = kind;
                       _limit = kMediaTabMax;
+                      _atEnd = false;
                     }),
                   ),
                 ),
@@ -208,6 +220,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
             onChanged: (value) => setState(() {
               _words = value;
               _limit = kMediaTabMax;
+              _atEnd = false;
             }),
             style: text.messageBody,
             decoration: InputDecoration(
@@ -255,17 +268,14 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     }
                     final client = ref.read(clientProvider);
                     final results = messageResults(client, hits);
-                    // The footer is built only once scrolled into view, so
-                    // being built is what says the end was reached.
-                    Widget end(BuildContext context) {
-                      if (done) _reachedEnd(roomId, hits.length);
-                      return hits.length >= _limit
-                          ? const SizedBox(height: 1)
-                          : footer;
-                    }
+                    if (done && _atEnd) _reachedEnd(roomId, hits.length);
+                    final end = hits.length >= _limit
+                        ? const SizedBox(height: 1)
+                        : footer;
 
+                    final Widget list;
                     if (_kind == MediaKind.photos) {
-                      return CustomScrollView(
+                      list = CustomScrollView(
                         slivers: [
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
@@ -278,20 +288,32 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                               ],
                             ),
                           ),
-                          SliverToBoxAdapter(child: Builder(builder: end)),
+                          SliverToBoxAdapter(child: end),
                           const SliverPadding(
                             padding: EdgeInsets.only(bottom: 10),
                           ),
                         ],
                       );
+                    } else {
+                      list = ListView(
+                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+                        children: [
+                          for (final r in results)
+                            _MediaRow(
+                              result: r,
+                              link: _kind == MediaKind.links,
+                            ),
+                          end,
+                        ],
+                      );
                     }
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-                      children: [
-                        for (final r in results)
-                          _MediaRow(result: r, link: _kind == MediaKind.links),
-                        Builder(builder: end),
-                      ],
+                    // Scrolled near the end, or a list too short to scroll.
+                    return NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (n) => _scrolled(n.metrics),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (n) => _scrolled(n.metrics),
+                        child: list,
+                      ),
                     );
                   },
                 ),
