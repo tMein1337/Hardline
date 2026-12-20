@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
-import 'color_derivation.dart';
 import 'color_slots.dart';
 import 'palettes.dart';
 import 'theme_entry.dart';
@@ -314,9 +313,10 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
 ///
 /// That wash was drawn beside a bar and is too faint to mark a mention on its
 /// own. A theme still carrying it unchanged was never given a mention wash of
-/// its own, so it gets one the way the built-ins have it now: its former
-/// mention bar colour ([bars], by theme id), or else its accent, over its own
-/// background. A wash somebody chose is left alone.
+/// its own, so it now follows its accent and background like a built-in
+/// (see [ColorSlot.inherited]); one whose mention bar ([bars], by theme id)
+/// had a colour other than the accent keeps that colour as its wash. A wash
+/// somebody chose is left alone.
 ThemeLibraryState refreshMentionWashes(
   ThemeLibraryState library, {
   Map<String, int> bars = const {},
@@ -336,27 +336,29 @@ ThemeEntry withNewMentionWash(ThemeEntry entry, {int? bar}) {
   for (final MapEntry(key: id, value: formers) in formerBuiltInColors.entries) {
     final now = AppPalettes.byIdMap[id]!;
     for (final former in formers) {
-      final oldRest =
-          former[ColorSlot.mentionBackground] ??
-          now.mentionBackground.toARGB32();
-      final oldHover =
-          former[ColorSlot.mentionHoverBackground] ??
-          now.mentionHoverBackground.toARGB32();
-      if (colors[ColorSlot.mentionBackground] != oldRest ||
-          colors[ColorSlot.mentionHoverBackground] != oldHover) {
+      if (colors[ColorSlot.mentionBackground] !=
+              former[ColorSlot.mentionBackground] ||
+          colors[ColorSlot.mentionHoverBackground] !=
+              former[ColorSlot.mentionHoverBackground]) {
         continue;
       }
-      final palette = entry.toColors();
-      final wash = mentionWash(
-        bar == null ? palette.accent : Color(bar),
-        palette.timelineBackground,
-      );
-      return entry.copyWith(
+      // Whatever else changed with the wash (Day's link colour, darkened to
+      // stay readable on it) moves along where it is still the old one.
+      var next = entry.copyWith(
         colors: {
-          // Whatever else changed with the wash (Day's link colour, darkened
-          // to stay readable on it) moves along where it is still the old one.
           for (final MapEntry(key: slot, value: old) in former.entries)
-            if (colors[slot] == old) slot: now.slot(slot).toARGB32(),
+            if (!ColorSlot.isInherited(slot) && colors[slot] == old)
+              slot: now.slot(slot).toARGB32(),
+        },
+      );
+      next = next
+          .withoutColor(ColorSlot.mentionBackground)
+          .withoutColor(ColorSlot.mentionHoverBackground);
+      final palette = next.toColors();
+      if (bar == null || bar == palette.accent.toARGB32()) return next;
+      final wash = mentionWash(Color(bar), palette.timelineBackground);
+      return next.copyWith(
+        colors: {
           ColorSlot.mentionBackground: wash.rest.toARGB32(),
           ColorSlot.mentionHoverBackground: wash.hover.toARGB32(),
         },
@@ -431,9 +433,15 @@ const Map<String, List<Map<String, int>>> formerBuiltInColors = {
     },
   ],
   'hardline_overcast': [
-    {ColorSlot.mentionHoverBackground: 0xFFD1DEF3},
+    {
+      ColorSlot.mentionBackground: 0xFFDEE6F5,
+      ColorSlot.mentionHoverBackground: 0xFFD1DEF3,
+    },
   ],
   'hardline_logbook': [
-    {ColorSlot.mentionHoverBackground: 0xFFCED8CD},
+    {
+      ColorSlot.mentionBackground: 0xFFDBDFD3,
+      ColorSlot.mentionHoverBackground: 0xFFCED8CD,
+    },
   ],
 };

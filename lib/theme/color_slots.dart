@@ -19,6 +19,17 @@ import '../l10n/l10n.dart';
 /// The exception is an *inherited* slot (see [inherited]): it has no value of
 /// its own until somebody sets one, and follows the slots it is derived from
 /// until then. Palettes leave those out on purpose.
+/// The wash that marks a message mentioning you, resting and hovered: [hue]
+/// over [background], far enough from the grey hover tint to tell apart.
+/// Lighter on a light background, where links have to stay readable on it.
+({Color rest, Color hover}) mentionWash(Color hue, Color background) {
+  final light = background.computeLuminance() > 0.5;
+  return (
+    rest: Color.lerp(background, hue, light ? 0.10 : 0.12)!,
+    hover: Color.lerp(background, hue, light ? 0.14 : 0.18)!,
+  );
+}
+
 abstract final class ColorSlot {
   // Surfaces, darkest to lightest.
   static const spaceRail = 'spaceRail';
@@ -207,6 +218,10 @@ abstract final class ColorSlot {
     menuHighlight: [accent],
     cardSelected: [cardSurface, textHeader],
     switchOn: [textHeader, cardSurface],
+    // The wash is the only mark of a message that mentions you, so it
+    // follows the accent and the timeline until it has a colour of its own.
+    mentionBackground: [accent, timelineBackground],
+    mentionHoverBackground: [accent, timelineBackground],
   };
 
   static bool isInherited(String slot) => inherited.containsKey(slot);
@@ -233,6 +248,10 @@ abstract final class ColorSlot {
         // the text colour that the knob (see [AppPalette.switchThumb]) stands
         // out on it.
         return Color.lerp(read(textHeader), read(cardSurface), 0.20)!;
+      case mentionBackground:
+        return mentionWash(read(accent), read(timelineBackground)).rest;
+      case mentionHoverBackground:
+        return mentionWash(read(accent), read(timelineBackground)).hover;
     }
     throw ArgumentError.value(slot, 'slot', 'is not an inherited slot');
   }

@@ -143,7 +143,6 @@ class _ColorViewsState extends ConsumerState<_ColorViews> {
             background: base(ColorSlot.timelineBackground),
             cards: base(ColorSlot.cardSurface),
             text: base(ColorSlot.textHeader),
-            current: palette,
           ),
         );
   }

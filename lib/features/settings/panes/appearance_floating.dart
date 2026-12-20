@@ -42,7 +42,6 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
         background: base(ColorSlot.timelineBackground),
         cards: base(ColorSlot.cardSurface),
         text: base(ColorSlot.textHeader),
-        current: palette,
       ),
     );
   }
