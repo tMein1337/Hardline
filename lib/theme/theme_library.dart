@@ -56,15 +56,19 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     if (raw == null) return ThemeLibraryState.seeded();
 
     try {
-      final stored = ThemeLibraryState.fromJson(
-        jsonDecode(raw) as Map<String, Object?>,
-      );
+      final json = jsonDecode(raw) as Map<String, Object?>;
+      final stored = ThemeLibraryState.fromJson(json);
       // An empty list is as unusable as a corrupt one: with no themes there is
       // nothing to select, nothing to edit, and nothing to duplicate from.
       if (stored.isEmpty) return ThemeLibraryState.seeded();
 
-      final (locked, moved) = lockBuiltIns(stored);
-      if (moved.isNotEmpty || locked != stored) {
+      var (locked, moved) = lockBuiltIns(stored);
+      final version = json['version'];
+      final old = version is! int || version < ThemeLibraryState.version;
+      // Once, on the first load of a library saved before the change: a wash
+      // somebody sets afterwards, even to an old value, is theirs.
+      if (old) locked = refreshMentionWashes(locked);
+      if (old || moved.isNotEmpty || locked != stored) {
         movedOnLoad = moved;
         unawaited(prefs.setString(_prefsKey, jsonEncode(locked.toJson())));
       }
@@ -279,24 +283,32 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
     previous = id;
   }
 
-  return (
-    library.copyWith(entries: [for (final e in entries) _newMentionWash(e)]),
-    moved,
-  );
+  return (library.copyWith(entries: entries), moved);
 }
 
-/// [entry] with today's mention wash where it still has the wash of a
-/// built-in theme as an earlier version shipped it.
+/// [library] with today's mention wash on every theme of the user's own that
+/// still has the wash of a built-in theme as an earlier version shipped it.
 ///
 /// That wash was drawn beside a bar and is too faint to mark a mention on its
-/// own. A copy or an edited built-in still carrying it unchanged was never
-/// given a mention colour of its own, so it takes the wash its source has
-/// now. Built-ins themselves are already as shipped.
+/// own. A copy or an edited built-in still carrying it unchanged, on its
+/// source's background, was never given a mention colour of its own, so it
+/// takes the wash its source has now. Built-ins are already as shipped.
+ThemeLibraryState refreshMentionWashes(ThemeLibraryState library) =>
+    library.copyWith(
+      entries: [for (final entry in library.entries) _newMentionWash(entry)],
+    );
+
 ThemeEntry _newMentionWash(ThemeEntry entry) {
   if (AppPalettes.byIdMap.containsKey(entry.id)) return entry;
   final colors = entry.colors;
   for (final MapEntry(key: id, value: formers) in formerBuiltInColors.entries) {
     final now = AppPalettes.byIdMap[id]!;
+    // The wash belongs to its plate: on another background it is the user's
+    // colour, not a leftover of this built-in.
+    if (colors[ColorSlot.timelineBackground] !=
+        now.timelineBackground.toARGB32()) {
+      continue;
+    }
     final rest = now.mentionBackground.toARGB32();
     final hover = now.mentionHoverBackground.toARGB32();
     for (final former in formers) {

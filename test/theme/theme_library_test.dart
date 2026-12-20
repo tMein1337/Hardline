@@ -360,11 +360,27 @@ void main() {
         final stored = ThemeLibraryState.seeded().copyWith(
           entries: [...ThemeLibraryState.seeded().entries, copy],
         );
-        await open({'theme_library_v1': jsonEncode(stored.toJson())});
+        await open({
+          'theme_library_v1': jsonEncode({...stored.toJson(), 'version': 1}),
+        });
 
         expect(read().byId('mine')!.toColors(), AppPalettes.day);
       },
     );
+
+    // Only once: a wash set after the update, even an old one, is the user's.
+    test('a library saved since keeps its washes as they are', () async {
+      final copy = ThemeLibraryState.seeded()
+          .byId('hardline_day')!
+          .copyAs(id: 'mine', name: 'Mine')
+          .copyWith(colors: formerBuiltInColors['hardline_day']!.first);
+      final stored = ThemeLibraryState.seeded().copyWith(
+        entries: [...ThemeLibraryState.seeded().entries, copy],
+      );
+      await open({'theme_library_v1': jsonEncode(stored.toJson())});
+
+      expect(read().byId('mine'), copy);
+    });
 
     // A copy made before the bar went still has the faint wash meant to sit
     // beside it, which alone would hide mentions: it takes today's.
@@ -381,10 +397,15 @@ void main() {
       final custom = copy
           .copyAs(id: 'own', name: 'Own')
           .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
+      final light = copy
+          .copyAs(id: 'light', name: 'Light')
+          .copyWith(colors: {ColorSlot.timelineBackground: 0xFFF0F0F0});
       final stored = ThemeLibraryState.seeded().copyWith(
-        entries: [...ThemeLibraryState.seeded().entries, copy, custom],
+        entries: [...ThemeLibraryState.seeded().entries, copy, custom, light],
       );
-      await open({'theme_library_v1': jsonEncode(stored.toJson())});
+      await open({
+        'theme_library_v1': jsonEncode({...stored.toJson(), 'version': 1}),
+      });
 
       final mine = read().byId('mine')!.toColors();
       expect(mine.mentionBackground, AppPalettes.dark.mentionBackground);
@@ -393,7 +414,9 @@ void main() {
         AppPalettes.dark.mentionHoverBackground,
       );
       expect(mine.accent, const Color(0xFF00FF00));
-      // A mention colour somebody chose stays theirs.
+      // A mention colour somebody chose stays theirs, and so does an old
+      // wash on a background of their own.
+      expect(read().byId('light'), light);
       expect(
         read().byId('own')!.toColors().mentionBackground,
         const Color(0xFF123456),

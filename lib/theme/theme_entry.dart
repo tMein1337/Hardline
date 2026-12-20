@@ -245,8 +245,12 @@ class ThemeLibraryState {
   ThemeLibraryState copyWith({List<ThemeEntry>? entries}) =>
       ThemeLibraryState(entries: entries ?? this.entries);
 
+  /// The stored format. 2: mention washes moved to what 1.0 ships (see
+  /// `refreshMentionWashes`).
+  static const version = 2;
+
   Map<String, Object?> toJson() => {
-    'version': 1,
+    'version': version,
     'entries': [for (final entry in entries) entry.toJson()],
   };
 
