@@ -27,10 +27,19 @@ fi
 # globbing while splitting the value: "*" is a source here, not a pattern.)
 set -f
 for source in $value; do
-    case "$source" in
-        '*' | http: | http://*)
+    case "$(printf '%s' "$source" | tr '[:upper:]' '[:lower:]')" in
+        '*' | http: | http://* | ws: | ws://*)
             echo "hardline: HARDLINE_CONNECT_SRC contains \"$source\", which lets the app connect without HTTPS or to any server. Name your homeserver's https:// address instead (docs/docker.md)." >&2
             ;;
     esac
 done
 set +f
+
+# The HSTS header's value; empty leaves HSTS to the proxy in front.
+hsts="${HARDLINE_HSTS-}"
+case "$hsts" in
+    *[!A-Za-z0-9=\;\ _-]*)
+        echo "hardline: HARDLINE_HSTS must be a Strict-Transport-Security value such as \"max-age=31536000\", or empty; got: $hsts" >&2
+        exit 1
+        ;;
+esac

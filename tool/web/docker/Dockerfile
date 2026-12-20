@@ -29,9 +29,13 @@ LABEL org.opencontainers.image.title="Hardline (web)" \
 # The default allows any server over HTTPS.
 ENV HARDLINE_CONNECT_SRC="https:"
 
+# The Strict-Transport-Security header. Empty sends none, for a proxy that
+# sets its own.
+ENV HARDLINE_HSTS="max-age=31536000"
+
 # nginx's entrypoint runs the check of the variable, then fills it in and
 # writes conf.d/default.conf.
-COPY --chmod=755 15-hardline-connect-src.sh /docker-entrypoint.d/
+COPY --chmod=755 15-hardline-connect-src.sh 25-hardline-config-written.sh /docker-entrypoint.d/
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=app . /srv/hardline/
 

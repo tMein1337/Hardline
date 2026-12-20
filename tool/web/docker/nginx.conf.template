@@ -33,8 +33,9 @@ server {
     # The proxy in front serves HTTPS, so the browser keeps to it from the
     # second visit on, and a network in between cannot strip it to plain
     # HTTP. Browsers ignore the header on plain HTTP, so trying the container
-    # on http://localhost is unaffected.
-    add_header Strict-Transport-Security "max-age=31536000" always;
+    # on http://localhost is unaffected. HARDLINE_HSTS empty: no header (nginx
+    # leaves out a header whose value is empty).
+    add_header Strict-Transport-Security "${HARDLINE_HSTS}" always;
 
     gzip on;
     gzip_comp_level 5;
