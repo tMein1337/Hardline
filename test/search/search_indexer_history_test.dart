@@ -282,6 +282,56 @@ void main() {
     expect([for (final h in hits) h.message.eventId], [r'$photo']);
   });
 
+  test('a gap is filled in, without starting the room over', () async {
+    pages['g1'] = {
+      'start': 'g1',
+      'end': 'g2',
+      'chunk': [
+        {
+          'type': 'm.room.message',
+          'event_id': r'$gap',
+          'room_id': _room,
+          'sender': '@kai:example.org',
+          'origin_server_ts': 3000,
+          'content': {
+            'msgtype': 'm.image',
+            'body': 'gap.jpg',
+            'url': 'mxc://example.org/gap',
+          },
+        },
+        // Already indexed: the gap is closed here.
+        (pages['t1']!['chunk']! as List).first,
+      ],
+    };
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    await load(_room);
+    expect(await load(_room), isFalse);
+    final notifier = container.read(searchIndexerProvider.notifier);
+    final epoch = notifier.historyEpoch(_room);
+
+    client.onSync.add(
+      SyncUpdate(
+        nextBatch: 'n',
+        rooms: RoomsUpdate(
+          join: {
+            _room: JoinedRoomUpdate(
+              timeline: TimelineUpdate(limited: true, prevBatch: 'g1'),
+            ),
+          },
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(notifier.historyEpoch(_room), isNot(epoch));
+
+    expect(await load(_room), isTrue);
+    expect(await photos(container), [r'$gap', r'$photo', r'$first']);
+    // Closed, and the room's start was reached before.
+    expect(await load(_room), isFalse);
+    expect(requestedFrom, ['t1', 't2', 'g1']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
     expect(await container.read(loadOlderMediaProvider)(_room), isNull);

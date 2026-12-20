@@ -112,10 +112,17 @@ class SearchIndexer extends Notifier<IndexerState> {
     // findable on disk.
     _subscriptions.add(
       client.onSync.stream.listen((update) {
-        // A gap in a room's timeline: the store starts over after it, so
-        // [loadOlder] has to as well, or the gap is never indexed.
+        // A gap in a room's timeline: the store starts over after it, and
+        // [loadOlder] fills it in before it goes on further back.
         update.rooms?.join?.forEach((id, room) {
-          if (room.timeline?.limited ?? false) _forgetHistory([id]);
+          final timeline = room.timeline;
+          final gap = timeline?.prevBatch;
+          final history = _histories[id];
+          if ((timeline?.limited ?? false) && gap != null && history != null) {
+            history.gaps.add(gap);
+            // So a tab that saw the start of the room asks again.
+            _bumpEpochs([id]);
+          }
         });
         final left = update.rooms?.leave?.keys;
         if (left == null || left.isEmpty) return;
@@ -179,22 +186,29 @@ class SearchIndexer extends Notifier<IndexerState> {
   static int _allResets = 0;
   static final Map<String, int> _roomResets = {};
 
-  /// Changes whenever what [loadOlder] knew about [roomId] was dropped.
+  /// Changes whenever what [loadOlder] knew about [roomId] was dropped, or
+  /// a gap gave it something newer to fill in.
   int historyEpoch(String roomId) =>
       _allResets * 1000003 + (_roomResets[roomId] ?? 0);
 
   /// Drops what [loadOlder] knew about [roomIds]: their next call starts
   /// over from the store.
   void _forgetHistory(Iterable<String> roomIds) {
-    var any = false;
+    final dropped = <String>[];
     for (final id in roomIds) {
       final history = _histories.remove(id);
       if (history == null) continue;
       history.dispose();
-      _roomResets[id] = (_roomResets[id] ?? 0) + 1;
-      any = true;
+      dropped.add(id);
     }
-    if (!any) return;
+    _bumpEpochs(dropped);
+  }
+
+  void _bumpEpochs(List<String> roomIds) {
+    if (roomIds.isEmpty) return;
+    for (final id in roomIds) {
+      _roomResets[id] = (_roomResets[id] ?? 0) + 1;
+    }
     _resets++;
     state = IndexerState(
       enabled: state.enabled,
@@ -242,24 +256,36 @@ class SearchIndexer extends Notifier<IndexerState> {
     // missed.
     _listenForKeys(room, history, index, generation);
     if (!history.storeIndexed) {
-      // In parts: a room the user scrolled far back in holds a lot.
+      // In parts: a room the user scrolled far back in holds a lot. By the
+      // ids, since the events skip any the store lost the body of.
       for (var start = 0; ; start += storePage) {
-        final stored = await client.database.getEventList(
+        final database = client.database;
+        final ids = await database.getEventIdList(
           room,
           start: start,
           limit: storePage,
         );
+        if (ids.isEmpty) break;
+        final stored = await database.getEventList(
+          room,
+          start: start,
+          limit: storePage,
+        );
+        // Stored before its key came: the key may be in the store by now.
+        final events = [for (final e in stored) await _decrypt(e)];
         if (!_current(room, history, generation)) return null;
-        await _ingest(room, history, stored, index, generation);
+        await _ingest(room, history, events, index, generation);
         if (!_current(room, history, generation)) return null;
-        if (stored.length < storePage) break;
+        if (ids.length < storePage) break;
       }
       // Older than the store holds: where the store's own history ends.
       history
         ..from = room.prev_batch
         ..storeIndexed = true;
     }
-    final from = history.from;
+    // A gap first: newer than everything paged so far.
+    final gap = history.gaps.isEmpty ? null : history.gaps.last;
+    final from = gap ?? history.from;
     if (from == null) return false;
     final response = await client.getRoomEvents(
       room.id,
@@ -274,12 +300,24 @@ class SearchIndexer extends Notifier<IndexerState> {
       events.add(await _decrypt(Event.fromMatrixEvent(raw, room)));
     }
     if (!_current(room, history, generation)) return null;
+    // Whether the page reaches what was indexed before: the gap is closed.
+    final known = gap == null
+        ? false
+        : (await index.existing([
+            for (final e in events) e.eventId,
+          ])).isNotEmpty;
+    if (!_current(room, history, generation)) return null;
     await _ingest(room, history, events, index, generation);
     if (!_current(room, history, generation)) return null;
     // No `end`: this was the oldest page. An empty page with one is not the
     // start (the server may have left out a stretch the user cannot see);
     // only one that points back to itself would go round in circles.
     final next = response.end == from ? null : response.end;
+    if (gap != null) {
+      history.gaps.removeLast();
+      if (!known && next != null) history.gaps.add(next);
+      return true;
+    }
     history.from = next;
     return next != null;
   }
@@ -549,6 +587,10 @@ class _RoomHistory {
 
   /// The server's token for the next older page; null at the room's start.
   String? from;
+
+  /// Gaps a limited sync left in the room since, newest last: where to go
+  /// on filling each in. Filled in before [from] goes further back.
+  final List<String> gaps = [];
 
   /// The page being loaded.
   Future<bool?>? running;
