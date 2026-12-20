@@ -168,9 +168,13 @@ class SearchIndexer extends Notifier<IndexerState> {
 
   /// See [IndexerState.historyResets]: everything that dropped what
   /// [loadOlder] knew, and per room the part of it about that room.
-  int _resets = 0;
-  int _allResets = 0;
-  final Map<String, int> _roomResets = {};
+  ///
+  /// Static: Riverpod makes a new notifier on every rebuild, and a rebuild
+  /// (other account, switch toggled) is itself a reset that must not bring
+  /// back a number the media tab saw before.
+  static int _resets = 0;
+  static int _allResets = 0;
+  static final Map<String, int> _roomResets = {};
 
   /// Changes whenever what [loadOlder] knew about [roomId] was dropped.
   int historyEpoch(String roomId) =>
@@ -302,10 +306,12 @@ class SearchIndexer extends Notifier<IndexerState> {
     final edits = <Event>[];
     final locked = <Event>[];
     for (final event in events) {
-      if (event.relationshipType == RelationshipTypes.edit) {
-        edits.add(event);
-      } else if (event.type == EventTypes.Encrypted) {
+      // Locked first: an edit without its key still shows its relation,
+      // but not the new text, which only the key brings.
+      if (event.type == EventTypes.Encrypted) {
         locked.add(event);
+      } else if (event.relationshipType == RelationshipTypes.edit) {
+        edits.add(event);
       }
     }
     // A redaction needs no keeping: the server sends the message it is
@@ -495,9 +501,10 @@ class SearchIndexer extends Notifier<IndexerState> {
     final generation = _generation;
     final index = _index ?? await ref.read(searchIndexProvider.future);
     if (index == null) return;
-    await index.clear();
+    // First, so no page being indexed writes into the emptied index.
     _allResets++;
     _forgetHistory(_histories.keys.toList());
+    await index.clear();
     await _refreshStats(index, generation);
   }
 }
