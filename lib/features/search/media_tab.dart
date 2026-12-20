@@ -65,9 +65,17 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   /// The room the history state below is about.
   String? _historyRoom;
 
+  /// Counts room switches; a load started before one leaves the state alone.
+  int _historyRun = 0;
+
   /// False once the server has nothing older for [_historyRoom].
   bool _moreHistory = true;
   bool _loading = false;
+
+  /// Set when the index could not take older history (not ready, or
+  /// switched off): the indexer state then, so the tab tries again only
+  /// once that state changes.
+  IndexerState? _waitingOn;
 
   /// Server pages left before the tab stops and offers a button.
   int _burst = kMediaHistoryBurst;
@@ -75,11 +83,16 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   void _resetFor(String roomId) {
     if (_historyRoom == roomId) return;
     _historyRoom = roomId;
+    _historyRun++;
     _moreHistory = true;
     _loading = false;
+    _waitingOn = null;
     _burst = kMediaHistoryBurst;
     _limit = kMediaTabMax;
   }
+
+  /// Whether older history may still turn up, now or later.
+  bool get _canLoad => _moreHistory && _waitingOn == null;
 
   /// The end of the list is in view with [shown] of at most [_limit] entries.
   void _reachedEnd(String roomId, int shown) {
@@ -92,7 +105,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
       });
       return;
     }
-    if (_moreHistory && !_loading && _burst > 0) {
+    if (_canLoad && !_loading && _burst > 0) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => unawaited(_loadOlder(roomId)),
       );
@@ -100,26 +113,36 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   }
 
   Future<void> _loadOlder(String roomId) async {
-    if (!mounted || _loading || _historyRoom != roomId || !_moreHistory) {
+    if (!mounted || _loading || _historyRoom != roomId || !_canLoad) {
       return;
     }
+    final run = _historyRun;
     setState(() {
       _loading = true;
       _burst--;
     });
-    var more = false;
+    final indexerBefore = ref.read(searchIndexerProvider);
+    bool? more;
+    var failed = false;
     try {
       more = await ref.read(loadOlderMediaProvider)(roomId);
     } catch (error) {
       // Offline or refused: stop here, the button tries again.
       debugPrint('media tab: older history of $roomId: $error');
-      more = true;
-      _burst = 0;
+      failed = true;
     }
-    if (!mounted || _historyRoom != roomId) return;
+    if (!mounted || run != _historyRun) return;
     setState(() {
       _loading = false;
-      _moreHistory = more;
+      if (failed) {
+        _burst = 0;
+      } else if (more == null) {
+        // Nothing was asked of the server: no page spent.
+        _burst++;
+        _waitingOn = indexerBefore;
+      } else {
+        _moreHistory = more;
+      }
     });
   }
 
@@ -133,7 +156,11 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     final roomId = ref.watch(activeRoomIdProvider);
     final index = ref.watch(searchIndexProvider).value;
     // Rebuilt as the index grows, so a photo sent a moment ago shows up.
-    ref.watch(searchIndexerProvider.select((s) => s.messages));
+    final indexer = ref.watch(searchIndexerProvider);
+    if (_waitingOn != null && !identical(_waitingOn, indexer)) {
+      // Switched on, or ready now: worth asking again.
+      _waitingOn = null;
+    }
     final text = context.text;
 
     if (roomId == null) {
@@ -209,13 +236,13 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                         snapshot.connectionState == ConnectionState.done;
                     final hits = snapshot.data ?? const <IndexHit>[];
                     final footer = _HistoryFooter(
-                      loading: _loading || (_moreHistory && _burst > 0),
-                      more: _moreHistory,
+                      loading: _loading || (_canLoad && _burst > 0),
+                      more: _canLoad,
                       onLoad: () => _loadOlderByHand(roomId),
                     );
                     if (hits.isEmpty) {
                       if (done) _reachedEnd(roomId, 0);
-                      if (done && !_moreHistory) {
+                      if (done && !_canLoad && !_loading) {
                         return Center(
                           child: Text(
                             l10n.noMediaKindYet(_kind.name),

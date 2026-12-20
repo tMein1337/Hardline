@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -305,7 +307,7 @@ void main() {
 
     Future<void> open(
       WidgetTester tester,
-      Future<bool> Function(String roomId) loadOlder,
+      Future<bool?> Function(String roomId) loadOlder,
     ) async {
       client = FakeMatrixClient()..addRoom(_room, name: 'Room');
       final db = await tester.runAsync(
@@ -360,6 +362,66 @@ void main() {
       expect(calls, 4);
       expect(find.byKey(const Key('media_history_loading')), findsNothing);
       expect(find.byKey(const Key('media_history_more')), findsNothing);
+    });
+
+    testWidgets('waits while the index is off, goes on once it is on', (
+      tester,
+    ) async {
+      var on = false;
+      var calls = 0;
+      await open(tester, (roomId) async {
+        if (!on) return null;
+        calls++;
+        await index.add([photo(r'$old', 1)]);
+        return false;
+      });
+      await settle(tester, rounds: 5);
+      expect(calls, 0);
+      expect(find.byKey(const Key('media_empty')), findsOneWidget);
+
+      on = true;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      container.read(searchIndexEnabledProvider.notifier).set(false);
+      await settle(tester, rounds: 5);
+      expect(calls, 1);
+      expect(find.byKey(const Key(r'media_photo_$old')), findsOneWidget);
+    });
+
+    testWidgets('a load for a room left meanwhile changes nothing', (
+      tester,
+    ) async {
+      final pending = <Completer<bool?>>[];
+      await open(tester, (roomId) {
+        final c = Completer<bool?>();
+        pending.add(c);
+        return c.future;
+      });
+      await settle(tester, rounds: 2);
+      expect(pending, hasLength(1));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      const other = '!other:example.org';
+      client.addRoom(other, name: 'Other');
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(
+            spaceId: container.read(selectedSpaceIdProvider),
+            roomId: other,
+          );
+      await settle(tester, rounds: 2);
+      expect(pending, hasLength(2));
+
+      // The first room's load fails late; the second keeps loading.
+      pending.first.completeError(Exception('offline'));
+      await settle(tester, rounds: 2);
+      expect(find.byKey(const Key('media_history_more')), findsNothing);
+      expect(find.byKey(const Key('media_history_loading')), findsOneWidget);
+      pending.last.complete(false);
+      await settle(tester, rounds: 2);
     });
 
     testWidgets('a room with no photos at all says so', (tester) async {

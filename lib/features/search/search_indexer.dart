@@ -47,10 +47,6 @@ class IndexerState {
 /// while no search is open.
 class SearchIndexer extends Notifier<IndexerState> {
   final List<Event> _pending = [];
-
-  /// Rooms whose whole store is in the index this run, not only the
-  /// [backfillPerRoom] newest messages.
-  final Set<String> _storeIndexed = {};
   final List<StreamSubscription<Object?>> _subscriptions = [];
   Timer? _flush;
   SearchIndex? _index;
@@ -83,8 +79,10 @@ class SearchIndexer extends Notifier<IndexerState> {
       }
       _subscriptions.clear();
       _pending.clear();
-      _storeIndexed.clear();
-      _historyFrom.clear();
+      for (final history in _histories.values) {
+        history.dispose();
+      }
+      _histories.clear();
     });
 
     if (available) {
@@ -102,6 +100,11 @@ class SearchIndexer extends Notifier<IndexerState> {
     // findable on disk.
     _subscriptions.add(
       client.onSync.stream.listen((update) {
+        // A gap in a room's timeline: the store starts over after it, so
+        // [loadOlder] has to as well, or the gap is never indexed.
+        update.rooms?.join?.forEach((id, room) {
+          if (room.timeline?.limited ?? false) _histories.remove(id)?.dispose();
+        });
         final left = update.rooms?.leave?.keys;
         if (left == null || left.isEmpty) return;
         unawaited(_removeRooms(index, left.toList(), generation));
@@ -144,41 +147,56 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// How many events one [loadOlder] asks the server for.
   static const historyPage = 250;
 
-  /// Where [loadOlder] goes on in each room: the server's token for the
-  /// page before the last one it indexed, or null at the start of the room.
-  final Map<String, String?> _historyFrom = {};
+  /// Most edits and redactions, and most undecryptable events, that
+  /// [loadOlder] keeps per room to apply once what they need turns up.
+  static const historyKeep = 5000;
+
+  /// How far [loadOlder] got in each room this run.
+  final Map<String, _RoomHistory> _histories = {};
 
   /// Indexes older messages of [room]: first everything the store holds
   /// beyond the start-up pass, then one page of history from the server.
   ///
   /// For the media tab, whose photos, files and links come from the index
   /// and so stop where the index does. Returns whether the room may have
-  /// still older history; false once it has none, and when the index is off
-  /// or not ours (nothing would be added, so asking again is pointless).
+  /// still older history, false at its start; null while the index is not
+  /// ready or switched off, so the caller can try again once that changes.
   ///
   /// Fetches the page itself instead of through `Room.requestHistory`: that
   /// would hand every event to the chat timeline open on the same room, which
   /// would then hold and draw thousands of messages nobody scrolled to.
-  Future<bool> loadOlder(Room room) async {
+  Future<bool?> loadOlder(Room room) async {
     final index = _index;
     final generation = _generation;
-    if (index == null || !state.enabled) return false;
+    if (index == null || !state.enabled) return null;
     if (room.membership != Membership.join) return false;
+    final history = _histories[room.id] ??= _RoomHistory();
+    // One page at a time per room; a second caller shares the first's.
+    return history.running ??= _loadOlder(
+      room,
+      history,
+      index,
+      generation,
+    ).whenComplete(() => history.running = null);
+  }
+
+  Future<bool?> _loadOlder(
+    Room room,
+    _RoomHistory history,
+    SearchIndex index,
+    int generation,
+  ) async {
     final client = room.client;
-    if (_storeIndexed.add(room.id)) {
-      final List<Event> stored;
-      try {
-        stored = await client.database.getEventList(room);
-      } catch (_) {
-        _storeIndexed.remove(room.id);
-        rethrow;
-      }
+    if (!history.storeIndexed) {
+      final stored = await client.database.getEventList(room);
       await _apply(stored, index, generation);
-      if (!_live(generation)) return false;
+      if (!_live(generation)) return null;
       // Older than the store holds: where the store's own history ends.
-      _historyFrom[room.id] = room.prev_batch;
+      history
+        ..from = room.prev_batch
+        ..storeIndexed = true;
     }
-    final from = _historyFrom[room.id];
+    final from = history.from;
     if (from == null) return false;
     final response = await client.getRoomEvents(
       room.id,
@@ -187,23 +205,67 @@ class SearchIndexer extends Notifier<IndexerState> {
       limit: historyPage,
       filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
     );
-    if (!_live(generation)) return false;
-    final encryption = client.encryption;
+    if (!_live(generation)) return null;
     final events = <Event>[];
     for (final raw in response.chunk) {
-      var event = Event.fromMatrixEvent(raw, room);
-      if (encryption != null && event.type == EventTypes.Encrypted) {
-        event = await encryption.decryptRoomEvent(event);
-      }
-      events.add(event);
+      events.add(await _decrypt(Event.fromMatrixEvent(raw, room)));
     }
+    for (final event in events) {
+      if (event.type == EventTypes.Redaction ||
+          event.relationshipType == RelationshipTypes.edit) {
+        history.changes.add(event);
+      } else if (event.type == EventTypes.Encrypted) {
+        _waitForKey(room, history, event, index, generation);
+      }
+    }
+    _trim(history.changes);
     await _apply(events, index, generation);
-    if (!_live(generation)) return false;
+    // Pages come newest first: an edit or redaction can arrive a page
+    // before the message it is about, and finds it only now.
+    await _apply(history.changes, index, generation);
+    if (!_live(generation)) return null;
     await _refreshStats(index, generation);
     // No `end`: this was the oldest page.
     final next = response.chunk.isEmpty ? null : response.end;
-    _historyFrom[room.id] = next;
+    history.from = next;
     return next != null;
+  }
+
+  Future<Event> _decrypt(Event event) async {
+    final encryption = event.room.client.encryption;
+    if (encryption == null || event.type != EventTypes.Encrypted) return event;
+    // Asks other devices for the key where it may, like the chat does.
+    return encryption.decryptRoomEvent(event);
+  }
+
+  /// Keeps [event], which could not be decrypted, until its key arrives
+  /// (from key backup or another device), and indexes it then.
+  void _waitForKey(
+    Room room,
+    _RoomHistory history,
+    Event event,
+    SearchIndex index,
+    int generation,
+  ) {
+    final session = event.content.tryGet<String>('session_id');
+    if (session == null || history.undecrypted >= historyKeep) return;
+    (history.waiting[session] ??= []).add(event);
+    history.undecrypted++;
+    history.keys ??= room.onSessionKeyReceived.stream.listen((session) async {
+      final events = history.waiting.remove(session);
+      if (events == null || !_live(generation)) return;
+      history.undecrypted -= events.length;
+      final decrypted = [for (final e in events) await _decrypt(e)];
+      await _apply(decrypted, index, generation);
+      await _apply(history.changes, index, generation);
+      await _refreshStats(index, generation);
+    });
+  }
+
+  static void _trim(List<Event> list) {
+    if (list.length > historyKeep) {
+      list.removeRange(0, list.length - historyKeep);
+    }
   }
 
   void _queue(Event event, SearchIndex index, int generation) {
@@ -302,10 +364,38 @@ final searchIndexerProvider = NotifierProvider<SearchIndexer, IndexerState>(
   SearchIndexer.new,
 );
 
-/// Indexes older messages of a room, see [SearchIndexer.loadOlder]; returns
-/// whether there may be still older ones. Its own provider so a test can
-/// stand in for the server.
-final loadOlderMediaProvider = Provider<Future<bool> Function(String roomId)>((
+/// How far [SearchIndexer.loadOlder] got in one room.
+class _RoomHistory {
+  /// Whether the room's whole store is indexed, not only the
+  /// [SearchIndexer.backfillPerRoom] newest messages.
+  bool storeIndexed = false;
+
+  /// The server's token for the next older page; null at the room's start.
+  String? from;
+
+  /// The page being loaded.
+  Future<bool?>? running;
+
+  /// Edits and redactions from history pages, applied again after each
+  /// older page.
+  final List<Event> changes = [];
+
+  /// Events that could not be decrypted yet, by megolm session.
+  final Map<String, List<Event>> waiting = {};
+  int undecrypted = 0;
+  StreamSubscription<String>? keys;
+
+  void dispose() {
+    unawaited(keys?.cancel());
+    keys = null;
+    waiting.clear();
+  }
+}
+
+/// Indexes older messages of a room, see [SearchIndexer.loadOlder]: whether
+/// there may be still older ones, or null while the index cannot take them.
+/// Its own provider so a test can stand in for the server.
+final loadOlderMediaProvider = Provider<Future<bool?> Function(String roomId)>((
   ref,
 ) {
   return (roomId) async {

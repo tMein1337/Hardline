@@ -29,7 +29,8 @@ void main() {
   late List<String?> requestedFrom;
 
   // The server's history, oldest page last: a photo, then the room's start.
-  final pages = <String, Map<String, Object?>>{
+  late Map<String, Map<String, Object?>> pages;
+  Map<String, Map<String, Object?>> serverHistory() => {
     't1': {
       'start': 't1',
       'end': 't2',
@@ -70,6 +71,7 @@ void main() {
   };
 
   setUp(() async {
+    pages = serverHistory();
     dir = Directory.systemTemp.createTempSync('hardline_indexer');
     store = await HardlineStore.init(
       name: 'test_client',
@@ -176,9 +178,49 @@ void main() {
     expect(history, isEmpty);
   });
 
+  test('a second caller shares the page being loaded', () async {
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    final both = await Future.wait([load(_room), load(_room)]);
+    expect(both, [true, true]);
+    expect(requestedFrom, ['t1']);
+  });
+
+  test('an edit a page before its message still lands', () async {
+    pages['t1'] = {
+      'start': 't1',
+      'end': 't2',
+      'chunk': [
+        {
+          'type': 'm.room.message',
+          'event_id': r'$edit',
+          'room_id': _room,
+          'sender': '@kai:example.org',
+          'origin_server_ts': 2000,
+          'content': {
+            'msgtype': 'm.text',
+            'body': '* sunset.jpg',
+            'm.new_content': {'msgtype': 'm.image', 'body': 'sunset.jpg'},
+            'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$first'},
+          },
+        },
+      ],
+    };
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    await load(_room);
+    await load(_room);
+    final index = (await container.read(searchIndexProvider.future))!;
+    final hits = await index.search(
+      SearchQuery.parse('sunset', complete: true),
+      roomIds: {_room},
+    );
+    expect([for (final h in hits) h.message.eventId], [r'$first']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
-    expect(await container.read(loadOlderMediaProvider)(_room), isFalse);
+    expect(await container.read(loadOlderMediaProvider)(_room), isNull);
     expect(requestedFrom, isEmpty);
   });
 }
