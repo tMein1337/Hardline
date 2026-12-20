@@ -39,23 +39,36 @@ done
 set +f
 
 # The HSTS header's value; empty leaves HSTS to the proxy in front.
-# Otherwise max-age=<seconds>, optionally followed by directives such as
-# "; includeSubDomains": a value browsers would ignore stops the container
-# rather than leave HSTS off unnoticed.
+# Otherwise directives separated by ";": exactly one max-age=<seconds>, and
+# includeSubDomains or preload. A value browsers would ignore stops the
+# container rather than leave HSTS off unnoticed.
 hsts="${HARDLINE_HSTS-}"
+hsts_error() {
+    echo "hardline: HARDLINE_HSTS must be empty or Strict-Transport-Security directives such as \"max-age=31536000\" or \"max-age=31536000; includeSubDomains\"; got: $hsts" >&2
+    exit 1
+}
 if [ -n "$hsts" ]; then
-    seconds="${hsts%%;*}"
-    seconds="${seconds#max-age=}"
-    seconds="${seconds%% *}"
     case "$hsts" in
-        *[!A-Za-z0-9=\;\ _-]*) seconds= ;;
-        max-age=*) ;;
-        *) seconds= ;;
+        *[!A-Za-z0-9=\;\ -]*) hsts_error ;;
     esac
-    case "$seconds" in
-        '' | *[!0-9]*)
-            echo "hardline: HARDLINE_HSTS must be empty or start with max-age=<seconds>, such as \"max-age=31536000\"; got: $hsts" >&2
-            exit 1
-            ;;
-    esac
+    max_age=0
+    rest="$hsts;"
+    while [ -n "$rest" ]; do
+        directive="${rest%%;*}"
+        rest="${rest#*;}"
+        # Trimmed (no spaces inside a directive) and in lower case.
+        directive="$(printf '%s' "$directive" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+        case "$directive" in
+            max-age=*)
+                case "${directive#max-age=}" in
+                    '' | *[!0-9]*) hsts_error ;;
+                esac
+                max_age=$((max_age + 1))
+                ;;
+            # An empty directive ("max-age=1;") is allowed by RFC 6797.
+            '' | includesubdomains | preload) ;;
+            *) hsts_error ;;
+        esac
+    done
+    [ "$max_age" -eq 1 ] || hsts_error
 fi
