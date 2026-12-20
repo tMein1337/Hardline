@@ -247,6 +247,12 @@ class ThemeLibraryState {
 
   /// The stored format. 2: mention washes moved to what 1.0 ships (see
   /// `refreshMentionWashes`).
+  ///
+  /// One way only: from 2 on, a mention wash that follows the accent is
+  /// stored without a value. A build before 1.0.0-beta.6 fills that gap from
+  /// Dark and then counts every other built-in as edited, so going back to
+  /// one leaves "(edited)" copies in the list. Nothing is lost, and they can
+  /// be removed.
   static const version = 2;
 
   Map<String, Object?> toJson() => {
