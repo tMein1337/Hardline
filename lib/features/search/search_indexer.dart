@@ -262,15 +262,17 @@ class SearchIndexer extends Notifier<IndexerState> {
     _listenForKeys(room, history, index, generation);
     if (!history.storeIndexed) {
       final storeEnd = room.prev_batch;
-      final gapsBefore = history.gaps.length;
-      // In parts: a room the user scrolled far back in holds a lot. Counted
-      // by the ids, since the events skip any the store lost the body of.
+      // In parts: a room the user scrolled far back in holds a lot. Until
+      // a part comes back short, so messages arriving meanwhile (which push
+      // the rest back) only make a part be read twice, never skipped.
+      // Counted by the ids, since the events skip any the store lost the
+      // body of.
       final database = client.database;
-      final total = (await database.getEventIdList(room)).length;
-      for (var start = 0; start < total; start += storePage) {
-        // A gap now means the SDK emptied the stored timeline: the rest is
-        // no longer there to read.
-        if (history.gaps.length > gapsBefore) break;
+      for (var start = 0; ; start += storePage) {
+        final ids = await database.getEventIdList(
+          room,
+          limit: start + storePage,
+        );
         final stored = await database.getEventList(
           room,
           start: start,
@@ -281,19 +283,32 @@ class SearchIndexer extends Notifier<IndexerState> {
         if (!_current(room, history, generation)) return null;
         await _ingest(room, history, events, index, generation);
         if (!_current(room, history, generation)) return null;
+        if (ids.length < start + storePage) break;
       }
       history.storeIndexed = true;
-      if (history.gaps.length > gapsBefore) {
-        // Paging back from that gap passes the part of the store not read,
-        // and goes on from there: the gap is the way back.
-        history.from = history.gaps.removeAt(gapsBefore).token;
+      final storeNow = room.prev_batch;
+      if (storeNow != storeEnd && storeNow != null) {
+        // A gap emptied the stored timeline meanwhile: paging back from it
+        // passes the part of the store not read, and goes on from there.
+        history
+          ..from = storeNow
+          ..gaps.removeWhere((g) => g.token == storeNow);
       } else {
         // Older than the store holds: where the store's own history ends.
         history.from = storeEnd;
       }
     }
     // A gap first: newer than everything paged so far.
-    final gap = history.gaps.isEmpty ? null : history.gaps.last;
+    var gap = history.gaps.isEmpty ? null : history.gaps.last;
+    if (gap != null && await gap.before == null) {
+      // Nothing was indexed in the room before it, so nothing further back
+      // either: paging back from the gap is the whole way back.
+      if (!_current(room, history, generation)) return null;
+      history
+        ..gaps.remove(gap)
+        ..from = gap.token;
+      gap = null;
+    }
     final from = gap?.token ?? history.from;
     if (from == null) return false;
     final response = await client.getRoomEvents(
@@ -312,11 +327,13 @@ class SearchIndexer extends Notifier<IndexerState> {
     // By time, not by what is indexed: the chat may have indexed the
     // gap's newest messages already.
     final before = await gap?.before;
+    // The page's oldest message, not any: one with a sender's clock behind
+    // would end the gap too early.
     final closed =
         gap != null &&
-        events.any(
-          (e) => e.originServerTs.millisecondsSinceEpoch <= (before ?? 0),
-        );
+        before != null &&
+        events.isNotEmpty &&
+        events.last.originServerTs.millisecondsSinceEpoch <= before;
     if (!_current(room, history, generation)) return null;
     await _ingest(room, history, events, index, generation);
     if (!_current(room, history, generation)) return null;
@@ -486,8 +503,13 @@ class SearchIndexer extends Notifier<IndexerState> {
     final events = history.waiting.remove(session);
     if (events == null || !_current(room, history, generation)) return;
     history.undecrypted -= events.length;
-    final decrypted = [for (final e in events) await _decrypt(e)];
-    await _ingest(room, history, decrypted, index, generation);
+    try {
+      final decrypted = [for (final e in events) await _decrypt(e)];
+      await _ingest(room, history, decrypted, index, generation);
+    } catch (error) {
+      // Nobody waits on this: say so rather than leave it unhandled.
+      debugPrint('search index: ${room.id}: late key: $error');
+    }
   }
 
   static void _trim(List<Event> list) {
