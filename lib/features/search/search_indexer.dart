@@ -77,6 +77,7 @@ class SearchIndexer extends Notifier<IndexerState> {
     final generation = ++_generation;
     _index = null;
     _resets++;
+    _allResets++;
     ref.onDispose(() {
       _generation++;
       _flush?.cancel();
@@ -165,8 +166,15 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// How far [loadOlder] got in each room this run.
   final Map<String, _RoomHistory> _histories = {};
 
-  /// See [IndexerState.historyResets].
+  /// See [IndexerState.historyResets]: everything that dropped what
+  /// [loadOlder] knew, and per room the part of it about that room.
   int _resets = 0;
+  int _allResets = 0;
+  final Map<String, int> _roomResets = {};
+
+  /// Changes whenever what [loadOlder] knew about [roomId] was dropped.
+  int historyEpoch(String roomId) =>
+      _allResets * 1000003 + (_roomResets[roomId] ?? 0);
 
   /// Drops what [loadOlder] knew about [roomIds]: their next call starts
   /// over from the store.
@@ -176,6 +184,7 @@ class SearchIndexer extends Notifier<IndexerState> {
       final history = _histories.remove(id);
       if (history == null) continue;
       history.dispose();
+      _roomResets[id] = (_roomResets[id] ?? 0) + 1;
       any = true;
     }
     if (!any) return;
@@ -224,8 +233,9 @@ class SearchIndexer extends Notifier<IndexerState> {
     final client = room.client;
     if (!history.storeIndexed) {
       final stored = await client.database.getEventList(room);
+      if (!_current(room, history, generation)) return null;
       await _apply(stored, index, generation);
-      if (!_live(generation)) return null;
+      if (!_current(room, history, generation)) return null;
       // Older than the store holds: where the store's own history ends.
       history
         ..from = room.prev_batch
@@ -240,32 +250,77 @@ class SearchIndexer extends Notifier<IndexerState> {
       limit: historyPage,
       filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
     );
-    if (!_live(generation)) return null;
+    if (!_current(room, history, generation)) return null;
     final events = <Event>[];
     for (final raw in response.chunk) {
       events.add(await _decrypt(Event.fromMatrixEvent(raw, room)));
     }
-    for (final event in events) {
-      if (event.type == EventTypes.Redaction ||
-          event.relationshipType == RelationshipTypes.edit) {
-        history.changes.add(event);
-      } else if (event.type == EventTypes.Encrypted) {
-        _waitForKey(room, history, event, index, generation);
-      }
-    }
-    _trim(history.changes);
-    await _apply(events, index, generation);
-    // Pages come newest first: an edit or redaction can arrive a page
-    // before the message it is about, and finds it only now.
-    await _apply(history.changes, index, generation);
-    if (!_live(generation)) return null;
-    await _refreshStats(index, generation);
+    if (!_current(room, history, generation)) return null;
+    await _ingest(room, history, events, index, generation);
+    if (!_current(room, history, generation)) return null;
     // No `end`: this was the oldest page. An empty page with one is not the
     // start (the server may have left out a stretch the user cannot see);
     // only one that points back to itself would go round in circles.
     final next = response.end == from ? null : response.end;
     history.from = next;
     return next != null;
+  }
+
+  /// Whether [history] is still the one kept for [room]: one that was
+  /// dropped (index cleared, room left, a gap) must not write any more.
+  bool _current(Room room, _RoomHistory history, int generation) =>
+      _live(generation) && identical(_histories[room.id], history);
+
+  /// Indexes [events] from [room]'s history and keeps what has to wait:
+  /// edits and redactions for a message not indexed yet, events without a
+  /// key.
+  Future<void> _ingest(
+    Room room,
+    _RoomHistory history,
+    List<Event> events,
+    SearchIndex index,
+    int generation,
+  ) async {
+    final changes = <Event>[];
+    for (final event in events) {
+      if (_changeTarget(event) != null) {
+        changes.add(event);
+      } else if (event.type == EventTypes.Encrypted) {
+        _waitForKey(room, history, event, index, generation);
+      }
+    }
+    await _apply(events, index, generation);
+    if (!_current(room, history, generation)) return;
+    // Pages come newest first: an edit or redaction can arrive a page
+    // before the message it is about. Kept until that message is indexed,
+    // then applied once.
+    final open = [...history.changes, ...changes];
+    final present = await index.existing([
+      for (final e in open) _changeTarget(e)!,
+    ]);
+    if (!_current(room, history, generation)) return;
+    final ready = [
+      for (final e in open)
+        if (present.contains(_changeTarget(e))) e,
+    ];
+    history.changes
+      ..clear()
+      ..addAll([
+        for (final e in open)
+          if (!present.contains(_changeTarget(e))) e,
+      ]);
+    _trim(history.changes);
+    await _apply(ready, index, generation);
+    await _refreshStats(index, generation);
+  }
+
+  /// The message an edit or redaction is about; null for anything else.
+  static String? _changeTarget(Event event) {
+    if (event.type == EventTypes.Redaction) return event.redacts;
+    if (event.relationshipType == RelationshipTypes.edit) {
+      return event.relationshipEventId;
+    }
+    return null;
   }
 
   Future<Event> _decrypt(Event event) async {
@@ -284,18 +339,18 @@ class SearchIndexer extends Notifier<IndexerState> {
     SearchIndex index,
     int generation,
   ) {
+    if (!_current(room, history, generation)) return;
     final session = event.content.tryGet<String>('session_id');
     if (session == null || history.undecrypted >= historyKeep) return;
     (history.waiting[session] ??= []).add(event);
     history.undecrypted++;
     history.keys ??= room.onSessionKeyReceived.stream.listen((session) async {
       final events = history.waiting.remove(session);
-      if (events == null || !_live(generation)) return;
+      if (events == null || !_current(room, history, generation)) return;
       history.undecrypted -= events.length;
       final decrypted = [for (final e in events) await _decrypt(e)];
-      await _apply(decrypted, index, generation);
-      await _apply(history.changes, index, generation);
-      await _refreshStats(index, generation);
+      if (!_current(room, history, generation)) return;
+      await _ingest(room, history, decrypted, index, generation);
     });
   }
 
@@ -395,6 +450,7 @@ class SearchIndexer extends Notifier<IndexerState> {
     final index = _index ?? await ref.read(searchIndexProvider.future);
     if (index == null) return;
     await index.clear();
+    _allResets++;
     _forgetHistory(_histories.keys.toList());
     await _refreshStats(index, generation);
   }

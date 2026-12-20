@@ -80,8 +80,8 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   /// Server pages left before the tab stops and offers a button.
   int _burst = kMediaHistoryBurst;
 
-  /// [IndexerState.historyResets] last seen.
-  int? _seenResets;
+  /// [SearchIndexer.historyEpoch] of the open room, last seen.
+  int? _seenEpoch;
 
   void _resetFor(String roomId) {
     if (_historyRoom == roomId) return;
@@ -179,11 +179,17 @@ class _MediaTabState extends ConsumerState<MediaTab> {
       // Switched on, or ready now: worth asking again.
       _waitingOn = null;
     }
-    if (_seenResets != indexer.historyResets) {
-      // The indexer forgot how far it got (index cleared, a gap in the
-      // room): the start of the room seen before may no longer be.
-      if (_seenResets != null) _startHistoryOver();
-      _seenResets = indexer.historyResets;
+    if (roomId != null) {
+      final epoch = ref
+          .read(searchIndexerProvider.notifier)
+          .historyEpoch(roomId);
+      if (_historyRoom == roomId && _seenEpoch != epoch) {
+        // The indexer forgot how far it got in this room (index cleared, a
+        // gap in the room): the start of the room seen before may no
+        // longer be.
+        _startHistoryOver();
+      }
+      _seenEpoch = epoch;
     }
     final text = context.text;
 
