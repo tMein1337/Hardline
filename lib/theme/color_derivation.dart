@@ -86,6 +86,10 @@ Map<String, Color> deriveFromBases({
     ColorSlot.floatingSurface: _toward(background, text, 0.07),
     ColorSlot.inputBackground: _toward(background, text, 0.05),
     ColorSlot.messageHover: _toward(background, text, 0.03),
+    // The only mark a mention gets: a tint of the accent, as in the built-in
+    // themes, so it follows a changed background instead of clashing with it.
+    ColorSlot.mentionBackground: _toward(background, accent, 0.12),
+    ColorSlot.mentionHoverBackground: _toward(background, accent, 0.18),
 
     ColorSlot.cardSurface: cards,
     ColorSlot.cardBorder: _toward(cards, text, 0.1),

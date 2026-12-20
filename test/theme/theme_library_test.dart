@@ -335,6 +335,21 @@ void main() {
       expect(read().indexOf(moved), read().indexOf('hardline_dark') + 1);
     });
 
+    // A built-in saved by an older version, whose colours have changed since,
+    // was never edited: it takes the new colours and leaves no copy behind.
+    test('a built-in as an earlier version shipped it is not edited', () async {
+      final old = ThemeLibraryState.seeded().copyWith(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            entry.copyWith(colors: {...?formerBuiltInColors[entry.id]?.first}),
+        ],
+      );
+      await open({'theme_library_v1': jsonEncode(old.toJson())});
+
+      expect(notifier().movedOnLoad, isEmpty);
+      expect(read(), ThemeLibraryState.seeded());
+    });
+
     // Somebody who had their edited built-in selected keeps seeing their edit.
     test('the selection follows an edited built-in to its copy', () async {
       final edited = ThemeLibraryState.seeded().copyWith(

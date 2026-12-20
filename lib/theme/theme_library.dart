@@ -245,8 +245,9 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
 
   for (final entry in library.entries) {
     final pristine = seeded.byId(entry.id);
-    if (pristine == null || entry == pristine) {
-      entries.add(entry);
+    if (pristine == null || _asShipped(entry, pristine)) {
+      // Stored as shipped by this or an earlier version: take today's colours.
+      entries.add(pristine ?? entry);
       continue;
     }
     // Edited. The copy keeps a renamed built-in's new name; otherwise it says
@@ -280,3 +281,75 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
 
   return (library.copyWith(entries: entries), moved);
 }
+
+/// Whether [entry] is the built-in [pristine] as this version ships it, or as
+/// an earlier version shipped it.
+///
+/// A stored built-in keeps the colours it was saved with, so without the
+/// second test every built-in whose colours change in an update would look
+/// edited and be split into an "(edited)" copy with the old colours.
+bool _asShipped(ThemeEntry entry, ThemeEntry pristine) {
+  if (entry == pristine) return true;
+  for (final former in formerBuiltInColors[pristine.id] ?? const []) {
+    if (entry == pristine.copyWith(colors: former)) return true;
+  }
+  return false;
+}
+
+/// Colours the built-in themes shipped with before, by built-in id: each map
+/// holds the slots one update changed, at their old values.
+///
+/// Add to it whenever a built-in colour changes in `palettes.dart`.
+const Map<String, List<Map<String, int>>> formerBuiltInColors = {
+  // 1.0.0-beta.5 and earlier: the mention wash before it became the only
+  // mark of a mention, and Day's lighter link colour.
+  'hardline_dark': [
+    {
+      ColorSlot.mentionBackground: 0xFF241A10,
+      ColorSlot.mentionHoverBackground: 0xFF2E2114,
+    },
+  ],
+  'hardline_night': [
+    {
+      ColorSlot.mentionBackground: 0xFF1B140C,
+      ColorSlot.mentionHoverBackground: 0xFF241A0F,
+    },
+  ],
+  'hardline_day': [
+    {
+      ColorSlot.mentionBackground: 0xFFFDF0E1,
+      ColorSlot.mentionHoverBackground: 0xFFFAE5CE,
+      ColorSlot.textLink: 0xFF0A6E9E,
+    },
+  ],
+  'hardline_blue_hour': [
+    {
+      ColorSlot.mentionBackground: 0xFF172133,
+      ColorSlot.mentionHoverBackground: 0xFF1A273E,
+    },
+  ],
+  'hardline_twilight': [
+    {
+      ColorSlot.mentionBackground: 0xFF241E31,
+      ColorSlot.mentionHoverBackground: 0xFF2B243D,
+    },
+  ],
+  'hardline_sea_level': [
+    {
+      ColorSlot.mentionBackground: 0xFF102726,
+      ColorSlot.mentionHoverBackground: 0xFF11302E,
+    },
+  ],
+  'hardline_high_contrast': [
+    {
+      ColorSlot.mentionBackground: 0xFF171301,
+      ColorSlot.mentionHoverBackground: 0xFF241E01,
+    },
+  ],
+  'hardline_overcast': [
+    {ColorSlot.mentionHoverBackground: 0xFFD1DEF3},
+  ],
+  'hardline_logbook': [
+    {ColorSlot.mentionHoverBackground: 0xFFCED8CD},
+  ],
+};

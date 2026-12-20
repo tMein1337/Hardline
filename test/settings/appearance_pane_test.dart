@@ -202,6 +202,7 @@ void main() {
       for (final slot in [
         ColorSlot.listItemHover,
         ColorSlot.listItemSelected,
+        ColorSlot.mentionHoverBackground,
       ]) {
         final a = derived[slot]!.computeLuminance();
         final b = text.computeLuminance();
