@@ -1023,8 +1023,15 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     return _Row(
       key: Key('home_for_you_${entry.eventId}'),
       selected: _replying || _menuOpen,
-      onTap: _visit,
-      onSecondaryTap: () => _showMenu(canReply: canReply, room: room),
+      // While a reply is being typed, a click on the row closes the field
+      // rather than leaving Home and losing the draft; on a phone, with no
+      // Escape key, it is the way to close it.
+      onTap: _replying
+          ? (_sending ? null : () => setState(() => _replying = false))
+          : _visit,
+      onSecondaryTap: _replying
+          ? null
+          : () => _showMenu(canReply: canReply, room: room),
       leading: MxAvatar(
         name: name,
         seed: entry.senderId,
@@ -1055,8 +1062,14 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _replyField(context, name),
-                  const SizedBox(height: 4),
-                  Text(l10n.enterSendsEscCloses, style: context.text.timestamp),
+                  // A phone has neither Enter nor Escape to point at.
+                  if (!isPhoneLayout(context)) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.enterSendsEscCloses,
+                      style: context.text.timestamp,
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -444,6 +444,38 @@ void main() {
       },
     );
 
+    testWidgets('a click on a row being answered closes the reply field', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'General');
+      final c = await pump(tester);
+      final entry = ForYouEntry(
+        eventId: r'$hi',
+        roomId: _room,
+        senderId: _friend,
+        kind: ForYouKind.reply,
+        text: 'sounds good',
+        time: DateTime.now(),
+      );
+      c.read(forYouProvider.notifier).record(entry);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('sounds good'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reply directly'));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key(r'home_for_you_reply_field_$hi'));
+      expect(field, findsOneWidget);
+      expect(find.text('Enter sends · Esc closes'), findsOneWidget);
+
+      // Not a visit: the draft is not thrown away by leaving Home.
+      await tester.tap(find.text('sounds good'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(c.read(highlightedEventProvider), isNull);
+      expect(c.read(forYouProvider).isRead(entry), isFalse);
+    });
+
     testWidgets('Customize hides a card and adds it back', (tester) async {
       final c = await pump(tester);
       await tester.tap(find.byKey(const Key('home_customize')));
