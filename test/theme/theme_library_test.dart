@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/theme/color_derivation.dart';
 import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_controller.dart';
@@ -364,7 +365,10 @@ void main() {
           'theme_library_v1': jsonEncode({...stored.toJson(), 'version': 1}),
         });
 
-        expect(read().byId('mine')!.toColors(), AppPalettes.day);
+        expect(
+          read().byId('mine')!.toColors().textLink,
+          AppPalettes.day.textLink,
+        );
       },
     );
 
@@ -382,9 +386,10 @@ void main() {
       expect(read().byId('mine'), copy);
     });
 
-    // A copy made before the bar went still has the faint wash meant to sit
-    // beside it, which alone would hide mentions: it takes today's.
-    test('a copy with an old built-in mention wash gets the new one', () async {
+    // A theme made before the bar went still has the faint wash meant to sit
+    // beside it, which alone would hide mentions. It gets a new one from its
+    // old bar colour, or else its accent, over its own background.
+    test('an old built-in mention wash is made anew', () async {
       final copy = ThemeLibraryState.seeded()
           .byId('hardline_dark')!
           .copyAs(id: 'mine', name: 'Mine')
@@ -394,29 +399,55 @@ void main() {
               ColorSlot.accent: 0xFF00FF00,
             },
           );
-      final custom = copy
-          .copyAs(id: 'own', name: 'Own')
-          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
       final light = copy
           .copyAs(id: 'light', name: 'Light')
           .copyWith(colors: {ColorSlot.timelineBackground: 0xFFF0F0F0});
-      final stored = ThemeLibraryState.seeded().copyWith(
-        entries: [...ThemeLibraryState.seeded().entries, copy, custom, light],
-      );
-      await open({
-        'theme_library_v1': jsonEncode({...stored.toJson(), 'version': 1}),
-      });
+      final custom = copy
+          .copyAs(id: 'own', name: 'Own')
+          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
+      final json = {
+        ...ThemeLibraryState.seeded()
+            .copyWith(
+              entries: [
+                ...ThemeLibraryState.seeded().entries,
+                copy,
+                light,
+                custom,
+              ],
+            )
+            .toJson(),
+        'version': 1,
+      };
+      // As a version 1 library stored it: the bar slot still there.
+      for (final entry in json['entries']! as List) {
+        final map = entry as Map<String, Object?>;
+        if (map['id'] == 'mine') {
+          (map['colors']! as Map<String, int>)['mentionBar'] = 0xFFFF00FF;
+        }
+      }
+      await open({'theme_library_v1': jsonEncode(json)});
 
-      final mine = read().byId('mine')!.toColors();
-      expect(mine.mentionBackground, AppPalettes.dark.mentionBackground);
-      expect(
-        mine.mentionHoverBackground,
-        AppPalettes.dark.mentionHoverBackground,
-      );
-      expect(mine.accent, const Color(0xFF00FF00));
-      // A mention colour somebody chose stays theirs, and so does an old
-      // wash on a background of their own.
-      expect(read().byId('light'), light);
+      void hasWash(String id, Color hue, Color plate) {
+        final colors = read().byId(id)!.toColors();
+        final wash = mentionWash(hue, plate);
+        // Stored as packed ARGB, so compared that way.
+        expect(
+          colors.mentionBackground.toARGB32(),
+          wash.rest.toARGB32(),
+          reason: id,
+        );
+        expect(
+          colors.mentionHoverBackground.toARGB32(),
+          wash.hover.toARGB32(),
+          reason: id,
+        );
+      }
+
+      final plate = AppPalettes.dark.timelineBackground;
+      hasWash('mine', const Color(0xFFFF00FF), plate);
+      hasWash('light', const Color(0xFF00FF00), const Color(0xFFF0F0F0));
+      expect(read().byId('mine')!.toColors().accent, const Color(0xFF00FF00));
+      // A wash somebody chose stays theirs.
       expect(
         read().byId('own')!.toColors().mentionBackground,
         const Color(0xFF123456),

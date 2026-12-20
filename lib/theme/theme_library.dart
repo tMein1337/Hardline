@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers/injected_providers.dart';
+import 'color_derivation.dart';
 import 'color_slots.dart';
 import 'palettes.dart';
 import 'theme_entry.dart';
@@ -67,7 +68,9 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
       final old = version is! int || version < ThemeLibraryState.version;
       // Once, on the first load of a library saved before the change: a wash
       // somebody sets afterwards, even to an old value, is theirs.
-      if (old) locked = refreshMentionWashes(locked);
+      if (old) {
+        locked = refreshMentionWashes(locked, bars: _formerBars(json, moved));
+      }
       if (old || moved.isNotEmpty || locked != stored) {
         movedOnLoad = moved;
         unawaited(prefs.setString(_prefsKey, jsonEncode(locked.toJson())));
@@ -228,6 +231,26 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
   }
 }
 
+/// The mention bar colour each stored theme had, by id, following an edited
+/// built-in to the copy its edits [moved] to. The slot is gone, so only the
+/// raw JSON still has it.
+Map<String, int> _formerBars(
+  Map<String, Object?> json,
+  Map<String, String> moved,
+) {
+  final bars = <String, int>{};
+  final entries = json['entries'];
+  if (entries is! List) return bars;
+  for (final entry in entries) {
+    if (entry case {'id': final String id, 'colors': final Map colors}) {
+      if (colors['mentionBar'] case final int bar) {
+        bars[moved[id] ?? id] = bar;
+      }
+    }
+  }
+  return bars;
+}
+
 final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
   ThemeLibrary.new,
 );
@@ -286,48 +309,54 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
   return (library.copyWith(entries: entries), moved);
 }
 
-/// [library] with today's mention wash on every theme of the user's own that
+/// [library] with a new mention wash on every theme of the user's own that
 /// still has the wash of a built-in theme as an earlier version shipped it.
 ///
 /// That wash was drawn beside a bar and is too faint to mark a mention on its
-/// own. A copy or an edited built-in still carrying it unchanged, on its
-/// source's background, was never given a mention colour of its own, so it
-/// takes the wash its source has now. Built-ins are already as shipped.
-ThemeLibraryState refreshMentionWashes(ThemeLibraryState library) =>
-    library.copyWith(
-      entries: [for (final entry in library.entries) _newMentionWash(entry)],
-    );
+/// own. A theme still carrying it unchanged was never given a mention wash of
+/// its own, so it gets one the way the built-ins have it now: its former
+/// mention bar colour ([bars], by theme id), or else its accent, over its own
+/// background. A wash somebody chose is left alone.
+ThemeLibraryState refreshMentionWashes(
+  ThemeLibraryState library, {
+  Map<String, int> bars = const {},
+}) => library.copyWith(
+  entries: [
+    for (final entry in library.entries) _newMentionWash(entry, bars[entry.id]),
+  ],
+);
 
-ThemeEntry _newMentionWash(ThemeEntry entry) {
+ThemeEntry _newMentionWash(ThemeEntry entry, int? bar) {
   if (AppPalettes.byIdMap.containsKey(entry.id)) return entry;
   final colors = entry.colors;
   for (final MapEntry(key: id, value: formers) in formerBuiltInColors.entries) {
     final now = AppPalettes.byIdMap[id]!;
-    // The wash belongs to its plate: on another background it is the user's
-    // colour, not a leftover of this built-in.
-    if (colors[ColorSlot.timelineBackground] !=
-        now.timelineBackground.toARGB32()) {
-      continue;
-    }
-    final rest = now.mentionBackground.toARGB32();
-    final hover = now.mentionHoverBackground.toARGB32();
     for (final former in formers) {
-      final oldRest = former[ColorSlot.mentionBackground] ?? rest;
-      final oldHover = former[ColorSlot.mentionHoverBackground] ?? hover;
-      if ((oldRest, oldHover) == (rest, hover)) continue;
-      if (colors[ColorSlot.mentionBackground] == oldRest &&
-          colors[ColorSlot.mentionHoverBackground] == oldHover) {
-        // Whatever else changed with the wash (Day's link colour, darkened
-        // to stay readable on it) moves along where it is still the old one.
-        return entry.copyWith(
-          colors: {
-            for (final MapEntry(key: slot, value: old) in former.entries)
-              if (colors[slot] == old) slot: now.slot(slot).toARGB32(),
-            ColorSlot.mentionBackground: rest,
-            ColorSlot.mentionHoverBackground: hover,
-          },
-        );
+      final oldRest =
+          former[ColorSlot.mentionBackground] ??
+          now.mentionBackground.toARGB32();
+      final oldHover =
+          former[ColorSlot.mentionHoverBackground] ??
+          now.mentionHoverBackground.toARGB32();
+      if (colors[ColorSlot.mentionBackground] != oldRest ||
+          colors[ColorSlot.mentionHoverBackground] != oldHover) {
+        continue;
       }
+      final palette = entry.toColors();
+      final wash = mentionWash(
+        bar == null ? palette.accent : Color(bar),
+        palette.timelineBackground,
+      );
+      return entry.copyWith(
+        colors: {
+          // Whatever else changed with the wash (Day's link colour, darkened
+          // to stay readable on it) moves along where it is still the old one.
+          for (final MapEntry(key: slot, value: old) in former.entries)
+            if (colors[slot] == old) slot: now.slot(slot).toARGB32(),
+          ColorSlot.mentionBackground: wash.rest.toARGB32(),
+          ColorSlot.mentionHoverBackground: wash.hover.toARGB32(),
+        },
+      );
     }
   }
   return entry;
