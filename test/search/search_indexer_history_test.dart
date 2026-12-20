@@ -48,7 +48,25 @@ void main() {
         },
       ],
     },
-    't2': {'start': 't2', 'chunk': <Object>[]},
+    // The oldest page: some servers leave out `end` instead of sending an
+    // empty page after it.
+    't2': {
+      'start': 't2',
+      'chunk': [
+        {
+          'type': 'm.room.message',
+          'event_id': r'$first',
+          'room_id': _room,
+          'sender': '@kai:example.org',
+          'origin_server_ts': 10,
+          'content': {
+            'msgtype': 'm.image',
+            'body': 'first.jpg',
+            'url': 'mxc://example.org/first',
+          },
+        },
+      ],
+    },
   };
 
   setUp(() async {
@@ -135,9 +153,27 @@ void main() {
     expect(await load(_room), isTrue);
     expect(await photos(container), [r'$photo']);
 
-    // The next page is empty: the start of the room.
+    // The next page has no `end`: the start of the room, still indexed.
+    expect(await load(_room), isFalse);
+    expect(await photos(container), [r'$photo', r'$first']);
+    expect(requestedFrom, ['t1', 't2']);
+
+    // Nothing older to ask for.
     expect(await load(_room), isFalse);
     expect(requestedFrom, ['t1', 't2']);
+  });
+
+  test('the history is not handed to an open chat timeline', () async {
+    final container = await start();
+    final history = <String>[];
+    final sub = client.onHistoryEvent.stream.listen(
+      (e) => history.add(e.eventId),
+    );
+    addTearDown(sub.cancel);
+    await container.read(loadOlderMediaProvider)(_room);
+    await Future<void>.delayed(Duration.zero);
+    expect(await photos(container), [r'$photo']);
+    expect(history, isEmpty);
   });
 
   test('nothing is fetched while the index is switched off', () async {

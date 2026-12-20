@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,6 +84,7 @@ class SearchIndexer extends Notifier<IndexerState> {
       _subscriptions.clear();
       _pending.clear();
       _storeIndexed.clear();
+      _historyFrom.clear();
     });
 
     if (available) {
@@ -142,6 +144,10 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// How many events one [loadOlder] asks the server for.
   static const historyPage = 250;
 
+  /// Where [loadOlder] goes on in each room: the server's token for the
+  /// page before the last one it indexed, or null at the start of the room.
+  final Map<String, String?> _historyFrom = {};
+
   /// Indexes older messages of [room]: first everything the store holds
   /// beyond the start-up pass, then one page of history from the server.
   ///
@@ -149,6 +155,10 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// and so stop where the index does. Returns whether the room may have
   /// still older history; false once it has none, and when the index is off
   /// or not ours (nothing would be added, so asking again is pointless).
+  ///
+  /// Fetches the page itself instead of through `Room.requestHistory`: that
+  /// would hand every event to the chat timeline open on the same room, which
+  /// would then hold and draw thousands of messages nobody scrolled to.
   Future<bool> loadOlder(Room room) async {
     final index = _index;
     final generation = _generation;
@@ -156,36 +166,55 @@ class SearchIndexer extends Notifier<IndexerState> {
     if (room.membership != Membership.join) return false;
     final client = room.client;
     if (_storeIndexed.add(room.id)) {
-      final stored = await client.database.getEventList(room);
+      final List<Event> stored;
+      try {
+        stored = await client.database.getEventList(room);
+      } catch (_) {
+        _storeIndexed.remove(room.id);
+        rethrow;
+      }
       await _apply(stored, index, generation);
+      if (!_live(generation)) return false;
+      // Older than the store holds: where the store's own history ends.
+      _historyFrom[room.id] = room.prev_batch;
     }
+    final from = _historyFrom[room.id];
+    if (from == null) return false;
+    final response = await client.getRoomEvents(
+      room.id,
+      Direction.b,
+      from: from,
+      limit: historyPage,
+      filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
+    );
     if (!_live(generation)) return false;
-    final prevBatch = room.prev_batch;
-    if (prevBatch == null) return false;
-    // Arrives through onHistoryEvent like history the chat loads, and is
-    // queued by the listener from [_start]. Applied right away rather than
-    // after the queue's delay, so the caller sees it in the index on return.
-    final received = await room.requestHistory(historyCount: historyPage);
-    await Future<void>.delayed(Duration.zero);
-    await _flushNow(index, generation);
-    return received > 0 && room.prev_batch != null;
-  }
-
-  Future<void> _flushNow(SearchIndex index, int generation) async {
-    _flush?.cancel();
-    _flush = null;
-    final batch = List<Event>.of(_pending);
-    _pending.clear();
-    await _apply(batch, index, generation);
+    final encryption = client.encryption;
+    final events = <Event>[];
+    for (final raw in response.chunk) {
+      var event = Event.fromMatrixEvent(raw, room);
+      if (encryption != null && event.type == EventTypes.Encrypted) {
+        event = await encryption.decryptRoomEvent(event);
+      }
+      events.add(event);
+    }
+    await _apply(events, index, generation);
+    if (!_live(generation)) return false;
     await _refreshStats(index, generation);
+    // No `end`: this was the oldest page.
+    final next = response.chunk.isEmpty ? null : response.end;
+    _historyFrom[room.id] = next;
+    return next != null;
   }
 
   void _queue(Event event, SearchIndex index, int generation) {
     _pending.add(event);
-    _flush ??= Timer(
-      const Duration(milliseconds: 600),
-      () => _flushNow(index, generation),
-    );
+    _flush ??= Timer(const Duration(milliseconds: 600), () async {
+      _flush = null;
+      final batch = List<Event>.of(_pending);
+      _pending.clear();
+      await _apply(batch, index, generation);
+      await _refreshStats(index, generation);
+    });
   }
 
   Future<void> _removeRooms(
