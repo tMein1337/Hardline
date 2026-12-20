@@ -273,6 +273,11 @@ class SearchIndexer extends Notifier<IndexerState> {
     return next != null;
   }
 
+  /// A photo or video [loadOlder] indexed from [roomId]'s history this run,
+  /// so the media tab need not ask the server for it again.
+  Event? historyEvent(String roomId, String eventId) =>
+      _histories[roomId]?.media[eventId];
+
   /// Whether [history] is still the one kept for [room]: one that was
   /// dropped (index cleared, room left, a gap) must not write any more.
   bool _current(Room room, _RoomHistory history, int generation) =>
@@ -313,6 +318,18 @@ class SearchIndexer extends Notifier<IndexerState> {
       } else if (event.relationshipType == RelationshipTypes.edit) {
         edits.add(event);
       }
+    }
+    for (final event in events) {
+      final kind = IndexedMessage.fromEvent(event)?.kind;
+      if (kind == IndexedKind.image || kind == IndexedKind.video) {
+        history.media[event.eventId] = event;
+      }
+    }
+    if (history.media.length > historyKeep) {
+      final extra = history.media.keys
+          .take(history.media.length - historyKeep)
+          .toList();
+      extra.forEach(history.media.remove);
     }
     // A redaction needs no keeping: the server sends the message it is
     // about already emptied, so there is nothing to find later.
@@ -528,6 +545,10 @@ class _RoomHistory {
   /// The last batch being indexed; the next one waits for it.
   Future<void> ingesting = Future<void>.value();
 
+  /// Photos and videos indexed from history, by event id, oldest kept
+  /// first out.
+  final Map<String, Event> media = {};
+
   /// Edits from history whose message is not indexed yet.
   final List<Event> changes = [];
 
@@ -543,6 +564,7 @@ class _RoomHistory {
     unawaited(keys?.cancel());
     keys = null;
     waiting.clear();
+    media.clear();
   }
 }
 

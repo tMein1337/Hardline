@@ -312,6 +312,7 @@ void main() {
       WidgetTester tester,
       Future<bool?> Function(String roomId) loadOlder, {
       List<IndexedMessage> seed = const [],
+      ValueNotifier<bool>? shown,
     }) async {
       client = FakeMatrixClient()..addRoom(_room, name: 'Room');
       final db = await tester.runAsync(
@@ -325,7 +326,13 @@ void main() {
       await tester.runAsync(() => index.add(seed));
       await pumpIn(
         tester,
-        const MediaTab(),
+        shown == null
+            ? const MediaTab()
+            : ValueListenableBuilder<bool>(
+                valueListenable: shown,
+                builder: (context, show, _) =>
+                    show ? const MediaTab() : const SizedBox(),
+              ),
         client: client,
         overrides: [
           searchIndexProvider.overrideWith((ref) async => index),
@@ -450,6 +457,27 @@ void main() {
       await tester.tap(find.byKey(const Key('media_history_more')));
       await settle(tester, rounds: kMediaHistoryBurst * 3);
       expect(calls, 2 * kMediaHistoryBurst);
+    });
+
+    testWidgets('reopening the tab does not refill what it may load', (
+      tester,
+    ) async {
+      var calls = 0;
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await open(tester, (roomId) async {
+        calls++;
+        return true;
+      }, shown: shown);
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, kMediaHistoryBurst);
+
+      shown.value = false;
+      await settle(tester);
+      shown.value = true;
+      await settle(tester, rounds: 6);
+      expect(calls, kMediaHistoryBurst);
+      expect(find.byKey(const Key('media_history_more')), findsOneWidget);
     });
 
     testWidgets('lists more than the first page once scrolled to the end', (

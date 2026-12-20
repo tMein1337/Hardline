@@ -21,6 +21,13 @@ import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
 
+/// Server pages the media tab may still load on its own, per room. See
+/// `_MediaTabState._burst`.
+final mediaHistoryBudgetProvider = Provider<Map<String, int>>((ref) {
+  ref.watch(clientProvider);
+  return {};
+});
+
 /// What the media tab lists.
 enum MediaKind {
   photos,
@@ -77,8 +84,16 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   /// once that state changes.
   IndexerState? _waitingOn;
 
-  /// Server pages left before the tab stops and offers a button.
-  int _burst = kMediaHistoryBurst;
+  /// Server pages left in the open room before the tab stops and offers a
+  /// button. Kept outside the widget, so reopening the tab does not refill
+  /// it; only a click, or the indexer starting the room over, does.
+  int get _burst =>
+      ref.read(mediaHistoryBudgetProvider)[_historyRoom] ?? kMediaHistoryBurst;
+  set _burst(int pages) {
+    if (_historyRoom case final room?) {
+      ref.read(mediaHistoryBudgetProvider)[room] = pages;
+    }
+  }
 
   /// [SearchIndexer.historyEpoch] of the open room, last seen.
   int? _seenEpoch;
@@ -86,16 +101,21 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   void _resetFor(String roomId) {
     if (_historyRoom == roomId) return;
     _historyRoom = roomId;
-    _startHistoryOver();
+    _forgetLoads();
     _limit = kMediaTabMax;
     _atEnd = false;
   }
 
-  void _startHistoryOver() {
+  /// Leaves loads in flight without a say, and asks the indexer afresh.
+  void _forgetLoads() {
     _historyRun++;
     _moreHistory = true;
     _loading = false;
     _waitingOn = null;
+  }
+
+  void _startHistoryOver() {
+    _forgetLoads();
     _burst = kMediaHistoryBurst;
   }
 
@@ -442,7 +462,13 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
   Future<ImageProvider?> _load() async {
     final message = widget.result.message;
     final room = ref.read(clientProvider).getRoomById(message.roomId);
-    final Event? event = await room?.getEventById(message.eventId);
+    // Photos from server history are not in the store: the indexer kept
+    // them, which saves one request per tile.
+    final Event? event =
+        ref
+            .read(searchIndexerProvider.notifier)
+            .historyEvent(message.roomId, message.eventId) ??
+        await room?.getEventById(message.eventId);
     if (event == null) return null;
     return resolveAttachmentImage(
       event,

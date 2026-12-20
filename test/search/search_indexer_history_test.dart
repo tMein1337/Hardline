@@ -154,6 +154,14 @@ void main() {
 
     expect(await load(_room), isTrue);
     expect(await photos(container), [r'$photo']);
+    // Kept for the media tab's tiles.
+    expect(
+      container
+          .read(searchIndexerProvider.notifier)
+          .historyEvent(_room, r'$photo')
+          ?.body,
+      'beach.jpg',
+    );
 
     // The next page has no `end`: the start of the room, still indexed.
     expect(await load(_room), isFalse);
