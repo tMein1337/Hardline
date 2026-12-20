@@ -130,16 +130,21 @@ class MessageTile extends StatelessWidget {
           curve: Curves.easeOut,
           margin: EdgeInsets.symmetric(horizontal: inset),
           decoration: ShapeDecoration(
-            // The outline keeps the jump target findable while scrolling past.
-            shape: context.shapes.row(
-              highlighted
-                  ? BorderSide(
-                      color: colors.textPrimary.withValues(alpha: 0.18),
-                    )
-                  : BorderSide.none,
-            ),
+            shape: context.shapes.row(),
             color: background,
           ),
+          // The outline keeps the jump target findable while scrolling past.
+          // Drawn on top rather than as the background's border, which would
+          // pad the row and nudge the timeline as it fades in and out.
+          foregroundDecoration: highlighted
+              ? ShapeDecoration(
+                  shape: context.shapes.row(
+                    BorderSide(
+                      color: colors.textPrimary.withValues(alpha: 0.18),
+                    ),
+                  ),
+                )
+              : null,
           padding: EdgeInsets.only(
             left: metrics.contentPadding - inset,
             right: metrics.contentPadding - inset,
