@@ -243,7 +243,8 @@ Map<String, int> _formerBars(
   for (final entry in entries) {
     if (entry case {'id': final String id, 'colors': final Map colors}) {
       if (colors['mentionBar'] case final int bar) {
-        bars[moved[id] ?? id] = bar;
+        final current = migratePresetId(id);
+        bars[moved[current] ?? current] = bar;
       }
     }
   }
@@ -387,11 +388,14 @@ ThemeEntry _followOrBar(ThemeEntry entry, int? bar) {
 }
 
 /// Whether [palette]'s resting mention wash is too close to its timeline to
-/// see without a bar beside it. The faintest built-in wash before 1.0 was
+/// see without a bar beside it. Such a wash is replaced on the one load after
+/// the update even if it was picked on purpose: next to the bar it was a
+/// subtle extra, alone it would hide mentions. The faintest built-in wash before 1.0 was
 /// about 17 apart in RGB; today's are 25 and more.
 bool _faint(AppPalette palette) {
-  final a = palette.mentionBackground;
   final b = palette.timelineBackground;
+  // As drawn: a translucent wash is only as far from the timeline as it shows.
+  final a = Color.alphaBlend(palette.mentionBackground, b);
   double d(double x, double y) => (x - y) * 255;
   final distance =
       d(a.r, b.r) * d(a.r, b.r) +
@@ -408,16 +412,21 @@ bool _faint(AppPalette palette) {
 /// edited and be split into an "(edited)" copy with the old colours.
 bool _asShipped(ThemeEntry entry, ThemeEntry pristine) {
   if (entry == pristine) return true;
+  // Newest first, each update's old values laid over the ones before, so a
+  // library that missed several updates is recognised too.
+  final older = <String, int>{};
   for (final former in formerBuiltInColors[pristine.id] ?? const []) {
-    if (entry == pristine.copyWith(colors: former)) return true;
+    older.addAll(former);
+    if (entry == pristine.copyWith(colors: older)) return true;
   }
   return false;
 }
 
 /// Colours the built-in themes shipped with before, by built-in id: each map
-/// holds the slots one update changed, at their old values.
+/// holds the slots one update changed, at their old values, newest update
+/// first.
 ///
-/// Add to it whenever a built-in colour changes in `palettes.dart`.
+/// Add to the front whenever a built-in colour changes in `palettes.dart`.
 const Map<String, List<Map<String, int>>> formerBuiltInColors = {
   // 1.0.0-beta.5 and earlier: the mention wash before it became the only
   // mark of a mention, and Day's lighter link colour.
