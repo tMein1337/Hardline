@@ -159,6 +159,9 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// How many events one [loadOlder] asks the server for.
   static const historyPage = 250;
 
+  /// How many stored events [loadOlder] reads at a time.
+  static const storePage = 500;
+
   /// Most edits, and most undecryptable events, that
   /// [loadOlder] keeps per room to apply once what they need turns up.
   static const historyKeep = 5000;
@@ -239,10 +242,18 @@ class SearchIndexer extends Notifier<IndexerState> {
     // missed.
     _listenForKeys(room, history, index, generation);
     if (!history.storeIndexed) {
-      final stored = await client.database.getEventList(room);
-      if (!_current(room, history, generation)) return null;
-      await _ingest(room, history, stored, index, generation);
-      if (!_current(room, history, generation)) return null;
+      // In parts: a room the user scrolled far back in holds a lot.
+      for (var start = 0; ; start += storePage) {
+        final stored = await client.database.getEventList(
+          room,
+          start: start,
+          limit: storePage,
+        );
+        if (!_current(room, history, generation)) return null;
+        await _ingest(room, history, stored, index, generation);
+        if (!_current(room, history, generation)) return null;
+        if (stored.length < storePage) break;
+      }
       // Older than the store holds: where the store's own history ends.
       history
         ..from = room.prev_batch

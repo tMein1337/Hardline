@@ -86,7 +86,8 @@ class _MediaTabState extends ConsumerState<MediaTab> {
 
   /// Server pages left in the open room before the tab stops and offers a
   /// button. Kept outside the widget, so reopening the tab does not refill
-  /// it; only a click, or the indexer starting the room over, does.
+  /// it, and not refilled when the indexer starts the room over either (a
+  /// busy room does that on every gap): only a click does.
   int get _burst =>
       ref.read(mediaHistoryBudgetProvider)[_historyRoom] ?? kMediaHistoryBurst;
   set _burst(int pages) {
@@ -112,11 +113,6 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     _moreHistory = true;
     _loading = false;
     _waitingOn = null;
-  }
-
-  void _startHistoryOver() {
-    _forgetLoads();
-    _burst = kMediaHistoryBurst;
   }
 
   /// Whether the list is scrolled to (near) its end.
@@ -207,7 +203,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
         // The indexer forgot how far it got in this room (index cleared, a
         // gap in the room): the start of the room seen before may no
         // longer be.
-        _startHistoryOver();
+        _forgetLoads();
       }
       _seenEpoch = epoch;
     }
