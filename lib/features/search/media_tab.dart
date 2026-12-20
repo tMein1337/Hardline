@@ -156,6 +156,8 @@ class _MediaTabState extends ConsumerState<MediaTab> {
       _burst--;
     });
     final indexerBefore = ref.read(searchIndexerProvider);
+    final notifier = ref.read(searchIndexerProvider.notifier);
+    final epochBefore = notifier.historyEpoch(roomId);
     bool? more;
     var failed = false;
     try {
@@ -175,7 +177,8 @@ class _MediaTabState extends ConsumerState<MediaTab> {
         _burst++;
         _waitingOn = indexerBefore;
       } else {
-        _moreHistory = more;
+        // A reset or gap meanwhile: there may be more than this load saw.
+        _moreHistory = more || notifier.historyEpoch(roomId) != epochBefore;
       }
     });
   }
@@ -200,10 +203,12 @@ class _MediaTabState extends ConsumerState<MediaTab> {
           .read(searchIndexerProvider.notifier)
           .historyEpoch(roomId);
       if (_historyRoom == roomId && _seenEpoch != epoch) {
-        // The indexer forgot how far it got in this room (index cleared, a
-        // gap in the room): the start of the room seen before may no
-        // longer be.
-        _forgetLoads();
+        // The indexer forgot how far it got in this room (index cleared), or
+        // a gap gave it newer history to fill in: the start of the room seen
+        // before may no longer be. A load still running stays: the indexer
+        // would only hand back the same one.
+        _moreHistory = true;
+        _waitingOn = null;
       }
       _seenEpoch = epoch;
     }

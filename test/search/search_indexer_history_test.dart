@@ -332,6 +332,41 @@ void main() {
     expect(requestedFrom, ['t1', 't2', 'g1']);
   });
 
+  test('a store of more than one part is read to its end', () async {
+    final room = client.getRoomById(_room)!;
+    Event stored(String id, int ts, Map<String, Object?> content) => Event(
+      type: EventTypes.Message,
+      eventId: id,
+      senderId: '@kai:example.org',
+      originServerTs: DateTime.fromMillisecondsSinceEpoch(ts),
+      room: room,
+      content: content,
+    );
+    // Oldest first, as the sync stores them.
+    await store.storeEventUpdate(
+      _room,
+      stored(r'$stored', 100, {
+        'msgtype': 'm.image',
+        'body': 'stored.jpg',
+        'url': 'mxc://example.org/stored',
+      }),
+      EventUpdateType.timeline,
+      client,
+    );
+    for (var i = 0; i < SearchIndexer.storePage + 100; i++) {
+      await store.storeEventUpdate(
+        _room,
+        stored('\$t$i', 200 + i, {'msgtype': 'm.text', 'body': 'hi $i'}),
+        EventUpdateType.timeline,
+        client,
+      );
+    }
+    final container = await start();
+    expect(await container.read(loadOlderMediaProvider)(_room), isTrue);
+    expect(await photos(container), [r'$photo', r'$stored']);
+    expect(requestedFrom, ['t1']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
     expect(await container.read(loadOlderMediaProvider)(_room), isNull);

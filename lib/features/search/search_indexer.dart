@@ -256,16 +256,14 @@ class SearchIndexer extends Notifier<IndexerState> {
     // missed.
     _listenForKeys(room, history, index, generation);
     if (!history.storeIndexed) {
-      // In parts: a room the user scrolled far back in holds a lot. By the
-      // ids, since the events skip any the store lost the body of.
-      for (var start = 0; ; start += storePage) {
-        final database = client.database;
-        final ids = await database.getEventIdList(
-          room,
-          start: start,
-          limit: storePage,
-        );
-        if (ids.isEmpty) break;
+      // Taken first: a gap arriving meanwhile moves it to the gap, which
+      // is filled in on its own.
+      final storeEnd = room.prev_batch;
+      // In parts: a room the user scrolled far back in holds a lot. Counted
+      // by the ids, since the events skip any the store lost the body of.
+      final database = client.database;
+      final total = (await database.getEventIdList(room)).length;
+      for (var start = 0; start < total; start += storePage) {
         final stored = await database.getEventList(
           room,
           start: start,
@@ -276,11 +274,10 @@ class SearchIndexer extends Notifier<IndexerState> {
         if (!_current(room, history, generation)) return null;
         await _ingest(room, history, events, index, generation);
         if (!_current(room, history, generation)) return null;
-        if (ids.length < storePage) break;
       }
       // Older than the store holds: where the store's own history ends.
       history
-        ..from = room.prev_batch
+        ..from = storeEnd
         ..storeIndexed = true;
     }
     // A gap first: newer than everything paged so far.
