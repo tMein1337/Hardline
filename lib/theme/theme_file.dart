@@ -30,7 +30,11 @@ const kThemeFileFormat = 'hardline.theme';
 const kLegacyThemeFileFormats = {'matrix_client.theme'};
 
 /// The format version this build writes and is the ceiling for reading.
-const kThemeFileVersion = 1;
+///
+/// 2: mention washes follow the accent unless set, and there is no mention
+/// bar. Earlier builds would fill the missing washes from Dark, so they refuse
+/// the file instead.
+const kThemeFileVersion = 2;
 
 /// The extension an exported theme is suggested under.
 ///

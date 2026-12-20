@@ -62,13 +62,21 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
       // nothing to select, nothing to edit, and nothing to duplicate from.
       if (stored.isEmpty) return ThemeLibraryState.seeded();
 
-      var (locked, moved) = lockBuiltIns(stored);
+      // The mention bar slot is gone, so only the raw JSON still has it.
+      final bars = _formerBars(json);
+      var (locked, moved) = lockBuiltIns(stored, bars: bars);
       final version = json['version'];
       final old = version is! int || version < ThemeLibraryState.version;
       // Once, on the first load of a library saved before the change: a wash
       // somebody sets afterwards, even to an old value, is theirs.
       if (old) {
-        locked = refreshMentionWashes(locked, bars: _formerBars(json, moved));
+        locked = refreshMentionWashes(
+          locked,
+          bars: {
+            for (final MapEntry(key: id, value: bar) in bars.entries)
+              moved[id] ?? id: bar,
+          },
+        );
       }
       if (old || moved.isNotEmpty || locked != stored) {
         movedOnLoad = moved;
@@ -230,21 +238,15 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
   }
 }
 
-/// The mention bar colour each stored theme had, by id, following an edited
-/// built-in to the copy its edits [moved] to. The slot is gone, so only the
-/// raw JSON still has it.
-Map<String, int> _formerBars(
-  Map<String, Object?> json,
-  Map<String, String> moved,
-) {
+/// The mention bar colour each stored theme had, by the id it loads as.
+Map<String, int> _formerBars(Map<String, Object?> json) {
   final bars = <String, int>{};
   final entries = json['entries'];
   if (entries is! List) return bars;
   for (final entry in entries) {
     if (entry case {'id': final String id, 'colors': final Map colors}) {
       if (colors['mentionBar'] case final int bar) {
-        final current = migratePresetId(id);
-        bars[moved[current] ?? current] = bar;
+        bars[migratePresetId(id)] = bar;
       }
     }
   }
@@ -262,9 +264,14 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
 /// into a theme of the user's own, right below the original, and a deleted one
 /// comes back. Nothing anybody made is lost: the second value maps each
 /// built-in id whose edits moved to the id they moved to.
+///
+/// [bars] are the mention bar colours from a library saved before that slot
+/// went (see `_formerBars`): a built-in whose bar was changed from its accent
+/// was edited too, even though nothing else shows it.
 (ThemeLibraryState, Map<String, String>) lockBuiltIns(
-  ThemeLibraryState library,
-) {
+  ThemeLibraryState library, {
+  Map<String, int> bars = const {},
+}) {
   final seeded = ThemeLibraryState.seeded();
   final moved = <String, String>{};
   var working = library;
@@ -272,7 +279,10 @@ final themeLibraryProvider = NotifierProvider<ThemeLibrary, ThemeLibraryState>(
 
   for (final entry in library.entries) {
     final pristine = seeded.byId(entry.id);
-    if (pristine == null || _asShipped(entry, pristine)) {
+    final bar = bars[entry.id];
+    if (pristine == null ||
+        (_asShipped(entry, pristine) &&
+            (bar == null || bar == pristine.toColors().accent.toARGB32()))) {
       // Stored as shipped by this or an earlier version: take today's colours.
       entries.add(pristine ?? entry);
       continue;
@@ -362,7 +372,7 @@ ThemeEntry withNewMentionWash(ThemeEntry entry, {int? bar}) {
   }
   // Any other wash that barely differs from the timeline was
   // leaning on the bar, too: alone it would hide mentions.
-  if (_faint(entry.toColors())) {
+  if (bar != null && _faint(entry.toColors())) {
     return _followOrBar(
       entry
           .withoutColor(ColorSlot.mentionBackground)

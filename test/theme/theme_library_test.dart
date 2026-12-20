@@ -424,9 +424,9 @@ void main() {
       // As a version 1 library stored it: the bar slot still there.
       for (final entry in json['entries']! as List) {
         final map = entry as Map<String, Object?>;
-        if (map['id'] == 'mine') {
-          (map['colors']! as Map<String, int>)['mentionBar'] = 0xFFFF00FF;
-        }
+        final colors = map['colors']! as Map<String, int>;
+        if (map['id'] == 'mine') colors['mentionBar'] = 0xFFFF00FF;
+        if (map['id'] == 'faint') colors['mentionBar'] = 0xFF00FF00;
       }
       await open({'theme_library_v1': jsonEncode(json)});
 
@@ -457,6 +457,32 @@ void main() {
         read().byId('own')!.toColors().mentionBackground,
         const Color(0xFF123456),
       );
+    });
+
+    // Changing only the bar of a built-in was an edit too, though nothing
+    // else shows it: it moves to a copy whose wash has the bar's colour.
+    test('a built-in whose only edit was its mention bar is copied', () async {
+      final json = {...ThemeLibraryState.seeded().toJson(), 'version': 1};
+      for (final entry in json['entries']! as List) {
+        final map = entry as Map<String, Object?>;
+        (map['colors']! as Map<String, int>).addAll({
+          ...?formerBuiltInColors[map['id']]?.first,
+          if (map['id'] == 'hardline_dark') 'mentionBar': 0xFFFF00FF,
+        });
+      }
+      await open({'theme_library_v1': jsonEncode(json)});
+
+      expect(notifier().movedOnLoad.keys, ['hardline_dark']);
+      final copy = read().byId(notifier().movedOnLoad['hardline_dark'])!;
+      final wash = mentionWash(
+        const Color(0xFFFF00FF),
+        AppPalettes.dark.timelineBackground,
+      );
+      expect(
+        copy.toColors().mentionBackground.toARGB32(),
+        wash.rest.toARGB32(),
+      );
+      expect(read().byId('hardline_dark')!.toColors(), AppPalettes.dark);
     });
 
     // Somebody who had their edited built-in selected keeps seeing their edit.
