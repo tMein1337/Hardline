@@ -34,7 +34,9 @@ An account is open in one tab at a time; a second tab says so.
    (signed in to GitHub) and unpack it.
 2. Copy everything into a folder the web server serves, for example
    `/srv/hardline-web`. It can share the server with the homeserver, under
-   its own name such as `hardline.example.org`.
+   its own name such as `hardline.example.org`. Always its own name, never a
+   path under another site's: the browser keeps the session and the keys per
+   name, readable by every page under it.
 3. Serve it over HTTPS with the headers under [Serving](#serving).
 4. Open the address and sign in with your homeserver and password.
 
@@ -96,9 +98,11 @@ hardline.example.org {
 	root * /srv/hardline-web
 	file_server
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
+		Cross-Origin-Opener-Policy same-origin
+		Strict-Transport-Security "max-age=31536000"
 	}
 }
 ```

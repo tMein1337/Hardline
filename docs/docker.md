@@ -14,10 +14,18 @@ the server but nginx; the app runs in the browser.
 
 ```sh
 docker run -d --name hardline-web --restart unless-stopped \
+  --read-only --tmpfs /etc/nginx/conf.d:uid=101 --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8080:8080 \
   -e HARDLINE_CONNECT_SRC="https://matrix.example.org" \
   ghcr.io/tmein1337/hardline-web:<version>
 ```
+
+The second and third lines are optional hardening: a read-only container
+without privileges. The container writes only its configuration at start
+(into `/etc/nginx/conf.d`) and nginx's temporary files (into `/tmp`), so
+those two get a small in-memory folder. Without them, `--read-only` stops the
+container at start.
 
 Then point your HTTPS reverse proxy at `127.0.0.1:8080` and open its address.
 To try it on the same machine first, open <http://localhost:8080>: browsers
@@ -38,6 +46,12 @@ services:
     restart: unless-stopped
     environment:
       HARDLINE_CONNECT_SRC: "https://matrix.example.org"
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:uid=101
+      - /tmp
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
 
   caddy:
     image: caddy:2
@@ -61,9 +75,13 @@ hardline.example.org {
 }
 ```
 
-The headers come from the image, so the proxy needs none of its own. Any
-other proxy (nginx, Traefik, a homeserver's existing one) works the same way:
-HTTPS outside, plain HTTP to port 8080 of the container.
+The headers come from the image, HSTS included, so the proxy needs none of
+its own. Any other proxy (nginx, Traefik, a homeserver's existing one) works
+the same way: HTTPS outside, plain HTTP to port 8080 of the container.
+
+Give Hardline a name of its own, not a path under the homeserver's or another
+site's name: the browser keeps the session and the encryption keys per name,
+and any other page served under the same one could read them.
 
 ## Settings
 
@@ -77,7 +95,8 @@ other. If your Matrix IDs use another domain than the homeserver
 looks the homeserver up there. Example:
 `"https://matrix.example.org https://example.org"`. The container checks
 the value at start: it stops on anything but addresses separated by spaces,
-and warns in its log while the default is in use.
+and warns in its log while the default is in use, or when the value allows
+any server (`*`) or plain HTTP.
 
 The container listens on port **8080** and runs as the unprivileged user
 `nginx` (uid 101). It writes only its configuration at start and nginx's
@@ -98,6 +117,16 @@ docker compose pull && docker compose up -d
 
 Without Compose, remove the container and run it again with the new tag.
 Open tabs switch to the new version when they are reloaded.
+
+Each image comes with a signed provenance attestation: proof that this
+repository's release workflow built it, from which tag and commit. With the
+GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/tmein1337/hardline-web:<version> --owner tMein1337
+```
+
+This works for images released after 1.0.0-beta.5.
 
 ## Building the image yourself
 

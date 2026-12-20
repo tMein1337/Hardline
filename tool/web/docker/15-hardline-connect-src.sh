@@ -23,3 +23,14 @@ esac
 if [ "$value" = "https:" ]; then
     echo "hardline: HARDLINE_CONNECT_SRC is not set, so the app may connect to any server over HTTPS. Set it to your homeserver to allow only that one (docs/docker.md)." >&2
 fi
+# Allowed, but wider than the default: any server, or plain HTTP. (No
+# globbing while splitting the value: "*" is a source here, not a pattern.)
+set -f
+for source in $value; do
+    case "$source" in
+        '*' | http: | http://*)
+            echo "hardline: HARDLINE_CONNECT_SRC contains \"$source\", which lets the app connect without HTTPS or to any server. Name your homeserver's https:// address instead (docs/docker.md)." >&2
+            ;;
+    esac
+done
+set +f
