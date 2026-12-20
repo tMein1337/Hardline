@@ -74,7 +74,6 @@ abstract final class ColorSlot {
   // Mentions and unread.
   static const mentionBackground = 'mentionBackground';
   static const mentionHoverBackground = 'mentionHoverBackground';
-  static const mentionBar = 'mentionBar';
   static const unreadBadge = 'unreadBadge';
   static const unreadBadgeText = 'unreadBadgeText';
   static const unreadDot = 'unreadDot';
@@ -160,7 +159,6 @@ abstract final class ColorSlot {
     warning,
     mentionBackground,
     mentionHoverBackground,
-    mentionBar,
     unreadBadge,
     unreadBadgeText,
     unreadDot,
@@ -272,7 +270,6 @@ abstract final class ColorSlot {
     warning => l10n.colorSlotWarning,
     mentionBackground => l10n.colorSlotMentionBackground,
     mentionHoverBackground => l10n.colorSlotMentionHoverBackground,
-    mentionBar => l10n.colorSlotMentionBar,
     unreadBadge => l10n.colorSlotUnreadBadge,
     unreadBadgeText => l10n.colorSlotUnreadBadgeText,
     unreadDot => l10n.colorSlotUnreadDot,
@@ -444,7 +441,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   Color get mentionBackground => slot(ColorSlot.mentionBackground);
   Color get mentionHoverBackground => slot(ColorSlot.mentionHoverBackground);
-  Color get mentionBar => slot(ColorSlot.mentionBar);
   Color get unreadBadge => slot(ColorSlot.unreadBadge);
   Color get unreadBadgeText => slot(ColorSlot.unreadBadgeText);
   Color get unreadDot => slot(ColorSlot.unreadDot);
