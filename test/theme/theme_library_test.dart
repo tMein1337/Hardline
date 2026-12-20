@@ -335,6 +335,156 @@ void main() {
       expect(read().indexOf(moved), read().indexOf('hardline_dark') + 1);
     });
 
+    // A built-in saved by an older version, whose colours have changed since,
+    // was never edited: it takes the new colours and leaves no copy behind.
+    test('a built-in as an earlier version shipped it is not edited', () async {
+      final old = ThemeLibraryState.seeded().copyWith(
+        entries: [
+          for (final entry in ThemeLibraryState.seeded().entries)
+            entry.copyWith(colors: {...?formerBuiltInColors[entry.id]?.first}),
+        ],
+      );
+      await open({'theme_library_v1': jsonEncode(old.toJson())});
+
+      expect(notifier().movedOnLoad, isEmpty);
+      expect(read(), ThemeLibraryState.seeded());
+    });
+
+    test(
+      'a copy of Day also takes the darker link made for the wash',
+      () async {
+        final copy = ThemeLibraryState.seeded()
+            .byId('hardline_day')!
+            .copyAs(id: 'mine', name: 'Mine')
+            .copyWith(colors: formerBuiltInColors['hardline_day']!.first);
+        final stored = ThemeLibraryState.seeded().copyWith(
+          entries: [...ThemeLibraryState.seeded().entries, copy],
+        );
+        await open({
+          'theme_library_v1': jsonEncode({...stored.toJson(), 'version': 1}),
+        });
+
+        expect(
+          read().byId('mine')!.toColors().textLink,
+          AppPalettes.day.textLink,
+        );
+      },
+    );
+
+    // Only once: a wash set after the update, even an old one, is the user's.
+    test('a library saved since keeps its washes as they are', () async {
+      final copy = ThemeLibraryState.seeded()
+          .byId('hardline_day')!
+          .copyAs(id: 'mine', name: 'Mine')
+          .copyWith(colors: formerBuiltInColors['hardline_day']!.first);
+      final stored = ThemeLibraryState.seeded().copyWith(
+        entries: [...ThemeLibraryState.seeded().entries, copy],
+      );
+      await open({'theme_library_v1': jsonEncode(stored.toJson())});
+
+      expect(read().byId('mine'), copy);
+    });
+
+    // A theme made before the bar went still has the faint wash meant to sit
+    // beside it, which alone would hide mentions. It gets a new one from its
+    // old bar colour, or else its accent, over its own background.
+    test('an old built-in mention wash is made anew', () async {
+      final copy = ThemeLibraryState.seeded()
+          .byId('hardline_dark')!
+          .copyAs(id: 'mine', name: 'Mine')
+          .copyWith(
+            colors: {
+              ...formerBuiltInColors['hardline_dark']!.first,
+              ColorSlot.accent: 0xFF00FF00,
+            },
+          );
+      final light = copy
+          .copyAs(id: 'light', name: 'Light')
+          .copyWith(colors: {ColorSlot.timelineBackground: 0xFFF0F0F0});
+      final custom = copy
+          .copyAs(id: 'own', name: 'Own')
+          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF123456});
+      final faint = copy
+          .copyAs(id: 'faint', name: 'Faint')
+          .copyWith(colors: {ColorSlot.mentionBackground: 0xFF18181A});
+      final json = {
+        ...ThemeLibraryState.seeded()
+            .copyWith(
+              entries: [
+                ...ThemeLibraryState.seeded().entries,
+                copy,
+                light,
+                custom,
+                faint,
+              ],
+            )
+            .toJson(),
+        'version': 1,
+      };
+      // As a version 1 library stored it: the bar slot still there.
+      for (final entry in json['entries']! as List) {
+        final map = entry as Map<String, Object?>;
+        final colors = map['colors']! as Map<String, int>;
+        if (map['id'] == 'mine') colors['mentionBar'] = 0xFFFF00FF;
+        if (map['id'] == 'faint') colors['mentionBar'] = 0xFF00FF00;
+      }
+      await open({'theme_library_v1': jsonEncode(json)});
+
+      void hasWash(String id, Color hue, Color plate) {
+        final colors = read().byId(id)!.toColors();
+        final wash = mentionWash(hue, plate);
+        // Stored as packed ARGB, so compared that way.
+        expect(
+          colors.mentionBackground.toARGB32(),
+          wash.rest.toARGB32(),
+          reason: id,
+        );
+        expect(
+          colors.mentionHoverBackground.toARGB32(),
+          wash.hover.toARGB32(),
+          reason: id,
+        );
+      }
+
+      final plate = AppPalettes.dark.timelineBackground;
+      hasWash('mine', const Color(0xFFFF00FF), plate);
+      hasWash('light', const Color(0xFF00FF00), const Color(0xFFF0F0F0));
+      expect(read().byId('mine')!.toColors().accent, const Color(0xFF00FF00));
+      // A wash of its own that was only visible beside the bar follows too.
+      hasWash('faint', const Color(0xFF00FF00), plate);
+      // A wash somebody chose stays theirs.
+      expect(
+        read().byId('own')!.toColors().mentionBackground,
+        const Color(0xFF123456),
+      );
+    });
+
+    // Changing only the bar of a built-in was an edit too, though nothing
+    // else shows it: it moves to a copy whose wash has the bar's colour.
+    test('a built-in whose only edit was its mention bar is copied', () async {
+      final json = {...ThemeLibraryState.seeded().toJson(), 'version': 1};
+      for (final entry in json['entries']! as List) {
+        final map = entry as Map<String, Object?>;
+        (map['colors']! as Map<String, int>).addAll({
+          ...?formerBuiltInColors[map['id']]?.first,
+          if (map['id'] == 'hardline_dark') 'mentionBar': 0xFFFF00FF,
+        });
+      }
+      await open({'theme_library_v1': jsonEncode(json)});
+
+      expect(notifier().movedOnLoad.keys, ['hardline_dark']);
+      final copy = read().byId(notifier().movedOnLoad['hardline_dark'])!;
+      final wash = mentionWash(
+        const Color(0xFFFF00FF),
+        AppPalettes.dark.timelineBackground,
+      );
+      expect(
+        copy.toColors().mentionBackground.toARGB32(),
+        wash.rest.toARGB32(),
+      );
+      expect(read().byId('hardline_dark')!.toColors(), AppPalettes.dark);
+    });
+
     // Somebody who had their edited built-in selected keeps seeing their edit.
     test('the selection follows an edited built-in to its copy', () async {
       final edited = ThemeLibraryState.seeded().copyWith(

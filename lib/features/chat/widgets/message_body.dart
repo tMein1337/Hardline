@@ -33,7 +33,7 @@ const _localizations = HardlineMatrixLocalizations();
 ///
 /// Branches on [AttachmentKind] rather than adding a variant to `TimelineItem`.
 /// The sealed variants there encode *row shape* — avatar, gutter, hover, the
-/// mention bar — and an attachment message is still an ordinary message in all
+/// mention wash — and an attachment message is still an ordinary message in all
 /// of those respects. It also has to keep grouping with the sender's text
 /// messages, which `message_grouping.dart` does by event type alone; a new
 /// variant would invite someone to "fix" that and silently break it.

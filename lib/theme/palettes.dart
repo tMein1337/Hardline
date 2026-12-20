@@ -72,9 +72,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF2ECC71),
       ColorSlot.warning: Color(0xFFFFB302),
 
-      ColorSlot.mentionBackground: Color(0xFF241A10),
-      ColorSlot.mentionHoverBackground: Color(0xFF2E2114),
-      ColorSlot.mentionBar: Color(0xFFFF7A18),
       ColorSlot.unreadBadge: Color(0xFFFF3B30),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFFFF7A18),
@@ -151,9 +148,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF229E56),
       ColorSlot.warning: Color(0xFFC78A02),
 
-      ColorSlot.mentionBackground: Color(0xFF1B140C),
-      ColorSlot.mentionHoverBackground: Color(0xFF241A0F),
-      ColorSlot.mentionBar: Color(0xFFC85E10),
       ColorSlot.unreadBadge: Color(0xFFC72E26),
       ColorSlot.unreadBadgeText: Color(0xFFE8E8EA),
       ColorSlot.unreadDot: Color(0xFFC85E10),
@@ -217,7 +211,7 @@ abstract final class AppPalettes {
       ColorSlot.textHeader: Color(0xFF0C0C0A),
       ColorSlot.textMuted: Color(0xFF5C5C56),
       ColorSlot.textFaint: Color(0xFF83837B),
-      ColorSlot.textLink: Color(0xFF0A6E9E),
+      ColorSlot.textLink: Color(0xFF096794),
       ColorSlot.textOnAccent: Color(0xFFFFFFFF),
 
       ColorSlot.accent: Color(0xFFC2560A),
@@ -227,9 +221,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF1B7A42),
       ColorSlot.warning: Color(0xFF9A6A00),
 
-      ColorSlot.mentionBackground: Color(0xFFFDF0E1),
-      ColorSlot.mentionHoverBackground: Color(0xFFFAE5CE),
-      ColorSlot.mentionBar: Color(0xFFC2560A),
       ColorSlot.unreadBadge: Color(0xFFC0261D),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFFC2560A),
@@ -302,9 +293,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF34D17A),
       ColorSlot.warning: Color(0xFFFFB84D),
 
-      ColorSlot.mentionBackground: Color(0xFF172133),
-      ColorSlot.mentionHoverBackground: Color(0xFF1A273E),
-      ColorSlot.mentionBar: Color(0xFF4A90FF),
       ColorSlot.unreadBadge: Color(0xFFFF5A52),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFF4A90FF),
@@ -377,9 +365,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF3FCF8E),
       ColorSlot.warning: Color(0xFFFFBF47),
 
-      ColorSlot.mentionBackground: Color(0xFF241E31),
-      ColorSlot.mentionHoverBackground: Color(0xFF2B243D),
-      ColorSlot.mentionBar: Color(0xFFA784FF),
       ColorSlot.unreadBadge: Color(0xFFFF5A6A),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFFA784FF),
@@ -452,9 +437,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF4ADB6E),
       ColorSlot.warning: Color(0xFFFFB547),
 
-      ColorSlot.mentionBackground: Color(0xFF102726),
-      ColorSlot.mentionHoverBackground: Color(0xFF11302E),
-      ColorSlot.mentionBar: Color(0xFF1FC8B4),
       ColorSlot.unreadBadge: Color(0xFFFF5C55),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFF1FC8B4),
@@ -528,9 +510,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF3DE67A),
       ColorSlot.warning: Color(0xFFFF9F0A),
 
-      ColorSlot.mentionBackground: Color(0xFF171301),
-      ColorSlot.mentionHoverBackground: Color(0xFF241E01),
-      ColorSlot.mentionBar: Color(0xFFFFD60A),
       ColorSlot.unreadBadge: Color(0xFFFF5C5C),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFFFFD60A),
@@ -603,9 +582,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF1B7A45),
       ColorSlot.warning: Color(0xFF8F6000),
 
-      ColorSlot.mentionBackground: Color(0xFFDEE6F5),
-      ColorSlot.mentionHoverBackground: Color(0xFFD1DEF3),
-      ColorSlot.mentionBar: Color(0xFF1E63D8),
       ColorSlot.unreadBadge: Color(0xFFC42B23),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFF1E63D8),
@@ -678,9 +654,6 @@ abstract final class AppPalettes {
       ColorSlot.success: Color(0xFF29733A),
       ColorSlot.warning: Color(0xFF875E00),
 
-      ColorSlot.mentionBackground: Color(0xFFDBDFD3),
-      ColorSlot.mentionHoverBackground: Color(0xFFCED8CD),
-      ColorSlot.mentionBar: Color(0xFF0E7276),
       ColorSlot.unreadBadge: Color(0xFFB3261E),
       ColorSlot.unreadBadgeText: Color(0xFFFFFFFF),
       ColorSlot.unreadDot: Color(0xFF0E7276),
