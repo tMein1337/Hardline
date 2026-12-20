@@ -350,6 +350,22 @@ void main() {
       expect(read(), ThemeLibraryState.seeded());
     });
 
+    test(
+      'a copy of Day also takes the darker link made for the wash',
+      () async {
+        final copy = ThemeLibraryState.seeded()
+            .byId('hardline_day')!
+            .copyAs(id: 'mine', name: 'Mine')
+            .copyWith(colors: formerBuiltInColors['hardline_day']!.first);
+        final stored = ThemeLibraryState.seeded().copyWith(
+          entries: [...ThemeLibraryState.seeded().entries, copy],
+        );
+        await open({'theme_library_v1': jsonEncode(stored.toJson())});
+
+        expect(read().byId('mine')!.toColors(), AppPalettes.day);
+      },
+    );
+
     // A copy made before the bar went still has the faint wash meant to sit
     // beside it, which alone would hide mentions: it takes today's.
     test('a copy with an old built-in mention wash gets the new one', () async {

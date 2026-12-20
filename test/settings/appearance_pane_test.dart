@@ -209,6 +209,12 @@ void main() {
         final ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05);
         expect(ratio, greaterThan(7), reason: slot);
       }
+      // Links on a light plate stay readable in a hovered mention.
+      if (background.computeLuminance() > 0.5) {
+        final a = derived[ColorSlot.mentionHoverBackground]!.computeLuminance();
+        final b = AppPalettes.day.textLink.computeLuminance();
+        expect((max(a, b) + 0.05) / (min(a, b) + 0.05), greaterThan(4.5));
+      }
       expect(derived[ColorSlot.textHeader], text);
       expect(derived[ColorSlot.menuHighlight], const Color(0xFFFF7A18));
     }

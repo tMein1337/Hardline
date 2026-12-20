@@ -305,8 +305,12 @@ ThemeEntry _newMentionWash(ThemeEntry entry) {
       if ((oldRest, oldHover) == (rest, hover)) continue;
       if (colors[ColorSlot.mentionBackground] == oldRest &&
           colors[ColorSlot.mentionHoverBackground] == oldHover) {
+        // Whatever else changed with the wash (Day's link colour, darkened
+        // to stay readable on it) moves along where it is still the old one.
         return entry.copyWith(
           colors: {
+            for (final MapEntry(key: slot, value: old) in former.entries)
+              if (colors[slot] == old) slot: now.slot(slot).toARGB32(),
             ColorSlot.mentionBackground: rest,
             ColorSlot.mentionHoverBackground: hover,
           },

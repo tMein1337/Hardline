@@ -72,6 +72,7 @@ Map<String, Color> deriveFromBases({
           (accent.computeLuminance() - background.computeLuminance()).abs()
       ? text
       : background;
+  final light = background.computeLuminance() > 0.5;
   return {
     ColorSlot.accent: accent,
     ColorSlot.accentHover: _lightness(accent, 0.06),
@@ -88,8 +89,18 @@ Map<String, Color> deriveFromBases({
     ColorSlot.messageHover: _toward(background, text, 0.03),
     // The only mark a mention gets: a tint of the accent, as in the built-in
     // themes, so it follows a changed background instead of clashing with it.
-    ColorSlot.mentionBackground: _toward(background, accent, 0.12),
-    ColorSlot.mentionHoverBackground: _toward(background, accent, 0.18),
+    // Like every slot here, Simple sets it whenever a base changes. Lighter on
+    // a light background, where links have to stay readable on it.
+    ColorSlot.mentionBackground: _toward(
+      background,
+      accent,
+      light ? 0.10 : 0.12,
+    ),
+    ColorSlot.mentionHoverBackground: _toward(
+      background,
+      accent,
+      light ? 0.14 : 0.18,
+    ),
 
     ColorSlot.cardSurface: cards,
     ColorSlot.cardBorder: _toward(cards, text, 0.1),
