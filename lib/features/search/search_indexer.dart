@@ -46,6 +46,10 @@ class IndexerState {
 /// while no search is open.
 class SearchIndexer extends Notifier<IndexerState> {
   final List<Event> _pending = [];
+
+  /// Rooms whose whole store is in the index this run, not only the
+  /// [backfillPerRoom] newest messages.
+  final Set<String> _storeIndexed = {};
   final List<StreamSubscription<Object?>> _subscriptions = [];
   Timer? _flush;
   SearchIndex? _index;
@@ -78,6 +82,7 @@ class SearchIndexer extends Notifier<IndexerState> {
       }
       _subscriptions.clear();
       _pending.clear();
+      _storeIndexed.clear();
     });
 
     if (available) {
@@ -134,15 +139,53 @@ class SearchIndexer extends Notifier<IndexerState> {
     await _refreshStats(index, generation);
   }
 
+  /// How many events one [loadOlder] asks the server for.
+  static const historyPage = 250;
+
+  /// Indexes older messages of [room]: first everything the store holds
+  /// beyond the start-up pass, then one page of history from the server.
+  ///
+  /// For the media tab, whose photos, files and links come from the index
+  /// and so stop where the index does. Returns whether the room may have
+  /// still older history; false once it has none, and when the index is off
+  /// or not ours (nothing would be added, so asking again is pointless).
+  Future<bool> loadOlder(Room room) async {
+    final index = _index;
+    final generation = _generation;
+    if (index == null || !state.enabled) return false;
+    if (room.membership != Membership.join) return false;
+    final client = room.client;
+    if (_storeIndexed.add(room.id)) {
+      final stored = await client.database.getEventList(room);
+      await _apply(stored, index, generation);
+    }
+    if (!_live(generation)) return false;
+    final prevBatch = room.prev_batch;
+    if (prevBatch == null) return false;
+    // Arrives through onHistoryEvent like history the chat loads, and is
+    // queued by the listener from [_start]. Applied right away rather than
+    // after the queue's delay, so the caller sees it in the index on return.
+    final received = await room.requestHistory(historyCount: historyPage);
+    await Future<void>.delayed(Duration.zero);
+    await _flushNow(index, generation);
+    return received > 0 && room.prev_batch != null;
+  }
+
+  Future<void> _flushNow(SearchIndex index, int generation) async {
+    _flush?.cancel();
+    _flush = null;
+    final batch = List<Event>.of(_pending);
+    _pending.clear();
+    await _apply(batch, index, generation);
+    await _refreshStats(index, generation);
+  }
+
   void _queue(Event event, SearchIndex index, int generation) {
     _pending.add(event);
-    _flush ??= Timer(const Duration(milliseconds: 600), () async {
-      _flush = null;
-      final batch = List<Event>.of(_pending);
-      _pending.clear();
-      await _apply(batch, index, generation);
-      await _refreshStats(index, generation);
-    });
+    _flush ??= Timer(
+      const Duration(milliseconds: 600),
+      () => _flushNow(index, generation),
+    );
   }
 
   Future<void> _removeRooms(
@@ -229,3 +272,16 @@ class SearchIndexer extends Notifier<IndexerState> {
 final searchIndexerProvider = NotifierProvider<SearchIndexer, IndexerState>(
   SearchIndexer.new,
 );
+
+/// Indexes older messages of a room, see [SearchIndexer.loadOlder]; returns
+/// whether there may be still older ones. Its own provider so a test can
+/// stand in for the server.
+final loadOlderMediaProvider = Provider<Future<bool> Function(String roomId)>((
+  ref,
+) {
+  return (roomId) async {
+    final room = ref.read(clientProvider).getRoomById(roomId);
+    if (room == null) return false;
+    return ref.read(searchIndexerProvider.notifier).loadOlder(room);
+  };
+});

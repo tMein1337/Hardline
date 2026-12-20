@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -34,14 +36,20 @@ enum MediaKind {
   };
 }
 
-/// Most entries the media tab lists at once.
+/// How many more entries the media tab lists each time it reaches the end.
 const kMediaTabMax = 60;
+
+/// Pages of server history the media tab loads on its own in one go before
+/// it waits for a click on "Load older messages". Keeps a large room with
+/// few photos from being downloaded whole just by opening the tab.
+const kMediaHistoryBurst = 12;
 
 /// The open room's photos, files and links, newest first.
 ///
 /// Shares the search: the same index, the same words and filters as the
 /// search card, with `in:` fixed to the open room and `has:` to the chosen
-/// kind.
+/// kind. The index only holds what the app has seen, so at the end of the
+/// list the tab fetches older history of the room from the server.
 class MediaTab extends ConsumerStatefulWidget {
   const MediaTab({super.key});
 
@@ -52,6 +60,73 @@ class MediaTab extends ConsumerStatefulWidget {
 class _MediaTabState extends ConsumerState<MediaTab> {
   MediaKind _kind = MediaKind.photos;
   String _words = '';
+  int _limit = kMediaTabMax;
+
+  /// The room the history state below is about.
+  String? _historyRoom;
+
+  /// False once the server has nothing older for [_historyRoom].
+  bool _moreHistory = true;
+  bool _loading = false;
+
+  /// Server pages left before the tab stops and offers a button.
+  int _burst = kMediaHistoryBurst;
+
+  void _resetFor(String roomId) {
+    if (_historyRoom == roomId) return;
+    _historyRoom = roomId;
+    _moreHistory = true;
+    _loading = false;
+    _burst = kMediaHistoryBurst;
+    _limit = kMediaTabMax;
+  }
+
+  /// The end of the list is in view with [shown] of at most [_limit] entries.
+  void _reachedEnd(String roomId, int shown) {
+    if (shown >= _limit) {
+      // The index has more than is listed; list more.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _historyRoom == roomId && shown >= _limit) {
+          setState(() => _limit += kMediaTabMax);
+        }
+      });
+      return;
+    }
+    if (_moreHistory && !_loading && _burst > 0) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_loadOlder(roomId)),
+      );
+    }
+  }
+
+  Future<void> _loadOlder(String roomId) async {
+    if (!mounted || _loading || _historyRoom != roomId || !_moreHistory) {
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _burst--;
+    });
+    var more = false;
+    try {
+      more = await ref.read(loadOlderMediaProvider)(roomId);
+    } catch (error) {
+      // Offline or refused: stop here, the button tries again.
+      debugPrint('media tab: older history of $roomId: $error');
+      more = true;
+      _burst = 0;
+    }
+    if (!mounted || _historyRoom != roomId) return;
+    setState(() {
+      _loading = false;
+      _moreHistory = more;
+    });
+  }
+
+  void _loadOlderByHand(String roomId) {
+    setState(() => _burst = kMediaHistoryBurst);
+    unawaited(_loadOlder(roomId));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +139,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     if (roomId == null) {
       return Center(child: Text(l10n.noRoomOpen, style: text.timestamp));
     }
+    _resetFor(roomId);
 
     var query = SearchQuery.parse(_words, complete: true);
     if (_kind == MediaKind.links) {
@@ -89,7 +165,10 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     key: Key('media_kind_${kind.name}'),
                     label: kind.label,
                     selected: kind == _kind,
-                    onTap: () => setState(() => _kind = kind),
+                    onTap: () => setState(() {
+                      _kind = kind;
+                      _limit = kMediaTabMax;
+                    }),
                   ),
                 ),
             ],
@@ -99,7 +178,10 @@ class _MediaTabState extends ConsumerState<MediaTab> {
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
           child: TextField(
             key: const Key('media_search'),
-            onChanged: (value) => setState(() => _words = value),
+            onChanged: (value) => setState(() {
+              _words = value;
+              _limit = kMediaTabMax;
+            }),
             style: text.messageBody,
             decoration: InputDecoration(
               isDense: true,
@@ -120,31 +202,59 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     query,
                     roomIds: {roomId},
                     kinds: kinds,
-                    limit: kMediaTabMax,
+                    limit: _limit,
                   ),
                   builder: (context, snapshot) {
+                    final done =
+                        snapshot.connectionState == ConnectionState.done;
                     final hits = snapshot.data ?? const <IndexHit>[];
+                    final footer = _HistoryFooter(
+                      loading: _loading || (_moreHistory && _burst > 0),
+                      more: _moreHistory,
+                      onLoad: () => _loadOlderByHand(roomId),
+                    );
                     if (hits.isEmpty) {
-                      return Center(
-                        child: Text(
-                          snapshot.connectionState == ConnectionState.done
-                              ? l10n.noMediaKindYet(_kind.name)
-                              : '',
-                          key: const Key('media_empty'),
-                          style: text.timestamp,
-                        ),
-                      );
+                      if (done) _reachedEnd(roomId, 0);
+                      if (done && !_moreHistory) {
+                        return Center(
+                          child: Text(
+                            l10n.noMediaKindYet(_kind.name),
+                            key: const Key('media_empty'),
+                            style: text.timestamp,
+                          ),
+                        );
+                      }
+                      return Center(child: done ? footer : null);
                     }
                     final client = ref.read(clientProvider);
                     final results = messageResults(client, hits);
+                    // The footer is built only once scrolled into view, so
+                    // being built is what says the end was reached.
+                    Widget end(BuildContext context) {
+                      if (done) _reachedEnd(roomId, hits.length);
+                      return hits.length >= _limit
+                          ? const SizedBox(height: 1)
+                          : footer;
+                    }
+
                     if (_kind == MediaKind.photos) {
-                      return GridView.count(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 4,
-                        crossAxisSpacing: 4,
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                        children: [
-                          for (final r in results) _PhotoTile(result: r),
+                      return CustomScrollView(
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                            sliver: SliverGrid.count(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 4,
+                              crossAxisSpacing: 4,
+                              children: [
+                                for (final r in results) _PhotoTile(result: r),
+                              ],
+                            ),
+                          ),
+                          SliverToBoxAdapter(child: Builder(builder: end)),
+                          const SliverPadding(
+                            padding: EdgeInsets.only(bottom: 10),
+                          ),
                         ],
                       );
                     }
@@ -153,12 +263,52 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                       children: [
                         for (final r in results)
                           _MediaRow(result: r, link: _kind == MediaKind.links),
+                        Builder(builder: end),
                       ],
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// The end of the list: a spinner while older history loads, a button once
+/// the tab stopped loading on its own, nothing at the start of the room.
+class _HistoryFooter extends StatelessWidget {
+  const _HistoryFooter({
+    required this.loading,
+    required this.more,
+    required this.onLoad,
+  });
+
+  final bool loading;
+  final bool more;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!more) return const SizedBox(height: 1);
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: loading
+            ? SizedBox.square(
+                key: const Key('media_history_loading'),
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.textMuted,
+                ),
+              )
+            : TextButton(
+                key: const Key('media_history_more'),
+                onPressed: onLoad,
+                child: Text(l10n.loadOlderMessages),
+              ),
+      ),
     );
   }
 }

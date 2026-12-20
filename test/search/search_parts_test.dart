@@ -289,4 +289,127 @@ void main() {
     await settle();
     expect(find.byKey(const Key('media_empty')), findsOneWidget);
   });
+
+  group('media tab, older history', () {
+    late FakeMatrixClient client;
+    late SearchIndex index;
+
+    IndexedMessage photo(String id, int timestamp) => IndexedMessage(
+      eventId: id,
+      roomId: _room,
+      senderId: '@kai:example.org',
+      timestamp: timestamp,
+      body: '$id.png',
+      kind: IndexedKind.image,
+    );
+
+    Future<void> open(
+      WidgetTester tester,
+      Future<bool> Function(String roomId) loadOlder,
+    ) async {
+      client = FakeMatrixClient()..addRoom(_room, name: 'Room');
+      final db = await tester.runAsync(
+        () => databaseFactoryFfi.openDatabase(
+          inMemoryDatabasePath,
+          options: OpenDatabaseOptions(singleInstance: false),
+        ),
+      );
+      addTearDown(() => tester.runAsync(db!.close));
+      index = (await tester.runAsync(() => SearchIndex.open(db!)))!;
+      await pumpIn(
+        tester,
+        const MediaTab(),
+        client: client,
+        overrides: [
+          searchIndexProvider.overrideWith((ref) async => index),
+          loadOlderMediaProvider.overrideWithValue(loadOlder),
+        ],
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(
+            spaceId: container.read(selectedSpaceIdProvider),
+            roomId: _room,
+          );
+    }
+
+    Future<void> settle(WidgetTester tester, {int rounds = 1}) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump();
+      }
+    }
+
+    testWidgets('fetches older history until photos turn up', (tester) async {
+      var calls = 0;
+      await open(tester, (roomId) async {
+        calls++;
+        // Two pages of text only, then a page with a photo, then the start.
+        if (calls == 3) await index.add([photo(r'$old', 1)]);
+        return calls < 4;
+      });
+      await settle(tester, rounds: 12);
+
+      expect(find.byKey(const Key(r'media_photo_$old')), findsOneWidget);
+      expect(calls, 4);
+      expect(find.byKey(const Key('media_history_loading')), findsNothing);
+      expect(find.byKey(const Key('media_history_more')), findsNothing);
+    });
+
+    testWidgets('a room with no photos at all says so', (tester) async {
+      await open(tester, (roomId) async => false);
+      await settle(tester, rounds: 3);
+      expect(find.byKey(const Key('media_empty')), findsOneWidget);
+    });
+
+    testWidgets('stops on its own after a while and offers a button', (
+      tester,
+    ) async {
+      var calls = 0;
+      await open(tester, (roomId) async {
+        calls++;
+        return true;
+      });
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, kMediaHistoryBurst);
+      expect(find.byKey(const Key('media_history_more')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('media_history_more')));
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, 2 * kMediaHistoryBurst);
+    });
+
+    testWidgets('lists more than the first page once scrolled to the end', (
+      tester,
+    ) async {
+      var calls = 0;
+      await open(tester, (roomId) async {
+        calls++;
+        return false;
+      });
+      await tester.runAsync(
+        () => index.add([
+          for (var i = 0; i < kMediaTabMax + 5; i++) photo('\$p$i', 1000 + i),
+        ]),
+      );
+      await settle(tester, rounds: 2);
+      expect(find.byKey(const Key(r'media_photo_$p0')), findsNothing);
+
+      for (var i = 0; i < 10; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -2000),
+        );
+        await settle(tester);
+      }
+      expect(find.byKey(const Key(r'media_photo_$p0')), findsOneWidget);
+      expect(calls, 1);
+    });
+  });
 }
