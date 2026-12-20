@@ -51,24 +51,33 @@ if [ -n "$hsts" ]; then
     case "$hsts" in
         *[!A-Za-z0-9=\;\ -]*) hsts_error ;;
     esac
-    max_age=0
+    # Each directive at most once (RFC 6797), max-age exactly once.
+    seen=" "
     rest="$hsts;"
     while [ -n "$rest" ]; do
         directive="${rest%%;*}"
         rest="${rest#*;}"
-        # Trimmed (no spaces inside a directive) and in lower case.
-        directive="$(printf '%s' "$directive" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+        # Spaces around a directive are fine, inside one they are not.
+        directive="$(printf '%s' "$directive" | sed 's/^ *//; s/ *$//' | tr '[:upper:]' '[:lower:]')"
         case "$directive" in
+            '') continue ;;
+            *' '*) hsts_error ;;
             max-age=*)
                 case "${directive#max-age=}" in
                     '' | *[!0-9]*) hsts_error ;;
                 esac
-                max_age=$((max_age + 1))
+                name=max-age
                 ;;
-            # An empty directive ("max-age=1;") is allowed by RFC 6797.
-            '' | includesubdomains | preload) ;;
+            includesubdomains | preload) name="$directive" ;;
             *) hsts_error ;;
         esac
+        case "$seen" in
+            *" $name "*) hsts_error ;;
+        esac
+        seen="$seen$name "
     done
-    [ "$max_age" -eq 1 ] || hsts_error
+    case "$seen" in
+        *" max-age "*) ;;
+        *) hsts_error ;;
+    esac
 fi
