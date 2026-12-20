@@ -712,6 +712,7 @@ class _Row extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.onSecondaryTap,
     this.below,
     this.selected = false,
   });
@@ -721,6 +722,9 @@ class _Row extends StatelessWidget {
   final Widget? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Right-click, or holding the row down on a phone.
+  final VoidCallback? onSecondaryTap;
 
   /// Under the subtitle, in the same column: the buttons of an opened row.
   final Widget? below;
@@ -733,6 +737,7 @@ class _Row extends StatelessWidget {
     final colors = context.colors;
     return Hoverable(
       onTap: onTap,
+      onSecondaryTap: onSecondaryTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         margin: const EdgeInsets.symmetric(horizontal: 6),
@@ -918,12 +923,13 @@ class _ForYouRow extends ConsumerStatefulWidget {
   ConsumerState<_ForYouRow> createState() => _ForYouRowState();
 }
 
-/// A click opens the row rather than leaving Home: "Reply here" answers in
-/// place, "Open in #room" goes there. Read only once answered or visited,
-/// because a read entry leaves the list.
+/// A click opens the message in its room. A right-click (holding the row on
+/// a phone) offers the rest: "Reply directly" answers in place, under the
+/// row, without leaving Home. Read once answered or visited, because a read
+/// entry leaves the list.
 class _ForYouRowState extends ConsumerState<_ForYouRow> {
-  bool _open = false;
   bool _replying = false;
+  bool _menuOpen = false;
   bool _sending = false;
   final _reply = TextEditingController();
   final _replyFocus = FocusNode();
@@ -949,6 +955,38 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
   void _startReply() {
     setState(() => _replying = true);
     _replyFocus.requestFocus();
+  }
+
+  Future<void> _showMenu({required bool canReply, Room? room}) async {
+    setState(() => _menuOpen = true);
+    await showContextCard<void>(
+      context,
+      builder: (_) => ContextMenuCard(
+        actions: [
+          if (canReply)
+            CardAction(
+              key: Key('home_for_you_reply_${_entry.eventId}'),
+              icon: Icons.reply_rounded,
+              label: l10n.replyDirectly,
+              onTap: _startReply,
+            ),
+          CardAction(
+            key: Key('home_for_you_open_${_entry.eventId}'),
+            icon: Icons.tag,
+            label: room == null ? l10n.open : l10n.openInRoom(_roomName(room)),
+            onTap: _visit,
+          ),
+          kContextDivider,
+          CardAction(
+            key: Key('home_for_you_read_${_entry.eventId}'),
+            icon: Icons.check_rounded,
+            label: l10n.markRead,
+            onTap: () => ref.read(forYouProvider.notifier).markRead(_entry),
+          ),
+        ],
+      ),
+    );
+    if (mounted) setState(() => _menuOpen = false);
   }
 
   Future<void> _send() async {
@@ -984,11 +1022,9 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
 
     return _Row(
       key: Key('home_for_you_${entry.eventId}'),
-      selected: _open,
-      onTap: () => setState(() {
-        _open = !_open;
-        if (!_open) _replying = false;
-      }),
+      selected: _replying || _menuOpen,
+      onTap: _visit,
+      onSecondaryTap: () => _showMenu(canReply: canReply, room: room),
       leading: MxAvatar(
         name: name,
         seed: entry.senderId,
@@ -1011,31 +1047,18 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
         entry.text,
         style: TextStyle(color: read ? colors.textMuted : colors.textPrimary),
       ),
-      below: !_open
+      below: !_replying
           ? null
           : Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 2),
-              child: _replying
-                  ? _replyField(context, name)
-                  : Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (canReply)
-                          _PillButton(
-                            key: Key('home_for_you_reply_${entry.eventId}'),
-                            label: l10n.replyHere,
-                            onTap: _startReply,
-                          ),
-                        _PillButton(
-                          key: Key('home_for_you_open_${entry.eventId}'),
-                          label: room == null
-                              ? l10n.open
-                              : l10n.openInRoom(_roomName(room)),
-                          onTap: _visit,
-                        ),
-                      ],
-                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _replyField(context, name),
+                  const SizedBox(height: 4),
+                  Text(l10n.enterSendsEscCloses, style: context.text.timestamp),
+                ],
+              ),
             ),
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,

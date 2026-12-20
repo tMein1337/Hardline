@@ -2022,7 +2022,8 @@
       "ms": {}
     }
   },
-  "replyHere": "Reply here",
+  "replyDirectly": "Reply directly",
+  "enterSendsEscCloses": "Enter sends · Esc closes",
   "replyToName": "Reply to {name}",
   "@replyToName": {
     "placeholders": {

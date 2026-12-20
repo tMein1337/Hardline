@@ -437,8 +437,8 @@ class ForYouLog extends Notifier<ForYouState> {
 
 final forYouProvider = NotifierProvider<ForYouLog, ForYouState>(ForYouLog.new);
 
-/// Answers [entry] from Home, without opening its room: "Reply here" in For
-/// you. A reply to the message, in its thread when it is in one, and naming
+/// Answers [entry] from Home, without opening its room: "Reply directly" in
+/// For you. A reply to the message, in its thread when it is in one, and naming
 /// its sender so their client notifies them, as the composer does. False when
 /// the message cannot be found any more.
 Future<bool> replyFromHome(
