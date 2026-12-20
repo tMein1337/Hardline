@@ -322,11 +322,15 @@ ThemeLibraryState refreshMentionWashes(
   Map<String, int> bars = const {},
 }) => library.copyWith(
   entries: [
-    for (final entry in library.entries) _newMentionWash(entry, bars[entry.id]),
+    for (final entry in library.entries)
+      withNewMentionWash(entry, bar: bars[entry.id]),
   ],
 );
 
-ThemeEntry _newMentionWash(ThemeEntry entry, int? bar) {
+/// [entry] with a new mention wash if it still has an earlier built-in wash;
+/// see [refreshMentionWashes]. Also used for a theme file written before the
+/// change, which still names its [bar].
+ThemeEntry withNewMentionWash(ThemeEntry entry, {int? bar}) {
   if (AppPalettes.byIdMap.containsKey(entry.id)) return entry;
   final colors = entry.colors;
   for (final MapEntry(key: id, value: formers) in formerBuiltInColors.entries) {

@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'color_slots.dart';
 import 'hex_color.dart';
 import 'theme_entry.dart';
+import 'theme_library.dart';
 import 'theme_shape.dart';
 import '../l10n/l10n.dart';
 
@@ -145,7 +146,14 @@ ThemeEntry decodeThemeFile(String contents, {String? fallbackName}) {
 
   final name = decoded['name'];
 
-  return ThemeEntry(
+  // Written before the mention bar went: its faint wash, meant to sit beside
+  // the bar, is made anew the way the library does it on its first load.
+  final bar = switch (rawColors['mentionBar']) {
+    final String hex => parseHexColor(hex)?.toARGB32(),
+    _ => null,
+  };
+
+  final entry = ThemeEntry(
     id: generateThemeId(),
     name: clampThemeName(
       name is String && name.trim().isNotEmpty
@@ -156,6 +164,9 @@ ThemeEntry decodeThemeFile(String contents, {String? fallbackName}) {
     avatarPalette: ramp.isEmpty ? defaultAvatarPalette : ramp,
     shape: ThemeShape.fromJson(decoded['shape']),
   );
+  return rawColors.containsKey('mentionBar')
+      ? withNewMentionWash(entry, bar: bar)
+      : entry;
 }
 
 /// A filename for [name], without the extension.

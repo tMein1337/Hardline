@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/theme/color_derivation.dart';
 import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_entry.dart';
@@ -87,6 +88,36 @@ void main() {
   });
 
   group('decodeThemeFile', () {
+    // A file from before the mention bar went: its faint wash, meant to sit
+    // beside the bar, is made anew from the bar over the file's background.
+    test('an old file gets a new mention wash from its bar', () {
+      final old =
+          jsonDecode(
+                encodeThemeFile(
+                  ThemeEntry.fromColors(id: 'x', name: 'Old', colors: dark),
+                ),
+              )
+              as Map<String, Object?>;
+      final colors = old['colors']! as Map<String, Object?>;
+      colors[ColorSlot.mentionBackground] = '#FF241A10';
+      colors[ColorSlot.mentionHoverBackground] = '#FF2E2114';
+      colors['mentionBar'] = '#FFFF00FF';
+
+      final entry = decodeThemeFile(jsonEncode(old));
+      final wash = mentionWash(
+        const Color(0xFFFF00FF),
+        dark.timelineBackground,
+      );
+      expect(
+        entry.toColors().mentionBackground.toARGB32(),
+        wash.rest.toARGB32(),
+      );
+      expect(
+        entry.toColors().mentionHoverBackground.toARGB32(),
+        wash.hover.toARGB32(),
+      );
+    });
+
     test('accepts #RRGGBB and assumes opaque', () {
       final entry = decodeThemeFile(
         fileWith(colors: {ColorSlot.accent: '#00FF00'}),
