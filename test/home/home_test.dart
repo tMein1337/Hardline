@@ -466,6 +466,16 @@ void main() {
       await tester.pumpAndSettle();
       final field = find.byKey(const Key(r'home_for_you_reply_field_$hi'));
       expect(field, findsOneWidget);
+      // Ready to type: the field has the keyboard once the menu is gone.
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
       expect(find.text('Enter sends · Esc closes'), findsOneWidget);
 
       // Not a visit: the draft is not thrown away by leaving Home.

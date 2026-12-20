@@ -954,11 +954,19 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
 
   void _startReply() {
     setState(() => _replying = true);
-    _replyFocus.requestFocus();
+    // After the frame: the field is built by then, and the closed menu has
+    // handed focus back to the page, which would otherwise take it again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _replying) _replyFocus.requestFocus();
+    });
   }
 
   Future<void> _showMenu({required bool canReply, Room? room}) async {
     setState(() => _menuOpen = true);
+    // The card only names the choice; it runs once the card is gone, and
+    // only if the row is still there: a receipt from another device can take
+    // the entry off the list while the card is open.
+    VoidCallback? chosen;
     await showContextCard<void>(
       context,
       builder: (_) => ContextMenuCard(
@@ -968,25 +976,29 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
               key: Key('home_for_you_reply_${_entry.eventId}'),
               icon: Icons.reply_rounded,
               label: l10n.replyDirectly,
-              onTap: _startReply,
+              onTap: () => chosen = _startReply,
             ),
           CardAction(
             key: Key('home_for_you_open_${_entry.eventId}'),
             icon: Icons.tag,
             label: room == null ? l10n.open : l10n.openInRoom(_roomName(room)),
-            onTap: _visit,
+            onTap: () => chosen = _visit,
           ),
           kContextDivider,
           CardAction(
             key: Key('home_for_you_read_${_entry.eventId}'),
             icon: Icons.check_rounded,
             label: l10n.markRead,
-            onTap: () => ref.read(forYouProvider.notifier).markRead(_entry),
+            onTap: () =>
+                chosen = () =>
+                    ref.read(forYouProvider.notifier).markRead(_entry),
           ),
         ],
       ),
     );
-    if (mounted) setState(() => _menuOpen = false);
+    if (!mounted) return;
+    setState(() => _menuOpen = false);
+    chosen?.call();
   }
 
   Future<void> _send() async {
@@ -1027,7 +1039,10 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
       // rather than leaving Home and losing the draft; on a phone, with no
       // Escape key, it is the way to close it.
       onTap: _replying
-          ? (_sending ? null : () => setState(() => _replying = false))
+          // A no-op while sending rather than null: without any callback the
+          // row drops its gesture detector, rebuilds the field and loses
+          // focus, so a failed send could not be retried with Enter.
+          ? (_sending ? () {} : () => setState(() => _replying = false))
           : _visit,
       onSecondaryTap: _replying
           ? null
