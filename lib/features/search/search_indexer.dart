@@ -159,7 +159,7 @@ class SearchIndexer extends Notifier<IndexerState> {
   /// How many events one [loadOlder] asks the server for.
   static const historyPage = 250;
 
-  /// Most edits and redactions, and most undecryptable events, that
+  /// Most edits, and most undecryptable events, that
   /// [loadOlder] keeps per room to apply once what they need turns up.
   static const historyKeep = 5000;
 
@@ -231,10 +231,13 @@ class SearchIndexer extends Notifier<IndexerState> {
     int generation,
   ) async {
     final client = room.client;
+    // Before anything is decrypted, so no key that comes in meanwhile is
+    // missed.
+    _listenForKeys(room, history, index, generation);
     if (!history.storeIndexed) {
       final stored = await client.database.getEventList(room);
       if (!_current(room, history, generation)) return null;
-      await _apply(stored, index, generation);
+      await _ingest(room, history, stored, index, generation);
       if (!_current(room, history, generation)) return null;
       // Older than the store holds: where the store's own history ends.
       history
@@ -272,55 +275,86 @@ class SearchIndexer extends Notifier<IndexerState> {
       _live(generation) && identical(_histories[room.id], history);
 
   /// Indexes [events] from [room]'s history and keeps what has to wait:
-  /// edits and redactions for a message not indexed yet, events without a
-  /// key.
+  /// edits of a message not indexed yet, events without a key. One at a
+  /// time per room, since each reads and rewrites what is kept.
   Future<void> _ingest(
     Room room,
     _RoomHistory history,
     List<Event> events,
     SearchIndex index,
     int generation,
+  ) {
+    final run = history.ingesting.then(
+      (_) => _ingestNow(room, history, events, index, generation),
+    );
+    history.ingesting = run.catchError((Object _) {});
+    return run;
+  }
+
+  Future<void> _ingestNow(
+    Room room,
+    _RoomHistory history,
+    List<Event> events,
+    SearchIndex index,
+    int generation,
   ) async {
-    final changes = <Event>[];
+    if (!_current(room, history, generation)) return;
+    final edits = <Event>[];
+    final locked = <Event>[];
     for (final event in events) {
-      if (_changeTarget(event) != null) {
-        changes.add(event);
+      if (event.relationshipType == RelationshipTypes.edit) {
+        edits.add(event);
       } else if (event.type == EventTypes.Encrypted) {
-        _waitForKey(room, history, event, index, generation);
+        locked.add(event);
       }
     }
+    // A redaction needs no keeping: the server sends the message it is
+    // about already emptied, so there is nothing to find later.
     await _apply(events, index, generation);
     if (!_current(room, history, generation)) return;
-    // Pages come newest first: an edit or redaction can arrive a page
-    // before the message it is about. Kept until that message is indexed,
-    // then applied once.
-    final open = [...history.changes, ...changes];
+    // Pages come newest first: an edit can arrive a page before the
+    // message it is about. Kept until that message is indexed, then
+    // applied once.
+    final open = [...history.changes, ...edits];
     final present = await index.existing([
-      for (final e in open) _changeTarget(e)!,
+      for (final e in open) e.relationshipEventId ?? '',
     ]);
     if (!_current(room, history, generation)) return;
-    final ready = [
-      for (final e in open)
-        if (present.contains(_changeTarget(e))) e,
-    ];
     history.changes
       ..clear()
       ..addAll([
         for (final e in open)
-          if (!present.contains(_changeTarget(e))) e,
+          if (!present.contains(e.relationshipEventId)) e,
       ]);
     _trim(history.changes);
-    await _apply(ready, index, generation);
-    await _refreshStats(index, generation);
-  }
-
-  /// The message an edit or redaction is about; null for anything else.
-  static String? _changeTarget(Event event) {
-    if (event.type == EventTypes.Redaction) return event.redacts;
-    if (event.relationshipType == RelationshipTypes.edit) {
-      return event.relationshipEventId;
+    await _apply(
+      [
+        for (final e in open)
+          if (present.contains(e.relationshipEventId)) e,
+      ],
+      index,
+      generation,
+    );
+    for (final event in locked) {
+      _waitForKey(history, event);
     }
-    return null;
+    await _refreshStats(index, generation);
+    // A key that came while this page was being decrypted.
+    final encryption = room.client.encryption;
+    if (encryption == null) return;
+    // Once per session: a key that is there but still does not open the
+    // events would otherwise send them round again and again.
+    final arrived = [
+      for (final session in history.waiting.keys)
+        if (!history.retried.contains(session) &&
+            encryption.keyManager.getInboundGroupSession(room.id, session) !=
+                null)
+          session,
+    ];
+    history.retried.addAll(arrived);
+    for (final session in arrived) {
+      unawaited(_keyArrived(room, history, session, index, generation));
+    }
   }
 
   Future<Event> _decrypt(Event event) async {
@@ -330,28 +364,40 @@ class SearchIndexer extends Notifier<IndexerState> {
     return encryption.decryptRoomEvent(event);
   }
 
-  /// Keeps [event], which could not be decrypted, until its key arrives
-  /// (from key backup or another device), and indexes it then.
-  void _waitForKey(
+  void _listenForKeys(
     Room room,
     _RoomHistory history,
-    Event event,
     SearchIndex index,
     int generation,
   ) {
-    if (!_current(room, history, generation)) return;
+    if (!room.encrypted) return;
+    history.keys ??= room.onSessionKeyReceived.stream.listen(
+      (session) =>
+          unawaited(_keyArrived(room, history, session, index, generation)),
+    );
+  }
+
+  /// Keeps [event], which could not be decrypted, until its key arrives
+  /// (from key backup or another device), and indexes it then.
+  void _waitForKey(_RoomHistory history, Event event) {
     final session = event.content.tryGet<String>('session_id');
     if (session == null || history.undecrypted >= historyKeep) return;
     (history.waiting[session] ??= []).add(event);
     history.undecrypted++;
-    history.keys ??= room.onSessionKeyReceived.stream.listen((session) async {
-      final events = history.waiting.remove(session);
-      if (events == null || !_current(room, history, generation)) return;
-      history.undecrypted -= events.length;
-      final decrypted = [for (final e in events) await _decrypt(e)];
-      if (!_current(room, history, generation)) return;
-      await _ingest(room, history, decrypted, index, generation);
-    });
+  }
+
+  Future<void> _keyArrived(
+    Room room,
+    _RoomHistory history,
+    String session,
+    SearchIndex index,
+    int generation,
+  ) async {
+    final events = history.waiting.remove(session);
+    if (events == null || !_current(room, history, generation)) return;
+    history.undecrypted -= events.length;
+    final decrypted = [for (final e in events) await _decrypt(e)];
+    await _ingest(room, history, decrypted, index, generation);
   }
 
   static void _trim(List<Event> list) {
@@ -472,13 +518,18 @@ class _RoomHistory {
   /// The page being loaded.
   Future<bool?>? running;
 
-  /// Edits and redactions from history pages, applied again after each
-  /// older page.
+  /// The last batch being indexed; the next one waits for it.
+  Future<void> ingesting = Future<void>.value();
+
+  /// Edits from history whose message is not indexed yet.
   final List<Event> changes = [];
 
   /// Events that could not be decrypted yet, by megolm session.
   final Map<String, List<Event>> waiting = {};
   int undecrypted = 0;
+
+  /// Sessions whose key was found already there after a page, and tried.
+  final Set<String> retried = {};
   StreamSubscription<String>? keys;
 
   void dispose() {

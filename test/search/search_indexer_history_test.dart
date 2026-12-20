@@ -244,6 +244,36 @@ void main() {
     expect(requestedFrom, ['t1', 't2', 't1']);
   });
 
+  test('an edit in the store finds its message in server history', () async {
+    final room = client.getRoomById(_room)!;
+    await store.storeEventUpdate(
+      _room,
+      Event(
+        type: EventTypes.Message,
+        eventId: r'$fix',
+        senderId: '@kai:example.org',
+        originServerTs: DateTime.fromMillisecondsSinceEpoch(5000),
+        room: room,
+        content: {
+          'msgtype': 'm.text',
+          'body': '* lagoon.jpg',
+          'm.new_content': {'msgtype': 'm.image', 'body': 'lagoon.jpg'},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$photo'},
+        },
+      ),
+      EventUpdateType.timeline,
+      client,
+    );
+    final container = await start();
+    await container.read(loadOlderMediaProvider)(_room);
+    final index = (await container.read(searchIndexProvider.future))!;
+    final hits = await index.search(
+      SearchQuery.parse('lagoon', complete: true),
+      roomIds: {_room},
+    );
+    expect([for (final h in hits) h.message.eventId], [r'$photo']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
     expect(await container.read(loadOlderMediaProvider)(_room), isNull);
