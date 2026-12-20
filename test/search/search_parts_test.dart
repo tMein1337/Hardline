@@ -289,8 +289,9 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('media_search')), 'zzz');
     // Asks for older history first (none here: no index of ours).
-    await settle();
-    await settle();
+    for (var i = 0; i < 4; i++) {
+      await settle();
+    }
     expect(find.byKey(const Key('media_empty')), findsOneWidget);
   });
 

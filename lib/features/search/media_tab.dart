@@ -80,16 +80,23 @@ class _MediaTabState extends ConsumerState<MediaTab> {
   /// Server pages left before the tab stops and offers a button.
   int _burst = kMediaHistoryBurst;
 
+  /// [IndexerState.historyResets] last seen.
+  int? _seenResets;
+
   void _resetFor(String roomId) {
     if (_historyRoom == roomId) return;
     _historyRoom = roomId;
+    _startHistoryOver();
+    _limit = kMediaTabMax;
+    _atEnd = false;
+  }
+
+  void _startHistoryOver() {
     _historyRun++;
     _moreHistory = true;
     _loading = false;
     _waitingOn = null;
     _burst = kMediaHistoryBurst;
-    _limit = kMediaTabMax;
-    _atEnd = false;
   }
 
   /// Whether the list is scrolled to (near) its end.
@@ -171,6 +178,12 @@ class _MediaTabState extends ConsumerState<MediaTab> {
     if (_waitingOn != null && !identical(_waitingOn, indexer)) {
       // Switched on, or ready now: worth asking again.
       _waitingOn = null;
+    }
+    if (_seenResets != indexer.historyResets) {
+      // The indexer forgot how far it got (index cleared, a gap in the
+      // room): the start of the room seen before may no longer be.
+      if (_seenResets != null) _startHistoryOver();
+      _seenResets = indexer.historyResets;
     }
     final text = context.text;
 
@@ -273,9 +286,13 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                         ? const SizedBox(height: 1)
                         : footer;
 
+                    // A new scroll position for each list, so a short one
+                    // reports its metrics (and so its end) afresh.
+                    final listKey = ValueKey((roomId, _kind, _words));
                     final Widget list;
                     if (_kind == MediaKind.photos) {
                       list = CustomScrollView(
+                        key: listKey,
                         slivers: [
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
@@ -296,6 +313,7 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                       );
                     } else {
                       list = ListView(
+                        key: listKey,
                         padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
                         children: [
                           for (final r in results)

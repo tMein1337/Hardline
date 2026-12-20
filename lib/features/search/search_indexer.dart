@@ -29,6 +29,7 @@ class IndexerState {
     required this.available,
     this.messages = 0,
     this.rooms = 0,
+    this.historyResets = 0,
   });
 
   /// The switch in settings.
@@ -38,6 +39,11 @@ class IndexerState {
   final bool available;
   final int messages;
   final int rooms;
+
+  /// Goes up whenever what [SearchIndexer.loadOlder] remembered about rooms
+  /// was dropped (index cleared, room left, a gap in a room, a rebuild), so
+  /// a caller that saw the start of a room knows to ask again.
+  final int historyResets;
 }
 
 /// Adds messages to the index as they arrive, and what the store already
@@ -70,6 +76,7 @@ class SearchIndexer extends Notifier<IndexerState> {
 
     final generation = ++_generation;
     _index = null;
+    _resets++;
     ref.onDispose(() {
       _generation++;
       _flush?.cancel();
@@ -88,7 +95,11 @@ class SearchIndexer extends Notifier<IndexerState> {
     if (available) {
       unawaited(_start(client, enabled, generation));
     }
-    return IndexerState(enabled: enabled, available: available);
+    return IndexerState(
+      enabled: enabled,
+      available: available,
+      historyResets: _resets,
+    );
   }
 
   Future<void> _start(Client client, bool enabled, int generation) async {
@@ -103,7 +114,7 @@ class SearchIndexer extends Notifier<IndexerState> {
         // A gap in a room's timeline: the store starts over after it, so
         // [loadOlder] has to as well, or the gap is never indexed.
         update.rooms?.join?.forEach((id, room) {
-          if (room.timeline?.limited ?? false) _histories.remove(id)?.dispose();
+          if (room.timeline?.limited ?? false) _forgetHistory([id]);
         });
         final left = update.rooms?.leave?.keys;
         if (left == null || left.isEmpty) return;
@@ -153,6 +164,30 @@ class SearchIndexer extends Notifier<IndexerState> {
 
   /// How far [loadOlder] got in each room this run.
   final Map<String, _RoomHistory> _histories = {};
+
+  /// See [IndexerState.historyResets].
+  int _resets = 0;
+
+  /// Drops what [loadOlder] knew about [roomIds]: their next call starts
+  /// over from the store.
+  void _forgetHistory(Iterable<String> roomIds) {
+    var any = false;
+    for (final id in roomIds) {
+      final history = _histories.remove(id);
+      if (history == null) continue;
+      history.dispose();
+      any = true;
+    }
+    if (!any) return;
+    _resets++;
+    state = IndexerState(
+      enabled: state.enabled,
+      available: state.available,
+      messages: state.messages,
+      rooms: state.rooms,
+      historyResets: _resets,
+    );
+  }
 
   /// Indexes older messages of [room]: first everything the store holds
   /// beyond the start-up pass, then one page of history from the server.
@@ -225,8 +260,10 @@ class SearchIndexer extends Notifier<IndexerState> {
     await _apply(history.changes, index, generation);
     if (!_live(generation)) return null;
     await _refreshStats(index, generation);
-    // No `end`: this was the oldest page.
-    final next = response.chunk.isEmpty ? null : response.end;
+    // No `end`: this was the oldest page. An empty page with one is not the
+    // start (the server may have left out a stretch the user cannot see);
+    // only one that points back to itself would go round in circles.
+    final next = response.end == from ? null : response.end;
     history.from = next;
     return next != null;
   }
@@ -284,6 +321,7 @@ class SearchIndexer extends Notifier<IndexerState> {
     List<String> roomIds,
     int generation,
   ) async {
+    _forgetHistory(roomIds);
     for (final id in roomIds) {
       if (!_live(generation)) return;
       await index.removeRoom(id);
@@ -347,6 +385,7 @@ class SearchIndexer extends Notifier<IndexerState> {
       available: state.available,
       messages: stats.messages,
       rooms: stats.rooms,
+      historyResets: _resets,
     );
   }
 
@@ -356,6 +395,7 @@ class SearchIndexer extends Notifier<IndexerState> {
     final index = _index ?? await ref.read(searchIndexProvider.future);
     if (index == null) return;
     await index.clear();
+    _forgetHistory(_histories.keys.toList());
     await _refreshStats(index, generation);
   }
 }

@@ -218,6 +218,32 @@ void main() {
     expect([for (final h in hits) h.message.eventId], [r'$first']);
   });
 
+  test('an empty page with an `end` is not the start of the room', () async {
+    pages['t1'] = {'start': 't1', 'end': 't2', 'chunk': <Object>[]};
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    expect(await load(_room), isTrue);
+    expect(await load(_room), isFalse);
+    expect(await photos(container), [r'$first']);
+  });
+
+  test('clearing the index starts the history over', () async {
+    final container = await start();
+    final load = container.read(loadOlderMediaProvider);
+    await load(_room);
+    await load(_room);
+    final before = container.read(searchIndexerProvider).historyResets;
+
+    await container.read(searchIndexerProvider.notifier).clear();
+    expect(
+      container.read(searchIndexerProvider).historyResets,
+      greaterThan(before),
+    );
+    expect(await load(_room), isTrue);
+    expect(await photos(container), [r'$photo']);
+    expect(requestedFrom, ['t1', 't2', 't1']);
+  });
+
   test('nothing is fetched while the index is switched off', () async {
     final container = await start(enabled: false);
     expect(await container.read(loadOlderMediaProvider)(_room), isNull);
