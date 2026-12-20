@@ -89,7 +89,7 @@ and any other page served under the same one could read them.
 | Variable | Default | What it does |
 |---|---|---|
 | `HARDLINE_CONNECT_SRC` | `https:` | The servers the app may connect to, separated by spaces: the `connect-src` of the Content-Security-Policy. The default allows any server over HTTPS. |
-| `HARDLINE_HSTS` | `max-age=31536000` | The `Strict-Transport-Security` header. Empty sends none, for a proxy that sets its own. |
+| `HARDLINE_HSTS` | `max-age=31536000` | The `Strict-Transport-Security` header, starting with `max-age=`. Empty sends none, for a proxy that sets its own. |
 
 Name your homeserver there, so that the page cannot be used against any
 other. If your Matrix IDs use another domain than the homeserver
@@ -97,8 +97,8 @@ other. If your Matrix IDs use another domain than the homeserver
 looks the homeserver up there. Example:
 `"https://matrix.example.org https://example.org"`. The container checks
 the value at start: it stops on anything but addresses separated by spaces,
-and warns in its log while the default is in use, or when the value allows
-any server (`*`) or unencrypted connections (`http:`, `ws:`).
+and warns in its log while the default is in use, or for any source that is
+not an `https://` address (such as `*`, `http:` or a name without a scheme).
 
 The container listens on port **8080** and runs as the unprivileged user
 `nginx` (uid 101). It writes only its configuration at start and nginx's

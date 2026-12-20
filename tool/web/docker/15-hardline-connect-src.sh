@@ -23,23 +23,39 @@ esac
 if [ "$value" = "https:" ]; then
     echo "hardline: HARDLINE_CONNECT_SRC is not set, so the app may connect to any server over HTTPS. Set it to your homeserver to allow only that one (docs/docker.md)." >&2
 fi
-# Allowed, but wider than the default: any server, or plain HTTP. (No
-# globbing while splitting the value: "*" is a source here, not a pattern.)
+# Allowed, but a source that is not an https:// (or wss://) address may let
+# the app connect without encryption: "*", http:, ws:, or a host without a
+# scheme, which takes the page's own. (No globbing while splitting the
+# value: "*" is a source here, not a pattern.)
 set -f
 for source in $value; do
     case "$(printf '%s' "$source" | tr '[:upper:]' '[:lower:]')" in
-        '*' | http: | http://* | ws: | ws://*)
-            echo "hardline: HARDLINE_CONNECT_SRC contains \"$source\", which lets the app connect without HTTPS or to any server. Name your homeserver's https:// address instead (docs/docker.md)." >&2
+        https: | https://?* | wss: | wss://?*) ;;
+        *)
+            echo "hardline: HARDLINE_CONNECT_SRC contains \"$source\", which may let the app connect without HTTPS. Write your homeserver as an https:// address instead (docs/docker.md)." >&2
             ;;
     esac
 done
 set +f
 
 # The HSTS header's value; empty leaves HSTS to the proxy in front.
+# Otherwise max-age=<seconds>, optionally followed by directives such as
+# "; includeSubDomains": a value browsers would ignore stops the container
+# rather than leave HSTS off unnoticed.
 hsts="${HARDLINE_HSTS-}"
-case "$hsts" in
-    *[!A-Za-z0-9=\;\ _-]*)
-        echo "hardline: HARDLINE_HSTS must be a Strict-Transport-Security value such as \"max-age=31536000\", or empty; got: $hsts" >&2
-        exit 1
-        ;;
-esac
+if [ -n "$hsts" ]; then
+    seconds="${hsts%%;*}"
+    seconds="${seconds#max-age=}"
+    seconds="${seconds%% *}"
+    case "$hsts" in
+        *[!A-Za-z0-9=\;\ _-]*) seconds= ;;
+        max-age=*) ;;
+        *) seconds= ;;
+    esac
+    case "$seconds" in
+        '' | *[!0-9]*)
+            echo "hardline: HARDLINE_HSTS must be empty or start with max-age=<seconds>, such as \"max-age=31536000\"; got: $hsts" >&2
+            exit 1
+            ;;
+    esac
+fi

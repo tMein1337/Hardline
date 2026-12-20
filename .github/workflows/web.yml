@@ -107,6 +107,24 @@ jobs:
           grep -qi '^cross-origin-opener-policy: same-origin' headers
           # Hidden files of the build stay hidden.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/.last_build_id)" = 404
+          # Started the hardened way docs/docker.md shows, with HSTS left to
+          # a proxy: it serves the page, without that header.
+          docker run -d --name hardline-web-ro -p 8081:8080 \
+            --read-only --tmpfs /etc/nginx/conf.d:uid=101 --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e HARDLINE_CONNECT_SRC=https://matrix.example.org -e HARDLINE_HSTS= \
+            hardline-web
+          trap 'docker rm -f hardline-web hardline-web-ro >/dev/null' EXIT
+          for i in $(seq 1 20); do
+            curl -sf -o /dev/null http://127.0.0.1:8081/ && break
+            sleep 1
+          done
+          curl -sf -D headers-ro -o /dev/null http://127.0.0.1:8081/
+          grep -qi "^content-security-policy: .*connect-src 'self' blob: https://matrix.example.org;" headers-ro
+          if grep -qi '^strict-transport-security' headers-ro; then
+            echo "::error::HARDLINE_HSTS= still sends Strict-Transport-Security"
+            exit 1
+          fi
           fail=0
           cd build/web
           while IFS= read -r file; do
@@ -183,6 +201,8 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$(jq -r '."containerimage.digest"' metadata.json)" >> "$GITHUB_OUTPUT"
 
+      # Without predicate inputs, actions/attest v4 generates SLSA build
+      # provenance (attest-build-provenance v4 is a wrapper around it).
       # Lets anyone check that an image came from this workflow at this tag:
       # gh attestation verify oci://ghcr.io/tmein1337/hardline-web:<version>
       #   --owner tMein1337
