@@ -97,6 +97,11 @@ void main() {
           greaterThanOrEqualTo(4.5),
           reason: 'links',
         );
+        expect(
+          _contrast(colors.textLink, colors.mentionHoverBackground),
+          greaterThanOrEqualTo(4.5),
+          reason: 'links in a hovered mention',
+        );
       });
     }
   });

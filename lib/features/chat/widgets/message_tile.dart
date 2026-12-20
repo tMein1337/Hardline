@@ -142,9 +142,11 @@ class MessageTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // A message that names you, or answers you, is marked by its
-              // light wash alone. The jump target also gets a double rule
-              // down its left edge, so it stays findable while scrolling past.
+              // A message that mentions you (which includes a reply to you,
+              // where the sender's client lists you in m.mentions) is marked
+              // by its light wash alone. The jump target also gets a double
+              // rule down its left edge, so it stays findable while scrolling
+              // past.
               if (highlighted) _MentionRule(color: colors.accent),
               SizedBox(
                 width: metrics.avatarSize,
