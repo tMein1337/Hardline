@@ -99,8 +99,11 @@ markers, and instrument colours that mean the same thing everywhere — green fo
 normal, amber for caution, red for warning. The accent is kept for the one
 main button of a page; switches and other on/off controls are neutral, light
 when on and dark when off (colour slot "Switch on", which a theme can set back
-to the accent). If you are changing visual design, say in the pull request how
-the change fits that language.
+to the accent). A message that mentions you, a reply to you included, is
+marked only by a light wash of the accent on its rounded row (colour slots
+"Mention background", which follow the accent until a theme sets them); the
+message you jumped to gets a neutral wash with an outline. If you are changing
+visual design, say in the pull request how the change fits that language.
 
 ## License headers
 
