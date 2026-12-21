@@ -44,6 +44,8 @@ Future<void> claimTabStorage(
 
 bool pageWasReloaded() => false;
 
+bool pageWasDiscarded() => false;
+
 void dropStashedValues(String prefix) {}
 
 Future<void> startSessionWorker(

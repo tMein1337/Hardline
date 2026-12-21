@@ -369,6 +369,19 @@ bool pageWasReloaded() {
   }
 }
 
+@JS('document.wasDiscarded')
+external bool? get _wasDiscarded;
+
+/// Whether the browser had discarded this tab to save memory and loads it
+/// again now that the user came back to it (Chromium only).
+bool pageWasDiscarded() {
+  try {
+    return _wasDiscarded ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 @JS('fetch')
 external JSPromise<JSAny?> _fetch(String url, _FetchInit init);
 

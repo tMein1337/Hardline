@@ -94,6 +94,9 @@ String? _reloadedAccount() {
   final leftAt = int.tryParse(readTabValue(_leftAt) ?? '');
   writeTabValue(_leftAt, null);
   final ago = DateTime.now().millisecondsSinceEpoch - (leftAt ?? 0);
+  // A tab the browser discarded to save memory and loads again now went
+  // without a word (no `pagehide`), and is still the user's.
+  if (own != null && pageWasDiscarded()) return own;
   if (own == null ||
       leftAt == null ||
       !pageWasReloaded() ||
@@ -329,13 +332,18 @@ Future<void> _endAccount(
   AccountRegistry registry,
   SharedPreferences prefs,
 ) async {
-  if (session != null) sendLogout(session.homeserver, session.token);
-  final clientName = accountClientName(storageKey);
-  // The tab let go of it a moment ago; another tab may have it now.
-  if (await accountLocks.isOpenElsewhere(storageKey)) return;
-  await deleteBrowserDatabase(clientName);
-  removeBrowserValues(browserValuesPrefix(clientName));
-  await _forget(storageKey, registry, prefs);
+  // The tab let go of it a moment ago, and another tab may have it now: then
+  // it is that tab's, and nothing here touches it.
+  if (!await accountLocks.tryAcquire(storageKey)) return;
+  try {
+    if (session != null) sendLogout(session.homeserver, session.token);
+    final clientName = accountClientName(storageKey);
+    await deleteBrowserDatabase(clientName);
+    removeBrowserValues(browserValuesPrefix(clientName));
+    await _forget(storageKey, registry, prefs);
+  } finally {
+    await accountLocks.release(storageKey);
+  }
 }
 
 /// Removes [storageKey]'s entry and settings from the list as it is stored
