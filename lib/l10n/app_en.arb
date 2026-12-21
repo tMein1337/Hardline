@@ -2162,7 +2162,11 @@
   "micBlockedListening": "You can still hear everyone.",
   "micBlockedOther": "Allow it in your browser's site settings, then try again.",
   "micBlockedSafari": "Allow it under aA › Website Settings › Microphone, then try again.",
+  "micBusy": "Microphone in use",
+  "micBusyHint": "Another app is using it. Close it, then try again.",
   "micLabel": "Mic",
+  "micMissing": "No microphone found",
+  "micMissingHint": "Connect one, then try again.",
   "micMutedLabel": "Muted",
   "messagescountAskingServer": "{messagesCount} · asking the server…",
   "@messagescountAskingServer": {

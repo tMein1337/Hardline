@@ -186,6 +186,7 @@ class _CallStageState extends ConsumerState<CallStage> {
                           child: MicBlockedCard(
                             onTryAgain: controller.retryMicrophone,
                             onListenOnly: controller.listenOnly,
+                            problem: controller.micProblem,
                           ),
                         ),
                       ),

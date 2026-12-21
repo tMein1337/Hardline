@@ -28,8 +28,12 @@ class MicBlockedCard extends StatefulWidget {
     super.key,
     required this.onTryAgain,
     required this.onListenOnly,
+    this.problem = MicProblem.refused,
     this.browser,
   });
+
+  /// Why there is no microphone; picks the title and what to do.
+  final MicProblem problem;
 
   /// Asks the browser again. Answers whether the microphone works now.
   final Future<bool> Function() onTryAgain;
@@ -54,11 +58,23 @@ class _MicBlockedCardState extends State<MicBlockedCard> {
       if (!mounted) return;
       SemanticsService.sendAnnouncement(
         View.of(context),
-        l10n.micBlocked,
+        _title,
         Directionality.of(context),
       );
     });
   }
+
+  String get _title => switch (widget.problem) {
+    MicProblem.refused => l10n.micBlocked,
+    MicProblem.missing => l10n.micMissing,
+    MicProblem.busy => l10n.micBusy,
+  };
+
+  String get _hint => switch (widget.problem) {
+    MicProblem.refused => micBlockedHint(widget.browser ?? browserKind()),
+    MicProblem.missing => l10n.micMissingHint,
+    MicProblem.busy => l10n.micBusyHint,
+  };
 
   Future<void> _tryAgain() async {
     setState(() => _asking = true);
@@ -94,7 +110,7 @@ class _MicBlockedCardState extends State<MicBlockedCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  l10n.micBlocked,
+                  _title,
                   style: text.title.copyWith(
                     fontSize: text.sized(16),
                     color: colors.textHeader,
@@ -105,7 +121,7 @@ class _MicBlockedCardState extends State<MicBlockedCard> {
           ),
           const SizedBox(height: 8),
           Text(
-            micBlockedHint(widget.browser ?? browserKind()),
+            _hint,
             style: text.messageBody.copyWith(color: colors.textPrimary),
           ),
           const SizedBox(height: 4),

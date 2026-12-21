@@ -65,6 +65,8 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 
   @override
   bool get showMicBlocked => micBlocked && !listened;
+  @override
+  MicProblem get micProblem => MicProblem.refused;
 
   @override
   void listenOnly() {

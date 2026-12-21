@@ -58,10 +58,10 @@ itself, because the plugin keeps one process-wide instance.
 
 ## Why: microphone processing in the browser
 
-- **livekit_client** drops echo cancellation, noise suppression and gain
-  control from the browser's constraints as soon as a microphone is chosen by
-  id. The patch passes them as plain constraints beside `deviceId`
-  (`lib/src/track/options.dart`).
+- **livekit_client** hands a browser echo cancellation, noise suppression
+  and gain control only in the legacy `optional` list, which browsers
+  ignore, and drops them entirely once a microphone is chosen by id. The
+  patch passes them as plain constraints (`lib/src/track/options.dart`).
 
 ## Updating
 

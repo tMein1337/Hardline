@@ -13,9 +13,9 @@ library;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import 'browser_media.dart' show BrowserKind;
+import 'browser_media.dart' show BrowserKind, MicProblem;
 
-export 'browser_media.dart' show BrowserKind;
+export 'browser_media.dart' show BrowserKind, MicProblem;
 
 @JS('navigator')
 external JSObject get _navigator;
@@ -106,12 +106,17 @@ bool isMediaPermissionError(Object error) {
 /// A refusal, or no microphone to be had: `NotFoundError` (none there),
 /// `NotReadableError` (held by another program) and `OverconstrainedError`
 /// (the chosen one is gone). Each leaves the call fine to listen to.
-bool isMicrophoneUnavailableError(Object error) {
-  if (isMediaPermissionError(error)) return true;
+bool isMicrophoneUnavailableError(Object error) =>
+    microphoneProblemOf(error) != null;
+
+MicProblem? microphoneProblemOf(Object error) {
+  if (isMediaPermissionError(error)) return MicProblem.refused;
   final text = error.toString();
-  return text.contains('NotFoundError') ||
-      text.contains('NotReadableError') ||
-      text.contains('OverconstrainedError');
+  if (text.contains('NotReadableError')) return MicProblem.busy;
+  if (text.contains('NotFoundError') || text.contains('OverconstrainedError')) {
+    return MicProblem.missing;
+  }
+  return null;
 }
 
 BrowserKind browserKind() {

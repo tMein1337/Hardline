@@ -129,6 +129,7 @@ class _PhoneCallStageState extends ConsumerState<PhoneCallStage> {
               child: MicBlockedCard(
                 onTryAgain: controller.retryMicrophone,
                 onListenOnly: controller.listenOnly,
+                problem: controller.micProblem,
               ),
             ),
           );

@@ -71,6 +71,7 @@ class VoiceStatusFooter extends ConsumerWidget {
             MicBlockedCard(
               onTryAgain: controller.retryMicrophone,
               onListenOnly: controller.listenOnly,
+              problem: controller.micProblem,
             ),
             const SizedBox(height: 8),
             tile,

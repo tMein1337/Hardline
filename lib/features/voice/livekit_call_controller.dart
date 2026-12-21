@@ -332,6 +332,11 @@ class LiveKitCallController extends ChangeNotifier {
   bool get micBlocked => _micBlocked;
   bool _micBlocked = false;
 
+  /// Why [micBlocked]: refused, missing or held by another program. Picks
+  /// what the card tells the person to do.
+  MicProblem get micProblem => _micProblem;
+  MicProblem _micProblem = MicProblem.refused;
+
   /// Whether to show `MicBlockedCard`: the microphone is blocked and "Listen
   /// only" has not put the card away.
   bool get showMicBlocked => _micBlocked && !_listenOnly;
@@ -630,8 +635,9 @@ class LiveKitCallController extends ChangeNotifier {
       // A browser names its devices only once it has given the microphone:
       // the stored choices could not be matched before. After the sampler
       // started, because switching restarts the track and the sampler is
-      // what holds it silent while push to talk is up.
-      if (kIsWeb && publication != null) {
+      // what holds it silent while push to talk is up. Also listen only:
+      // some browsers name the outputs without the microphone.
+      if (kIsWeb) {
         await applyAudioDevices();
         ensureCurrent();
       }
@@ -947,7 +953,15 @@ class LiveKitCallController extends ChangeNotifier {
   ///
   /// Returns whether it is published now. Still refused, the call stays
   /// listen only and [micBlocked] stays true.
-  Future<bool> retryMicrophone() async {
+  Future<bool> retryMicrophone() =>
+      // One prompt at a time: "Try again" and an unmute while the browser is
+      // still asking would otherwise each publish a microphone.
+      _retryingMicrophone ??= _retryMicrophone().whenComplete(
+        () => _retryingMicrophone = null,
+      );
+  Future<bool>? _retryingMicrophone;
+
+  Future<bool> _retryMicrophone() async {
     final room = _room;
     final participant = room?.localParticipant;
     if (room == null || participant == null || !_micBlocked) {
@@ -1006,7 +1020,10 @@ class LiveKitCallController extends ChangeNotifier {
       return true;
     } catch (error, stack) {
       if (!current()) return false;
-      if (!isMicrophoneUnavailableError(error)) {
+      final problem = microphoneProblemOf(error);
+      if (problem != null) {
+        _micProblem = problem;
+      } else {
         debugPrint(
           '[voice] asking for the microphone again failed: '
           '$error\n$stack',
@@ -2476,9 +2493,11 @@ class LiveKitCallController extends ChangeNotifier {
       // A browser that was told no, now or earlier, refuses the microphone
       // with a permission error. That is not a failed join: the call goes on
       // listen only, and the control bar says why (`MicBlockedCard`).
-      if (!kIsWeb || !isMicrophoneUnavailableError(error)) rethrow;
+      final problem = kIsWeb ? microphoneProblemOf(error) : null;
+      if (problem == null) rethrow;
       debugPrint('[voice] the browser refused the microphone: $error');
       _micBlocked = true;
+      _micProblem = problem;
       return null;
     }
   }

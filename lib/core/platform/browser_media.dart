@@ -27,8 +27,24 @@ bool isMediaPermissionError(Object error) => false;
 /// none there, or held by another program.
 bool isMicrophoneUnavailableError(Object error) => false;
 
+/// Why the browser has no microphone to give, or null when [error] is
+/// something else.
+MicProblem? microphoneProblemOf(Object error) => null;
+
 /// Which browser the page runs in, for the text that says where its
 /// microphone permission is.
 BrowserKind browserKind() => BrowserKind.other;
 
 enum BrowserKind { safari, chrome, firefox, other }
+
+/// Why a call in the browser has no microphone.
+enum MicProblem {
+  /// The person, or a policy, said no.
+  refused,
+
+  /// There is none, or the one chosen is gone.
+  missing,
+
+  /// Another program holds it.
+  busy,
+}
