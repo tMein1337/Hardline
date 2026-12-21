@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_prefs_controller.dart';
 import '../../activity/widgets/user_context_menu.dart';
@@ -72,61 +74,64 @@ class UserAudioMenu extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final deviceId in participant.deviceIds) ...[
-              // Only labelled when there is more than one: naming the device is
-              // noise for the overwhelmingly common single-device case, and
-              // essential when someone is connected twice with two different
-              // microphones.
-              if (participant.deviceIds.length > 1)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    l10n.deviceDeviceId(deviceId),
-                    style: context.text.fieldLabel,
+            // Not where the browser keeps every voice at full volume
+            // (iPhone and iPad): muting for me below still works there.
+            if (browserCanSetVolume())
+              for (final deviceId in participant.deviceIds) ...[
+                // Only labelled when there is more than one: naming the device is
+                // noise for the overwhelmingly common single-device case, and
+                // essential when someone is connected twice with two different
+                // microphones.
+                if (participant.deviceIds.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      l10n.deviceDeviceId(deviceId),
+                      style: context.text.fieldLabel,
+                    ),
+                  ),
+                _VolumeSlider(
+                  label: l10n.voice2,
+                  icon: Icons.mic,
+                  value: prefs.forDevice(deviceId).micVolume,
+                  enabled: !prefs.locallyMuted,
+                  // Live while dragging, written once on release: the audio has
+                  // to follow the thumb, but SharedPreferences must not be hit
+                  // at 60Hz.
+                  onChanged: (value) => notifier.setUserMicVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                    commit: false,
+                  ),
+                  onChangeEnd: (value) => notifier.setUserMicVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
                   ),
                 ),
-              _VolumeSlider(
-                label: l10n.voice2,
-                icon: Icons.mic,
-                value: prefs.forDevice(deviceId).micVolume,
-                enabled: !prefs.locallyMuted,
-                // Live while dragging, written once on release: the audio has
-                // to follow the thumb, but SharedPreferences must not be hit
-                // at 60Hz.
-                onChanged: (value) => notifier.setUserMicVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                  commit: false,
+                const SizedBox(height: 12),
+                _VolumeSlider(
+                  label: l10n.screenShareAudio2,
+                  icon: Icons.volume_up,
+                  value: prefs.forDevice(deviceId).screenVolume,
+                  enabled: !prefs.locallyMuted && hasScreenAudio,
+                  disabledHint: hasScreenAudio
+                      ? null
+                      : l10n.personNotSharingAudio,
+                  onChanged: (value) => notifier.setUserScreenVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                    commit: false,
+                  ),
+                  onChangeEnd: (value) => notifier.setUserScreenVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                  ),
                 ),
-                onChangeEnd: (value) => notifier.setUserMicVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _VolumeSlider(
-                label: l10n.screenShareAudio2,
-                icon: Icons.volume_up,
-                value: prefs.forDevice(deviceId).screenVolume,
-                enabled: !prefs.locallyMuted && hasScreenAudio,
-                disabledHint: hasScreenAudio
-                    ? null
-                    : l10n.personNotSharingAudio,
-                onChanged: (value) => notifier.setUserScreenVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                  commit: false,
-                ),
-                onChangeEnd: (value) => notifier.setUserScreenVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                ),
-              ),
-            ],
+              ],
             const SizedBox(height: 4),
             // Not an audio control, but this is the menu people already
             // right-click somebody from, and a second one beside it would be a

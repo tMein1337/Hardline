@@ -409,7 +409,10 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
       milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
     );
     final last = _lastClick;
-    if (last != null && now.difference(last) <= window) {
+    // A phone has no full-screen tile: its large one already is.
+    if (!isPhoneLayout(context) &&
+        last != null &&
+        now.difference(last) <= window) {
       _lastClick = null;
       _toggleFullscreen();
       return;

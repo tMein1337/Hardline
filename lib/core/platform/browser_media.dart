@@ -14,6 +14,9 @@ bool browserCanShareScreen() => true;
 /// Sets the playback volume of a remote track's audio element.
 void setBrowserAudioVolume(String trackCid, double volume) {}
 
+/// Whether a voice's volume can be changed: always on the desktop.
+bool browserCanSetVolume() => true;
+
 /// Asks the browser to confirm closing the page while [inCall].
 void setLeaveWarning({required bool inCall}) {}
 

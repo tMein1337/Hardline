@@ -611,6 +611,12 @@ class LiveKitCallController extends ChangeNotifier {
       // no reason.
       final publication = await _publishMicrophone(lkRoom, captureOptions);
       ensureCurrent();
+      // A browser names its devices only once it has given the microphone:
+      // the stored choices could not be matched before.
+      if (kIsWeb && publication != null) {
+        await applyAudioDevices();
+        ensureCurrent();
+      }
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
         // hear us, and silence is otherwise indistinguishable from everyone
@@ -964,6 +970,8 @@ class LiveKitCallController extends ChangeNotifier {
         }
         if (!current()) return false;
         await _levels.start(room);
+        // Named only now: see the same step in `join`.
+        await applyAudioDevices();
       }
       notifyListeners();
       return publication != null;
@@ -2311,6 +2319,28 @@ class LiveKitCallController extends ChangeNotifier {
       _browserOutput = browserCanChooseAudioOutput()
           ? matchDevice(prefs.outputDevice, outputs)?.deviceId
           : null;
+      // The microphone: restarted in place on the chosen one, as
+      // `applyMicProcessing` does for its switches. Before the browser gave
+      // permission the list has no ids, so this also runs once it did.
+      final input = matchDevice(prefs.inputDevice, inputs);
+      final mic = _room?.localParticipant
+          ?.getTrackPublicationBySource(lk.TrackSource.microphone)
+          ?.track;
+      if (input != null &&
+          mic is lk.LocalAudioTrack &&
+          mic.currentOptions.deviceId != input.deviceId) {
+        final next = mic.currentOptions.copyWith(deviceId: input.deviceId);
+        try {
+          if (mic.muted) {
+            mic.currentOptions = next;
+          } else {
+            await mic.restartTrack(next);
+            _levels.applyPushToTalk();
+          }
+        } catch (error, stack) {
+          debugPrint('[voice] switching microphone failed: $error\n$stack');
+        }
+      }
       await _reapplyAudioState();
     }
 

@@ -63,10 +63,12 @@ class HomeShell extends ConsumerWidget {
     );
     if (!kIsWeb) return shell;
     // A browser plays a call's audio only after the page was tapped; any
-    // tap anywhere is the one it waits for.
+    // tap anywhere is the one it waits for. On the lift: a finger's
+    // pointerdown does not count as that tap for the browser, its pointerup
+    // does.
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) =>
+      onPointerUp: (_) =>
           unawaited(ref.read(callControllerProvider).resumeAudio()),
       child: shell,
     );

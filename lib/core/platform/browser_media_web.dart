@@ -53,6 +53,20 @@ void setBrowserAudioVolume(String trackCid, double volume) {
   element.setProperty('volume'.toJS, volume.clamp(0.0, 1.0).toJS);
 }
 
+/// Whether an audio element's volume can be set at all. iPhone and iPad
+/// Safari keep it at 1 whatever is written, so a slider there would lie.
+bool browserCanSetVolume() => _canSetVolume ??= () {
+  final probe = _document.callMethod<JSObject>(
+    'createElement'.toJS,
+    'audio'.toJS,
+  );
+  probe.setProperty('volume'.toJS, 0.5.toJS);
+  final read = probe.getProperty<JSNumber?>('volume'.toJS)?.toDartDouble;
+  return read != null && (read - 0.5).abs() < 0.01;
+}();
+
+bool? _canSetVolume;
+
 JSFunction? _beforeUnload;
 
 void setLeaveWarning({required bool inCall}) {
