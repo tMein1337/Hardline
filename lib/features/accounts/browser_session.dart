@@ -95,7 +95,8 @@ String? _reloadedAccount() {
   writeTabValue(_leftAt, null);
   final ago = DateTime.now().millisecondsSinceEpoch - (leftAt ?? 0);
   // A tab the browser discarded to save memory and loads again now went
-  // without a word (no `pagehide`), and is still the user's.
+  // without a word (no `pagehide`), and keeps its account, unless another
+  // tab has taken it for a closed one's and cleared it meanwhile.
   if (own != null && pageWasDiscarded()) return own;
   if (own == null ||
       leftAt == null ||
@@ -117,6 +118,7 @@ bool _noAccount = false;
 /// tells the session worker so, which otherwise waits for it to.
 void pageHasNoAccount() {
   _noAccount = true;
+  _startingOn = null;
   announceOpenDatabases();
 }
 
@@ -184,12 +186,12 @@ Future<void> clearLeftAccounts(
     String? userId, {
     bool listed = true,
   }) async {
-    // A store in no list stays only when it was to: one with no choice
-    // stored is new and empty, but for the default store, which an account
-    // from before the list may still use.
+    // A store in no list cannot be reached from the app, so it goes even if
+    // it was to stay (an account being added when its tab closed), but for
+    // the default store, which an account from before the list may use.
     final stays = listed || key == kDefaultStorageKey
         ? staysLoggedIn(key)
-        : readBrowserValue(_stayKey(key)) == 'true';
+        : false;
     if (key == own || stays || accountIsLeaving(key)) return;
     if (!await accountLocks.tryAcquire(key)) return;
     try {
@@ -332,8 +334,14 @@ Future<void> _endAccount(
   AccountRegistry registry,
   SharedPreferences prefs,
 ) async {
-  // The tab let go of it a moment ago, and another tab may have it now: then
-  // it is that tab's, and nothing here touches it.
+  // The switch is still closing the account's client, under its lock: it
+  // goes only once that is done.
+  for (var waited = 0; accountLocks.holds(storageKey); waited++) {
+    if (waited == 100) return;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  // Another tab may have it by now: then it is that tab's, and nothing here
+  // touches it.
   if (!await accountLocks.tryAcquire(storageKey)) return;
   try {
     if (session != null) sendLogout(session.homeserver, session.token);

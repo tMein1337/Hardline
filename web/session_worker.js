@@ -19,11 +19,12 @@
 // It handles no requests: no `fetch` listener, so the app loads as it would
 // without it.
 
-// Below what browsers let a worker spend on one event (Firefox stops it
-// after about 30 seconds).
-const GRACE_MS = 8000;
-const STEP_MS = 3000;
-const MAX_WAIT_MS = 25000;
+// Everything, the logout included, well below what browsers let a worker
+// spend on one event (Firefox stops it after about 30 seconds).
+const GRACE_MS = 6000;
+const STEP_MS = 2000;
+const MAX_WAIT_MS = 15000;
+const FETCH_MS = 8000;
 
 /** Page (client id) -> the databases it has open, as it last said. */
 const openBy = new Map();
@@ -110,6 +111,7 @@ async function logOut({ homeserver, token }) {
       method: "POST",
       headers: { Authorization: "Bearer " + token },
       credentials: "omit",
+      signal: AbortSignal.timeout(FETCH_MS),
     });
     return response.ok || response.status === 401;
   } catch (_) {

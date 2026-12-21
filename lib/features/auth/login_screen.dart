@@ -799,7 +799,9 @@ class _StayLoggedIn extends StatelessWidget {
     final onChanged = this.onChanged;
     return Semantics(
       checked: value,
+      enabled: onChanged != null,
       label: l10n.stayLoggedIn,
+      onTap: onChanged == null ? null : () => onChanged(!value),
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
