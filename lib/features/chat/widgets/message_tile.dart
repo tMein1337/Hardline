@@ -52,11 +52,11 @@ class MessageTile extends StatelessWidget {
     this.thread,
     this.readMarks,
     this.pinned = false,
-    this.verificationEnd,
+    this.verification,
   }) : original = original ?? event;
 
-  /// For a verification request: how it ended. See `MessageItem`.
-  final VerificationEnd? verificationEnd;
+  /// For a verification request: what the room recorded. See `MessageItem`.
+  final VerificationRecord? verification;
 
   /// Whether the message is pinned in its room, which its header says.
   final bool pinned;
@@ -245,7 +245,7 @@ class MessageTile extends StatelessWidget {
                       event: event,
                       isPending: isPending,
                       edited: edited,
-                      verificationEnd: verificationEnd,
+                      verification: verification,
                     ),
                     ReactionRow(original: original, reactions: reactions),
                     if (thread case final thread?)

@@ -119,8 +119,8 @@ List<TimelineItem> buildTimelineItems(
                   ? const []
                   : reactionsOf(original, timeline),
               thread: threadSummaryOf(original, timeline),
-              verificationEnd: isVerificationRequest(original)
-                  ? verificationEndOf(original, timeline)
+              verification: isVerificationRequest(original)
+                  ? verificationRecordOf(original, timeline)
                   : null,
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line

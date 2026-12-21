@@ -22,10 +22,28 @@ VerificationReply _reply(String type, {String sender = _alice, String? code}) =>
     (type: type, senderId: sender, code: code, redacted: false);
 
 void main() {
-  group('how a verification ended', () {
+  VerificationEnd? endFrom(Iterable<VerificationReply> replies) =>
+      verificationRecordFrom(replies, me: _me).end;
+
+  group('what the room recorded', () {
+    test('a ready from one of our sessions means it was answered', () {
+      expect(
+        verificationRecordFrom([
+          _reply(EventTypes.KeyVerificationReady),
+        ], me: _me).answeredByUs,
+        isFalse,
+      );
+      expect(
+        verificationRecordFrom([
+          _reply(EventTypes.KeyVerificationReady, sender: _me),
+        ], me: _me).answeredByUs,
+        isTrue,
+      );
+    });
+
     test('nothing yet while only the steps in between arrived', () {
       expect(
-        verificationEndFrom([
+        endFrom([
           _reply(EventTypes.KeyVerificationReady),
           _reply(EventTypes.KeyVerificationStart),
         ]),
@@ -35,7 +53,7 @@ void main() {
 
     test('done means it went through', () {
       expect(
-        verificationEndFrom([
+        endFrom([
           _reply(EventTypes.KeyVerificationReady),
           _reply(EventTypes.KeyVerificationDone),
           _reply(EventTypes.KeyVerificationDone, sender: _me),
@@ -46,7 +64,7 @@ void main() {
 
     test('a cancel wins, with who sent it and why', () {
       expect(
-        verificationEndFrom([
+        endFrom([
           _reply(EventTypes.KeyVerificationDone, sender: _me),
           _reply(EventTypes.KeyVerificationCancel, code: 'm.mismatched_sas'),
         ]),
@@ -56,7 +74,7 @@ void main() {
 
     test('a redacted cancel does not count', () {
       expect(
-        verificationEndFrom([
+        endFrom([
           (
             type: EventTypes.KeyVerificationCancel,
             senderId: _alice,
@@ -74,15 +92,20 @@ void main() {
 
     VerificationRowState state({
       bool mine = false,
+      bool forUs = true,
       bool fromThisDevice = false,
       KeyVerificationState? live,
+      bool liveAtRequest = false,
       VerificationEnd? end,
+      bool answeredByUs = false,
       Duration age = const Duration(minutes: 1),
     }) => verificationRowState(
       mine: mine,
+      forUs: forUs,
       fromThisDevice: fromThisDevice,
       live: live,
-      end: end,
+      liveAtRequest: liveAtRequest,
+      record: VerificationRecord(end: end, answeredByUs: answeredByUs),
       sent: sent,
       now: sent.add(age),
     );
@@ -118,10 +141,43 @@ void main() {
           mine: true,
           fromThisDevice: true,
           live: KeyVerificationState.waitingAccept,
+          liveAtRequest: true,
         ),
         VerificationRowState.waiting,
       );
+      // Not filed yet: still a local echo.
+      expect(
+        state(mine: true, fromThisDevice: true),
+        VerificationRowState.waiting,
+      );
       expect(state(mine: true), VerificationRowState.elsewhere);
+    });
+
+    test('waiting for the start to be accepted is running, not waiting', () {
+      expect(
+        state(mine: true, live: KeyVerificationState.waitingAccept),
+        VerificationRowState.active,
+      );
+      // The receiving side, right after Verify.
+      expect(
+        state(live: KeyVerificationState.waitingAccept, liveAtRequest: true),
+        VerificationRowState.active,
+      );
+    });
+
+    test('a request between two other people is not ours', () {
+      expect(
+        state(forUs: false, live: KeyVerificationState.askAccept),
+        VerificationRowState.others,
+      );
+    });
+
+    test('answered in another of our sessions', () {
+      expect(state(answeredByUs: true), VerificationRowState.elsewhere);
+    });
+
+    test('a fresh request the SDK has not filed yet is arriving', () {
+      expect(state(), VerificationRowState.arriving);
     });
 
     test('after ten minutes nothing is left to answer', () {
@@ -133,9 +189,6 @@ void main() {
         state(mine: true, age: const Duration(minutes: 11)),
         VerificationRowState.expired,
       );
-      // Not held by the SDK (this computer was off when it came in): it
-      // cannot be answered here, however fresh.
-      expect(state(), VerificationRowState.expired);
     });
   });
 
@@ -177,7 +230,7 @@ void main() {
             body: MessageBody(
               event: event,
               isPending: false,
-              verificationEnd: end,
+              verification: VerificationRecord(end: end),
             ),
           ),
         ),
@@ -227,6 +280,18 @@ void main() {
       expect(find.text('You asked Alice to verify'), findsOneWidget);
       expect(find.text('Alice did not answer in time.'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('a request for somebody else has nothing to click', (
+      tester,
+    ) async {
+      final event = request();
+      event.content['to'] = '@bob:example.org';
+      await pump(tester, event);
+
+      expect(find.textContaining('asked'), findsOneWidget);
+      expect(find.text('Verify Alice'), findsNothing);
+      expect(find.text('Verify'), findsNothing);
     });
   });
 }

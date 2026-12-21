@@ -48,14 +48,14 @@ class MessageBody extends StatelessWidget {
     required this.event,
     required this.isPending,
     this.edited = false,
-    this.verificationEnd,
+    this.verification,
   });
 
   final Event event;
   final bool isPending;
 
-  /// For a verification request: how it ended. See `MessageItem`.
-  final VerificationEnd? verificationEnd;
+  /// For a verification request: what the room recorded. See `MessageItem`.
+  final VerificationRecord? verification;
 
   /// Adds the "(edited)" marker after the text.
   final bool edited;
@@ -68,7 +68,7 @@ class MessageBody extends StatelessWidget {
       return LocationCard(event: event);
     }
     if (isVerificationRequest(event)) {
-      return VerificationRequestRow(event: event, end: verificationEnd);
+      return VerificationRequestRow(event: event, record: verification);
     }
     final kind = attachmentKindOf(event);
     if (kind == null) {

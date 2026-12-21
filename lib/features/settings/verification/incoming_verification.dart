@@ -233,22 +233,27 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
   /// Answers [request] from somewhere other than the corner card, such as
   /// its row in the chat.
   ///
-  /// Goes through the listener above [context] when there is one, so the
-  /// corner card showing the same request goes away and only one dialog
-  /// opens. That matters beyond tidiness: `KeyVerification` has a single
-  /// `onUpdate`, and a second [VerificationSession] on the same request
-  /// would take it from the first.
+  /// Goes through the main window's listener, so the corner card showing
+  /// the same request goes away and only one dialog opens. That matters
+  /// beyond tidiness: `KeyVerification` has a single `onUpdate`, and a
+  /// second [VerificationSession] on the same request would take it from
+  /// the first. A chat in its own window is not below the listener but
+  /// shares its client, so it is found through [_active] rather than the
+  /// widget tree. The dialog opens over [context], where it was asked for.
   static Future<void> answer(
     BuildContext context,
     KeyVerification request, {
     required bool accept,
   }) async {
-    final listener = context
-        .findAncestorStateOfType<_IncomingVerificationListenerState>();
-    if (listener != null) {
-      return listener._answerRequest(request, accept: accept);
+    final listener = _active;
+    if (listener != null && listener.mounted) {
+      return listener._answerRequest(
+        request,
+        accept: accept,
+        presentIn: context,
+      );
     }
-    // A chat in its own window has no shell above it.
+    // No shell at all (tests, or the app is shutting down).
     final session = VerificationSession(request);
     if (!accept) {
       await session.reject();
@@ -269,8 +274,18 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
       _IncomingVerificationListenerState();
 }
 
+/// The mounted listener. There is one shell per process, and a chat in its
+/// own window runs in the same process, under the same client.
+_IncomingVerificationListenerState? _active;
+
 class _IncomingVerificationListenerState
     extends ConsumerState<IncomingVerificationListener> {
+  @override
+  void initState() {
+    super.initState();
+    _active = this;
+  }
+
   /// One at a time. A second dialog stacked on the first would hide which
   /// request the digits on screen belong to, and that is the one thing the user
   /// has to be certain of.
@@ -290,6 +305,7 @@ class _IncomingVerificationListenerState
 
   @override
   void dispose() {
+    if (identical(_active, this)) _active = null;
     _pending?.removeListener(_onPendingChanged);
     _pending?.dispose();
     super.dispose();
@@ -377,30 +393,40 @@ class _IncomingVerificationListenerState
   Future<void> _answerRequest(
     KeyVerification request, {
     required bool accept,
+    required BuildContext presentIn,
   }) async {
     // One dialog at a time, for the reason given at [_showing]. The row
     // that asked stays as it is and can be used once this one is closed.
     if (_showing) return;
-    if (_pending?.request == request) return _answer(accept: accept);
-    final session = VerificationSession(request);
+    final VerificationSession session;
+    if (identical(_pending?.request, request)) {
+      // The corner card's own session: taken over, so the card goes and
+      // nothing else wraps the request.
+      session = _dropPending()!;
+    } else {
+      session = VerificationSession(request);
+    }
     if (!accept) {
       await session.reject();
       session.dispose();
       return;
     }
     await session.accept();
-    if (!mounted) {
+    if (!mounted || !presentIn.mounted) {
       await session.cancel();
       session.dispose();
       return;
     }
-    await _present(session);
+    await _present(session, presentIn);
   }
 
-  Future<void> _present(VerificationSession session) async {
+  Future<void> _present(
+    VerificationSession session, [
+    BuildContext? presentIn,
+  ]) async {
     _showing = true;
     try {
-      await VerificationDialog.show(context, session);
+      await VerificationDialog.show(presentIn ?? context, session);
     } finally {
       _showing = false;
     }

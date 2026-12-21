@@ -2311,6 +2311,8 @@
   "verifiedDeviceId": "Verifiziert · {deviceId}",
   "verify": "Verifizieren",
   "verifyRowActive": "Verifizierung läuft",
+  "verifyRowAnsweredElsewhere": "In einer anderen Sitzung von dir beantwortet.",
+  "verifyRowOthers": "{who} hat {other} um Verifizierung gebeten",
   "verifyRowAlreadyVerified": "{who} ist bereits verifiziert.",
   "verifyRowCancelled": "Verifizierung abgebrochen",
   "verifyRowElsewhereSub": "Aus einer anderen Sitzung von dir gesendet.",

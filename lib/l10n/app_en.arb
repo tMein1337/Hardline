@@ -4509,6 +4509,14 @@
   },
   "verify": "Verify",
   "verifyRowActive": "Verification in progress",
+  "verifyRowAnsweredElsewhere": "Answered in another of your sessions.",
+  "verifyRowOthers": "{who} asked {other} to verify",
+  "@verifyRowOthers": {
+    "placeholders": {
+      "who": {},
+      "other": {}
+    }
+  },
   "verifyRowAlreadyVerified": "{who} is verified already.",
   "@verifyRowAlreadyVerified": {
     "placeholders": {

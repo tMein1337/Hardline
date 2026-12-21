@@ -28,12 +28,12 @@ class MessageItem extends TimelineItem {
     Event? original,
     this.reactions = const [],
     this.thread,
-    this.verificationEnd,
+    this.verification,
   }) : original = original ?? event;
 
-  /// For a verification request: how it ended, from the events that refer to
-  /// it. Null for every other message, and while it is still going.
-  final VerificationEnd? verificationEnd;
+  /// For a verification request: what the room recorded about
+  /// it, from the events that refer to it. Null for every other message.
+  final VerificationRecord? verification;
 
   /// The thread started from this message, drawn under it as a link into
   /// the thread. Null when nobody has answered in a thread.

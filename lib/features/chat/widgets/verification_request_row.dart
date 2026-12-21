@@ -26,12 +26,12 @@ import '../verification_request.dart';
 /// request twice. A request that can no longer be answered offers a new one
 /// instead of a dead button.
 class VerificationRequestRow extends StatefulWidget {
-  const VerificationRequestRow({super.key, required this.event, this.end});
+  const VerificationRequestRow({super.key, required this.event, this.record});
 
   final Event event;
 
-  /// How it ended, as the room recorded it. See `MessageItem`.
-  final VerificationEnd? end;
+  /// What the room recorded about it. See `MessageItem`.
+  final VerificationRecord? record;
 
   @override
   State<VerificationRequestRow> createState() => _VerificationRequestRowState();
@@ -44,10 +44,18 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   /// A button was pressed and its answer is on its way.
   bool _busy = false;
 
+  /// New requests the SDK files. It files one only after the timeline has
+  /// drawn its event, and nothing else in the room changes when it does, so
+  /// without this the row would never learn it can be answered.
+  StreamSubscription<KeyVerification>? _filed;
+
   @override
   void initState() {
     super.initState();
     _armExpiry();
+    _filed = _client.onKeyVerificationRequest.stream.listen((request) {
+      if (mounted && request.transactionId == _event.eventId) setState(() {});
+    });
   }
 
   @override
@@ -59,6 +67,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   @override
   void dispose() {
     _expiry?.cancel();
+    unawaited(_filed?.cancel());
     super.dispose();
   }
 
@@ -83,9 +92,11 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
 
   bool get _mine => _event.senderId == _client.userID;
 
+  /// Whom the request is for. In a group room it may be somebody else.
+  String? get _to => _event.content.tryGet<String>('to');
+
   /// The person on the other side: whoever sent it, or whom we asked.
-  String get _otherId =>
-      _mine ? (_event.content.tryGet<String>('to') ?? '') : _event.senderId;
+  String get _otherId => _mine ? (_to ?? '') : _event.senderId;
 
   String _nameOf(String userId) => displaySafeName(
     _event.room.unsafeGetUserFromMemoryOrFallback(userId).calcDisplayname(),
@@ -136,12 +147,18 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   Widget build(BuildContext context) {
     final live = _live;
     final mine = _mine;
+    final record = widget.record ?? const VerificationRecord();
     final state = verificationRowState(
       mine: mine,
+      forUs: _to == _client.userID,
       fromThisDevice:
           _event.content.tryGet<String>('from_device') == _client.deviceID,
       live: live?.state,
-      end: widget.end,
+      liveAtRequest:
+          live != null &&
+          (live.lastStep == null ||
+              live.lastStep == EventTypes.KeyVerificationRequest),
+      record: record,
       sent: _event.originServerTs,
       now: DateTime.now(),
     );
@@ -171,23 +188,39 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
             onPressed: () => _answer(live!, accept: true),
           ),
         ];
+      case VerificationRowState.arriving:
+        title = l10n.whoWantsVerify(who);
+        subtitle = null;
+        mark = _Mark.busy;
+        actions = const [];
       case VerificationRowState.waiting:
         title = l10n.verifyRowYouAsked(who);
         subtitle = l10n.verifyRowWaitingSub(who);
         mark = _Mark.busy;
         actions = [
-          VerificationButton(
-            key: const Key('verification_row_cancel'),
-            label: l10n.cancel,
-            neutral: true,
-            compact: true,
-            onPressed: () => _run(() => live!.cancel()),
-          ),
+          if (live != null)
+            VerificationButton(
+              key: const Key('verification_row_cancel'),
+              label: l10n.cancel,
+              neutral: true,
+              compact: true,
+              onPressed: () => _run(() => live.cancel()),
+            ),
         ];
       case VerificationRowState.elsewhere:
-        title = l10n.verifyRowYouAsked(who);
-        subtitle = l10n.verifyRowElsewhereSub;
+        title = mine ? l10n.verifyRowYouAsked(who) : l10n.whoWantsVerify(who);
+        subtitle = mine
+            ? l10n.verifyRowElsewhereSub
+            : l10n.verifyRowAnsweredElsewhere;
         mark = _Mark.waiting;
+        actions = const [];
+      case VerificationRowState.others:
+        title = l10n.verifyRowOthers(
+          _nameOf(_event.senderId),
+          _nameOf(_to ?? ''),
+        );
+        subtitle = null;
+        mark = _Mark.ended;
         actions = const [];
       case VerificationRowState.active:
         title = l10n.verifyRowActive;
@@ -200,7 +233,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
         mark = _Mark.verified;
         actions = const [];
       case VerificationRowState.cancelled:
-        final end = widget.end;
+        final end = record.end;
         title = l10n.verifyRowCancelled;
         subtitle = switch (end?.code) {
           'm.mismatched_sas' ||
