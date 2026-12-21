@@ -178,4 +178,5 @@ counterpart here. Run it on a server you trust, as you would the homeserver.
 
 What the app keeps (the session, the encryption keys, the message cache) is in
 the browser's IndexedDB, not encrypted by Hardline itself. On an iPhone it is
-protected by the phone's own encryption, as every app's data is.
+protected by the phone's own encryption, as every app's data is. Unless
+[Stay logged in](#stay-logged-in) is on, it goes when the tab closes.
