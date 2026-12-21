@@ -70,7 +70,13 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
       if (mounted && request.transactionId == _event.eventId) setState(() {});
     });
     _synced = _client.onSync.stream.listen((_) {
-      if (mounted && _otherVerified != _trusted) setState(() {});
+      if (!mounted) return;
+      final now = _otherVerified;
+      if (now == _trusted) return;
+      // Trust lost since (their keys were reset): what went through here
+      // no longer vouches for them.
+      if (_trusted == true && !now) _doneHere.remove(_event.eventId);
+      setState(() {});
     });
   }
 

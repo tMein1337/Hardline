@@ -441,13 +441,17 @@ class _IncomingVerificationListenerState
       try {
         event = id == null ? null : await room.getEventById(id);
       } catch (error) {
-        // Whom it is for cannot be told; its row in the chat still offers
-        // it to the right person.
         debugPrint('Looking up a verification request failed: $error');
+      }
+      if (!mounted) return;
+      if (event != null) {
+        if (event.content.tryGet<String>('to') != room.client.userID) return;
+      } else if (!room.isDirectChat) {
+        // Whom it is for cannot be told. In a direct chat it can only be
+        // us; in a group room its row in the chat still offers it to the
+        // right person.
         return;
       }
-      final to = event?.content.tryGet<String>('to');
-      if (to != room.client.userID || !mounted) return;
       // Answered from the chat row meanwhile.
       if (request.state != KeyVerificationState.askAccept ||
           VerificationSession.wraps(request)) {
