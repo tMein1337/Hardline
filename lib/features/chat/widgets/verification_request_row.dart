@@ -228,7 +228,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
               label: l10n.cancel,
               neutral: true,
               compact: true,
-              onPressed: () => _run(() => live.cancel()),
+              onPressed: () => _run(() => live.cancel('m.user')),
             ),
         ];
       case VerificationRowState.elsewhere:

@@ -241,7 +241,10 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
   /// second [VerificationSession] on the same request would take it from
   /// the first. A chat in its own window is not below the listener but
   /// shares its client, so it is found through [_active] rather than the
-  /// widget tree. The dialog opens over [context], where it was asked for.
+  /// widget tree. The dialog opens in the main window, like the corner
+  /// card's: a chat window can be closed under it, and a dialog whose
+  /// window goes away never returns, which would keep [_showing] set for
+  /// good.
   static Future<void> answer(
     BuildContext context,
     KeyVerification request, {
@@ -249,11 +252,7 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
   }) async {
     final listener = _active;
     if (listener != null && listener.mounted) {
-      return listener._answerRequest(
-        request,
-        accept: accept,
-        presentIn: context,
-      );
+      return listener._answerRequest(request, accept: accept);
     }
     // No shell at all (tests, or the app is shutting down).
     final session = VerificationSession(request);
@@ -271,9 +270,10 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
     await VerificationDialog.show(context, session);
   }
 
-  /// Starts a new verification with [begin] and shows it over [context],
-  /// under the same one-dialog rule as [answer]. Does nothing while another
-  /// verification dialog is open or on its way.
+  /// Starts a new verification with [begin] and shows it in the main
+  /// window, for the reason given at [answer], under the same one-dialog
+  /// rule. Does nothing while another verification dialog is open or on its
+  /// way. [context] is used only when there is no shell.
   static Future<void> start(
     BuildContext context,
     Future<KeyVerification> Function() begin,
@@ -281,14 +281,17 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
     final listener = _active;
     final guarded = listener != null && listener.mounted;
     if (guarded && listener._showing) return;
-    // The root navigator outlives the row that asked, which "Try again"
-    // in the dialog relies on.
-    final over = Navigator.of(context, rootNavigator: true).context;
+    // The listener's context outlives the row that asked, which "Try again"
+    // in the dialog relies on; without a shell, the root navigator does.
+    final over = guarded
+        ? listener.context
+        : Navigator.of(context, rootNavigator: true).context;
     if (guarded) listener._showing = true;
     try {
       final request = await begin();
       if (!over.mounted) {
-        unawaited(request.cancel());
+        unawaited(request.cancel('m.user'));
+        request.dispose();
         return;
       }
       await VerificationDialog.show(over, VerificationSession(request));
@@ -430,7 +433,6 @@ class _IncomingVerificationListenerState
   Future<void> _answerRequest(
     KeyVerification request, {
     required bool accept,
-    required BuildContext presentIn,
   }) async {
     // One dialog at a time, for the reason given at [_showing]. The row
     // that asked stays as it is and can be used once this one is closed.
@@ -457,29 +459,18 @@ class _IncomingVerificationListenerState
         session.dispose();
         return;
       }
-      // Over the chat that asked, while it is still there; the row may have
-      // been scrolled away or its room closed meanwhile, and that is no
-      // reason to drop a verification the other side is now waiting on.
-      // The window's root navigator rather than the row itself, which
-      // "Try again" in the dialog still needs after the row is gone.
-      await _present(
-        session,
-        presentIn.mounted
-            ? Navigator.of(presentIn, rootNavigator: true).context
-            : null,
-      );
+      // In the main window, for the reason given at
+      // [IncomingVerificationListener.answer].
+      await _present(session);
     } finally {
       _showing = false;
     }
   }
 
-  Future<void> _present(
-    VerificationSession session, [
-    BuildContext? presentIn,
-  ]) async {
+  Future<void> _present(VerificationSession session) async {
     _showing = true;
     try {
-      await VerificationDialog.show(presentIn ?? context, session);
+      await VerificationDialog.show(context, session);
     } finally {
       _showing = false;
     }
