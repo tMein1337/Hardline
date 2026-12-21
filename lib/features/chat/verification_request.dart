@@ -8,7 +8,9 @@ import 'package:matrix/matrix.dart';
 /// How long the other side may answer an in-room verification request.
 ///
 /// The spec's figure: a request older than ten minutes is to be ignored, and
-/// the SDK does exactly that. After it, the row offers a new request instead
+/// the SDK does exactly that. Measured, like the SDK does, from the event's
+/// server timestamp to this computer's clock, so the row and the SDK agree
+/// on what is too old even when the clock is off. After it, the row offers a new request instead
 /// of a button that would do nothing.
 const kVerificationRequestLifetime = Duration(minutes: 10);
 

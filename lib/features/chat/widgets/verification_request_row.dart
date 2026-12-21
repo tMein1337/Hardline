@@ -71,12 +71,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     });
     _synced = _client.onSync.stream.listen((_) {
       if (!mounted) return;
-      final now = _otherVerified;
-      if (now == _trusted) return;
-      // Trust lost since (their keys were reset): what went through here
-      // no longer vouches for them.
-      if (_trusted == true && !now) _doneHere.remove(_event.eventId);
-      setState(() {});
+      if (_otherVerified != _trusted) setState(() {});
     });
   }
 
@@ -197,7 +192,9 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   Widget build(BuildContext context) {
     final live = _live;
     if (live?.state == KeyVerificationState.done) _doneHere.add(_event.eventId);
-    final liveState = _doneHere.contains(_event.eventId)
+    // Only while we still trust them: if their keys were reset since, what
+    // went through here no longer vouches for them.
+    final liveState = _doneHere.contains(_event.eventId) && _otherVerified
         ? KeyVerificationState.done
         : live?.state;
     final mine = _mine;
