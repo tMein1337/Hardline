@@ -305,7 +305,7 @@ Timer? _reloadingTimer;
 void _expectReload() {
   _reloading = true;
   _reloadingTimer?.cancel();
-  _reloadingTimer = Timer(const Duration(seconds: 5), () => _reloading = false);
+  _reloadingTimer = Timer(const Duration(minutes: 1), () => _reloading = false);
 }
 
 /// Calls [leave] when the page goes away: the tab closes, it moves on to

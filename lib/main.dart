@@ -287,10 +287,12 @@ Future<_Launch> _claimAccount(
     for (final entry in accounts.entries) entry.storageKey,
   };
   var leaving = false;
+  final own = kIsWeb ? tabAccount() : null;
   for (final key in candidates) {
     // In a browser: an account a closed tab handed over a moment ago, to be
-    // logged out unless that tab is reloading (`browser_session.dart`).
-    if (kIsWeb && accountIsLeaving(key)) {
+    // logged out unless that tab is reloading, or any other that does not
+    // stay, which lives only in its own tab (`browser_session.dart`).
+    if (kIsWeb && key != own && !canSwitchTo(key)) {
       leaving = true;
       continue;
     }

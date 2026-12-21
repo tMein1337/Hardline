@@ -12,12 +12,12 @@
 // ("who"), since the browser may have restarted it meanwhile and it keeps
 // nothing. A session whose account a page has open by then stays: the
 // reloaded tab, or another tab that has it. Otherwise the worker logs it out
-// at its homeserver and deletes its database. While a page of the site is
-// still starting (has not said hello yet), it waits on, up to MAX_WAIT_MS.
-// A reload of the closing tab says so as soon as it loads ("back", from
-// flutter_bootstrap.js), long before the app runs: for it, the worker waits
-// as long as the app takes to start, up to BACK_WAIT_MS, so a slow
-// connection does not end the session a reload is meant to keep. Should the
+// at its homeserver and deletes its database. A reloaded page of the app
+// says so as soon as it loads ("back", from flutter_bootstrap.js), long
+// before the app runs. While one has not said which accounts it has open,
+// the worker waits on: up to MAX_WAIT_MS, and for a reload of the closing
+// tab itself as long as the app takes to start, up to BACK_WAIT_MS, so a
+// slow connection does not end the session a reload is meant to keep. Should the
 // browser stop the worker sooner, the next start of the app ends it.
 //
 // It handles no requests: no `fetch` listener, so the app loads as it would
@@ -121,7 +121,11 @@ async function settle(session, leaver, tab, since) {
       await sleep(STEP_MS);
       continue;
     }
-    const starting = others.some((page) => !openBy.has(page.id));
+    // Only pages of the app count: those that said they are back from a
+    // reload, and have not said which accounts they have open yet.
+    const starting = others.some(
+      (page) => backFrom.has(page.id) && !openBy.has(page.id),
+    );
     if (!starting || waited >= MAX_WAIT_MS) break;
     await sleep(STEP_MS);
   }

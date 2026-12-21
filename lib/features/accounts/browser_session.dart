@@ -98,6 +98,12 @@ const _reloadWithin = Duration(minutes: 2);
 /// moment ago. Not for a tab the browser restored from an earlier session,
 /// which comes back with its sessionStorage too, nor for one that was sent
 /// to the address again: those start as new tabs would.
+///
+/// A tab the browser discarded to save memory goes without a word too, and
+/// gives up its locks: until it is shown again, it cannot be told from a
+/// closed one, and another tab starting meanwhile clears its account away.
+/// For an account that is not to outlive its tab unseen, that is the safe
+/// side.
 String? _reloadedAccount() {
   final own = readTabValue(_tabMarker);
   final leftAt = int.tryParse(readTabValue(_leftAt) ?? '');
@@ -378,9 +384,9 @@ Future<void> _endAccount(
   SharedPreferences prefs,
 ) async {
   // The switch is still closing the account's client, under its lock: it
-  // goes only once that is done.
-  for (var waited = 0; accountLocks.holds(storageKey); waited++) {
-    if (waited == 100) return;
+  // goes only once that is done, however long that takes. Should the tab
+  // close first, its session goes to the session worker ([_toEnd]).
+  while (accountLocks.holds(storageKey)) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   // Another tab may have it by now: then it is that tab's, and nothing here
