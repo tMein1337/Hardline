@@ -1599,7 +1599,7 @@
   "nothingPinnedHintCannotPin": "Moderatoren können wichtige Nachrichten anheften. Sie erscheinen dann hier.",
   "onlyModeratorsCanPin": "Nur Moderatoren können hier anheften und lösen.",
   "stayLoggedIn": "Angemeldet bleiben",
-  "stayLoggedInDetails": "Schützt vor: der nächsten Person an diesem Computer. Ist es aus, beendet das Schließen des Tabs die Sitzung bei deinem Homeserver und löscht Nachrichten und Schlüssel aus dem Browser; Neuladen hält dich angemeldet.\nSchützt nicht vor: allem, was auf diesem Computer läuft, während der Tab offen ist. Nach einem Absturz meldet der nächste Start erst ab, bevor sich etwas öffnet.",
+  "stayLoggedInDetails": "Schützt vor: der nächsten Person an diesem Computer. Ist es aus, beendet das Schließen des Tabs die Sitzung bei deinem Homeserver und löscht Nachrichten und Schlüssel aus dem Browser; Neuladen hält dich angemeldet (in einem Browser ohne Service Worker, etwa in manchen privaten Fenstern, meldet es dich auch ab).\nSchützt nicht vor: allem, was auf diesem Computer läuft, während der Tab offen ist. Nach einem Absturz meldet der nächste Start erst ab, bevor sich etwas öffnet.",
   "stayLoggedInOff": "Wenn du diesen Tab schließt, wirst du abgemeldet und das Konto wird aus dem Browser gelöscht.",
   "stayLoggedInOn": "Dieser Browser hält dich angemeldet, mit Nachrichten und Schlüsseln, bis du dich abmeldest.",
   "switcherOpenBeside": "Daneben öffnen, im Schnellwechsler",

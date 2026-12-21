@@ -6,6 +6,8 @@
 
 import 'dart:typed_data';
 
+import 'left_session.dart';
+
 Future<bool> tryBrowserLock(String name) async => true;
 
 Future<void> releaseBrowserLock(String name) async {}
@@ -28,15 +30,11 @@ void writeTabValue(String key, String? value) {}
 
 void onPageLeave(void Function() leave, {required void Function() back}) {}
 
-void sendLogoutOnLeave(Uri homeserver, String accessToken) {}
+void sendLogout(Uri homeserver, String accessToken) {}
 
 Future<void> startSessionWorker() async {}
 
-bool handSessionToWorker({
-  required Uri homeserver,
-  required String accessToken,
-  required String database,
-}) => false;
+bool handSessionsToWorker(List<LeftSession> sessions) => false;
 
 void stashBrowserValues(String prefix) {}
 

@@ -13,6 +13,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'left_session.dart';
+
 @JS('navigator.locks')
 external _LockManager? get _locks;
 
@@ -276,8 +278,17 @@ extension type _PageTransitionEvent._(JSObject _) implements JSObject {
   external bool get persisted;
 }
 
-/// Set once the app itself has asked the page to load again.
+/// Set while the page is about to load again because it asked to (the app
+/// itself, or a script); a reload that does not happen clears it, so a
+/// later close is not taken for one.
 bool _reloading = false;
+Timer? _reloadingTimer;
+
+void _expectReload() {
+  _reloading = true;
+  _reloadingTimer?.cancel();
+  _reloadingTimer = Timer(const Duration(seconds: 5), () => _reloading = false);
+}
 
 /// Calls [leave] when the page goes away: the tab closes, it moves on to
 /// another address, or it reloads, unless the app asked for the reload
@@ -294,8 +305,12 @@ void onPageLeave(void Function() leave, {required void Function() back}) {
     _navigation?.addEventListener(
       'navigate',
       ((_NavigateEvent event) {
-        if (event.navigationType == 'reload') _reloading = true;
+        if (event.navigationType == 'reload') _expectReload();
       }).toJS,
+    );
+    _navigation?.addEventListener(
+      'navigateerror',
+      ((JSAny? _) => _reloading = false).toJS,
     );
     _window.addEventListener(
       'pagehide',
@@ -330,9 +345,9 @@ extension type _FetchInit._(JSObject _) implements JSObject {
 }
 
 /// Asks [homeserver] to end the session of [accessToken], in a request the
-/// browser finishes even after the page is gone (`keepalive`). Nobody waits
-/// for the answer.
-void sendLogoutOnLeave(Uri homeserver, String accessToken) {
+/// browser finishes even if the page goes away meanwhile (`keepalive`).
+/// Nobody waits for the answer.
+void sendLogout(Uri homeserver, String accessToken) {
   try {
     final url = homeserver.resolve('_matrix/client/v3/logout').toString();
     _fetch(
@@ -404,13 +419,10 @@ Future<void> startSessionWorker() async {
   }
 }
 
-/// Hands a closing tab's session to the session worker, which ends it unless
-/// the tab is back soon. False when there is no worker to hand it to.
-bool handSessionToWorker({
-  required Uri homeserver,
-  required String accessToken,
-  required String database,
-}) {
+/// Hands a closing tab's [sessions] to the session worker, which ends them
+/// unless the tab is back in time. False when there is no worker to hand
+/// them to.
+bool handSessionsToWorker(List<LeftSession> sessions) {
   final worker = _sessionWorker;
   final tab = readTabValue(_tabIdKey);
   if (worker == null || tab == null) return false;
@@ -419,14 +431,19 @@ bool handSessionToWorker({
       {
         'type': 'leave',
         'tab': tab,
-        'homeserver': homeserver.toString(),
-        'token': accessToken,
-        'database': database,
+        'sessions': [
+          for (final session in sessions)
+            {
+              'homeserver': session.homeserver.toString(),
+              'token': session.token,
+              'database': session.database,
+            },
+        ],
       }.jsify(),
     );
     return true;
   } catch (error) {
-    debugPrint('Could not hand the session over: $error');
+    debugPrint('Could not hand the sessions over: $error');
     return false;
   }
 }
@@ -485,7 +502,7 @@ external void _reload();
 
 /// Loads the page again, which starts the app from the beginning.
 void reloadPage() {
-  _reloading = true;
+  _expectReload();
   _reload();
 }
 
