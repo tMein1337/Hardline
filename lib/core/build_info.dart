@@ -11,7 +11,7 @@
 library;
 
 /// Marketing version, copied from `pubspec.yaml`.
-const buildVersion = '1.0.0-beta.5';
+const buildVersion = '1.0.0-beta.6';
 
 /// The commit this build was made from, or `unknown`.
 const buildCommit = 'unknown';
