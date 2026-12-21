@@ -957,27 +957,53 @@ class LiveKitCallController extends ChangeNotifier {
     // replaced meanwhile is not this one's to change.
     final generation = _joinGeneration;
     bool current() => !_disposed && generation == _joinGeneration;
-    try {
-      final publication = await _publishMicrophoneOnce(
-        participant,
-        await _micCaptureOptions(),
-      );
-      if (!current()) return false;
-      _micBlocked = false;
-      if (publication != null) {
-        // Published live; it stays that way only if nobody asked for
-        // silence meanwhile. Deafened, or muted from the stored state at
-        // join, the track goes quiet straight away.
-        if (_deafened || _micMuted) {
-          await setMicMuted(true, persist: false);
-        }
-        if (!current()) return false;
-        await _levels.start(room);
-        // Named only now: see the same step in `join`.
-        await applyAudioDevices();
+    // Created and published here rather than through
+    // [_publishMicrophoneOnce], so that a track that arrives after the call
+    // is gone can be stopped again: otherwise the browser would keep
+    // recording, with its indicator up and no call to end it from.
+    lk.LocalAudioTrack? track;
+    lk.LocalTrackPublication? publication;
+    Future<bool> drop() async {
+      final sid = publication?.sid;
+      if (sid != null) {
+        try {
+          await participant.removePublishedTrack(sid);
+        } catch (_) {}
       }
+      try {
+        await track?.stop();
+      } catch (_) {}
+      return false;
+    }
+
+    try {
+      final options = await _micCaptureOptions();
+      if (!current()) return false;
+      track = await lk.LocalAudioTrack.create(options);
+      if (!current()) return drop();
+      if (readPrefs().pushToTalkActive && !pushToTalk.value) {
+        track.mediaStreamTrack.enabled = false;
+      }
+      try {
+        publication = await participant.publishAudioTrack(track);
+      } catch (_) {
+        await drop();
+        rethrow;
+      }
+      if (!current()) return drop();
+      _micBlocked = false;
+      // Published live; it stays that way only if nobody asked for silence
+      // meanwhile. Deafened, or muted from the stored state at join, the
+      // track goes quiet straight away.
+      if (_deafened || _micMuted) {
+        await setMicMuted(true, persist: false);
+      }
+      if (!current()) return false;
+      await _levels.start(room);
+      // Named only now: see the same step in `join`.
+      await applyAudioDevices();
       notifyListeners();
-      return publication != null;
+      return true;
     } catch (error, stack) {
       if (!current()) return false;
       if (!isMicrophoneUnavailableError(error)) {

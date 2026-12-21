@@ -221,9 +221,16 @@ class _CallMediaDevices extends webrtc.MediaDevices {
         ...constraints,
         'audio': {
           ...audio,
-          'optional': [
-            {'sourceId': mic},
-          ],
+          // A browser reads only the standard constraint; `sourceId` is the
+          // native plugins'. Ideal rather than exact, so a microphone
+          // unplugged since it was chosen falls back to the default instead
+          // of failing the call.
+          if (kIsWeb)
+            'deviceId': {'ideal': mic}
+          else
+            'optional': [
+              {'sourceId': mic},
+            ],
         },
       };
     }
