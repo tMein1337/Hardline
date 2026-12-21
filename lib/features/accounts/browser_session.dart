@@ -248,6 +248,13 @@ Future<void> clearLeftAccounts(
         ? staysLoggedIn(key)
         : false;
     if (key == own || stays) return;
+    // Never the account this tab has on screen by now, or is about to: the
+    // lock this tab holds would not keep this off it.
+    if (key == _onScreen?.storageKey ||
+        key == tabAccount() ||
+        accountLocks.holds(key)) {
+      return;
+    }
     if (accountIsLeaving(key)) {
       // Unless the session worker is done with it already: it deletes the
       // database only once the session has ended. What is left is the
@@ -272,7 +279,17 @@ Future<void> clearLeftAccounts(
     if (!await accountLocks.tryAcquire(key)) return;
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
-      final session = await _storedSession(key, encryptionAvailable);
+      ({Uri homeserver, String token})? session;
+      try {
+        session = await _storedSession(key, encryptionAvailable);
+      } catch (error) {
+        // Not known whether it holds a session: kept for another try, for
+        // a while ([_keepForRetries]), rather than deleted with a token
+        // nobody could end the session with any more.
+        debugPrint('Reading the session of $key failed: $error');
+        if (_keepForAnotherTry(key)) return;
+        session = null;
+      }
       // Building the client gives the lock back when the store does not
       // open. Nothing is deleted then unless it can be taken again: another
       // tab may have the account open by now.
@@ -357,32 +374,28 @@ Future<bool> _takeOwnLock(String storageKey) async {
 }
 
 /// The homeserver and token stored for [storageKey]'s account, read straight
-/// from its database, or null. The lock stays taken.
+/// from its database, or null when it holds none. Throws when it cannot be
+/// read. The lock stays taken.
 Future<({Uri homeserver, String token})?> _storedSession(
   String storageKey,
   bool encryptionAvailable,
 ) async {
+  final client = await buildMatrixClient(
+    encryptionAvailable: encryptionAvailable,
+    storageKey: storageKey,
+  );
   try {
-    final client = await buildMatrixClient(
-      encryptionAvailable: encryptionAvailable,
-      storageKey: storageKey,
-    );
-    try {
-      final stored = await client.database
-          .getClient(client.clientName)
-          .timeout(const Duration(seconds: 10));
-      final homeserver = Uri.tryParse('${stored?['homeserver_url'] ?? ''}');
-      final token = stored?['token'];
-      if (homeserver == null || !homeserver.hasScheme || token is! String) {
-        return null;
-      }
-      return (homeserver: homeserver, token: token);
-    } finally {
-      await client.dispose();
+    final stored = await client.database
+        .getClient(client.clientName)
+        .timeout(const Duration(seconds: 10));
+    final homeserver = Uri.tryParse('${stored?['homeserver_url'] ?? ''}');
+    final token = stored?['token'];
+    if (homeserver == null || !homeserver.hasScheme || token is! String) {
+      return null;
     }
-  } catch (error) {
-    debugPrint('Reading the session of $storageKey failed: $error');
-    return null;
+    return (homeserver: homeserver, token: token);
+  } finally {
+    await client.dispose();
   }
 }
 
