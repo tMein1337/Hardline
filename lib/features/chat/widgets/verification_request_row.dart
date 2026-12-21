@@ -269,6 +269,19 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
             onPressed: _startNew,
           ),
         ];
+      case VerificationRowState.interrupted:
+        title = l10n.verifyRowYouAsked(who);
+        subtitle = l10n.verifyRowInterrupted;
+        mark = _Mark.ended;
+        actions = [
+          VerificationButton(
+            key: const Key('verification_row_again'),
+            label: l10n.tryAgain,
+            neutral: true,
+            compact: true,
+            onPressed: _startNew,
+          ),
+        ];
       case VerificationRowState.others:
         title = l10n.verifyRowOthers(
           _nameOf(_event.senderId),

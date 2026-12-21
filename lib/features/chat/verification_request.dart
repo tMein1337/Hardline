@@ -52,7 +52,11 @@ class VerificationEnd {
 /// whether one of our sessions answered it.
 @immutable
 class VerificationRecord {
-  const VerificationRecord({this.end, this.answeredByUs = false});
+  const VerificationRecord({
+    this.end,
+    this.answeredByUs = false,
+    this.answeredByThem = false,
+  });
 
   /// Null while neither a done nor a cancel has arrived.
   final VerificationEnd? end;
@@ -60,14 +64,19 @@ class VerificationRecord {
   /// Another of our sessions sent a ready, so that one is running it.
   final bool answeredByUs;
 
+  /// The other person sent a ready or a start: our own request was
+  /// answered, whatever happened to it afterwards.
+  final bool answeredByThem;
+
   @override
   bool operator ==(Object other) =>
       other is VerificationRecord &&
       other.end == end &&
-      other.answeredByUs == answeredByUs;
+      other.answeredByUs == answeredByUs &&
+      other.answeredByThem == answeredByThem;
 
   @override
-  int get hashCode => Object.hash(end, answeredByUs);
+  int get hashCode => Object.hash(end, answeredByUs, answeredByThem);
 }
 
 /// The facts about one event referring to a request that
@@ -96,6 +105,7 @@ VerificationRecord verificationRecordFrom(
 }) {
   VerificationEnd? end;
   var answeredByUs = false;
+  var answeredByThem = false;
   for (final reply in replies) {
     // Anybody in a group room can post a reply pointing at the request;
     // only the two people verifying speak for it.
@@ -110,12 +120,20 @@ VerificationRecord verificationRecordFrom(
       // A ready names the device that sent it. Ours from this computer is
       // the verification running here, not one elsewhere.
       case EventTypes.KeyVerificationReady:
-        if (reply.senderId == me && reply.fromDevice != myDevice) {
+        if (reply.senderId != me) {
+          answeredByThem = true;
+        } else if (reply.fromDevice != myDevice) {
           answeredByUs = true;
         }
+      case EventTypes.KeyVerificationStart:
+        if (reply.senderId != me) answeredByThem = true;
     }
   }
-  return VerificationRecord(end: end, answeredByUs: answeredByUs);
+  return VerificationRecord(
+    end: end,
+    answeredByUs: answeredByUs,
+    answeredByThem: answeredByThem,
+  );
 }
 
 /// What the room recorded about the verification [request] started, read
@@ -180,6 +198,10 @@ enum VerificationRowState {
 
   /// Our request never left this computer.
   failed,
+
+  /// Our request was answered, but this computer lost track of the
+  /// verification before it ended (it restarted meanwhile).
+  interrupted,
 
   /// Nobody answered in time, or this computer can no longer act on it
   /// (it was not running when the request came in).
@@ -247,6 +269,10 @@ VerificationRowState verificationRowState({
   // Finished somewhere this computer cannot vouch for (another session, or
   // before a restart): neither green nor "did not answer".
   if (end != null) return VerificationRowState.finishedUntrusted;
+  // Answered, then nothing more here: not "did not answer".
+  if (mine && record.answeredByThem && !echo && (settled || !fresh)) {
+    return VerificationRowState.interrupted;
+  }
   if (!fresh) return VerificationRowState.expired;
   if (mine) {
     if (!fromThisDevice) return VerificationRowState.elsewhere;

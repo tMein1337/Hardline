@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
+import 'package:matrix/matrix.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -391,19 +392,7 @@ class _IncomingVerificationListenerState
   Widget build(BuildContext context) {
     ref.listen(incomingVerificationProvider, (_, next) {
       final request = next.value;
-      if (request == null) return;
-      if (_busy) {
-        _queued = request;
-        return;
-      }
-      if (_pending != null) {
-        if (!_hidden) return;
-        // Left unanswered: it goes on waiting for its timeout unseen.
-        _dropPending()?.dispose();
-      }
-      setState(() {
-        _pending = VerificationSession(request)..addListener(_onPendingChanged);
-      });
+      if (request != null) unawaited(_offer(request));
     });
 
     final pending = _pending;
@@ -429,6 +418,32 @@ class _IncomingVerificationListenerState
         ),
       ],
     );
+  }
+
+  /// Shows [request] on the corner card, or keeps it for later.
+  Future<void> _offer(KeyVerification request) async {
+    // The SDK files every in-room request it sees, whoever it is for. In a
+    // group room that includes Bob asking Carol, which is not ours to
+    // answer; the request event says whom it is for.
+    if (request.room case final room?) {
+      final id = request.transactionId;
+      final event = id == null ? null : await room.getEventById(id);
+      final to = event?.content.tryGet<String>('to');
+      if (to != room.client.userID) return;
+      if (!mounted) return;
+    }
+    if (_busy) {
+      _queued = request;
+      return;
+    }
+    if (_pending != null) {
+      if (!_hidden) return;
+      // Left unanswered: it goes on waiting for its timeout unseen.
+      _dropPending()?.dispose();
+    }
+    setState(() {
+      _pending = VerificationSession(request)..addListener(_onPendingChanged);
+    });
   }
 
   /// The other side gave up, or another session answered.

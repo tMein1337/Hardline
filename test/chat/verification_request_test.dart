@@ -159,6 +159,7 @@ void main() {
       bool liveAtRequest = false,
       VerificationEnd? end,
       bool answeredByUs = false,
+      bool answeredByThem = false,
       bool echo = false,
       bool failed = false,
       bool otherVerified = false,
@@ -170,7 +171,11 @@ void main() {
       fromThisDevice: fromThisDevice,
       live: live,
       liveAtRequest: liveAtRequest,
-      record: VerificationRecord(end: end, answeredByUs: answeredByUs),
+      record: VerificationRecord(
+        end: end,
+        answeredByUs: answeredByUs,
+        answeredByThem: answeredByThem,
+      ),
       echo: echo,
       failed: failed,
       otherVerified: otherVerified,
@@ -228,6 +233,16 @@ void main() {
       expect(
         state(mine: true, fromThisDevice: true),
         VerificationRowState.waiting,
+      );
+      // Answered, then lost to a restart: not "did not answer".
+      expect(
+        state(
+          mine: true,
+          fromThisDevice: true,
+          answeredByThem: true,
+          settled: true,
+        ),
+        VerificationRowState.interrupted,
       );
       // Sent before a restart: the SDK has forgotten it.
       expect(

@@ -4529,6 +4529,7 @@
   "verifyRowExpired": "Verification request expired",
   "verifyRowExpiredSub": "It can no longer be answered.",
   "verifyRowFinished": "Verification finished",
+  "verifyRowInterrupted": "The verification was interrupted.",
   "verifyRowNotTrustedHere": "{who} is not verified on this computer yet.",
   "@verifyRowNotTrustedHere": {
     "placeholders": {

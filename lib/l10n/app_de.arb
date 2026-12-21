@@ -2320,6 +2320,7 @@
   "verifyRowExpired": "Verifizierungsanfrage abgelaufen",
   "verifyRowExpiredSub": "Sie lässt sich nicht mehr beantworten.",
   "verifyRowFinished": "Verifizierung abgeschlossen",
+  "verifyRowInterrupted": "Die Verifizierung wurde unterbrochen.",
   "verifyRowNotTrustedHere": "{who} ist auf diesem Computer noch nicht verifiziert.",
   "verifyRowMismatch": "Die Codes stimmten nicht überein.",
   "verifyRowNoAnswer": "{who} hat nicht rechtzeitig geantwortet.",
