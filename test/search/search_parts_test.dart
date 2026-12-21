@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -286,7 +288,226 @@ void main() {
     expect(find.text('https://example.org/a'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('media_search')), 'zzz');
-    await settle();
+    // Asks for older history first (none here: no index of ours).
+    for (var i = 0; i < 4; i++) {
+      await settle();
+    }
     expect(find.byKey(const Key('media_empty')), findsOneWidget);
+  });
+
+  group('media tab, older history', () {
+    late FakeMatrixClient client;
+    late SearchIndex index;
+
+    IndexedMessage photo(String id, int timestamp) => IndexedMessage(
+      eventId: id,
+      roomId: _room,
+      senderId: '@kai:example.org',
+      timestamp: timestamp,
+      body: '$id.png',
+      kind: IndexedKind.image,
+    );
+
+    Future<void> open(
+      WidgetTester tester,
+      Future<bool?> Function(String roomId) loadOlder, {
+      List<IndexedMessage> seed = const [],
+      ValueNotifier<bool>? shown,
+    }) async {
+      client = FakeMatrixClient()..addRoom(_room, name: 'Room');
+      final db = await tester.runAsync(
+        () => databaseFactoryFfi.openDatabase(
+          inMemoryDatabasePath,
+          options: OpenDatabaseOptions(singleInstance: false),
+        ),
+      );
+      addTearDown(() => tester.runAsync(db!.close));
+      index = (await tester.runAsync(() => SearchIndex.open(db!)))!;
+      await tester.runAsync(() => index.add(seed));
+      await pumpIn(
+        tester,
+        shown == null
+            ? const MediaTab()
+            : ValueListenableBuilder<bool>(
+                valueListenable: shown,
+                builder: (context, show, _) =>
+                    show ? const MediaTab() : const SizedBox(),
+              ),
+        client: client,
+        overrides: [
+          searchIndexProvider.overrideWith((ref) async => index),
+          loadOlderMediaProvider.overrideWithValue(loadOlder),
+        ],
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(
+            spaceId: container.read(selectedSpaceIdProvider),
+            roomId: _room,
+          );
+    }
+
+    Future<void> settle(WidgetTester tester, {int rounds = 1}) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump();
+      }
+    }
+
+    testWidgets('fetches older history until photos turn up', (tester) async {
+      var calls = 0;
+      await open(tester, (roomId) async {
+        calls++;
+        // Two pages of text only, then a page with a photo, then the start.
+        if (calls == 3) await index.add([photo(r'$old', 1)]);
+        return calls < 4;
+      });
+      await settle(tester, rounds: 12);
+
+      expect(find.byKey(const Key(r'media_photo_$old')), findsOneWidget);
+      expect(calls, 4);
+      expect(find.byKey(const Key('media_history_loading')), findsNothing);
+      expect(find.byKey(const Key('media_history_more')), findsNothing);
+    });
+
+    testWidgets('waits while the index is off, goes on once it is on', (
+      tester,
+    ) async {
+      var on = false;
+      var calls = 0;
+      await open(tester, (roomId) async {
+        if (!on) return null;
+        calls++;
+        await index.add([photo(r'$old', 1)]);
+        return false;
+      });
+      await settle(tester, rounds: 5);
+      expect(calls, 0);
+      expect(find.byKey(const Key('media_empty')), findsOneWidget);
+
+      on = true;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      container.read(searchIndexEnabledProvider.notifier).set(false);
+      await settle(tester, rounds: 5);
+      expect(calls, 1);
+      expect(find.byKey(const Key(r'media_photo_$old')), findsOneWidget);
+    });
+
+    testWidgets('a load for a room left meanwhile changes nothing', (
+      tester,
+    ) async {
+      final pending = <Completer<bool?>>[];
+      await open(tester, (roomId) {
+        final c = Completer<bool?>();
+        pending.add(c);
+        return c.future;
+      });
+      await settle(tester, rounds: 2);
+      expect(pending, hasLength(1));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaTab)),
+      );
+      const other = '!other:example.org';
+      client.addRoom(other, name: 'Other');
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(
+            spaceId: container.read(selectedSpaceIdProvider),
+            roomId: other,
+          );
+      await settle(tester, rounds: 2);
+      expect(pending, hasLength(2));
+
+      // The first room's load fails late; the second keeps loading.
+      pending.first.completeError(Exception('offline'));
+      await settle(tester, rounds: 2);
+      expect(find.byKey(const Key('media_history_more')), findsNothing);
+      expect(find.byKey(const Key('media_history_loading')), findsOneWidget);
+      pending.last.complete(false);
+      await settle(tester, rounds: 2);
+    });
+
+    testWidgets('a room with no photos at all says so', (tester) async {
+      await open(tester, (roomId) async => false);
+      await settle(tester, rounds: 3);
+      expect(find.byKey(const Key('media_empty')), findsOneWidget);
+    });
+
+    testWidgets('stops on its own after a while and offers a button', (
+      tester,
+    ) async {
+      var calls = 0;
+      await open(tester, (roomId) async {
+        calls++;
+        return true;
+      });
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, kMediaHistoryBurst);
+      expect(find.byKey(const Key('media_history_more')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('media_history_more')));
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, 2 * kMediaHistoryBurst);
+    });
+
+    testWidgets('reopening the tab does not refill what it may load', (
+      tester,
+    ) async {
+      var calls = 0;
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await open(tester, (roomId) async {
+        calls++;
+        return true;
+      }, shown: shown);
+      await settle(tester, rounds: kMediaHistoryBurst * 3);
+      expect(calls, kMediaHistoryBurst);
+
+      shown.value = false;
+      await settle(tester);
+      shown.value = true;
+      await settle(tester, rounds: 6);
+      expect(calls, kMediaHistoryBurst);
+      expect(find.byKey(const Key('media_history_more')), findsOneWidget);
+    });
+
+    testWidgets('lists more than the first page once scrolled to the end', (
+      tester,
+    ) async {
+      var calls = 0;
+      await open(
+        tester,
+        (roomId) async {
+          calls++;
+          return false;
+        },
+        seed: [
+          for (var i = 0; i < kMediaTabMax + 5; i++) photo('\$p$i', 1000 + i),
+        ],
+      );
+      await settle(tester, rounds: 8);
+      expect(find.byKey(const Key(r'media_photo_$p0')), findsNothing);
+      // Nothing past the first page happens without scrolling.
+      expect(calls, 0);
+
+      for (var i = 0; i < 10; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -2000),
+        );
+        await settle(tester);
+      }
+      expect(find.byKey(const Key(r'media_photo_$p0')), findsOneWidget);
+      expect(calls, 1);
+    });
   });
 }

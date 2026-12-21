@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -19,6 +21,13 @@ import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
 
+/// Server pages the media tab may still load on its own, per room. See
+/// `_MediaTabState._burst`.
+final mediaHistoryBudgetProvider = Provider<Map<String, int>>((ref) {
+  ref.watch(clientProvider);
+  return {};
+});
+
 /// What the media tab lists.
 enum MediaKind {
   photos,
@@ -34,14 +43,20 @@ enum MediaKind {
   };
 }
 
-/// Most entries the media tab lists at once.
+/// How many more entries the media tab lists each time it reaches the end.
 const kMediaTabMax = 60;
+
+/// Pages of server history the media tab loads on its own in one go before
+/// it waits for a click on "Load older messages". Keeps a large room with
+/// few photos from being downloaded whole just by opening the tab.
+const kMediaHistoryBurst = 12;
 
 /// The open room's photos, files and links, newest first.
 ///
 /// Shares the search: the same index, the same words and filters as the
 /// search card, with `in:` fixed to the open room and `has:` to the chosen
-/// kind.
+/// kind. The index only holds what the app has seen, so at the end of the
+/// list the tab fetches older history of the room from the server.
 class MediaTab extends ConsumerStatefulWidget {
   const MediaTab({super.key});
 
@@ -52,18 +67,157 @@ class MediaTab extends ConsumerStatefulWidget {
 class _MediaTabState extends ConsumerState<MediaTab> {
   MediaKind _kind = MediaKind.photos;
   String _words = '';
+  int _limit = kMediaTabMax;
+
+  /// The room the history state below is about.
+  String? _historyRoom;
+
+  /// Counts room switches; a load started before one leaves the state alone.
+  int _historyRun = 0;
+
+  /// False once the server has nothing older for [_historyRoom].
+  bool _moreHistory = true;
+  bool _loading = false;
+
+  /// Set when the index could not take older history (not ready, or
+  /// switched off): the indexer state then, so the tab tries again only
+  /// once that state changes.
+  IndexerState? _waitingOn;
+
+  /// Server pages left in the open room before the tab stops and offers a
+  /// button. Kept outside the widget, so reopening the tab does not refill
+  /// it, and not refilled when the indexer starts the room over either (a
+  /// busy room does that on every gap): only a click does.
+  int get _burst =>
+      ref.read(mediaHistoryBudgetProvider)[_historyRoom] ?? kMediaHistoryBurst;
+  set _burst(int pages) {
+    if (_historyRoom case final room?) {
+      ref.read(mediaHistoryBudgetProvider)[room] = pages;
+    }
+  }
+
+  /// [SearchIndexer.historyEpoch] of the open room, last seen.
+  int? _seenEpoch;
+
+  void _resetFor(String roomId) {
+    if (_historyRoom == roomId) return;
+    _historyRoom = roomId;
+    _forgetLoads();
+    _limit = kMediaTabMax;
+    _atEnd = false;
+  }
+
+  /// Leaves loads in flight without a say, and asks the indexer afresh.
+  void _forgetLoads() {
+    _historyRun++;
+    _moreHistory = true;
+    _loading = false;
+    _waitingOn = null;
+  }
+
+  /// Whether the list is scrolled to (near) its end.
+  bool _atEnd = false;
+
+  bool _scrolled(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.vertical) return false;
+    final atEnd = metrics.extentAfter < 300;
+    if (atEnd != _atEnd) setState(() => _atEnd = atEnd);
+    return false;
+  }
+
+  /// Whether older history may still turn up, now or later.
+  bool get _canLoad => _moreHistory && _waitingOn == null;
+
+  /// The end of the list is in view with [shown] of at most [_limit] entries.
+  void _reachedEnd(String roomId, int shown) {
+    if (shown >= _limit) {
+      // The index has more than is listed; list more.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _historyRoom == roomId && shown >= _limit) {
+          setState(() => _limit += kMediaTabMax);
+        }
+      });
+      return;
+    }
+    if (_canLoad && !_loading && _burst > 0) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_loadOlder(roomId)),
+      );
+    }
+  }
+
+  Future<void> _loadOlder(String roomId) async {
+    if (!mounted || _loading || _historyRoom != roomId || !_canLoad) {
+      return;
+    }
+    final run = _historyRun;
+    setState(() {
+      _loading = true;
+      _burst--;
+    });
+    final indexerBefore = ref.read(searchIndexerProvider);
+    final notifier = ref.read(searchIndexerProvider.notifier);
+    final epochBefore = notifier.historyEpoch(roomId);
+    bool? more;
+    var failed = false;
+    try {
+      more = await ref.read(loadOlderMediaProvider)(roomId);
+    } catch (error) {
+      // Offline or refused: stop here, the button tries again.
+      debugPrint('media tab: older history of $roomId: $error');
+      failed = true;
+    }
+    if (!mounted || run != _historyRun) return;
+    setState(() {
+      _loading = false;
+      if (failed) {
+        _burst = 0;
+      } else if (more == null) {
+        // Nothing was asked of the server: no page spent.
+        _burst++;
+        _waitingOn = indexerBefore;
+      } else {
+        // A reset or gap meanwhile: there may be more than this load saw.
+        _moreHistory = more || notifier.historyEpoch(roomId) != epochBefore;
+      }
+    });
+  }
+
+  void _loadOlderByHand(String roomId) {
+    setState(() => _burst = kMediaHistoryBurst);
+    unawaited(_loadOlder(roomId));
+  }
 
   @override
   Widget build(BuildContext context) {
     final roomId = ref.watch(activeRoomIdProvider);
     final index = ref.watch(searchIndexProvider).value;
     // Rebuilt as the index grows, so a photo sent a moment ago shows up.
-    ref.watch(searchIndexerProvider.select((s) => s.messages));
+    final indexer = ref.watch(searchIndexerProvider);
+    if (_waitingOn != null && !identical(_waitingOn, indexer)) {
+      // Switched on, or ready now: worth asking again.
+      _waitingOn = null;
+    }
+    if (roomId != null) {
+      final epoch = ref
+          .read(searchIndexerProvider.notifier)
+          .historyEpoch(roomId);
+      if (_historyRoom == roomId && _seenEpoch != epoch) {
+        // The indexer forgot how far it got in this room (index cleared), or
+        // a gap gave it newer history to fill in: the start of the room seen
+        // before may no longer be. A load still running stays: the indexer
+        // would only hand back the same one.
+        _moreHistory = true;
+        _waitingOn = null;
+      }
+      _seenEpoch = epoch;
+    }
     final text = context.text;
 
     if (roomId == null) {
       return Center(child: Text(l10n.noRoomOpen, style: text.timestamp));
     }
+    _resetFor(roomId);
 
     var query = SearchQuery.parse(_words, complete: true);
     if (_kind == MediaKind.links) {
@@ -89,7 +243,11 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     key: Key('media_kind_${kind.name}'),
                     label: kind.label,
                     selected: kind == _kind,
-                    onTap: () => setState(() => _kind = kind),
+                    onTap: () => setState(() {
+                      _kind = kind;
+                      _limit = kMediaTabMax;
+                      _atEnd = false;
+                    }),
                   ),
                 ),
             ],
@@ -99,7 +257,11 @@ class _MediaTabState extends ConsumerState<MediaTab> {
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
           child: TextField(
             key: const Key('media_search'),
-            onChanged: (value) => setState(() => _words = value),
+            onChanged: (value) => setState(() {
+              _words = value;
+              _limit = kMediaTabMax;
+              _atEnd = false;
+            }),
             style: text.messageBody,
             decoration: InputDecoration(
               isDense: true,
@@ -120,45 +282,127 @@ class _MediaTabState extends ConsumerState<MediaTab> {
                     query,
                     roomIds: {roomId},
                     kinds: kinds,
-                    limit: kMediaTabMax,
+                    limit: _limit,
                   ),
                   builder: (context, snapshot) {
+                    final done =
+                        snapshot.connectionState == ConnectionState.done;
                     final hits = snapshot.data ?? const <IndexHit>[];
+                    final footer = _HistoryFooter(
+                      loading: _loading || (_canLoad && _burst > 0),
+                      more: _canLoad,
+                      onLoad: () => _loadOlderByHand(roomId),
+                    );
                     if (hits.isEmpty) {
-                      return Center(
-                        child: Text(
-                          snapshot.connectionState == ConnectionState.done
-                              ? l10n.noMediaKindYet(_kind.name)
-                              : '',
-                          key: const Key('media_empty'),
-                          style: text.timestamp,
-                        ),
-                      );
+                      if (done) _reachedEnd(roomId, 0);
+                      if (done && !_canLoad && !_loading) {
+                        return Center(
+                          child: Text(
+                            l10n.noMediaKindYet(_kind.name),
+                            key: const Key('media_empty'),
+                            style: text.timestamp,
+                          ),
+                        );
+                      }
+                      return Center(child: done ? footer : null);
                     }
                     final client = ref.read(clientProvider);
                     final results = messageResults(client, hits);
+                    if (done && _atEnd) _reachedEnd(roomId, hits.length);
+                    final end = hits.length >= _limit
+                        ? const SizedBox(height: 1)
+                        : footer;
+
+                    // A new scroll position for each list, so a short one
+                    // reports its metrics (and so its end) afresh.
+                    final listKey = ValueKey((roomId, _kind, _words));
+                    final Widget list;
                     if (_kind == MediaKind.photos) {
-                      return GridView.count(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 4,
-                        crossAxisSpacing: 4,
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                      list = CustomScrollView(
+                        key: listKey,
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                            sliver: SliverGrid.count(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 4,
+                              crossAxisSpacing: 4,
+                              children: [
+                                for (final r in results) _PhotoTile(result: r),
+                              ],
+                            ),
+                          ),
+                          SliverToBoxAdapter(child: end),
+                          const SliverPadding(
+                            padding: EdgeInsets.only(bottom: 10),
+                          ),
+                        ],
+                      );
+                    } else {
+                      list = ListView(
+                        key: listKey,
+                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
                         children: [
-                          for (final r in results) _PhotoTile(result: r),
+                          for (final r in results)
+                            _MediaRow(
+                              result: r,
+                              link: _kind == MediaKind.links,
+                            ),
+                          end,
                         ],
                       );
                     }
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-                      children: [
-                        for (final r in results)
-                          _MediaRow(result: r, link: _kind == MediaKind.links),
-                      ],
+                    // Scrolled near the end, or a list too short to scroll.
+                    return NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (n) => _scrolled(n.metrics),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (n) => _scrolled(n.metrics),
+                        child: list,
+                      ),
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// The end of the list: a spinner while older history loads, a button once
+/// the tab stopped loading on its own, nothing at the start of the room.
+class _HistoryFooter extends StatelessWidget {
+  const _HistoryFooter({
+    required this.loading,
+    required this.more,
+    required this.onLoad,
+  });
+
+  final bool loading;
+  final bool more;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!more) return const SizedBox(height: 1);
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: loading
+            ? SizedBox.square(
+                key: const Key('media_history_loading'),
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.textMuted,
+                ),
+              )
+            : TextButton(
+                key: const Key('media_history_more'),
+                onPressed: onLoad,
+                child: Text(l10n.loadOlderMessages),
+              ),
+      ),
     );
   }
 }
@@ -219,7 +463,13 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
   Future<ImageProvider?> _load() async {
     final message = widget.result.message;
     final room = ref.read(clientProvider).getRoomById(message.roomId);
-    final Event? event = await room?.getEventById(message.eventId);
+    // Photos from server history are not in the store: the indexer kept
+    // them, which saves one request per tile.
+    final Event? event =
+        ref
+            .read(searchIndexerProvider.notifier)
+            .historyEvent(message.roomId, message.eventId) ??
+        await room?.getEventById(message.eventId);
     if (event == null) return null;
     return resolveAttachmentImage(
       event,
@@ -233,7 +483,9 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
     final message = widget.result.message;
     return Hoverable(
       key: Key('media_photo_${message.eventId}'),
-      onTap: () => jumpToMessage(ref, message.roomId, message.eventId),
+      // Deep: the tab lists messages from far back in the room.
+      onTap: () =>
+          jumpToMessage(ref, message.roomId, message.eventId, deep: true),
       builder: (context, hovered) => ClipPath(
         clipper: ShapeBorderClipper(shape: context.shapes.row()),
         child: Stack(
@@ -275,7 +527,9 @@ class _MediaRow extends ConsumerWidget {
     final message = result.message;
     return Hoverable(
       key: Key('media_row_${message.eventId}'),
-      onTap: () => jumpToMessage(ref, message.roomId, message.eventId),
+      // Deep: the tab lists messages from far back in the room.
+      onTap: () =>
+          jumpToMessage(ref, message.roomId, message.eventId, deep: true),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

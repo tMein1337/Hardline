@@ -82,7 +82,10 @@ support directory (`matrix/`).
 - **Attachments** are cached inside the same database, not as files
   (`core/storage/hardline_store.dart`), so they are protected the same way.
 - **Search index:** an FTS5 table in the same file
-  (`features/search/search_index.dart`).
+  (`features/search/search_index.dart`). The Media tab reads from it and, at
+  the end of its list, has `SearchIndexer.loadOlder` page older history from
+  the server into it (`/messages` directly, so the open chat timeline is not
+  filled).
 
 What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 

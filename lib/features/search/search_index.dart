@@ -199,6 +199,38 @@ class SearchIndex {
     return added;
   }
 
+  /// When the newest message of [roomId] in the index was sent, in
+  /// milliseconds since the epoch, of those sent before [below] if given;
+  /// null for a room with none.
+  Future<int?> newest(String roomId, {int? below}) async {
+    final rows = await _db.rawQuery(
+      'SELECT max(ts) AS ts FROM $_rows WHERE room_id = ?'
+      '${below == null ? '' : ' AND ts < ?'}',
+      [roomId, ?below],
+    );
+    return rows.first['ts'] as int?;
+  }
+
+  /// Which of [eventIds] are in the index.
+  Future<Set<String>> existing(Iterable<String> eventIds) async {
+    final ids = eventIds.toSet().toList();
+    final found = <String>{};
+    // SQLite caps the number of `?` in one statement.
+    for (var i = 0; i < ids.length; i += 500) {
+      final part = ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+      final rows = await _db.query(
+        _rows,
+        columns: ['event_id'],
+        where: 'event_id IN (${List.filled(part.length, '?').join(', ')})',
+        whereArgs: part,
+      );
+      for (final row in rows) {
+        found.add(row['event_id']! as String);
+      }
+    }
+    return found;
+  }
+
   /// Replaces the text of [eventId] with that of an edit [sender] sent at
   /// [timestamp].
   ///

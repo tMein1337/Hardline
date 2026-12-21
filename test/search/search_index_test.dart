@@ -78,6 +78,15 @@ void main() {
     expect((await index.stats()).messages, 1);
   });
 
+  test('says which events it holds, past the statement limit', () async {
+    await index.add([for (var i = 0; i < 600; i += 2) msg('$i', 'm$i')]);
+    final asked = [for (var i = 0; i < 600; i++) '\$$i'];
+    final found = await index.existing(asked);
+    expect(found, hasLength(300));
+    expect(found, contains(r'$598'));
+    expect(found, isNot(contains(r'$599')));
+  });
+
   test('narrows by room, sender, kind, link and date', () async {
     await index.add([
       msg('1', 'photo of the build', kind: IndexedKind.image, ts: 10),
