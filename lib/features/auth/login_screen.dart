@@ -259,8 +259,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // Should the browser not store it, an account would count as staying
     // whatever the box says: no attempt then. A failed attempt puts back
     // what was stored: the choice belongs to a sign-in that worked.
-    final stayKey =
-        pending?.storageKey ?? ref.read(activeClientProvider).storageKey;
+    final stayKey = kIsWeb
+        ? pending?.storageKey ?? ref.read(activeClientProvider).storageKey
+        : '';
     final storedChoice = kIsWeb ? storedStayChoice(stayKey) : null;
     if (kIsWeb && !setStaysLoggedIn(stayKey, _stay)) {
       login.showError(l10n.webNoStorage);
