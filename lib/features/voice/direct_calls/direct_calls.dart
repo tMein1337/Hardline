@@ -111,7 +111,31 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   }
 
   Future<void> setCameraOff(bool off) async {
-    await _call?.setLocalVideoMuted(off);
+    final call = _call;
+    if (call == null) return;
+    // A call with no picture yet (answered without the camera after a
+    // refusal) gets one by asking again, and the SDK hangs up when that
+    // fails. So a browser is asked first, and a refusal only leaves the
+    // camera off.
+    final picture =
+        call.localUserMediaStream?.stream?.getVideoTracks().isNotEmpty ?? false;
+    if (kIsWeb && !off && !picture) {
+      try {
+        final probe = await rtc.navigator.mediaDevices.getUserMedia({
+          'audio': true,
+          'video': true,
+        });
+        for (final track in probe.getTracks()) {
+          await track.stop();
+        }
+      } catch (error) {
+        if (microphoneProblemOf(error) == null) rethrow;
+        debugPrint('[voice] the browser would not give the camera: $error');
+        notifyListeners();
+        return;
+      }
+    }
+    await call.setLocalVideoMuted(off);
     notifyListeners();
   }
 

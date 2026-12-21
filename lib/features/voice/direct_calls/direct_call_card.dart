@@ -247,7 +247,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
           call.isMicrophoneMuted ? l10n.unmute : l10n.mute,
           () => widget.calls.setMuted(!call.isMicrophoneMuted),
         ),
-        if (video)
+        if (video && !widget.calls.micUnavailable)
           round(
             call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,
             call.isLocalVideoMuted ? l10n.turnCamera : l10n.turnCameraOff,
@@ -423,7 +423,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
           call.isMicrophoneMuted ? colors.danger : colors.textOnAccent,
           () => widget.calls.setMuted(!call.isMicrophoneMuted),
         ),
-        if (video)
+        if (video && !widget.calls.micUnavailable)
           button(
             const Key('direct_call_camera'),
             call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,
