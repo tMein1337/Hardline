@@ -11,10 +11,28 @@ import '../home/home_view.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/selection_providers.dart';
 import '../../l10n/l10n.dart';
+import '../voice/call_controller_provider.dart';
+import '../voice/call_view_provider.dart';
+import 'phone_call.dart';
 import 'phone_chat.dart';
 import 'phone_chats.dart';
 import 'phone_layout.dart';
 import 'phone_you.dart';
+
+/// Whether a call is up, for the bar over the tabs: told apart from the
+/// controller's other news, so the tabs are not rebuilt for each of them.
+final _inCallProvider = NotifierProvider<_InCall, bool>(_InCall.new);
+
+class _InCall extends Notifier<bool> {
+  @override
+  bool build() {
+    final controller = ref.watch(callControllerProvider);
+    void update() => state = controller.isInCall;
+    controller.addListener(update);
+    ref.onDispose(() => controller.removeListener(update));
+    return controller.isInCall;
+  }
+}
 
 /// The three tabs of the phone layout.
 enum PhoneTab { home, chats, you }
@@ -99,12 +117,28 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
     }
     final media = MediaQuery.of(context);
     final safe = media.padding;
-    // The tab pages end above the tab bar, which is laid over them.
+    // The tab pages end above the tab bar, which is laid over them, and
+    // above the call bar while a call runs.
     const barHeight = 64.0;
     final barBottom = safe.bottom > 0 ? safe.bottom : 8.0;
+    final controller = ref.watch(callControllerProvider);
+    final callBar = ref.watch(_inCallProvider);
+    // A call that starts on a phone opens full screen, even after an earlier
+    // one was made small (which asked for the chat over the call).
+    ref.listen(_inCallProvider, (was, now) {
+      if (now && !(was ?? false)) {
+        ref.read(timelinePreferredProvider.notifier).showCall();
+      }
+    });
     final pages = MediaQuery(
       data: media.copyWith(
-        padding: safe.copyWith(bottom: barBottom + barHeight + 8),
+        padding: safe.copyWith(
+          bottom:
+              barBottom +
+              barHeight +
+              8 +
+              (callBar ? kPhoneCallBarHeight + 8 : 0),
+        ),
       ),
       child: Padding(
         padding: EdgeInsets.only(top: safe.top),
@@ -134,6 +168,37 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
             child: _TabBar(
               tab: tab,
               onTap: (next) => ref.read(phoneTabProvider.notifier).show(next),
+            ),
+          ),
+          // The call, made small: over the tabs, under an open chat (which
+          // shows it under its own header).
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: barBottom + barHeight + 8,
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, 8 / kPhoneCallBarHeight),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: callBar
+                  ? ListenableBuilder(
+                      key: const Key('phone_call_bar_layer'),
+                      listenable: controller,
+                      builder: (context, _) =>
+                          PhoneCallBar(controller: controller),
+                    )
+                  : const SizedBox.shrink(key: Key('phone_no_call_bar')),
             ),
           ),
           Positioned.fill(

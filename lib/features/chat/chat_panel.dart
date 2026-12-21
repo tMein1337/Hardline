@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../common/measure_size.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/side_card_button.dart';
+import '../phone/phone_call.dart';
 import '../phone/phone_layout.dart';
 import '../home/home_view.dart';
 import '../rooms/room_list_provider.dart';
@@ -185,25 +186,21 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
       ),
     );
 
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        // In the call, the stage takes the whole base plate: it has its own
-        // top bar, and the chat is a button away in its control bar.
-        if (controller.isInCallFor(roomId) && !timeline) {
-          return CallStage(roomId: roomId);
-        }
-        return Stack(
-          children: [
-            // The background is the shell's, under the whole window.
-            Positioned.fill(child: conversation),
-            Positioned(
-              left: margin,
-              right: margin,
-              top: safe.top + margin,
-              child: MeasureSize(
-                onChange: _setHeader,
-                child: FloatingCard(
+    final chat = Stack(
+      children: [
+        // The background is the shell's, under the whole window.
+        Positioned.fill(child: conversation),
+        Positioned(
+          left: margin,
+          right: margin,
+          top: safe.top + margin,
+          child: MeasureSize(
+            onChange: _setHeader,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FloatingCard(
                   key: const Key('chat_header_card'),
                   // The pins ride in the header's card, so the list below
                   // makes room for them through the same measurement.
@@ -220,9 +217,54 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     ],
                   ),
                 ),
-              ),
+                // A running call, under the header on a phone: there is no
+                // room list beside the chat to show it.
+                if (phone) PhoneCallStrip(roomId: roomId),
+              ],
             ),
-          ],
+          ),
+        ),
+      ],
+    );
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        // In the call, the stage takes the whole base plate: it has its own
+        // top bar, and the chat is a button away in its control bar. On a
+        // phone it is the whole screen, sliding up from below.
+        final onStage = controller.isInCallFor(roomId) && !timeline;
+        if (!phone) {
+          if (onStage) return CallStage(roomId: roomId);
+          return chat;
+        }
+        final still = MediaQuery.disableAnimationsOf(context);
+        return AnimatedSwitcher(
+          duration: still ? Duration.zero : const Duration(milliseconds: 220),
+          reverseDuration: still
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) =>
+              child.key == const ValueKey('phone_call_layer')
+              ? SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, 1),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                )
+              : child,
+          child: onStage
+              ? KeyedSubtree(
+                  key: const ValueKey('phone_call_layer'),
+                  child: PhoneCallStage(roomId: roomId),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey('phone_chat_layer'),
+                  child: chat,
+                ),
         );
       },
     );

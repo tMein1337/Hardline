@@ -76,6 +76,9 @@ jobs:
       - name: Fallback fonts, served by the app itself
         run: tool/web/fetch_fonts.sh
 
+      - name: Call encryption worker
+        run: tool/web/build_e2ee_worker.sh
+
       - name: Build
         run: flutter build web --release
 

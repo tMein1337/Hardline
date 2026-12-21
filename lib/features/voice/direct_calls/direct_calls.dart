@@ -9,6 +9,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:matrix/matrix.dart';
 import 'package:webrtc_interface/webrtc_interface.dart' as webrtc;
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../call_sounds.dart';
 import '../voice_prefs_controller.dart';
@@ -45,17 +47,97 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   /// When it was answered, for the timer on the card.
   DateTime? connectedAt;
 
+  /// In a browser: the microphone was refused, missing or held elsewhere,
+  /// so this call goes on listen only rather than ending.
+  bool get micUnavailable => (mediaDevices as _CallMediaDevices).unavailable;
+
   /// Rings [userId] in [room], with the camera when [video].
   Future<void> start(Room room, String userId, {bool video = false}) async {
-    if (_call != null) throw StateError(l10n.callAlreadyGoing);
-    await _voip.inviteToCall(
-      room,
-      video ? CallType.kVideo : CallType.kVoice,
-      userId: userId,
-    );
+    if (_call != null || _starting) throw StateError(l10n.callAlreadyGoing);
+    // Taken before the browser is asked: a second tap while its prompt is
+    // open would otherwise place a second call.
+    _starting = true;
+    try {
+      await _start(room, userId, video: video);
+    } finally {
+      _starting = false;
+    }
   }
 
+  bool _starting = false;
+
+  Future<void> _start(Room room, String userId, {required bool video}) async {
+    // An outgoing call cannot go on listen only: with nothing to send, no
+    // offer is made and the other side is never rung. So a browser is asked
+    // here, with what the SDK would ask for, and a refusal is said here
+    // rather than ringing forever. What it gives is handed to the SDK's own
+    // request, so the browser is asked once.
+    final media = mediaDevices as _CallMediaDevices;
+    if (kIsWeb) {
+      media
+        ..microphone = _microphone()
+        ..incoming = false
+        ..first = true;
+      try {
+        media.prepared = await media.getUserMedia({
+          'audio': _micConstraints,
+          'video': video ? _camConstraints : false,
+        });
+      } catch (error) {
+        final problem = microphoneProblemOf(error);
+        if (problem == null) rethrow;
+        throw StateError(switch (problem) {
+          MicProblem.refused => l10n.micBlocked,
+          MicProblem.missing => l10n.micMissing,
+          MicProblem.busy => l10n.micBusy,
+        });
+      }
+    }
+    try {
+      await _voip.inviteToCall(
+        room,
+        video ? CallType.kVideo : CallType.kVoice,
+        userId: userId,
+      );
+    } finally {
+      // Not taken: the call failed before it asked.
+      final unused = media.prepared;
+      media.prepared = null;
+      for (final track in unused?.getTracks() ?? const []) {
+        await track.stop();
+      }
+    }
+  }
+
+  // The SDK's own (`UserMediaConstraints`, not exported).
+  static const _micConstraints = <String, Object>{
+    'echoCancellation': true,
+    'noiseSuppression': true,
+    'autoGainControl': false,
+  };
+  static const _camConstraints = <String, Object>{
+    'width': 1280,
+    'height': 720,
+    'facingMode': 'user',
+  };
+
   Future<void> answer() async => _call?.answer();
+
+  /// Answers a video call without the camera. The camera was opened while
+  /// it rang, so its track is switched off before the answer goes out, not
+  /// after: otherwise the caller would see a moment of it. The mute is then
+  /// told to the other side the usual way.
+  Future<void> answerWithoutCamera() async {
+    final call = _call;
+    if (call == null) return;
+    for (final track
+        in call.localUserMediaStream?.stream?.getVideoTracks() ?? const []) {
+      track.enabled = false;
+    }
+    await call.answer();
+    await call.setLocalVideoMuted(true);
+    notifyListeners();
+  }
 
   Future<void> decline() async => _call?.reject();
 
@@ -70,6 +152,16 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   Future<void> setCameraOff(bool off) async {
     await _call?.setLocalVideoMuted(off);
     notifyListeners();
+  }
+
+  /// Whether the camera can be switched at all. In a browser, a call that
+  /// went on without a picture (the camera refused while it rang) has none
+  /// to switch: getting one means asking again, and the SDK hangs up the
+  /// whole call when that is refused. So the button is not offered there.
+  bool get canSwitchCamera {
+    if (!kIsWeb) return true;
+    return _call?.localUserMediaStream?.stream?.getVideoTracks().isNotEmpty ??
+        false;
   }
 
   void _follow(CallSession session) {
@@ -152,7 +244,11 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   @override
   Future<void> registerListeners(CallSession session) async {
     final mic = _microphone();
-    (mediaDevices as _CallMediaDevices).microphone = mic;
+    (mediaDevices as _CallMediaDevices)
+      ..microphone = mic
+      ..incoming = session.direction == CallDirection.kIncoming
+      ..first = true
+      ..unavailable = false;
   }
 
   @override
@@ -179,7 +275,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   bool get isWeb => kIsWeb;
 
   @override
-  bool get canHandleNewCall => _call == null;
+  bool get canHandleNewCall => _call == null && !_starting;
 
   @override
   EncryptionKeyProvider? get keyProvider => null;
@@ -194,10 +290,65 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 class _CallMediaDevices extends webrtc.MediaDevices {
   String? microphone;
 
+  /// See [DirectCalls.micUnavailable].
+  bool unavailable = false;
+
+  /// Whether the call asking is one being answered. Only those may go on
+  /// listen only; see [DirectCalls.start].
+  bool incoming = false;
+
+  /// Whether the next request is the call's first. Only that one falls
+  /// back: later ones (the camera switched on mid-call) replace the tracks
+  /// that work with whatever comes back, so a refusal there must stay one.
+  bool first = false;
+
+  /// Asked for already by [DirectCalls.start]; the SDK's request gets it.
+  webrtc.MediaStream? prepared;
+
   webrtc.MediaDevices get _system => rtc.navigator.mediaDevices;
 
   @override
-  Future<webrtc.MediaStream> getUserMedia(Map<String, dynamic> constraints) {
+  Future<webrtc.MediaStream> getUserMedia(
+    Map<String, dynamic> constraints,
+  ) async {
+    final ready = prepared;
+    if (ready != null) {
+      prepared = null;
+      first = false;
+      return ready;
+    }
+    final fallBack = first;
+    first = false;
+    if (!kIsWeb || !fallBack) return _ask(constraints);
+    // The SDK asks while the call still rings, and hangs up when that
+    // fails. A browser that refuses, or has no microphone to give, should
+    // not end the call unseen: without the camera first, then, for a call
+    // being answered, with nothing, listen only, like a voice channel.
+    try {
+      return await _ask(constraints);
+    } catch (error) {
+      if (microphoneProblemOf(error) == null) rethrow;
+      if (constraints['video'] != null && constraints['video'] != false) {
+        try {
+          return await _ask({...constraints, 'video': false});
+        } catch (error) {
+          if (microphoneProblemOf(error) == null) rethrow;
+        }
+      }
+      if (!incoming) rethrow;
+      debugPrint('[voice] direct call goes on listen only: $error');
+      unavailable = true;
+      // A video call still shows the person, if only the microphone failed.
+      if (constraints['video'] != null && constraints['video'] != false) {
+        try {
+          return await _ask({...constraints, 'audio': false});
+        } catch (_) {}
+      }
+      return rtc.createLocalMediaStream('hardline-listen-only');
+    }
+  }
+
+  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) {
     final mic = microphone;
     final audio = constraints['audio'];
     if (mic != null && audio is Map) {
@@ -205,9 +356,16 @@ class _CallMediaDevices extends webrtc.MediaDevices {
         ...constraints,
         'audio': {
           ...audio,
-          'optional': [
-            {'sourceId': mic},
-          ],
+          // A browser reads only the standard constraint; `sourceId` is the
+          // native plugins'. Ideal rather than exact, so a microphone
+          // unplugged since it was chosen falls back to the default instead
+          // of failing the call.
+          if (kIsWeb)
+            'deviceId': {'ideal': mic}
+          else
+            'optional': [
+              {'sourceId': mic},
+            ],
         },
       };
     }

@@ -201,6 +201,8 @@
   "apr": "Apr",
   "april": "April",
   "archive": "Archive",
+  "askAudioWhenSharing": "Ask for audio when sharing",
+  "askAudioWhenSharingHint": "Your browser then offers to send the sound of a tab or of the whole system.",
   "askBeforeOpeningLink": "Ask before opening a link",
   "askEachTime": "Ask each time",
   "askEachTimeOpens": "Ask each time opens the picker.",
@@ -327,6 +329,7 @@
   "callAlreadyGoing": "A call is already going on.",
   "callEnded": "Call ended",
   "callFullscreen": "call fullscreen",
+  "callInProgress": "Call in progress",
   "callInterface": "A call interface",
   "callName": "In call · {name}",
   "@callName": {
@@ -368,6 +371,7 @@
   "callsSystemWide": "Calls · system-wide",
   "callsTonight": "Calls tonight at 8?",
   "camera": "Camera on",
+  "cameraLabel": "Camera",
   "cancelReplyOrEdit": "Cancel reply or edit",
   "canOnlyReachedAddress": "It can only be reached by address, or by invitation.",
   "canUseHardlineNormal": "You can use Hardline as normal.",
@@ -608,7 +612,10 @@
   "confirm2": "Confirm",
   "conflict": "Conflict",
   "connecting": "Connecting…",
+  "connectionBad": "Bad",
   "connectionFailed": "Connection failed",
+  "connectionGood": "Good",
+  "connectionWeak": "Weak",
   "contentJSON": "Content (JSON)",
   "contentMustJSONObject": "The content must be a JSON object.",
   "continueBrowser": "Continue in browser",
@@ -939,6 +946,7 @@
   },
   "couldNotSwitchAccount": "Could not switch account",
   "couldNotSwitchCamera": "Could not switch the camera on.",
+  "couldNotSwitchMicrophone": "Could not switch the microphone on.",
   "couldNotUnpinMessage": "Could not unpin the message: {error}",
   "@couldNotUnpinMessage": {
     "placeholders": {
@@ -1087,6 +1095,7 @@
       "deviceId": {}
     }
   },
+  "devicesAfterPermission": "Your browser lists them once you allow the microphone in a call.",
   "deviceSMessagesKeys": "This device's data is encrypted. Enter the passphrase to open it.",
   "deviceWillSignedOut": "This device will be signed out and its message history removed from this computer.",
   "devicesHowCallsLook": "Your devices, and how calls look and behave.",
@@ -1977,6 +1986,7 @@
   "listSeparator": ", ",
   "listedHomeserverSDirectory": "Listed in this homeserver's directory",
   "listening": "Listening",
+  "listenOnly": "Listen only",
   "listsComeQuickPatch": "• Lists come from each release's “Quick patch notes”\n• Release notes ↗ opens the full text on GitHub",
   "liveCAMShownPeople": "LIVE and CAM are shown for people using Hardline. “?” means another app: its call entry does not say what it sends.",
   "liveNow": "Live now",
@@ -2146,6 +2156,19 @@
   "messagesRoomEndEnd": "Messages in this room are end-to-end encrypted",
   "messagesStayEncryptedEither": "Messages stay encrypted; only the link is looked up. Loading yourself works only for sites allowed under More.",
   "messagesWrittenMarkdown": "Messages are written in Markdown",
+  "micBlocked": "Microphone blocked",
+  "micBlockedChrome": "Allow it with the icon left of the address, then try again.",
+  "micBlockedFirefox": "Allow it with the crossed-out microphone in the address bar, then try again.",
+  "micBlockedLabel": "Blocked",
+  "micBlockedListening": "You can still hear everyone.",
+  "micBlockedOther": "Allow it in your browser's site settings, then try again.",
+  "micBlockedSafari": "Allow it under aA › Website Settings › Microphone, then try again.",
+  "micBusy": "Microphone in use",
+  "micBusyHint": "Another app is using it. Close it, then try again.",
+  "micLabel": "Mic",
+  "micMissing": "No microphone found",
+  "micMissingHint": "Connect one, then try again.",
+  "micMutedLabel": "Muted",
   "messagescountAskingServer": "{messagesCount} · asking the server…",
   "@messagescountAskingServer": {
     "placeholders": {
@@ -2158,6 +2181,7 @@
   "microphoneProcessing": "Microphone processing",
   "microphoneQuality": "Microphone quality",
   "mightDelayStartupTime": "Might delay startup time.",
+  "minimizeCall": "Minimize call",
   "mixed": "Mixed",
   "moderator": "Moderator",
   "monitor": "Monitor",
@@ -2619,6 +2643,12 @@
   },
   "nameCustomised": "{name} (customised)",
   "@nameCustomised": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "nameIsSpeaking": "{name} is speaking",
+  "@nameIsSpeaking": {
     "placeholders": {
       "name": {}
     }
@@ -3130,6 +3160,7 @@
       "people": {}
     }
   },
+  "peopleInCall": "People in the call",
   "peopleTypingRecentlyActive": "People typing or recently active",
   "peopleVoiceChannels": "People in voice channels",
   "peopleWhoAsk": "People who ask",
@@ -3305,6 +3336,7 @@
       "now": {}
     }
   },
+  "pushToTalkTabInFront": "Only while Hardline's tab is in front.",
   "pushToTalkWaiting": "Push to talk: nothing is sent until you hold the key.",
   "pushToTalkWatchFailed": "Windows would not report this key. Nobody hears you until it does.",
   "pushedNewRoomList": "Pushed the new room list.",
@@ -4039,6 +4071,7 @@
   "summaryHomeWherePeople": "The summary on Home: where the people you follow are.",
   "surfaces": "Surfaces",
   "swapChats": "Swap chats",
+  "switchCamera": "Switch camera",
   "switchLabel": "Switch",
   "switchingAccount": "Switching account…",
   "symbols": "Symbols",
@@ -4546,12 +4579,14 @@
   "voicePeople": "# voice · 3 people",
   "voiceRoom": "voice room",
   "voiceVideo": "Voice and video",
+  "voiceVideoSettings": "Voice and video settings",
   "votesResultsAfterPoll": "{votes} · Results after the poll ends",
   "@votesResultsAfterPoll": {
     "placeholders": {
       "votes": {}
     }
   },
+  "waitingForOthers": "Waiting for others",
   "waitingOwnSession": "Waiting for {ownSession}",
   "@waitingOwnSession": {
     "placeholders": {
@@ -4692,6 +4727,7 @@
   "windowsSetupRunsRestarts": "• Windows: the setup runs and restarts Hardline.",
   "withdrawInvitation": "Withdraw invitation",
   "withoutSummaryOnlyKnows": "Without this, the summary fills in as you use the app. With it, each room's recent history is fetched at start-up: complete at once, at the cost of a few seconds and one request per room.",
+  "withVideo": "With video",
   "wordKeywordAlready": "\"{word}\" is a keyword already.",
   "@wordKeywordAlready": {
     "placeholders": {

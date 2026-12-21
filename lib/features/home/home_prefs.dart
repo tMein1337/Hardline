@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
-import '../voice/calls_available.dart';
 
 /// The cards Home and a space's overview can show, in their default order.
 enum HomeCard {
@@ -48,10 +47,6 @@ enum HomeCard {
   /// Whether a space's overview offers it.
   final bool inSpace;
 
-  /// Whether this build can fill it: "Live now" lists calls, which the web
-  /// build cannot join, so there it is left out rather than shown empty.
-  bool get available => this != live || callsAvailable;
-
   /// What it says in the card gallery of a space, where everything is about
   /// that space.
   String describe({required bool space}) => switch (this) {
@@ -64,14 +59,14 @@ enum HomeCard {
 /// The cards Home offers, in their default order.
 final homeCards = [
   for (final card in HomeCard.values)
-    if (card.onHome && card.available) card,
+    if (card.onHome) card,
 ];
 
 /// The cards a space's overview offers, in their default order: its rooms
 /// before what comes from people you follow, because they are what the
 /// overview used to be.
 final spaceCards = [
-  if (HomeCard.live.available) HomeCard.live,
+  HomeCard.live,
   HomeCard.forYou,
   HomeCard.unread,
   HomeCard.rooms,
@@ -96,7 +91,7 @@ class HomeLayout {
 
   List<HomeCard> get visible => [
     for (final card in order)
-      if (!hidden.contains(card) && card.available) card,
+      if (!hidden.contains(card)) card,
   ];
 
   @override

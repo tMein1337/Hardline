@@ -447,6 +447,15 @@ class AudioCaptureOptions extends LocalTrackOptions implements AudioProcessingOp
           <String, dynamic>{'googTypingNoiseDetection': typingNoiseDetection},
         ];
       }
+      // Hardline patch: a browser reads the processing switches only as plain
+      // constraints; it ignores the legacy `optional` list, and with a
+      // deviceId upstream sent neither. Without them the switches did
+      // nothing and the browser's defaults applied.
+      if (kIsWeb) {
+        constraints['echoCancellation'] = echoCancellation;
+        constraints['noiseSuppression'] = noiseSuppression;
+        constraints['autoGainControl'] = autoGainControl;
+      }
     }
 
     if (deviceId != null && deviceId!.isNotEmpty) {

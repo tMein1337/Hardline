@@ -229,12 +229,16 @@ Uint8List _littleEndian(Int16List pcm) {
 ///  * **macOS:** `NSSound`, through the `hardline/sound` channel in the runner.
 ///  * **Linux:** the PulseAudio simple API, which PipeWire also serves, in a
 ///    short-lived isolate because it blocks until the sound has played.
+///  * **Browser:** an `<audio>` element per cue.
 ///
 /// It goes to the default output rather than the device chosen for the call:
 /// none of these APIs can pick a device by WebRTC's id, and the default is
 /// where every other notification sound of the system goes too.
 void playCallSound(CallSound sound) {
-  if (kIsWeb) return;
+  if (kIsWeb) {
+    playBrowserCallSound(sound);
+    return;
+  }
   try {
     if (Platform.isWindows) {
       playWindowsCallSound(sound);

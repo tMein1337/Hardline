@@ -56,6 +56,17 @@ itself, because the plugin keeps one process-wide instance.
   (adaptive stream). `VideoTrack.setExternalView` counts a view drawn
   elsewhere, at the size it is drawn.
 
+## Why: microphone processing in the browser
+
+- **livekit_client** hands a browser echo cancellation, noise suppression
+  and gain control only in the legacy `optional` list, which browsers
+  ignore, and drops them entirely once a microphone is chosen by id. The
+  patch passes them as plain constraints (`lib/src/track/options.dart`).
+- **livekit_client** notices a capture that the browser ends (permission
+  taken back, device unplugged) only on a track's first capture; every
+  restart, and so every unmute, replaced it unwatched. The patch watches the
+  new one too (`lib/src/track/local/local.dart`).
+
 ## Updating
 
 To move to a newer upstream version: replace the directory with the new

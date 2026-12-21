@@ -254,6 +254,7 @@ class VoicePrefsState {
     this.deafened = false,
     this.shareSystemAudio = false,
     this.shareAllProgramsAudio = false,
+    this.askAudioWhenSharing = true,
     this.verboseCallLog = false,
     this.micThresholdDb = kDefaultThresholdDb,
     this.micGainDb = 0,
@@ -297,6 +298,12 @@ class VoicePrefsState {
   /// Someone who chose the narrower sharing, or restored settings from
   /// Windows, has not agreed to that. Off by default, like the other.
   final bool shareAllProgramsAudio;
+
+  /// In a browser: whether sharing asks the browser for sound as well. The
+  /// browser's own dialog then offers it where it can (a tab's sound in
+  /// Chrome and Edge, the screen's on Windows), and the person decides
+  /// there, so this is on by default unlike the two above.
+  final bool askAudioWhenSharing;
 
   /// Pipe livekit_client's own log to the console.
   ///
@@ -448,6 +455,7 @@ class VoicePrefsState {
     bool? deafened,
     bool? shareSystemAudio,
     bool? shareAllProgramsAudio,
+    bool? askAudioWhenSharing,
     bool? verboseCallLog,
     double? micThresholdDb,
     double? micGainDb,
@@ -472,6 +480,7 @@ class VoicePrefsState {
     deafened: deafened ?? this.deafened,
     shareSystemAudio: shareSystemAudio ?? this.shareSystemAudio,
     shareAllProgramsAudio: shareAllProgramsAudio ?? this.shareAllProgramsAudio,
+    askAudioWhenSharing: askAudioWhenSharing ?? this.askAudioWhenSharing,
     verboseCallLog: verboseCallLog ?? this.verboseCallLog,
     micThresholdDb: micThresholdDb ?? this.micThresholdDb,
     micGainDb: micGainDb ?? this.micGainDb,
@@ -499,6 +508,7 @@ class VoicePrefsState {
     'deafened': deafened,
     'shareSystemAudio': shareSystemAudio,
     'shareAllProgramsAudio': shareAllProgramsAudio,
+    'askAudioWhenSharing': askAudioWhenSharing,
     'verboseCallLog': verboseCallLog,
     'meterScale': kMeterScale,
     'micThresholdDb': micThresholdDb,
@@ -534,6 +544,7 @@ class VoicePrefsState {
       deafened: json['deafened'] == true,
       shareSystemAudio: json['shareSystemAudio'] == true,
       shareAllProgramsAudio: json['shareAllProgramsAudio'] == true,
+      askAudioWhenSharing: json['askAudioWhenSharing'] != false,
       verboseCallLog: json['verboseCallLog'] == true,
       // A stored threshold outside the slider's range would be a gate nobody
       // could reopen from the settings screen.
@@ -600,6 +611,7 @@ class VoicePrefsState {
           deafened == other.deafened &&
           shareSystemAudio == other.shareSystemAudio &&
           shareAllProgramsAudio == other.shareAllProgramsAudio &&
+          askAudioWhenSharing == other.askAudioWhenSharing &&
           verboseCallLog == other.verboseCallLog &&
           micThresholdDb == other.micThresholdDb &&
           micGainDb == other.micGainDb &&
@@ -626,6 +638,7 @@ class VoicePrefsState {
     deafened,
     shareSystemAudio,
     shareAllProgramsAudio,
+    askAudioWhenSharing,
     verboseCallLog,
     micThresholdDb,
     micGainDb,

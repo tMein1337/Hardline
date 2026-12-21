@@ -34,6 +34,9 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 /// Cheap when it is not needed: if the module already lists devices — any
 /// time a call is up — [body] simply runs.
 Future<T> withAudioDevicesAwake<T>(Future<T> Function() body) async {
+  // A browser lists its devices whenever it is asked (with names once the
+  // page may use the microphone), and has no module to wake.
+  if (kIsWeb) return body();
   if (_hasAudio(await lk.Hardware.instance.enumerateDevices())) {
     return body();
   }
