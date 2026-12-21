@@ -270,7 +270,11 @@ VerificationRowState verificationRowState({
   // before a restart): neither green nor "did not answer".
   if (end != null) return VerificationRowState.finishedUntrusted;
   // Answered, then nothing more here: not "did not answer".
-  if (mine && record.answeredByThem && !echo && (settled || !fresh)) {
+  if (mine &&
+      fromThisDevice &&
+      record.answeredByThem &&
+      !echo &&
+      (settled || !fresh)) {
     return VerificationRowState.interrupted;
   }
   if (!fresh) return VerificationRowState.expired;

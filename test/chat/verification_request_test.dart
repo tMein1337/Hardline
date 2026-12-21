@@ -244,6 +244,11 @@ void main() {
         ),
         VerificationRowState.interrupted,
       );
+      // Sent from our phone and answered there: still that one's.
+      expect(
+        state(mine: true, answeredByThem: true, settled: true),
+        VerificationRowState.elsewhere,
+      );
       // Sent before a restart: the SDK has forgotten it.
       expect(
         state(mine: true, fromThisDevice: true, settled: true),
