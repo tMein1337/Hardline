@@ -54,6 +54,27 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   /// Rings [userId] in [room], with the camera when [video].
   Future<void> start(Room room, String userId, {bool video = false}) async {
     if (_call != null) throw StateError(l10n.callAlreadyGoing);
+    // An outgoing call cannot go on listen only: with nothing to send, no
+    // offer is made and the other side is never rung. So a browser is asked
+    // first, and a refusal is said here rather than ringing forever.
+    if (kIsWeb) {
+      try {
+        final probe = await rtc.navigator.mediaDevices.getUserMedia({
+          'audio': true,
+        });
+        for (final track in probe.getTracks()) {
+          await track.stop();
+        }
+      } catch (error) {
+        final problem = microphoneProblemOf(error);
+        if (problem == null) rethrow;
+        throw StateError(switch (problem) {
+          MicProblem.refused => l10n.micBlocked,
+          MicProblem.missing => l10n.micMissing,
+          MicProblem.busy => l10n.micBusy,
+        });
+      }
+    }
     await _voip.inviteToCall(
       room,
       video ? CallType.kVideo : CallType.kVoice,
@@ -176,6 +197,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
     final mic = _microphone();
     (mediaDevices as _CallMediaDevices)
       ..microphone = mic
+      ..incoming = session.direction == CallDirection.kIncoming
       ..unavailable = false;
   }
 
@@ -221,6 +243,10 @@ class _CallMediaDevices extends webrtc.MediaDevices {
   /// See [DirectCalls.micUnavailable].
   bool unavailable = false;
 
+  /// Whether the call asking is one being answered. Only those may go on
+  /// listen only; see [DirectCalls.start].
+  bool incoming = false;
+
   webrtc.MediaDevices get _system => rtc.navigator.mediaDevices;
 
   @override
@@ -230,8 +256,8 @@ class _CallMediaDevices extends webrtc.MediaDevices {
     if (!kIsWeb) return _ask(constraints);
     // The SDK asks while the call still rings, and hangs up when that
     // fails. A browser that refuses, or has no microphone to give, should
-    // not end the call unseen: without the camera first, then with nothing,
-    // listen only, like a voice channel.
+    // not end the call unseen: without the camera first, then, for a call
+    // being answered, with nothing, listen only, like a voice channel.
     try {
       return await _ask(constraints);
     } catch (error) {
@@ -243,6 +269,7 @@ class _CallMediaDevices extends webrtc.MediaDevices {
           if (microphoneProblemOf(error) == null) rethrow;
         }
       }
+      if (!incoming) rethrow;
       debugPrint('[voice] direct call goes on listen only: $error');
       unavailable = true;
       return rtc.createLocalMediaStream('hardline-listen-only');
