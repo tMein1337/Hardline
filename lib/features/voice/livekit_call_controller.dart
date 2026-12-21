@@ -2287,15 +2287,20 @@ class LiveKitCallController extends ChangeNotifier {
         // leave or happens with the blocked state already set.
         // Likewise the camera: taken by another app, or its permission
         // taken back. Turned off from inside, it is already off by now.
-        if (event.publication.source == lk.TrackSource.camera &&
+        // Not while the room itself goes: a dropped connection takes every
+        // track down first, and none of that is a lost device.
+        final roomUp =
             _status == CallStatus.connected &&
+            _room?.connectionState == lk.ConnectionState.connected;
+        if (event.publication.source == lk.TrackSource.camera &&
+            roomUp &&
             _cameraOn) {
           _cameraOn = false;
           unawaited(_republishMembership());
         }
         if (kIsWeb &&
             event.publication.source == lk.TrackSource.microphone &&
-            _status == CallStatus.connected &&
+            roomUp &&
             !_micBlocked) {
           _micBlocked = true;
           _micProblem = MicProblem.missing;
@@ -2514,13 +2519,16 @@ class LiveKitCallController extends ChangeNotifier {
         }
       }
       await _reapplyAudioState();
+      // Everything below is the desktop's way of doing the same; a second
+      // switch here could only fail unseen.
+      return;
     }
 
     // Listed and selected with the native module awake. Asleep it lists
     // nothing, so neither choice was ever applied when joining — the moment
     // this runs, before the microphone is published, is exactly when no
     // audio transceiver exists. See `withAudioDevicesAwake`.
-    if (!kIsWeb) {
+    {
       await withAudioDevicesAwake(() async {
         final (:inputs, :outputs) = await listAudioDevices();
 

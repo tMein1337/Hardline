@@ -198,6 +198,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
     (mediaDevices as _CallMediaDevices)
       ..microphone = mic
       ..incoming = session.direction == CallDirection.kIncoming
+      ..first = true
       ..unavailable = false;
   }
 
@@ -247,13 +248,20 @@ class _CallMediaDevices extends webrtc.MediaDevices {
   /// listen only; see [DirectCalls.start].
   bool incoming = false;
 
+  /// Whether the next request is the call's first. Only that one falls
+  /// back: later ones (the camera switched on mid-call) replace the tracks
+  /// that work with whatever comes back, so a refusal there must stay one.
+  bool first = false;
+
   webrtc.MediaDevices get _system => rtc.navigator.mediaDevices;
 
   @override
   Future<webrtc.MediaStream> getUserMedia(
     Map<String, dynamic> constraints,
   ) async {
-    if (!kIsWeb) return _ask(constraints);
+    final fallBack = first;
+    first = false;
+    if (!kIsWeb || !fallBack) return _ask(constraints);
     // The SDK asks while the call still rings, and hangs up when that
     // fails. A browser that refuses, or has no microphone to give, should
     // not end the call unseen: without the camera first, then, for a call

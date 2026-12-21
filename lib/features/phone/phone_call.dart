@@ -1257,13 +1257,17 @@ class PhoneCallStrip extends ConsumerWidget {
         final colors = context.colors;
         final text = context.text;
         final mine = controller.isInCallFor(roomId);
-        if (controller.isInCall && !mine) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: PhoneCallBar(controller: controller),
-          );
+        // In a call elsewhere: the way back to it, and below it this room's
+        // own call, if there is one, so it can still be joined from here.
+        final elsewhere = controller.isInCall && !mine
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: PhoneCallBar(controller: controller),
+              )
+            : null;
+        if (people.isEmpty && !mine) {
+          return elsewhere ?? const SizedBox.shrink();
         }
-        if (people.isEmpty && !mine) return const SizedBox.shrink();
 
         final names = people
             .take(3)
@@ -1275,7 +1279,7 @@ class PhoneCallStrip extends ConsumerWidget {
             ? VoiceJoinability.notJoined
             : joinabilityOf(room);
 
-        return Padding(
+        final strip = Padding(
           padding: const EdgeInsets.only(top: 8),
           child: _GreenCard(
             key: const Key('phone_call_room_strip'),
@@ -1359,6 +1363,12 @@ class PhoneCallStrip extends ConsumerWidget {
               ],
             ),
           ),
+        );
+        if (elsewhere == null) return strip;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [elsewhere, strip],
         );
       },
     );
