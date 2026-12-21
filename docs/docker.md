@@ -141,8 +141,8 @@ docker build --build-context app=build/web -t hardline-web tool/web/docker
 
 `--build-context app=` is the folder with the built app; a downloaded and
 unpacked `hardline-web` artifact works too. The files of the image are in
-[`tool/web/docker/`](../tool/web/docker/): the `Dockerfile` and the nginx
-configuration.
+[`tool/web/docker/`](../tool/web/docker/): the `Dockerfile`, the nginx
+configuration and the two start-up checks.
 
 ## Checking that it works
 
