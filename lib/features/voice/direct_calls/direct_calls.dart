@@ -57,6 +57,22 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 
   Future<void> answer() async => _call?.answer();
 
+  /// Answers a video call without the camera. The camera was opened while
+  /// it rang, so its track is switched off before the answer goes out, not
+  /// after: otherwise the caller would see a moment of it. The mute is then
+  /// told to the other side the usual way.
+  Future<void> answerWithoutCamera() async {
+    final call = _call;
+    if (call == null) return;
+    for (final track
+        in call.localUserMediaStream?.stream?.getVideoTracks() ?? const []) {
+      track.enabled = false;
+    }
+    await call.answer();
+    await call.setLocalVideoMuted(true);
+    notifyListeners();
+  }
+
   Future<void> decline() async => _call?.reject();
 
   Future<void> hangUp() async =>

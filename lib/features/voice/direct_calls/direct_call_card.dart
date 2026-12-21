@@ -405,10 +405,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
           l10n.accept,
           colors.success,
           colors.textOnAccent,
-          () async {
-            await widget.calls.answer();
-            if (video) await widget.calls.setCameraOff(true);
-          },
+          video ? widget.calls.answerWithoutCamera : widget.calls.answer,
         ),
       ],
       DirectCallPhase.ending => const <Widget>[],

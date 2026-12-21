@@ -61,6 +61,14 @@ String _elapsed(LiveKitCallController controller) => formatCallDuration(
 int _peopleCount(LiveKitCallController controller) =>
     controller.participants.map((p) => p.userId).toSet().length;
 
+/// The mic button on a phone: what it shows is whether anything is sent,
+/// so a tap while deafened (which mutes too) undeafens rather than switching
+/// the microphone on behind a "muted" button.
+Future<void> toggleSending(LiveKitCallController controller) =>
+    controller.deafened
+    ? controller.setDeafened(false)
+    : controller.setMicMuted(!controller.micMuted);
+
 /// Makes the call small: the chat closes, the bar over the tabs takes over,
 /// and the call goes on. The chat of the call's room opens as a chat from
 /// then on, with the strip under its header leading back.
@@ -570,7 +578,7 @@ class PhoneCallControls extends ConsumerWidget {
             tooltip: sending ? l10n.mute : l10n.unmute,
             fill: sending ? colors.textHeader : dark,
             iconColor: sending ? onWhite : colors.danger,
-            onTap: () => controller.setMicMuted(!controller.micMuted),
+            onTap: () => toggleSending(controller),
           );
 
     return Row(
@@ -1118,7 +1126,7 @@ class _BarMic extends StatelessWidget {
       label: sending ? l10n.mute : l10n.unmute,
       fill: sending ? colors.textHeader : colors.cardSurface,
       color: sending ? colors.textOnAccent : colors.danger,
-      onTap: () => controller.setMicMuted(!controller.micMuted),
+      onTap: () => toggleSending(controller),
     );
   }
 }

@@ -224,6 +224,20 @@ void main() {
       expect(call.left, isTrue);
     });
 
+    testWidgets('the mic undeafens rather than talking behind "muted"', (
+      tester,
+    ) async {
+      call = _Call([_person('ana'), _person('me', local: true)])
+        ..deafened = true
+        ..micMuted = true;
+      await pump(tester, const PhoneCallStage(roomId: _room));
+      expect(find.text('Muted'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('phone_call_mic')));
+      await tester.pump();
+      expect(call.deafened, isFalse);
+    });
+
     testWidgets('alone, it says so', (tester) async {
       call = _Call([_person('me', local: true)]);
       await pump(tester, const PhoneCallStage(roomId: _room));

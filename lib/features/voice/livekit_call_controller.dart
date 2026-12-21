@@ -929,7 +929,12 @@ class LiveKitCallController extends ChangeNotifier {
       await _micCaptureOptions(),
     );
     if (publication != null) {
-      _micMuted = false;
+      // Published live; it stays that way only if nobody asked for silence
+      // meanwhile. Deafened, or muted from the stored state at join, the
+      // track goes quiet straight away.
+      if (_deafened || _micMuted) {
+        await setMicMuted(true, persist: false);
+      }
       await _levels.start(room);
     }
     notifyListeners();
@@ -1150,16 +1155,17 @@ class LiveKitCallController extends ChangeNotifier {
     final participant = _room?.localParticipant;
     if (participant == null) return;
     final sourceId = 'browser:${++_browserShares}';
+    var tracks = const <lk.LocalTrack>[];
+    lk.LocalTrackPublication<lk.LocalVideoTrack>? video;
+    lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
     try {
       const options = lk.ScreenShareCaptureOptions();
-      final tracks = withAudio
+      tracks = withAudio
           ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
           : <lk.LocalTrack>[
               await lk.LocalVideoTrack.createScreenShareTrack(options),
             ];
 
-      lk.LocalTrackPublication<lk.LocalVideoTrack>? video;
-      lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
       for (final track in tracks) {
         if (track is lk.LocalVideoTrack) {
           video = await participant.publishVideoTrack(
@@ -1178,7 +1184,6 @@ class LiveKitCallController extends ChangeNotifier {
         }
       }
       if (video == null) {
-        if (audio != null) await participant.removePublishedTrack(audio.sid);
         throw StateError('screen share produced no video track');
       }
       _shares.add(
@@ -1192,6 +1197,19 @@ class LiveKitCallController extends ChangeNotifier {
       _cue(CallSound.streamStart);
       notifyListeners();
     } catch (error, stack) {
+      // Half a share is no share: whatever went out is taken back and the
+      // capture ends, or the browser would keep its "sharing" bar up with
+      // nothing in the app to stop it.
+      for (final publication in [?video, ?audio]) {
+        try {
+          await participant.removePublishedTrack(publication.sid);
+        } catch (_) {}
+      }
+      for (final track in tracks) {
+        try {
+          await track.stop();
+        } catch (_) {}
+      }
       if (isMediaPermissionError(error)) return;
       debugPrint('[voice] screen share failed: $error\n$stack');
       _error = l10n.couldNotStartSharing;
@@ -2031,6 +2049,21 @@ class LiveKitCallController extends ChangeNotifier {
         // across, so without this every reconnect quietly resets that person's
         // volume, which is exactly what "persistent across reconnects" means.
         unawaited(_reapplyAudioState());
+        // In a browser the volume and the output go to livekit's audio
+        // element, which `track.start()` makes only after this event has
+        // gone out. Again once it is there.
+        if (kIsWeb && event.publication.kind == lk.TrackType.AUDIO) {
+          for (final wait in const [
+            Duration(milliseconds: 300),
+            Duration(seconds: 2),
+          ]) {
+            Future<void>.delayed(wait, () {
+              if (!_disposed && _room != null) {
+                unawaited(_reapplyAudioState());
+              }
+            });
+          }
+        }
         if (event.publication.kind == lk.TrackType.VIDEO) _applyVideoPolicy();
         _safeNotify();
       })

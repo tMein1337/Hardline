@@ -12,6 +12,7 @@ import '../shell/floating/floating_card.dart';
 import '../shell/selection_providers.dart';
 import '../../l10n/l10n.dart';
 import '../voice/call_controller_provider.dart';
+import '../voice/call_view_provider.dart';
 import 'phone_call.dart';
 import 'phone_chat.dart';
 import 'phone_chats.dart';
@@ -122,6 +123,13 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
     final barBottom = safe.bottom > 0 ? safe.bottom : 8.0;
     final controller = ref.watch(callControllerProvider);
     final callBar = ref.watch(_inCallProvider);
+    // A call that starts on a phone opens full screen, even after an earlier
+    // one was made small (which asked for the chat over the call).
+    ref.listen(_inCallProvider, (was, now) {
+      if (now && !(was ?? false)) {
+        ref.read(timelinePreferredProvider.notifier).showCall();
+      }
+    });
     final pages = MediaQuery(
       data: media.copyWith(
         padding: safe.copyWith(
