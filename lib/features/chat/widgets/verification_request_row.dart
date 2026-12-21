@@ -53,6 +53,12 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   /// without this the row would never learn it can be answered.
   StreamSubscription<KeyVerification>? _filed;
 
+  /// Trust in the other person changes through device lists, not room
+  /// events, so the timeline does not redraw the row for it. Checked after
+  /// every sync instead, and redrawn only when it changed.
+  StreamSubscription<SyncUpdate>? _synced;
+  bool? _trusted;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +68,9 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     });
     _filed = _client.onKeyVerificationRequest.stream.listen((request) {
       if (mounted && request.transactionId == _event.eventId) setState(() {});
+    });
+    _synced = _client.onSync.stream.listen((_) {
+      if (mounted && _otherVerified != _trusted) setState(() {});
     });
   }
 
@@ -76,6 +85,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     _expiry?.cancel();
     _grace?.cancel();
     unawaited(_filed?.cancel());
+    unawaited(_synced?.cancel());
     super.dispose();
   }
 
@@ -186,6 +196,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
         : live?.state;
     final mine = _mine;
     final record = widget.record ?? const VerificationRecord();
+    _trusted = _otherVerified;
     final state = verificationRowState(
       mine: mine,
       forUs: _to == _client.userID,
@@ -199,7 +210,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
       echo: _event.status == EventStatus.sending,
       failed: _event.status.isError,
       record: record,
-      otherVerified: _otherVerified,
+      otherVerified: _trusted!,
       settled: _settled,
       sent: _event.originServerTs,
       now: DateTime.now(),
