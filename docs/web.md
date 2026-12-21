@@ -16,13 +16,32 @@ sending end-to-end encrypted messages work. Not yet:
 - notifications while the app is closed (Web Push)
 - voice messages, local search (the server still searches
   unencrypted rooms), exporting and importing room keys
-- calls: their encryption runs in a worker script the web build does not
-  ship yet
 
-What a browser cannot do is left out of the app there, not greyed out: call
-buttons, the microphone in the composer, the Media tab, and the settings pages
-Voice and video, Overlay, Hotkeys, System and Updates. The language is chosen
-under Appearance instead.
+What a browser cannot do is left out of the app there, not greyed out: the
+microphone in the composer, the Media tab, and the settings pages Overlay,
+Hotkeys, System and Updates. The language is chosen under Appearance instead.
+
+## Calls
+
+Room calls and one-to-one calls work as on the desktop, end-to-end encrypted.
+What the browser lacks is left out by asking it, not by the screen size:
+
+- Screen sharing goes through the browser's own picker; phone browsers
+  cannot share. "Ask for audio when sharing" offers a tab's sound where the
+  browser can (Chrome, Edge).
+- The output device can be chosen where the browser allows it (not in
+  Safari), and per-person volume stops at 100% (not at all on iPhone and
+  iPad).
+- Push to talk works only while the tab is in front. There is no overlay and
+  no global hotkey.
+- A refused, missing or busy microphone does not end the call: it goes on
+  listen only, and a card says what to do and offers to try again.
+- The browser plays call audio only after the page was tapped once; closing
+  the tab during a call asks first.
+
+On a phone the call fills the screen and shrinks to a green bar above the
+tabs; Live now sits at the top of Home. The server's Content-Security-Policy
+must allow the LiveKit hosts, see [Serving](#serving).
 
 An account is open in one tab at a time; a second tab says so.
 
