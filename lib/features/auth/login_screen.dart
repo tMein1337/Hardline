@@ -81,6 +81,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       text: ref.read(prefsProvider).getString(_lastHomeserverKey) ?? '',
     );
     _homeserver.addListener(_homeserverChanged);
+    // Signing in again on an account that was to stay keeps that choice.
+    if (kIsWeb && widget.pending == null) {
+      _stay = choseToStay(ref.read(activeClientProvider).storageKey);
+    }
     // Signing in here for the first time: the tour follows. Not when this
     // screen adds a second account to a window that is already open.
     if (widget.pending == null) {

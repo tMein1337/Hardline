@@ -396,7 +396,9 @@ extension type _FetchInit._(JSObject _) implements JSObject {
 
 /// Asks [homeserver] to end the session of [accessToken], in a request the
 /// browser finishes even if the page goes away meanwhile (`keepalive`).
-/// Nobody waits for the answer.
+/// Nobody waits for the answer. Best effort: a browser may still drop it
+/// (older ones have no `keepalive`), so whatever depends on it is tried
+/// again by the next start of the app, or by the session worker.
 void sendLogout(Uri homeserver, String accessToken) {
   try {
     final url = logoutUrl(homeserver).toString();

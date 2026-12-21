@@ -56,6 +56,11 @@ String _stayKey(String storageKey) => 'hardline.stay_logged_in.$storageKey';
 bool staysLoggedIn(String storageKey) =>
     readBrowserValue(_stayKey(storageKey)) != 'false';
 
+/// Whether the choice stored for [storageKey]'s account is to stay; false
+/// also when none is stored.
+bool choseToStay(String storageKey) =>
+    readBrowserValue(_stayKey(storageKey)) == 'true';
+
 /// Stores the choice for [storageKey]'s account.
 void setStaysLoggedIn(String storageKey, bool stay) =>
     writeBrowserValue(_stayKey(storageKey), stay ? 'true' : 'false');
@@ -392,11 +397,12 @@ Future<void> _endAccount(
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   // Another tab may have it by now: then it is that tab's, and nothing here
-  // touches it. (Nor if this tab has it on screen again, which [_ending]
-  // keeps from happening.)
+  // touches it, nor does this tab hand it over as it closes. (Nor if this
+  // tab has it on screen again, which [_ending] keeps from happening.)
   if (accountLocks.holds(storageKey) ||
       _onScreen?.storageKey == storageKey ||
       !await accountLocks.tryAcquire(storageKey)) {
+    _toEnd.remove(storageKey);
     return;
   }
   try {
@@ -491,6 +497,11 @@ void _leave({required bool reload}) {
   for (final session in adding) {
     sendLogout(session.homeserver, session.token);
     unawaited(deleteBrowserDatabase(session.database));
+  }
+  // Switched away from, and not ended yet: their databases are for the next
+  // start to clear.
+  for (final session in _toEnd.values) {
+    sendLogout(session.homeserver, session.token);
   }
 }
 
