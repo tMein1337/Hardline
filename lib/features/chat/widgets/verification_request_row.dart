@@ -12,7 +12,6 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../settings/verification/incoming_verification.dart';
 import '../../settings/verification/verification_dialog.dart';
-import '../../settings/verification/verification_session.dart';
 import '../verification_request.dart';
 
 /// An in-room verification request, drawn as a card with its answer.
@@ -156,16 +155,8 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
       keys = _client.userDeviceKeys[userId];
     }
     if (keys == null) throw StateError('No keys known for $userId');
-    final request = await keys.startVerification();
-    if (!mounted) {
-      await request.cancel();
-      return;
-    }
-    // The root navigator outlives this row, which "Try again" relies on.
-    await VerificationDialog.show(
-      Navigator.of(context, rootNavigator: true).context,
-      VerificationSession(request),
-    );
+    if (!mounted) return;
+    await IncomingVerificationListener.start(context, keys.startVerification);
   });
 
   @override
@@ -187,7 +178,8 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
           live != null &&
           (live.lastStep == null ||
               live.lastStep == EventTypes.KeyVerificationRequest),
-      echo: !_event.status.isSent,
+      echo: _event.status == EventStatus.sending,
+      failed: _event.status.isError,
       record: record,
       otherVerified: _otherVerified,
       settled: _settled,
@@ -246,6 +238,19 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
             : l10n.verifyRowAnsweredElsewhere;
         mark = _Mark.waiting;
         actions = const [];
+      case VerificationRowState.failed:
+        title = l10n.verifyRowYouAsked(who);
+        subtitle = l10n.verificationFailed;
+        mark = _Mark.ended;
+        actions = [
+          VerificationButton(
+            key: const Key('verification_row_again'),
+            label: l10n.tryAgain,
+            neutral: true,
+            compact: true,
+            onPressed: _startNew,
+          ),
+        ];
       case VerificationRowState.others:
         title = l10n.verifyRowOthers(
           _nameOf(_event.senderId),

@@ -174,6 +174,9 @@ enum VerificationRowState {
   /// Declined, or stopped by either side.
   cancelled,
 
+  /// Our request never left this computer.
+  failed,
+
   /// Nobody answered in time, or this computer can no longer act on it
   /// (it was not running when the request came in).
   expired,
@@ -192,7 +195,7 @@ const kVerificationFilingGrace = Duration(seconds: 15);
 /// the other side to accept the start". [record] is what the room recorded.
 /// [mine] is whether we sent it, [forUs] whether it was addressed to us,
 /// [fromThisDevice] whether this computer sent it, [echo] whether it is
-/// still our local echo. [otherVerified] is whether we trust the other
+/// still our local echo on its way, [failed] whether sending it failed. [otherVerified] is whether we trust the other
 /// person's keys now, and [settled] whether [kVerificationFilingGrace] has
 /// passed since the row first showed the request.
 VerificationRowState verificationRowState({
@@ -202,6 +205,7 @@ VerificationRowState verificationRowState({
   required KeyVerificationState? live,
   bool liveAtRequest = false,
   bool echo = false,
+  bool failed = false,
   VerificationRecord record = const VerificationRecord(),
   bool otherVerified = false,
   bool settled = false,
@@ -209,6 +213,7 @@ VerificationRowState verificationRowState({
   required DateTime now,
 }) {
   if (!mine && !forUs) return VerificationRowState.others;
+  if (mine && failed) return VerificationRowState.failed;
   final end = record.end;
   if (end != null && end.cancelled) return VerificationRowState.cancelled;
   // A done event is only a claim, which anybody in the room can post. The
@@ -238,9 +243,12 @@ VerificationRowState verificationRowState({
   if (!fresh) return VerificationRowState.expired;
   if (mine) {
     if (!fromThisDevice) return VerificationRowState.elsewhere;
-    // Sent from here and not filed: either still our local echo, or sent
-    // before a restart, which the SDK has forgotten.
-    return echo ? VerificationRowState.waiting : VerificationRowState.expired;
+    // Sent from here and not filed: still on its way, just sent (the SDK
+    // files it a moment after the server answers), or sent before a
+    // restart, which the SDK has forgotten.
+    return echo || !settled
+        ? VerificationRowState.waiting
+        : VerificationRowState.expired;
   }
   return settled ? VerificationRowState.expired : VerificationRowState.arriving;
 }

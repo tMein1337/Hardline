@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/encryption.dart';
@@ -267,6 +269,32 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
       return;
     }
     await VerificationDialog.show(context, session);
+  }
+
+  /// Starts a new verification with [begin] and shows it over [context],
+  /// under the same one-dialog rule as [answer]. Does nothing while another
+  /// verification dialog is open or on its way.
+  static Future<void> start(
+    BuildContext context,
+    Future<KeyVerification> Function() begin,
+  ) async {
+    final listener = _active;
+    final guarded = listener != null && listener.mounted;
+    if (guarded && listener._showing) return;
+    // The root navigator outlives the row that asked, which "Try again"
+    // in the dialog relies on.
+    final over = Navigator.of(context, rootNavigator: true).context;
+    if (guarded) listener._showing = true;
+    try {
+      final request = await begin();
+      if (!over.mounted) {
+        unawaited(request.cancel());
+        return;
+      }
+      await VerificationDialog.show(over, VerificationSession(request));
+    } finally {
+      if (guarded) listener._showing = false;
+    }
   }
 
   @override

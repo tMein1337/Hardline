@@ -160,6 +160,7 @@ void main() {
       VerificationEnd? end,
       bool answeredByUs = false,
       bool echo = false,
+      bool failed = false,
       bool otherVerified = false,
       bool settled = false,
       Duration age = const Duration(minutes: 1),
@@ -171,6 +172,7 @@ void main() {
       liveAtRequest: liveAtRequest,
       record: VerificationRecord(end: end, answeredByUs: answeredByUs),
       echo: echo,
+      failed: failed,
       otherVerified: otherVerified,
       settled: settled,
       sent: sent,
@@ -222,10 +224,20 @@ void main() {
         state(mine: true, fromThisDevice: true, echo: true),
         VerificationRowState.waiting,
       );
-      // Sent before a restart: the SDK has forgotten it.
+      // Just sent: the SDK files it a moment after the server answers.
       expect(
         state(mine: true, fromThisDevice: true),
+        VerificationRowState.waiting,
+      );
+      // Sent before a restart: the SDK has forgotten it.
+      expect(
+        state(mine: true, fromThisDevice: true, settled: true),
         VerificationRowState.expired,
+      );
+      // Never left this computer.
+      expect(
+        state(mine: true, fromThisDevice: true, failed: true),
+        VerificationRowState.failed,
       );
       expect(state(mine: true), VerificationRowState.elsewhere);
     });
