@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +14,7 @@ import '../phone/phone_layout.dart';
 import '../phone/phone_shell.dart';
 import '../settings/verification/incoming_verification.dart';
 import '../updates/update_banner.dart';
+import '../voice/call_controller_provider.dart';
 import '../voice/direct_calls/direct_call_card.dart';
 import 'app_shortcuts.dart';
 import 'floating/floating_shell.dart';
@@ -32,7 +36,7 @@ class HomeShell extends ConsumerWidget {
     // Wraps the whole shell so a verification started on another device is
     // answerable from any screen, not only from the settings pane that lists
     // sessions.
-    return IncomingVerificationListener(
+    final shell = IncomingVerificationListener(
       child: DirectCallLayer(
         child: Scaffold(
           backgroundColor: context.colors.timelineBackground,
@@ -56,6 +60,15 @@ class HomeShell extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    if (!kIsWeb) return shell;
+    // A browser plays a call's audio only after the page was tapped; any
+    // tap anywhere is the one it waits for.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          unawaited(ref.read(callControllerProvider).resumeAudio()),
+      child: shell,
     );
   }
 }

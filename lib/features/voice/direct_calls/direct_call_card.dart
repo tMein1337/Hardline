@@ -11,6 +11,8 @@ import 'package:matrix/matrix.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../../phone/phone_call.dart' show PhoneCallButton;
+import '../../phone/phone_layout.dart';
 import 'direct_calls.dart';
 import '../../../l10n/l10n.dart';
 
@@ -31,6 +33,24 @@ class DirectCallLayer extends ConsumerWidget {
       builder: (context, child) {
         final call = calls.call;
         if (call == null) return child!;
+        // A phone gives the call the whole screen, ringing or not: a card at
+        // the top would be the size of a notification, and the buttons the
+        // size of a fingertip.
+        if (isPhoneLayout(context)) {
+          return Stack(
+            children: [
+              child!,
+              Positioned.fill(
+                child: DirectCallCard(
+                  key: ValueKey(call.callId),
+                  calls: calls,
+                  call: call,
+                  fullScreen: true,
+                ),
+              ),
+            ],
+          );
+        }
         return Stack(
           children: [
             child!,
@@ -74,10 +94,19 @@ DirectCallPhase directCallPhase(CallState state, {required bool outgoing}) =>
     };
 
 class DirectCallCard extends StatefulWidget {
-  const DirectCallCard({super.key, required this.calls, required this.call});
+  const DirectCallCard({
+    super.key,
+    required this.calls,
+    required this.call,
+    this.fullScreen = false,
+  });
 
   final DirectCalls calls;
   final CallSession call;
+
+  /// The phone's version: the whole screen, a large picture of who calls,
+  /// and 72 px buttons with their words under them.
+  final bool fullScreen;
 
   @override
   State<DirectCallCard> createState() => _DirectCallCardState();
@@ -184,6 +213,10 @@ class _DirectCallCardState extends State<DirectCallCard> {
         icon: Icon(icon, size: 20),
       ),
     );
+
+    if (widget.fullScreen) {
+      return _fullScreen(context, phase: phase, status: status, user: user);
+    }
 
     final buttons = switch (phase) {
       DirectCallPhase.incoming => [
@@ -306,6 +339,180 @@ class _DirectCallCardState extends State<DirectCallCard> {
                 ),
                 ...buttons,
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fullScreen(
+    BuildContext context, {
+    required DirectCallPhase phase,
+    required String status,
+    required User user,
+  }) {
+    final colors = context.colors;
+    final text = context.text;
+    final video = call.type == CallType.kVideo;
+    final userId = call.remoteUserId ?? call.room.directChatMatrixID ?? '';
+    final safe = MediaQuery.paddingOf(context);
+    final showVideo =
+        video && _renderersReady && phase == DirectCallPhase.connected;
+
+    Widget button(
+      Key key,
+      IconData icon,
+      String label,
+      Color fill,
+      Color iconColor,
+      VoidCallback onTap,
+    ) => PhoneCallButton(
+      key: key,
+      icon: icon,
+      label: label,
+      tooltip: label,
+      fill: fill,
+      iconColor: iconColor,
+      size: 72,
+      onTap: onTap,
+    );
+
+    final dark = colors.cardSurface;
+    final buttons = switch (phase) {
+      DirectCallPhase.incoming => [
+        button(
+          const Key('direct_call_decline'),
+          Icons.call_end,
+          l10n.decline,
+          colors.danger,
+          colors.textHeader,
+          widget.calls.decline,
+        ),
+        // A video call can be taken with the camera or without it.
+        if (video)
+          button(
+            const Key('direct_call_answer_video'),
+            Icons.videocam,
+            l10n.withVideo,
+            colors.textHeader,
+            colors.textOnAccent,
+            widget.calls.answer,
+          ),
+        button(
+          const Key('direct_call_answer'),
+          Icons.call,
+          l10n.accept,
+          colors.success,
+          colors.textOnAccent,
+          () async {
+            await widget.calls.answer();
+            if (video) await widget.calls.setCameraOff(true);
+          },
+        ),
+      ],
+      DirectCallPhase.ending => const <Widget>[],
+      _ => [
+        button(
+          const Key('direct_call_mute'),
+          call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
+          call.isMicrophoneMuted ? l10n.micMutedLabel : l10n.micLabel,
+          call.isMicrophoneMuted ? dark : colors.textHeader,
+          call.isMicrophoneMuted ? colors.danger : colors.textOnAccent,
+          () => widget.calls.setMuted(!call.isMicrophoneMuted),
+        ),
+        if (video)
+          button(
+            const Key('direct_call_camera'),
+            call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,
+            l10n.cameraLabel,
+            call.isLocalVideoMuted ? dark : colors.textHeader,
+            call.isLocalVideoMuted ? colors.textHeader : colors.textOnAccent,
+            () => widget.calls.setCameraOff(!call.isLocalVideoMuted),
+          ),
+        button(
+          const Key('direct_call_hang_up'),
+          Icons.call_end,
+          phase == DirectCallPhase.connected ? l10n.hangUp : l10n.cancel,
+          colors.danger,
+          colors.textHeader,
+          widget.calls.hangUp,
+        ),
+      ],
+    };
+
+    return Material(
+      key: const Key('direct_call_full_screen'),
+      color: colors.videoTileBackground,
+      child: Stack(
+        children: [
+          if (showVideo) ...[
+            Positioned.fill(
+              child: rtc.RTCVideoView(
+                _remote,
+                objectFit: rtc.RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+              ),
+            ),
+            if (!call.isLocalVideoMuted)
+              Positioned(
+                right: 16,
+                top: safe.top + 16,
+                width: 96,
+                height: 128,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: rtc.RTCVideoView(
+                    _local,
+                    mirror: true,
+                    objectFit:
+                        rtc.RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  ),
+                ),
+              ),
+          ],
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                safe.top + 56,
+                24,
+                safe.bottom + 32,
+              ),
+              child: Column(
+                children: [
+                  if (!showVideo) ...[
+                    MxAvatar(
+                      name: _name,
+                      seed: userId,
+                      mxcUri: user.avatarUrl?.toString(),
+                      size: 112,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                  Text(
+                    _name,
+                    textAlign: TextAlign.center,
+                    style: text.title.copyWith(
+                      fontSize: text.sized(24),
+                      fontWeight: FontWeight.w700,
+                      color: colors.textHeader,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    status,
+                    key: const Key('direct_call_status'),
+                    style: text.subtitle,
+                  ),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: buttons,
+                  ),
+                ],
+              ),
             ),
           ),
         ],

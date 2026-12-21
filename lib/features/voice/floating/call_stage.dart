@@ -16,6 +16,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
@@ -25,6 +26,7 @@ import '../call_view_prefs.dart';
 import '../call_view_provider.dart';
 import '../live_participant.dart';
 import '../livekit_call_controller.dart';
+import '../widgets/mic_blocked_card.dart';
 import '../widgets/speaking_border.dart';
 import '../widgets/speaking_ring.dart';
 import '../widgets/voice_status_footer.dart' show shareScreenButton;
@@ -173,6 +175,21 @@ class _CallStageState extends ConsumerState<CallStage> {
                       onPin: () => setState(() => _pinTop = !_pinTop),
                     ),
                   ),
+                  if (controller.showMicBlocked)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: kControlBarSpace + 8,
+                      child: Center(
+                        child: SizedBox(
+                          width: 380,
+                          child: MicBlockedCard(
+                            onTryAgain: controller.retryMicrophone,
+                            onListenOnly: controller.listenOnly,
+                          ),
+                        ),
+                      ),
+                    ),
                   _Bar(
                     visible: bars.controls,
                     top: false,
@@ -260,7 +277,7 @@ class CallTiles extends StatelessWidget {
           return Column(
             children: [
               Expanded(
-                child: _EntryView(
+                child: CallEntryView(
                   key: ValueKey(main.key),
                   entry: main,
                   roomId: roomId,
@@ -278,7 +295,7 @@ class CallTiles extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(width: kTileGap),
                     itemBuilder: (context, i) => SizedBox.fromSize(
                       size: stripTile,
-                      child: _EntryView(
+                      child: CallEntryView(
                         key: ValueKey(others[i].key),
                         entry: others[i],
                         roomId: roomId,
@@ -306,7 +323,7 @@ class CallTiles extends StatelessWidget {
                   if (i > first) const SizedBox(width: kTileGap),
                   SizedBox.fromSize(
                     size: shape.tile,
-                    child: _EntryView(
+                    child: CallEntryView(
                       key: ValueKey(entries[i].key),
                       entry: entries[i],
                       roomId: roomId,
@@ -332,13 +349,15 @@ class CallTiles extends StatelessWidget {
   }
 }
 
-/// One tile, with click, double click and right click.
+/// One tile, with click, double click and right click. On a phone a tap on
+/// the tile that is already large lets go of it again, and a long press is
+/// the right click.
 ///
 /// A click acts at once and never waits to see whether a second one follows;
 /// a second click inside the double-click time then counts as a double click
 /// on top of it.
-class _EntryView extends ConsumerStatefulWidget {
-  const _EntryView({
+class CallEntryView extends ConsumerStatefulWidget {
+  const CallEntryView({
     super.key,
     required this.entry,
     required this.roomId,
@@ -350,10 +369,10 @@ class _EntryView extends ConsumerStatefulWidget {
   final bool large;
 
   @override
-  ConsumerState<_EntryView> createState() => _EntryViewState();
+  ConsumerState<CallEntryView> createState() => _CallEntryViewState();
 }
 
-class _EntryViewState extends ConsumerState<_EntryView> {
+class _CallEntryViewState extends ConsumerState<CallEntryView> {
   DateTime? _lastClick;
   bool _hover = false;
 
@@ -376,7 +395,22 @@ class _EntryViewState extends ConsumerState<_EntryView> {
       return;
     }
     _lastClick = now;
-    ref.read(focusedTileProvider.notifier).set(widget.entry.key);
+    final focused = ref.read(focusedTileProvider);
+    ref
+        .read(focusedTileProvider.notifier)
+        .set(
+          isPhoneLayout(context) && focused == widget.entry.key
+              ? null
+              : widget.entry.key,
+        );
+  }
+
+  void _openMenu(Offset at) {
+    if (widget.entry case LiveEntry(:final tile)) {
+      unawaited(
+        showTileMenu(context, tile: tile, roomId: widget.roomId, at: at),
+      );
+    }
   }
 
   void _toggleFullscreen() {
@@ -415,18 +449,10 @@ class _EntryViewState extends ConsumerState<_EntryView> {
         onPointerDown: _onPointerDown,
         onPointerUp: _onPointerUp,
         child: GestureDetector(
-          onSecondaryTapUp: (details) {
-            if (entry case LiveEntry(:final tile)) {
-              unawaited(
-                showTileMenu(
-                  context,
-                  tile: tile,
-                  roomId: widget.roomId,
-                  at: details.globalPosition,
-                ),
-              );
-            }
-          },
+          onSecondaryTapUp: (details) => _openMenu(details.globalPosition),
+          onLongPressStart: isPhoneLayout(context)
+              ? (details) => _openMenu(details.globalPosition)
+              : null,
           child: SpeakingBorder(
             userId: userId,
             roomId: widget.roomId,
@@ -1000,7 +1026,6 @@ class _PingChipState extends ConsumerState<_PingChip> {
 
 /// Green up to 150 ms, where people stop noticing a delay; amber up to
 /// 300 ms, where they start talking over each other; red beyond.
-@visibleForTesting
 Color pingColor(int ms, Color good, Color fair, Color poor) => ms <= 150
     ? good
     : ms <= 300
@@ -1096,10 +1121,16 @@ class _ControlBar extends ConsumerWidget {
         children: [
           _RoundButton(
             key: const Key('call_mic'),
-            icon: micLive ? Icons.mic : Icons.mic_off,
-            tooltip: micLive ? l10n.mute : l10n.unmute,
-            active: !micLive,
-            onTap: () => controller.setMicMuted(!controller.micMuted),
+            icon: micLive && !controller.micBlocked ? Icons.mic : Icons.mic_off,
+            tooltip: controller.micBlocked
+                ? l10n.micBlocked
+                : micLive
+                ? l10n.mute
+                : l10n.unmute,
+            active: !micLive || controller.micBlocked,
+            onTap: controller.micBlocked
+                ? controller.showMicBlockedCard
+                : () => controller.setMicMuted(!controller.micMuted),
           ),
           gap(),
           _RoundButton(

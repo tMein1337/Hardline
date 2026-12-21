@@ -332,6 +332,37 @@ class LiveKitCallController extends ChangeNotifier {
   bool get micBlocked => _micBlocked;
   bool _micBlocked = false;
 
+  /// Whether to show `MicBlockedCard`: the microphone is blocked and "Listen
+  /// only" has not put the card away.
+  bool get showMicBlocked => _micBlocked && !_listenOnly;
+
+  /// Whether the browser keeps the call silent until the page is tapped.
+  bool get audioBlocked => kIsWeb && !(_room?.canPlaybackAudio ?? true);
+
+  /// Plays the call's audio after the browser held it back. Called from a
+  /// tap, which is what the browser waits for.
+  Future<void> resumeAudio() async {
+    if (!audioBlocked) return;
+    await _room?.startAudio();
+  }
+
+  /// When this client joined the call it is in, for the clocks on a phone.
+  DateTime? get connectedSince => _connectedSince;
+  DateTime? _connectedSince;
+  bool _listenOnly = false;
+
+  /// Puts the card about the blocked microphone away for this call.
+  void listenOnly() {
+    _listenOnly = true;
+    notifyListeners();
+  }
+
+  /// Brings the card about the blocked microphone back, from the mic button.
+  void showMicBlockedCard() {
+    _listenOnly = false;
+    notifyListeners();
+  }
+
   /// The output device chosen in a browser, applied to every audio element.
   String? _browserOutput;
   bool get deafened => _deafened;
@@ -615,6 +646,7 @@ class LiveKitCallController extends ChangeNotifier {
       _scheduleMembershipRefresh(room, focus);
 
       _status = CallStatus.connected;
+      _connectedSince = DateTime.now();
       _micMuted = false;
 
       // Restore how the user left things last time. `persist: false` because
@@ -792,6 +824,9 @@ class LiveKitCallController extends ChangeNotifier {
   /// appearing to have left.
   Future<void> _teardown(String? matrixRoomId, [CallStepTimer? timer]) async {
     _micBlocked = false;
+    _listenOnly = false;
+    _connectedSince = null;
+    _cameraFront = true;
     _refreshTimer?.cancel();
     _refreshTimer = null;
 
@@ -986,6 +1021,28 @@ class LiveKitCallController extends ChangeNotifier {
       _error = l10n.couldNotSwitchCamera;
       _errorDetail = null;
       notifyListeners();
+    }
+  }
+
+  bool _cameraFront = true;
+
+  /// Switches between the front and the back camera, where a phone has both.
+  /// The browser picks the camera by facing mode; whether there is a second
+  /// one to pick is for the caller to ask first.
+  Future<void> flipCamera() async {
+    final track = _room?.localParticipant
+        ?.getTrackPublicationBySource(lk.TrackSource.camera)
+        ?.track;
+    if (track is! lk.LocalVideoTrack) return;
+    final front = !_cameraFront;
+    try {
+      await track.setCameraPosition(
+        front ? lk.CameraPosition.front : lk.CameraPosition.back,
+      );
+      _cameraFront = front;
+      notifyListeners();
+    } catch (error, stack) {
+      debugPrint('[voice] camera flip failed: $error\n$stack');
     }
   }
 
@@ -1952,6 +2009,9 @@ class LiveKitCallController extends ChangeNotifier {
     if (listener == null) return;
 
     listener
+      // A browser that has not seen a tap since the page loaded refuses to
+      // play the call's audio; `resumeAudio` from the next tap lets it.
+      ..on<lk.AudioPlaybackStatusChanged>((_) => _safeNotify())
       ..on<lk.RoomDisconnectedEvent>((event) {
         debugPrint('[voice] LiveKit disconnected: ${event.reason}');
         if (_disposed) return;

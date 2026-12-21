@@ -341,7 +341,7 @@ class VoicePane extends ConsumerWidget {
           ),
         ),
         ...more([
-          if (!kIsWeb || share) ...[
+          if (share) ...[
             const SizedBox(height: 24),
             SettingsLabel(l10n.screenSharing),
             SettingsCard(

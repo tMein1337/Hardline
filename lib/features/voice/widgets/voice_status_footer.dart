@@ -17,6 +17,7 @@ import '../livekit_call_controller.dart';
 import '../voice_prefs_controller.dart';
 import '../wayland_screencast.dart';
 import '../../../core/util/display_name.dart';
+import 'mic_blocked_card.dart';
 import 'screen_share_menu.dart';
 import 'screen_source_picker.dart';
 import '../../../l10n/l10n.dart';
@@ -56,11 +57,24 @@ class VoiceStatusFooter extends ConsumerWidget {
 
         final roomName = _roomName(ref, controller.roomId);
 
-        return _FloatingCallTile(
+        final tile = _FloatingCallTile(
           controller: controller,
           label: label,
           color: color,
           roomName: roomName,
+        );
+        if (!controller.showMicBlocked) return tile;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MicBlockedCard(
+              onTryAgain: controller.retryMicrophone,
+              onListenOnly: controller.listenOnly,
+            ),
+            const SizedBox(height: 8),
+            tile,
+          ],
         );
       },
     );
@@ -142,17 +156,26 @@ List<_CallButton> _callButtons(
             : colors.voiceControlIcon,
         onPressed: live ? () => shareScreenButton(context, ref) : null,
       ),
-    _CallButton(
-      icon: controller.micMuted ? Icons.mic_off : Icons.mic,
-      tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
-      tone: controller.micMuted ? _Tone.off : _Tone.idle,
-      color: controller.micMuted
-          ? colors.voiceMutedIcon
-          : colors.voiceControlIcon,
-      onPressed: live
-          ? () => controller.setMicMuted(!controller.micMuted)
-          : null,
-    ),
+    if (controller.micBlocked)
+      _CallButton(
+        icon: Icons.mic_off,
+        tooltip: l10n.micBlocked,
+        tone: _Tone.off,
+        color: colors.danger,
+        onPressed: controller.showMicBlockedCard,
+      )
+    else
+      _CallButton(
+        icon: controller.micMuted ? Icons.mic_off : Icons.mic,
+        tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
+        tone: controller.micMuted ? _Tone.off : _Tone.idle,
+        color: controller.micMuted
+            ? colors.voiceMutedIcon
+            : colors.voiceControlIcon,
+        onPressed: live
+            ? () => controller.setMicMuted(!controller.micMuted)
+            : null,
+      ),
     _CallButton(
       icon: controller.deafened ? Icons.headset_off : Icons.headset,
       tooltip: controller.deafened ? l10n.undeafen : l10n.deafen,
