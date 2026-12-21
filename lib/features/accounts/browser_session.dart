@@ -31,6 +31,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' show Client;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -174,10 +175,10 @@ void Function(String database)? _gone;
 /// Runs in `main()` before an account is picked. After a reload, the
 /// account the tab had on screen is still its own and stays. Each other
 /// account that was to go with its tab goes the way signing out of it
-/// would: the logout is sent to the homeserver (not waited for: nothing
-/// here may wait on the network), its database, its values and its settings
-/// are deleted and it leaves the list. An account another tab has open, or
-/// one a tab handed to the session worker a moment ago, is left alone.
+/// would, in the background: once the homeserver has ended its session, its
+/// database, its values and its settings are deleted and it leaves the list.
+/// An account another tab has open, or one a tab handed to the session
+/// worker a moment ago, is left alone.
 Future<void> clearLeftAccounts(
   SharedPreferences prefs, {
   required bool encryptionAvailable,
@@ -248,11 +249,10 @@ Future<void> clearLeftAccounts(
         return;
       }
       // The tab that closed asked for this already; it may not have arrived
-      // (offline, a crash, or no session worker). Tried once more, without
-      // waiting: the database goes either way, and the token with it. A
-      // session the homeserver still has then is of no use to anyone here,
-      // and can be ended from another device under Sessions.
-      if (session != null) sendLogout(session.homeserver, session.token);
+      // (offline, a crash, or no session worker). The database goes only
+      // once the session is over, as the session worker has it: otherwise
+      // the next start tries again.
+      if (session != null && !await _endSession(session)) return;
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
@@ -265,16 +265,43 @@ Future<void> clearLeftAccounts(
     }
   }
 
-  for (final entry in accounts.entries) {
-    await clearAway(entry.storageKey, entry.userId);
-  }
-  // Stores in no list: an account being added when its tab closed, or an
-  // empty one a tab started on and left. Only those that were not to stay.
-  for (final name in databases ?? const <String>[]) {
-    final key = storageKeyForClientName(name);
-    if (key == null || accounts.byKey(key) != null) continue;
-    if (key == tabAccount()) continue;
-    await clearAway(key, null, listed: false);
+  // In the background: the logouts wait on the network, the app does not.
+  // Each account is under its lock meanwhile, and none that does not stay
+  // is one a start opens (`canSwitchTo`).
+  unawaited(() async {
+    try {
+      for (final entry in accounts.entries) {
+        await clearAway(entry.storageKey, entry.userId);
+      }
+      // Stores in no list: an account being added when its tab closed, or
+      // an empty one a tab started on and left. Only those not to stay.
+      for (final name in databases ?? const <String>[]) {
+        final key = storageKeyForClientName(name);
+        if (key == null || accounts.byKey(key) != null) continue;
+        if (key == tabAccount()) continue;
+        await clearAway(key, null, listed: false);
+      }
+    } catch (error) {
+      debugPrint('Clearing away closed tabs\' accounts failed: $error');
+    }
+  }());
+}
+
+/// Ends [session] at its homeserver: whether it is over now, ended or no
+/// longer valid (401).
+Future<bool> _endSession(({Uri homeserver, String token}) session) async {
+  try {
+    final response = await http
+        .post(
+          logoutUrl(session.homeserver),
+          headers: {'Authorization': 'Bearer ${session.token}'},
+        )
+        .timeout(const Duration(seconds: 8));
+    final ok = response.statusCode >= 200 && response.statusCode < 300;
+    return ok || response.statusCode == 401;
+  } catch (error) {
+    debugPrint('Ending a session failed: $error');
+    return false;
   }
 }
 
@@ -406,13 +433,17 @@ Future<void> _endAccount(
     return;
   }
   try {
-    // As when a start clears away a closed tab's account: the logout is not
-    // waited for, and the database goes either way. On a computer that is
-    // not yours, what matters most is that nothing of the account is left
-    // in this browser; a session the homeserver still has (offline, say) is
-    // of no use without the token, and can be ended from another device
-    // under Sessions.
-    if (session != null) sendLogout(session.homeserver, session.token);
+    // The database goes only once the session is over. Otherwise the
+    // account stays, out of reach of this tab (`canSwitchTo`): closing the
+    // tab hands it to the session worker ([_toEnd]), and the next start
+    // tries again too.
+    if (session != null &&
+        !await _endSession((
+          homeserver: session.homeserver,
+          token: session.token,
+        ))) {
+      return;
+    }
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);
     await deleteBrowserDatabase(clientName);
@@ -464,6 +495,10 @@ LeftSession? _sessionOf(Client client) {
 /// That goes for a reload the page asked for itself ([reload]) too: should
 /// the tab close before the reloaded page starts, the worker still ends
 /// them.
+///
+/// A tab closed while the app is still starting, before its account's
+/// session is loaded, hands nothing over: the next start clears that account
+/// away, as after a crash.
 ///
 /// Without the worker, the one on screen and those being added end here and
 /// now, unless the page asked for the reload; a reload from the browser

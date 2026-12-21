@@ -26,9 +26,11 @@
 // Without a reload to wait for, everything, the logout included, stays well
 // below what browsers let a worker spend on one event (Firefox stops it after
 // about 30 seconds).
-const GRACE_MS = 6000;
+// GRACE_MS is also how long a reload may take before its page exists at all
+// (the server's first answer): one slower than that counts as closed.
+const GRACE_MS = 12000;
 const STEP_MS = 2000;
-const MAX_WAIT_MS = 15000;
+const MAX_WAIT_MS = 18000;
 const FETCH_MS = 8000;
 // Shorter than a tab keeps others off the account it handed over (_leavingFor
 // in lib/features/accounts/browser_session.dart).
