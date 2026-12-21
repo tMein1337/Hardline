@@ -41,6 +41,7 @@ import '../../core/platform/browser.dart'
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
+import 'account_actions.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
 import 'account_settings_store.dart';
@@ -56,11 +57,6 @@ String _stayKey(String storageKey) => 'hardline.stay_logged_in.$storageKey';
 /// closes. True when nothing is stored: sessions from before the choice.
 bool staysLoggedIn(String storageKey) =>
     readBrowserValue(_stayKey(storageKey)) != 'false';
-
-/// Whether the choice stored for [storageKey]'s account is to stay; false
-/// also when none is stored.
-bool choseToStay(String storageKey) =>
-    readBrowserValue(_stayKey(storageKey)) == 'true';
 
 /// Stores the choice for [storageKey]'s account. False when the browser did
 /// not keep it (storage full or blocked).
@@ -333,14 +329,24 @@ Future<void> clearLeftAccounts(
   unawaited(() async {
     try {
       await _appRegistry.future;
-      for (final entry in accounts.entries) {
-        await clearAway(entry.storageKey, entry.userId);
+      // The list as it is now, before each: other tabs go on meanwhile (an
+      // account added there is listed by now, one cleared there is gone).
+      Future<AccountsState> now() async {
+        await prefs.reload();
+        return readAccounts(prefs);
+      }
+
+      for (final key in [
+        for (final entry in accounts.entries) entry.storageKey,
+      ]) {
+        final entry = (await now()).byKey(key);
+        if (entry != null) await clearAway(key, entry.userId);
       }
       // Stores in no list: an account being added when its tab closed, or
       // an empty one a tab started on and left. Only those not to stay.
       for (final name in databases ?? const <String>[]) {
         final key = storageKeyForClientName(name);
-        if (key == null || accounts.byKey(key) != null) continue;
+        if (key == null || (await now()).byKey(key) != null) continue;
         if (key == tabAccount()) continue;
         await clearAway(key, null, listed: false);
       }
@@ -468,13 +474,10 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     final key = storageKeyForClientName(database);
     if (key == null) return;
     // On screen here: a reload that came back after the worker had given up
-    // on it. Its session is over; the app goes to the sign-in screen.
+    // on it. Its session is over: signed out of as by hand, so that nothing
+    // of it is left for whoever signs in next.
     if (key == _onScreen?.storageKey) {
-      unawaited(
-        _onScreen!.client.logout().catchError(
-          (Object error) => debugPrint('Logging out $key: $error'),
-        ),
-      );
+      unawaited(ref.read(accountActionsProvider.notifier).signOutActive());
       return;
     }
     removeBrowserValues(browserValuesPrefix(database));
