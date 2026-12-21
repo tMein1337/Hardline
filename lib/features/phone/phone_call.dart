@@ -1306,19 +1306,23 @@ class PhoneCallStrip extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        mine
-                            ? l10n.countCallElapsed(
-                                _peopleCount(controller),
-                                _elapsed(controller),
-                              )
-                            : l10n.callInProgress,
-                        style: text.username.copyWith(
-                          fontSize: text.sized(14),
-                          color: colors.textHeader,
+                      _EverySecond(
+                        // Only the call you are in has a running time.
+                        enabled: mine,
+                        builder: (context) => Text(
+                          mine
+                              ? l10n.countCallElapsed(
+                                  _peopleCount(controller),
+                                  _elapsed(controller),
+                                )
+                              : l10n.callInProgress,
+                          style: text.username.copyWith(
+                            fontSize: text.sized(14),
+                            color: colors.textHeader,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       if (names.isNotEmpty)
                         Text(
@@ -1354,4 +1358,52 @@ class PhoneCallStrip extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Builds [builder] again once a second while [enabled], for a running
+/// call time in a widget that otherwise rebuilds only on change.
+class _EverySecond extends StatefulWidget {
+  const _EverySecond({required this.enabled, required this.builder});
+
+  final bool enabled;
+  final WidgetBuilder builder;
+
+  @override
+  State<_EverySecond> createState() => _EverySecondState();
+}
+
+class _EverySecondState extends State<_EverySecond> {
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_EverySecond oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.enabled && _clock == null) {
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!widget.enabled) {
+      _clock?.cancel();
+      _clock = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }

@@ -50,10 +50,20 @@ final audioDevicesProvider = StreamProvider<AudioDevices>((ref) {
       // nothing at all, and this list is mostly looked at outside one.
       final (:inputs, :outputs) = await listAudioDevices();
       if (controller.isClosed) return;
+      // A browser lists its devices without id or name until the page was
+      // given the microphone; such an entry could be chosen but never found
+      // again. It fires a device change once they are named.
+      bool named(lk.MediaDevice d) => !kIsWeb || d.deviceId.isNotEmpty;
       controller.add(
         AudioDevices(
-          inputs: ListSnapshot([for (final d in inputs) _toRef(d)]),
-          outputs: ListSnapshot([for (final d in outputs) _toRef(d)]),
+          inputs: ListSnapshot([
+            for (final d in inputs)
+              if (named(d)) _toRef(d),
+          ]),
+          outputs: ListSnapshot([
+            for (final d in outputs)
+              if (named(d)) _toRef(d),
+          ]),
         ),
       );
     } catch (error, stack) {

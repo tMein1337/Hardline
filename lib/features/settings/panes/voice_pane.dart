@@ -453,7 +453,10 @@ class _DeviceSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        if (devices.isEmpty)
+        if (devices.isEmpty && kIsWeb)
+          // Not "none found": the browser has not named them yet.
+          Text(l10n.devicesAfterPermission, style: context.text.subtitle)
+        else if (devices.isEmpty)
           Text(
             l10n.noLabelDeviceFound(label),
             style: context.text.subtitle.copyWith(color: colors.voiceError),

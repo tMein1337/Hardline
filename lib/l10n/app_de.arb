@@ -558,6 +558,7 @@
   "developmentBuildOpensRepository": "Entwicklungs-Build: öffnet das Repository",
   "device": "Gerät",
   "deviceDeviceId": "Gerät {deviceId}",
+  "devicesAfterPermission": "Dein Browser zeigt sie, sobald du das Mikrofon in einem Anruf erlaubst.",
   "deviceSMessagesKeys": "Die Daten dieses Geräts sind verschlüsselt. Gib die Passphrase ein, um sie zu öffnen.",
   "deviceWillSignedOut": "Dieses Gerät wird abgemeldet und sein Nachrichtenverlauf von diesem Computer entfernt.",
   "devicesHowCallsLook": "Deine Geräte, und wie Anrufe aussehen und sich verhalten.",

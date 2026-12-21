@@ -1095,6 +1095,7 @@
       "deviceId": {}
     }
   },
+  "devicesAfterPermission": "Your browser lists them once you allow the microphone in a call.",
   "deviceSMessagesKeys": "This device's data is encrypted. Enter the passphrase to open it.",
   "deviceWillSignedOut": "This device will be signed out and its message history removed from this computer.",
   "devicesHowCallsLook": "Your devices, and how calls look and behave.",

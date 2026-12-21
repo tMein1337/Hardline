@@ -958,25 +958,33 @@ class LiveKitCallController extends ChangeNotifier {
       // the capture). Revoked, unplugged or taken since the join, that is
       // the same state as being refused at the join: the dead publication
       // goes, and the card says why and offers to ask again.
-      // They asked to be heard: once "Try again" brings the microphone
-      // back, it comes back live.
       final problem = kIsWeb && !muted ? microphoneProblemOf(error) : null;
-      if (problem != null) {
-        _micBlocked = true;
-        _micProblem = problem;
-        _micMuted = false;
-        _listenOnly = false;
-        final sid = participant
-            .getTrackPublicationBySource(lk.TrackSource.microphone)
-            ?.sid;
-        if (sid != null) {
-          try {
-            await participant.removePublishedTrack(sid);
-          } catch (_) {}
-        }
-        notifyListeners();
-      }
+      if (problem != null) await _microphoneLost(participant, problem);
     }
+  }
+
+  /// The browser would not give the microphone back mid-call: asked for
+  /// again on an unmute or a device switch, it was refused, gone or held
+  /// elsewhere. The same state as being refused at the join: the dead
+  /// publication goes, and the card says why and offers to ask again. They
+  /// had asked to be heard, so "Try again" brings it back live.
+  Future<void> _microphoneLost(
+    lk.LocalParticipant participant,
+    MicProblem problem,
+  ) async {
+    _micBlocked = true;
+    _micProblem = problem;
+    _micMuted = false;
+    _listenOnly = false;
+    final sid = participant
+        .getTrackPublicationBySource(lk.TrackSource.microphone)
+        ?.sid;
+    if (sid != null) {
+      try {
+        await participant.removePublishedTrack(sid);
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   /// Asks the browser for the microphone again, after it refused it.
@@ -2459,6 +2467,13 @@ class LiveKitCallController extends ChangeNotifier {
           }
         } catch (error, stack) {
           debugPrint('[voice] switching microphone failed: $error\n$stack');
+          // `restartTrack` stops the old capture before it asks for the new
+          // one, so a refusal leaves nothing being sent.
+          final problem = microphoneProblemOf(error);
+          final participant = _room?.localParticipant;
+          if (problem != null && participant != null) {
+            await _microphoneLost(participant, problem);
+          }
         }
       }
       await _reapplyAudioState();
