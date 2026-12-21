@@ -78,7 +78,10 @@ async function settle(session, leaver, since) {
     await sleep(STEP_MS);
   }
   leaving.delete(session.database);
-  await Promise.allSettled([logOut(session), deleteDatabase(session.database)]);
+  // The database goes only once the session is over. If the logout does not
+  // get through (offline, the server down), it stays, and the next start of
+  // the app finds the token there, ends the session and then deletes it.
+  if (await logOut(session)) await deleteDatabase(session.database);
 }
 
 function pages() {
@@ -89,14 +92,20 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function logOut({ homeserver, token }) {
-  if (!homeserver || !token) return Promise.resolve();
-  const url = new URL("_matrix/client/v3/logout", homeserver);
-  return fetch(url, {
-    method: "POST",
-    headers: { Authorization: "Bearer " + token },
-    credentials: "omit",
-  });
+/** Whether the session is over: ended now, or no longer valid (401). */
+async function logOut({ homeserver, token }) {
+  if (!homeserver || !token) return true;
+  try {
+    const url = new URL("_matrix/client/v3/logout", homeserver);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      credentials: "omit",
+    });
+    return response.ok || response.status === 401;
+  } catch (_) {
+    return false;
+  }
 }
 
 function deleteDatabase(name) {

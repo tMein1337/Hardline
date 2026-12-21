@@ -28,6 +28,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -105,16 +106,22 @@ Future<void> clearLeftAccounts(
   SharedPreferences prefs, {
   required bool encryptionAvailable,
 }) async {
-  // A duplicated tab does not inherit the original's account.
-  await claimTabStorage([_tabMarker]);
-  // What the tab put away as it reloaded, or left behind as it closed
-  // (`_leave`): back where the app looks for it, or deleted below.
-  unstashBrowserValues(kBrowserValuesPrefix);
+  // A duplicated tab, or one the browser restored, does not inherit the
+  // original's account or its values.
+  await claimTabStorage([_tabMarker], prefixes: [kBrowserValuesPrefix]);
   final own = readTabValue(_tabMarker);
-  if (own != null) writeBrowserValue(_leavingKey(own), null);
+  // What the tab put away as it reloaded (`_leave`): back where the app looks
+  // for it. Only its own account's.
+  if (own != null) {
+    writeBrowserValue(_leavingKey(own), null);
+    unstashBrowserValues(browserValuesPrefix(accountClientName(own)));
+  }
+  dropStashedValues(kBrowserValuesPrefix);
   for (final entry in readAccounts(prefs).entries) {
     final key = entry.storageKey;
     if (key == own || staysLoggedIn(key) || accountIsLeaving(key)) continue;
+    // Another tab still lists it, having switched to another account.
+    if (await browserLockHeld(_keptLock(key))) continue;
     if (!await accountLocks.tryAcquire(key)) continue;
     try {
       debugPrint('Clearing away ${entry.userId}, whose tab was closed.');
@@ -126,8 +133,8 @@ Future<void> clearLeftAccounts(
         continue;
       }
       // The tab that closed asked for this already; it may not have arrived
-      // (offline, a crash, or no session worker).
-      if (session != null) sendLogout(session.homeserver, session.token);
+      // (offline, a crash, or no session worker). Kept until it does.
+      if (session != null) _addPendingLogout(session);
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
@@ -139,7 +146,62 @@ Future<void> clearLeftAccounts(
       await accountLocks.release(key);
     }
   }
+  unawaited(_sendPendingLogouts());
 }
+
+/// Sessions of cleared accounts whose logout has not got through yet, in
+/// localStorage: the database is gone, so this is the only place left that
+/// knows them. Each start tries them again, in the background.
+const _pendingLogoutsKey = 'hardline.pending_logouts';
+
+List<({Uri homeserver, String token})> _pendingLogouts() {
+  try {
+    final raw = jsonDecode(readBrowserValue(_pendingLogoutsKey) ?? '[]');
+    return [
+      for (final item in raw as List)
+        if (item case {
+          'homeserver': final String homeserver,
+          'token': final String token,
+        })
+          (homeserver: Uri.parse(homeserver), token: token),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
+void _writePendingLogouts(List<({Uri homeserver, String token})> sessions) {
+  writeBrowserValue(
+    _pendingLogoutsKey,
+    sessions.isEmpty
+        ? null
+        : jsonEncode([
+            for (final session in sessions)
+              {
+                'homeserver': session.homeserver.toString(),
+                'token': session.token,
+              },
+          ]),
+  );
+}
+
+void _addPendingLogout(({Uri homeserver, String token}) session) =>
+    _writePendingLogouts([..._pendingLogouts(), session]);
+
+Future<void> _sendPendingLogouts() async {
+  for (final session in _pendingLogouts()) {
+    if (await logOutAndWait(session.homeserver, session.token)) {
+      _writePendingLogouts([
+        for (final other in _pendingLogouts())
+          if (other.token != session.token) other,
+      ]);
+    }
+  }
+}
+
+/// Held by a tab for each account it showed and switched away from, while
+/// the tab lives: another tab starting does not clear such an account away.
+String _keptLock(String storageKey) => 'hardline-kept-$storageKey';
 
 /// The homeserver and token stored for [storageKey]'s account, read straight
 /// from its database, or null. The lock stays taken.
@@ -202,8 +264,10 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   if (previous != null && previous.storageKey != active.storageKey) {
     final session = _sessionOf(previous.client);
     if (session != null) _offScreen[previous.storageKey] = session;
+    unawaited(tryBrowserLock(_keptLock(previous.storageKey)));
   }
   _offScreen.remove(active.storageKey);
+  unawaited(releaseBrowserLock(_keptLock(active.storageKey)));
   _adding.remove(active.storageKey);
   _onScreen = active;
   writeTabValue(_tabMarker, active.storageKey);

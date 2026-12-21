@@ -393,12 +393,40 @@ const _tabIdKey = 'hardline.tab.id';
 /// A tab the browser duplicated starts with a copy of the original's, so it
 /// would think the original's accounts its own. Each tab holds a Web Lock
 /// named after an id kept there; one that finds the lock taken is the copy,
-/// and starts afresh: a new id and none of the tab's values (the [keys]).
-Future<void> claimTabStorage(List<String> keys) async {
+/// and starts afresh: a new id and none of the tab's values (the [keys], and
+/// every key starting with one of [prefixes]).
+///
+/// The page before a reload may not have let go of the lock yet, so a taken
+/// lock is asked for again for a while before the tab counts as a copy.
+Future<void> claimTabStorage(
+  List<String> keys, {
+  List<String> prefixes = const [],
+}) async {
   var id = readTabValue(_tabIdKey);
-  if (id != null && await tryBrowserLock('hardline-tab-$id')) return;
+  if (id != null) {
+    for (var attempt = 0; attempt < 15; attempt++) {
+      if (await tryBrowserLock('hardline-tab-$id')) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
   for (final key in keys) {
     writeTabValue(key, null);
+  }
+  try {
+    final tab = _sessionStorage;
+    if (tab != null) {
+      final stale = [
+        for (var i = 0; i < tab.length; i++)
+          if (tab.key(i) case final key?
+              when prefixes.any((prefix) => key.startsWith(prefix)))
+            key,
+      ];
+      for (final key in stale) {
+        tab.removeItem(key);
+      }
+    }
+  } catch (error) {
+    debugPrint('Could not clear what the tab kept: $error');
   }
   final random = Random.secure();
   id = [
@@ -451,6 +479,36 @@ void announceOpenDatabases() {
   }
 }
 
+/// Asks [homeserver] to end the session of [accessToken] and waits for the
+/// answer, at most [patience]. True when the session is over: ended now, or
+/// no longer valid (401).
+Future<bool> logOutAndWait(
+  Uri homeserver,
+  String accessToken, {
+  Duration patience = const Duration(seconds: 5),
+}) async {
+  try {
+    final url = homeserver.resolve('_matrix/client/v3/logout').toString();
+    final response = await _fetch(
+      url,
+      _FetchInit(
+        method: 'POST',
+        headers: {'Authorization': 'Bearer $accessToken'}.jsify()!,
+        credentials: 'omit',
+      ),
+    ).toDart.timeout(patience);
+    final status = (response as _Response).status;
+    return (status >= 200 && status < 300) || status == 401;
+  } catch (error) {
+    debugPrint('The logout did not get through: $error');
+    return false;
+  }
+}
+
+extension type _Response._(JSObject _) implements JSObject {
+  external int get status;
+}
+
 /// Hands a closing tab's [sessions] to the session worker, which ends each
 /// one unless a page of the site has its account open by then (a reload, or
 /// another tab). False when there is no worker to hand them to.
@@ -497,6 +555,23 @@ void stashBrowserValues(String prefix) {
     }
   } catch (error) {
     debugPrint('Could not stash $prefix*: $error');
+  }
+}
+
+/// Removes what [stashBrowserValues] put away under [prefix], unused.
+void dropStashedValues(String prefix) {
+  try {
+    final tab = _sessionStorage;
+    if (tab == null) return;
+    final keys = [
+      for (var i = 0; i < tab.length; i++)
+        if (tab.key(i) case final key? when key.startsWith(prefix)) key,
+    ];
+    for (final key in keys) {
+      tab.removeItem(key);
+    }
+  } catch (error) {
+    debugPrint('Could not drop $prefix*: $error');
   }
 }
 

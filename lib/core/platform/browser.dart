@@ -32,7 +32,18 @@ void onPageLeave(void Function() leave, {required void Function() back}) {}
 
 void sendLogout(Uri homeserver, String accessToken) {}
 
-Future<void> claimTabStorage(List<String> keys) async {}
+Future<void> claimTabStorage(
+  List<String> keys, {
+  List<String> prefixes = const [],
+}) async {}
+
+Future<bool> logOutAndWait(
+  Uri homeserver,
+  String accessToken, {
+  Duration patience = const Duration(seconds: 5),
+}) async => false;
+
+void dropStashedValues(String prefix) {}
 
 Future<void> startSessionWorker(List<String>? Function() openDatabases) async {}
 
