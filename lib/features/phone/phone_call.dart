@@ -292,6 +292,9 @@ class _ConnectionPillState extends ConsumerState<_ConnectionPill> {
     final colors = context.colors;
     final ms = _ms;
     final connected = widget.controller.status == CallStatus.connected;
+    // Connected without a figure (none measured yet, or a browser whose
+    // statistics carry none): the pill waits rather than say "Connecting…".
+    if (connected && ms == null) return const SizedBox.shrink();
     final (String label, Color color) = !connected || ms == null
         ? (l10n.connecting, colors.textMuted)
         : (
@@ -735,90 +738,101 @@ class _MoreSheet extends ConsumerWidget {
 
     void then(void Function() next) {
       Navigator.of(context).pop();
-      next();
+      // The call's screen may be gone by now (the call ended under the
+      // sheet); then there is nothing to open from.
+      if (host.mounted) next();
     }
 
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => Column(
-        key: const Key('phone_call_more_sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.call,
-                    style: text.title.copyWith(
-                      fontSize: text.sized(17),
-                      fontWeight: FontWeight.w700,
+      builder: (context, _) {
+        // The call ended under the sheet: the sheet goes with it.
+        if (!controller.isInCall) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) Navigator.of(context).maybePop();
+          });
+          return const SizedBox.shrink();
+        }
+        return Column(
+          key: const Key('phone_call_more_sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.call,
+                      style: text.title.copyWith(
+                        fontSize: text.sized(17),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  key: const Key('phone_call_more_close'),
-                  tooltip: l10n.close,
-                  constraints: const BoxConstraints.tightFor(
-                    width: kPhoneTouchTarget,
-                    height: kPhoneTouchTarget,
+                  IconButton(
+                    key: const Key('phone_call_more_close'),
+                    tooltip: l10n.close,
+                    constraints: const BoxConstraints.tightFor(
+                      width: kPhoneTouchTarget,
+                      height: kPhoneTouchTarget,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close, color: colors.textMuted),
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close, color: colors.textMuted),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SettingsSwitchTile(
-                  key: const Key('phone_call_deafen'),
-                  value: controller.deafened,
-                  title: l10n.deafen,
-                  onChanged: controller.setDeafened,
-                ),
-                SettingsSwitchTile(
-                  key: const Key('phone_call_show_cameras'),
-                  value: prefs.showCameras,
-                  title: l10n.showOthersCameras,
-                  onChanged: (v) => ref
-                      .read(callViewPrefsProvider.notifier)
-                      .update((p) => p.copyWith(showCameras: v)),
-                ),
-                const SettingsDivider(),
-                _SheetLink(
-                  key: const Key('phone_call_people'),
-                  icon: Icons.group_outlined,
-                  label: l10n.peopleInCall,
-                  onTap: () => then(
-                    () => showPhoneSheet<void>(
-                      host,
-                      builder: (_) => const _PeopleSheet(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SettingsSwitchTile(
+                    key: const Key('phone_call_deafen'),
+                    value: controller.deafened,
+                    title: l10n.deafen,
+                    onChanged: controller.setDeafened,
+                  ),
+                  SettingsSwitchTile(
+                    key: const Key('phone_call_show_cameras'),
+                    value: prefs.showCameras,
+                    title: l10n.showOthersCameras,
+                    onChanged: (v) => ref
+                        .read(callViewPrefsProvider.notifier)
+                        .update((p) => p.copyWith(showCameras: v)),
+                  ),
+                  const SettingsDivider(),
+                  _SheetLink(
+                    key: const Key('phone_call_people'),
+                    icon: Icons.group_outlined,
+                    label: l10n.peopleInCall,
+                    onTap: () => then(
+                      () => showPhoneSheet<void>(
+                        host,
+                        builder: (_) => const _PeopleSheet(),
+                      ),
                     ),
                   ),
-                ),
-                _SheetLink(
-                  key: const Key('phone_call_settings'),
-                  icon: Icons.tune,
-                  label: l10n.voiceVideoSettings,
-                  onTap: () => then(
-                    () => SettingsScreen.open(
-                      host,
-                      section: SettingsSection.voice,
+                  _SheetLink(
+                    key: const Key('phone_call_settings'),
+                    icon: Icons.tune,
+                    label: l10n.voiceVideoSettings,
+                    onTap: () => then(
+                      () => SettingsScreen.open(
+                        host,
+                        section: SettingsSection.voice,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
+            const SizedBox(height: 8),
+          ],
+        );
+      },
     );
   }
 }

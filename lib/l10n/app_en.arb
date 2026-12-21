@@ -946,6 +946,7 @@
   },
   "couldNotSwitchAccount": "Could not switch account",
   "couldNotSwitchCamera": "Could not switch the camera on.",
+  "couldNotSwitchMicrophone": "Could not switch the microphone on.",
   "couldNotUnpinMessage": "Could not unpin the message: {error}",
   "@couldNotUnpinMessage": {
     "placeholders": {

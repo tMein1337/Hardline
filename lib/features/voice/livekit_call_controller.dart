@@ -930,22 +930,46 @@ class LiveKitCallController extends ChangeNotifier {
   /// listen only and [micBlocked] stays true.
   Future<bool> retryMicrophone() async {
     final room = _room;
-    if (room == null || !_micBlocked) return !_micBlocked;
-    final publication = await _publishMicrophone(
-      room,
-      await _micCaptureOptions(),
-    );
-    if (publication != null) {
-      // Published live; it stays that way only if nobody asked for silence
-      // meanwhile. Deafened, or muted from the stored state at join, the
-      // track goes quiet straight away.
-      if (_deafened || _micMuted) {
-        await setMicMuted(true, persist: false);
-      }
-      await _levels.start(room);
+    final participant = room?.localParticipant;
+    if (room == null || participant == null || !_micBlocked) {
+      return !_micBlocked;
     }
-    notifyListeners();
-    return publication != null;
+    // The browser's prompt can stay open for a long time; a call left or
+    // replaced meanwhile is not this one's to change.
+    final generation = _joinGeneration;
+    bool current() => !_disposed && generation == _joinGeneration;
+    try {
+      final publication = await _publishMicrophoneOnce(
+        participant,
+        await _micCaptureOptions(),
+      );
+      if (!current()) return false;
+      _micBlocked = false;
+      if (publication != null) {
+        // Published live; it stays that way only if nobody asked for
+        // silence meanwhile. Deafened, or muted from the stored state at
+        // join, the track goes quiet straight away.
+        if (_deafened || _micMuted) {
+          await setMicMuted(true, persist: false);
+        }
+        if (!current()) return false;
+        await _levels.start(room);
+      }
+      notifyListeners();
+      return publication != null;
+    } catch (error, stack) {
+      if (!current()) return false;
+      if (!isMicrophoneUnavailableError(error)) {
+        debugPrint(
+          '[voice] asking for the microphone again failed: '
+          '$error\n$stack',
+        );
+        _error = l10n.couldNotSwitchMicrophone;
+        _errorDetail = null;
+      }
+      notifyListeners();
+      return false;
+    }
   }
 
   /// Silences everyone else, locally.

@@ -377,13 +377,22 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
   bool _hover = false;
 
   bool _primaryDown = false;
+  bool _longPressed = false;
 
-  void _onPointerDown(PointerDownEvent event) =>
-      _primaryDown = event.buttons == kPrimaryButton;
+  void _onPointerDown(PointerDownEvent event) {
+    _primaryDown = event.buttons == kPrimaryButton;
+    _longPressed = false;
+  }
 
   void _onPointerUp(PointerUpEvent event) {
     if (!_primaryDown) return;
     _primaryDown = false;
+    // The finger that opened the menu with a long press lifts here too; it
+    // is not also a tap.
+    if (_longPressed) {
+      _longPressed = false;
+      return;
+    }
     final now = DateTime.now();
     final window = Duration(
       milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
@@ -451,7 +460,10 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
         child: GestureDetector(
           onSecondaryTapUp: (details) => _openMenu(details.globalPosition),
           onLongPressStart: isPhoneLayout(context)
-              ? (details) => _openMenu(details.globalPosition)
+              ? (details) {
+                  _longPressed = true;
+                  _openMenu(details.globalPosition);
+                }
               : null,
           child: SpeakingBorder(
             userId: userId,

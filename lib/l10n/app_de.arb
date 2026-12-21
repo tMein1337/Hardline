@@ -485,6 +485,7 @@
   "couldNotStopIgnoring": "Konnte das Ignorieren von {userId} nicht beenden: {error}",
   "couldNotSwitchAccount": "Konnte das Konto nicht wechseln",
   "couldNotSwitchCamera": "Konnte die Kamera nicht einschalten.",
+  "couldNotSwitchMicrophone": "Konnte das Mikrofon nicht einschalten.",
   "couldNotUnpinMessage": "Konnte die Nachricht nicht loslösen: {error}",
   "couldNotUpgradeError": "Konnte nicht aktualisieren: {error}",
   "couldNotUploadError": "Konnte nicht hochladen: {error}",
