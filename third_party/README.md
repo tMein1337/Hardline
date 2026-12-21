@@ -56,6 +56,13 @@ itself, because the plugin keeps one process-wide instance.
   (adaptive stream). `VideoTrack.setExternalView` counts a view drawn
   elsewhere, at the size it is drawn.
 
+## Why: microphone processing in the browser
+
+- **livekit_client** drops echo cancellation, noise suppression and gain
+  control from the browser's constraints as soon as a microphone is chosen by
+  id. The patch passes them as plain constraints beside `deviceId`
+  (`lib/src/track/options.dart`).
+
 ## Updating
 
 To move to a newer upstream version: replace the directory with the new

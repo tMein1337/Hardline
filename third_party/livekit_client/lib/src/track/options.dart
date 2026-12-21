@@ -446,6 +446,14 @@ class AudioCaptureOptions extends LocalTrackOptions implements AudioProcessingOp
           <String, dynamic>{'googHighpassFilter': highPassFilter},
           <String, dynamic>{'googTypingNoiseDetection': typingNoiseDetection},
         ];
+      } else {
+        // Hardline patch: a browser reads the processing switches as plain
+        // constraints beside deviceId. Without them, choosing a microphone
+        // silently put echo cancellation, noise suppression and gain control
+        // back to the browser's defaults.
+        constraints['echoCancellation'] = echoCancellation;
+        constraints['noiseSuppression'] = noiseSuppression;
+        constraints['autoGainControl'] = autoGainControl;
       }
     }
 

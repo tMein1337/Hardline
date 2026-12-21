@@ -611,12 +611,6 @@ class LiveKitCallController extends ChangeNotifier {
       // no reason.
       final publication = await _publishMicrophone(lkRoom, captureOptions);
       ensureCurrent();
-      // A browser names its devices only once it has given the microphone:
-      // the stored choices could not be matched before.
-      if (kIsWeb && publication != null) {
-        await applyAudioDevices();
-        ensureCurrent();
-      }
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
         // hear us, and silence is otherwise indistinguishable from everyone
@@ -632,6 +626,15 @@ class LiveKitCallController extends ChangeNotifier {
       await _levels.start(lkRoom);
       ensureCurrent();
       timer.step('starting the level sampler');
+
+      // A browser names its devices only once it has given the microphone:
+      // the stored choices could not be matched before. After the sampler
+      // started, because switching restarts the track and the sampler is
+      // what holds it silent while push to talk is up.
+      if (kIsWeb && publication != null) {
+        await applyAudioDevices();
+        ensureCurrent();
+      }
 
       logDiagnostics('after connect');
 
@@ -1206,6 +1209,10 @@ class LiveKitCallController extends ChangeNotifier {
     final participant = _room?.localParticipant;
     if (participant == null) return;
     final sourceId = 'browser:${++_browserShares}';
+    // The browser's dialog can stay open for as long as the user likes; the
+    // call may have ended or been replaced by the time it closes.
+    final generation = _joinGeneration;
+    bool stale() => _disposed || generation != _joinGeneration || _room == null;
     var tracks = const <lk.LocalTrack>[];
     lk.LocalTrackPublication<lk.LocalVideoTrack>? video;
     lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
@@ -1216,6 +1223,7 @@ class LiveKitCallController extends ChangeNotifier {
           : <lk.LocalTrack>[
               await lk.LocalVideoTrack.createScreenShareTrack(options),
             ];
+      if (stale()) throw const _StaleShare();
 
       for (final track in tracks) {
         if (track is lk.LocalVideoTrack) {
@@ -1223,6 +1231,7 @@ class LiveKitCallController extends ChangeNotifier {
             track,
             publishOptions: _screenPublishOptions,
           );
+          if (stale()) throw const _StaleShare();
           track.mediaStreamTrack.onEnded = () {
             final sid = video?.sid;
             if (sid != null) unawaited(stopScreenShare(sid));
@@ -1232,6 +1241,7 @@ class LiveKitCallController extends ChangeNotifier {
             track,
             publishOptions: kScreenAudioPublishOptions,
           );
+          if (stale()) throw const _StaleShare();
         }
       }
       if (video == null) {
@@ -1261,7 +1271,9 @@ class LiveKitCallController extends ChangeNotifier {
           await track.stop();
         } catch (_) {}
       }
-      if (isMediaPermissionError(error)) return;
+      if (error is _StaleShare || stale() || isMediaPermissionError(error)) {
+        return;
+      }
       debugPrint('[voice] screen share failed: $error\n$stack');
       _error = l10n.couldNotStartSharing;
       _errorDetail = null;
@@ -2676,3 +2688,9 @@ const kScreenAudioPublishOptions = lk.AudioPublishOptions(
   dtx: false,
   stereo: true,
 );
+
+/// Thrown inside [LiveKitCallController.startBrowserScreenShare] when the call
+/// ended or changed while the browser's dialog was open.
+class _StaleShare implements Exception {
+  const _StaleShare();
+}
