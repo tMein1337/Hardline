@@ -23,8 +23,8 @@
 /// on screen before a reload. That also covers a crash, and a browser
 /// without service workers.
 ///
-/// Only the account on screen survives a reload; others the tab showed
-/// before go as they would with the tab.
+/// An account that does not stay lives only while it is on screen: switching
+/// to another account ends it as closing the tab would.
 library;
 
 import 'dart:async';
@@ -65,8 +65,9 @@ void setStaysLoggedIn(String storageKey, bool stay) =>
 /// it, it may be a reloading tab's, and no other tab opens or clears it.
 String _leavingKey(String storageKey) => 'hardline.leaving.$storageKey';
 
-/// Longer than the session worker ever waits (`web/session_worker.js`).
-const _leavingFor = Duration(minutes: 3);
+/// Longer than the session worker ever waits (`web/session_worker.js`), and
+/// than a reload takes to claim its account.
+const _leavingFor = Duration(seconds: 45);
 
 /// Whether a tab handed [storageKey]'s account to the session worker a
 /// moment ago, so that it is not this tab's to open.
@@ -123,10 +124,7 @@ void startBrowserSession() {
       // Nothing until the app is on an account: a reloading tab that said
       // "none" too early would see its own account ended.
       () => switch ((_onScreen, _startingOn)) {
-        (final active?, _) => [
-          active.client.clientName,
-          for (final session in _offScreen.values) session.database,
-        ],
+        (final active?, _) => [active.client.clientName],
         (null, final own?) => [accountClientName(own)],
         (null, null) => _noAccount ? const [] : null,
       },
@@ -159,16 +157,21 @@ Future<void> clearLeftAccounts(
   // A duplicated tab, or one the browser restored, does not inherit the
   // original's account or its values.
   await claimTabStorage([_tabMarker], prefixes: [kBrowserValuesPrefix]);
-  final own = _reloadedAccount();
+  var own = _reloadedAccount();
+  // Its lock first, which the page before may still hold for a moment: the
+  // mark that keeps other tabs off the account goes only once the lock does
+  // that instead, and the session worker hears of it only then. Without the
+  // lock this start is not the account's.
+  if (own != null && !await _takeOwnLock(own)) {
+    writeTabValue(_tabMarker, null);
+    own = null;
+  }
   if (own != null) {
+    writeBrowserValue(_leavingKey(own), null);
     _startingOn = own;
     announceOpenDatabases();
-  }
-  // What the tab put away as it reloaded (`_leave`): back where the app looks
-  // for it. Only its own account's. Its lock first: the mark that keeps
-  // other tabs off it goes only once the lock does that instead.
-  if (own != null) {
-    if (await _takeOwnLock(own)) writeBrowserValue(_leavingKey(own), null);
+    // What the tab put away as it reloaded (`_leave`): back where the app
+    // looks for it. Only its own account's.
     unstashBrowserValues(browserValuesPrefix(accountClientName(own)));
   }
   dropStashedValues(kBrowserValuesPrefix);
@@ -185,8 +188,6 @@ Future<void> clearLeftAccounts(
         ? staysLoggedIn(key)
         : readBrowserValue(_stayKey(key)) == 'true';
     if (key == own || stays || accountIsLeaving(key)) return;
-    // Another tab still lists it, having switched to another account.
-    if (await browserLockHeld(_keptLock(key))) return;
     if (!await accountLocks.tryAcquire(key)) return;
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
@@ -228,15 +229,10 @@ Future<void> clearLeftAccounts(
   }
 }
 
-/// Held by a tab for each account it has shown, while the tab lives: another
-/// tab starting does not clear away an account the first one switched away
-/// from and still lists.
-String _keptLock(String storageKey) => 'hardline-kept-$storageKey';
-
 /// Takes the lock of the account a reloaded tab is starting on, which the
 /// page before may still hold for a moment. `main` finds it held already.
 Future<bool> _takeOwnLock(String storageKey) async {
-  for (var attempt = 0; attempt < 15; attempt++) {
+  for (var attempt = 0; attempt < 50; attempt++) {
     if (await accountLocks.tryAcquire(storageKey)) return true;
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }
@@ -276,11 +272,6 @@ Future<({Uri homeserver, String token})?> _storedSession(
 /// The account on screen, for the moment the tab closes.
 ActiveClient? _onScreen;
 
-/// Accounts this tab showed before the one on screen, with their sessions
-/// as they were when they left the screen: a closing tab hands them over
-/// too.
-final _offScreen = <String, LeftSession>{};
-
 /// Accounts being added ("Add account") that are signed in but not on
 /// screen yet: in no list, so only a closing tab can take them along.
 final _adding = <String, Client>{};
@@ -301,44 +292,72 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   if (!kIsWeb) return;
   final active = ref.watch(activeClientProvider);
   final previous = _onScreen;
-  if (previous != null && previous.storageKey != active.storageKey) {
+  // An account that does not stay lives only while it is on screen: the tab
+  // switched away from it, so it ends here as it would with the tab.
+  if (previous != null &&
+      previous.storageKey != active.storageKey &&
+      !staysLoggedIn(previous.storageKey)) {
     final session = _sessionOf(previous.client);
-    if (session != null) _offScreen[previous.storageKey] = session;
+    final registry = ref.read(accountRegistryProvider.notifier);
+    final prefs = ref.read(prefsProvider);
+    unawaited(_endAccount(previous.storageKey, session, registry, prefs));
   }
-  _offScreen.remove(active.storageKey);
-  // Taken while the account is on screen, and kept: once the tab switches
-  // away, the account's own lock goes at once, and this one must already be
-  // there.
-  unawaited(tryBrowserLock(_keptLock(active.storageKey)));
   _adding.remove(active.storageKey);
   _onScreen = active;
   writeTabValue(_tabMarker, active.storageKey);
   announceOpenDatabases();
   // Ended by the session worker after another tab closed: gone from this
   // tab's list too.
+  final registry = ref.read(accountRegistryProvider.notifier);
+  final prefs = ref.read(prefsProvider);
   _gone = (database) {
     final key = storageKeyForClientName(database);
     if (key == null || key == _onScreen?.storageKey) return;
-    _offScreen.remove(key);
     removeBrowserValues(browserValuesPrefix(database));
-    unawaited(() async {
-      // From the list as it is now, not as this tab last read it: another
-      // tab may have added the account since.
-      final prefs = ref.read(prefsProvider);
-      await prefs.reload();
-      final entry = readAccounts(prefs).byKey(key);
-      if (entry != null) await deleteAccountSettings(prefs, entry.userId);
-      await ref.read(accountRegistryProvider.notifier).remove(key);
-      // Only once it is out of the list: without its choice, an account
-      // counts as one that stays.
-      writeBrowserValue(_stayKey(key), null);
-      writeBrowserValue(_leavingKey(key), null);
-    }());
+    unawaited(_forget(key, registry, prefs));
   };
   if (_watching) return;
   _watching = true;
   onPageLeave(_leave, back: _back);
 });
+
+/// Ends an account the tab switched away from: logs it out, without waiting,
+/// and deletes its database, values and settings, and its entry.
+Future<void> _endAccount(
+  String storageKey,
+  LeftSession? session,
+  AccountRegistry registry,
+  SharedPreferences prefs,
+) async {
+  if (session != null) sendLogout(session.homeserver, session.token);
+  final clientName = accountClientName(storageKey);
+  // The tab let go of it a moment ago; another tab may have it now.
+  if (await accountLocks.isOpenElsewhere(storageKey)) return;
+  await deleteBrowserDatabase(clientName);
+  removeBrowserValues(browserValuesPrefix(clientName));
+  await _forget(storageKey, registry, prefs);
+}
+
+/// Removes [storageKey]'s entry and settings from the list as it is stored
+/// now (another tab may have changed it), and then its choice, without
+/// which an account counts as one that stays.
+Future<void> _forget(
+  String storageKey,
+  AccountRegistry registry,
+  SharedPreferences prefs,
+) async {
+  try {
+    await prefs.reload();
+    final entry = readAccounts(prefs).byKey(storageKey);
+    if (entry != null) await deleteAccountSettings(prefs, entry.userId);
+    await registry.remove(storageKey);
+  } catch (error) {
+    debugPrint('Could not forget $storageKey: $error');
+    return;
+  }
+  writeBrowserValue(_stayKey(storageKey), null);
+  writeBrowserValue(_leavingKey(storageKey), null);
+}
 
 LeftSession? _sessionOf(Client client) {
   final homeserver = client.homeserver;
@@ -348,8 +367,8 @@ LeftSession? _sessionOf(Client client) {
 }
 
 /// What a tab does as it goes away, for the accounts that go with it: the
-/// one on screen, any it showed before and any being added, unless they
-/// stay logged in.
+/// one on screen and any being added, unless they stay logged in. (One it
+/// showed before ended when it left the screen.)
 ///
 /// The values of the one on screen move into the tab's own storage, which a
 /// reload finds and a closed tab takes along. The sessions go to the session
@@ -362,12 +381,12 @@ LeftSession? _sessionOf(Client client) {
 /// page to find.
 ///
 /// Without the worker, the one on screen and those being added end here and
-/// now, reload or not, since the page cannot tell. The databases of those in
-/// the list stay for the next start to clear, which ends the session again
-/// should this request not get through. The others the tab showed before are
-/// left to that start too: another tab may have one of them open.
+/// now, reload or not, since the page cannot tell. The database of the one
+/// on screen stays for the next start to clear, which ends the session again
+/// should this request not get through.
 void _leave({required bool reload}) {
-  writeTabValue(_leftAt, '${DateTime.now().millisecondsSinceEpoch}');
+  final now = '${DateTime.now().millisecondsSinceEpoch}';
+  writeTabValue(_leftAt, now);
   final active = _onScreen;
   final activeSession = active == null || staysLoggedIn(active.storageKey)
       ? null
@@ -378,25 +397,15 @@ void _leave({required bool reload}) {
   ];
   if (activeSession != null) {
     stashBrowserValues(browserValuesPrefix(activeSession.database));
+    // Until the reloaded page has it, or the worker has settled it, no other
+    // tab opens or clears it.
+    writeBrowserValue(_leavingKey(active!.storageKey), now);
   }
   if (reload) return;
-  final sessions = [
-    ?activeSession,
-    ...adding,
-    for (final MapEntry(:key, :value) in _offScreen.entries)
-      if (!staysLoggedIn(key)) value,
-  ];
-  if (sessions.isEmpty) return;
-  if (handSessionsToWorker(sessions)) {
-    if (activeSession != null) {
-      writeBrowserValue(
-        _leavingKey(active!.storageKey),
-        '${DateTime.now().millisecondsSinceEpoch}',
-      );
-    }
-    return;
-  }
+  final sessions = [?activeSession, ...adding];
+  if (sessions.isEmpty || handSessionsToWorker(sessions)) return;
   writeTabValue(_tabMarker, null);
+  if (active != null) writeBrowserValue(_leavingKey(active.storageKey), null);
   if (activeSession != null) {
     sendLogout(activeSession.homeserver, activeSession.token);
   }

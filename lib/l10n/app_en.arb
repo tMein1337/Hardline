@@ -3184,7 +3184,7 @@
   "onlyModeratorsCanPin": "Only moderators can pin and unpin here.",
   "stayLoggedIn": "Stay logged in",
   "stayLoggedInDetails": "Covers: the next person at this computer. With this off, closing the tab ends the session at your homeserver and deletes messages and keys from the browser; reloading keeps you logged in (in a browser without service workers, as in some private windows, it logs you out too).\nDoes not cover: anything running on this computer while the tab is open. After a crash, the next start finishes logging out before anything opens.",
-  "stayLoggedInOff": "Closing this tab logs you out and deletes this account from the browser.",
+  "stayLoggedInOff": "Closing this tab or switching to another account logs you out and deletes this account from the browser.",
   "stayLoggedInOn": "This browser keeps you logged in, with messages and keys, until you log out.",
   "switcherOpenBeside": "Open beside, in the quick switcher",
   "unpinAllEllipsis": "Unpin all…",

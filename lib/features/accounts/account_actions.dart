@@ -19,6 +19,7 @@ import 'account_settings_store.dart';
 import 'account_registry.dart';
 import 'account_windows.dart';
 import 'active_client.dart';
+import 'browser_session.dart';
 import '../../l10n/l10n.dart';
 
 /// How long a call teardown may hold up an account switch.
@@ -97,6 +98,9 @@ class AccountActions extends Notifier<AccountActionState> {
     final target = ref.read(accountRegistryProvider).byKey(storageKey);
     if (target == null) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) return;
+    // In a browser: a tab that closed a moment ago handed this account over
+    // to be logged out (`browser_session.dart`). Nobody else opens it.
+    if (kIsWeb && accountIsLeaving(storageKey)) return;
     // A window opened for one account stays on it: switching would leave that
     // account without a window and might open one that another window has.
     if (ref.read(isAccountWindowProvider)) return;
