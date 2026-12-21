@@ -222,9 +222,11 @@ Future<void> clearLeftAccounts(
       try {
         removeBrowserValues(browserValuesPrefix(clientName));
         if (userId != null) await deleteAccountSettings(prefs, userId);
+        await forgetAccount(prefs, key);
+        // Without its choice an account counts as one that stays: only now
+        // that it is out of the list.
         writeBrowserValue(_stayKey(key), null);
         writeBrowserValue(_leavingKey(key), null);
-        await forgetAccount(prefs, key);
       } finally {
         await accountLocks.release(key);
       }
@@ -250,9 +252,9 @@ Future<void> clearLeftAccounts(
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
       if (userId != null) await deleteAccountSettings(prefs, userId);
+      if (accounts.byKey(key) != null) await forgetAccount(prefs, key);
       writeBrowserValue(_stayKey(key), null);
       writeBrowserValue(_leavingKey(key), null);
-      if (accounts.byKey(key) != null) await forgetAccount(prefs, key);
     } finally {
       await accountLocks.release(key);
     }
@@ -398,6 +400,12 @@ Future<void> _endAccount(
     return;
   }
   try {
+    // As when a start clears away a closed tab's account: the logout is not
+    // waited for, and the database goes either way. On a computer that is
+    // not yours, what matters most is that nothing of the account is left
+    // in this browser; a session the homeserver still has (offline, say) is
+    // of no use without the token, and can be ended from another device
+    // under Sessions.
     if (session != null) sendLogout(session.homeserver, session.token);
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);

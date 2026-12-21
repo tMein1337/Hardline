@@ -102,6 +102,15 @@ class AccountActions extends Notifier<AccountActionState> {
     // is on screen in (`browser_session.dart`): one this tab is not on is
     // another tab's, or being ended.
     if (kIsWeb && !canSwitchTo(storageKey)) return;
+    // Another tab may have cleared it away since this one read the list.
+    if (kIsWeb) {
+      final prefs = ref.read(prefsProvider);
+      await prefs.reload();
+      if (readAccounts(prefs).byKey(storageKey) == null) {
+        await ref.read(accountRegistryProvider.notifier).remove(storageKey);
+        return;
+      }
+    }
     // A window opened for one account stays on it: switching would leave that
     // account without a window and might open one that another window has.
     if (ref.read(isAccountWindowProvider)) return;

@@ -81,6 +81,9 @@ self.addEventListener("message", (event) => {
     backFrom.delete(page);
   }
   const tab = message.tab ? String(message.tab) : null;
+  // Pages there already: any other turning up meanwhile may be the reload,
+  // still loading.
+  const before = pages().then((list) => new Set(list.map((p) => p.id)));
   const since = Date.now();
   const settling = [];
   for (const raw of message.sessions) {
@@ -91,7 +94,7 @@ self.addEventListener("message", (event) => {
     };
     if (!session.database) continue;
     leaving.set(session.database, session);
-    settling.push(settle(session, page, tab, since));
+    settling.push(settle(session, page, tab, since, before));
   }
   event.waitUntil(askWho(page).then(() => Promise.allSettled(settling)));
 });
@@ -102,7 +105,8 @@ async function askWho(leaver) {
   }
 }
 
-async function settle(session, leaver, tab, since) {
+async function settle(session, leaver, tab, since, before) {
+  const known = await before;
   await sleep(GRACE_MS);
   for (;;) {
     if (leaving.get(session.database) !== session) return;
@@ -121,10 +125,14 @@ async function settle(session, leaver, tab, since) {
       await sleep(STEP_MS);
       continue;
     }
-    // Only pages of the app count: those that said they are back from a
-    // reload, and have not said which accounts they have open yet.
+    // Only pages of the app count, while they have not said which accounts
+    // they have open: those that said they are back from a reload, and new
+    // ones of the app that may be about to.
     const starting = others.some(
-      (page) => backFrom.has(page.id) && !openBy.has(page.id),
+      (page) =>
+        !openBy.has(page.id) &&
+        (backFrom.has(page.id) ||
+          (!known.has(page.id) && page.url.startsWith(self.registration.scope))),
     );
     if (!starting || waited >= MAX_WAIT_MS) break;
     await sleep(STEP_MS);
