@@ -80,6 +80,13 @@ bool accountIsLeaving(String storageKey) {
   return age >= 0 && age < _leavingFor.inMilliseconds;
 }
 
+/// Whether this tab may switch to [storageKey]'s account. Not to one that
+/// does not stay: that lives only in the tab it is on screen in, so it is
+/// another tab's, or one whose tab is gone and which the next start clears
+/// away. Nor to one being handed over or ended.
+bool canSwitchTo(String storageKey) =>
+    staysLoggedIn(storageKey) && !accountIsLeaving(storageKey);
+
 /// In sessionStorage: when the page last went away (`_leave`).
 const _leftAt = 'hardline.left_at';
 
@@ -309,6 +316,10 @@ final _adding = <String, Client>{};
 /// to be switched back to meanwhile.
 final _ending = <String>{};
 
+/// The sessions of accounts this tab switched away from that it has not
+/// logged out yet: should the tab close first, it hands them over too.
+final _toEnd = <String, LeftSession>{};
+
 /// Notes an account that "Add account" has signed in, until it is on screen
 /// or [forgetAddedSession] is called because it was dropped.
 void noteAddedSession(String storageKey, Client client) {
@@ -332,6 +343,7 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     final registry = ref.read(accountRegistryProvider.notifier);
     final prefs = ref.read(prefsProvider);
     _ending.add(previous.storageKey);
+    if (session != null) _toEnd[previous.storageKey] = session;
     unawaited(
       _endAccount(
         previous.storageKey,
@@ -381,6 +393,7 @@ Future<void> _endAccount(
   }
   try {
     if (session != null) sendLogout(session.homeserver, session.token);
+    _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);
     await deleteBrowserDatabase(clientName);
     removeBrowserValues(browserValuesPrefix(clientName));
@@ -454,7 +467,7 @@ void _leave({required bool reload}) {
     // tab opens or clears it.
     writeBrowserValue(_leavingKey(active!.storageKey), now);
   }
-  final sessions = [?activeSession, ...adding];
+  final sessions = [?activeSession, ...adding, ..._toEnd.values];
   if (sessions.isEmpty || handSessionsToWorker(sessions) || reload) return;
   writeTabValue(_tabMarker, null);
   if (active != null) writeBrowserValue(_leavingKey(active.storageKey), null);
@@ -478,4 +491,5 @@ void _back() {
   _onScreen = null;
   _startingOn = null;
   _adding.clear();
+  _toEnd.clear();
 }

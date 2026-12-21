@@ -201,7 +201,13 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
     return;
   }
   // Accounts that were to go when their tab closed, and whose tab is gone.
-  await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
+  // Should that fail (storage full, say), the app starts all the same; the
+  // next start tries again.
+  try {
+    await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
+  } catch (error) {
+    debugPrint('Clearing away closed tabs\' accounts failed: $error');
+  }
   // Tabs take the place of windows: one with every account open refuses, as
   // a window would.
   final opened = await _claimAccount(readAccounts(prefs), null);
