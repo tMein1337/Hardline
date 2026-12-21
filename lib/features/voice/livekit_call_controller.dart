@@ -893,6 +893,13 @@ class LiveKitCallController extends ChangeNotifier {
   Future<void> setMicMuted(bool muted, {bool persist = true}) async {
     final participant = _room?.localParticipant;
     if (participant == null) return;
+    // Refused by the browser earlier: switching it on asks again, through
+    // the path that clears the blocked state and starts the level meter.
+    if (_micBlocked && !muted) {
+      _micMuted = false;
+      await retryMicrophone();
+      return;
+    }
     try {
       // No `audioCaptureOptions` on the unmute: livekit reads them only for
       // `stopAudioCaptureOnMute` once a publication exists, and restarts the
@@ -1796,9 +1803,10 @@ class LiveKitCallController extends ChangeNotifier {
             // element of livekit's, whose volume stops at 1. The output
             // device is chosen per element too.
             setBrowserAudioVolume(track.getCid(), volume);
-            if (_browserOutput case final output?
-                when track is lk.RemoteAudioTrack) {
-              track.setSinkId(output);
+            // Empty is the system default: set too, so a switch back to
+            // it moves elements that had a device of their own.
+            if (track is lk.RemoteAudioTrack && browserCanChooseAudioOutput()) {
+              track.setSinkId(_browserOutput ?? '');
             }
           } else if (!silenced) {
             // Linear gain where 1.0 is unchanged. The clamp is not paranoia: a
@@ -2364,7 +2372,7 @@ class LiveKitCallController extends ChangeNotifier {
       // A browser that was told no, now or earlier, refuses the microphone
       // with a permission error. That is not a failed join: the call goes on
       // listen only, and the control bar says why (`MicBlockedCard`).
-      if (!kIsWeb || !isMediaPermissionError(error)) rethrow;
+      if (!kIsWeb || !isMicrophoneUnavailableError(error)) rethrow;
       debugPrint('[voice] the browser refused the microphone: $error');
       _micBlocked = true;
       return null;
@@ -2514,6 +2522,9 @@ class LiveKitCallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // Directly: `notifyListeners`, which keeps it in step otherwise, does
+    // nothing once disposed.
+    if (kIsWeb) setLeaveWarning(inCall: false);
     unawaited(_portalEnded?.cancel());
     for (final share in _shares) {
       unawaited(WaylandScreencast.stop(share.sourceId));

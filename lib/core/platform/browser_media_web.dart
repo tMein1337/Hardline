@@ -89,6 +89,17 @@ bool isMediaPermissionError(Object error) {
       text.contains('SecurityError');
 }
 
+/// A refusal, or no microphone to be had: `NotFoundError` (none there),
+/// `NotReadableError` (held by another program) and `OverconstrainedError`
+/// (the chosen one is gone). Each leaves the call fine to listen to.
+bool isMicrophoneUnavailableError(Object error) {
+  if (isMediaPermissionError(error)) return true;
+  final text = error.toString();
+  return text.contains('NotFoundError') ||
+      text.contains('NotReadableError') ||
+      text.contains('OverconstrainedError');
+}
+
 BrowserKind browserKind() {
   final agent =
       _navigator.getProperty<JSString?>('userAgent'.toJS)?.toDart ?? '';

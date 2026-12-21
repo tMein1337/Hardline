@@ -20,6 +20,10 @@ void setLeaveWarning({required bool inCall}) {}
 /// Whether [error] is the browser refusing the microphone or camera.
 bool isMediaPermissionError(Object error) => false;
 
+/// Whether [error] says the browser has no microphone to give: refused, or
+/// none there, or held by another program.
+bool isMicrophoneUnavailableError(Object error) => false;
+
 /// Which browser the page runs in, for the text that says where its
 /// microphone permission is.
 BrowserKind browserKind() => BrowserKind.other;
