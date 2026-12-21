@@ -309,16 +309,20 @@ void _expectReload() {
 }
 
 /// Calls [leave] when the page goes away: the tab closes, it moves on to
-/// another address, or it reloads, unless the app asked for the reload
-/// itself. (A reload from the browser's own button or key looks exactly like
-/// closing to the page: the Navigation API does not report those.)
+/// another address, or it reloads. `reload` is true only for a reload the
+/// page asked for (the app, or a script): one from the browser's own button
+/// or key looks exactly like closing to the page, since the Navigation API
+/// does not report those.
 ///
 /// [leave] runs inside `pagehide`, the last event a page gets for certain,
 /// so it may only start work, not wait for any. A page the browser kept in
 /// its back-forward cache and shows again calls [back] and then loads anew,
 /// so that it starts from what [leave] left behind rather than from the
 /// frozen state before it.
-void onPageLeave(void Function() leave, {required void Function() back}) {
+void onPageLeave(
+  void Function({required bool reload}) leave, {
+  required void Function() back,
+}) {
   try {
     _navigation?.addEventListener(
       'navigate',
@@ -332,10 +336,7 @@ void onPageLeave(void Function() leave, {required void Function() back}) {
     );
     _window.addEventListener(
       'pagehide',
-      ((JSAny? _) {
-        if (_reloading) return;
-        leave();
-      }).toJS,
+      ((JSAny? _) => leave(reload: _reloading)).toJS,
     );
     _window.addEventListener(
       'pageshow',
@@ -489,7 +490,10 @@ List<String>? Function() _openDatabases = () => null;
 /// by database, or is null while the page has not settled on one yet; the
 /// worker asks for them whenever it has a session to settle, and is told on
 /// [announceOpenDatabases].
-Future<void> startSessionWorker(List<String>? Function() openDatabases) async {
+Future<void> startSessionWorker(
+  List<String>? Function() openDatabases, {
+  required void Function(String database) gone,
+}) async {
   _openDatabases = openDatabases;
   final workers = _serviceWorkers;
   if (workers == null) return;
@@ -498,7 +502,11 @@ Future<void> startSessionWorker(List<String>? Function() openDatabases) async {
       'message',
       ((_MessageEvent event) {
         final data = event.data.dartify();
-        if (data is Map && data['type'] == 'who') announceOpenDatabases();
+        if (data is! Map) return;
+        if (data['type'] == 'who') announceOpenDatabases();
+        if (data case {'type': 'gone', 'database': final String database}) {
+          gone(database);
+        }
       }).toJS,
     );
     // A new version of the worker took over: it knows nothing yet.

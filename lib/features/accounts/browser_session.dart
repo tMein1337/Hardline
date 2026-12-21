@@ -38,6 +38,7 @@ import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
 import '../../core/platform/left_session.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
@@ -121,16 +122,26 @@ void startBrowserSession() {
     startSessionWorker(
       // Nothing until the app is on an account: a reloading tab that said
       // "none" too early would see its own account ended.
-      () => switch (_onScreen) {
-        final active? => [
+      () => switch ((_onScreen, _startingOn)) {
+        (final active?, _) => [
           active.client.clientName,
           for (final session in _offScreen.values) session.database,
         ],
-        null => _noAccount ? const [] : null,
+        (null, final own?) => [accountClientName(own)],
+        (null, null) => _noAccount ? const [] : null,
       },
+      gone: (database) => _gone?.call(database),
     ),
   );
 }
+
+/// The account a reloaded tab is starting on, from the moment it knows it:
+/// told to the session worker straight away, before the app takes however
+/// long it takes to start, so that the worker does not end it meanwhile.
+String? _startingOn;
+
+/// What to do when the session worker has ended an account this tab lists.
+void Function(String database)? _gone;
 
 /// Removes everything a tab that closed earlier was to take with it.
 ///
@@ -149,6 +160,10 @@ Future<void> clearLeftAccounts(
   // original's account or its values.
   await claimTabStorage([_tabMarker], prefixes: [kBrowserValuesPrefix]);
   final own = _reloadedAccount();
+  if (own != null) {
+    _startingOn = own;
+    announceOpenDatabases();
+  }
   // What the tab put away as it reloaded (`_leave`): back where the app looks
   // for it. Only its own account's.
   if (own != null) {
@@ -288,6 +303,20 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   _onScreen = active;
   writeTabValue(_tabMarker, active.storageKey);
   announceOpenDatabases();
+  // Ended by the session worker after another tab closed: gone from this
+  // tab's list too.
+  _gone = (database) {
+    final key = storageKeyForClientName(database);
+    if (key == null || key == _onScreen?.storageKey) return;
+    _offScreen.remove(key);
+    removeBrowserValues(browserValuesPrefix(database));
+    writeBrowserValue(_stayKey(key), null);
+    writeBrowserValue(_leavingKey(key), null);
+    final entry = ref.read(accountRegistryProvider).byKey(key);
+    if (entry == null) return;
+    unawaited(deleteAccountSettings(ref.read(prefsProvider), entry.userId));
+    unawaited(ref.read(accountRegistryProvider.notifier).remove(key));
+  };
   if (_watching) return;
   _watching = true;
   onPageLeave(_leave, back: _back);
@@ -310,12 +339,16 @@ LeftSession? _sessionOf(Client client) {
 /// database unless a page of the site has that account open in time: the
 /// reloaded tab, or another one.
 ///
+/// A reload the page asked for itself ([reload]) keeps them all where they
+/// are, but for the values of the one on screen, put away for the reloaded
+/// page to find.
+///
 /// Without the worker, the one on screen and those being added end here and
 /// now, reload or not, since the page cannot tell. The databases of those in
 /// the list stay for the next start to clear, which ends the session again
 /// should this request not get through. The others the tab showed before are
 /// left to that start too: another tab may have one of them open.
-void _leave() {
+void _leave({required bool reload}) {
   writeTabValue(_leftAt, '${DateTime.now().millisecondsSinceEpoch}');
   final active = _onScreen;
   final activeSession = active == null || staysLoggedIn(active.storageKey)
@@ -328,6 +361,7 @@ void _leave() {
   if (activeSession != null) {
     stashBrowserValues(browserValuesPrefix(activeSession.database));
   }
+  if (reload) return;
   final sessions = [
     ?activeSession,
     ...adding,

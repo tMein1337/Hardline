@@ -30,7 +30,10 @@ String? readTabValue(String key) => null;
 
 void writeTabValue(String key, String? value) {}
 
-void onPageLeave(void Function() leave, {required void Function() back}) {}
+void onPageLeave(
+  void Function({required bool reload}) leave, {
+  required void Function() back,
+}) {}
 
 void sendLogout(Uri homeserver, String accessToken) {}
 
@@ -43,7 +46,10 @@ bool pageWasReloaded() => false;
 
 void dropStashedValues(String prefix) {}
 
-Future<void> startSessionWorker(List<String>? Function() openDatabases) async {}
+Future<void> startSessionWorker(
+  List<String>? Function() openDatabases, {
+  required void Function(String database) gone,
+}) async {}
 
 void announceOpenDatabases() {}
 

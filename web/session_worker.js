@@ -83,7 +83,12 @@ async function settle(session, leaver, since) {
   // The database goes only once the session is over. If the logout does not
   // get through (offline, the server down), it stays, and the next start of
   // the app finds the token there, ends the session and then deletes it.
-  if (await logOut(session)) await deleteDatabase(session.database);
+  if (!(await logOut(session))) return;
+  await deleteDatabase(session.database);
+  // Other tabs may still list the account; they drop it.
+  for (const page of await pages()) {
+    page.postMessage({ type: "gone", database: session.database });
+  }
 }
 
 function pages() {
