@@ -88,7 +88,7 @@ and any other page served under the same one could read them.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `HARDLINE_CONNECT_SRC` | `https:` | The servers the app may connect to, separated by spaces: the `connect-src` of the Content-Security-Policy. The default allows any server over HTTPS. |
+| `HARDLINE_CONNECT_SRC` | `https: wss:` | The servers the app may connect to, separated by spaces: the `connect-src` of the Content-Security-Policy. The default allows any server over HTTPS, and over `wss://` for the LiveKit server of a call. |
 | `HARDLINE_HSTS` | `max-age=31536000` | The `Strict-Transport-Security` header, starting with `max-age=`. Empty sends none, for a proxy that sets its own. |
 
 Name your homeserver there, so that the page cannot be used against any

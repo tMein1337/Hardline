@@ -839,7 +839,11 @@ class LiveKitCallController extends ChangeNotifier {
   /// appearing to have left.
   Future<void> _teardown(String? matrixRoomId, [CallStepTimer? timer]) async {
     _micBlocked = false;
+    _micProblem = MicProblem.refused;
     _listenOnly = false;
+    // A prompt still open from this call answers for this call only; the
+    // next one asks afresh.
+    _retryingMicrophone = null;
     _connectedSince = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
@@ -991,12 +995,19 @@ class LiveKitCallController extends ChangeNotifier {
   ///
   /// Returns whether it is published now. Still refused, the call stays
   /// listen only and [micBlocked] stays true.
-  Future<bool> retryMicrophone() =>
-      // One prompt at a time: "Try again" and an unmute while the browser is
-      // still asking would otherwise each publish a microphone.
-      _retryingMicrophone ??= _retryMicrophone().whenComplete(
-        () => _retryingMicrophone = null,
-      );
+  Future<bool> retryMicrophone() {
+    // One prompt at a time: "Try again" and an unmute while the browser is
+    // still asking would otherwise each publish a microphone.
+    final pending = _retryingMicrophone;
+    if (pending != null) return pending;
+    late final Future<bool> retry;
+    retry = _retryMicrophone().whenComplete(() {
+      // Only its own: a call ended meanwhile may have a newer one running.
+      if (identical(_retryingMicrophone, retry)) _retryingMicrophone = null;
+    });
+    return _retryingMicrophone = retry;
+  }
+
   Future<bool>? _retryingMicrophone;
 
   Future<bool> _retryMicrophone() async {

@@ -441,8 +441,13 @@ class _VideoViewState extends State<_VideoView> {
   Widget build(BuildContext context) {
     unawaited(_countCameras());
     final entries = widget.entries;
+    // Only a picture is put large. A tap on someone's avatar, here or
+    // earlier in the grid, focuses them without anything to show; their
+    // avatar must not later push a camera into the row.
     final main =
-        entries.where((e) => e.key == widget.focused).firstOrNull ??
+        entries
+            .where((e) => e.key == widget.focused && _isVideo(e))
+            .firstOrNull ??
         entries.where((e) => e.isScreen).firstOrNull ??
         entries.where((e) => _isVideo(e) && !_isOwn(e)).firstOrNull ??
         entries.where(_isVideo).first;

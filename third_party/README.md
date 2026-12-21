@@ -62,6 +62,10 @@ itself, because the plugin keeps one process-wide instance.
   and gain control only in the legacy `optional` list, which browsers
   ignore, and drops them entirely once a microphone is chosen by id. The
   patch passes them as plain constraints (`lib/src/track/options.dart`).
+- **livekit_client** notices a capture that the browser ends (permission
+  taken back, device unplugged) only on a track's first capture; every
+  restart, and so every unmute, replaced it unwatched. The patch watches the
+  new one too (`lib/src/track/local/local.dart`).
 
 ## Updating
 
