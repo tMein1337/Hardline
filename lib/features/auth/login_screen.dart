@@ -253,12 +253,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     }
 
+    // In no list until it is on screen: a tab closed before then takes it
+    // along once it has a session (`browser_session.dart`). Noted before the
+    // attempt, which hands out the session well before it returns.
+    if (pending != null) noteAddedSession(pending.storageKey, pending.client);
     final ok = await signIn(login, homeserver, pending?.client);
-    // Signed in, but in no list until it is on screen: a tab closed before
-    // then takes it along (`browser_session.dart`).
-    if (ok && pending != null) {
-      noteAddedSession(pending.storageKey, pending.client);
-    }
 
     if (homeserver.isNotEmpty) {
       await prefs.setString(_lastHomeserverKey, homeserver);

@@ -44,6 +44,24 @@ external _IdbFactory? get _indexedDb;
 
 extension type _IdbFactory._(JSObject _) implements JSObject {
   external _IdbRequest deleteDatabase(String name);
+  external JSPromise<JSArray<_IdbInfo>> databases();
+}
+
+extension type _IdbInfo._(JSObject _) implements JSObject {
+  external String? get name;
+}
+
+/// The names of this site's IndexedDB databases; none where the browser
+/// cannot list them.
+Future<List<String>> browserDatabaseNames() async {
+  try {
+    final factory = _indexedDb;
+    if (factory == null) return const [];
+    final infos = await factory.databases().toDart;
+    return [for (final info in infos.toDart) ?info.name];
+  } catch (_) {
+    return const [];
+  }
 }
 
 extension type _IdbRequest._(JSObject _) implements JSObject {
@@ -332,6 +350,24 @@ void onPageLeave(void Function() leave, {required void Function() back}) {
   }
 }
 
+@JS('performance.getEntriesByType')
+external JSArray<_NavigationTiming> _performanceEntries(String type);
+
+extension type _NavigationTiming._(JSObject _) implements JSObject {
+  external String get type;
+}
+
+/// Whether this page was loaded by a reload of the one before, rather than
+/// by a new visit, the back or forward buttons, or a restored session.
+bool pageWasReloaded() {
+  try {
+    final entries = _performanceEntries('navigation').toDart;
+    return entries.isNotEmpty && entries.first.type == 'reload';
+  } catch (_) {
+    return false;
+  }
+}
+
 @JS('fetch')
 external JSPromise<JSAny?> _fetch(String url, _FetchInit init);
 
@@ -477,36 +513,6 @@ void announceOpenDatabases() {
   } catch (error) {
     debugPrint('Could not reach the session worker: $error');
   }
-}
-
-/// Asks [homeserver] to end the session of [accessToken] and waits for the
-/// answer, at most [patience]. True when the session is over: ended now, or
-/// no longer valid (401).
-Future<bool> logOutAndWait(
-  Uri homeserver,
-  String accessToken, {
-  Duration patience = const Duration(seconds: 5),
-}) async {
-  try {
-    final url = homeserver.resolve('_matrix/client/v3/logout').toString();
-    final response = await _fetch(
-      url,
-      _FetchInit(
-        method: 'POST',
-        headers: {'Authorization': 'Bearer $accessToken'}.jsify()!,
-        credentials: 'omit',
-      ),
-    ).toDart.timeout(patience);
-    final status = (response as _Response).status;
-    return (status >= 200 && status < 300) || status == 401;
-  } catch (error) {
-    debugPrint('The logout did not get through: $error');
-    return false;
-  }
-}
-
-extension type _Response._(JSObject _) implements JSObject {
-  external int get status;
 }
 
 /// Hands a closing tab's [sessions] to the session worker, which ends each

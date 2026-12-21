@@ -28,7 +28,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +39,7 @@ import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
 import '../../core/platform/left_session.dart';
 import '../../core/storage/account_values.dart';
+import 'account_entry.dart';
 import 'account_registry.dart';
 import 'account_settings_store.dart';
 import 'active_client.dart';
@@ -76,6 +76,33 @@ bool accountIsLeaving(String storageKey) {
   return age >= 0 && age < _leavingFor.inMilliseconds;
 }
 
+/// In sessionStorage: when the page last went away (`_leave`).
+const _leftAt = 'hardline.left_at';
+
+/// Longer than a reload takes, shorter than quitting and restarting the
+/// browser usually does.
+const _reloadWithin = Duration(minutes: 2);
+
+/// The account this tab had on screen, when this start is a reload of it a
+/// moment ago. Not for a tab the browser restored from an earlier session,
+/// which comes back with its sessionStorage too, nor for one that was sent
+/// to the address again: those start as new tabs would.
+String? _reloadedAccount() {
+  final own = readTabValue(_tabMarker);
+  final leftAt = int.tryParse(readTabValue(_leftAt) ?? '');
+  writeTabValue(_leftAt, null);
+  final ago = DateTime.now().millisecondsSinceEpoch - (leftAt ?? 0);
+  if (own == null ||
+      leftAt == null ||
+      !pageWasReloaded() ||
+      ago < 0 ||
+      ago > _reloadWithin.inMilliseconds) {
+    writeTabValue(_tabMarker, null);
+    return null;
+  }
+  return own;
+}
+
 /// The account this tab had on screen, kept across a reload.
 String? tabAccount() => readTabValue(_tabMarker);
 
@@ -86,7 +113,10 @@ void startBrowserSession() {
       // Nothing until the app is on an account: a reloading tab that said
       // "none" too early would see its own account ended.
       () => switch (_onScreen) {
-        final active? => [active.client.clientName],
+        final active? => [
+          active.client.clientName,
+          for (final session in _offScreen.values) session.database,
+        ],
         null => null,
       },
     ),
@@ -109,7 +139,7 @@ Future<void> clearLeftAccounts(
   // A duplicated tab, or one the browser restored, does not inherit the
   // original's account or its values.
   await claimTabStorage([_tabMarker], prefixes: [kBrowserValuesPrefix]);
-  final own = readTabValue(_tabMarker);
+  final own = _reloadedAccount();
   // What the tab put away as it reloaded (`_leave`): back where the app looks
   // for it. Only its own account's.
   if (own != null) {
@@ -117,85 +147,59 @@ Future<void> clearLeftAccounts(
     unstashBrowserValues(browserValuesPrefix(accountClientName(own)));
   }
   dropStashedValues(kBrowserValuesPrefix);
-  for (final entry in readAccounts(prefs).entries) {
-    final key = entry.storageKey;
-    if (key == own || staysLoggedIn(key) || accountIsLeaving(key)) continue;
+  final accounts = readAccounts(prefs);
+  Future<void> clearAway(
+    String key,
+    String? userId, {
+    bool listed = true,
+  }) async {
+    // A store in no list stays only when it was to: one with no choice
+    // stored is new and empty, but for the default store, which an account
+    // from before the list may still use.
+    final stays = listed || key == kDefaultStorageKey
+        ? staysLoggedIn(key)
+        : readBrowserValue(_stayKey(key)) == 'true';
+    if (key == own || stays || accountIsLeaving(key)) return;
     // Another tab still lists it, having switched to another account.
-    if (await browserLockHeld(_keptLock(key))) continue;
-    if (!await accountLocks.tryAcquire(key)) continue;
+    if (await browserLockHeld(_keptLock(key))) return;
+    if (!await accountLocks.tryAcquire(key)) return;
     try {
-      debugPrint('Clearing away ${entry.userId}, whose tab was closed.');
+      debugPrint('Clearing away $key, whose tab was closed.');
       final session = await _storedSession(key, encryptionAvailable);
       // Building the client gives the lock back when the store does not
       // open. Nothing is deleted then unless it can be taken again: another
       // tab may have the account open by now.
       if (!accountLocks.holds(key) && !await accountLocks.tryAcquire(key)) {
-        continue;
+        return;
       }
       // The tab that closed asked for this already; it may not have arrived
-      // (offline, a crash, or no session worker). Kept until it does.
-      if (session != null) _addPendingLogout(session);
+      // (offline, a crash, or no session worker). Tried once more, without
+      // waiting: the database goes either way, and the token with it. A
+      // session the homeserver still has then is of no use to anyone here,
+      // and can be ended from another device under Sessions.
+      if (session != null) sendLogout(session.homeserver, session.token);
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
-      await deleteAccountSettings(prefs, entry.userId);
+      if (userId != null) await deleteAccountSettings(prefs, userId);
       writeBrowserValue(_stayKey(key), null);
       writeBrowserValue(_leavingKey(key), null);
-      await forgetAccount(prefs, key);
+      if (accounts.byKey(key) != null) await forgetAccount(prefs, key);
     } finally {
       await accountLocks.release(key);
     }
   }
-  unawaited(_sendPendingLogouts());
-}
 
-/// Sessions of cleared accounts whose logout has not got through yet, in
-/// localStorage: the database is gone, so this is the only place left that
-/// knows them. Each start tries them again, in the background.
-const _pendingLogoutsKey = 'hardline.pending_logouts';
-
-List<({Uri homeserver, String token})> _pendingLogouts() {
-  try {
-    final raw = jsonDecode(readBrowserValue(_pendingLogoutsKey) ?? '[]');
-    return [
-      for (final item in raw as List)
-        if (item case {
-          'homeserver': final String homeserver,
-          'token': final String token,
-        })
-          (homeserver: Uri.parse(homeserver), token: token),
-    ];
-  } catch (_) {
-    return const [];
+  for (final entry in accounts.entries) {
+    await clearAway(entry.storageKey, entry.userId);
   }
-}
-
-void _writePendingLogouts(List<({Uri homeserver, String token})> sessions) {
-  writeBrowserValue(
-    _pendingLogoutsKey,
-    sessions.isEmpty
-        ? null
-        : jsonEncode([
-            for (final session in sessions)
-              {
-                'homeserver': session.homeserver.toString(),
-                'token': session.token,
-              },
-          ]),
-  );
-}
-
-void _addPendingLogout(({Uri homeserver, String token}) session) =>
-    _writePendingLogouts([..._pendingLogouts(), session]);
-
-Future<void> _sendPendingLogouts() async {
-  for (final session in _pendingLogouts()) {
-    if (await logOutAndWait(session.homeserver, session.token)) {
-      _writePendingLogouts([
-        for (final other in _pendingLogouts())
-          if (other.token != session.token) other,
-      ]);
-    }
+  // Stores in no list: an account being added when its tab closed, or an
+  // empty one a tab started on and left. Only those that were not to stay.
+  for (final name in await browserDatabaseNames()) {
+    final key = storageKeyForClientName(name);
+    if (key == null || accounts.byKey(key) != null) continue;
+    if (key == tabAccount()) continue;
+    await clearAway(key, null, listed: false);
   }
 }
 
@@ -300,6 +304,7 @@ LeftSession? _sessionOf(Client client) {
 /// should this request not get through. The others the tab showed before are
 /// left to that start too: another tab may have one of them open.
 void _leave() {
+  writeTabValue(_leftAt, '${DateTime.now().millisecondsSinceEpoch}');
   final active = _onScreen;
   final activeSession = active == null || staysLoggedIn(active.storageKey)
       ? null

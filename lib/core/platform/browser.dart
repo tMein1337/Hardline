@@ -14,6 +14,8 @@ Future<void> releaseBrowserLock(String name) async {}
 
 Future<void> deleteBrowserDatabase(String name) async {}
 
+Future<List<String>> browserDatabaseNames() async => const [];
+
 Uri browserBaseUri() => Uri.base;
 
 Future<bool> browserLockHeld(String name) async => false;
@@ -37,11 +39,7 @@ Future<void> claimTabStorage(
   List<String> prefixes = const [],
 }) async {}
 
-Future<bool> logOutAndWait(
-  Uri homeserver,
-  String accessToken, {
-  Duration patience = const Duration(seconds: 5),
-}) async => false;
+bool pageWasReloaded() => false;
 
 void dropStashedValues(String prefix) {}
 
