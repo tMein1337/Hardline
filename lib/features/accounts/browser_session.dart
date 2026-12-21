@@ -62,9 +62,13 @@ bool staysLoggedIn(String storageKey) =>
 bool choseToStay(String storageKey) =>
     readBrowserValue(_stayKey(storageKey)) == 'true';
 
-/// Stores the choice for [storageKey]'s account.
-void setStaysLoggedIn(String storageKey, bool stay) =>
-    writeBrowserValue(_stayKey(storageKey), stay ? 'true' : 'false');
+/// Stores the choice for [storageKey]'s account. False when the browser did
+/// not keep it (storage full or blocked).
+bool setStaysLoggedIn(String storageKey, bool stay) {
+  final value = stay ? 'true' : 'false';
+  writeBrowserValue(_stayKey(storageKey), value);
+  return readBrowserValue(_stayKey(storageKey)) == value;
+}
 
 /// Set in localStorage, with the time, for the account a closing tab had on
 /// screen and handed to the session worker: until the worker has settled
@@ -92,6 +96,28 @@ bool accountIsLeaving(String storageKey) {
 /// away. Nor to one being handed over or ended.
 bool canSwitchTo(String storageKey) =>
     staysLoggedIn(storageKey) && !accountIsLeaving(storageKey);
+
+/// In localStorage: since when an account that was to go could not be
+/// logged out (offline, the homeserver down).
+String _failedKey(String storageKey) => 'hardline.logout_failed.$storageKey';
+
+/// How long such an account is kept, for another try at each start. After
+/// that it goes all the same: on a computer that is not yours, nothing of it
+/// should stay for good. Its session is then of no use without the token,
+/// and can be ended from another device under Sessions.
+const _keepForRetries = Duration(days: 1);
+
+/// After a failed logout: whether to keep [storageKey]'s account for
+/// another try.
+bool _keepForAnotherTry(String storageKey) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final since = int.tryParse(readBrowserValue(_failedKey(storageKey)) ?? '');
+  if (since == null) {
+    writeBrowserValue(_failedKey(storageKey), '$now');
+    return true;
+  }
+  return now - since < _keepForRetries.inMilliseconds;
+}
 
 /// In sessionStorage: when the page last went away (`_leave`).
 const _leftAt = 'hardline.left_at';
@@ -132,6 +158,10 @@ String? _reloadedAccount() {
 
 /// The account this tab had on screen, kept across a reload.
 String? tabAccount() => readTabValue(_tabMarker);
+
+/// For a start whose [clearLeftAccounts] failed: the tab's account is not
+/// known to be its own.
+void forgetTabAccount() => writeTabValue(_tabMarker, null);
 
 bool _noAccount = false;
 
@@ -233,6 +263,7 @@ Future<void> clearLeftAccounts(
         // that it is out of the list.
         writeBrowserValue(_stayKey(key), null);
         writeBrowserValue(_leavingKey(key), null);
+        writeBrowserValue(_failedKey(key), null);
       } finally {
         await accountLocks.release(key);
       }
@@ -251,8 +282,12 @@ Future<void> clearLeftAccounts(
       // The tab that closed asked for this already; it may not have arrived
       // (offline, a crash, or no session worker). The database goes only
       // once the session is over, as the session worker has it: otherwise
-      // the next start tries again.
-      if (session != null && !await _endSession(session)) return;
+      // the next start tries again, for a while ([_keepForRetries]).
+      if (session != null &&
+          !await _endSession(session) &&
+          _keepForAnotherTry(key)) {
+        return;
+      }
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
@@ -262,6 +297,7 @@ Future<void> clearLeftAccounts(
       }
       writeBrowserValue(_stayKey(key), null);
       writeBrowserValue(_leavingKey(key), null);
+      writeBrowserValue(_failedKey(key), null);
     } finally {
       await accountLocks.release(key);
     }
@@ -445,12 +481,13 @@ Future<void> _endAccount(
     // The database goes only once the session is over. Otherwise the
     // account stays, out of reach of this tab (`canSwitchTo`): closing the
     // tab hands it to the session worker ([_toEnd]), and the next start
-    // tries again too.
+    // tries again too, for a while ([_keepForRetries]).
     if (session != null &&
         !await _endSession((
           homeserver: session.homeserver,
           token: session.token,
-        ))) {
+        )) &&
+        _keepForAnotherTry(storageKey)) {
       return;
     }
     _toEnd.remove(storageKey);
@@ -482,6 +519,7 @@ Future<void> _forget(
   }
   writeBrowserValue(_stayKey(storageKey), null);
   writeBrowserValue(_leavingKey(storageKey), null);
+  writeBrowserValue(_failedKey(storageKey), null);
 }
 
 LeftSession? _sessionOf(Client client) {

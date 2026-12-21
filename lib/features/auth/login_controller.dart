@@ -347,6 +347,9 @@ class LoginController extends Notifier<LoginFormState> {
   }
 
   void dismissError() => state = state.copyWith(clearError: true);
+
+  /// Shows [message] where a failed attempt's reason goes.
+  void showError(String message) => state = state.copyWith(error: message);
 }
 
 final loginControllerProvider =

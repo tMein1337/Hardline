@@ -147,8 +147,11 @@ class RegistrationController extends Notifier<RegistrationState> {
       await client.checkHomeserver(normalizeHomeserver(_homeserver));
       // No box to tick here: a new account in a browser goes with its tab
       // until "Stay logged in" is switched on under Security.
-      if (kIsWeb) {
-        setStaysLoggedIn(ref.read(activeClientProvider).storageKey, false);
+      // Should the browser not store that, the account would stay.
+      if (kIsWeb &&
+          !setStaysLoggedIn(ref.read(activeClientProvider).storageKey, false)) {
+        state = RegistrationState(error: l10n.webNoStorage);
+        return false;
       }
 
       await client.register(

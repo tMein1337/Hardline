@@ -207,6 +207,7 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
     await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
   } catch (error) {
     debugPrint('Clearing away closed tabs\' accounts failed: $error');
+    forgetTabAccount();
   }
   // Tabs take the place of windows: one with every account open refuses, as
   // a window would.

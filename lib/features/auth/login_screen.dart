@@ -13,6 +13,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../theme/palettes.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
+import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../accounts/browser_session.dart';
 import '../chat/backgrounds/chat_background.dart';
@@ -81,9 +82,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       text: ref.read(prefsProvider).getString(_lastHomeserverKey) ?? '',
     );
     _homeserver.addListener(_homeserverChanged);
-    // Signing in again on an account that was to stay keeps that choice.
+    // Signing in again on an account that was to stay keeps that choice;
+    // one from before there was a choice stayed.
     if (kIsWeb && widget.pending == null) {
-      _stay = choseToStay(ref.read(activeClientProvider).storageKey);
+      final key = ref.read(activeClientProvider).storageKey;
+      _stay = ref.read(accountRegistryProvider).byKey(key) != null
+          ? staysLoggedIn(key)
+          : choseToStay(key);
     }
     // Signing in here for the first time: the tour follows. Not when this
     // screen adds a second account to a window that is already open.
@@ -250,11 +255,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final accounts = ref.read(accountActionsProvider.notifier);
     // Before the attempt: once it succeeds the account is live, and a tab
     // closed right then must already know whether it goes along.
-    if (kIsWeb) {
-      setStaysLoggedIn(
-        pending?.storageKey ?? ref.read(activeClientProvider).storageKey,
-        _stay,
-      );
+    // Should the browser not store it, an account would count as staying
+    // whatever the box says: no attempt then.
+    if (kIsWeb &&
+        !setStaysLoggedIn(
+          pending?.storageKey ?? ref.read(activeClientProvider).storageKey,
+          _stay,
+        )) {
+      login.showError(l10n.webNoStorage);
+      return;
     }
 
     // In no list until it is on screen: a tab closed before then takes it
