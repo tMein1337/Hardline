@@ -11,6 +11,7 @@ import 'chat_prefs.dart';
 import 'message_item.dart';
 import 'reactions.dart';
 import 'threads/thread_summary.dart';
+import 'verification_request.dart';
 
 /// How far apart two messages from the same sender may be and still be drawn as
 /// one block.
@@ -118,6 +119,9 @@ List<TimelineItem> buildTimelineItems(
                   ? const []
                   : reactionsOf(original, timeline),
               thread: threadSummaryOf(original, timeline),
+              verificationEnd: isVerificationRequest(original)
+                  ? verificationEndOf(original, timeline)
+                  : null,
               // A reply always gets its own header: the quote above it is
               // about this message alone, and drawn on a continuation line
               // it would look like it belonged to the message before.

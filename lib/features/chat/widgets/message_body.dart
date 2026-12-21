@@ -24,6 +24,8 @@ import '../polls/poll_view.dart';
 import '../voice_messages/voice_message_content.dart';
 import '../voice_messages/voice_message_view.dart';
 import 'transfer_progress.dart';
+import 'verification_request_row.dart';
+import '../verification_request.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
 
@@ -46,10 +48,14 @@ class MessageBody extends StatelessWidget {
     required this.event,
     required this.isPending,
     this.edited = false,
+    this.verificationEnd,
   });
 
   final Event event;
   final bool isPending;
+
+  /// For a verification request: how it ended. See `MessageItem`.
+  final VerificationEnd? verificationEnd;
 
   /// Adds the "(edited)" marker after the text.
   final bool edited;
@@ -60,6 +66,9 @@ class MessageBody extends StatelessWidget {
     if (isPollStart(event)) return PollView(event: event);
     if (event.messageType == MessageTypes.Location) {
       return LocationCard(event: event);
+    }
+    if (isVerificationRequest(event)) {
+      return VerificationRequestRow(event: event, end: verificationEnd);
     }
     final kind = attachmentKindOf(event);
     if (kind == null) {

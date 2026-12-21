@@ -4508,6 +4508,62 @@
     }
   },
   "verify": "Verify",
+  "verifyRowActive": "Verification in progress",
+  "verifyRowAlreadyVerified": "{who} is verified already.",
+  "@verifyRowAlreadyVerified": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowCancelled": "Verification cancelled",
+  "verifyRowElsewhereSub": "Sent from another of your sessions.",
+  "verifyRowExpired": "Verification request expired",
+  "verifyRowExpiredSub": "It can no longer be answered.",
+  "verifyRowMismatch": "The codes did not match.",
+  "verifyRowNoAnswer": "{who} did not answer in time.",
+  "@verifyRowNoAnswer": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowOpenSub": "Compare emoji to be sure messages really come from {who}.",
+  "@verifyRowOpenSub": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowTimedOut": "Nobody answered in time.",
+  "verifyRowVerified": "{who} is verified",
+  "@verifyRowVerified": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowVerifyWho": "Verify {who}",
+  "@verifyRowVerifyWho": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowWaitingSub": "Waiting for {who} to accept…",
+  "@verifyRowWaitingSub": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowWhoCancelled": "{who} cancelled.",
+  "@verifyRowWhoCancelled": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowYouAsked": "You asked {who} to verify",
+  "@verifyRowYouAsked": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowYouCancelled": "You cancelled.",
   "verifyAgain": "Verify again",
   "verifyAnotherSignedSession": "Or verify from another signed-in session below.",
   "verifyOtherSession": "Verify your other session",

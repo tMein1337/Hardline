@@ -453,6 +453,7 @@ class _MessageListState extends ConsumerState<MessageList> {
                       ? readMarks[item.key] ?? const []
                       : null,
                   pinned: pins.contains(item.original.eventId),
+                  verificationEnd: item.verificationEnd,
                 ),
                 SystemItem() => SystemEventTile(
                   key: ValueKey(item.key),

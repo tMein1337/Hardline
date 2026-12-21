@@ -5,6 +5,7 @@ import 'package:matrix/matrix.dart';
 
 import 'reactions.dart';
 import 'threads/thread_summary.dart';
+import 'verification_request.dart';
 
 /// One row in the message list.
 ///
@@ -27,7 +28,12 @@ class MessageItem extends TimelineItem {
     Event? original,
     this.reactions = const [],
     this.thread,
+    this.verificationEnd,
   }) : original = original ?? event;
+
+  /// For a verification request: how it ended, from the events that refer to
+  /// it. Null for every other message, and while it is still going.
+  final VerificationEnd? verificationEnd;
 
   /// The thread started from this message, drawn under it as a link into
   /// the thread. Null when nobody has answered in a thread.

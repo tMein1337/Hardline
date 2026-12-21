@@ -230,6 +230,40 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
 
   final Widget child;
 
+  /// Answers [request] from somewhere other than the corner card, such as
+  /// its row in the chat.
+  ///
+  /// Goes through the listener above [context] when there is one, so the
+  /// corner card showing the same request goes away and only one dialog
+  /// opens. That matters beyond tidiness: `KeyVerification` has a single
+  /// `onUpdate`, and a second [VerificationSession] on the same request
+  /// would take it from the first.
+  static Future<void> answer(
+    BuildContext context,
+    KeyVerification request, {
+    required bool accept,
+  }) async {
+    final listener = context
+        .findAncestorStateOfType<_IncomingVerificationListenerState>();
+    if (listener != null) {
+      return listener._answerRequest(request, accept: accept);
+    }
+    // A chat in its own window has no shell above it.
+    final session = VerificationSession(request);
+    if (!accept) {
+      await session.reject();
+      session.dispose();
+      return;
+    }
+    await session.accept();
+    if (!context.mounted) {
+      await session.cancel();
+      session.dispose();
+      return;
+    }
+    await VerificationDialog.show(context, session);
+  }
+
   @override
   ConsumerState<IncomingVerificationListener> createState() =>
       _IncomingVerificationListenerState();
@@ -336,6 +370,30 @@ class _IncomingVerificationListenerState
     }
     // Answered first, so the card in the middle opens past its Accept step.
     await session.accept();
+    await _present(session);
+  }
+
+  /// See [IncomingVerificationListener.answer].
+  Future<void> _answerRequest(
+    KeyVerification request, {
+    required bool accept,
+  }) async {
+    // One dialog at a time, for the reason given at [_showing]. The row
+    // that asked stays as it is and can be used once this one is closed.
+    if (_showing) return;
+    if (_pending?.request == request) return _answer(accept: accept);
+    final session = VerificationSession(request);
+    if (!accept) {
+      await session.reject();
+      session.dispose();
+      return;
+    }
+    await session.accept();
+    if (!mounted) {
+      await session.cancel();
+      session.dispose();
+      return;
+    }
     await _present(session);
   }
 
