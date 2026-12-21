@@ -385,7 +385,7 @@ extension type _FetchInit._(JSObject _) implements JSObject {
 /// Nobody waits for the answer.
 void sendLogout(Uri homeserver, String accessToken) {
   try {
-    final url = homeserver.resolve('_matrix/client/v3/logout').toString();
+    final url = logoutUrl(homeserver).toString();
     _fetch(
       url,
       _FetchInit(
@@ -404,6 +404,7 @@ void sendLogout(Uri homeserver, String accessToken) {
 external _WorkerContainer? get _serviceWorkers;
 
 extension type _WorkerContainer._(JSObject _) implements JSObject {
+  external _Worker? get controller;
   external JSPromise<_WorkerRegistration> register(String url);
   external JSPromise<_WorkerRegistration> get ready;
   external void addEventListener(String type, JSFunction listener);
@@ -432,19 +433,19 @@ const _tabIdKey = 'hardline.tab.id';
 /// and starts afresh: a new id and none of the tab's values (the [keys], and
 /// every key starting with one of [prefixes]).
 ///
-/// The page before a reload may not have let go of the lock yet, so a taken
-/// lock is asked for again for a while before the tab counts as a copy.
+/// A reload keeps its id without asking: the page before it may not have let
+/// go of the lock yet, however long that takes. It takes the lock once it is
+/// free. A copy of a tab is never loaded as a reload.
 Future<void> claimTabStorage(
   List<String> keys, {
   List<String> prefixes = const [],
 }) async {
   var id = readTabValue(_tabIdKey);
-  if (id != null) {
-    for (var attempt = 0; attempt < 15; attempt++) {
-      if (await tryBrowserLock('hardline-tab-$id')) return;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    }
+  if (id != null && pageWasReloaded()) {
+    unawaited(_takeTabLockOnceFree('hardline-tab-$id'));
+    return;
   }
+  if (id != null && await tryBrowserLock('hardline-tab-$id')) return;
   for (final key in keys) {
     writeTabValue(key, null);
   }
@@ -473,6 +474,13 @@ Future<void> claimTabStorage(
   await tryBrowserLock('hardline-tab-$id');
 }
 
+Future<void> _takeTabLockOnceFree(String name) async {
+  for (var attempt = 0; attempt < 120; attempt++) {
+    if (await tryBrowserLock(name)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+}
+
 _Worker? _sessionWorker;
 List<String>? Function() _openDatabases = () => null;
 
@@ -493,6 +501,11 @@ Future<void> startSessionWorker(List<String>? Function() openDatabases) async {
         if (data is Map && data['type'] == 'who') announceOpenDatabases();
       }).toJS,
     );
+    // A new version of the worker took over: it knows nothing yet.
+    workers.addEventListener(
+      'controllerchange',
+      ((JSAny? _) => announceOpenDatabases()).toJS,
+    );
     workers.startMessages();
     await workers.register('session_worker.js').toDart;
     final worker = (await workers.ready.toDart).active;
@@ -504,12 +517,22 @@ Future<void> startSessionWorker(List<String>? Function() openDatabases) async {
   }
 }
 
+/// The worker in charge now: the page's controller, which follows a new
+/// version of the worker, or the one started here before it took control.
+_Worker? _currentWorker() {
+  try {
+    return _serviceWorkers?.controller ?? _sessionWorker;
+  } catch (_) {
+    return _sessionWorker;
+  }
+}
+
 /// Tells the session worker which accounts this page has open.
 void announceOpenDatabases() {
   final open = _openDatabases();
   if (open == null) return;
   try {
-    _sessionWorker?.postMessage({'type': 'hello', 'open': open}.jsify());
+    _currentWorker()?.postMessage({'type': 'hello', 'open': open}.jsify());
   } catch (error) {
     debugPrint('Could not reach the session worker: $error');
   }
@@ -519,7 +542,7 @@ void announceOpenDatabases() {
 /// one unless a page of the site has its account open by then (a reload, or
 /// another tab). False when there is no worker to hand them to.
 bool handSessionsToWorker(List<LeftSession> sessions) {
-  final worker = _sessionWorker;
+  final worker = _currentWorker();
   if (worker == null) return false;
   try {
     worker.postMessage(

@@ -19,9 +19,11 @@
 // It handles no requests: no `fetch` listener, so the app loads as it would
 // without it.
 
-const GRACE_MS = 10000;
-const STEP_MS = 5000;
-const MAX_WAIT_MS = 120000;
+// Below what browsers let a worker spend on one event (Firefox stops it
+// after about 30 seconds).
+const GRACE_MS = 8000;
+const STEP_MS = 3000;
+const MAX_WAIT_MS = 25000;
 
 /** Page (client id) -> the databases it has open, as it last said. */
 const openBy = new Map();
@@ -96,7 +98,9 @@ function sleep(ms) {
 async function logOut({ homeserver, token }) {
   if (!homeserver || !token) return true;
   try {
-    const url = new URL("_matrix/client/v3/logout", homeserver);
+    // The path is kept: a homeserver may live below one.
+    const base = homeserver.endsWith("/") ? homeserver : homeserver + "/";
+    const url = new URL("_matrix/client/v3/logout", base);
     const response = await fetch(url, {
       method: "POST",
       headers: { Authorization: "Bearer " + token },

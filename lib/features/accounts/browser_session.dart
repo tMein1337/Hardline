@@ -106,6 +106,15 @@ String? _reloadedAccount() {
 /// The account this tab had on screen, kept across a reload.
 String? tabAccount() => readTabValue(_tabMarker);
 
+bool _noAccount = false;
+
+/// For a page that opens no account at all (a notice in its place): it
+/// tells the session worker so, which otherwise waits for it to.
+void pageHasNoAccount() {
+  _noAccount = true;
+  announceOpenDatabases();
+}
+
 /// Starts the session worker, as early as the app can. Web only.
 void startBrowserSession() {
   unawaited(
@@ -117,7 +126,7 @@ void startBrowserSession() {
           active.client.clientName,
           for (final session in _offScreen.values) session.database,
         ],
-        null => null,
+        null => _noAccount ? const [] : null,
       },
     ),
   );
@@ -203,8 +212,9 @@ Future<void> clearLeftAccounts(
   }
 }
 
-/// Held by a tab for each account it showed and switched away from, while
-/// the tab lives: another tab starting does not clear such an account away.
+/// Held by a tab for each account it has shown, while the tab lives: another
+/// tab starting does not clear away an account the first one switched away
+/// from and still lists.
 String _keptLock(String storageKey) => 'hardline-kept-$storageKey';
 
 /// The homeserver and token stored for [storageKey]'s account, read straight
@@ -268,10 +278,12 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   if (previous != null && previous.storageKey != active.storageKey) {
     final session = _sessionOf(previous.client);
     if (session != null) _offScreen[previous.storageKey] = session;
-    unawaited(tryBrowserLock(_keptLock(previous.storageKey)));
   }
   _offScreen.remove(active.storageKey);
-  unawaited(releaseBrowserLock(_keptLock(active.storageKey)));
+  // Taken while the account is on screen, and kept: once the tab switches
+  // away, the account's own lock goes at once, and this one must already be
+  // there.
+  unawaited(tryBrowserLock(_keptLock(active.storageKey)));
   _adding.remove(active.storageKey);
   _onScreen = active;
   writeTabValue(_tabMarker, active.storageKey);
