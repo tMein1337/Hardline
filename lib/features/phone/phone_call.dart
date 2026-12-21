@@ -939,9 +939,15 @@ class _PeopleSheet extends ConsumerWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final people = <String, LiveParticipant>{
-          for (final p in controller.participants) p.userId: p,
-        }.values.toList();
+        // One row per person. In the call from two devices, you are you:
+        // the local entry wins over your other device's.
+        final byUser = <String, LiveParticipant>{};
+        for (final p in controller.participants) {
+          if (p.isLocal || !(byUser[p.userId]?.isLocal ?? false)) {
+            byUser[p.userId] = p;
+          }
+        }
+        final people = byUser.values.toList();
         return Column(
           key: const Key('phone_call_people_sheet'),
           mainAxisSize: MainAxisSize.min,

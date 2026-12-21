@@ -242,12 +242,14 @@ class _DirectCallCardState extends State<DirectCallCard> {
       ],
       DirectCallPhase.ending => const <Widget>[],
       _ => [
-        round(
-          call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
-          call.isMicrophoneMuted ? l10n.unmute : l10n.mute,
-          () => widget.calls.setMuted(!call.isMicrophoneMuted),
-        ),
-        if (video && !widget.calls.micUnavailable)
+        // Listen only: no microphone to switch, as the status line says.
+        if (!widget.calls.micUnavailable)
+          round(
+            call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
+            call.isMicrophoneMuted ? l10n.unmute : l10n.mute,
+            () => widget.calls.setMuted(!call.isMicrophoneMuted),
+          ),
+        if (video && widget.calls.canSwitchCamera)
           round(
             call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,
             call.isLocalVideoMuted ? l10n.turnCamera : l10n.turnCameraOff,
@@ -415,15 +417,17 @@ class _DirectCallCardState extends State<DirectCallCard> {
       ],
       DirectCallPhase.ending => const <Widget>[],
       _ => [
-        button(
-          const Key('direct_call_mute'),
-          call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
-          call.isMicrophoneMuted ? l10n.micMutedLabel : l10n.micLabel,
-          call.isMicrophoneMuted ? dark : colors.textHeader,
-          call.isMicrophoneMuted ? colors.danger : colors.textOnAccent,
-          () => widget.calls.setMuted(!call.isMicrophoneMuted),
-        ),
-        if (video && !widget.calls.micUnavailable)
+        // Listen only: no microphone to switch, as the status line says.
+        if (!widget.calls.micUnavailable)
+          button(
+            const Key('direct_call_mute'),
+            call.isMicrophoneMuted ? Icons.mic_off : Icons.mic,
+            call.isMicrophoneMuted ? l10n.micMutedLabel : l10n.micLabel,
+            call.isMicrophoneMuted ? dark : colors.textHeader,
+            call.isMicrophoneMuted ? colors.danger : colors.textOnAccent,
+            () => widget.calls.setMuted(!call.isMicrophoneMuted),
+          ),
+        if (video && widget.calls.canSwitchCamera)
           button(
             const Key('direct_call_camera'),
             call.isLocalVideoMuted ? Icons.videocam_off : Icons.videocam,

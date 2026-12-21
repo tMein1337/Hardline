@@ -674,6 +674,14 @@ class AudioLevelSampler {
     final open = !settings.pushToTalk || settings.talking;
     if (open) {
       _openTalk();
+      // A track published already shut (push to talk up at the moment it
+      // went out) was switched off before this sampler knew it; held key,
+      // it opens all the same. Never a muted one: see [applyPushToTalk].
+      if (settings.pushToTalk &&
+          !track.muted &&
+          !track.mediaStreamTrack.enabled) {
+        track.mediaStreamTrack.enabled = true;
+      }
       return;
     }
     final media = track.mediaStreamTrack;

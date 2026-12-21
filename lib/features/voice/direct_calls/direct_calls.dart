@@ -53,7 +53,20 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 
   /// Rings [userId] in [room], with the camera when [video].
   Future<void> start(Room room, String userId, {bool video = false}) async {
-    if (_call != null) throw StateError(l10n.callAlreadyGoing);
+    if (_call != null || _starting) throw StateError(l10n.callAlreadyGoing);
+    // Taken before the browser is asked: a second tap while its prompt is
+    // open would otherwise place a second call.
+    _starting = true;
+    try {
+      await _start(room, userId, video: video);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  bool _starting = false;
+
+  Future<void> _start(Room room, String userId, {required bool video}) async {
     // An outgoing call cannot go on listen only: with nothing to send, no
     // offer is made and the other side is never rung. So a browser is asked
     // first, and a refusal is said here rather than ringing forever.
@@ -111,32 +124,18 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   }
 
   Future<void> setCameraOff(bool off) async {
-    final call = _call;
-    if (call == null) return;
-    // A call with no picture yet (answered without the camera after a
-    // refusal) gets one by asking again, and the SDK hangs up when that
-    // fails. So a browser is asked first, and a refusal only leaves the
-    // camera off.
-    final picture =
-        call.localUserMediaStream?.stream?.getVideoTracks().isNotEmpty ?? false;
-    if (kIsWeb && !off && !picture) {
-      try {
-        final probe = await rtc.navigator.mediaDevices.getUserMedia({
-          'audio': true,
-          'video': true,
-        });
-        for (final track in probe.getTracks()) {
-          await track.stop();
-        }
-      } catch (error) {
-        if (microphoneProblemOf(error) == null) rethrow;
-        debugPrint('[voice] the browser would not give the camera: $error');
-        notifyListeners();
-        return;
-      }
-    }
-    await call.setLocalVideoMuted(off);
+    await _call?.setLocalVideoMuted(off);
     notifyListeners();
+  }
+
+  /// Whether the camera can be switched at all. In a browser, a call that
+  /// went on without a picture (the camera refused while it rang) has none
+  /// to switch: getting one means asking again, and the SDK hangs up the
+  /// whole call when that is refused. So the button is not offered there.
+  bool get canSwitchCamera {
+    if (!kIsWeb) return true;
+    return _call?.localUserMediaStream?.stream?.getVideoTracks().isNotEmpty ??
+        false;
   }
 
   void _follow(CallSession session) {
