@@ -18,12 +18,27 @@ const _room = '!dm:example.org';
 const _me = '@me:example.org';
 const _alice = '@alice:example.org';
 
-VerificationReply _reply(String type, {String sender = _alice, String? code}) =>
-    (type: type, senderId: sender, code: code, redacted: false);
+VerificationReply _reply(
+  String type, {
+  String sender = _alice,
+  String? code,
+  String? device,
+}) => (
+  type: type,
+  senderId: sender,
+  fromDevice: device,
+  code: code,
+  redacted: false,
+);
 
 void main() {
   VerificationEnd? endFrom(Iterable<VerificationReply> replies) =>
-      verificationRecordFrom(replies, me: _me, parties: {_me, _alice}).end;
+      verificationRecordFrom(
+        replies,
+        me: _me,
+        myDevice: 'HERE',
+        parties: {_me, _alice},
+      ).end;
 
   group('what the room recorded', () {
     test('a ready from one of our sessions means it was answered', () {
@@ -31,17 +46,43 @@ void main() {
         verificationRecordFrom(
           [_reply(EventTypes.KeyVerificationReady)],
           me: _me,
+          myDevice: 'HERE',
           parties: {_me, _alice},
         ).answeredByUs,
         isFalse,
       );
       expect(
         verificationRecordFrom(
-          [_reply(EventTypes.KeyVerificationReady, sender: _me)],
+          [
+            _reply(
+              EventTypes.KeyVerificationReady,
+              sender: _me,
+              device: 'PHONE',
+            ),
+          ],
           me: _me,
+          myDevice: 'HERE',
           parties: {_me, _alice},
         ).answeredByUs,
         isTrue,
+      );
+    });
+
+    test('our ready from this computer is not another session', () {
+      expect(
+        verificationRecordFrom(
+          [
+            _reply(
+              EventTypes.KeyVerificationReady,
+              sender: _me,
+              device: 'HERE',
+            ),
+          ],
+          me: _me,
+          myDevice: 'HERE',
+          parties: {_me, _alice},
+        ).answeredByUs,
+        isFalse,
       );
     });
 
@@ -82,6 +123,7 @@ void main() {
           (
             type: EventTypes.KeyVerificationCancel,
             senderId: _alice,
+            fromDevice: null,
             code: 'm.user',
             redacted: true,
           ),
@@ -209,6 +251,15 @@ void main() {
 
     test('answered in another of our sessions', () {
       expect(state(answeredByUs: true), VerificationRowState.elsewhere);
+      // The SDK's own copy still says askAccept, or error once it noticed.
+      expect(
+        state(answeredByUs: true, live: KeyVerificationState.askAccept),
+        VerificationRowState.elsewhere,
+      );
+      expect(
+        state(answeredByUs: true, live: KeyVerificationState.error),
+        VerificationRowState.elsewhere,
+      );
     });
 
     test('a fresh request the SDK has not filed yet is arriving', () {

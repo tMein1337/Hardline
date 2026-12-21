@@ -99,6 +99,10 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   KeyVerification? get _live =>
       _client.encryption?.keyVerificationManager.getRequest(_event.eventId);
 
+  /// Requests the SDK finished here, by event id. It forgets a finished
+  /// request at the next sync, and the row should not forget with it.
+  static final _doneHere = <String>{};
+
   bool get _mine => _event.senderId == _client.userID;
 
   /// Whom the request is for. In a group room it may be somebody else.
@@ -111,8 +115,16 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     _event.room.unsafeGetUserFromMemoryOrFallback(userId).calcDisplayname(),
   );
 
-  bool get _otherVerified =>
-      _client.userDeviceKeys[_otherId]?.verified == UserVerifiedStatus.verified;
+  /// Whether we trust the other person. Their master key is what a user
+  /// verification signs; the per-user status also counts every one of their
+  /// devices, and one old device that is not cross-signed turns it into
+  /// `unknownDevice` although the verification went through.
+  bool get _otherVerified {
+    final keys = _client.userDeviceKeys[_otherId];
+    if (keys == null) return false;
+    return keys.verified == UserVerifiedStatus.verified ||
+        (keys.masterKey?.verified ?? false);
+  }
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
@@ -159,6 +171,10 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   @override
   Widget build(BuildContext context) {
     final live = _live;
+    if (live?.state == KeyVerificationState.done) _doneHere.add(_event.eventId);
+    final liveState = _doneHere.contains(_event.eventId)
+        ? KeyVerificationState.done
+        : live?.state;
     final mine = _mine;
     final record = widget.record ?? const VerificationRecord();
     final state = verificationRowState(
@@ -166,7 +182,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
       forUs: _to == _client.userID,
       fromThisDevice:
           _event.content.tryGet<String>('from_device') == _client.deviceID,
-      live: live?.state,
+      live: liveState,
       liveAtRequest:
           live != null &&
           (live.lastStep == null ||

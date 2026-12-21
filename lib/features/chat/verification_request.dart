@@ -57,8 +57,7 @@ class VerificationRecord {
   /// Null while neither a done nor a cancel has arrived.
   final VerificationEnd? end;
 
-  /// One of our sessions sent a ready or a start. When this computer holds
-  /// no request for it, another of our sessions is the one running it.
+  /// Another of our sessions sent a ready, so that one is running it.
   final bool answeredByUs;
 
   @override
@@ -77,6 +76,7 @@ class VerificationRecord {
 typedef VerificationReply = ({
   String type,
   String senderId,
+  String? fromDevice,
   String? code,
   bool redacted,
 });
@@ -91,6 +91,7 @@ typedef VerificationReply = ({
 VerificationRecord verificationRecordFrom(
   Iterable<VerificationReply> replies, {
   required String? me,
+  required String? myDevice,
   required Set<String> parties,
 }) {
   VerificationEnd? end;
@@ -106,8 +107,12 @@ VerificationRecord verificationRecordFrom(
         }
       case EventTypes.KeyVerificationDone:
         end ??= const VerificationEnd.done();
-      case EventTypes.KeyVerificationReady || EventTypes.KeyVerificationStart:
-        if (reply.senderId == me) answeredByUs = true;
+      // A ready names the device that sent it. Ours from this computer is
+      // the verification running here, not one elsewhere.
+      case EventTypes.KeyVerificationReady:
+        if (reply.senderId == me && reply.fromDevice != myDevice) {
+          answeredByUs = true;
+        }
     }
   }
   return VerificationRecord(end: end, answeredByUs: answeredByUs);
@@ -130,11 +135,13 @@ VerificationRecord verificationRecordOf(Event request, Timeline timeline) {
         (
           type: event.type,
           senderId: event.senderId,
+          fromDevice: event.content.tryGet<String>('from_device'),
           code: event.content.tryGet<String>('code'),
           redacted: event.redacted,
         ),
     ],
     me: request.room.client.userID,
+    myDevice: request.room.client.deviceID,
     parties: {request.senderId, ?request.content.tryGet<String>('to')},
   );
 }
@@ -211,6 +218,9 @@ VerificationRowState verificationRowState({
     return VerificationRowState.verified;
   }
   final fresh = now.difference(sent) < kVerificationRequestLifetime;
+  // Another of our sessions took it. The SDK marks its own copy as an
+  // error then (cancel code `m.accepted`), which is not a cancellation.
+  if (!mine && record.answeredByUs) return VerificationRowState.elsewhere;
   if (live != null && live != KeyVerificationState.done) {
     // The SDK keeps an unanswered request alive as long as it syncs, so
     // the ten minutes are checked here, not left to it.
@@ -232,6 +242,5 @@ VerificationRowState verificationRowState({
     // before a restart, which the SDK has forgotten.
     return echo ? VerificationRowState.waiting : VerificationRowState.expired;
   }
-  if (record.answeredByUs) return VerificationRowState.elsewhere;
   return settled ? VerificationRowState.expired : VerificationRowState.arriving;
 }
