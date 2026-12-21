@@ -893,11 +893,18 @@ class LiveKitCallController extends ChangeNotifier {
   Future<void> setMicMuted(bool muted, {bool persist = true}) async {
     final participant = _room?.localParticipant;
     if (participant == null) return;
-    // Refused by the browser earlier: switching it on asks again, through
-    // the path that clears the blocked state and starts the level meter.
+    // Refused by the browser earlier. An unmute the person asked for asks
+    // the browser again, through the path that clears the blocked state and
+    // starts the level meter. One the app makes on their behalf (undeafening
+    // restores the old state) leaves it blocked: they may have chosen to
+    // listen only.
     if (_micBlocked && !muted) {
       _micMuted = false;
-      await retryMicrophone();
+      if (persist) {
+        await retryMicrophone();
+      } else {
+        notifyListeners();
+      }
       return;
     }
     try {

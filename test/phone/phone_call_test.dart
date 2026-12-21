@@ -12,6 +12,7 @@ import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/call_view_prefs.dart';
 import 'package:hardline/features/voice/call_view_provider.dart';
+import 'package:hardline/features/voice/floating/call_stage.dart';
 import 'package:hardline/features/voice/live_participant.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/speaking_participants.dart';
@@ -236,6 +237,24 @@ void main() {
       await tester.tap(find.byKey(const Key('phone_call_mic')));
       await tester.pump();
       expect(call.deafened, isFalse);
+    });
+
+    testWidgets('a swipe over a tile is no tap', (tester) async {
+      call = _Call([
+        _person('ana'),
+        _person('ben'),
+        _person('me', local: true),
+      ]);
+      final container = await pump(tester, const PhoneCallStage(roomId: _room));
+      final tile = find.byType(CallEntryView).first;
+
+      await tester.drag(tile, const Offset(0, -60));
+      await tester.pump();
+      expect(container.read(focusedTileProvider), isNull);
+
+      await tester.tap(tile);
+      await tester.pump();
+      expect(container.read(focusedTileProvider), isNotNull);
     });
 
     testWidgets('alone, it says so', (tester) async {

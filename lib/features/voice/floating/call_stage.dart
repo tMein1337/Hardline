@@ -382,7 +382,12 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
   void _onPointerDown(PointerDownEvent event) {
     _primaryDown = event.buttons == kPrimaryButton;
     _longPressed = false;
+    _downAt = event.position;
   }
+
+  /// Where the pointer went down: a finger that moved further than a tap
+  /// scrolled the grid or the row, and lifting it is no click.
+  Offset? _downAt;
 
   void _onPointerUp(PointerUpEvent event) {
     if (!_primaryDown) return;
@@ -391,6 +396,12 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
     // is not also a tap.
     if (_longPressed) {
       _longPressed = false;
+      return;
+    }
+    final downAt = _downAt;
+    if (downAt != null &&
+        event.kind != PointerDeviceKind.mouse &&
+        (event.position - downAt).distance > kTouchSlop) {
       return;
     }
     final now = DateTime.now();
@@ -457,6 +468,7 @@ class _CallEntryViewState extends ConsumerState<CallEntryView> {
       child: Listener(
         onPointerDown: _onPointerDown,
         onPointerUp: _onPointerUp,
+        onPointerCancel: (_) => _primaryDown = false,
         child: GestureDetector(
           onSecondaryTapUp: (details) => _openMenu(details.globalPosition),
           onLongPressStart: isPhoneLayout(context)
