@@ -106,6 +106,10 @@ jobs:
           curl -sf -D headers -o /dev/null http://127.0.0.1:8080/
           grep -qi '^content-type: text/html' headers
           grep -qi "^content-security-policy: .*connect-src 'self' blob: https://matrix.example.org;" headers
+          if grep -i '^content-security-policy:' headers | grep -q "'unsafe-eval'"; then
+            echo "::error::The Content-Security-Policy allows 'unsafe-eval' again"
+            exit 1
+          fi
           grep -qi '^strict-transport-security: max-age=' headers
           grep -qi '^cross-origin-opener-policy: same-origin' headers
           # Hidden files of the build stay hidden.

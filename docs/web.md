@@ -101,7 +101,7 @@ hardline.example.org {
 	respond @hidden 404
 	file_server
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		Cross-Origin-Opener-Policy same-origin
@@ -119,8 +119,13 @@ hardline.example.org {
   `org.matrix.msc4143.rtc_foci` in `/.well-known/matrix/client`.
 - `blob:` in `connect-src`: a file picked for sending or as a picture is
   read through its `blob:` address.
-- `'unsafe-eval'` is needed by the loader of the encryption library
-  (flutter_rust_bridge evaluates a short script to find it).
+- No `'unsafe-eval'`: the one line the loader of the encryption library
+  would evaluate is answered by `web/flutter_bootstrap.js` instead.
+- `frame-ancestors 'none'` keeps other sites from embedding the app. Without
+  these headers `index.html` still brings a looser policy of its own (any
+  HTTPS server in `connect-src`), and the app does not start inside another
+  page; the headers are still what keeps it to your homeserver.
+
 The app asks no one but your server and your homeserver for anything. Flutter
 would load its renderer (CanvasKit) and its fallback fonts (Roboto, and Noto
 for emoji, Chinese and other scripts) from Google, telling Google the
