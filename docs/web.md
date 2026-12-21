@@ -114,8 +114,9 @@ hardline.example.org {
   own keeps the app from being pointed anywhere else. If your Matrix IDs use
   another domain than the homeserver (`@you:example.org` on
   `matrix.example.org`), list that domain too: the app looks the homeserver
-  up there. Add the LiveKit JWT service and SFU of your homeserver once calls
-  are used.
+  up there. For calls, add the LiveKit JWT service (`https://`) and the
+  LiveKit server (`wss://`) your homeserver names under
+  `org.matrix.msc4143.rtc_foci` in `/.well-known/matrix/client`.
 - `blob:` in `connect-src`: a file picked for sending or as a picture is
   read through its `blob:` address.
 - `'unsafe-eval'` is needed by the loader of the encryption library

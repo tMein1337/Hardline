@@ -94,8 +94,12 @@ and any other page served under the same one could read them.
 Name your homeserver there, so that the page cannot be used against any
 other. If your Matrix IDs use another domain than the homeserver
 (`@you:example.org` on `matrix.example.org`), list that domain too: the app
-looks the homeserver up there. Example:
-`"https://matrix.example.org https://example.org"`. The container checks
+looks the homeserver up there. For calls, also list the LiveKit JWT service
+and the LiveKit server (SFU) your homeserver names in its
+`/.well-known/matrix/client` (`org.matrix.msc4143.rtc_foci`), the latter
+with `wss://`. Example:
+`"https://matrix.example.org https://example.org https://livekit-jwt.example.org wss://livekit.example.org"`.
+The container checks
 the value at start: it stops on anything but addresses separated by spaces,
 and warns in its log while the default is in use, or for any source that is
 not an `https://` address (such as `*`, `http:` or a name without a scheme).

@@ -913,12 +913,20 @@ class LiveKitCallController extends ChangeNotifier {
     // restores the old state) leaves it blocked: they may have chosen to
     // listen only.
     if (_micBlocked && !muted) {
+      final before = _micMuted;
       _micMuted = false;
       if (persist) {
         // Remembered and heard like any unmute, once the browser gave it.
-        if (await retryMicrophone() && !_micMuted) {
-          onSelfMuteChanged?.call(false);
-          _cue(CallSound.unmute);
+        // Refused again, the earlier state stands: a later "Try again"
+        // must not send a microphone they had muted.
+        if (await retryMicrophone()) {
+          if (!_micMuted) {
+            onSelfMuteChanged?.call(false);
+            _cue(CallSound.unmute);
+          }
+        } else if (_micBlocked) {
+          _micMuted = before;
+          notifyListeners();
         }
       } else {
         notifyListeners();
@@ -946,6 +954,25 @@ class LiveKitCallController extends ChangeNotifier {
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] mute toggle failed: $error\n$stack');
+      // Unmuting asks the browser for the microphone again (muting stopped
+      // the capture). Revoked, unplugged or taken since the join, that is
+      // the same state as being refused at the join: the dead publication
+      // goes, and the card says why and offers to ask again.
+      final problem = kIsWeb && !muted ? microphoneProblemOf(error) : null;
+      if (problem != null) {
+        final sid = participant
+            .getTrackPublicationBySource(lk.TrackSource.microphone)
+            ?.sid;
+        if (sid != null) {
+          try {
+            await participant.removePublishedTrack(sid);
+          } catch (_) {}
+        }
+        _micBlocked = true;
+        _micProblem = problem;
+        _listenOnly = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1259,6 +1286,11 @@ class LiveKitCallController extends ChangeNotifier {
     var tracks = const <lk.LocalTrack>[];
     lk.LocalTrackPublication<lk.LocalVideoTrack>? video;
     lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
+    // Set when the browser's own "Stop sharing" ends the picture. Until the
+    // share is listed below there is nothing for `stopScreenShare` to find,
+    // so an early stop is caught here instead.
+    var ended = false;
+    var listed = false;
     try {
       const options = lk.ScreenShareCaptureOptions();
       tracks = withAudio
@@ -1270,15 +1302,16 @@ class LiveKitCallController extends ChangeNotifier {
 
       for (final track in tracks) {
         if (track is lk.LocalVideoTrack) {
+          track.mediaStreamTrack.onEnded = () {
+            ended = true;
+            final sid = video?.sid;
+            if (listed && sid != null) unawaited(stopScreenShare(sid));
+          };
           video = await participant.publishVideoTrack(
             track,
             publishOptions: _screenPublishOptions,
           );
           if (stale()) throw const _StaleShare();
-          track.mediaStreamTrack.onEnded = () {
-            final sid = video?.sid;
-            if (sid != null) unawaited(stopScreenShare(sid));
-          };
         } else if (track is lk.LocalAudioTrack) {
           audio = await participant.publishAudioTrack(
             track,
@@ -1290,6 +1323,8 @@ class LiveKitCallController extends ChangeNotifier {
       if (video == null) {
         throw StateError('screen share produced no video track');
       }
+      if (ended) throw const _StaleShare();
+      listed = true;
       _shares.add(
         LocalShare(
           sourceId: sourceId,
@@ -2377,14 +2412,18 @@ class LiveKitCallController extends ChangeNotifier {
       // The microphone: restarted in place on the chosen one, as
       // `applyMicProcessing` does for its switches. Before the browser gave
       // permission the list has no ids, so this also runs once it did.
+      // "System default" is an empty id: livekit sends no deviceId for it,
+      // and `copyWith` cannot set one back to null. A stored choice that
+      // matches nothing (not named yet, or unplugged) changes nothing.
       final input = matchDevice(prefs.inputDevice, inputs);
+      final wanted = prefs.inputDevice == null ? '' : input?.deviceId;
       final mic = _room?.localParticipant
           ?.getTrackPublicationBySource(lk.TrackSource.microphone)
           ?.track;
-      if (input != null &&
+      if (wanted != null &&
           mic is lk.LocalAudioTrack &&
-          mic.currentOptions.deviceId != input.deviceId) {
-        final next = mic.currentOptions.copyWith(deviceId: input.deviceId);
+          (mic.currentOptions.deviceId ?? '') != wanted) {
+        final next = mic.currentOptions.copyWith(deviceId: wanted);
         try {
           if (mic.muted) {
             mic.currentOptions = next;
@@ -2735,7 +2774,8 @@ const kScreenAudioPublishOptions = lk.AudioPublishOptions(
 );
 
 /// Thrown inside [LiveKitCallController.startBrowserScreenShare] when the call
-/// ended or changed while the browser's dialog was open.
+/// ended or changed while the browser's dialog was open, or the share was
+/// stopped from the browser before it was set up.
 class _StaleShare implements Exception {
   const _StaleShare();
 }
