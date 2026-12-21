@@ -283,6 +283,19 @@ void main() {
 
     test('answered in another of our sessions', () {
       expect(state(answeredByUs: true), VerificationRowState.elsewhere);
+      // Finished there, but not trusted here yet.
+      expect(
+        state(answeredByUs: true, end: const VerificationEnd.done()),
+        VerificationRowState.finishedUntrusted,
+      );
+      expect(
+        state(
+          answeredByUs: true,
+          end: const VerificationEnd.done(),
+          otherVerified: true,
+        ),
+        VerificationRowState.verified,
+      );
       // The SDK's own copy still says askAccept, or error once it noticed.
       expect(
         state(answeredByUs: true, live: KeyVerificationState.askAccept),

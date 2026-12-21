@@ -251,7 +251,12 @@ VerificationRowState verificationRowState({
   final fresh = now.difference(sent) < kVerificationRequestLifetime;
   // Another of our sessions took it. The SDK marks its own copy as an
   // error then (cancel code `m.accepted`), which is not a cancellation.
-  if (!mine && record.answeredByUs) return VerificationRowState.elsewhere;
+  if (!mine && record.answeredByUs) {
+    // Once it ended, how it ended matters more than where it ran.
+    return end != null
+        ? VerificationRowState.finishedUntrusted
+        : VerificationRowState.elsewhere;
+  }
   if (live != null && live != KeyVerificationState.done) {
     // The SDK keeps an unanswered request alive as long as it syncs, so
     // the ten minutes are checked here, not left to it.
