@@ -4510,6 +4510,7 @@
   "verify": "Verify",
   "verifyRowActive": "Verification in progress",
   "verifyRowAnsweredElsewhere": "Answered in another of your sessions.",
+  "verifyRowBusy": "Finish the open verification first.",
   "verifyRowOthers": "{who} asked {other} to verify",
   "@verifyRowOthers": {
     "placeholders": {

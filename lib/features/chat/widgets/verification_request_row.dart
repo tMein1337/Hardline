@@ -142,9 +142,23 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     }
   }
 
-  Future<void> _answer(KeyVerification request, {required bool accept}) => _run(
-    () => IncomingVerificationListener.answer(context, request, accept: accept),
-  );
+  Future<void> _answer(KeyVerification request, {required bool accept}) =>
+      _run(() async {
+        final done = await IncomingVerificationListener.answer(
+          context,
+          request,
+          accept: accept,
+        );
+        if (!done) _sayBusy();
+      });
+
+  /// Another verification is open: this one has to wait for it.
+  void _sayBusy() {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+  }
 
   /// A new request to the same person, in a direct chat with them.
   Future<void> _startNew() => _run(() async {
@@ -156,7 +170,11 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     }
     if (keys == null) throw StateError('No keys known for $userId');
     if (!mounted) return;
-    await IncomingVerificationListener.start(context, keys.startVerification);
+    final done = await IncomingVerificationListener.start(
+      context,
+      keys.startVerification,
+    );
+    if (!done) _sayBusy();
   });
 
   @override

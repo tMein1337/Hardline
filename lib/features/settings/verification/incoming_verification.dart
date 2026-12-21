@@ -245,7 +245,10 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
   /// navigator, which outlives the row ("Try again" needs it after the row
   /// is gone); if that window closes, [VerificationDialog.show] still
   /// returns and cancels.
-  static Future<void> answer(
+  ///
+  /// Returns false when an accept was not made because another verification
+  /// is open; a decline always goes through.
+  static Future<bool> answer(
     BuildContext context,
     KeyVerification request, {
     required bool accept,
@@ -259,31 +262,36 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
       );
     }
     // No shell at all (tests, or the app is shutting down).
+    if (accept && VerificationDialog.anyOpen) return false;
     final session = VerificationSession(request);
     if (!accept) {
       await session.reject();
       session.dispose();
-      return;
+      return true;
     }
     await session.accept();
     if (!context.mounted) {
       await session.cancel();
       session.dispose();
-      return;
+      return true;
     }
     await VerificationDialog.show(context, session);
+    return true;
   }
 
   /// Starts a new verification with [begin] and shows it over [context]'s
   /// window, as [answer] does, under the same one-dialog rule. Does nothing
-  /// while another verification dialog is open or on its way.
-  static Future<void> start(
+  /// while another verification dialog is open or on its way, and returns
+  /// false then.
+  static Future<bool> start(
     BuildContext context,
     Future<KeyVerification> Function() begin,
   ) async {
     final listener = _active;
     final guarded = listener != null && listener.mounted;
-    if (guarded && listener._showing) return;
+    if (VerificationDialog.anyOpen || (guarded && listener._showing)) {
+      return false;
+    }
     final over = Navigator.of(context, rootNavigator: true).context;
     if (guarded) listener._showing = true;
     try {
@@ -291,11 +299,12 @@ class IncomingVerificationListener extends ConsumerStatefulWidget {
       if (!over.mounted) {
         unawaited(request.cancel('m.user'));
         request.dispose();
-        return;
+        return true;
       }
       await VerificationDialog.show(over, VerificationSession(request));
+      return true;
     } finally {
-      if (guarded) listener._showing = false;
+      if (guarded) listener._dialogClosed();
     }
   }
 
@@ -318,8 +327,28 @@ class _IncomingVerificationListenerState
 
   /// One at a time. A second dialog stacked on the first would hide which
   /// request the digits on screen belong to, and that is the one thing the user
-  /// has to be certain of.
+  /// has to be certain of. Set from before an accept's round trip until the
+  /// dialog has closed; see also [VerificationDialog.anyOpen].
   bool _showing = false;
+
+  /// Whether a new verification has to wait.
+  bool get _busy => _showing || VerificationDialog.anyOpen;
+
+  /// The newest request that came in while [_busy]. Shown on the corner card
+  /// once the dialog closes, if it can still be answered, rather than lost.
+  KeyVerification? _queued;
+
+  /// Ends [_showing] and brings up what [_queued] kept.
+  void _dialogClosed() {
+    _showing = false;
+    final queued = _queued;
+    _queued = null;
+    if (!mounted || queued == null || _pending != null) return;
+    if (queued.state != KeyVerificationState.askAccept) return;
+    setState(() {
+      _pending = VerificationSession(queued)..addListener(_onPendingChanged);
+    });
+  }
 
   /// A request waiting for an answer on the notification card. Floating
   /// layouts only: there the request does not take the window over.
@@ -345,7 +374,11 @@ class _IncomingVerificationListenerState
   Widget build(BuildContext context) {
     ref.listen(incomingVerificationProvider, (_, next) {
       final request = next.value;
-      if (request == null || _showing) return;
+      if (request == null) return;
+      if (_busy) {
+        _queued = request;
+        return;
+      }
       if (_pending != null) {
         if (!_hidden) return;
         // Left unanswered: it goes on waiting for its timeout unseen.
@@ -407,8 +440,14 @@ class _IncomingVerificationListenerState
   }
 
   Future<void> _answer({required bool accept}) async {
-    // A verification from a chat row may be on its way to its dialog.
-    if (accept && _showing) return;
+    // Another verification is open or on its way, from a chat row or the
+    // settings: the card stays, to be answered once that one is done.
+    if (accept && _busy) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+      return;
+    }
     final session = _dropPending();
     if (session == null) return;
     if (!accept) {
@@ -424,19 +463,20 @@ class _IncomingVerificationListenerState
       await session.accept();
       await _present(session);
     } finally {
-      _showing = false;
+      _dialogClosed();
     }
   }
 
   /// See [IncomingVerificationListener.answer].
-  Future<void> _answerRequest(
+  Future<bool> _answerRequest(
     KeyVerification request, {
     required bool accept,
     required BuildContext over,
   }) async {
     // One dialog at a time, for the reason given at [_showing]. The row
     // that asked stays as it is and can be used once this one is closed.
-    if (_showing) return;
+    // A decline opens nothing, so it always goes through.
+    if (accept && _busy) return false;
     final VerificationSession session;
     if (identical(_pending?.request, request)) {
       // The corner card's own session: taken over, so the card goes and
@@ -448,7 +488,7 @@ class _IncomingVerificationListenerState
     if (!accept) {
       await session.reject();
       session.dispose();
-      return;
+      return true;
     }
     // See [_answer]: held across the accept's round trip.
     _showing = true;
@@ -457,12 +497,13 @@ class _IncomingVerificationListenerState
       if (!mounted || !over.mounted) {
         await session.cancel();
         session.dispose();
-        return;
+        return true;
       }
       // See [IncomingVerificationListener.answer] for where it opens.
       await _present(session, over);
+      return true;
     } finally {
-      _showing = false;
+      _dialogClosed();
     }
   }
 

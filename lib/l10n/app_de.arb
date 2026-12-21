@@ -2312,6 +2312,7 @@
   "verify": "Verifizieren",
   "verifyRowActive": "Verifizierung läuft",
   "verifyRowAnsweredElsewhere": "In einer anderen Sitzung von dir beantwortet.",
+  "verifyRowBusy": "Schließe zuerst die offene Verifizierung ab.",
   "verifyRowOthers": "{who} hat {other} um Verifizierung gebeten",
   "verifyRowAlreadyVerified": "{who} ist bereits verifiziert.",
   "verifyRowCancelled": "Verifizierung abgebrochen",

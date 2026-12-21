@@ -649,6 +649,10 @@ class _SessionCard extends ConsumerWidget {
     final keys = client.userDeviceKeys[client.userID]?.deviceKeys;
     final device = keys?[session.deviceId];
     if (device == null) return;
+    if (VerificationDialog.anyOpen) {
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+      return;
+    }
 
     try {
       final request = await device.startVerification();

@@ -45,6 +45,30 @@ class VerificationDialog extends ConsumerStatefulWidget {
     @visibleForTesting
     Future<KeyVerification?> Function(VerificationSession ended)? restart,
   }) async {
+    _open++;
+    try {
+      await _showLoop(context, session, restart: restart);
+    } finally {
+      _open--;
+    }
+  }
+
+  /// How many verification dialogs are up, or on their way between "Try
+  /// again" and the next one. Anything that starts a verification checks
+  /// it, so two dialogs never stack: the digits on screen must belong to
+  /// one request beyond doubt. Counted here, not by each caller, so the
+  /// settings, the corner card and a chat row in another window all see
+  /// the same answer.
+  static int _open = 0;
+
+  /// See [_open].
+  static bool get anyOpen => _open > 0;
+
+  static Future<void> _showLoop(
+    BuildContext context,
+    VerificationSession session, {
+    Future<KeyVerification?> Function(VerificationSession ended)? restart,
+  }) async {
     var current = session;
     while (true) {
       // A dialog whose window closes under it (a chat in its own window) is
