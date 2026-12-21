@@ -201,6 +201,8 @@
   "apr": "Apr",
   "april": "April",
   "archive": "Archive",
+  "askAudioWhenSharing": "Ask for audio when sharing",
+  "askAudioWhenSharingHint": "Your browser then offers to send the sound of a tab or of the whole system.",
   "askBeforeOpeningLink": "Ask before opening a link",
   "askEachTime": "Ask each time",
   "askEachTimeOpens": "Ask each time opens the picker.",
@@ -3305,6 +3307,7 @@
       "now": {}
     }
   },
+  "pushToTalkTabInFront": "Only while Hardline's tab is in front.",
   "pushToTalkWaiting": "Push to talk: nothing is sent until you hold the key.",
   "pushToTalkWatchFailed": "Windows would not report this key. Nobody hears you until it does.",
   "pushedNewRoomList": "Pushed the new room list.",

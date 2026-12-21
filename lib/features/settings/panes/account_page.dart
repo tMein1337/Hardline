@@ -647,11 +647,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                 child: Row(
                   spacing: 8,
                   children: [
-                    for (final action in [
-                      l10n.message,
-                      l10n.call,
-                      l10n.more,
-                    ])
+                    for (final action in [l10n.message, l10n.call, l10n.more])
                       Expanded(
                         child: Container(
                           height: 32,

@@ -29,8 +29,8 @@ enum SettingsSection {
   const SettingsSection(this.icon, {required this.group});
 
   /// The panes this build shows. The web build leaves out what a browser
-  /// cannot do rather than greying it out: calls (voice and video, and the
-  /// overlay that shows one), system-wide chords, System (the language, all
+  /// cannot do rather than greying it out: the call overlay, system-wide
+  /// chords, System (the language, all
   /// it would hold there, moves to Appearance), and the updater, since the
   /// server that serves the web app is what updates it.
   static List<SettingsSection> get shown => kIsWeb
@@ -40,7 +40,7 @@ enum SettingsSection {
         ]
       : values;
 
-  static const _notOnWeb = {voice, overlay, hotkeys, system, updates};
+  static const _notOnWeb = {overlay, hotkeys, system, updates};
 
   String get label => switch (this) {
     SettingsSection.account => l10n.account,

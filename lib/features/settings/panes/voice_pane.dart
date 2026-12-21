@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../theme/theme_context.dart';
+import '../../phone/phone_layout.dart';
 import '../../voice/audio_devices_provider.dart';
 import '../../hotkeys/hotkey.dart';
 import '../../overlay/overlay_channel.dart';
@@ -44,13 +48,19 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
+    // A phone browser has no keyboard to hold, no mouse to double-click
+    // with, no output to choose and nothing to share, and its call has no
+    // bars to hide: those rows go rather than sit there doing nothing.
+    final phone = isPhoneLayout(context);
+    final chooseOutput = browserCanChooseAudioOutput() && !phone;
+    final share = browserCanShareScreen() && !phone;
 
     List<Widget> more(List<Widget> children) => [
       const SizedBox(height: 16),
       SettingsMore(
         key: const Key('voice_more'),
         label: l10n.barsHiddenVideoVideo,
-        children: [const InCallMoreSettings(), ...children],
+        children: [if (!phone) const InCallMoreSettings(), ...children],
       ),
     ];
 
@@ -85,22 +95,26 @@ class VoicePane extends ConsumerWidget {
                     await ref.read(callControllerProvider).applyAudioDevices();
                   },
                 ),
-                const SizedBox(height: 16),
-                _DeviceSection(
-                  label: l10n.output,
-                  icon: Icons.headphones,
-                  devices: data.outputs.items,
-                  selected: resolveDevice(
-                    prefs.outputDevice,
-                    data.outputs.items,
+                if (chooseOutput) ...[
+                  const SizedBox(height: 16),
+                  _DeviceSection(
+                    label: l10n.output,
+                    icon: Icons.headphones,
+                    devices: data.outputs.items,
+                    selected: resolveDevice(
+                      prefs.outputDevice,
+                      data.outputs.items,
+                    ),
+                    onChanged: (device) async {
+                      await ref
+                          .read(voicePrefsProvider.notifier)
+                          .setOutputDevice(device);
+                      await ref
+                          .read(callControllerProvider)
+                          .applyAudioDevices();
+                    },
                   ),
-                  onChanged: (device) async {
-                    await ref
-                        .read(voicePrefsProvider.notifier)
-                        .setOutputDevice(device);
-                    await ref.read(callControllerProvider).applyAudioDevices();
-                  },
-                ),
+                ],
               ],
             ),
           ),
@@ -207,9 +221,11 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 24),
-        SettingsLabel(l10n.pushToTalk),
-        const _PushToTalkSettings(),
+        if (!phone) ...[
+          const SizedBox(height: 24),
+          SettingsLabel(l10n.pushToTalk),
+          const _PushToTalkSettings(),
+        ],
         const SizedBox(height: 24),
         SettingsLabel(l10n.microphoneQuality),
         SettingsCard(
@@ -267,15 +283,17 @@ class VoicePane extends ConsumerWidget {
                   (prefs) => prefs.setAutoGainControl(value),
                 ),
               ),
-              SettingsSwitchTile(
-                key: const Key('voice_high_pass'),
-                value: prefs.highPassFilter,
-                title: l10n.filterOutRumble,
-                onChanged: (value) => _setProcessing(
-                  ref,
-                  (prefs) => prefs.setHighPassFilter(value),
+              // Browsers take no high-pass constraint.
+              if (!kIsWeb)
+                SettingsSwitchTile(
+                  key: const Key('voice_high_pass'),
+                  value: prefs.highPassFilter,
+                  title: l10n.filterOutRumble,
+                  onChanged: (value) => _setProcessing(
+                    ref,
+                    (prefs) => prefs.setHighPassFilter(value),
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: SettingsDetails(l10n.micProcessingDetails),
@@ -285,7 +303,7 @@ class VoicePane extends ConsumerWidget {
         ),
         const SizedBox(height: 24),
         SettingsLabel(l10n.call2),
-        const InCallSettings(),
+        InCallSettings(camerasOnly: phone),
         // Outside "more": whether a call makes a sound is
         // something people look for, not a detail.
         const SizedBox(height: 24),
@@ -323,46 +341,61 @@ class VoicePane extends ConsumerWidget {
           ),
         ),
         ...more([
-          const SizedBox(height: 24),
-          SettingsLabel(l10n.screenSharing),
-          SettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            // On Wayland there is no one program to take the sound of, so
-            // everything but Hardline goes out: a setting of its own, which
-            // says so.
-            child: WaylandScreencast.applies
-                ? SettingsSwitchTile(
-                    value: prefs.shareAllProgramsAudio,
-                    title: l10n.shareAllProgramsAudioWhen,
-                    subtitle: l10n.sendsAudioAllPrograms,
-                    onChanged: (value) => ref
-                        .read(voicePrefsProvider.notifier)
-                        .setShareAllProgramsAudio(value),
-                  )
-                : SettingsSwitchTile(
-                    value: prefs.shareSystemAudio,
-                    title: l10n.shareSystemAudioWhen,
-                    subtitle: l10n.sendsAudioWhatShare,
-                    onChanged: (value) => ref
-                        .read(voicePrefsProvider.notifier)
-                        .setShareSystemAudio(value),
-                  ),
-          ),
-
-          const SizedBox(height: 24),
-          SettingsLabel(l10n.joining),
-          SettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: SettingsSwitchTile(
-              value: prefs.doubleClickToJoin,
-              title: l10n.doubleClickChannelJoin,
-              subtitle: l10n.onlyWhenCallRunning,
-              details: l10n.onlyWhenCallAlready,
-              onChanged: (value) => ref
-                  .read(voicePrefsProvider.notifier)
-                  .setDoubleClickToJoin(value),
+          if (!kIsWeb || share) ...[
+            const SizedBox(height: 24),
+            SettingsLabel(l10n.screenSharing),
+            SettingsCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              // On Wayland there is no one program to take the sound of, so
+              // everything but Hardline goes out: a setting of its own, which
+              // says so. In a browser it is the browser that offers the sound
+              // of a tab or the system, so the switch only says whether to ask.
+              child: kIsWeb
+                  ? SettingsSwitchTile(
+                      key: const Key('voice_ask_share_audio'),
+                      value: prefs.askAudioWhenSharing,
+                      title: l10n.askAudioWhenSharing,
+                      subtitle: l10n.askAudioWhenSharingHint,
+                      onChanged: (value) => ref
+                          .read(voicePrefsProvider.notifier)
+                          .setAskAudioWhenSharing(value),
+                    )
+                  : WaylandScreencast.applies
+                  ? SettingsSwitchTile(
+                      value: prefs.shareAllProgramsAudio,
+                      title: l10n.shareAllProgramsAudioWhen,
+                      subtitle: l10n.sendsAudioAllPrograms,
+                      onChanged: (value) => ref
+                          .read(voicePrefsProvider.notifier)
+                          .setShareAllProgramsAudio(value),
+                    )
+                  : SettingsSwitchTile(
+                      value: prefs.shareSystemAudio,
+                      title: l10n.shareSystemAudioWhen,
+                      subtitle: l10n.sendsAudioWhatShare,
+                      onChanged: (value) => ref
+                          .read(voicePrefsProvider.notifier)
+                          .setShareSystemAudio(value),
+                    ),
             ),
-          ),
+          ],
+
+          if (!phone) ...[
+            const SizedBox(height: 24),
+            SettingsLabel(l10n.joining),
+            SettingsCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: SettingsSwitchTile(
+                value: prefs.doubleClickToJoin,
+                title: l10n.doubleClickChannelJoin,
+                subtitle: l10n.onlyWhenCallRunning,
+                details: l10n.onlyWhenCallAlready,
+                onChanged: (value) => ref
+                    .read(voicePrefsProvider.notifier)
+                    .setDoubleClickToJoin(value),
+              ),
+            ),
+          ],
 
           const SizedBox(height: 24),
           SettingsLabel(l10n.diagnostics),
@@ -514,6 +547,8 @@ class _PushToTalkSettings extends ConsumerWidget {
             // inside a game.
             subtitle: OverlayChannel.hasGlobalPushToTalk
                 ? l10n.pushToTalkEverywhere
+                : kIsWeb
+                ? l10n.pushToTalkTabInFront
                 : l10n.pushToTalkInAppOnly,
             details: l10n.pushToTalkDetails,
             onChanged: notifier.setPushToTalk,

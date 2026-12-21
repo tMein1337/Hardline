@@ -12,7 +12,11 @@ import '../../../l10n/l10n.dart';
 /// The design's "In a call": the three switches people look for. The rest
 /// of the call settings are in [InCallMoreSettings].
 class InCallSettings extends ConsumerWidget {
-  const InCallSettings({super.key});
+  const InCallSettings({super.key, this.camerasOnly = false});
+
+  /// Only "Show others' cameras": the phone's call view has no bars to hide,
+  /// and its page keeps to the one switch people look for there.
+  final bool camerasOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,13 +25,14 @@ class InCallSettings extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsToggleRow(
-          key: const Key('call_hide_bars'),
-          value: prefs.hideBars,
-          title: l10n.hideBarsWhenMouse,
-          inline: l10n.onlyIfCallCan,
-          onChanged: (v) => notifier.update((p) => p.copyWith(hideBars: v)),
-        ),
+        if (!camerasOnly)
+          SettingsToggleRow(
+            key: const Key('call_hide_bars'),
+            value: prefs.hideBars,
+            title: l10n.hideBarsWhenMouse,
+            inline: l10n.onlyIfCallCan,
+            onChanged: (v) => notifier.update((p) => p.copyWith(hideBars: v)),
+          ),
         SettingsToggleRow(
           key: const Key('call_show_cameras'),
           value: prefs.showCameras,
@@ -35,13 +40,15 @@ class InCallSettings extends ConsumerWidget {
           inline: l10n.perPersonRightClick,
           onChanged: (v) => notifier.update((p) => p.copyWith(showCameras: v)),
         ),
-        SettingsToggleRow(
-          key: const Key('call_show_screens'),
-          value: prefs.showScreens,
-          title: l10n.showOthersScreenShares,
-          inline: l10n.perPersonRightClick,
-          onChanged: (v) => notifier.update((p) => p.copyWith(showScreens: v)),
-        ),
+        if (!camerasOnly)
+          SettingsToggleRow(
+            key: const Key('call_show_screens'),
+            value: prefs.showScreens,
+            title: l10n.showOthersScreenShares,
+            inline: l10n.perPersonRightClick,
+            onChanged: (v) =>
+                notifier.update((p) => p.copyWith(showScreens: v)),
+          ),
       ],
     );
   }
