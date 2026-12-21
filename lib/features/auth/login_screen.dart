@@ -59,7 +59,10 @@ class LoginScreen extends ConsumerStatefulWidget {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => LoginScreen(pending: pending)),
     );
-    if (added != true) await actions.cancelAddAccount(pending);
+    if (added != true) {
+      forgetAddedSession(pending.storageKey);
+      await actions.cancelAddAccount(pending);
+    }
   }
 
   @override
@@ -251,6 +254,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     final ok = await signIn(login, homeserver, pending?.client);
+    // Signed in, but in no list until it is on screen: a tab closed before
+    // then takes it along (`browser_session.dart`).
+    if (ok && pending != null) {
+      noteAddedSession(pending.storageKey, pending.client);
+    }
 
     if (homeserver.isNotEmpty) {
       await prefs.setString(_lastHomeserverKey, homeserver);

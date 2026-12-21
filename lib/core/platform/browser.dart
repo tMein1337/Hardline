@@ -32,7 +32,11 @@ void onPageLeave(void Function() leave, {required void Function() back}) {}
 
 void sendLogout(Uri homeserver, String accessToken) {}
 
-Future<void> startSessionWorker() async {}
+Future<void> claimTabStorage(List<String> keys) async {}
+
+Future<void> startSessionWorker(List<String>? Function() openDatabases) async {}
+
+void announceOpenDatabases() {}
 
 bool handSessionsToWorker(List<LeftSession> sessions) => false;
 

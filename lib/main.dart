@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -47,7 +45,7 @@ Future<void> main(List<String> args) async {
   AppLog.install();
   // Early: a tab that is reloading tells the session worker it is back
   // before the worker ends its session (`browser_session.dart`).
-  if (kIsWeb) unawaited(startSessionWorker());
+  if (kIsWeb) startBrowserSession();
 
   // Puts this project's own licence into the same registry Flutter fills with
   // every package's, so `showLicensePage` under Settings -> About lists
@@ -276,10 +274,25 @@ Future<_Launch> _claimAccount(
   }
 
   final candidates = {
+    // In a browser, the account this tab had on screen before it reloaded,
+    // even one not signed in yet.
+    ?(kIsWeb ? tabAccount() : null),
     bootStorageKey(accounts),
     for (final entry in accounts.entries) entry.storageKey,
   };
+  var leaving = false;
   for (final key in candidates) {
+    // In a browser: an account a closed tab handed over a moment ago, to be
+    // logged out unless that tab is reloading (`browser_session.dart`).
+    if (kIsWeb && accountIsLeaving(key)) {
+      leaving = true;
+      continue;
+    }
+    if (await accountLocks.tryAcquire(key)) return _Claimed(key);
+  }
+  // Then a store of its own, and the sign-in screen, rather than a refusal.
+  if (leaving) {
+    final key = generateStorageKey();
     if (await accountLocks.tryAcquire(key)) return _Claimed(key);
   }
   return _Refused(

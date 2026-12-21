@@ -1,75 +1,88 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Ends an account whose tab has closed, when "Stay logged in" is off for it
-// (lib/features/accounts/browser_session.dart).
+// Ends the accounts a closed tab took along, when "Stay logged in" is off for
+// them (lib/features/accounts/browser_session.dart).
 //
 // A page cannot tell, while it goes away, whether it is closing or reloading:
 // the browser's own reload button tells it nothing. So the page hands its
-// session to this worker instead, which outlives it, and waits a moment. A
-// reload is back within that moment and says so; the accounts stay. A
-// closed tab is not, and the worker logs its accounts out at their
-// homeserver and deletes their databases.
+// sessions to this worker instead, which outlives it, and waits a moment.
+// Every page of the site tells the worker which accounts it has open
+// ("hello"), and the worker asks again whenever it has sessions to settle
+// ("who"), since the browser may have restarted it meanwhile and it keeps
+// nothing. A session whose account a page has open by then stays: the
+// reloaded tab, or another tab that has it. Otherwise the worker logs it out
+// at its homeserver and deletes its database. While a page of the site is
+// still starting (has not said hello yet), it waits on, up to MAX_WAIT_MS,
+// so a slow reload is not taken for a closed tab.
 //
 // It handles no requests: no `fetch` listener, so the app loads as it would
 // without it.
 
-// How long a reload has to say it is back. While a page of the site is
-// still starting (it has not said hello yet, which it does early in main()),
-// the wait goes on, up to MAX_WAIT_MS, so a slow reload is not taken for a
-// closed tab.
 const GRACE_MS = 10000;
 const STEP_MS = 5000;
 const MAX_WAIT_MS = 120000;
 
-/** Tab id -> the sessions it left behind, until they are settled. */
+/** Page (client id) -> the databases it has open, as it last said. */
+const openBy = new Map();
+
+/** Database -> the session waiting to be settled. */
 const leaving = new Map();
 
-/** Pages that have said hello: these are not still starting. */
-const started = new Set();
-
 self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.clients.claim()),
+);
 
 self.addEventListener("message", (event) => {
   const message = event.data || {};
-  if (typeof message.tab !== "string") return;
-  if (message.type === "back") {
-    if (event.source && event.source.id) started.add(event.source.id);
-    leaving.delete(message.tab);
+  const page = event.source && event.source.id;
+  if (message.type === "hello" && page) {
+    openBy.set(page, new Set((message.open || []).map(String)));
     return;
   }
   if (message.type !== "leave" || !Array.isArray(message.sessions)) return;
-  const left = message.sessions.map((session) => ({
-    homeserver: String(session.homeserver || ""),
-    token: String(session.token || ""),
-    database: String(session.database || ""),
-  }));
-  leaving.set(message.tab, left);
-  event.waitUntil(settle(message.tab, left, Date.now()));
+  if (page) openBy.delete(page);
+  const since = Date.now();
+  const settling = [];
+  for (const raw of message.sessions) {
+    const session = {
+      homeserver: String(raw.homeserver || ""),
+      token: String(raw.token || ""),
+      database: String(raw.database || ""),
+    };
+    if (!session.database) continue;
+    leaving.set(session.database, session);
+    settling.push(settle(session, page, since));
+  }
+  event.waitUntil(askWho(page).then(() => Promise.allSettled(settling)));
 });
 
-async function settle(tab, left, since) {
-  await sleep(GRACE_MS);
-  while (
-    leaving.get(tab) === left &&
-    Date.now() - since < MAX_WAIT_MS &&
-    (await somePageStarting())
-  ) {
-    await sleep(STEP_MS);
+async function askWho(leaver) {
+  for (const page of await pages()) {
+    if (page.id !== leaver) page.postMessage({ type: "who" });
   }
-  if (leaving.get(tab) !== left) return;
-  leaving.delete(tab);
-  await Promise.allSettled(
-    left.flatMap((session) => [logOut(session), deleteDatabase(session.database)]),
-  );
 }
 
-async function somePageStarting() {
-  const pages = await self.clients.matchAll({
-    type: "window",
-    includeUncontrolled: true,
-  });
-  return pages.some((page) => !started.has(page.id));
+async function settle(session, leaver, since) {
+  await sleep(GRACE_MS);
+  for (;;) {
+    if (leaving.get(session.database) !== session) return;
+    const others = (await pages()).filter((page) => page.id !== leaver);
+    if (others.some((page) => openBy.get(page.id)?.has(session.database))) {
+      leaving.delete(session.database);
+      return;
+    }
+    const starting = others.some((page) => !openBy.has(page.id));
+    if (!starting || Date.now() - since >= MAX_WAIT_MS) break;
+    await sleep(STEP_MS);
+  }
+  leaving.delete(session.database);
+  await Promise.allSettled([logOut(session), deleteDatabase(session.database)]);
+}
+
+function pages() {
+  return self.clients.matchAll({ type: "window", includeUncontrolled: true });
 }
 
 function sleep(ms) {

@@ -324,7 +324,7 @@ void onPageLeave(void Function() leave, {required void Function() back}) {
       ((_PageTransitionEvent event) {
         if (!event.persisted) return;
         back();
-        _reload();
+        reloadPage();
       }).toJS,
     );
   } catch (error) {
@@ -370,6 +370,8 @@ external _WorkerContainer? get _serviceWorkers;
 extension type _WorkerContainer._(JSObject _) implements JSObject {
   external JSPromise<_WorkerRegistration> register(String url);
   external JSPromise<_WorkerRegistration> get ready;
+  external void addEventListener(String type, JSFunction listener);
+  external void startMessages();
 }
 
 extension type _WorkerRegistration._(JSObject _) implements JSObject {
@@ -380,57 +382,85 @@ extension type _Worker._(JSObject _) implements JSObject {
   external void postMessage(JSAny? message);
 }
 
+extension type _MessageEvent._(JSObject _) implements JSObject {
+  external JSAny? get data;
+}
+
 const _tabIdKey = 'hardline.tab.id';
 
-/// This tab's id, the same across reloads (sessionStorage), new with each
-/// tab.
-String? _tabId() {
+/// Makes sure this tab is the only one with its sessionStorage.
+///
+/// A tab the browser duplicated starts with a copy of the original's, so it
+/// would think the original's accounts its own. Each tab holds a Web Lock
+/// named after an id kept there; one that finds the lock taken is the copy,
+/// and starts afresh: a new id and none of the tab's values (the [keys]).
+Future<void> claimTabStorage(List<String> keys) async {
   var id = readTabValue(_tabIdKey);
-  if (id == null) {
-    final random = Random.secure();
-    id = [
-      for (var i = 0; i < 16; i++)
-        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-    writeTabValue(_tabIdKey, id);
-    // Storage that keeps nothing: without an id, no reload can be told apart.
-    if (readTabValue(_tabIdKey) != id) return null;
+  if (id != null && await tryBrowserLock('hardline-tab-$id')) return;
+  for (final key in keys) {
+    writeTabValue(key, null);
   }
-  return id;
+  final random = Random.secure();
+  id = [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+  writeTabValue(_tabIdKey, id);
+  await tryBrowserLock('hardline-tab-$id');
 }
 
 _Worker? _sessionWorker;
+List<String>? Function() _openDatabases = () => null;
 
-/// Starts `session_worker.js`, which ends a session once its tab has closed
-/// for good (see there), and tells it this tab is back, in case it is
-/// waiting to end this tab's session after a reload.
-Future<void> startSessionWorker() async {
-  final tab = _tabId();
+/// Starts `session_worker.js`, which ends the sessions a closed tab handed
+/// it (see there). [openDatabases] names the accounts this page has open,
+/// by database, or is null while the page has not settled on one yet; the
+/// worker asks for them whenever it has a session to settle, and is told on
+/// [announceOpenDatabases].
+Future<void> startSessionWorker(List<String>? Function() openDatabases) async {
+  _openDatabases = openDatabases;
   final workers = _serviceWorkers;
-  if (tab == null || workers == null) return;
+  if (workers == null) return;
   try {
+    workers.addEventListener(
+      'message',
+      ((_MessageEvent event) {
+        final data = event.data.dartify();
+        if (data is Map && data['type'] == 'who') announceOpenDatabases();
+      }).toJS,
+    );
+    workers.startMessages();
     await workers.register('session_worker.js').toDart;
     final worker = (await workers.ready.toDart).active;
     if (worker == null) return;
-    worker.postMessage({'type': 'back', 'tab': tab}.jsify());
     _sessionWorker = worker;
+    announceOpenDatabases();
   } catch (error) {
     debugPrint('The session worker did not start: $error');
   }
 }
 
-/// Hands a closing tab's [sessions] to the session worker, which ends them
-/// unless the tab is back in time. False when there is no worker to hand
-/// them to.
+/// Tells the session worker which accounts this page has open.
+void announceOpenDatabases() {
+  final open = _openDatabases();
+  if (open == null) return;
+  try {
+    _sessionWorker?.postMessage({'type': 'hello', 'open': open}.jsify());
+  } catch (error) {
+    debugPrint('Could not reach the session worker: $error');
+  }
+}
+
+/// Hands a closing tab's [sessions] to the session worker, which ends each
+/// one unless a page of the site has its account open by then (a reload, or
+/// another tab). False when there is no worker to hand them to.
 bool handSessionsToWorker(List<LeftSession> sessions) {
   final worker = _sessionWorker;
-  final tab = readTabValue(_tabIdKey);
-  if (worker == null || tab == null) return false;
+  if (worker == null) return false;
   try {
     worker.postMessage(
       {
         'type': 'leave',
-        'tab': tab,
         'sessions': [
           for (final session in sessions)
             {
