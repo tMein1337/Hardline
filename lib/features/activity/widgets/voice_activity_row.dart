@@ -55,47 +55,43 @@ class VoiceActivityRow extends ConsumerWidget {
       // has to be read through a listenable — exactly as `_JoinCallIcon` in the
       // room list does.
       trailing: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                if (controller.isInCallFor(activity.roomId)) {
-                  return _Tag(label: l10n.here, color: colors.voiceConnected);
-                }
-                if (!activity.canJoin) {
-                  return AppTooltip(
-                    message: switch (activity.joinability) {
-                      VoiceJoinability.forbidden => l10n.callsNotEnabledHere,
-                      VoiceJoinability.notJoined => l10n.joinRoomFirst,
-                      _ => '',
-                    },
-                    child: Icon(Icons.block, size: 16, color: colors.textFaint),
-                  );
-                }
-                return TextButton.icon(
-                  onPressed: () => joinFromActivity(
-                    context,
-                    ref,
-                    activity.roomId,
-                    activity.joinability,
-                  ),
-                  icon: Icon(
-                    Icons.call,
-                    size: 16,
-                    color: colors.voiceConnected,
-                  ),
-                  label: Text(
-                    // The glyph is identical whether joining is one click or needs
-                    // the room's power levels changed first. Saying which is the only
-                    // way to know before pressing it.
-                    activity.joinability == VoiceJoinability.needsEnabling
-                        ? l10n.enableJoin
-                        : l10n.join,
-                    style: context.text.buttonLabel.copyWith(
-                      color: colors.voiceConnected,
-                    ),
-                  ),
-                );
+        listenable: controller,
+        builder: (context, _) {
+          if (controller.isInCallFor(activity.roomId)) {
+            return _Tag(label: l10n.here, color: colors.voiceConnected);
+          }
+          if (!activity.canJoin) {
+            return AppTooltip(
+              message: switch (activity.joinability) {
+                VoiceJoinability.forbidden => l10n.callsNotEnabledHere,
+                VoiceJoinability.notJoined => l10n.joinRoomFirst,
+                _ => '',
               },
+              child: Icon(Icons.block, size: 16, color: colors.textFaint),
+            );
+          }
+          return TextButton.icon(
+            onPressed: () => joinFromActivity(
+              context,
+              ref,
+              activity.roomId,
+              activity.joinability,
             ),
+            icon: Icon(Icons.call, size: 16, color: colors.voiceConnected),
+            label: Text(
+              // The glyph is identical whether joining is one click or needs
+              // the room's power levels changed first. Saying which is the only
+              // way to know before pressing it.
+              activity.joinability == VoiceJoinability.needsEnabling
+                  ? l10n.enableJoin
+                  : l10n.join,
+              style: context.text.buttonLabel.copyWith(
+                color: colors.voiceConnected,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

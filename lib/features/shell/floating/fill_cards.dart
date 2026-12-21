@@ -130,18 +130,18 @@ class _LiveRow extends ConsumerWidget {
               ),
             ),
             ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) => controller.isInCallFor(room.id)
-                    ? const SizedBox.shrink()
-                    : _JoinPill(
-                        onTap: () => joinFromActivity(
-                          context,
-                          ref,
-                          room.id,
-                          room.voiceJoinability,
-                        ),
+              listenable: controller,
+              builder: (context, _) => controller.isInCallFor(room.id)
+                  ? const SizedBox.shrink()
+                  : _JoinPill(
+                      onTap: () => joinFromActivity(
+                        context,
+                        ref,
+                        room.id,
+                        room.voiceJoinability,
                       ),
-              ),
+                    ),
+            ),
           ],
         ),
       ),

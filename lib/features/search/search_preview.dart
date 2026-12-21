@@ -377,9 +377,9 @@ class _PersonPreview extends ConsumerWidget {
                   ),
                 ),
                 JoinPill(
-                    key: const Key('search_preview_join'),
-                    onTap: () => onAction(JoinPersonCallAction(person)),
-                  ),
+                  key: const Key('search_preview_join'),
+                  onTap: () => onAction(JoinPersonCallAction(person)),
+                ),
               ],
             ),
           ),

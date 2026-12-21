@@ -258,11 +258,7 @@ class _ProfileCard extends ConsumerWidget {
           l10n.message,
           () => messagePerson(host, person.userId),
         ),
-        (
-            Icons.call_outlined,
-            l10n.call,
-            () => callPerson(host, person.userId),
-          ),
+        (Icons.call_outlined, l10n.call, () => callPerson(host, person.userId)),
       ],
       if (canMentionIn(client, openRoomId) && openRoomId != person.directRoomId)
         (
