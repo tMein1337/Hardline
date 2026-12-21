@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The desktop side of `browser_media_web.dart`. The desktop app answers
+// these questions itself (its own device module, its own source picker), so
+// every capability is there and nothing needs the page.
+
+/// Whether audio can be sent to a chosen output device.
+bool browserCanChooseAudioOutput() => true;
+
+/// Whether the browser can capture a screen, a window or a tab.
+bool browserCanShareScreen() => true;
+
+/// Sets the playback volume of a remote track's audio element.
+void setBrowserAudioVolume(String trackCid, double volume) {}
+
+/// Asks the browser to confirm closing the page while [inCall].
+void setLeaveWarning({required bool inCall}) {}
+
+/// Whether [error] is the browser refusing the microphone or camera.
+bool isMediaPermissionError(Object error) => false;
+
+/// Which browser the page runs in, for the text that says where its
+/// microphone permission is.
+BrowserKind browserKind() => BrowserKind.other;
+
+enum BrowserKind { safari, chrome, firefox, other }

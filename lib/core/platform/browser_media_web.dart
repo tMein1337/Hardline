@@ -1,0 +1,105 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// What calls in the web build ask of the browser directly: which media
+/// features it has, the volume of a remote voice, the question before the
+/// page closes during a call, and which browser it is.
+///
+/// Answers are read from the page, never from the browser's name, where the
+/// page can say: Safari may learn `setSinkId` tomorrow, and a phone's browser
+/// has `getDisplayMedia` only once it can share a screen.
+library;
+
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'browser_media.dart' show BrowserKind;
+
+export 'browser_media.dart' show BrowserKind;
+
+@JS('navigator')
+external JSObject get _navigator;
+
+@JS('document')
+external JSObject get _document;
+
+@JS('window')
+external JSObject get _window;
+
+@JS('HTMLMediaElement')
+external JSObject? get _mediaElement;
+
+bool browserCanChooseAudioOutput() {
+  final element = _mediaElement;
+  if (element == null) return false;
+  final prototype = element.getProperty<JSObject?>('prototype'.toJS);
+  return prototype?.has('setSinkId') ?? false;
+}
+
+bool browserCanShareScreen() {
+  final devices = _navigator.getProperty<JSObject?>('mediaDevices'.toJS);
+  return devices?.has('getDisplayMedia') ?? false;
+}
+
+/// livekit_client plays each remote audio track through an `<audio>` element
+/// of its own, `livekit_audio_<cid>`. Its volume runs from 0 to 1, so a
+/// stored gain above 1 plays at full volume here.
+void setBrowserAudioVolume(String trackCid, double volume) {
+  final element = _document.callMethod<JSObject?>(
+    'getElementById'.toJS,
+    'livekit_audio_$trackCid'.toJS,
+  );
+  if (element == null) return;
+  element.setProperty('volume'.toJS, volume.clamp(0.0, 1.0).toJS);
+}
+
+JSFunction? _beforeUnload;
+
+void setLeaveWarning({required bool inCall}) {
+  final current = _beforeUnload;
+  if (inCall && current == null) {
+    final handler = ((JSObject event) {
+      // Both, because browsers differ in which one they honour.
+      event.callMethod<JSAny?>('preventDefault'.toJS);
+      event.setProperty('returnValue'.toJS, ''.toJS);
+    }).toJS;
+    _beforeUnload = handler;
+    _window.callMethod<JSAny?>(
+      'addEventListener'.toJS,
+      'beforeunload'.toJS,
+      handler,
+    );
+  } else if (!inCall && current != null) {
+    _beforeUnload = null;
+    _window.callMethod<JSAny?>(
+      'removeEventListener'.toJS,
+      'beforeunload'.toJS,
+      current,
+    );
+  }
+}
+
+/// `NotAllowedError` is the refusal, by the person or by a policy;
+/// `SecurityError` the same on an insecure page. dart_webrtc rethrows the
+/// DOMException as text, so the name is matched in it.
+bool isMediaPermissionError(Object error) {
+  final text = error.toString();
+  return text.contains('NotAllowedError') ||
+      text.contains('Permission denied') ||
+      text.contains('SecurityError');
+}
+
+BrowserKind browserKind() {
+  final agent =
+      _navigator.getProperty<JSString?>('userAgent'.toJS)?.toDart ?? '';
+  if (agent.contains('Firefox/') || agent.contains('FxiOS/')) {
+    return BrowserKind.firefox;
+  }
+  if (agent.contains('Chrome/') ||
+      agent.contains('CriOS/') ||
+      agent.contains('Edg/')) {
+    return BrowserKind.chrome;
+  }
+  if (agent.contains('Safari/')) return BrowserKind.safari;
+  return BrowserKind.other;
+}

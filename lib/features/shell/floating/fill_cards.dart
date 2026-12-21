@@ -24,7 +24,6 @@ import '../../voice/voice_participants_provider.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import '../../../l10n/l10n.dart';
-import '../../voice/calls_available.dart';
 
 /// Most calls "Live now" lists.
 const kLiveNowMax = 2;
@@ -130,8 +129,7 @@ class _LiveRow extends ConsumerWidget {
                 ],
               ),
             ),
-            if (callsAvailable)
-              ListenableBuilder(
+            ListenableBuilder(
                 listenable: controller,
                 builder: (context, _) => controller.isInCallFor(room.id)
                     ? const SizedBox.shrink()

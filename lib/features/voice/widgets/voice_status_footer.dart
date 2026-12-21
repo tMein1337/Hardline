@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -123,21 +126,22 @@ List<_CallButton> _callButtons(
           ? () => controller.setCameraEnabled(!controller.cameraOn)
           : null,
     ),
-    _CallButton(
-      icon: controller.screenSharing
-          ? Icons.stop_screen_share
-          : Icons.screen_share,
-      tooltip: switch (controller.shares.length) {
-        0 => l10n.shareScreen2,
-        1 => l10n.sharingScreen,
-        final count => l10n.sharingCountScreens(count),
-      },
-      tone: controller.screenSharing ? _Tone.active : _Tone.idle,
-      color: controller.screenSharing
-          ? colors.voiceControlIconActive
-          : colors.voiceControlIcon,
-      onPressed: live ? () => shareScreenButton(context, ref) : null,
-    ),
+    if (browserCanShareScreen())
+      _CallButton(
+        icon: controller.screenSharing
+            ? Icons.stop_screen_share
+            : Icons.screen_share,
+        tooltip: switch (controller.shares.length) {
+          0 => l10n.shareScreen2,
+          1 => l10n.sharingScreen,
+          final count => l10n.sharingCountScreens(count),
+        },
+        tone: controller.screenSharing ? _Tone.active : _Tone.idle,
+        color: controller.screenSharing
+            ? colors.voiceControlIconActive
+            : colors.voiceControlIcon,
+        onPressed: live ? () => shareScreenButton(context, ref) : null,
+      ),
     _CallButton(
       icon: controller.micMuted ? Icons.mic_off : Icons.mic,
       tooltip: controller.micMuted ? l10n.unmute : l10n.mute,
@@ -352,6 +356,13 @@ Future<void> shareScreenButton(BuildContext context, WidgetRef ref) async {
 
 Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
   final controller = ref.read(callControllerProvider);
+  // A browser asks in a dialog of its own, and says itself what it can share.
+  if (kIsWeb) {
+    await controller.startBrowserScreenShare(
+      withAudio: ref.read(voicePrefsProvider).askAudioWhenSharing,
+    );
+    return;
+  }
   // On a Linux Wayland session flutter_webrtc's capturer must not be
   // touched: its bundled libwebrtc only knows X11, gets no capturer at
   // all here, and listing sources dereferences that null capturer, which

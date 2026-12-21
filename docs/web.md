@@ -78,6 +78,7 @@ exact commands and uploads the result as `hardline-web`.
 flutter pub get
 tool/web/build_vodozemac.sh   # vodozemac for the browser, into web/pkg/
 tool/web/fetch_fonts.sh       # fallback fonts, into web/fallback-fonts/
+tool/web/build_e2ee_worker.sh # call encryption worker, web/e2ee.worker.dart.js
 flutter build web --release
 ```
 

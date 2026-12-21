@@ -13,7 +13,6 @@ import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import 'direct_calls.dart';
 import '../../../l10n/l10n.dart';
-import '../calls_available.dart';
 
 /// Puts the one-to-one call over whatever screen is open: ringing, being
 /// placed, or going on. Mounted around the shell, as the verification
@@ -25,9 +24,6 @@ class DirectCallLayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Where calls are missing nothing listens for one: an incoming call does
-    // not ring with an Answer button that could not work.
-    if (!callsAvailable) return child;
     final calls = ref.watch(directCallsProvider);
     return ListenableBuilder(
       listenable: calls,

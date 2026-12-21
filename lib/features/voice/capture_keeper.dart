@@ -46,6 +46,9 @@ class CaptureKeeper {
   /// Returns false if the loopback did not come up. The caller must then not
   /// shut its sender: a gate that closes without this closes for good.
   Future<bool> keep(rtc.MediaStreamTrack track) {
+    // A browser reads the microphone for as long as its track is live,
+    // whatever its senders do, so there is nothing to keep going.
+    if (kIsWeb) return Future.value(true);
     if (isKeeping(track)) return Future.value(true);
     final starting = _starting;
     if (starting != null && _trackId == track.id) return starting;

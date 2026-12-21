@@ -21,6 +21,8 @@ import 'livekit_token_service.dart';
 import 'focus_policy.dart';
 import 'join_failure.dart';
 import 'audio_device_wake.dart';
+import '../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_media_web.dart';
 import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
@@ -323,6 +325,15 @@ class LiveKitCallController extends ChangeNotifier {
   String? get error => _error;
   String? get errorDetail => _errorDetail;
   bool get micMuted => _micMuted;
+
+  /// Whether the browser refused the microphone, so the call goes on
+  /// without it: everyone else can still be heard. Web only; the desktop asks
+  /// its operating system, which a call cannot be refused by in the same way.
+  bool get micBlocked => _micBlocked;
+  bool _micBlocked = false;
+
+  /// The output device chosen in a browser, applied to every audio element.
+  String? _browserOutput;
   bool get deafened => _deafened;
   bool get isInCall => _status == CallStatus.connected;
 
@@ -780,6 +791,7 @@ class LiveKitCallController extends ChangeNotifier {
   /// here must not prevent the disconnect, or we would keep sending audio while
   /// appearing to have left.
   Future<void> _teardown(String? matrixRoomId, [CallStepTimer? timer]) async {
+    _micBlocked = false;
     _refreshTimer?.cancel();
     _refreshTimer = null;
 
@@ -868,6 +880,25 @@ class LiveKitCallController extends ChangeNotifier {
     } catch (error, stack) {
       debugPrint('[voice] mute toggle failed: $error\n$stack');
     }
+  }
+
+  /// Asks the browser for the microphone again, after it refused it.
+  ///
+  /// Returns whether it is published now. Still refused, the call stays
+  /// listen only and [micBlocked] stays true.
+  Future<bool> retryMicrophone() async {
+    final room = _room;
+    if (room == null || !_micBlocked) return !_micBlocked;
+    final publication = await _publishMicrophone(
+      room,
+      await _micCaptureOptions(),
+    );
+    if (publication != null) {
+      _micMuted = false;
+      await _levels.start(room);
+    }
+    notifyListeners();
+    return publication != null;
   }
 
   /// Silences everyone else, locally.
@@ -1049,6 +1080,70 @@ class LiveKitCallController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Starts a share in a browser, alongside any already up.
+  ///
+  /// The browser asks what to share in its own dialog; there is no source
+  /// list to offer, so nothing to pass in. With [withAudio] the dialog offers
+  /// the sound of a tab or the screen where the browser can (Chrome, Edge);
+  /// elsewhere it shares the picture alone. Cancelling the dialog is a
+  /// permission error and returns quietly. Stopping from the browser's own
+  /// "Stop sharing" bar ends the track, which takes the share down here too.
+  Future<void> startBrowserScreenShare({required bool withAudio}) async {
+    final participant = _room?.localParticipant;
+    if (participant == null) return;
+    final sourceId = 'browser:${++_browserShares}';
+    try {
+      const options = lk.ScreenShareCaptureOptions();
+      final tracks = withAudio
+          ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
+          : <lk.LocalTrack>[
+              await lk.LocalVideoTrack.createScreenShareTrack(options),
+            ];
+
+      lk.LocalTrackPublication<lk.LocalVideoTrack>? video;
+      lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
+      for (final track in tracks) {
+        if (track is lk.LocalVideoTrack) {
+          video = await participant.publishVideoTrack(
+            track,
+            publishOptions: _screenPublishOptions,
+          );
+          track.mediaStreamTrack.onEnded = () {
+            final sid = video?.sid;
+            if (sid != null) unawaited(stopScreenShare(sid));
+          };
+        } else if (track is lk.LocalAudioTrack) {
+          audio = await participant.publishAudioTrack(
+            track,
+            publishOptions: kScreenAudioPublishOptions,
+          );
+        }
+      }
+      if (video == null) {
+        if (audio != null) await participant.removePublishedTrack(audio.sid);
+        throw StateError('screen share produced no video track');
+      }
+      _shares.add(
+        LocalShare(
+          sourceId: sourceId,
+          label: l10n.screenSharesCount(_shares.length + 1),
+          videoSid: video.sid,
+          audioSid: audio?.sid,
+        ),
+      );
+      _cue(CallSound.streamStart);
+      notifyListeners();
+    } catch (error, stack) {
+      if (isMediaPermissionError(error)) return;
+      debugPrint('[voice] screen share failed: $error\n$stack');
+      _error = l10n.couldNotStartSharing;
+      _errorDetail = null;
+      notifyListeners();
+    }
+  }
+
+  int _browserShares = 0;
 
   /// Starts a share on a Linux Wayland session, alongside any already up.
   ///
@@ -1621,7 +1716,16 @@ class LiveKitCallController extends ChangeNotifier {
           // unambiguous, and leaves the stored gain intact so unmuting restores
           // the level the user had chosen instead of resetting it.
           mediaTrack.enabled = !silenced;
-          if (!silenced) {
+          if (kIsWeb) {
+            // No native gain in a browser: the track plays through an audio
+            // element of livekit's, whose volume stops at 1. The output
+            // device is chosen per element too.
+            setBrowserAudioVolume(track.getCid(), volume);
+            if (_browserOutput case final output?
+                when track is lk.RemoteAudioTrack) {
+              track.setSinkId(output);
+            }
+          } else if (!silenced) {
             // Linear gain where 1.0 is unchanged. The clamp is not paranoia: a
             // public flutter_webrtc report of "distortion on Windows" was
             // someone passing 80 where 0.8 was meant.
@@ -2062,33 +2166,46 @@ class LiveKitCallController extends ChangeNotifier {
   Future<void> applyAudioDevices() async {
     final prefs = readPrefs();
 
+    // A browser picks the microphone through the capture options below, and
+    // the output per audio element, in `_applyAudioOnce`. livekit_client's
+    // `Hardware.select…` do nothing there.
+    if (kIsWeb) {
+      final (:inputs, :outputs) = await listAudioDevices();
+      _browserOutput = browserCanChooseAudioOutput()
+          ? matchDevice(prefs.outputDevice, outputs)?.deviceId
+          : null;
+      await _reapplyAudioState();
+    }
+
     // Listed and selected with the native module awake. Asleep it lists
     // nothing, so neither choice was ever applied when joining — the moment
     // this runs, before the microphone is published, is exactly when no
     // audio transceiver exists. See `withAudioDevicesAwake`.
-    await withAudioDevicesAwake(() async {
-      final (:inputs, :outputs) = await listAudioDevices();
+    if (!kIsWeb) {
+      await withAudioDevicesAwake(() async {
+        final (:inputs, :outputs) = await listAudioDevices();
 
-      try {
-        final input = matchDevice(prefs.inputDevice, inputs);
-        if (input != null) {
-          await lk.Hardware.instance.selectAudioInput(input);
-          debugPrint('[voice] microphone -> ${input.label}');
+        try {
+          final input = matchDevice(prefs.inputDevice, inputs);
+          if (input != null) {
+            await lk.Hardware.instance.selectAudioInput(input);
+            debugPrint('[voice] microphone -> ${input.label}');
+          }
+        } catch (error, stack) {
+          debugPrint('[voice] selecting microphone failed: $error\n$stack');
         }
-      } catch (error, stack) {
-        debugPrint('[voice] selecting microphone failed: $error\n$stack');
-      }
 
-      try {
-        final output = matchDevice(prefs.outputDevice, outputs);
-        if (output != null) {
-          await lk.Hardware.instance.selectAudioOutput(output);
-          debugPrint('[voice] output -> ${output.label}');
+        try {
+          final output = matchDevice(prefs.outputDevice, outputs);
+          if (output != null) {
+            await lk.Hardware.instance.selectAudioOutput(output);
+            debugPrint('[voice] output -> ${output.label}');
+          }
+        } catch (error, stack) {
+          debugPrint('[voice] selecting output failed: $error\n$stack');
         }
-      } catch (error, stack) {
-        debugPrint('[voice] selecting output failed: $error\n$stack');
-      }
-    });
+      });
+    }
 
     // `selectAudioInput` above moved the native device module's recording
     // index, which is not enough on its own: a capture already running was
@@ -2143,6 +2260,28 @@ class LiveKitCallController extends ChangeNotifier {
   ) async {
     final participant = room.localParticipant;
     if (participant == null) return null;
+    try {
+      final publication = await _publishMicrophoneOnce(
+        participant,
+        captureOptions,
+      );
+      _micBlocked = false;
+      return publication;
+    } catch (error) {
+      // A browser that was told no, now or earlier, refuses the microphone
+      // with a permission error. That is not a failed join: the call goes on
+      // listen only, and the control bar says why (`MicBlockedCard`).
+      if (!kIsWeb || !isMediaPermissionError(error)) rethrow;
+      debugPrint('[voice] the browser refused the microphone: $error');
+      _micBlocked = true;
+      return null;
+    }
+  }
+
+  Future<lk.LocalTrackPublication?> _publishMicrophoneOnce(
+    lk.LocalParticipant participant,
+    lk.AudioCaptureOptions captureOptions,
+  ) async {
     if (!readPrefs().pushToTalkActive || pushToTalk.value) {
       return participant.setMicrophoneEnabled(
         true,
@@ -2269,6 +2408,13 @@ class LiveKitCallController extends ChangeNotifier {
   @override
   void notifyListeners() {
     if (_disposed) return;
+    // In a browser, closing the tab is hanging up; let the browser ask first.
+    if (kIsWeb) {
+      setLeaveWarning(
+        inCall:
+            _status == CallStatus.connected || _status == CallStatus.joining,
+      );
+    }
     super.notifyListeners();
   }
 

@@ -14,7 +14,6 @@ import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
 import '../../../l10n/l10n.dart';
-import '../../voice/calls_available.dart';
 
 /// A followed person sitting in a call, and the button that puts you in it.
 class VoiceActivityRow extends ConsumerWidget {
@@ -55,9 +54,7 @@ class VoiceActivityRow extends ConsumerWidget {
       // `isInCallFor` lives on a ChangeNotifier, not in provider state, so it
       // has to be read through a listenable — exactly as `_JoinCallIcon` in the
       // room list does.
-      trailing: !callsAvailable
-          ? null
-          : ListenableBuilder(
+      trailing: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
                 if (controller.isInCallFor(activity.roomId)) {

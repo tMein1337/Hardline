@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
@@ -1116,15 +1118,19 @@ class _ControlBar extends ConsumerWidget {
                 : l10n.turnCamera2,
             onTap: () => controller.setCameraEnabled(!controller.cameraOn),
           ),
-          gap(),
-          _RoundButton(
-            key: const Key('call_share'),
-            icon: controller.screenSharing
-                ? Icons.stop_screen_share
-                : Icons.screen_share,
-            tooltip: controller.screenSharing ? l10n.sharing : l10n.shareScreen,
-            onTap: () => shareScreenButton(context, ref),
-          ),
+          if (browserCanShareScreen()) ...[
+            gap(),
+            _RoundButton(
+              key: const Key('call_share'),
+              icon: controller.screenSharing
+                  ? Icons.stop_screen_share
+                  : Icons.screen_share,
+              tooltip: controller.screenSharing
+                  ? l10n.sharing
+                  : l10n.shareScreen,
+              onTap: () => shareScreenButton(context, ref),
+            ),
+          ],
           divider(),
           _RoundButton(
             key: const Key('call_layout'),
