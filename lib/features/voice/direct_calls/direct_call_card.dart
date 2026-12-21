@@ -184,7 +184,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
       if (_local.srcObject != local) _local.srcObject = local;
     }
 
-    final status = switch (phase) {
+    final phaseText = switch (phase) {
       DirectCallPhase.incoming => video ? l10n.videoCall : l10n.voiceCall,
       DirectCallPhase.outgoing => l10n.ringing,
       DirectCallPhase.connecting => l10n.connecting,
@@ -193,6 +193,11 @@ class _DirectCallCardState extends State<DirectCallCard> {
       ),
       DirectCallPhase.ending => l10n.callEnded,
     };
+    // Listen only in a browser: said here, since the call has no card of
+    // its own for it.
+    final status = widget.calls.micUnavailable
+        ? '$phaseText · ${l10n.micBlocked}'
+        : phaseText;
 
     Widget round(
       IconData icon,

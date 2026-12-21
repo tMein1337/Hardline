@@ -9,6 +9,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:matrix/matrix.dart';
 import 'package:webrtc_interface/webrtc_interface.dart' as webrtc;
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../call_sounds.dart';
 import '../voice_prefs_controller.dart';
@@ -44,6 +46,10 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 
   /// When it was answered, for the timer on the card.
   DateTime? connectedAt;
+
+  /// In a browser: the microphone was refused, missing or held elsewhere,
+  /// so this call goes on listen only rather than ending.
+  bool get micUnavailable => (mediaDevices as _CallMediaDevices).unavailable;
 
   /// Rings [userId] in [room], with the camera when [video].
   Future<void> start(Room room, String userId, {bool video = false}) async {
@@ -168,7 +174,9 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   @override
   Future<void> registerListeners(CallSession session) async {
     final mic = _microphone();
-    (mediaDevices as _CallMediaDevices).microphone = mic;
+    (mediaDevices as _CallMediaDevices)
+      ..microphone = mic
+      ..unavailable = false;
   }
 
   @override
@@ -210,10 +218,38 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 class _CallMediaDevices extends webrtc.MediaDevices {
   String? microphone;
 
+  /// See [DirectCalls.micUnavailable].
+  bool unavailable = false;
+
   webrtc.MediaDevices get _system => rtc.navigator.mediaDevices;
 
   @override
-  Future<webrtc.MediaStream> getUserMedia(Map<String, dynamic> constraints) {
+  Future<webrtc.MediaStream> getUserMedia(
+    Map<String, dynamic> constraints,
+  ) async {
+    if (!kIsWeb) return _ask(constraints);
+    // The SDK asks while the call still rings, and hangs up when that
+    // fails. A browser that refuses, or has no microphone to give, should
+    // not end the call unseen: without the camera first, then with nothing,
+    // listen only, like a voice channel.
+    try {
+      return await _ask(constraints);
+    } catch (error) {
+      if (microphoneProblemOf(error) == null) rethrow;
+      if (constraints['video'] != null && constraints['video'] != false) {
+        try {
+          return await _ask({...constraints, 'video': false});
+        } catch (error) {
+          if (microphoneProblemOf(error) == null) rethrow;
+        }
+      }
+      debugPrint('[voice] direct call goes on listen only: $error');
+      unavailable = true;
+      return rtc.createLocalMediaStream('hardline-listen-only');
+    }
+  }
+
+  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) {
     final mic = microphone;
     final audio = constraints['audio'];
     if (mic != null && audio is Map) {

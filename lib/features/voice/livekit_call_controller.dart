@@ -1198,6 +1198,16 @@ class LiveKitCallController extends ChangeNotifier {
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] camera flip failed: $error\n$stack');
+      // The restart stopped the camera before the other one failed to
+      // open. Back to the one that worked; failing that, the camera goes
+      // off, so the button does not claim a picture nobody gets.
+      try {
+        await track.restartTrack(options);
+      } catch (error) {
+        debugPrint('[voice] camera back to $options failed: $error');
+        await setCameraEnabled(false);
+      }
+      notifyListeners();
     }
   }
 
@@ -2426,6 +2436,13 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint(
         '[voice] changing microphone processing failed: $error\n$stack',
       );
+      // As in `applyAudioDevices`: the restart stopped the old capture
+      // first, so a refusal leaves nothing being sent.
+      final problem = kIsWeb ? microphoneProblemOf(error) : null;
+      final participant = _room?.localParticipant;
+      if (problem != null && participant != null) {
+        await _microphoneLost(participant, problem);
+      }
     }
   }
 
