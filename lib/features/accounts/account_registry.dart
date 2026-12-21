@@ -39,28 +39,6 @@ Future<void> forgetAllAccounts(SharedPreferences prefs) async {
   await prefs.remove(_prefsKey);
 }
 
-/// Forgets one account, straight in preferences, for `main()` before there
-/// is a provider container: a browser tab clearing away an account that was
-/// to be gone when its last tab closed (`browser_session.dart`).
-Future<void> forgetAccount(SharedPreferences prefs, String storageKey) async {
-  await prefs.reload();
-  final next = _without(readAccounts(prefs), storageKey);
-  await prefs.setString(_prefsKey, jsonEncode(next.toJson()));
-}
-
-AccountsState _without(AccountsState current, String storageKey) {
-  final entries = [
-    for (final e in current.entries)
-      if (e.storageKey != storageKey) e,
-  ];
-  // Never leave `active` pointing at a removed account: everything downstream
-  // reads the active key to decide which database to open.
-  final active = current.activeStorageKey == storageKey
-      ? entries.firstOrNull?.storageKey
-      : current.activeStorageKey;
-  return AccountsState(entries: entries, activeStorageKey: active);
-}
-
 /// Which account to open on launch.
 ///
 /// Falls back to [kDefaultStorageKey] when nothing is registered, which is what
@@ -133,8 +111,19 @@ class AccountRegistry extends Notifier<AccountsState> {
     });
   }
 
-  Future<void> remove(String storageKey) =>
-      _mutate((current) => _without(current, storageKey));
+  Future<void> remove(String storageKey) => _mutate((current) {
+    final entries = [
+      for (final e in current.entries)
+        if (e.storageKey != storageKey) e,
+    ];
+    // Never leave `active` pointing at a removed account: everything downstream
+    // reads the active key to decide which database to open.
+    final active = current.activeStorageKey == storageKey
+        ? entries.firstOrNull?.storageKey
+        : current.activeStorageKey;
+
+    return AccountsState(entries: entries, activeStorageKey: active);
+  });
 
   Future<void> setActive(String storageKey) =>
       _mutate((current) => current.copyWith(activeStorageKey: storageKey));

@@ -110,6 +110,8 @@ class AccountActions extends Notifier<AccountActionState> {
         await ref.read(accountRegistryProvider.notifier).remove(storageKey);
         return;
       }
+      // Another switch may have started meanwhile.
+      if (state.busy) return;
     }
     // A window opened for one account stays on it: switching would leave that
     // account without a window and might open one that another window has.

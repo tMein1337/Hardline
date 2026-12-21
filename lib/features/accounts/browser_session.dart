@@ -228,7 +228,7 @@ Future<void> clearLeftAccounts(
       try {
         removeBrowserValues(browserValuesPrefix(clientName));
         if (userId != null) await deleteAccountSettings(prefs, userId);
-        await forgetAccount(prefs, key);
+        await (await _appRegistry.future).remove(key);
         // Without its choice an account counts as one that stays: only now
         // that it is out of the list.
         writeBrowserValue(_stayKey(key), null);
@@ -257,7 +257,9 @@ Future<void> clearLeftAccounts(
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
       if (userId != null) await deleteAccountSettings(prefs, userId);
-      if (accounts.byKey(key) != null) await forgetAccount(prefs, key);
+      if (accounts.byKey(key) != null) {
+        await (await _appRegistry.future).remove(key);
+      }
       writeBrowserValue(_stayKey(key), null);
       writeBrowserValue(_leavingKey(key), null);
     } finally {
@@ -267,9 +269,12 @@ Future<void> clearLeftAccounts(
 
   // In the background: the logouts wait on the network, the app does not.
   // Each account is under its lock meanwhile, and none that does not stay
-  // is one a start opens (`canSwitchTo`).
+  // is one a start opens (`canSwitchTo`). Once the app is up, so that the
+  // entries go through its list, which this tab shows and which writes in
+  // turn.
   unawaited(() async {
     try {
+      await _appRegistry.future;
       for (final entry in accounts.entries) {
         await clearAway(entry.storageKey, entry.userId);
       }
@@ -345,6 +350,9 @@ Future<({Uri homeserver, String token})?> _storedSession(
   }
 }
 
+/// The app's account list, once the app is up.
+final _appRegistry = Completer<AccountRegistry>();
+
 /// The account on screen, for the moment the tab closes.
 ActiveClient? _onScreen;
 
@@ -400,6 +408,7 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   // Ended by the session worker after another tab closed: gone from this
   // tab's list too.
   final registry = ref.read(accountRegistryProvider.notifier);
+  if (!_appRegistry.isCompleted) _appRegistry.complete(registry);
   final prefs = ref.read(prefsProvider);
   _gone = (database) {
     final key = storageKeyForClientName(database);
