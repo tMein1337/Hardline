@@ -958,8 +958,14 @@ class LiveKitCallController extends ChangeNotifier {
       // the capture). Revoked, unplugged or taken since the join, that is
       // the same state as being refused at the join: the dead publication
       // goes, and the card says why and offers to ask again.
+      // They asked to be heard: once "Try again" brings the microphone
+      // back, it comes back live.
       final problem = kIsWeb && !muted ? microphoneProblemOf(error) : null;
       if (problem != null) {
+        _micBlocked = true;
+        _micProblem = problem;
+        _micMuted = false;
+        _listenOnly = false;
         final sid = participant
             .getTrackPublicationBySource(lk.TrackSource.microphone)
             ?.sid;
@@ -968,9 +974,6 @@ class LiveKitCallController extends ChangeNotifier {
             await participant.removePublishedTrack(sid);
           } catch (_) {}
         }
-        _micBlocked = true;
-        _micProblem = problem;
-        _listenOnly = false;
         notifyListeners();
       }
     }
@@ -1022,7 +1025,11 @@ class LiveKitCallController extends ChangeNotifier {
       if (!current()) return false;
       track = await lk.LocalAudioTrack.create(options);
       if (!current()) return drop();
-      if (readPrefs().pushToTalkActive && !pushToTalk.value) {
+      // Silent before it is published, not after: muted, deafened or push
+      // to talk up, not even the first packets may carry the room.
+      if (_deafened ||
+          _micMuted ||
+          (readPrefs().pushToTalkActive && !pushToTalk.value)) {
         track.mediaStreamTrack.enabled = false;
       }
       try {
@@ -2243,6 +2250,25 @@ class LiveKitCallController extends ChangeNotifier {
       })
       ..on<lk.LocalTrackUnpublishedEvent>((event) {
         final sid = event.publication.sid;
+        // The browser ended the microphone mid-call: permission taken back,
+        // or the headset unplugged. livekit takes the publication down by
+        // itself; without this the button would go on saying "Mic" while
+        // nothing is sent. Every removal of the app's own is either the
+        // leave or happens with the blocked state already set.
+        if (kIsWeb &&
+            event.publication.source == lk.TrackSource.microphone &&
+            _status == CallStatus.connected &&
+            !_micBlocked) {
+          _micBlocked = true;
+          _micProblem = MicProblem.missing;
+          _listenOnly = false;
+          unawaited(() async {
+            if (await microphonePermissionDenied() && _micBlocked) {
+              _micProblem = MicProblem.refused;
+              _safeNotify();
+            }
+          }());
+        }
         for (final share in _shares.where((share) => share.videoSid == sid)) {
           unawaited(WaylandScreencast.stop(share.sourceId));
         }

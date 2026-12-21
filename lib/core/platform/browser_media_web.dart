@@ -119,6 +119,21 @@ MicProblem? microphoneProblemOf(Object error) {
   return null;
 }
 
+Future<bool> microphonePermissionDenied() async {
+  try {
+    final permissions = _navigator.getProperty<JSObject?>('permissions'.toJS);
+    if (permissions == null) return false;
+    final query = JSObject()..setProperty('name'.toJS, 'microphone'.toJS);
+    final status = await permissions
+        .callMethod<JSPromise<JSObject>>('query'.toJS, query)
+        .toDart;
+    return status.getProperty<JSString?>('state'.toJS)?.toDart == 'denied';
+  } catch (_) {
+    // Firefox before 131 does not know the name and rejects.
+    return false;
+  }
+}
+
 BrowserKind browserKind() {
   final agent =
       _navigator.getProperty<JSString?>('userAgent'.toJS)?.toDart ?? '';

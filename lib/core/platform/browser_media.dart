@@ -31,6 +31,10 @@ bool isMicrophoneUnavailableError(Object error) => false;
 /// something else.
 MicProblem? microphoneProblemOf(Object error) => null;
 
+/// Whether the page's microphone permission is set to block. False where
+/// the browser does not say.
+Future<bool> microphonePermissionDenied() async => false;
+
 /// Which browser the page runs in, for the text that says where its
 /// microphone permission is.
 BrowserKind browserKind() => BrowserKind.other;
