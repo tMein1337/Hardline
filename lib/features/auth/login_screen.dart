@@ -257,12 +257,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // Before the attempt: once it succeeds the account is live, and a tab
     // closed right then must already know whether it goes along.
     // Should the browser not store it, an account would count as staying
-    // whatever the box says: no attempt then.
-    if (kIsWeb &&
-        !setStaysLoggedIn(
-          pending?.storageKey ?? ref.read(activeClientProvider).storageKey,
-          _stay,
-        )) {
+    // whatever the box says: no attempt then. A failed attempt puts back
+    // what was stored: the choice belongs to a sign-in that worked.
+    final stayKey =
+        pending?.storageKey ?? ref.read(activeClientProvider).storageKey;
+    final storedChoice = kIsWeb ? storedStayChoice(stayKey) : null;
+    if (kIsWeb && !setStaysLoggedIn(stayKey, _stay)) {
       login.showError(l10n.webNoStorage);
       return;
     }
@@ -272,6 +272,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // attempt, which hands out the session well before it returns.
     if (pending != null) noteAddedSession(pending.storageKey, pending.client);
     final ok = await signIn(login, homeserver, pending?.client);
+    if (kIsWeb && !ok) restoreStayChoice(stayKey, storedChoice);
 
     if (homeserver.isNotEmpty) {
       await prefs.setString(_lastHomeserverKey, homeserver);

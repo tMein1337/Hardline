@@ -58,6 +58,14 @@ String _stayKey(String storageKey) => 'hardline.stay_logged_in.$storageKey';
 bool staysLoggedIn(String storageKey) =>
     readBrowserValue(_stayKey(storageKey)) != 'false';
 
+/// The choice as stored for [storageKey]'s account, to put back with
+/// [restoreStayChoice].
+String? storedStayChoice(String storageKey) =>
+    readBrowserValue(_stayKey(storageKey));
+
+void restoreStayChoice(String storageKey, String? stored) =>
+    writeBrowserValue(_stayKey(storageKey), stored);
+
 /// Stores the choice for [storageKey]'s account. False when the browser did
 /// not keep it (storage full or blocked).
 bool setStaysLoggedIn(String storageKey, bool stay) {
