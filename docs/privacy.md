@@ -109,6 +109,11 @@ encryption covers it page by page, and signing the account out deletes it with
 the rest of the database. Edits replace the indexed text, redactions remove it,
 and leaving a room removes that room's messages.
 
+Scrolling to the end of the Media tab (Photos, Files, Links) loads the room's
+older history from your homeserver and indexes it too: up to 12 pages of 250
+events on its own, more per click on "Load older messages". Nothing is fetched
+while indexing is off.
+
 Indexing runs in the Simple and Information-rich layouts and is on by default.
 `Settings → Chat → Index messages on this computer` turns it off; what is
 already indexed stays until `Delete index…`, in the row under it, is used.
