@@ -826,7 +826,6 @@ class LiveKitCallController extends ChangeNotifier {
     _micBlocked = false;
     _listenOnly = false;
     _connectedSince = null;
-    _cameraFront = true;
     _refreshTimer?.cancel();
     _refreshTimer = null;
 
@@ -901,7 +900,11 @@ class LiveKitCallController extends ChangeNotifier {
     if (_micBlocked && !muted) {
       _micMuted = false;
       if (persist) {
-        await retryMicrophone();
+        // Remembered and heard like any unmute, once the browser gave it.
+        if (await retryMicrophone() && !_micMuted) {
+          onSelfMuteChanged?.call(false);
+          _cue(CallSound.unmute);
+        }
       } else {
         notifyListeners();
       }
@@ -1057,8 +1060,6 @@ class LiveKitCallController extends ChangeNotifier {
     try {
       await participant.setCameraEnabled(enabled);
       _cameraOn = enabled;
-      // A camera switched on afresh is the default, front one.
-      if (enabled) _cameraFront = true;
       notifyListeners();
       unawaited(_republishMembership());
     } catch (error, stack) {
@@ -1069,8 +1070,6 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  bool _cameraFront = true;
-
   /// Switches between the front and the back camera, where a phone has both.
   /// The browser picks the camera by facing mode; whether there is a second
   /// one to pick is for the caller to ask first.
@@ -1079,12 +1078,16 @@ class LiveKitCallController extends ChangeNotifier {
         ?.getTrackPublicationBySource(lk.TrackSource.camera)
         ?.track;
     if (track is! lk.LocalVideoTrack) return;
-    final front = !_cameraFront;
+    // Which way the track faces now, from its own options: a camera switched
+    // off and on keeps them, so nothing kept here could be trusted.
+    final options = track.currentOptions;
+    final back =
+        options is lk.CameraCaptureOptions &&
+        options.cameraPosition == lk.CameraPosition.back;
     try {
       await track.setCameraPosition(
-        front ? lk.CameraPosition.front : lk.CameraPosition.back,
+        back ? lk.CameraPosition.front : lk.CameraPosition.back,
       );
-      _cameraFront = front;
       notifyListeners();
     } catch (error, stack) {
       debugPrint('[voice] camera flip failed: $error\n$stack');
