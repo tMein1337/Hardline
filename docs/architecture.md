@@ -112,6 +112,19 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
 
+## Verification
+
+- **Requests in the chat** are drawn as a card with their answer
+  (`chat/widgets/verification_request_row.dart`), not as their fallback text.
+  What the card shows is decided in `chat/verification_request.dart`, from the
+  SDK's live request and the done, cancel and ready events that refer to it.
+- **One path:** the corner card, chat rows and Settings › Sessions all answer
+  or start through `IncomingVerificationListener` (`answer`, `start`).
+  `KeyVerification` has a single `onUpdate`, so only one `VerificationSession`
+  may wrap a request, and only one dialog is open at a time
+  (`VerificationDialog.openDialogs`). Requests that arrive meanwhile wait and
+  show on the corner card afterwards.
+
 ## Calls
 
 - **Group and room calls** use MatrixRTC. `livekit_token_service.dart` trades a

@@ -22,6 +22,7 @@ import '../../../l10n/l10n.dart';
 /// looks like the other side simply never responding.
 class VerificationSession extends ChangeNotifier {
   VerificationSession(this.request) {
+    _wrapped.add(request);
     request.onUpdate = _onUpdate;
     // The request may already be past `askAccept` by the time we wrap it — an
     // outgoing one certainly is.
@@ -29,6 +30,14 @@ class VerificationSession extends ChangeNotifier {
   }
 
   final KeyVerification request;
+
+  /// Requests some session wraps right now. `KeyVerification` has a single
+  /// `onUpdate`, so a second session on one of these would take it from the
+  /// first, and disposing it would dispose the request under the first.
+  static final Set<KeyVerification> _wrapped = Set.identity();
+
+  /// Whether a session already wraps [request]. See [_wrapped].
+  static bool wraps(KeyVerification request) => _wrapped.contains(request);
 
   /// Set once the session has been closed, so a late callback from the SDK
   /// cannot notify a disposed notifier.
@@ -310,6 +319,7 @@ class VerificationSession extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _wrapped.remove(request);
     request.onUpdate = null;
     request.dispose();
     super.dispose();

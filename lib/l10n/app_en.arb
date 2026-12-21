@@ -4514,6 +4514,79 @@
     }
   },
   "verify": "Verify",
+  "verifyRowActive": "Verification in progress",
+  "verifyRowAnsweredElsewhere": "Answered in another of your sessions.",
+  "verifyRowBusy": "Finish the open verification first.",
+  "verifyRowOthers": "{who} asked {other} to verify",
+  "@verifyRowOthers": {
+    "placeholders": {
+      "who": {},
+      "other": {}
+    }
+  },
+  "verifyRowAlreadyVerified": "{who} is verified already.",
+  "@verifyRowAlreadyVerified": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowCancelled": "Verification cancelled",
+  "verifyRowElsewhereSub": "Sent from another of your sessions.",
+  "verifyRowExpired": "Verification request expired",
+  "verifyRowExpiredSub": "It can no longer be answered.",
+  "verifyRowFinished": "Verification finished",
+  "verifyRowInterrupted": "The verification was interrupted.",
+  "verifyRowNotTrustedHere": "{who} is not verified on this computer yet.",
+  "@verifyRowNotTrustedHere": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowMismatch": "The codes did not match.",
+  "verifyRowNoAnswer": "{who} did not answer in time.",
+  "@verifyRowNoAnswer": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowOpenSub": "Compare emoji to be sure messages really come from {who}.",
+  "@verifyRowOpenSub": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowTimedOut": "Nobody answered in time.",
+  "verifyRowVerified": "{who} is verified",
+  "@verifyRowVerified": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowVerifyWho": "Verify {who}",
+  "@verifyRowVerifyWho": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowWaitingSub": "Waiting for {who} to accept…",
+  "@verifyRowWaitingSub": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowWhoCancelled": "{who} cancelled.",
+  "@verifyRowWhoCancelled": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowYouAsked": "You asked {who} to verify",
+  "@verifyRowYouAsked": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "verifyRowYouCancelled": "You cancelled.",
   "verifyAgain": "Verify again",
   "verifyAnotherSignedSession": "Or verify from another signed-in session below.",
   "verifyOtherSession": "Verify your other session",

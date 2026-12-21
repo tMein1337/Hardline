@@ -23,6 +23,7 @@ import '../read_receipts.dart';
 import 'reply_preview.dart';
 import '../threads/thread_summary.dart';
 import '../threads/thread_summary_row.dart';
+import '../verification_request.dart';
 import '../../../core/util/display_name.dart';
 
 /// How long the jump-to wash takes to appear and to fade.
@@ -51,7 +52,11 @@ class MessageTile extends StatelessWidget {
     this.thread,
     this.readMarks,
     this.pinned = false,
+    this.verification,
   }) : original = original ?? event;
+
+  /// For a verification request: what the room recorded. See `MessageItem`.
+  final VerificationRecord? verification;
 
   /// Whether the message is pinned in its room, which its header says.
   final bool pinned;
@@ -237,9 +242,12 @@ class MessageTile extends StatelessWidget {
                         replyToEventId: replyTo,
                       ),
                     MessageBody(
-                      event: event,
+                      // A request is drawn from the message as first sent;
+                      // see `MessageBody`.
+                      event: verification == null ? event : original,
                       isPending: isPending,
                       edited: edited,
+                      verification: verification,
                     ),
                     ReactionRow(original: original, reactions: reactions),
                     if (thread case final thread?)

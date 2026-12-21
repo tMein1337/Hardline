@@ -16,8 +16,7 @@ import '../encryption/encryption_status.dart';
 import '../encryption/room_keys_card.dart';
 import '../sessions_provider.dart';
 import '../verification/sas_display.dart';
-import '../verification/verification_dialog.dart';
-import '../verification/verification_session.dart';
+import '../verification/incoming_verification.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
@@ -651,9 +650,15 @@ class _SessionCard extends ConsumerWidget {
     if (device == null) return;
 
     try {
-      final request = await device.startVerification();
-      if (!context.mounted) return;
-      await VerificationDialog.show(context, VerificationSession(request));
+      // Through the listener, which holds one verification at a time across
+      // the settings, the corner card and the chat.
+      final done = await IncomingVerificationListener.start(
+        context,
+        device.startVerification,
+      );
+      if (!done) {
+        messenger?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+      }
     } catch (error) {
       debugPrint('Verifying ${session.deviceId} failed: $error');
       messenger?.showSnackBar(SnackBar(content: Text(l10n.verificationFailed)));

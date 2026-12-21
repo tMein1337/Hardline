@@ -27,9 +27,12 @@ part 'verification_floating.dart';
 /// only changes the first screen, because after that the protocol is
 /// symmetrical.
 class VerificationDialog extends ConsumerStatefulWidget {
-  const VerificationDialog({super.key, required this.session});
+  const VerificationDialog({super.key, required this.session, this.onGone});
 
   final VerificationSession session;
+
+  /// Called when the dialog leaves the tree, however it does. See [show].
+  final VoidCallback? onGone;
 
   /// Takes ownership of [session] and disposes it when the dialog closes.
   ///
@@ -42,16 +45,55 @@ class VerificationDialog extends ConsumerStatefulWidget {
     @visibleForTesting
     Future<KeyVerification?> Function(VerificationSession ended)? restart,
   }) async {
+    openDialogs.value++;
+    try {
+      await _showLoop(context, session, restart: restart);
+    } finally {
+      openDialogs.value--;
+    }
+  }
+
+  /// How many verification dialogs are up, or on their way between "Try
+  /// again" and the next one. Anything that starts a verification checks
+  /// it, so two dialogs never stack: the digits on screen must belong to
+  /// one request beyond doubt. Counted here, not by each caller, so the
+  /// settings, the corner card and a chat row in another window all see
+  /// the same answer.
+  /// Listenable, so whoever held something back while one was open can
+  /// bring it up once none is.
+  static final openDialogs = ValueNotifier<int>(0);
+
+  /// See [openDialogs].
+  static bool get anyOpen => openDialogs.value > 0;
+
+  static Future<void> _showLoop(
+    BuildContext context,
+    VerificationSession session, {
+    Future<KeyVerification?> Function(VerificationSession ended)? restart,
+  }) async {
     var current = session;
     while (true) {
-      final retry = await showDialog<bool>(
-        context: context,
-        // Dismissing by clicking away would silently abandon a verification
-        // the other side is still waiting on. Every exit goes through a
-        // button that cancels properly.
-        barrierDismissible: false,
-        builder: (_) => VerificationDialog(session: current),
-      );
+      // A dialog whose window closes under it (a chat in its own window) is
+      // torn down without being popped, and showDialog never returns then.
+      // Its state going away ends the wait instead, so the session is still
+      // cancelled and whoever awaits this is released.
+      final gone = Completer<bool?>();
+      final retry = await Future.any([
+        showDialog<bool>(
+          context: context,
+          // Dismissing by clicking away would silently abandon a
+          // verification the other side is still waiting on. Every exit
+          // goes through a button that cancels properly.
+          barrierDismissible: false,
+          builder: (_) => VerificationDialog(
+            session: current,
+            onGone: () {
+              if (!gone.isCompleted) gone.complete(null);
+            },
+          ),
+        ),
+        gone.future,
+      ]);
       await current.cancel();
       final ended = current;
       if (retry != true || !context.mounted) {
@@ -122,6 +164,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   void dispose() {
     _session.removeListener(_onChanged);
     _recoveryKey.dispose();
+    widget.onGone?.call();
     super.dispose();
   }
 
