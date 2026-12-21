@@ -412,12 +412,22 @@ class _IncomingVerificationListenerState
       return;
     }
     await session.accept();
-    if (!mounted || !presentIn.mounted) {
+    if (!mounted) {
       await session.cancel();
       session.dispose();
       return;
     }
-    await _present(session, presentIn);
+    // Over the chat that asked, while it is still there; the row may have
+    // been scrolled away or its room closed meanwhile, and that is no
+    // reason to drop a verification the other side is now waiting on.
+    // The window's root navigator rather than the row itself, which
+    // "Try again" in the dialog still needs after the row is gone.
+    await _present(
+      session,
+      presentIn.mounted
+          ? Navigator.of(presentIn, rootNavigator: true).context
+          : null,
+    );
   }
 
   Future<void> _present(

@@ -81,7 +81,7 @@ typedef VerificationReply = ({
   bool redacted,
 });
 
-/// Reads [replies] to a request. A cancel from either side ends it, whatever
+/// Reads [replies] to a request between [parties]. A cancel from either side ends it, whatever
 /// came before; a done means it went through.
 ///
 /// A cancel wins over a done because the protocol allows one after the
@@ -91,11 +91,14 @@ typedef VerificationReply = ({
 VerificationRecord verificationRecordFrom(
   Iterable<VerificationReply> replies, {
   required String? me,
+  required Set<String> parties,
 }) {
   VerificationEnd? end;
   var answeredByUs = false;
   for (final reply in replies) {
-    if (reply.redacted) continue;
+    // Anybody in a group room can post a reply pointing at the request;
+    // only the two people verifying speak for it.
+    if (reply.redacted || !parties.contains(reply.senderId)) continue;
     switch (reply.type) {
       case EventTypes.KeyVerificationCancel:
         if (end == null || !end.cancelled) {
@@ -121,15 +124,19 @@ VerificationRecord verificationRecordOf(Event request, Timeline timeline) {
   if (replies.isEmpty) return const VerificationRecord();
   final ordered = replies.toList()
     ..sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
-  return verificationRecordFrom([
-    for (final event in ordered)
-      (
-        type: event.type,
-        senderId: event.senderId,
-        code: event.content.tryGet<String>('code'),
-        redacted: event.redacted,
-      ),
-  ], me: request.room.client.userID);
+  return verificationRecordFrom(
+    [
+      for (final event in ordered)
+        (
+          type: event.type,
+          senderId: event.senderId,
+          code: event.content.tryGet<String>('code'),
+          redacted: event.redacted,
+        ),
+    ],
+    me: request.room.client.userID,
+    parties: {request.senderId, ?request.content.tryGet<String>('to')},
+  );
 }
 
 /// What the row for a request shows.
@@ -165,6 +172,11 @@ enum VerificationRowState {
   expired,
 }
 
+/// How long a fresh incoming request may wait for the SDK to file it before
+/// the row stops expecting it to. The SDK files requests only as they
+/// arrive live: one read back from the store after a restart never is.
+const kVerificationFilingGrace = Duration(seconds: 15);
+
 /// Decides [VerificationRowState] from what is known about a request.
 ///
 /// [live] is the SDK's own request, when it still holds one: only then can
@@ -172,43 +184,54 @@ enum VerificationRowState {
 /// its first step: the SDK reuses `waitingAccept` later on, for "waiting for
 /// the other side to accept the start". [record] is what the room recorded.
 /// [mine] is whether we sent it, [forUs] whether it was addressed to us,
-/// [fromThisDevice] whether this computer sent it.
+/// [fromThisDevice] whether this computer sent it, [echo] whether it is
+/// still our local echo. [otherVerified] is whether we trust the other
+/// person's keys now, and [settled] whether [kVerificationFilingGrace] has
+/// passed since the row first showed the request.
 VerificationRowState verificationRowState({
   required bool mine,
   required bool forUs,
   required bool fromThisDevice,
   required KeyVerificationState? live,
   bool liveAtRequest = false,
+  bool echo = false,
   VerificationRecord record = const VerificationRecord(),
+  bool otherVerified = false,
+  bool settled = false,
   required DateTime sent,
   required DateTime now,
 }) {
   if (!mine && !forUs) return VerificationRowState.others;
-  if (record.end case final end?) {
-    return end.cancelled
-        ? VerificationRowState.cancelled
-        : VerificationRowState.verified;
+  final end = record.end;
+  if (end != null && end.cancelled) return VerificationRowState.cancelled;
+  // A done event is only a claim, which anybody in the room can post. The
+  // shield is green only once the keys really are trusted, or the SDK itself
+  // finished the verification here.
+  if (live == KeyVerificationState.done || (end != null && otherVerified)) {
+    return VerificationRowState.verified;
   }
   final fresh = now.difference(sent) < kVerificationRequestLifetime;
-  if (live != null) {
-    return switch (live) {
-      KeyVerificationState.askAccept when !mine => VerificationRowState.open,
-      KeyVerificationState.waitingAccept when mine && liveAtRequest =>
-        VerificationRowState.waiting,
-      KeyVerificationState.done => VerificationRowState.verified,
-      KeyVerificationState.error => VerificationRowState.cancelled,
-      _ => VerificationRowState.active,
-    };
+  if (live != null && live != KeyVerificationState.done) {
+    // The SDK keeps an unanswered request alive as long as it syncs, so
+    // the ten minutes are checked here, not left to it.
+    final unanswered =
+        (live == KeyVerificationState.askAccept && !mine) ||
+        (live == KeyVerificationState.waitingAccept && mine && liveAtRequest);
+    if (unanswered) {
+      if (!fresh) return VerificationRowState.expired;
+      return mine ? VerificationRowState.waiting : VerificationRowState.open;
+    }
+    return live == KeyVerificationState.error
+        ? VerificationRowState.cancelled
+        : VerificationRowState.active;
   }
   if (!fresh) return VerificationRowState.expired;
   if (mine) {
-    return fromThisDevice
-        // Still a local echo, or just sent: the SDK files it once the server
-        // has given it an id.
-        ? VerificationRowState.waiting
-        : VerificationRowState.elsewhere;
+    if (!fromThisDevice) return VerificationRowState.elsewhere;
+    // Sent from here and not filed: either still our local echo, or sent
+    // before a restart, which the SDK has forgotten.
+    return echo ? VerificationRowState.waiting : VerificationRowState.expired;
   }
-  return record.answeredByUs
-      ? VerificationRowState.elsewhere
-      : VerificationRowState.arriving;
+  if (record.answeredByUs) return VerificationRowState.elsewhere;
+  return settled ? VerificationRowState.expired : VerificationRowState.arriving;
 }

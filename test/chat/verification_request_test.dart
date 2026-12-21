@@ -23,20 +23,24 @@ VerificationReply _reply(String type, {String sender = _alice, String? code}) =>
 
 void main() {
   VerificationEnd? endFrom(Iterable<VerificationReply> replies) =>
-      verificationRecordFrom(replies, me: _me).end;
+      verificationRecordFrom(replies, me: _me, parties: {_me, _alice}).end;
 
   group('what the room recorded', () {
     test('a ready from one of our sessions means it was answered', () {
       expect(
-        verificationRecordFrom([
-          _reply(EventTypes.KeyVerificationReady),
-        ], me: _me).answeredByUs,
+        verificationRecordFrom(
+          [_reply(EventTypes.KeyVerificationReady)],
+          me: _me,
+          parties: {_me, _alice},
+        ).answeredByUs,
         isFalse,
       );
       expect(
-        verificationRecordFrom([
-          _reply(EventTypes.KeyVerificationReady, sender: _me),
-        ], me: _me).answeredByUs,
+        verificationRecordFrom(
+          [_reply(EventTypes.KeyVerificationReady, sender: _me)],
+          me: _me,
+          parties: {_me, _alice},
+        ).answeredByUs,
         isTrue,
       );
     });
@@ -85,6 +89,21 @@ void main() {
         isNull,
       );
     });
+
+    test('only the two people verifying speak for it', () {
+      const carol = '@carol:example.org';
+      expect(
+        endFrom([
+          _reply(EventTypes.KeyVerificationDone, sender: carol),
+          _reply(
+            EventTypes.KeyVerificationCancel,
+            sender: carol,
+            code: 'm.mismatched_sas',
+          ),
+        ]),
+        isNull,
+      );
+    });
   });
 
   group('what the row shows', () {
@@ -98,6 +117,9 @@ void main() {
       bool liveAtRequest = false,
       VerificationEnd? end,
       bool answeredByUs = false,
+      bool echo = false,
+      bool otherVerified = false,
+      bool settled = false,
       Duration age = const Duration(minutes: 1),
     }) => verificationRowState(
       mine: mine,
@@ -106,6 +128,9 @@ void main() {
       live: live,
       liveAtRequest: liveAtRequest,
       record: VerificationRecord(end: end, answeredByUs: answeredByUs),
+      echo: echo,
+      otherVerified: otherVerified,
+      settled: settled,
       sent: sent,
       now: sent.add(age),
     );
@@ -126,7 +151,12 @@ void main() {
         state(
           live: KeyVerificationState.askSas,
           end: const VerificationEnd.done(),
+          otherVerified: true,
         ),
+        VerificationRowState.verified,
+      );
+      expect(
+        state(live: KeyVerificationState.done),
         VerificationRowState.verified,
       );
       expect(
@@ -147,8 +177,13 @@ void main() {
       );
       // Not filed yet: still a local echo.
       expect(
-        state(mine: true, fromThisDevice: true),
+        state(mine: true, fromThisDevice: true, echo: true),
         VerificationRowState.waiting,
+      );
+      // Sent before a restart: the SDK has forgotten it.
+      expect(
+        state(mine: true, fromThisDevice: true),
+        VerificationRowState.expired,
       );
       expect(state(mine: true), VerificationRowState.elsewhere);
     });
@@ -178,6 +213,19 @@ void main() {
 
     test('a fresh request the SDK has not filed yet is arriving', () {
       expect(state(), VerificationRowState.arriving);
+      // Still not filed after the grace: read back after a restart.
+      expect(state(settled: true), VerificationRowState.expired);
+    });
+
+    test('a done claim alone is not a green shield', () {
+      expect(
+        state(end: const VerificationEnd.done(), settled: true),
+        VerificationRowState.expired,
+      );
+      expect(
+        state(end: const VerificationEnd.done(), otherVerified: true),
+        VerificationRowState.verified,
+      );
     });
 
     test('after ten minutes nothing is left to answer', () {
@@ -187,6 +235,24 @@ void main() {
       );
       expect(
         state(mine: true, age: const Duration(minutes: 11)),
+        VerificationRowState.expired,
+      );
+      // The SDK keeps an unanswered request as long as it syncs.
+      expect(
+        state(
+          live: KeyVerificationState.askAccept,
+          age: const Duration(hours: 4),
+        ),
+        VerificationRowState.expired,
+      );
+      expect(
+        state(
+          mine: true,
+          fromThisDevice: true,
+          live: KeyVerificationState.waitingAccept,
+          liveAtRequest: true,
+          age: const Duration(hours: 4),
+        ),
         VerificationRowState.expired,
       );
     });
@@ -247,12 +313,13 @@ void main() {
       expect(find.text('Verify Alice'), findsOneWidget);
     });
 
-    testWidgets('says when it went through', (tester) async {
+    testWidgets('a done claim without trusted keys is no green shield', (
+      tester,
+    ) async {
       await pump(tester, request(), end: const VerificationEnd.done());
 
-      expect(find.text('Alice is verified'), findsOneWidget);
-      expect(find.byType(TextButton), findsNothing);
-      expect(find.text('Verify Alice'), findsNothing);
+      expect(find.text('Alice is verified'), findsNothing);
+      expect(find.text('Verify Alice'), findsOneWidget);
     });
 
     testWidgets('names who cancelled, and why', (tester) async {

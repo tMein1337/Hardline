@@ -41,6 +41,11 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   /// Redraws the row when the request runs out, which no event announces.
   Timer? _expiry;
 
+  /// Redraws the row once [kVerificationFilingGrace] has passed, after which
+  /// a request the SDK has not filed is taken as one it never will.
+  Timer? _grace;
+  bool _settled = false;
+
   /// A button was pressed and its answer is on its way.
   bool _busy = false;
 
@@ -53,6 +58,9 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   void initState() {
     super.initState();
     _armExpiry();
+    _grace = Timer(kVerificationFilingGrace, () {
+      if (mounted) setState(() => _settled = true);
+    });
     _filed = _client.onKeyVerificationRequest.stream.listen((request) {
       if (mounted && request.transactionId == _event.eventId) setState(() {});
     });
@@ -67,6 +75,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   @override
   void dispose() {
     _expiry?.cancel();
+    _grace?.cancel();
     unawaited(_filed?.cancel());
     super.dispose();
   }
@@ -140,7 +149,11 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
       await request.cancel();
       return;
     }
-    await VerificationDialog.show(context, VerificationSession(request));
+    // The root navigator outlives this row, which "Try again" relies on.
+    await VerificationDialog.show(
+      Navigator.of(context, rootNavigator: true).context,
+      VerificationSession(request),
+    );
   });
 
   @override
@@ -158,7 +171,10 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
           live != null &&
           (live.lastStep == null ||
               live.lastStep == EventTypes.KeyVerificationRequest),
+      echo: !_event.status.isSent,
       record: record,
+      otherVerified: _otherVerified,
+      settled: _settled,
       sent: _event.originServerTs,
       now: DateTime.now(),
     );
