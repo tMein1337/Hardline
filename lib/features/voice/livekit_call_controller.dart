@@ -1064,6 +1064,9 @@ class LiveKitCallController extends ChangeNotifier {
       await _levels.start(room);
       // Named only now: see the same step in `join`.
       await applyAudioDevices();
+      // Switching to the stored device can lose it again (busy, gone); then
+      // the card is back and nothing was won.
+      if (!current() || _micBlocked) return false;
       // Heard now: remembered and cued like any unmute, whether it came
       // from the card or the mic button.
       if (!_micMuted && !_deafened) {

@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -62,15 +63,43 @@ class HomeShell extends ConsumerWidget {
       ),
     );
     if (!kIsWeb) return shell;
-    // A browser plays a call's audio only after the page was tapped; any
-    // tap anywhere is the one it waits for. On the lift: a finger's
-    // pointerdown does not count as that tap for the browser, its pointerup
-    // does.
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerUp: (_) =>
-          unawaited(ref.read(callControllerProvider).resumeAudio()),
-      child: shell,
-    );
+    return _ResumeAudioOnTap(child: shell);
   }
+}
+
+/// A browser plays a call's audio only after the page was tapped; any tap
+/// anywhere is the one it waits for. Anywhere includes sheets, dialogs and
+/// pushed pages, which are routes beside this shell rather than inside it,
+/// so this listens to every pointer the app gets. On the lift: a finger's
+/// pointerdown does not count as that tap for the browser, its pointerup
+/// does.
+class _ResumeAudioOnTap extends ConsumerStatefulWidget {
+  const _ResumeAudioOnTap({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_ResumeAudioOnTap> createState() => _ResumeAudioOnTapState();
+}
+
+class _ResumeAudioOnTapState extends ConsumerState<_ResumeAudioOnTap> {
+  @override
+  void initState() {
+    super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    super.dispose();
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is! PointerUpEvent || !mounted) return;
+    unawaited(ref.read(callControllerProvider).resumeAudio());
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
