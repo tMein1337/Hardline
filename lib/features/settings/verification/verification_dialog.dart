@@ -45,11 +45,11 @@ class VerificationDialog extends ConsumerStatefulWidget {
     @visibleForTesting
     Future<KeyVerification?> Function(VerificationSession ended)? restart,
   }) async {
-    _open++;
+    openDialogs.value++;
     try {
       await _showLoop(context, session, restart: restart);
     } finally {
-      _open--;
+      openDialogs.value--;
     }
   }
 
@@ -59,10 +59,12 @@ class VerificationDialog extends ConsumerStatefulWidget {
   /// one request beyond doubt. Counted here, not by each caller, so the
   /// settings, the corner card and a chat row in another window all see
   /// the same answer.
-  static int _open = 0;
+  /// Listenable, so whoever held something back while one was open can
+  /// bring it up once none is.
+  static final openDialogs = ValueNotifier<int>(0);
 
-  /// See [_open].
-  static bool get anyOpen => _open > 0;
+  /// See [openDialogs].
+  static bool get anyOpen => openDialogs.value > 0;
 
   static Future<void> _showLoop(
     BuildContext context,

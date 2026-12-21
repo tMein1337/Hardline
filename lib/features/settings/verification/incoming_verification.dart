@@ -323,6 +323,9 @@ class _IncomingVerificationListenerState
   void initState() {
     super.initState();
     _active = this;
+    // A dialog that did not come through here (or closed after its owner)
+    // may be the last thing holding [_queued] back.
+    VerificationDialog.openDialogs.addListener(_promoteQueued);
   }
 
   /// One at a time. A second dialog stacked on the first would hide which
@@ -341,10 +344,23 @@ class _IncomingVerificationListenerState
   /// Ends [_showing] and brings up what [_queued] kept.
   void _dialogClosed() {
     _showing = false;
+    _promoteQueued();
+  }
+
+  /// Puts [_queued] on the corner card once nothing is [_busy] any more.
+  void _promoteQueued() {
     final queued = _queued;
+    if (!mounted || queued == null || _busy) return;
     _queued = null;
-    if (!mounted || queued == null || _pending != null) return;
-    if (queued.state != KeyVerificationState.askAccept) return;
+    if (queued.state != KeyVerificationState.askAccept ||
+        VerificationSession.wraps(queued)) {
+      return;
+    }
+    if (_pending != null) {
+      // A card nobody can see gives way, as in the listener above.
+      if (!_hidden) return;
+      _dropPending()?.dispose();
+    }
     setState(() {
       _pending = VerificationSession(queued)..addListener(_onPendingChanged);
     });
@@ -365,6 +381,7 @@ class _IncomingVerificationListenerState
   @override
   void dispose() {
     if (identical(_active, this)) _active = null;
+    VerificationDialog.openDialogs.removeListener(_promoteQueued);
     _pending?.removeListener(_onPendingChanged);
     _pending?.dispose();
     super.dispose();
@@ -478,6 +495,11 @@ class _IncomingVerificationListenerState
     // A decline opens nothing, so it always goes through.
     if (accept && _busy) return false;
     final VerificationSession session;
+    if (!identical(_pending?.request, request) &&
+        VerificationSession.wraps(request)) {
+      // An open dialog is already running it; this row has not caught up.
+      return true;
+    }
     if (identical(_pending?.request, request)) {
       // The corner card's own session: taken over, so the card goes and
       // nothing else wraps the request.
