@@ -9,23 +9,17 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_entry.dart';
 import '../../accounts/account_windows.dart';
-import '../../accounts/browser_session.dart';
 
 /// Whether another Hardline window has [entry]'s account open right now.
 ///
 /// False until the first answer is in: the buttons it hides are refused by
 /// the account lock anyway, so guessing "free" costs at most an error message.
-///
-/// In a browser, also true for an account that does not stay logged in: it
-/// belongs to the tab it is on screen in, or is on its way out with a tab
-/// that closed (`canSwitchTo`).
 bool accountOpenElsewhere(WidgetRef ref, AccountEntry entry) =>
-    (kIsWeb && !canSwitchTo(entry.storageKey)) ||
-    (ref
-            .watch(accountsOpenElsewhereProvider)
-            .value
-            ?.contains(entry.storageKey) ??
-        false);
+    ref
+        .watch(accountsOpenElsewhereProvider)
+        .value
+        ?.contains(entry.storageKey) ??
+    false;
 
 /// Opens [entry]'s account in a Hardline window of its own.
 class OpenInNewWindowButton extends StatelessWidget {

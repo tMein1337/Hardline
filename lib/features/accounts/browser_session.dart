@@ -160,8 +160,13 @@ String? _reloadedAccount() {
 String? tabAccount() => readTabValue(_tabMarker);
 
 /// For a start whose [clearLeftAccounts] failed: the tab's account is not
-/// known to be its own.
-void forgetTabAccount() => writeTabValue(_tabMarker, null);
+/// known to be its own, and the tab lets go of it.
+Future<void> forgetTabAccount() async {
+  writeTabValue(_tabMarker, null);
+  final own = _startingOn;
+  _startingOn = null;
+  if (own != null) await accountLocks.release(own);
+}
 
 bool _noAccount = false;
 
@@ -461,7 +466,17 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   final prefs = ref.read(prefsProvider);
   _gone = (database) {
     final key = storageKeyForClientName(database);
-    if (key == null || key == _onScreen?.storageKey) return;
+    if (key == null) return;
+    // On screen here: a reload that came back after the worker had given up
+    // on it. Its session is over; the app goes to the sign-in screen.
+    if (key == _onScreen?.storageKey) {
+      unawaited(
+        _onScreen!.client.logout().catchError(
+          (Object error) => debugPrint('Logging out $key: $error'),
+        ),
+      );
+      return;
+    }
     removeBrowserValues(browserValuesPrefix(database));
     unawaited(_forget(key, registry, prefs));
   };

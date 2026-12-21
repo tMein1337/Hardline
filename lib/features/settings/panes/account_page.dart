@@ -4,6 +4,7 @@
 import '../widgets/identity_server_ui.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../../accounts/account_actions.dart';
 import '../../accounts/account_entry.dart';
 import '../../accounts/account_registry.dart';
 import '../../accounts/active_client.dart';
+import '../../accounts/browser_session.dart';
 import '../../auth/login_screen.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
@@ -482,7 +484,10 @@ class _AccountRow extends ConsumerWidget {
           else if (accountOpenElsewhere(ref, entry))
             const OpenElsewhereLabel()
           else ...[
-            if (!ref.watch(isAccountWindowProvider))
+            // In a browser, an account that does not stay is not one to
+            // switch to (`canSwitchTo`): another tab's, or on its way out.
+            if (!ref.watch(isAccountWindowProvider) &&
+                (!kIsWeb || canSwitchTo(entry.storageKey)))
               OutlinedButton(
                 onPressed: () async {
                   // Pop first: switching tears down every provider this
@@ -496,7 +501,10 @@ class _AccountRow extends ConsumerWidget {
               ),
             OpenInNewWindowButton(entry: entry),
           ],
-          if (current || !accountOpenElsewhere(ref, entry)) logOut,
+          if (current ||
+              (!accountOpenElsewhere(ref, entry) &&
+                  !(kIsWeb && accountIsLeaving(entry.storageKey))))
+            logOut,
         ],
       ),
     );
