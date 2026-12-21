@@ -23,6 +23,10 @@ void setLeaveWarning({required bool inCall}) {}
 /// Whether [error] is the browser refusing the microphone or camera.
 bool isMediaPermissionError(Object error) => false;
 
+/// Whether [error] is the system or a policy refusing a screen share, as
+/// opposed to the person cancelling the browser's dialog.
+bool isShareBlockedError(Object error) => false;
+
 /// Whether [error] says the browser has no microphone to give: refused, or
 /// none there, or held by another program.
 bool isMicrophoneUnavailableError(Object error) => false;

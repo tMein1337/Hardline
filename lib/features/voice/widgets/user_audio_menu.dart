@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -239,15 +240,18 @@ class _VolumeSlider extends StatelessWidget {
             Expanded(
               child: Text(label.toUpperCase(), style: context.text.fieldLabel),
             ),
-            Text('${(value * 100).round()}%', style: context.text.timestamp),
+            Text(
+              '${(value.clamp(0.0, _max) * 100).round()}%',
+              style: context.text.timestamp,
+            ),
           ],
         ),
         Slider(
-          value: value.clamp(0.0, kMaxVolume),
+          value: value.clamp(0.0, _max),
           // 200% rather than 100%: a quiet speaker is a real problem, and
           // boosting them is the whole reason a per-user control beats the
-          // system mixer.
-          max: kMaxVolume,
+          // system mixer. A browser's audio element stops at 100%.
+          max: _max,
           // No `divisions`: continuous. The controller coalesces the resulting
           // burst of changes so the native audio channel is not flooded.
           activeColor: colors.volumeSliderActive,
@@ -261,3 +265,6 @@ class _VolumeSlider extends StatelessWidget {
     );
   }
 }
+
+/// How far a voice can be turned up: see the slider above.
+const double _max = kIsWeb ? 1.0 : kMaxVolume;

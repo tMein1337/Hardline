@@ -69,15 +69,20 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   Future<void> _start(Room room, String userId, {required bool video}) async {
     // An outgoing call cannot go on listen only: with nothing to send, no
     // offer is made and the other side is never rung. So a browser is asked
-    // first, and a refusal is said here rather than ringing forever.
+    // here, with what the SDK would ask for, and a refusal is said here
+    // rather than ringing forever. What it gives is handed to the SDK's own
+    // request, so the browser is asked once.
+    final media = mediaDevices as _CallMediaDevices;
     if (kIsWeb) {
+      media
+        ..microphone = _microphone()
+        ..incoming = false
+        ..first = true;
       try {
-        final probe = await rtc.navigator.mediaDevices.getUserMedia({
-          'audio': true,
+        media.prepared = await media.getUserMedia({
+          'audio': _micConstraints,
+          'video': video ? _camConstraints : false,
         });
-        for (final track in probe.getTracks()) {
-          await track.stop();
-        }
       } catch (error) {
         final problem = microphoneProblemOf(error);
         if (problem == null) rethrow;
@@ -88,12 +93,33 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
         });
       }
     }
-    await _voip.inviteToCall(
-      room,
-      video ? CallType.kVideo : CallType.kVoice,
-      userId: userId,
-    );
+    try {
+      await _voip.inviteToCall(
+        room,
+        video ? CallType.kVideo : CallType.kVoice,
+        userId: userId,
+      );
+    } finally {
+      // Not taken: the call failed before it asked.
+      final unused = media.prepared;
+      media.prepared = null;
+      for (final track in unused?.getTracks() ?? const []) {
+        await track.stop();
+      }
+    }
   }
+
+  // The SDK's own (`UserMediaConstraints`, not exported).
+  static const _micConstraints = <String, Object>{
+    'echoCancellation': true,
+    'noiseSuppression': true,
+    'autoGainControl': false,
+  };
+  static const _camConstraints = <String, Object>{
+    'width': 1280,
+    'height': 720,
+    'facingMode': 'user',
+  };
 
   Future<void> answer() async => _call?.answer();
 
@@ -249,7 +275,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   bool get isWeb => kIsWeb;
 
   @override
-  bool get canHandleNewCall => _call == null;
+  bool get canHandleNewCall => _call == null && !_starting;
 
   @override
   EncryptionKeyProvider? get keyProvider => null;
@@ -276,12 +302,21 @@ class _CallMediaDevices extends webrtc.MediaDevices {
   /// that work with whatever comes back, so a refusal there must stay one.
   bool first = false;
 
+  /// Asked for already by [DirectCalls.start]; the SDK's request gets it.
+  webrtc.MediaStream? prepared;
+
   webrtc.MediaDevices get _system => rtc.navigator.mediaDevices;
 
   @override
   Future<webrtc.MediaStream> getUserMedia(
     Map<String, dynamic> constraints,
   ) async {
+    final ready = prepared;
+    if (ready != null) {
+      prepared = null;
+      first = false;
+      return ready;
+    }
     final fallBack = first;
     first = false;
     if (!kIsWeb || !fallBack) return _ask(constraints);
@@ -303,6 +338,12 @@ class _CallMediaDevices extends webrtc.MediaDevices {
       if (!incoming) rethrow;
       debugPrint('[voice] direct call goes on listen only: $error');
       unavailable = true;
+      // A video call still shows the person, if only the microphone failed.
+      if (constraints['video'] != null && constraints['video'] != false) {
+        try {
+          return await _ask({...constraints, 'audio': false});
+        } catch (_) {}
+      }
       return rtc.createLocalMediaStream('hardline-listen-only');
     }
   }

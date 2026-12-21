@@ -103,6 +103,15 @@ bool isMediaPermissionError(Object error) {
       text.contains('SecurityError');
 }
 
+/// Chrome says "Permission denied by system" when the computer withholds
+/// screen recording (macOS privacy settings), and a policy or an insecure
+/// page gives `SecurityError`. A cancelled dialog is a plain
+/// `NotAllowedError` and says neither.
+bool isShareBlockedError(Object error) {
+  final text = error.toString();
+  return text.contains('by system') || text.contains('SecurityError');
+}
+
 /// A refusal, or no microphone to be had: `NotFoundError` (none there),
 /// `NotReadableError` (held by another program) and `OverconstrainedError`
 /// (the chosen one is gone). Each leaves the call fine to listen to.

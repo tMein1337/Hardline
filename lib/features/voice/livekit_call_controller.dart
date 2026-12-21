@@ -1389,7 +1389,11 @@ class LiveKitCallController extends ChangeNotifier {
           await track.stop();
         } catch (_) {}
       }
-      if (error is _StaleShare || stale() || isMediaPermissionError(error)) {
+      // Cancelling the browser's dialog is an answer, not a failure; the
+      // computer or a policy refusing is one, and is said.
+      if (error is _StaleShare ||
+          stale() ||
+          (isMediaPermissionError(error) && !isShareBlockedError(error))) {
         return;
       }
       debugPrint('[voice] screen share failed: $error\n$stack');
