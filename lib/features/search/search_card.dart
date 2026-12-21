@@ -25,7 +25,6 @@ import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
-import '../voice/calls_available.dart';
 
 /// Opens the search card over the window.
 ///
@@ -370,8 +369,6 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     }
     final action = switch (result) {
       RoomResult(:final room) => OpenRoomAction(room.id),
-      // Where calls are missing, a running call is still a room to open.
-      CallResult(:final room) when !callsAvailable => OpenRoomAction(room.id),
       CallResult() => JoinCallAction(result),
       PersonResult(:final userId) => MessagePersonAction(userId),
       MessageResult(:final message) => JumpAction(
@@ -1099,7 +1096,7 @@ class _ResultRow extends StatelessWidget {
     };
     final action = switch (result) {
       RoomResult() => l10n.open,
-      CallResult() => callsAvailable ? l10n.join : l10n.open,
+      CallResult() => l10n.join,
       PersonResult() => l10n.message,
       MessageResult() => l10n.jump,
     };
@@ -1180,8 +1177,7 @@ class _ResultRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (result case PersonResult(call: _?) && final person
-                  when callsAvailable)
+              if (result case PersonResult(call: _?) && final person)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: JoinPill(onTap: () => onJoin(person)),
@@ -1233,10 +1229,18 @@ class _CallGlyph extends StatelessWidget {
 
 /// "Join call", in the call colour.
 class JoinPill extends StatelessWidget {
-  const JoinPill({super.key, required this.onTap, this.label});
+  const JoinPill({
+    super.key,
+    required this.onTap,
+    this.label,
+    this.height = 26,
+  });
 
   final VoidCallback onTap;
   final String? label;
+
+  /// Taller on a phone, where it is a finger's target.
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -1245,8 +1249,8 @@ class JoinPill extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: height,
+        padding: EdgeInsets.symmetric(horizontal: height > 26 ? 16 : 10),
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colors.voiceConnected.withValues(alpha: hovered ? 0.32 : 0.2),

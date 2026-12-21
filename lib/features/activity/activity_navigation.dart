@@ -17,6 +17,7 @@ import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
+import '../voice/call_view_provider.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/voice_joinability.dart';
 
@@ -49,6 +50,13 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   read(
     selectedRoomIdsProvider.notifier,
   ).select(spaceId: spaceId, roomId: roomId);
+}
+
+/// Opens the room of the call we are in, showing the call rather than the
+/// chat.
+void openCall(WidgetRef ref, String roomId) {
+  ref.read(timelinePreferredProvider.notifier).showCall();
+  openRoom(ref, roomId);
 }
 
 /// Opens the room and joins its call.

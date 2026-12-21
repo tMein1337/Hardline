@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Flutter's loader, with two changes: CanvasKit (the renderer) and the
+// Flutter's loader. CanvasKit (the renderer) and the
 // fallback fonts (Roboto, and Noto for emoji and other scripts) come from this
 // server instead of Google's: CanvasKit where `flutter build web` puts it, the
 // fonts where tool/web/fetch_fonts.sh does. The web app runs on its owner's
@@ -9,26 +9,67 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
-// A reload tells the session worker (session_worker.js) at once that this
-// tab is back, before the app has loaded, however long that takes on a slow
-// connection: it then waits for the app to say which accounts it has open
-// rather than taking the tab for closed.
-(() => {
-  try {
-    const tab = sessionStorage.getItem("hardline.tab.id");
-    const [entry] = performance.getEntriesByType("navigation");
-    if (!tab || !entry || entry.type !== "reload") return;
-    navigator.serviceWorker?.ready
-      .then((registration) =>
-        registration.active?.postMessage({ type: "back", tab }),
-      )
-      .catch(() => {});
-  } catch (_) {}
-})();
+// flutter_rust_bridge, which loads the encryption library (vodozemac), runs
+// exactly one line through `new Function` once the library's script is in:
+// `window.wasm_bindgen = wasm_bindgen`. That alone would need 'unsafe-eval'
+// in the Content-Security-Policy, which would let any script on the page
+// turn text into code. So `Function` answers that one line itself, without
+// evaluating anything, and hands everything else to the real `Function`,
+// which the policy then refuses.
+{
+  const RealFunction = window.Function;
+  const exposeBindings = "window.wasm_bindgen = wasm_bindgen";
+  const AnsweringFunction = function Function(...args) {
+    if (args.length === 1 && args[0] === exposeBindings) {
+      return () => {
+        // The script declares `wasm_bindgen` with a top-level `let`, so it
+        // is a global name, but not a property of `window`.
+        window.wasm_bindgen = wasm_bindgen;
+      };
+    }
+    return new RealFunction(...args);
+  };
+  AnsweringFunction.prototype = RealFunction.prototype;
+  window.Function = AnsweringFunction;
+}
 
-_flutter.loader.load({
-  config: {
-    canvasKitBaseUrl: "canvaskit/",
-    fontFallbackBaseUrl: "fallback-fonts/",
-  },
-});
+// The app never runs inside another page. A page that framed it could lay
+// its own content over it and lead clicks onto Sign out or Verify. Servers
+// should forbid that themselves (`frame-ancestors 'none'`, docs/web.md), but
+// not every server sends that header.
+if (window.top !== window.self) {
+  const note = document.createElement("p");
+  note.style.cssText = "font: 15px sans-serif; color: #888; margin: 2em;";
+  note.textContent = "Hardline does not run inside another page. ";
+  const link = document.createElement("a");
+  link.href = window.location.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open it on its own.";
+  note.append(link);
+  document.body.append(note);
+} else {
+  // A reload tells the session worker (session_worker.js) at once that this
+  // tab is back, before the app has loaded, however long that takes on a slow
+  // connection: it then waits for the app to say which accounts it has open
+  // rather than taking the tab for closed.
+  (() => {
+    try {
+      const tab = sessionStorage.getItem("hardline.tab.id");
+      const [entry] = performance.getEntriesByType("navigation");
+      if (!tab || !entry || entry.type !== "reload") return;
+      navigator.serviceWorker?.ready
+        .then((registration) =>
+          registration.active?.postMessage({ type: "back", tab }),
+        )
+        .catch(() => {});
+    } catch (_) {}
+  })();
+
+  _flutter.loader.load({
+    config: {
+      canvasKitBaseUrl: "canvaskit/",
+      fontFallbackBaseUrl: "fallback-fonts/",
+    },
+  });
+}

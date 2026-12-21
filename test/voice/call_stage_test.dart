@@ -73,6 +73,12 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool get screenSharing => false;
 
   @override
+  bool get micBlocked => false;
+
+  @override
+  bool get showMicBlocked => false;
+
+  @override
   List<HiddenStream> get hiddenStreams => const [];
 
   @override

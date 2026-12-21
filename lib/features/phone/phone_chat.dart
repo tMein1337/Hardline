@@ -20,6 +20,10 @@ import '../search/search_card.dart';
 import '../search/search_query.dart';
 import '../shell/floating/side_card.dart';
 import '../shell/selection_providers.dart';
+import '../voice/call_controller_provider.dart';
+import '../voice/join_voice_action.dart';
+import '../voice/voice_joinability.dart';
+import '../voice/voice_participants_provider.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
@@ -190,6 +194,7 @@ class PhoneChatHeader extends ConsumerWidget {
             height: kPhoneTouchTarget,
             child: Center(child: const TransfersButton()),
           ),
+          _StartCallButton(header: header),
           if (pinsButton)
             _HeaderButton(
               key: const Key('chat_header_pins'),
@@ -238,6 +243,37 @@ class PhoneChatHeader extends ConsumerWidget {
       if (space != null) displaySafeName(space.getLocalizedDisplayname()),
       l10n.memberCount(count),
     ].join(' · ');
+  }
+}
+
+/// Starts a call where none runs and one may be started. A running call is
+/// joined from the strip under the header instead.
+class _StartCallButton extends ConsumerWidget {
+  const _StartCallButton({required this.header});
+
+  final RoomHeader header;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(callControllerProvider);
+    final live = ref.watch(voiceParticipantsProvider(header.id)).isNotEmpty;
+    final joinability = header.voiceJoinability;
+    final canStart =
+        joinability == VoiceJoinability.joinable ||
+        joinability == VoiceJoinability.needsEnabling;
+    if (!canStart || live) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        if (controller.isInCallFor(header.id)) return const SizedBox.shrink();
+        return _HeaderButton(
+          key: const Key('phone_chat_start_call'),
+          icon: Icons.call_outlined,
+          label: l10n.startCall,
+          onTap: () => joinVoiceCall(context, header.id, joinability),
+        );
+      },
+    );
   }
 }
 

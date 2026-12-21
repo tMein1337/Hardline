@@ -158,7 +158,7 @@ class RegistrationController extends Notifier<RegistrationState> {
         username: _username,
         password: _password,
         auth: auth,
-        initialDeviceDisplayName: 'Hardline (Windows)',
+        initialDeviceDisplayName: deviceDisplayName(),
       );
 
       // Registering signs the account in — `Client.init()` runs inside the SDK

@@ -27,7 +27,9 @@ LABEL org.opencontainers.image.title="Hardline (web)" \
 # The servers the app may connect to, for the Content-Security-Policy's
 # connect-src: your homeserver, for example "https://matrix.example.org".
 # The default allows any server over HTTPS.
-ENV HARDLINE_CONNECT_SRC="https:"
+# The default allows any server: https: for the homeserver, wss: for the
+# LiveKit server of a call (a CSP's https: does not cover wss://).
+ENV HARDLINE_CONNECT_SRC="https: wss:"
 
 # The Strict-Transport-Security header. Empty sends none, for a proxy that
 # sets its own.

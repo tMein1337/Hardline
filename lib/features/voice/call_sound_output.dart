@@ -17,6 +17,9 @@ import 'call_sounds.dart';
 // ---------------------------------------------------------------------------
 
 /// Plays [sound] through winmm's `PlaySound`, straight from memory.
+/// The web build's player; never reached on the desktop.
+void playBrowserCallSound(CallSound sound) {}
+
 void playWindowsCallSound(CallSound sound) => _WindowsPlayer.play(sound);
 
 typedef _PlaySoundNative = Int32 Function(Pointer<Void>, IntPtr, Uint32);

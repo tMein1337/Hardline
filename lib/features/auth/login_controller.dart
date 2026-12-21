@@ -4,7 +4,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -14,8 +15,25 @@ import 'browser_login.dart';
 import 'login_form_state.dart';
 import '../../l10n/l10n.dart';
 
-/// Shown to the homeserver in the user's device list.
-const _deviceDisplayName = 'Matrix Client (Windows)';
+/// The name a new session gets in the account's list of sessions, here and
+/// in every other client: "Hardline (Web)", "Hardline (macOS)" and so on.
+///
+/// It names where the session runs, so that someone looking through that
+/// list can tell their browser from their PC, and a session they do not
+/// recognise stands out.
+String deviceDisplayName() => 'Hardline (${_platformName()})';
+
+String _platformName() {
+  if (kIsWeb) return 'Web';
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.windows => 'Windows',
+    TargetPlatform.macOS => 'macOS',
+    TargetPlatform.linux => 'Linux',
+    TargetPlatform.android => 'Android',
+    TargetPlatform.iOS => 'iOS',
+    TargetPlatform.fuchsia => 'Fuchsia',
+  };
+}
 
 /// Turns what the user typed into a homeserver URL.
 ///
@@ -176,7 +194,7 @@ class LoginController extends Notifier<LoginFormState> {
         LoginType.mLoginPassword,
         identifier: AuthenticationUserIdentifier(user: username.trim()),
         password: password,
-        initialDeviceDisplayName: _deviceDisplayName,
+        initialDeviceDisplayName: deviceDisplayName(),
       );
 
       state = LoginFormState(options: state.options, check: state.check);
@@ -282,7 +300,7 @@ class LoginController extends Notifier<LoginFormState> {
         await client.login(
           LoginType.mLoginToken,
           token: token,
-          initialDeviceDisplayName: _deviceDisplayName,
+          initialDeviceDisplayName: deviceDisplayName(),
         );
       }
 

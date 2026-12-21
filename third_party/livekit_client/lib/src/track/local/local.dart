@@ -205,7 +205,11 @@ abstract class LocalTrack extends Track {
         mediaStream,
         mediaStreamTrack,
       ) {
-    mediaStreamTrack.onEnded = () {
+    _watchEnded(mediaStreamTrack);
+  }
+
+  void _watchEnded(rtc.MediaStreamTrack track) {
+    track.onEnded = () {
       logger.fine('MediaStreamTrack.onEnded()');
       events.emit(TrackEndedEvent(track: this));
     };
@@ -360,6 +364,10 @@ abstract class LocalTrack extends Track {
 
     // set new stream & track to this object
     updateMediaStreamAndTrack(newStream, newTrack);
+    // Hardline patch: upstream watched only the first browser track for its
+    // end, so a microphone unplugged or revoked after any restart (every
+    // unmute in a browser is one) went unnoticed.
+    _watchEnded(newTrack);
 
     if (processor != null) {
       await setProcessor(processor);

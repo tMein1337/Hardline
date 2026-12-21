@@ -16,7 +16,6 @@ import '../devtools/devtools_dialog.dart';
 import '../export/export_dialog.dart';
 import '../report_content.dart';
 import '../../../l10n/l10n.dart';
-import '../../voice/calls_available.dart';
 
 /// The "…" at the end of the chat header: what is done to the conversation
 /// as a whole rather than to one message.
@@ -65,7 +64,7 @@ List<CardAction> chatMoreActions(
       icon: Icons.event_outlined,
       onTap: () => jumpToDate(host, ref, room),
     ),
-    if (room.directChatMatrixID case final partner? when callsAvailable) ...[
+    if (room.directChatMatrixID case final partner?) ...[
       CardAction(
         key: const Key('chat_more_direct_voice'),
         label: l10n.ringPartnerVoice(_firstName(room, partner)),

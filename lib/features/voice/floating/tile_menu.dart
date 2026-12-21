@@ -9,6 +9,7 @@ import '../../activity/activity_prefs_controller.dart';
 import '../../common/context_card.dart';
 import '../../common/mx_avatar.dart';
 import '../../people/person_cards.dart';
+import '../../phone/phone_layout.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../live_participant.dart';
@@ -187,7 +188,8 @@ class TileMenu extends ConsumerWidget {
                   .set(focused ? null : tile.key),
             ),
           ),
-          if (tile.isVideo)
+          // A phone has no full-screen tile: its large one already is.
+          if (tile.isVideo && !isPhoneLayout(context))
             ContextMenuRow(
               action: CardAction(
                 key: const Key('tile_fullscreen'),

@@ -20,7 +20,7 @@ case "$value" in
         exit 1
         ;;
 esac
-if [ "$value" = "https:" ]; then
+if [ "$value" = "https: wss:" ] || [ "$value" = "https:" ]; then
     echo "hardline: HARDLINE_CONNECT_SRC is not set, so the app may connect to any server over HTTPS. Set it to your homeserver to allow only that one (docs/docker.md)." >&2
 fi
 # Allowed, but a source that is not an https:// (or wss://) address may let

@@ -42,7 +42,6 @@ import '../voice/widgets/stream_badges.dart';
 import 'for_you.dart';
 import 'home_prefs.dart';
 import '../../l10n/l10n.dart';
-import '../voice/calls_available.dart';
 
 /// Widest the cards get, however wide the window.
 const kHomeMaxWidth = 720.0;
@@ -131,10 +130,18 @@ class _HomeViewState extends ConsumerState<HomeView> {
     final spaceId = widget.spaceId;
     final provider = _layoutOf(spaceId);
     final layout = ref.watch(provider);
-    final visible = layout.visible;
     // On a phone the sides are narrower, and the end of the list stays clear
     // of the tab bar laid over it.
     final phone = isPhoneLayout(context);
+    // There Live now is the first thing on Home while a call runs, and
+    // nothing at all while none does. Not while editing: the card has to be
+    // there to be moved or hidden.
+    final noCalls =
+        phone && !_editing && _liveIn(ref, _scope(ref, spaceId)).isEmpty;
+    final visible = [
+      for (final card in layout.visible)
+        if (!(noCalls && card == HomeCard.live)) card,
+    ];
     final listPadding = phone
         ? EdgeInsets.fromLTRB(
             12,
@@ -844,6 +851,7 @@ class _LiveRow extends ConsumerWidget {
     final names = people.take(3).map((p) => displaySafeName(p.displayName));
     final more = people.length - names.length;
     final controller = ref.watch(callControllerProvider);
+    final phone = isPhoneLayout(context);
 
     return _Row(
       key: Key('home_live_${room.id}'),
@@ -866,22 +874,30 @@ class _LiveRow extends ConsumerWidget {
           ],
         ],
       ),
-      trailing: !callsAvailable
-          ? null
-          : ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => controller.isInCallFor(room.id)
-                  ? JoinPill(label: l10n.leave, onTap: controller.leave)
-                  : JoinPill(
-                      label: l10n.join,
-                      onTap: () => joinFromActivity(
-                        context,
-                        ref,
-                        room.id,
-                        room.voiceJoinability,
-                      ),
-                    ),
-            ),
+      trailing: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => controller.isInCallFor(room.id)
+            // A phone goes back into its call; leaving is done there.
+            ? phone
+                  ? JoinPill(
+                      key: Key('home_live_open_${room.id}'),
+                      label: l10n.open,
+                      height: kPhoneTouchTarget,
+                      onTap: () => openCall(ref, room.id),
+                    )
+                  : JoinPill(label: l10n.leave, onTap: controller.leave)
+            : JoinPill(
+                key: Key('home_live_join_${room.id}'),
+                height: phone ? kPhoneTouchTarget : 26,
+                label: l10n.join,
+                onTap: () => joinFromActivity(
+                  context,
+                  ref,
+                  room.id,
+                  room.voiceJoinability,
+                ),
+              ),
+      ),
     );
   }
 }

@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_prefs_controller.dart';
 import '../../activity/widgets/user_context_menu.dart';
@@ -72,61 +75,64 @@ class UserAudioMenu extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final deviceId in participant.deviceIds) ...[
-              // Only labelled when there is more than one: naming the device is
-              // noise for the overwhelmingly common single-device case, and
-              // essential when someone is connected twice with two different
-              // microphones.
-              if (participant.deviceIds.length > 1)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    l10n.deviceDeviceId(deviceId),
-                    style: context.text.fieldLabel,
+            // Not where the browser keeps every voice at full volume
+            // (iPhone and iPad): muting for me below still works there.
+            if (browserCanSetVolume())
+              for (final deviceId in participant.deviceIds) ...[
+                // Only labelled when there is more than one: naming the device is
+                // noise for the overwhelmingly common single-device case, and
+                // essential when someone is connected twice with two different
+                // microphones.
+                if (participant.deviceIds.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      l10n.deviceDeviceId(deviceId),
+                      style: context.text.fieldLabel,
+                    ),
+                  ),
+                _VolumeSlider(
+                  label: l10n.voice2,
+                  icon: Icons.mic,
+                  value: prefs.forDevice(deviceId).micVolume,
+                  enabled: !prefs.locallyMuted,
+                  // Live while dragging, written once on release: the audio has
+                  // to follow the thumb, but SharedPreferences must not be hit
+                  // at 60Hz.
+                  onChanged: (value) => notifier.setUserMicVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                    commit: false,
+                  ),
+                  onChangeEnd: (value) => notifier.setUserMicVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
                   ),
                 ),
-              _VolumeSlider(
-                label: l10n.voice2,
-                icon: Icons.mic,
-                value: prefs.forDevice(deviceId).micVolume,
-                enabled: !prefs.locallyMuted,
-                // Live while dragging, written once on release: the audio has
-                // to follow the thumb, but SharedPreferences must not be hit
-                // at 60Hz.
-                onChanged: (value) => notifier.setUserMicVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                  commit: false,
+                const SizedBox(height: 12),
+                _VolumeSlider(
+                  label: l10n.screenShareAudio2,
+                  icon: Icons.volume_up,
+                  value: prefs.forDevice(deviceId).screenVolume,
+                  enabled: !prefs.locallyMuted && hasScreenAudio,
+                  disabledHint: hasScreenAudio
+                      ? null
+                      : l10n.personNotSharingAudio,
+                  onChanged: (value) => notifier.setUserScreenVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                    commit: false,
+                  ),
+                  onChangeEnd: (value) => notifier.setUserScreenVolume(
+                    participant.userId,
+                    deviceId,
+                    value,
+                  ),
                 ),
-                onChangeEnd: (value) => notifier.setUserMicVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _VolumeSlider(
-                label: l10n.screenShareAudio2,
-                icon: Icons.volume_up,
-                value: prefs.forDevice(deviceId).screenVolume,
-                enabled: !prefs.locallyMuted && hasScreenAudio,
-                disabledHint: hasScreenAudio
-                    ? null
-                    : l10n.personNotSharingAudio,
-                onChanged: (value) => notifier.setUserScreenVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                  commit: false,
-                ),
-                onChangeEnd: (value) => notifier.setUserScreenVolume(
-                  participant.userId,
-                  deviceId,
-                  value,
-                ),
-              ),
-            ],
+              ],
             const SizedBox(height: 4),
             // Not an audio control, but this is the menu people already
             // right-click somebody from, and a second one beside it would be a
@@ -234,15 +240,18 @@ class _VolumeSlider extends StatelessWidget {
             Expanded(
               child: Text(label.toUpperCase(), style: context.text.fieldLabel),
             ),
-            Text('${(value * 100).round()}%', style: context.text.timestamp),
+            Text(
+              '${(value.clamp(0.0, _max) * 100).round()}%',
+              style: context.text.timestamp,
+            ),
           ],
         ),
         Slider(
-          value: value.clamp(0.0, kMaxVolume),
+          value: value.clamp(0.0, _max),
           // 200% rather than 100%: a quiet speaker is a real problem, and
           // boosting them is the whole reason a per-user control beats the
-          // system mixer.
-          max: kMaxVolume,
+          // system mixer. A browser's audio element stops at 100%.
+          max: _max,
           // No `divisions`: continuous. The controller coalesces the resulting
           // burst of changes so the native audio channel is not flooded.
           activeColor: colors.volumeSliderActive,
@@ -256,3 +265,6 @@ class _VolumeSlider extends StatelessWidget {
     );
   }
 }
+
+/// How far a voice can be turned up: see the slider above.
+const double _max = kIsWeb ? 1.0 : kMaxVolume;

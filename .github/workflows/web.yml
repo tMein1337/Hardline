@@ -76,6 +76,9 @@ jobs:
       - name: Fallback fonts, served by the app itself
         run: tool/web/fetch_fonts.sh
 
+      - name: Call encryption worker
+        run: tool/web/build_e2ee_worker.sh
+
       - name: Build
         run: flutter build web --release
 
@@ -103,6 +106,10 @@ jobs:
           curl -sf -D headers -o /dev/null http://127.0.0.1:8080/
           grep -qi '^content-type: text/html' headers
           grep -qi "^content-security-policy: .*connect-src 'self' blob: https://matrix.example.org;" headers
+          if grep -i '^content-security-policy:' headers | grep -q "'unsafe-eval'"; then
+            echo "::error::The Content-Security-Policy allows 'unsafe-eval' again"
+            exit 1
+          fi
           grep -qi '^strict-transport-security: max-age=' headers
           grep -qi '^cross-origin-opener-policy: same-origin' headers
           # Hidden files of the build stay hidden.

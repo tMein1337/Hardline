@@ -16,13 +16,32 @@ sending end-to-end encrypted messages work. Not yet:
 - notifications while the app is closed (Web Push)
 - voice messages, local search (the server still searches
   unencrypted rooms), exporting and importing room keys
-- calls: their encryption runs in a worker script the web build does not
-  ship yet
 
-What a browser cannot do is left out of the app there, not greyed out: call
-buttons, the microphone in the composer, the Media tab, and the settings pages
-Voice and video, Overlay, Hotkeys, System and Updates. The language is chosen
-under Appearance instead.
+What a browser cannot do is left out of the app there, not greyed out: the
+microphone in the composer, the Media tab, and the settings pages Overlay,
+Hotkeys, System and Updates. The language is chosen under Appearance instead.
+
+## Calls
+
+Room calls and one-to-one calls work as on the desktop, end-to-end encrypted.
+What the browser lacks is left out by asking it, not by the screen size:
+
+- Screen sharing goes through the browser's own picker; phone browsers
+  cannot share. "Ask for audio when sharing" offers a tab's sound where the
+  browser can (Chrome, Edge).
+- The output device can be chosen where the browser allows it (not in
+  Safari), and per-person volume stops at 100% (not at all on iPhone and
+  iPad).
+- Push to talk works only while the tab is in front. There is no overlay and
+  no global hotkey.
+- A refused, missing or busy microphone does not end the call: it goes on
+  listen only, and a card says what to do and offers to try again.
+- The browser plays call audio only after the page was tapped once; closing
+  the tab during a call asks first.
+
+On a phone the call fills the screen and shrinks to a green bar above the
+tabs; Live now sits at the top of Home. The server's Content-Security-Policy
+must allow the LiveKit hosts, see [Serving](#serving).
 
 An account is open in one tab at a time; a second tab says so.
 
@@ -95,6 +114,7 @@ exact commands and uploads the result as `hardline-web`.
 flutter pub get
 tool/web/build_vodozemac.sh   # vodozemac for the browser, into web/pkg/
 tool/web/fetch_fonts.sh       # fallback fonts, into web/fallback-fonts/
+tool/web/build_e2ee_worker.sh # call encryption worker, web/e2ee.worker.dart.js
 flutter build web --release
 ```
 
@@ -117,7 +137,7 @@ hardline.example.org {
 	respond @hidden 404
 	file_server
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://matrix.example.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		Cross-Origin-Opener-Policy same-origin
@@ -130,12 +150,18 @@ hardline.example.org {
   own keeps the app from being pointed anywhere else. If your Matrix IDs use
   another domain than the homeserver (`@you:example.org` on
   `matrix.example.org`), list that domain too: the app looks the homeserver
-  up there. Add the LiveKit JWT service and SFU of your homeserver once calls
-  are used.
+  up there. For calls, add the LiveKit JWT service (`https://`) and the
+  LiveKit server (`wss://`) your homeserver names under
+  `org.matrix.msc4143.rtc_foci` in `/.well-known/matrix/client`.
 - `blob:` in `connect-src`: a file picked for sending or as a picture is
   read through its `blob:` address.
-- `'unsafe-eval'` is needed by the loader of the encryption library
-  (flutter_rust_bridge evaluates a short script to find it).
+- No `'unsafe-eval'`: the one line the loader of the encryption library
+  would evaluate is answered by `web/flutter_bootstrap.js` instead.
+- `frame-ancestors 'none'` keeps other sites from embedding the app. Without
+  these headers `index.html` still brings a looser policy of its own (any
+  HTTPS server in `connect-src`), and the app does not start inside another
+  page; the headers are still what keeps it to your homeserver.
+
 The app asks no one but your server and your homeserver for anything. Flutter
 would load its renderer (CanvasKit) and its fallback fonts (Roboto, and Noto
 for emoji, Chinese and other scripts) from Google, telling Google the
