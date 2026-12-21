@@ -67,8 +67,11 @@ class MessageBody extends StatelessWidget {
     if (event.messageType == MessageTypes.Location) {
       return LocationCard(event: event);
     }
-    if (isVerificationRequest(event)) {
-      return VerificationRequestRow(event: event, record: verification);
+    // Decided by the record, which is computed from the message as first
+    // sent: an edit cannot turn an ordinary message into a request card,
+    // nor a request into text.
+    if (verification case final record?) {
+      return VerificationRequestRow(event: event, record: record);
     }
     final kind = attachmentKindOf(event);
     if (kind == null) {

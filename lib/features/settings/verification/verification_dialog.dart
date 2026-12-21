@@ -27,9 +27,12 @@ part 'verification_floating.dart';
 /// only changes the first screen, because after that the protocol is
 /// symmetrical.
 class VerificationDialog extends ConsumerStatefulWidget {
-  const VerificationDialog({super.key, required this.session});
+  const VerificationDialog({super.key, required this.session, this.onGone});
 
   final VerificationSession session;
+
+  /// Called when the dialog leaves the tree, however it does. See [show].
+  final VoidCallback? onGone;
 
   /// Takes ownership of [session] and disposes it when the dialog closes.
   ///
@@ -44,14 +47,27 @@ class VerificationDialog extends ConsumerStatefulWidget {
   }) async {
     var current = session;
     while (true) {
-      final retry = await showDialog<bool>(
-        context: context,
-        // Dismissing by clicking away would silently abandon a verification
-        // the other side is still waiting on. Every exit goes through a
-        // button that cancels properly.
-        barrierDismissible: false,
-        builder: (_) => VerificationDialog(session: current),
-      );
+      // A dialog whose window closes under it (a chat in its own window) is
+      // torn down without being popped, and showDialog never returns then.
+      // Its state going away ends the wait instead, so the session is still
+      // cancelled and whoever awaits this is released.
+      final gone = Completer<bool?>();
+      final retry = await Future.any([
+        showDialog<bool>(
+          context: context,
+          // Dismissing by clicking away would silently abandon a
+          // verification the other side is still waiting on. Every exit
+          // goes through a button that cancels properly.
+          barrierDismissible: false,
+          builder: (_) => VerificationDialog(
+            session: current,
+            onGone: () {
+              if (!gone.isCompleted) gone.complete(null);
+            },
+          ),
+        ),
+        gone.future,
+      ]);
       await current.cancel();
       final ended = current;
       if (retry != true || !context.mounted) {
@@ -122,6 +138,7 @@ class _VerificationDialogState extends ConsumerState<VerificationDialog> {
   void dispose() {
     _session.removeListener(_onChanged);
     _recoveryKey.dispose();
+    widget.onGone?.call();
     super.dispose();
   }
 
