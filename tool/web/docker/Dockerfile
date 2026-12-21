@@ -12,8 +12,12 @@
 #
 # No RUN step, so the image builds for every platform the base image has
 # without emulation.
+#
+# The slim variant: nginx, envsubst and busybox, about 20 packages. The full
+# one adds curl, apk, image and XSLT libraries and modules nothing here uses,
+# each of them one more thing to patch.
 
-FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+FROM nginxinc/nginx-unprivileged:1.31-alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
 
 LABEL org.opencontainers.image.title="Hardline (web)" \
       org.opencontainers.image.description="Hardline, a Matrix client, as a web app" \
@@ -25,9 +29,13 @@ LABEL org.opencontainers.image.title="Hardline (web)" \
 # The default allows any server over HTTPS.
 ENV HARDLINE_CONNECT_SRC="https:"
 
+# The Strict-Transport-Security header. Empty sends none, for a proxy that
+# sets its own.
+ENV HARDLINE_HSTS="max-age=31536000"
+
 # nginx's entrypoint runs the check of the variable, then fills it in and
 # writes conf.d/default.conf.
-COPY --chmod=755 15-hardline-connect-src.sh /docker-entrypoint.d/
+COPY --chmod=755 15-hardline-connect-src.sh 25-hardline-config-written.sh /docker-entrypoint.d/
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=app . /srv/hardline/
 

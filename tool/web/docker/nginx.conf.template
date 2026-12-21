@@ -25,9 +25,17 @@ server {
     # checked with the server before use (a 304 when it is unchanged). An
     # update then reaches a tab on its next reload.
     add_header Cache-Control "no-cache" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: ${HARDLINE_CONNECT_SRC}; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: ${HARDLINE_CONNECT_SRC}; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
+    # A page that opened this one keeps no handle on it.
+    add_header Cross-Origin-Opener-Policy same-origin always;
+    # The proxy in front serves HTTPS, so the browser keeps to it from the
+    # second visit on, and a network in between cannot strip it to plain
+    # HTTP. Browsers ignore the header on plain HTTP, so trying the container
+    # on http://localhost is unaffected. HARDLINE_HSTS empty: no header (nginx
+    # leaves out a header whose value is empty).
+    add_header Strict-Transport-Security "${HARDLINE_HSTS}" always;
 
     gzip on;
     gzip_comp_level 5;
@@ -37,5 +45,11 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Hidden files of the build (such as .last_build_id) are not part of the
+    # app.
+    location ~ /\. {
+        return 404;
     }
 }
