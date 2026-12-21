@@ -16,6 +16,7 @@ import '../../common/mx_avatar.dart';
 import '../../shell/floating/floating_card.dart';
 import '../encryption/encryption_status.dart';
 import '../sessions_provider.dart';
+import '../../chat/verification_request.dart';
 import 'verification_dialog.dart';
 import 'verification_session.dart';
 import '../../../l10n/l10n.dart';
@@ -342,6 +343,10 @@ class _IncomingVerificationListenerState
   /// once the dialog closes, if it can still be answered, rather than lost.
   KeyVerification? _queued;
 
+  /// When [_queued] came in. The SDK keeps an unanswered request alive as
+  /// long as it syncs, so its ten minutes are counted here.
+  DateTime? _queuedAt;
+
   /// Ends [_showing] and brings up what [_queued] kept.
   void _dialogClosed() {
     _showing = false;
@@ -351,10 +356,15 @@ class _IncomingVerificationListenerState
   /// Puts [_queued] on the corner card once nothing is [_busy] any more.
   void _promoteQueued() {
     final queued = _queued;
+    final queuedAt = _queuedAt;
     if (!mounted || queued == null || _busy) return;
     _queued = null;
+    _queuedAt = null;
     if (queued.state != KeyVerificationState.askAccept ||
-        VerificationSession.wraps(queued)) {
+        VerificationSession.wraps(queued) ||
+        (queuedAt != null &&
+            DateTime.now().difference(queuedAt) >=
+                kVerificationRequestLifetime)) {
       return;
     }
     if (_pending != null) {
@@ -427,13 +437,26 @@ class _IncomingVerificationListenerState
     // answer; the request event says whom it is for.
     if (request.room case final room?) {
       final id = request.transactionId;
-      final event = id == null ? null : await room.getEventById(id);
+      Event? event;
+      try {
+        event = id == null ? null : await room.getEventById(id);
+      } catch (error) {
+        // Whom it is for cannot be told; its row in the chat still offers
+        // it to the right person.
+        debugPrint('Looking up a verification request failed: $error');
+        return;
+      }
       final to = event?.content.tryGet<String>('to');
-      if (to != room.client.userID) return;
-      if (!mounted) return;
+      if (to != room.client.userID || !mounted) return;
+      // Answered from the chat row meanwhile.
+      if (request.state != KeyVerificationState.askAccept ||
+          VerificationSession.wraps(request)) {
+        return;
+      }
     }
     if (_busy) {
       _queued = request;
+      _queuedAt = DateTime.now();
       return;
     }
     if (_pending != null) {
