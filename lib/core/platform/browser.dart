@@ -22,6 +22,26 @@ void writeBrowserValue(String key, String? value) {}
 
 void removeBrowserValues(String prefix) {}
 
+String? readTabValue(String key) => null;
+
+void writeTabValue(String key, String? value) {}
+
+void onPageLeave(void Function() leave, {required void Function() back}) {}
+
+void sendLogoutOnLeave(Uri homeserver, String accessToken) {}
+
+Future<void> startSessionWorker() async {}
+
+bool handSessionToWorker({
+  required Uri homeserver,
+  required String accessToken,
+  required String database,
+}) => false;
+
+void stashBrowserValues(String prefix) {}
+
+void unstashBrowserValues(String prefix) {}
+
 bool browserHasLocks() => true;
 
 void reloadPage() {}

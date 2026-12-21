@@ -3,12 +3,13 @@
 
 /// What the web build asks of the browser directly: a lock across tabs,
 /// deleting the IndexedDB database of an account's store, small per-account
-/// values in localStorage, the page's base address, reloading it, and
-/// downloads.
+/// values in localStorage and per-tab ones in sessionStorage, noticing the
+/// tab close, the page's base address, reloading it, and downloads.
 library;
 
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -229,6 +230,249 @@ void removeBrowserValues(String prefix) {
   }
 }
 
+@JS('sessionStorage')
+external _Storage? get _sessionStorage;
+
+/// The value at [key] in sessionStorage, which belongs to this tab alone and
+/// lives as long as it does: through a reload, but not into a new tab.
+String? readTabValue(String key) {
+  try {
+    return _sessionStorage?.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Stores [value] at [key] in sessionStorage; null removes it.
+void writeTabValue(String key, String? value) {
+  try {
+    final storage = _sessionStorage;
+    if (storage == null) return;
+    if (value == null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+    }
+  } catch (error) {
+    debugPrint('Could not store $key for this tab: $error');
+  }
+}
+
+@JS('window')
+external _EventTarget get _window;
+
+@JS('navigation')
+external _EventTarget? get _navigation;
+
+extension type _EventTarget._(JSObject _) implements JSObject {
+  external void addEventListener(String type, JSFunction listener);
+}
+
+extension type _NavigateEvent._(JSObject _) implements JSObject {
+  external String get navigationType;
+}
+
+extension type _PageTransitionEvent._(JSObject _) implements JSObject {
+  external bool get persisted;
+}
+
+/// Set once the app itself has asked the page to load again.
+bool _reloading = false;
+
+/// Calls [leave] when the page goes away: the tab closes, it moves on to
+/// another address, or it reloads, unless the app asked for the reload
+/// itself. (A reload from the browser's own button or key looks exactly like
+/// closing to the page: the Navigation API does not report those.)
+///
+/// [leave] runs inside `pagehide`, the last event a page gets for certain,
+/// so it may only start work, not wait for any. A page the browser kept in
+/// its back-forward cache and shows again calls [back] and then loads anew,
+/// so that it starts from what [leave] left behind rather than from the
+/// frozen state before it.
+void onPageLeave(void Function() leave, {required void Function() back}) {
+  try {
+    _navigation?.addEventListener(
+      'navigate',
+      ((_NavigateEvent event) {
+        if (event.navigationType == 'reload') _reloading = true;
+      }).toJS,
+    );
+    _window.addEventListener(
+      'pagehide',
+      ((JSAny? _) {
+        if (_reloading) return;
+        leave();
+      }).toJS,
+    );
+    _window.addEventListener(
+      'pageshow',
+      ((_PageTransitionEvent event) {
+        if (!event.persisted) return;
+        back();
+        _reload();
+      }).toJS,
+    );
+  } catch (error) {
+    debugPrint('Could not watch for the page closing: $error');
+  }
+}
+
+@JS('fetch')
+external JSPromise<JSAny?> _fetch(String url, _FetchInit init);
+
+extension type _FetchInit._(JSObject _) implements JSObject {
+  external factory _FetchInit({
+    String method,
+    JSAny headers,
+    bool keepalive,
+    String credentials,
+  });
+}
+
+/// Asks [homeserver] to end the session of [accessToken], in a request the
+/// browser finishes even after the page is gone (`keepalive`). Nobody waits
+/// for the answer.
+void sendLogoutOnLeave(Uri homeserver, String accessToken) {
+  try {
+    final url = homeserver.resolve('_matrix/client/v3/logout').toString();
+    _fetch(
+      url,
+      _FetchInit(
+        method: 'POST',
+        headers: {'Authorization': 'Bearer $accessToken'}.jsify()!,
+        keepalive: true,
+        credentials: 'omit',
+      ),
+    ).toDart.ignore();
+  } catch (error) {
+    debugPrint('Could not send the logout: $error');
+  }
+}
+
+@JS('navigator.serviceWorker')
+external _WorkerContainer? get _serviceWorkers;
+
+extension type _WorkerContainer._(JSObject _) implements JSObject {
+  external JSPromise<_WorkerRegistration> register(String url);
+  external JSPromise<_WorkerRegistration> get ready;
+}
+
+extension type _WorkerRegistration._(JSObject _) implements JSObject {
+  external _Worker? get active;
+}
+
+extension type _Worker._(JSObject _) implements JSObject {
+  external void postMessage(JSAny? message);
+}
+
+const _tabIdKey = 'hardline.tab.id';
+
+/// This tab's id, the same across reloads (sessionStorage), new with each
+/// tab.
+String? _tabId() {
+  var id = readTabValue(_tabIdKey);
+  if (id == null) {
+    final random = Random.secure();
+    id = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    writeTabValue(_tabIdKey, id);
+    // Storage that keeps nothing: without an id, no reload can be told apart.
+    if (readTabValue(_tabIdKey) != id) return null;
+  }
+  return id;
+}
+
+_Worker? _sessionWorker;
+
+/// Starts `session_worker.js`, which ends a session once its tab has closed
+/// for good (see there), and tells it this tab is back, in case it is
+/// waiting to end this tab's session after a reload.
+Future<void> startSessionWorker() async {
+  final tab = _tabId();
+  final workers = _serviceWorkers;
+  if (tab == null || workers == null) return;
+  try {
+    await workers.register('session_worker.js').toDart;
+    final worker = (await workers.ready.toDart).active;
+    if (worker == null) return;
+    worker.postMessage({'type': 'back', 'tab': tab}.jsify());
+    _sessionWorker = worker;
+  } catch (error) {
+    debugPrint('The session worker did not start: $error');
+  }
+}
+
+/// Hands a closing tab's session to the session worker, which ends it unless
+/// the tab is back soon. False when there is no worker to hand it to.
+bool handSessionToWorker({
+  required Uri homeserver,
+  required String accessToken,
+  required String database,
+}) {
+  final worker = _sessionWorker;
+  final tab = readTabValue(_tabIdKey);
+  if (worker == null || tab == null) return false;
+  try {
+    worker.postMessage(
+      {
+        'type': 'leave',
+        'tab': tab,
+        'homeserver': homeserver.toString(),
+        'token': accessToken,
+        'database': database,
+      }.jsify(),
+    );
+    return true;
+  } catch (error) {
+    debugPrint('Could not hand the session over: $error');
+    return false;
+  }
+}
+
+/// Moves the localStorage entries under [prefix] into sessionStorage, where
+/// they live only as long as the tab: back after a reload, gone with a
+/// closed tab.
+void stashBrowserValues(String prefix) {
+  try {
+    final storage = _localStorage;
+    final tab = _sessionStorage;
+    if (storage == null || tab == null) return;
+    final keys = [
+      for (var i = 0; i < storage.length; i++)
+        if (storage.key(i) case final key? when key.startsWith(prefix)) key,
+    ];
+    for (final key in keys) {
+      final value = storage.getItem(key);
+      if (value != null) tab.setItem(key, value);
+      storage.removeItem(key);
+    }
+  } catch (error) {
+    debugPrint('Could not stash $prefix*: $error');
+  }
+}
+
+/// Moves what [stashBrowserValues] put away under [prefix] back.
+void unstashBrowserValues(String prefix) {
+  try {
+    final storage = _localStorage;
+    final tab = _sessionStorage;
+    if (storage == null || tab == null) return;
+    final keys = [
+      for (var i = 0; i < tab.length; i++)
+        if (tab.key(i) case final key? when key.startsWith(prefix)) key,
+    ];
+    for (final key in keys) {
+      final value = tab.getItem(key);
+      if (value != null) storage.setItem(key, value);
+      tab.removeItem(key);
+    }
+  } catch (error) {
+    debugPrint('Could not bring back $prefix*: $error');
+  }
+}
+
 @JS('document.baseURI')
 external String get _baseUri;
 
@@ -240,7 +484,10 @@ Uri browserBaseUri() => Uri.parse(_baseUri);
 external void _reload();
 
 /// Loads the page again, which starts the app from the beginning.
-void reloadPage() => _reload();
+void reloadPage() {
+  _reloading = true;
+  _reload();
+}
 
 @JS('Blob')
 extension type _Blob._(JSObject _) implements JSObject {

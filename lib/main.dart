@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +26,7 @@ import 'features/accounts/account_registry.dart';
 import 'features/accounts/account_window_notice.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/accounts/active_client.dart';
+import 'features/accounts/browser_session.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
@@ -42,6 +45,9 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // First, so a problem report has the whole start.
   AppLog.install();
+  // Early: a tab that is reloading tells the session worker it is back
+  // before the worker ends its session (`browser_session.dart`).
+  if (kIsWeb) unawaited(startSessionWorker());
 
   // Puts this project's own licence into the same registry Flutter fills with
   // every package's, so `showLicensePage` under Settings -> About lists
@@ -196,6 +202,8 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
     );
     return;
   }
+  // Accounts that were to go when their tab closed, and whose tab is gone.
+  await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
   // Tabs take the place of windows: one with every account open refuses, as
   // a window would.
   final opened = await _claimAccount(readAccounts(prefs), null);

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../accounts/active_client.dart';
+import '../accounts/browser_session.dart';
 import 'login_controller.dart';
 import 'registration_flow.dart';
 import '../../l10n/l10n.dart';
@@ -143,6 +145,11 @@ class RegistrationController extends Notifier<RegistrationState> {
     try {
       final client = ref.read(clientProvider);
       await client.checkHomeserver(normalizeHomeserver(_homeserver));
+      // No box to tick here: a new account in a browser goes with its tab
+      // until "Stay logged in" is switched on under Security.
+      if (kIsWeb) {
+        setStaysLoggedIn(ref.read(activeClientProvider).storageKey, false);
+      }
 
       await client.register(
         username: _username,

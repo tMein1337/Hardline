@@ -47,9 +47,13 @@ class _BrowserValues implements AccountValues {
       writeBrowserValue('$_prefix$key', value);
 }
 
+/// What the keys of every account's values start with in the web build.
+const kBrowserValuesPrefix = 'hardline.values.';
+
 /// Where the web build keeps the values of the account whose client is
 /// called [clientName].
-String browserValuesPrefix(String clientName) => 'hardline.values.$clientName.';
+String browserValuesPrefix(String clientName) =>
+    '$kBrowserValuesPrefix$clientName.';
 
 /// Kept in memory only, for tests and for a client without a Hardline store.
 class MemoryAccountValues implements AccountValues {

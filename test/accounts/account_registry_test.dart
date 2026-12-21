@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
+import 'package:hardline/features/accounts/account_registry.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   const alice = AccountEntry(
@@ -106,6 +110,48 @@ void main() {
         expect(key, isNotEmpty);
         expect(key, matches(RegExp(r'^[0-9a-z]+$')));
       }
+    });
+  });
+
+  // A browser tab clearing away an account whose tab closed, before there is
+  // a provider container.
+  group('forgetAccount', () {
+    Future<SharedPreferences> prefsWith(AccountsState state) async {
+      SharedPreferences.setMockInitialValues({
+        'accounts_v1': jsonEncode(state.toJson()),
+      });
+      return SharedPreferences.getInstance();
+    }
+
+    test('removes the entry and moves active to one that is left', () async {
+      final prefs = await prefsWith(
+        const AccountsState(
+          entries: [alice, bob],
+          activeStorageKey: kDefaultStorageKey,
+        ),
+      );
+      await forgetAccount(prefs, kDefaultStorageKey);
+      expect(
+        readAccounts(prefs),
+        const AccountsState(entries: [bob], activeStorageKey: 'k2x9'),
+      );
+    });
+
+    test('leaves active alone when another account goes', () async {
+      final prefs = await prefsWith(
+        const AccountsState(
+          entries: [alice, bob],
+          activeStorageKey: kDefaultStorageKey,
+        ),
+      );
+      await forgetAccount(prefs, 'k2x9');
+      expect(
+        readAccounts(prefs),
+        const AccountsState(
+          entries: [alice],
+          activeStorageKey: kDefaultStorageKey,
+        ),
+      );
     });
   });
 }
