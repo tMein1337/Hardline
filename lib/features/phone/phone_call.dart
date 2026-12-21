@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_media_web.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
@@ -32,6 +34,7 @@ import '../voice/livekit_call_controller.dart';
 import '../voice/voice_joinability.dart';
 import '../voice/voice_participant.dart';
 import '../voice/voice_participants_provider.dart';
+import '../voice/voice_prefs_controller.dart';
 import '../voice/widgets/mic_blocked_card.dart';
 import '../voice/widgets/speaking_ring.dart';
 import '../voice/widgets/user_audio_menu.dart';
@@ -819,6 +822,30 @@ class _MoreSheet extends ConsumerWidget {
                         .update((p) => p.copyWith(showCameras: v)),
                   ),
                   const SettingsDivider(),
+                  // A phone browser cannot share; a desktop browser in a
+                  // narrow window, laid out like a phone, can.
+                  if (browserCanShareScreen())
+                    _SheetLink(
+                      key: const Key('phone_call_share'),
+                      icon: controller.screenSharing
+                          ? Icons.stop_screen_share_outlined
+                          : Icons.screen_share_outlined,
+                      label: controller.screenSharing
+                          ? l10n.stopSharingScreen
+                          : l10n.shareScreen,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        unawaited(
+                          controller.screenSharing
+                              ? controller.stopAllScreenShares()
+                              : controller.startBrowserScreenShare(
+                                  withAudio: ref
+                                      .read(voicePrefsProvider)
+                                      .askAudioWhenSharing,
+                                ),
+                        );
+                      },
+                    ),
                   _SheetLink(
                     key: const Key('phone_call_people'),
                     icon: Icons.group_outlined,

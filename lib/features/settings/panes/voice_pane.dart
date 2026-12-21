@@ -48,12 +48,14 @@ class VoicePane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final devices = ref.watch(audioDevicesProvider);
     final prefs = ref.watch(voicePrefsProvider);
-    // A phone browser has no keyboard to hold, no mouse to double-click
-    // with, no output to choose and nothing to share, and its call has no
-    // bars to hide: those rows go rather than sit there doing nothing.
+    // A phone has no keyboard to hold, no mouse to double-click with, and
+    // its call has no bars to hide: those rows go rather than sit there doing
+    // nothing. Output and sharing go by what the browser can do, not by the
+    // layout: a desktop browser in a narrow window is laid out like a phone
+    // and still shares and picks outputs, while iPhone browsers do neither.
     final phone = isPhoneLayout(context);
-    final chooseOutput = browserCanChooseAudioOutput() && !phone;
-    final share = browserCanShareScreen() && !phone;
+    final chooseOutput = browserCanChooseAudioOutput();
+    final share = browserCanShareScreen();
 
     List<Widget> more(List<Widget> children) => [
       const SizedBox(height: 16),

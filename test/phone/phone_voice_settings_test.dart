@@ -60,13 +60,23 @@ void main() {
   testWidgets('a phone leaves out what it has no use for', (tester) async {
     await pump(tester, phone: true);
     expect(find.text('MICROPHONE'), findsOneWidget);
-    expect(find.text('OUTPUT'), findsNothing);
     expect(find.byKey(const Key('voice_push_to_talk')), findsNothing);
     expect(find.byKey(const Key('call_hide_bars')), findsNothing);
     expect(find.byKey(const Key('call_show_cameras')), findsOneWidget);
     await openMore(tester);
     expect(find.text('Double-click a channel to join its call'), findsNothing);
-    expect(find.text('SCREEN SHARING'), findsNothing);
+  });
+
+  // By what the browser can do, not by the layout: a desktop browser in a
+  // narrow window still shares and picks outputs. (The desktop stand-in can
+  // do both.)
+  testWidgets('output and sharing follow the browser, not the width', (
+    tester,
+  ) async {
+    await pump(tester, phone: true);
+    expect(find.text('OUTPUT'), findsOneWidget);
+    await openMore(tester);
+    expect(find.text('SCREEN SHARING'), findsOneWidget);
   });
 
   testWidgets('a desktop keeps every row', (tester) async {
