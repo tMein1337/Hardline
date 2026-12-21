@@ -26,6 +26,23 @@ under Appearance instead.
 
 An account is open in one tab at a time; a second tab says so.
 
+## Stay logged in
+
+**Stay logged in** on the sign-in page is off by default, for a computer that
+is not yours. Off, the account lasts as long as its tab: closing the tab, or
+switching to another account, ends the session at the homeserver and deletes
+the account's messages, keys and settings from the browser. Reloading keeps
+it. Tick the box on your own device to stay logged in until you log out; it
+can be changed later under **Security**.
+
+Closing is noticed by a small service worker (`session_worker.js`), which
+waits a few seconds to tell a closed tab from a reload. If the browser quits
+at once, crashes, is offline or has no service workers (some private
+windows), the next start of Hardline in that browser finishes the logout.
+Without service workers, a reload logs you out too.
+An account whose logout keeps failing is deleted from the browser after a
+day all the same.
+
 ## Installing on your server
 
 1. Get the files: build them as below, or download the artifact
