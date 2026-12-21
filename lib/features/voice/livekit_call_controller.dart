@@ -1057,6 +1057,8 @@ class LiveKitCallController extends ChangeNotifier {
     try {
       await participant.setCameraEnabled(enabled);
       _cameraOn = enabled;
+      // A camera switched on afresh is the default, front one.
+      if (enabled) _cameraFront = true;
       notifyListeners();
       unawaited(_republishMembership());
     } catch (error, stack) {

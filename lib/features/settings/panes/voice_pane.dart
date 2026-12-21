@@ -221,7 +221,10 @@ class VoicePane extends ConsumerWidget {
             ],
           ),
         ),
-        if (!phone) ...[
+        // On a phone only while it is on, to switch it off: switched on in a
+        // wide window, it would otherwise keep the microphone silent with no
+        // way back from here.
+        if (!phone || prefs.pushToTalk) ...[
           const SizedBox(height: 24),
           SettingsLabel(l10n.pushToTalk),
           const _PushToTalkSettings(),

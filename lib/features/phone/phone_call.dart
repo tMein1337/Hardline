@@ -748,8 +748,17 @@ class _MoreSheet extends ConsumerWidget {
       builder: (context, _) {
         // The call ended under the sheet: the sheet goes with it.
         if (!controller.isInCall) {
+          // This sheet's own route, once: later rebuilds while it slides
+          // away must not take the route under it too.
+          final route = ModalRoute.of(context);
+          final navigator = Navigator.of(context);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) Navigator.of(context).maybePop();
+            if (route == null || !route.isActive) return;
+            if (route.isCurrent) {
+              navigator.pop();
+            } else {
+              navigator.removeRoute(route);
+            }
           });
           return const SizedBox.shrink();
         }
