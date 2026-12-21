@@ -165,9 +165,10 @@ Future<void> clearLeftAccounts(
     announceOpenDatabases();
   }
   // What the tab put away as it reloaded (`_leave`): back where the app looks
-  // for it. Only its own account's.
+  // for it. Only its own account's. Its lock first: the mark that keeps
+  // other tabs off it goes only once the lock does that instead.
   if (own != null) {
-    writeBrowserValue(_leavingKey(own), null);
+    if (await _takeOwnLock(own)) writeBrowserValue(_leavingKey(own), null);
     unstashBrowserValues(browserValuesPrefix(accountClientName(own)));
   }
   dropStashedValues(kBrowserValuesPrefix);
@@ -231,6 +232,16 @@ Future<void> clearLeftAccounts(
 /// tab starting does not clear away an account the first one switched away
 /// from and still lists.
 String _keptLock(String storageKey) => 'hardline-kept-$storageKey';
+
+/// Takes the lock of the account a reloaded tab is starting on, which the
+/// page before may still hold for a moment. `main` finds it held already.
+Future<bool> _takeOwnLock(String storageKey) async {
+  for (var attempt = 0; attempt < 15; attempt++) {
+    if (await accountLocks.tryAcquire(storageKey)) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+  return false;
+}
 
 /// The homeserver and token stored for [storageKey]'s account, read straight
 /// from its database, or null. The lock stays taken.
@@ -310,12 +321,19 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     if (key == null || key == _onScreen?.storageKey) return;
     _offScreen.remove(key);
     removeBrowserValues(browserValuesPrefix(database));
-    writeBrowserValue(_stayKey(key), null);
-    writeBrowserValue(_leavingKey(key), null);
-    final entry = ref.read(accountRegistryProvider).byKey(key);
-    if (entry == null) return;
-    unawaited(deleteAccountSettings(ref.read(prefsProvider), entry.userId));
-    unawaited(ref.read(accountRegistryProvider.notifier).remove(key));
+    unawaited(() async {
+      // From the list as it is now, not as this tab last read it: another
+      // tab may have added the account since.
+      final prefs = ref.read(prefsProvider);
+      await prefs.reload();
+      final entry = readAccounts(prefs).byKey(key);
+      if (entry != null) await deleteAccountSettings(prefs, entry.userId);
+      await ref.read(accountRegistryProvider.notifier).remove(key);
+      // Only once it is out of the list: without its choice, an account
+      // counts as one that stays.
+      writeBrowserValue(_stayKey(key), null);
+      writeBrowserValue(_leavingKey(key), null);
+    }());
   };
   if (_watching) return;
   _watching = true;
