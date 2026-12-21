@@ -70,8 +70,10 @@ String _leavingKey(String storageKey) => 'hardline.leaving.$storageKey';
 const _leavingFor = Duration(seconds: 45);
 
 /// Whether a tab handed [storageKey]'s account to the session worker a
-/// moment ago, so that it is not this tab's to open.
+/// moment ago, or this tab is ending it, so that it is not this tab's to
+/// open.
 bool accountIsLeaving(String storageKey) {
+  if (_ending.contains(storageKey)) return true;
   final since = int.tryParse(readBrowserValue(_leavingKey(storageKey)) ?? '');
   if (since == null) return false;
   final age = DateTime.now().millisecondsSinceEpoch - since;
@@ -122,8 +124,11 @@ void pageHasNoAccount() {
   announceOpenDatabases();
 }
 
-/// Starts the session worker, as early as the app can. Web only.
+/// Starts the session worker, and watches for the page going away, as early
+/// as the app can: a reload while the app is still starting is a reload too.
+/// Web only.
 void startBrowserSession() {
+  onPageLeave(_leave, back: _back);
   unawaited(
     startSessionWorker(
       // Nothing until the app is on an account: a reloading tab that said
@@ -181,6 +186,7 @@ Future<void> clearLeftAccounts(
   }
   dropStashedValues(kBrowserValuesPrefix);
   final accounts = readAccounts(prefs);
+  final databases = await browserDatabaseNames();
   Future<void> clearAway(
     String key,
     String? userId, {
@@ -192,7 +198,25 @@ Future<void> clearLeftAccounts(
     final stays = listed || key == kDefaultStorageKey
         ? staysLoggedIn(key)
         : false;
-    if (key == own || stays || accountIsLeaving(key)) return;
+    if (key == own || stays) return;
+    if (accountIsLeaving(key)) {
+      // Unless the session worker is done with it already: it deletes the
+      // database only once the session has ended. What is left is the
+      // entry, which no tab heard about while none was open.
+      final clientName = accountClientName(key);
+      if (databases == null || databases.contains(clientName)) return;
+      if (!listed || !await accountLocks.tryAcquire(key)) return;
+      try {
+        removeBrowserValues(browserValuesPrefix(clientName));
+        if (userId != null) await deleteAccountSettings(prefs, userId);
+        writeBrowserValue(_stayKey(key), null);
+        writeBrowserValue(_leavingKey(key), null);
+        await forgetAccount(prefs, key);
+      } finally {
+        await accountLocks.release(key);
+      }
+      return;
+    }
     if (!await accountLocks.tryAcquire(key)) return;
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
@@ -226,7 +250,7 @@ Future<void> clearLeftAccounts(
   }
   // Stores in no list: an account being added when its tab closed, or an
   // empty one a tab started on and left. Only those that were not to stay.
-  for (final name in await browserDatabaseNames()) {
+  for (final name in databases ?? const <String>[]) {
     final key = storageKeyForClientName(name);
     if (key == null || accounts.byKey(key) != null) continue;
     if (key == tabAccount()) continue;
@@ -281,7 +305,9 @@ ActiveClient? _onScreen;
 /// screen yet: in no list, so only a closing tab can take them along.
 final _adding = <String, Client>{};
 
-bool _watching = false;
+/// Accounts this tab switched away from and is ending (`_endAccount`): not
+/// to be switched back to meanwhile.
+final _ending = <String>{};
 
 /// Notes an account that "Add account" has signed in, until it is on screen
 /// or [forgetAddedSession] is called because it was dropped.
@@ -305,7 +331,15 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     final session = _sessionOf(previous.client);
     final registry = ref.read(accountRegistryProvider.notifier);
     final prefs = ref.read(prefsProvider);
-    unawaited(_endAccount(previous.storageKey, session, registry, prefs));
+    _ending.add(previous.storageKey);
+    unawaited(
+      _endAccount(
+        previous.storageKey,
+        session,
+        registry,
+        prefs,
+      ).whenComplete(() => _ending.remove(previous.storageKey)),
+    );
   }
   _adding.remove(active.storageKey);
   _onScreen = active;
@@ -321,9 +355,6 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     removeBrowserValues(browserValuesPrefix(database));
     unawaited(_forget(key, registry, prefs));
   };
-  if (_watching) return;
-  _watching = true;
-  onPageLeave(_leave, back: _back);
 });
 
 /// Ends an account the tab switched away from: logs it out, without waiting,
@@ -341,8 +372,13 @@ Future<void> _endAccount(
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   // Another tab may have it by now: then it is that tab's, and nothing here
-  // touches it.
-  if (!await accountLocks.tryAcquire(storageKey)) return;
+  // touches it. (Nor if this tab has it on screen again, which [_ending]
+  // keeps from happening.)
+  if (accountLocks.holds(storageKey) ||
+      _onScreen?.storageKey == storageKey ||
+      !await accountLocks.tryAcquire(storageKey)) {
+    return;
+  }
   try {
     if (session != null) sendLogout(session.homeserver, session.token);
     final clientName = accountClientName(storageKey);
@@ -392,14 +428,15 @@ LeftSession? _sessionOf(Client client) {
 /// database unless a page of the site has that account open in time: the
 /// reloaded tab, or another one.
 ///
-/// A reload the page asked for itself ([reload]) keeps them all where they
-/// are, but for the values of the one on screen, put away for the reloaded
-/// page to find.
+/// That goes for a reload the page asked for itself ([reload]) too: should
+/// the tab close before the reloaded page starts, the worker still ends
+/// them.
 ///
 /// Without the worker, the one on screen and those being added end here and
-/// now, reload or not, since the page cannot tell. The database of the one
-/// on screen stays for the next start to clear, which ends the session again
-/// should this request not get through.
+/// now, unless the page asked for the reload; a reload from the browser
+/// looks the same as closing then. The database of the one on screen stays
+/// for the next start to clear, which ends the session again should this
+/// request not get through.
 void _leave({required bool reload}) {
   final now = '${DateTime.now().millisecondsSinceEpoch}';
   writeTabValue(_leftAt, now);
@@ -417,9 +454,8 @@ void _leave({required bool reload}) {
     // tab opens or clears it.
     writeBrowserValue(_leavingKey(active!.storageKey), now);
   }
-  if (reload) return;
   final sessions = [?activeSession, ...adding];
-  if (sessions.isEmpty || handSessionsToWorker(sessions)) return;
+  if (sessions.isEmpty || handSessionsToWorker(sessions) || reload) return;
   writeTabValue(_tabMarker, null);
   if (active != null) writeBrowserValue(_leavingKey(active.storageKey), null);
   if (activeSession != null) {
@@ -433,9 +469,13 @@ void _leave({required bool reload}) {
 
 /// A page shown again from the back-forward cache, about to load anew: what
 /// [_leave] handed over may be gone already, so its account is cleared away
-/// as for a closed tab rather than opened.
+/// as for a closed tab rather than opened. Nothing is left on screen for the
+/// reload's own [_leave] to hand over or mark again.
 void _back() {
   final own = readTabValue(_tabMarker);
   if (own != null) writeBrowserValue(_leavingKey(own), null);
   writeTabValue(_tabMarker, null);
+  _onScreen = null;
+  _startingOn = null;
+  _adding.clear();
 }

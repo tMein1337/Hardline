@@ -13,24 +13,36 @@
 // nothing. A session whose account a page has open by then stays: the
 // reloaded tab, or another tab that has it. Otherwise the worker logs it out
 // at its homeserver and deletes its database. While a page of the site is
-// still starting (has not said hello yet), it waits on, up to MAX_WAIT_MS,
-// so a slow reload is not taken for a closed tab.
+// still starting (has not said hello yet), it waits on, up to MAX_WAIT_MS.
+// A reload of the closing tab says so as soon as it loads ("back", from
+// flutter_bootstrap.js), long before the app runs: for it, the worker waits
+// as long as the app takes to start, up to BACK_WAIT_MS, so a slow
+// connection does not end the session a reload is meant to keep. Should the
+// browser stop the worker sooner, the next start of the app ends it.
 //
 // It handles no requests: no `fetch` listener, so the app loads as it would
 // without it.
 
-// Everything, the logout included, well below what browsers let a worker
-// spend on one event (Firefox stops it after about 30 seconds).
+// Without a reload to wait for, everything, the logout included, stays well
+// below what browsers let a worker spend on one event (Firefox stops it after
+// about 30 seconds).
 const GRACE_MS = 6000;
 const STEP_MS = 2000;
 const MAX_WAIT_MS = 15000;
 const FETCH_MS = 8000;
+const BACK_WAIT_MS = 120000;
 
 /** Page (client id) -> the databases it has open, as it last said. */
 const openBy = new Map();
 
 /** Database -> the session waiting to be settled. */
 const leaving = new Map();
+
+/** Page -> the tab it reloads, for a page that is back but not started. */
+const backFrom = new Map();
+
+/** Page -> what to call once it has said hello. */
+const helloFrom = new Map();
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
@@ -42,10 +54,31 @@ self.addEventListener("message", (event) => {
   const page = event.source && event.source.id;
   if (message.type === "hello" && page) {
     openBy.set(page, new Set((message.open || []).map(String)));
+    backFrom.delete(page);
+    helloFrom.get(page)?.();
+    return;
+  }
+  if (message.type === "back" && page && message.tab) {
+    backFrom.set(page, String(message.tab));
+    // Keeps the worker running while the page starts, where the browser
+    // lets an event do that.
+    event.waitUntil(
+      new Promise((resolve) => {
+        helloFrom.set(page, resolve);
+        setTimeout(resolve, BACK_WAIT_MS);
+      }).then(() => {
+        helloFrom.delete(page);
+        backFrom.delete(page);
+      }),
+    );
     return;
   }
   if (message.type !== "leave" || !Array.isArray(message.sessions)) return;
-  if (page) openBy.delete(page);
+  if (page) {
+    openBy.delete(page);
+    backFrom.delete(page);
+  }
+  const tab = message.tab ? String(message.tab) : null;
   const since = Date.now();
   const settling = [];
   for (const raw of message.sessions) {
@@ -56,7 +89,7 @@ self.addEventListener("message", (event) => {
     };
     if (!session.database) continue;
     leaving.set(session.database, session);
-    settling.push(settle(session, page, since));
+    settling.push(settle(session, page, tab, since));
   }
   event.waitUntil(askWho(page).then(() => Promise.allSettled(settling)));
 });
@@ -67,7 +100,7 @@ async function askWho(leaver) {
   }
 }
 
-async function settle(session, leaver, since) {
+async function settle(session, leaver, tab, since) {
   await sleep(GRACE_MS);
   for (;;) {
     if (leaving.get(session.database) !== session) return;
@@ -76,8 +109,18 @@ async function settle(session, leaver, since) {
       leaving.delete(session.database);
       return;
     }
+    const waited = Date.now() - since;
+    const reloading =
+      tab !== null &&
+      others.some(
+        (page) => backFrom.get(page.id) === tab && !openBy.has(page.id),
+      );
+    if (reloading && waited < BACK_WAIT_MS) {
+      await sleep(STEP_MS);
+      continue;
+    }
     const starting = others.some((page) => !openBy.has(page.id));
-    if (!starting || Date.now() - since >= MAX_WAIT_MS) break;
+    if (!starting || waited >= MAX_WAIT_MS) break;
     await sleep(STEP_MS);
   }
   leaving.delete(session.database);

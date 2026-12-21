@@ -51,16 +51,16 @@ extension type _IdbInfo._(JSObject _) implements JSObject {
   external String? get name;
 }
 
-/// The names of this site's IndexedDB databases; none where the browser
+/// The names of this site's IndexedDB databases, or null where the browser
 /// cannot list them.
-Future<List<String>> browserDatabaseNames() async {
+Future<List<String>?> browserDatabaseNames() async {
   try {
     final factory = _indexedDb;
-    if (factory == null) return const [];
+    if (factory == null) return null;
     final infos = await factory.databases().toDart;
     return [for (final info in infos.toDart) ?info.name];
   } catch (_) {
-    return const [];
+    return null;
   }
 }
 
@@ -569,6 +569,9 @@ bool handSessionsToWorker(List<LeftSession> sessions) {
     worker.postMessage(
       {
         'type': 'leave',
+        // A reload of this tab says so as soon as it loads
+        // (`web/flutter_bootstrap.js`), long before the app runs.
+        'tab': ?readTabValue(_tabIdKey),
         'sessions': [
           for (final session in sessions)
             {

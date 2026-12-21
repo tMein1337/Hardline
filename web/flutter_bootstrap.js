@@ -9,6 +9,23 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
+// A reload tells the session worker (session_worker.js) at once that this
+// tab is back, before the app has loaded, however long that takes on a slow
+// connection: it then waits for the app to say which accounts it has open
+// rather than taking the tab for closed.
+(() => {
+  try {
+    const tab = sessionStorage.getItem("hardline.tab.id");
+    const [entry] = performance.getEntriesByType("navigation");
+    if (!tab || !entry || entry.type !== "reload") return;
+    navigator.serviceWorker?.ready
+      .then((registration) =>
+        registration.active?.postMessage({ type: "back", tab }),
+      )
+      .catch(() => {});
+  } catch (_) {}
+})();
+
 _flutter.loader.load({
   config: {
     canvasKitBaseUrl: "canvaskit/",

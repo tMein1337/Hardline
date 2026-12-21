@@ -14,7 +14,7 @@ Future<void> releaseBrowserLock(String name) async {}
 
 Future<void> deleteBrowserDatabase(String name) async {}
 
-Future<List<String>> browserDatabaseNames() async => const [];
+Future<List<String>?> browserDatabaseNames() async => null;
 
 Uri browserBaseUri() => Uri.base;
 
