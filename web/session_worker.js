@@ -30,6 +30,8 @@ const GRACE_MS = 6000;
 const STEP_MS = 2000;
 const MAX_WAIT_MS = 15000;
 const FETCH_MS = 8000;
+// Shorter than a tab keeps others off the account it handed over (_leavingFor
+// in lib/features/accounts/browser_session.dart).
 const BACK_WAIT_MS = 120000;
 
 /** Page (client id) -> the databases it has open, as it last said. */

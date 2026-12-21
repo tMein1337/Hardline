@@ -65,9 +65,9 @@ void setStaysLoggedIn(String storageKey, bool stay) =>
 /// it, it may be a reloading tab's, and no other tab opens or clears it.
 String _leavingKey(String storageKey) => 'hardline.leaving.$storageKey';
 
-/// Longer than the session worker ever waits (`web/session_worker.js`), and
-/// than a reload takes to claim its account.
-const _leavingFor = Duration(seconds: 45);
+/// Longer than the session worker ever waits for a reload (`BACK_WAIT_MS`
+/// in `web/session_worker.js`), and than [_reloadWithin].
+const _leavingFor = Duration(seconds: 150);
 
 /// Whether a tab handed [storageKey]'s account to the session worker a
 /// moment ago, or this tab is ending it, so that it is not this tab's to
