@@ -920,15 +920,10 @@ class LiveKitCallController extends ChangeNotifier {
       final before = _micMuted;
       _micMuted = false;
       if (persist) {
-        // Remembered and heard like any unmute, once the browser gave it.
-        // Refused again, the earlier state stands: a later "Try again"
-        // must not send a microphone they had muted.
-        if (await retryMicrophone()) {
-          if (!_micMuted) {
-            onSelfMuteChanged?.call(false);
-            _cue(CallSound.unmute);
-          }
-        } else if (_micBlocked) {
+        // Remembered and heard like any unmute once the browser gave it;
+        // the retry does both. Refused again, the earlier state stands: a
+        // later "Try again" must not send a microphone they had muted.
+        if (!await retryMicrophone() && _micBlocked) {
           _micMuted = before;
           notifyListeners();
         }
@@ -1069,6 +1064,12 @@ class LiveKitCallController extends ChangeNotifier {
       await _levels.start(room);
       // Named only now: see the same step in `join`.
       await applyAudioDevices();
+      // Heard now: remembered and cued like any unmute, whether it came
+      // from the card or the mic button.
+      if (!_micMuted && !_deafened) {
+        onSelfMuteChanged?.call(false);
+        _cue(CallSound.unmute);
+      }
       notifyListeners();
       return true;
     } catch (error, stack) {
@@ -2284,6 +2285,14 @@ class LiveKitCallController extends ChangeNotifier {
         // itself; without this the button would go on saying "Mic" while
         // nothing is sent. Every removal of the app's own is either the
         // leave or happens with the blocked state already set.
+        // Likewise the camera: taken by another app, or its permission
+        // taken back. Turned off from inside, it is already off by now.
+        if (event.publication.source == lk.TrackSource.camera &&
+            _status == CallStatus.connected &&
+            _cameraOn) {
+          _cameraOn = false;
+          unawaited(_republishMembership());
+        }
         if (kIsWeb &&
             event.publication.source == lk.TrackSource.microphone &&
             _status == CallStatus.connected &&
