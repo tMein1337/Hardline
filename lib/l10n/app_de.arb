@@ -2319,6 +2319,8 @@
   "verifyRowElsewhereSub": "Aus einer anderen Sitzung von dir gesendet.",
   "verifyRowExpired": "Verifizierungsanfrage abgelaufen",
   "verifyRowExpiredSub": "Sie lässt sich nicht mehr beantworten.",
+  "verifyRowFinished": "Verifizierung abgeschlossen",
+  "verifyRowNotTrustedHere": "{who} ist auf diesem Computer noch nicht verifiziert.",
   "verifyRowMismatch": "Die Codes stimmten nicht überein.",
   "verifyRowNoAnswer": "{who} hat nicht rechtzeitig geantwortet.",
   "verifyRowOpenSub": "Vergleicht Emoji, um sicher zu sein, dass Nachrichten wirklich von {who} kommen.",

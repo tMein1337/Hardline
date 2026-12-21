@@ -4528,6 +4528,13 @@
   "verifyRowElsewhereSub": "Sent from another of your sessions.",
   "verifyRowExpired": "Verification request expired",
   "verifyRowExpiredSub": "It can no longer be answered.",
+  "verifyRowFinished": "Verification finished",
+  "verifyRowNotTrustedHere": "{who} is not verified on this computer yet.",
+  "@verifyRowNotTrustedHere": {
+    "placeholders": {
+      "who": {}
+    }
+  },
   "verifyRowMismatch": "The codes did not match.",
   "verifyRowNoAnswer": "{who} did not answer in time.",
   "@verifyRowNoAnswer": {

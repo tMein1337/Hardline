@@ -287,6 +287,11 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
         subtitle = null;
         mark = _Mark.verified;
         actions = const [];
+      case VerificationRowState.finishedUntrusted:
+        title = l10n.verifyRowFinished;
+        subtitle = l10n.verifyRowNotTrustedHere(who);
+        mark = _Mark.ended;
+        actions = [_verifyAgain(who)];
       case VerificationRowState.cancelled:
         final end = record.end;
         title = l10n.verifyRowCancelled;

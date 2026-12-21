@@ -171,6 +171,10 @@ enum VerificationRowState {
   /// Went through.
   verified,
 
+  /// The room says it went through, but this computer does not trust the
+  /// other person's keys (yet): say so, and offer to verify here.
+  finishedUntrusted,
+
   /// Declined, or stopped by either side.
   cancelled,
 
@@ -240,6 +244,9 @@ VerificationRowState verificationRowState({
         ? VerificationRowState.cancelled
         : VerificationRowState.active;
   }
+  // Finished somewhere this computer cannot vouch for (another session, or
+  // before a restart): neither green nor "did not answer".
+  if (end != null) return VerificationRowState.finishedUntrusted;
   if (!fresh) return VerificationRowState.expired;
   if (mine) {
     if (!fromThisDevice) return VerificationRowState.elsewhere;

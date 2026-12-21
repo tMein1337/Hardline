@@ -283,7 +283,17 @@ void main() {
     test('a done claim alone is not a green shield', () {
       expect(
         state(end: const VerificationEnd.done(), settled: true),
-        VerificationRowState.expired,
+        VerificationRowState.finishedUntrusted,
+      );
+      // Nor, hours later, a request nobody answered.
+      expect(
+        state(
+          mine: true,
+          fromThisDevice: true,
+          end: const VerificationEnd.done(),
+          age: const Duration(hours: 3),
+        ),
+        VerificationRowState.finishedUntrusted,
       );
       expect(
         state(end: const VerificationEnd.done(), otherVerified: true),
@@ -382,6 +392,7 @@ void main() {
       await pump(tester, request(), end: const VerificationEnd.done());
 
       expect(find.text('Alice is verified'), findsNothing);
+      expect(find.text('Verification finished'), findsOneWidget);
       expect(find.text('Verify Alice'), findsOneWidget);
     });
 
