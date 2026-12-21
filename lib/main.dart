@@ -24,6 +24,7 @@ import 'features/accounts/account_registry.dart';
 import 'features/accounts/account_window_notice.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/accounts/active_client.dart';
+import 'features/accounts/browser_session.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
 import 'features/settings/device_encryption.dart';
@@ -42,6 +43,9 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // First, so a problem report has the whole start.
   AppLog.install();
+  // Early: a tab that is reloading tells the session worker it is back
+  // before the worker ends its session (`browser_session.dart`).
+  if (kIsWeb) startBrowserSession();
 
   // Puts this project's own licence into the same registry Flutter fills with
   // every package's, so `showLicensePage` under Settings -> About lists
@@ -196,6 +200,15 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
     );
     return;
   }
+  // Accounts that were to go when their tab closed, and whose tab is gone.
+  // Should that fail (storage full, say), the app starts all the same; the
+  // next start tries again.
+  try {
+    await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
+  } catch (error) {
+    debugPrint('Clearing away closed tabs\' accounts failed: $error');
+    await forgetTabAccount();
+  }
   // Tabs take the place of windows: one with every account open refuses, as
   // a window would.
   final opened = await _claimAccount(readAccounts(prefs), null);
@@ -268,10 +281,27 @@ Future<_Launch> _claimAccount(
   }
 
   final candidates = {
+    // In a browser, the account this tab had on screen before it reloaded,
+    // even one not signed in yet.
+    ?(kIsWeb ? tabAccount() : null),
     bootStorageKey(accounts),
     for (final entry in accounts.entries) entry.storageKey,
   };
+  var leaving = false;
+  final own = kIsWeb ? tabAccount() : null;
   for (final key in candidates) {
+    // In a browser: an account a closed tab handed over a moment ago, to be
+    // logged out unless that tab is reloading, or any other that does not
+    // stay, which lives only in its own tab (`browser_session.dart`).
+    if (kIsWeb && key != own && !canSwitchTo(key)) {
+      leaving = true;
+      continue;
+    }
+    if (await accountLocks.tryAcquire(key)) return _Claimed(key);
+  }
+  // Then a store of its own, and the sign-in screen, rather than a refusal.
+  if (leaving) {
+    final key = generateStorageKey();
     if (await accountLocks.tryAcquire(key)) return _Claimed(key);
   }
   return _Refused(

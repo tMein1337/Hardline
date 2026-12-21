@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -12,7 +13,9 @@ import '../../core/providers/injected_providers.dart';
 import '../../theme/palettes.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
+import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
+import '../accounts/browser_session.dart';
 import '../chat/backgrounds/chat_background.dart';
 import '../settings/widgets/hardline_mark.dart';
 import '../shell/floating/floating_card.dart';
@@ -57,7 +60,10 @@ class LoginScreen extends ConsumerStatefulWidget {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => LoginScreen(pending: pending)),
     );
-    if (added != true) await actions.cancelAddAccount(pending);
+    if (added != true) {
+      forgetAddedSession(pending.storageKey);
+      await actions.cancelAddAccount(pending);
+    }
   }
 
   @override
@@ -76,6 +82,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       text: ref.read(prefsProvider).getString(_lastHomeserverKey) ?? '',
     );
     _homeserver.addListener(_homeserverChanged);
+    // Signing in again on a listed account that stays keeps that choice
+    // (one from before there was a choice stayed). Any other store starts
+    // unticked, whatever someone before chose for it.
+    if (kIsWeb && widget.pending == null) {
+      final key = ref.read(activeClientProvider).storageKey;
+      _stay =
+          ref.read(accountRegistryProvider).byKey(key) != null &&
+          staysLoggedIn(key);
+    }
     // Signing in here for the first time: the tour follows. Not when this
     // screen adds a second account to a window that is already open.
     if (widget.pending == null) {
@@ -117,6 +132,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// Which kind of attempt is running, for where to put the spinner.
   bool _viaBrowser = false;
+
+  /// "Stay logged in", in a browser only. Off unless ticked: a browser is as
+  /// often someone else's computer as one's own (`browser_session.dart`).
+  bool _stay = false;
 
   Future<void> _submit() {
     setState(() => _viaBrowser = false);
@@ -235,8 +254,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final login = ref.read(loginControllerProvider.notifier);
     final prefs = ref.read(prefsProvider);
     final accounts = ref.read(accountActionsProvider.notifier);
+    // Before the attempt: once it succeeds the account is live, and a tab
+    // closed right then must already know whether it goes along.
+    // Should the browser not store it, an account would count as staying
+    // whatever the box says: no attempt then. A failed attempt puts back
+    // what was stored: the choice belongs to a sign-in that worked.
+    final stayKey = kIsWeb
+        ? pending?.storageKey ?? ref.read(activeClientProvider).storageKey
+        : '';
+    final storedChoice = kIsWeb ? storedStayChoice(stayKey) : null;
+    if (kIsWeb && !setStaysLoggedIn(stayKey, _stay)) {
+      login.showError(l10n.webNoStorage);
+      return;
+    }
 
+    // In no list until it is on screen: a tab closed before then takes it
+    // along once it has a session (`browser_session.dart`). Noted before the
+    // attempt, which hands out the session well before it returns.
+    if (pending != null) noteAddedSession(pending.storageKey, pending.client);
     final ok = await signIn(login, homeserver, pending?.client);
+    if (kIsWeb && !ok) restoreStayChoice(stayKey, storedChoice);
 
     if (homeserver.isNotEmpty) {
       await prefs.setString(_lastHomeserverKey, homeserver);
@@ -335,7 +372,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
             ),
           ),
-          const SizedBox(height: 22),
+          if (kIsWeb) ...[
+            const SizedBox(height: 14),
+            _StayLoggedIn(
+              value: _stay,
+              onChanged: state.busy
+                  ? null
+                  : (value) => setState(() => _stay = value),
+            ),
+            const SizedBox(height: 18),
+          ] else
+            const SizedBox(height: 22),
           FilledButton(
             key: const Key('login_submit'),
             style: primaryButton,
@@ -749,6 +796,79 @@ class _ErrorBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The box under the password: whether this browser keeps the account once
+/// the tab is closed.
+class _StayLoggedIn extends StatelessWidget {
+  const _StayLoggedIn({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final onChanged = this.onChanged;
+    return Semantics(
+      checked: value,
+      enabled: onChanged != null,
+      label: l10n.stayLoggedIn,
+      onTap: onChanged == null ? null : () => onChanged(!value),
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: onChanged == null ? null : () => onChanged(!value),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                key: const Key('login_stay_logged_in'),
+                value: value,
+                onChanged: onChanged == null
+                    ? null
+                    : (checked) => onChanged(checked ?? false),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                // Neutral, like the app's switches: ticking it is a choice,
+                // not the way forward.
+                activeColor: colors.switchOn,
+                checkColor: colors.switchThumb,
+                side: BorderSide(
+                  color: colors.textHeader.withValues(alpha: 0.4),
+                  width: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.stayLoggedIn,
+                    style: context.text.messageBody.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    l10n.onlyOnYourOwnDevice,
+                    style: context.text.subtitle.copyWith(
+                      fontSize: context.text.sized(12),
+                      color: colors.textFaint,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

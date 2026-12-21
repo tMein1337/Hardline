@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_settings_store.dart';
+import '../../accounts/active_client.dart';
+import '../../accounts/browser_session.dart';
 import '../../chat/widgets/link_confirmation.dart';
 import '../device_encryption.dart';
 import '../security_prefs.dart';
@@ -63,12 +65,50 @@ class SecurityPane extends ConsumerWidget {
               ref.read(securityPrefsProvider.notifier).setConfirmLinks(value),
         ),
         if (prefs.confirmLinks) const _TrustedSites(),
+        if (kIsWeb) ...[
+          const SizedBox(height: 22),
+          SettingsLabel(l10n.dataBrowser),
+          const _StayLoggedIn(),
+        ],
         if (!kIsWeb) ...[
           const SizedBox(height: 22),
           SettingsLabel(l10n.dataDevice),
           const _DeviceEncryptionCard(),
           const _Leftovers(),
         ],
+      ],
+    );
+  }
+}
+
+/// "Stay logged in" for the account on screen, in a browser: the same choice
+/// as the box at sign-in (`browser_session.dart`).
+class _StayLoggedIn extends ConsumerStatefulWidget {
+  const _StayLoggedIn();
+
+  @override
+  ConsumerState<_StayLoggedIn> createState() => _StayLoggedInState();
+}
+
+class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
+  @override
+  Widget build(BuildContext context) {
+    final storageKey = ref.watch(
+      activeClientProvider.select((active) => active.storageKey),
+    );
+    final stay = staysLoggedIn(storageKey);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsToggleRow(
+          key: const Key('security_stay_logged_in'),
+          value: stay,
+          title: l10n.stayLoggedIn,
+          subtitle: stay ? l10n.stayLoggedInOn : l10n.stayLoggedInOff,
+          onChanged: (value) =>
+              setState(() => setStaysLoggedIn(storageKey, value)),
+        ),
+        SettingsDetails(l10n.stayLoggedInDetails, label: l10n.whatThisProtects),
       ],
     );
   }

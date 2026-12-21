@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bootstrap/app_router.dart';
 import 'features/accounts/account_windows.dart';
+import 'features/accounts/browser_session.dart';
 import 'features/phone/browser_safe_area.dart';
 import 'features/shell/chat_window_views.dart';
 import 'features/shell/chat_windows.dart';
@@ -46,6 +47,7 @@ class HardlineApp extends ConsumerWidget {
     if (!ref.watch(isAccountWindowProvider)) ref.watch(trayEffectsProvider);
     ref.watch(windowTitleEffectsProvider);
     ref.watch(windowGeometryEffectsProvider);
+    if (kIsWeb) ref.watch(browserSessionEffectsProvider);
     // The chat windows draw beside the main window, under the same
     // ProviderScope (features/shell/chat_windows.dart).
     return ViewAnchor(

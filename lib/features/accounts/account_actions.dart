@@ -19,6 +19,7 @@ import 'account_settings_store.dart';
 import 'account_registry.dart';
 import 'account_windows.dart';
 import 'active_client.dart';
+import 'browser_session.dart';
 import '../../l10n/l10n.dart';
 
 /// How long a call teardown may hold up an account switch.
@@ -97,6 +98,21 @@ class AccountActions extends Notifier<AccountActionState> {
     final target = ref.read(accountRegistryProvider).byKey(storageKey);
     if (target == null) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) return;
+    // In a browser, an account that does not stay lives only in the tab it
+    // is on screen in (`browser_session.dart`): one this tab is not on is
+    // another tab's, or being ended.
+    if (kIsWeb && !canSwitchTo(storageKey)) return;
+    // Another tab may have cleared it away since this one read the list.
+    if (kIsWeb) {
+      final prefs = ref.read(prefsProvider);
+      await prefs.reload();
+      if (readAccounts(prefs).byKey(storageKey) == null) {
+        await ref.read(accountRegistryProvider.notifier).remove(storageKey);
+        return;
+      }
+      // Another switch may have started meanwhile.
+      if (state.busy) return;
+    }
     // A window opened for one account stays on it: switching would leave that
     // account without a window and might open one that another window has.
     if (ref.read(isAccountWindowProvider)) return;
@@ -352,6 +368,7 @@ class AccountActions extends Notifier<AccountActionState> {
       // on the signed-out account with its storage still on disk.
       String? next;
       for (final entry in remaining) {
+        if (kIsWeb && !canSwitchTo(entry.storageKey)) continue;
         if (!await accountLocks.isOpenElsewhere(entry.storageKey)) {
           next = entry.storageKey;
           break;
@@ -394,6 +411,8 @@ class AccountActions extends Notifier<AccountActionState> {
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
     if (entry == null) return;
+    // Being logged out and deleted already (`browser_session.dart`).
+    if (kIsWeb && accountIsLeaving(storageKey)) return;
 
     state = AccountActionState(
       busy: true,

@@ -198,7 +198,9 @@ class AccountsState {
 /// next one reuse a directory that a slow teardown has not finished deleting.
 String generateStorageKey([Random? random]) {
   final source = random ?? Random.secure();
-  final value = source.nextInt(1 << 32).toRadixString(36);
-  final salt = source.nextInt(1 << 32).toRadixString(36);
+  // Not `1 << 32`: compiled to JavaScript, that is 0, and `nextInt` throws.
+  const range = 0x100000000;
+  final value = source.nextInt(range).toRadixString(36);
+  final salt = source.nextInt(range).toRadixString(36);
   return '$value$salt';
 }

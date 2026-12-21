@@ -14,6 +14,7 @@ import '../../theme/theme_context.dart';
 import '../../theme/theme_controller.dart';
 import '../settings/system/system_prefs.dart';
 import 'account_windows.dart';
+import 'browser_session.dart';
 
 /// Runs a window that only says why it has no account to show, and closes.
 ///
@@ -25,6 +26,9 @@ void runAccountWindowNotice({
   required String Function() title,
   required String Function() message,
 }) {
+  // In a browser: this page opens no account, which the session worker
+  // should know rather than wait for it to.
+  if (kIsWeb) pageHasNoAccount();
   runApp(
     ProviderScope(
       overrides: [prefsProvider.overrideWithValue(prefs)],

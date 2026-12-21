@@ -43,6 +43,18 @@ const _maxCachedFileSize = 10 * 1024 * 1024;
 String _clientNameFor(String storageKey) =>
     storageKey == kDefaultStorageKey ? _baseName : '$_baseName-$storageKey';
 
+/// The name of [storageKey]'s client: its database's name in a browser.
+String accountClientName(String storageKey) => _clientNameFor(storageKey);
+
+/// The storage key whose client is called [clientName], or null for a name
+/// that is not one of an account's.
+String? storageKeyForClientName(String clientName) {
+  if (clientName == _baseName) return kDefaultStorageKey;
+  if (!clientName.startsWith('$_baseName-')) return null;
+  final key = clientName.substring(_baseName.length + 1);
+  return RegExp(r'^[0-9a-z]+$').hasMatch(key) ? key : null;
+}
+
 /// Where the attachment cache used to live, before it moved into the database.
 ///
 /// Kept only so it can be cleaned up: see [HardlineStore] for why the files are
