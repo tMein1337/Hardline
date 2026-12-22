@@ -58,7 +58,7 @@ class CardAction {
   final bool danger;
 
   /// Set for the options of a choice: the current one gets a tick on the
-  /// right, and all of them can be reached with the keyboard.
+  /// right and the keyboard's focus, and the arrow keys move on from there.
   final bool? checked;
   final VoidCallback onTap;
   final Key? key;
@@ -340,6 +340,8 @@ class ContextMenuRow extends StatelessWidget {
     return Hoverable(
       key: action.key,
       focusable: action.checked != null,
+      autofocus: (action.checked ?? false) && !phone,
+      hoverFocuses: action.checked != null && !phone,
       onTap: () {
         Navigator.of(context).pop();
         action.onTap();

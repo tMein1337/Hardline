@@ -102,13 +102,16 @@ void main() {
       matching: find.byType(ContextMenuRow),
     );
     final before = tester.widget<ContextMenuRow>(row).action.label;
-    // The next half hour, one row down.
-    await tester.tapAt(tick + const Offset(0, 32));
+    expect(before, '22:00');
+    // The keyboard starts there too: the next half hour is one row down.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
     expect(
-      find.descendant(of: button, matching: find.text(before)),
-      findsNothing,
+      find.descendant(of: button, matching: find.text('22:30')),
+      findsOneWidget,
     );
   });
 
@@ -154,6 +157,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(shown(), '23:40');
     expect(start(), const Duration(hours: 23, minutes: 40));
+  });
+
+  testWidgets('Escape still closes the page after a time was typed', (
+    tester,
+  ) async {
+    var closed = 0;
+    await pump(
+      tester,
+      CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () => closed++,
+        },
+        child: const Focus(autofocus: true, child: NotificationsPane()),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('quiet_hours_start')),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, '2215');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(closed, 1);
+
+    // In the field Escape only takes back what was typed.
+    await tester.tap(field);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(closed, 2);
   });
 
   testWidgets('Chat keeps what few people change behind "more" rows', (

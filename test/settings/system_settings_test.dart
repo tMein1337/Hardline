@@ -227,7 +227,8 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    // The menu starts at the current choice, one below it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

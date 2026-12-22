@@ -164,7 +164,7 @@ class _TimeFieldState extends State<_TimeField> {
       );
       return;
     }
-    final typed = parseClockTime(_text.text);
+    final typed = parseClockTime(_text.text, current: widget.value);
     if (typed == null || typed == widget.value) {
       _reset();
     } else {
@@ -175,7 +175,21 @@ class _TimeFieldState extends State<_TimeField> {
 
   void _cancel() {
     _reset();
-    _focus.unfocus();
+    _leave();
+  }
+
+  /// Hands the focus to the page around the field. A plain unfocus gives it to
+  /// the route, outside the page's shortcuts, and Escape would no longer close
+  /// the settings.
+  void _leave() {
+    final page = _focus.ancestors
+        .where((node) => node is! FocusScopeNode && node.canRequestFocus)
+        .firstOrNull;
+    if (page == null) {
+      _focus.unfocus();
+    } else {
+      page.requestFocus();
+    }
   }
 
   void _openMenu() => showSettingsMenu<Duration>(
@@ -229,7 +243,8 @@ class _TimeFieldState extends State<_TimeField> {
                   focusNode: _focus,
                   // By default a finger beside the field leaves it focused,
                   // and the typed time unused.
-                  onTapOutside: (_) => _focus.unfocus(),
+                  onTapOutside: (_) => _leave(),
+                  onEditingComplete: _leave,
                   maxLines: 1,
                   keyboardType: TextInputType.datetime,
                   style: context.text.buttonLabel.copyWith(

@@ -47,15 +47,25 @@ final _clockTime = RegExp(r'^(\d{1,2})(?:[:.]?(\d{2}))?\s*(?:(am|pm)|uhr|h)?$');
 /// The time of day in [text] as somebody might type it: `22:15`, `22.15`,
 /// `2215`, `22`, `9:30 pm`. Null when it is none.
 ///
-/// Without am or pm it is read as 24-hour time, whatever [use24HourClock].
-Duration? parseClockTime(String text) {
+/// Without am or pm it is read as 24-hour time. With the 12-hour clock on
+/// (see [use24HourClock]) that would turn an evening into a morning, so an
+/// hour up to 12 is then taken in the same half of the day as [current].
+Duration? parseClockTime(String text, {Duration? current, bool? twentyFour}) {
   final match = _clockTime.firstMatch(
     text.trim().toLowerCase().replaceAll('a.m.', 'am').replaceAll('p.m.', 'pm'),
   );
   if (match == null) return null;
   var hour = int.parse(match[1]!);
   final minute = int.parse(match[2] ?? '0');
-  if (match[3] case final half?) {
+  var half = match[3];
+  if (half == null &&
+      current != null &&
+      !(twentyFour ?? use24HourClock) &&
+      hour >= 1 &&
+      hour <= 12) {
+    half = current.inHours < 12 ? 'am' : 'pm';
+  }
+  if (half != null) {
     if (hour < 1 || hour > 12) return null;
     hour = hour % 12 + (half == 'pm' ? 12 : 0);
   }
