@@ -60,6 +60,13 @@ class UnreadGroup {
   int get count => rooms.fold(0, (n, r) => n + r.notificationCount);
 
   int get unreadTotal => rooms.fold(0, (n, r) => n + r.unreadTotal);
+
+  /// The room a click opens: one with new messages, which the number is
+  /// about, before one only marked unread.
+  RoomListItem get target => rooms.firstWhere(
+    (r) => r.notificationCount > 0 || r.hasMention,
+    orElse: () => rooms.first,
+  );
 }
 
 /// Unread rooms, grouped the way the dock groups them.
@@ -1217,10 +1224,7 @@ class _UnreadBody extends ConsumerWidget {
               ref.read(selectedSpaceIdProvider.notifier).select(group.entry.id);
               ref
                   .read(selectedRoomIdsProvider.notifier)
-                  .select(
-                    spaceId: group.entry.id,
-                    roomId: group.rooms.first.id,
-                  );
+                  .select(spaceId: group.entry.id, roomId: group.target.id);
             },
             leading: group.entry.isHome || group.entry.isOther
                 ? SizedBox(

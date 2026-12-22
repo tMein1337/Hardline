@@ -12,6 +12,7 @@ import 'package:hardline/features/common/unread_badge.dart';
 import 'package:hardline/features/home/for_you.dart';
 import 'package:hardline/features/home/home_prefs.dart';
 import 'package:hardline/features/home/home_view.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -358,8 +359,8 @@ void main() {
       tester,
     ) async {
       await client.getRoomById(_room)!.markUnread(true);
-      client.addRoom('!busy:example.org', name: 'Busy').notificationCount = 3;
-      await pump(tester);
+      client.addRoom('!busy:example.org', name: 'Zebra').notificationCount = 3;
+      final c = await pump(tester);
       final row = find.byKey(const Key('home_unread_$kOtherRoomsId'));
       expect(
         find.descendant(of: row, matching: find.text('3')),
@@ -368,6 +369,14 @@ void main() {
       expect(find.byType(MarkedUnreadDot), findsNothing);
       // The marked room counts as one on top.
       expect(find.text('4 unread'), findsOneWidget);
+
+      // A click opens the messages the number is about.
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(
+        c.read(selectedRoomIdsProvider)[kOtherRoomsId],
+        '!busy:example.org',
+      );
     });
 
     testWidgets('lists what is for you and marks it read', (tester) async {
