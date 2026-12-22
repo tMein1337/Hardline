@@ -27,6 +27,7 @@ import 'pinned_banner.dart';
 import 'reaction_row.dart';
 import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The small bar of actions that appears over a message while it is hovered.
 ///
@@ -319,7 +320,7 @@ List<CardAction> messageSheetActions(
   final client = ref.read(clientProvider);
   final mine = original.senderId == client.userID;
   final targets = ref.read(composerTargetsProvider.notifier);
-  final messenger = ScaffoldMessenger.maybeOf(host);
+  final notices = Notices.maybeOf(host);
 
   return [
     if (canRelate)
@@ -349,7 +350,7 @@ List<CardAction> messageSheetActions(
         icon: Icons.copy_outlined,
         onTap: () async {
           await Clipboard.setData(ClipboardData(text: text));
-          messenger?.showSnackBar(SnackBar(content: Text(l10n.copied)));
+          notices?.done(l10n.copied);
         },
       ),
     if (canForward(original, shown))

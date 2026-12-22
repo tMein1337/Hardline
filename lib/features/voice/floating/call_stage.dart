@@ -15,6 +15,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
+import '../../common/notice.dart';
 import '../../common/mx_avatar.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/chat_window_scope.dart';
@@ -163,16 +164,18 @@ class _CallStageState extends ConsumerState<CallStage> {
                   _Bar(
                     visible: bars.top,
                     top: true,
-                    child: _TopBar(
-                      roomId: widget.roomId,
-                      count: controller.participants
-                          .map((p) => p.userId)
-                          .toSet()
-                          .length,
-                      since: started,
-                      pinned: prefs.alwaysShowTop ? null : _pinTop,
-                      showPin: prefs.pinButtons && prefs.hideBars,
-                      onPin: () => setState(() => _pinTop = !_pinTop),
+                    child: NoticeAnchor(
+                      child: _TopBar(
+                        roomId: widget.roomId,
+                        count: controller.participants
+                            .map((p) => p.userId)
+                            .toSet()
+                            .length,
+                        since: started,
+                        pinned: prefs.alwaysShowTop ? null : _pinTop,
+                        showPin: prefs.pinButtons && prefs.hideBars,
+                        onPin: () => setState(() => _pinTop = !_pinTop),
+                      ),
                     ),
                   ),
                   if (controller.showMicBlocked)

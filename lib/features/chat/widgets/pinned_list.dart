@@ -36,6 +36,7 @@ import 'attachment_icons.dart';
 import 'attachment_image.dart';
 import 'forward_dialog.dart';
 import 'reply_preview.dart';
+import '../../common/notice.dart';
 
 /// How many pins it takes before the list gets a search field. Below that the
 /// whole list fits on screen and a field would only push it down.
@@ -120,19 +121,13 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     List<String> Function(List<String> pins) apply, {
     required bool pin,
   }) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       await ref.read(sentPinsProvider.notifier).change(room, apply);
       return true;
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            pin
-                ? l10n.couldNotPinMessage(error)
-                : l10n.couldNotUnpinMessage(error),
-          ),
-        ),
+      notices?.failed(
+        pin ? l10n.couldNotPinMessage(error) : l10n.couldNotUnpinMessage(error),
       );
       return false;
     }

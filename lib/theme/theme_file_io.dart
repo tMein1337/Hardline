@@ -41,7 +41,7 @@ Future<String?> exportTheme(ThemeEntry entry) async {
 ///
 /// Throws [ThemeFileException] for a file that is not a readable theme, and a
 /// `FileSystemException` if it cannot be read at all; the pane turns both into
-/// one snack bar.
+/// one notice.
 Future<ThemeEntry?> importTheme() async {
   final file = await openFile(
     acceptedTypeGroups: [

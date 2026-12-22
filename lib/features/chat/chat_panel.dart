@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../common/measure_size.dart';
+import '../common/notice.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/side_card_button.dart';
 import '../phone/phone_call.dart';
@@ -200,21 +201,23 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FloatingCard(
-                  key: const Key('chat_header_card'),
-                  // The pins ride in the header's card, so the list below
-                  // makes room for them through the same measurement.
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ChatHeader(
-                        header: header,
-                        onClose: widget.onClose,
-                        onSwap: widget.onSwap,
-                      ),
-                      PinnedBanner(roomId: roomId),
-                    ],
+                NoticeAnchor(
+                  child: FloatingCard(
+                    key: const Key('chat_header_card'),
+                    // The pins ride in the header's card, so the list below
+                    // makes room for them through the same measurement.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ChatHeader(
+                          header: header,
+                          onClose: widget.onClose,
+                          onSwap: widget.onSwap,
+                        ),
+                        PinnedBanner(roomId: roomId),
+                      ],
+                    ),
                   ),
                 ),
                 // A running call, under the header on a phone: there is no

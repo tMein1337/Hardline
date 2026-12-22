@@ -185,7 +185,7 @@ ThemeData buildThemeData(
     // Everything below exists so that a surface nobody hand-styled still comes
     // out of the palette. Material 3 derives its own colours from the seeded
     // `ColorScheme`, and for a dark palette several of those land nowhere near
-    // it — `inverseSurface`, which a bare SnackBar uses, is near-white. Setting
+    // it — `inverseSurface`, for one, is near-white. Setting
     // these once is what stops each new dialog needing to remember.
     //
     // `surfaceTintColor: Colors.transparent` recurs for the same reason: M3
@@ -199,19 +199,6 @@ ThemeData buildThemeData(
       contentTextStyle: typography.messageBody,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(metrics.rowRadius * 3),
-        side: BorderSide(color: colors.divider),
-      ),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: colors.floatingSurface,
-      contentTextStyle: typography.messageBody.copyWith(
-        color: colors.textHeader,
-      ),
-      actionTextColor: colors.accent,
-      behavior: SnackBarBehavior.floating,
-      elevation: 8,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(metrics.rowRadius * 2),
         side: BorderSide(color: colors.divider),
       ),
     ),

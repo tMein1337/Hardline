@@ -45,6 +45,7 @@ import '../system/system_prefs.dart';
 import '../verification/sas_display.dart';
 import '../widgets/settings_layout.dart';
 import 'settings_file.dart';
+import '../../common/notice.dart';
 
 /// The controllers that read each key, to build again from what was
 /// imported. Account keys are by prefix.
@@ -116,7 +117,7 @@ String? _userId(ProviderContainer providers) {
 /// gone (settings closed), and a disposed ref throws.
 Future<void> exportSettingsFile(BuildContext context) async {
   final providers = ProviderScope.containerOf(context, listen: false);
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   final userId = _userId(providers);
   final options = await showDialog<_ExportOptions>(
     context: context,
@@ -136,9 +137,9 @@ Future<void> exportSettingsFile(BuildContext context) async {
       appVersion: kAppVersion,
     );
     await writeChosenText(path, text);
-    messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
+    notices.done(l10n.savedPath(path));
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    notices.failed(_describe(error));
   }
 }
 
@@ -148,7 +149,7 @@ Future<void> exportSettingsFile(BuildContext context) async {
 /// disposed ref would also leave the settings written but never reloaded.
 Future<void> importSettingsFile(BuildContext context) async {
   final providers = ProviderScope.containerOf(context, listen: false);
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   final SettingsFile file;
   try {
     final picked = await openFile(
@@ -159,7 +160,7 @@ Future<void> importSettingsFile(BuildContext context) async {
     if (picked == null) return;
     file = decodeSettingsFile(await picked.readAsString());
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    notices.failed(_describe(error));
     return;
   }
   if (!context.mounted) return;
@@ -182,9 +183,9 @@ Future<void> importSettingsFile(BuildContext context) async {
       userId: userId,
     );
     reloadSettings(result.changedKeys, providers.invalidate);
-    messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
+    notices.done(l10n.settingsImported);
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    notices.failed(_describe(error));
   }
 }
 

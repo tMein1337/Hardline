@@ -29,6 +29,7 @@ import '../room_tags.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The three pages of the dialog.
 enum RoomManageSection {
@@ -250,17 +251,13 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       // Gone from this account either way — the leave at the end succeeded or
       // the whole thing threw. What is left to say is which parts the server
       // refused, and that is worth showing rather than swallowing.
-      final messenger = ScaffoldMessenger.maybeOf(context);
+      final notices = Notices.maybeOf(context);
       _closeAndGoHome();
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n.removedButPartsFailed(
-              info.isSpace ? 'space' : 'room',
-              problems.length,
-              problems.first,
-            ),
-          ),
+      notices?.failed(
+        l10n.removedButPartsFailed(
+          info.isSpace ? 'space' : 'room',
+          problems.length,
+          problems.first,
         ),
       );
     } catch (error) {
@@ -821,9 +818,7 @@ class _Address extends StatelessWidget {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: alias));
             if (!context.mounted) return;
-            ScaffoldMessenger.maybeOf(
-              context,
-            )?.showSnackBar(SnackBar(content: Text(l10n.addressCopied)));
+            Notices.maybeOf(context)?.done(l10n.addressCopied);
           },
         ),
       ],

@@ -12,18 +12,19 @@ import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
 import '../voice/join_voice_action.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
 /// Returns its id, or null when the homeserver refused (reported in a
-/// snackbar).
+/// notice).
 ///
 /// Takes no WidgetRef: starting a chat waits for the homeserver, and the card
 /// it is usually started from has closed by then.
 Future<String?> messagePerson(BuildContext context, String userId) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   try {
     final roomId =
         client.getDirectChatFromUserId(userId) ??
@@ -31,9 +32,7 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
     openRoomIn(providers, roomId);
     return roomId;
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotStartChat(error))),
-    );
+    notices?.failed(l10n.couldNotStartChat(error));
     return null;
   }
 }
@@ -61,9 +60,9 @@ void mentionPerson(WidgetRef ref, String roomId, String displayName) =>
     ref.read(composerInsertProvider.notifier).insert(roomId, '@$displayName');
 
 Future<void> copyUserId(BuildContext context, String userId) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   await Clipboard.setData(ClipboardData(text: userId));
-  messenger?.showSnackBar(SnackBar(content: Text(l10n.userIDCopied)));
+  notices?.done(l10n.userIDCopied);
 }
 
 /// Whether a room can take a mention from here: joined, and not a space.
@@ -81,7 +80,7 @@ Future<void> ignorePerson(
   String userId,
   String name,
 ) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   // Taken now: [ref] may belong to a card that is gone once the dialog
   // returns.
   final client = ref.read(clientProvider);
@@ -108,9 +107,7 @@ Future<void> ignorePerson(
     // Direct chats stay: leaving them is a separate, visible choice.
     await client.ignoreUser(userId, leaveRooms: false);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotIgnoreName(name, error))),
-    );
+    notices?.failed(l10n.couldNotIgnoreName(name, error));
   }
 }
 
@@ -120,12 +117,10 @@ Future<void> unignorePerson(
   WidgetRef ref,
   String userId,
 ) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   try {
     await ref.read(clientProvider).unignoreUser(userId);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotStopIgnoring(userId, error))),
-    );
+    notices?.failed(l10n.couldNotStopIgnoring(userId, error));
   }
 }

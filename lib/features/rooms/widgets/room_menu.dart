@@ -27,6 +27,7 @@ import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Right-click on a room or space.
 ///
@@ -91,11 +92,11 @@ class _RoomMenu extends ConsumerWidget {
           label: l10n.copyLink,
           icon: Icons.link,
           onTap: () async {
-            final messenger = ScaffoldMessenger.maybeOf(host);
+            final notices = Notices.maybeOf(host);
             await Clipboard.setData(
               ClipboardData(text: 'https://matrix.to/#/$address'),
             );
-            messenger?.showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
+            notices?.done(l10n.linkCopied);
           },
         ),
         CardAction(
@@ -143,7 +144,7 @@ class _RoomMenu extends ConsumerWidget {
               action: l10n.leave,
             );
             if (!confirmed || !host.mounted) return;
-            final messenger = ScaffoldMessenger.maybeOf(host);
+            final notices = Notices.maybeOf(host);
             try {
               await providers.read(roomAdminProvider).leave(roomId);
               if (isSpace &&
@@ -153,9 +154,7 @@ class _RoomMenu extends ConsumerWidget {
                     .select(kHomeSpaceId);
               }
             } catch (error) {
-              messenger?.showSnackBar(
-                SnackBar(content: Text(l10n.couldNotLeaveError(error))),
-              );
+              notices?.failed(l10n.couldNotLeaveError(error));
             }
           },
         ),
@@ -190,17 +189,13 @@ class _NotifyChoice extends ConsumerWidget {
             selected: level,
             labelOf: (value) => value.label,
             onChanged: (value) async {
-              final messenger = ScaffoldMessenger.maybeOf(host);
+              final notices = Notices.maybeOf(host);
               try {
                 await ref
                     .read(notificationRulesProvider)
                     .setRoomLevel(roomId, value);
               } catch (error) {
-                messenger?.showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.couldNotChangeNotifications(error)),
-                  ),
-                );
+                notices?.failed(l10n.couldNotChangeNotifications(error));
               }
             },
           ),
@@ -218,11 +213,9 @@ class _NotifyChoice extends ConsumerWidget {
 /// failure is reported, since the card has closed by then.
 List<CardAction> roomListActions(BuildContext host, Room room) {
   void run(Future<void> Function() change) {
-    final messenger = ScaffoldMessenger.maybeOf(host);
+    final notices = Notices.maybeOf(host);
     change().catchError((Object error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotChangeRoom(error))),
-      );
+      notices?.failed(l10n.couldNotChangeRoom(error));
     });
   }
 

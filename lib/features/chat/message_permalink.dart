@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// The most `via` servers a permalink carries. Three is what the Matrix spec
 /// suggests and what other clients send: enough that one server being down
@@ -83,10 +84,10 @@ Uri permalinkForEvent(Room room, Event event) {
 /// menu's "Copy link" does. [host] must still be mounted when this runs:
 /// the menu that offered it is usually gone by then.
 Future<void> copyMessageLink(BuildContext host, Event event) async {
-  final messenger = ScaffoldMessenger.maybeOf(host);
+  final notices = Notices.maybeOf(host);
   final link = permalinkForEvent(event.room, event).toString();
   await Clipboard.setData(ClipboardData(text: link));
-  messenger?.showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
+  notices?.done(l10n.linkCopied);
 }
 
 /// Picks the servers a permalink names, the way the Matrix spec describes

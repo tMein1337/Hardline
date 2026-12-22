@@ -32,6 +32,7 @@ import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
 import '../../accounts/account_windows.dart';
 import '../widgets/account_window_buttons.dart';
+import '../../common/notice.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -354,7 +355,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
   }
 
   Future<void> _changePassword(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final result = await showDialog<(String, String)>(
       context: context,
       builder: (_) => const _PasswordDialog(),
@@ -363,11 +364,9 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final (old, next) = result;
     try {
       await ref.read(clientProvider).changePassword(next, oldPassword: old);
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.passwordChanged2)));
+      notices?.done(l10n.passwordChanged2);
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotChangePassword(error))),
-      );
+      notices?.failed(l10n.couldNotChangePassword(error));
     }
   }
 }

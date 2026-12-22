@@ -16,6 +16,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import 'pinned_dms.dart';
+import '../../common/notice.dart';
 
 /// A direct chat on its way to a pin zone.
 @immutable
@@ -217,21 +218,16 @@ class DmDraggable extends ConsumerWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final userId = container.read(clientProvider).userID;
     container.read(pinsOf(zone).notifier).unpin(data.roomId);
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: Text(l10n.unpinnedName(data.name)),
-          action: SnackBarAction(
-            label: l10n.undo,
-            onPressed: () {
-              if (container.read(clientProvider).userID != userId) return;
-              container.read(pinsOf(zone).notifier).place(data.roomId, index);
-            },
-          ),
-        ),
-      );
+    Notices.maybeOf(context)?.done(
+      l10n.unpinnedName(data.name),
+      action: NoticeAction(
+        label: l10n.undo,
+        onPressed: () {
+          if (container.read(clientProvider).userID != userId) return;
+          container.read(pinsOf(zone).notifier).place(data.roomId, index);
+        },
+      ),
+    );
   }
 }
 

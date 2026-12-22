@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import '../settings/widgets/text_prompt.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// What a report is about.
 enum ReportTarget { message, room, person }
@@ -32,12 +33,10 @@ Future<void> reportContent(
   );
   if (reason == null || !context.mounted) return;
   if (reason.isEmpty && target != ReportTarget.message) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.reportNeedsReason)));
+    Notices.maybeOf(context)?.failed(l10n.reportNeedsReason);
     return;
   }
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   try {
     switch (target) {
       case ReportTarget.message:
@@ -51,10 +50,8 @@ Future<void> reportContent(
       case ReportTarget.person:
         await client.reportUser(userId!, reason);
     }
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.reported)));
+    notices?.done(l10n.reported);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotReportError(error))),
-    );
+    notices?.failed(l10n.couldNotReportError(error));
   }
 }

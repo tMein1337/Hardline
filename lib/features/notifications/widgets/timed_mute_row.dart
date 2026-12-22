@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../notification_rules.dart';
 import '../timed_mute.dart';
+import '../../common/notice.dart';
 
 /// Under a room's notification level: "Mute for 1 h · 8 h · Until tomorrow",
 /// or, while muted, until when and a way to end it now.
@@ -33,11 +34,9 @@ class TimedMuteRow extends ConsumerWidget {
     final mutes = ref.read(timedMutesProvider);
 
     void run(Future<void> Function() change) {
-      final messenger = ScaffoldMessenger.maybeOf(host);
+      final notices = Notices.maybeOf(host);
       change().catchError((Object error) {
-        messenger?.showSnackBar(
-          SnackBar(content: Text(l10n.couldNotChangeNotifications(error))),
-        );
+        notices?.failed(l10n.couldNotChangeNotifications(error));
       });
     }
 

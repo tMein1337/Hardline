@@ -9,6 +9,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// Joins the room that replaced [room] (its tombstone names it) when this
 /// account is not in it yet, then opens it.
@@ -25,7 +26,7 @@ Future<void> followTombstone(BuildContext context, Room room) async {
   if (tombstone == null || target == null) return;
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   try {
     if (client.getRoomById(target)?.membership != Membership.join) {
       final server = tombstone.senderId.domain;
@@ -34,9 +35,7 @@ Future<void> followTombstone(BuildContext context, Room room) async {
     }
     openRoomIn(providers, target);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotJoinNew(error))),
-    );
+    notices?.failed(l10n.couldNotJoinNew(error));
   }
 }
 
@@ -65,14 +64,12 @@ Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
   final client = providers.read(clientProvider);
   final room = client.getRoomById(roomId);
   if (room == null) return false;
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   final ({String preferred, List<String> stable}) versions;
   try {
     versions = await serverRoomVersions(client);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotAskServer(error))),
-    );
+    notices?.failed(l10n.couldNotAskServer(error));
     return false;
   }
   if (!context.mounted) return false;
@@ -103,14 +100,10 @@ Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
       }
     }
     openRoomIn(providers, newId);
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.upgradedRoomVersionVersion(choice.version))),
-    );
+    notices?.done(l10n.upgradedRoomVersionVersion(choice.version));
     return true;
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotUpgradeError(error))),
-    );
+    notices?.failed(l10n.couldNotUpgradeError(error));
     return false;
   }
 }

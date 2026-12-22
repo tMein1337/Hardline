@@ -21,6 +21,7 @@ import 'mic_blocked_card.dart';
 import 'screen_share_menu.dart';
 import 'screen_source_picker.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Connection status and call controls, above the user footer.
 ///
@@ -393,15 +394,13 @@ Future<void> _pickAndShare(BuildContext context, WidgetRef ref) async {
   // takes the whole app down. The desktop's portal picks instead, in its
   // own dialog; see `WaylandScreencast`.
   if (WaylandScreencast.applies) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     if (await WaylandScreencast.isAvailable()) {
       await controller.startWaylandScreenShare(
         withSystemAudio: ref.read(voicePrefsProvider).shareAllProgramsAudio,
       );
     } else {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.screenSharingWaylandNeeds)),
-      );
+      notices?.failed(l10n.screenSharingWaylandNeeds);
     }
     return;
   }

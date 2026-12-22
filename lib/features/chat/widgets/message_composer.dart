@@ -48,6 +48,7 @@ import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
 import '../../../l10n/l10n.dart';
 import '../../shell/floating/first_start_tour.dart';
+import '../../common/notice.dart';
 
 /// The message input.
 ///
@@ -949,9 +950,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotShareLocation(error))),
-      );
+      Notices.maybeOf(context)?.failed(l10n.couldNotShareLocation(error));
     }
   }
 

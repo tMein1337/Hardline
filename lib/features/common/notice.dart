@@ -1,0 +1,397 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../theme/theme_context.dart';
+import 'context_card.dart';
+
+/// The widest a notice gets before its text wraps.
+const kNoticeMaxWidth = 480.0;
+
+/// Between the notice and what it hangs below, or the window's edge.
+const kNoticeGap = 12.0;
+
+enum NoticeKind {
+  /// Something worked: "Link copied".
+  done,
+
+  /// Nothing went wrong, but nothing happened either.
+  info,
+
+  /// Something did not work.
+  failed,
+}
+
+/// Short messages about what just happened, as a small card at the top of the
+/// conversation, below its header, where it covers neither the composer nor
+/// the newest messages. Used in place of Material's snack bars everywhere.
+///
+/// Look it up *before* an await: whatever asked may be gone afterwards, while
+/// this stays usable.
+///
+/// ```dart
+/// final notices = Notices.maybeOf(context);
+/// await Clipboard.setData(ClipboardData(text: link));
+/// notices?.done(l10n.linkCopied);
+/// ```
+class Notices {
+  const Notices._(this._overlay);
+
+  final OverlayState _overlay;
+
+  /// The notice each window shows. A window never shows two.
+  static final _current = Expando<OverlayEntry>();
+
+  /// The notices of the window [context] is in.
+  static Notices of(BuildContext context) => maybeOf(context)!;
+
+  static Notices? maybeOf(BuildContext context) {
+    final overlay = _overlayOf(context);
+    return overlay == null ? null : Notices._(overlay);
+  }
+
+  /// Through the navigator, since menus hand on the navigator's own context,
+  /// which is above its overlay.
+  static OverlayState? _overlayOf(BuildContext context) =>
+      Navigator.maybeOf(context, rootNavigator: true)?.overlay;
+
+  /// Says that something worked. [action] offers to take it back.
+  void done(String text, {NoticeAction? action}) =>
+      _show(text, NoticeKind.done, action);
+
+  void info(String text) => _show(text, NoticeKind.info, null);
+
+  void failed(String text) => _show(text, NoticeKind.failed, null);
+
+  void _show(String text, NoticeKind kind, NoticeAction? action) {
+    if (!_overlay.mounted) return;
+    // The new one takes the old one's place at once. Queued up, the answer to
+    // the last click would show seconds after it.
+    final previous = _current[_overlay];
+    if (previous != null) _remove(previous);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) => _Notice(
+        key: ObjectKey(entry),
+        text: text,
+        kind: kind,
+        action: action,
+        onGone: () => _remove(entry),
+      ),
+    );
+    _current[_overlay] = entry;
+    _overlay.insert(entry);
+  }
+
+  void _remove(OverlayEntry entry) {
+    if (_current[_overlay] != entry) return;
+    _current[_overlay] = null;
+    entry
+      ..remove()
+      ..dispose();
+  }
+}
+
+/// The button of a notice, such as "Undo".
+@immutable
+class NoticeAction {
+  const NoticeAction({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+}
+
+/// How long a notice stays. Long confirmations (a path, a warning about the
+/// clipboard) get the time it takes to read them.
+@visibleForTesting
+Duration noticeDuration(
+  String text,
+  NoticeKind kind, {
+  bool hasAction = false,
+}) {
+  if (kind == NoticeKind.failed) return const Duration(seconds: 6);
+  if (hasAction) return const Duration(seconds: 5);
+  final reading = 1000 + text.length * 50;
+  return Duration(milliseconds: reading.clamp(2000, 6000));
+}
+
+/// Marks what notices hang below: the header of a chat. Without one in the
+/// page on top, they show at the top of the window.
+class NoticeAnchor extends StatefulWidget {
+  const NoticeAnchor({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<NoticeAnchor> createState() => _NoticeAnchorState();
+}
+
+class _NoticeAnchorState extends State<NoticeAnchor> {
+  static final _mounted = <_NoticeAnchorState>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _mounted.add(this);
+  }
+
+  @override
+  void dispose() {
+    _mounted.remove(this);
+    super.dispose();
+  }
+
+  /// Where this is in [overlay], or null when it is in another window or
+  /// under another page.
+  Rect? _rectIn(OverlayState overlay) {
+    if (!identical(Notices._overlayOf(context), overlay)) {
+      return null;
+    }
+    if (ModalRoute.isCurrentOf(context) == false) return null;
+    final box = context.findRenderObject();
+    final over = overlay.context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || over is! RenderBox) return null;
+    return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
+  }
+
+  /// The anchor to use in [overlay]. With two chats side by side, the one
+  /// that was clicked.
+  static Rect? find(OverlayState overlay) {
+    final rects = [for (final anchor in _mounted) ?anchor._rectIn(overlay)];
+    if (rects.isEmpty) return null;
+    final x = PointerTracker.lastDown?.dx;
+    if (x == null) return rects.first;
+    return rects.firstWhere(
+      (rect) => rect.left <= x && x <= rect.right,
+      orElse: () => rects.first,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _Notice extends StatefulWidget {
+  const _Notice({
+    super.key,
+    required this.text,
+    required this.kind,
+    required this.action,
+    required this.onGone,
+  });
+
+  final String text;
+  final NoticeKind kind;
+  final NoticeAction? action;
+  final VoidCallback onGone;
+
+  @override
+  State<_Notice> createState() => _NoticeState();
+}
+
+class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
+  late final _shown = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 150),
+  );
+  late final _curve = CurvedAnimation(
+    parent: _shown,
+    curve: Curves.easeOutCubic,
+  );
+  Timer? _timer;
+  Rect? _anchor;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Again whenever the window changes size: the header moves with it, but
+    // is only laid out after this.
+    MediaQuery.sizeOf(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _place();
+    });
+    if (_started) return;
+    _started = true;
+    _anchor = _NoticeAnchorState.find(Overlay.of(context));
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _shown.value = 1;
+    } else {
+      _shown.forward();
+    }
+    _wait();
+  }
+
+  void _place() {
+    final anchor = _NoticeAnchorState.find(Overlay.of(context));
+    if (anchor != _anchor) setState(() => _anchor = anchor);
+  }
+
+  void _wait() {
+    _timer?.cancel();
+    final hasAction = widget.action != null;
+    // A screen reader needs the time to get to the button.
+    if (hasAction && MediaQuery.accessibleNavigationOf(context)) return;
+    _timer = Timer(
+      noticeDuration(widget.text, widget.kind, hasAction: hasAction),
+      _leave,
+    );
+  }
+
+  Future<void> _leave() async {
+    _timer?.cancel();
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      await _shown.reverse().orCancel.catchError((_) {});
+    }
+    if (mounted) widget.onGone();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _curve.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final anchor = _anchor;
+    final left = anchor?.left ?? kNoticeGap;
+    final width = anchor?.width ?? size.width - 2 * kNoticeGap;
+    return Positioned(
+      left: left,
+      width: math.max(0, width),
+      // A bar that has slid out of the window keeps its place above it.
+      top: math.max(anchor?.bottom ?? 0, padding.top) + kNoticeGap,
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: AnimatedBuilder(
+          animation: _curve,
+          builder: (context, child) => Opacity(
+            opacity: _curve.value,
+            child: Transform.translate(
+              offset: Offset(0, -8 * (1 - _curve.value)),
+              child: child,
+            ),
+          ),
+          child: MouseRegion(
+            onEnter: (_) => _timer?.cancel(),
+            onExit: (_) => _wait(),
+            child: GestureDetector(
+              onTap: _leave,
+              child: _NoticeCard(
+                text: widget.text,
+                kind: widget.kind,
+                action: widget.action,
+                onAction: () {
+                  widget.action?.onPressed();
+                  _leave();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeCard extends StatelessWidget {
+  const _NoticeCard({
+    required this.text,
+    required this.kind,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String text;
+  final NoticeKind kind;
+  final NoticeAction? action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final action = this.action;
+    const radius = 19.0;
+    final (icon, tint) = switch (kind) {
+      NoticeKind.done => (Icons.check, colors.textHeader),
+      NoticeKind.info => (Icons.info_outline, colors.textHeader),
+      NoticeKind.failed => (Icons.error_outline, colors.danger),
+    };
+    final style = context.text.messageBody.copyWith(
+      color: colors.textHeader,
+      fontSize: context.text.sized(13.5),
+      height: 1.35,
+    );
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        key: const Key('notice'),
+        constraints: const BoxConstraints(
+          minHeight: 2 * radius,
+          maxWidth: kNoticeMaxWidth,
+        ),
+        decoration: ShapeDecoration(
+          // Opaque: there is text right behind it.
+          color: colors.menuSurface.withValues(alpha: 1),
+          shape: shapes.rounded(radius, BorderSide(color: colors.cardBorder)),
+          shadows: [
+            BoxShadow(
+              color: colors.scrim.withValues(alpha: 0.4),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        padding: EdgeInsets.fromLTRB(13, 6, action == null ? 16 : 6, 6),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: tint),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+              if (action != null) ...[
+                const SizedBox(width: 12),
+                TextButton(
+                  key: const Key('notice_action'),
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.textHeader,
+                    backgroundColor: colors.textHeader.withValues(alpha: 0.1),
+                    minimumSize: const Size(0, 26),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: style.copyWith(fontWeight: FontWeight.w600),
+                    shape: shapes.rounded(13),
+                  ),
+                  child: Text(action.label),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -18,6 +18,7 @@ import '../widgets/hardline_mark.dart';
 import '../widgets/settings_layout.dart';
 import 'document_viewer.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 part 'about_floating.dart';
 
@@ -41,7 +42,7 @@ class AboutPane extends StatelessWidget {
   }
 
   static Future<void> _open(BuildContext context, String url) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     var launched = false;
     try {
       launched = await launchUrl(
@@ -57,14 +58,12 @@ class AboutPane extends StatelessWidget {
     // source, so the fallback puts the URL somewhere the user can use it rather
     // than reporting a dead end.
     await Clipboard.setData(ClipboardData(text: url));
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotOpenBrowser(url))),
-    );
+    notices?.failed(l10n.couldNotOpenBrowser(url));
   }
 
   static Future<void> _copy(BuildContext context, String url) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     await Clipboard.setData(ClipboardData(text: url));
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
+    notices?.done(l10n.linkCopied);
   }
 }

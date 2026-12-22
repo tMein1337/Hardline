@@ -85,7 +85,7 @@
       "year": {}
     }
   },
-  "addedEmail": "Added {email}.",
+  "addedEmail": "Added {email}",
   "@addedEmail": {
     "placeholders": {
       "email": {}
@@ -105,7 +105,7 @@
       "address": {}
     }
   },
-  "addressCopied": "Address copied.",
+  "addressCopied": "Address copied",
   "addressNeedsServerAfter": "An address needs a server, after a colon.",
   "addressStartsExampleGaming": "An address starts with # — for example #gaming:example.org.",
   "admin": "Admin",
@@ -302,7 +302,7 @@
       "appVersion": {}
     }
   },
-  "buildInfoCopied": "Build info copied.",
+  "buildInfoCopied": "Build info copied",
   "buildMadeCommitShort": "This build was made from commit {short}.",
   "@buildMadeCommitShort": {
     "placeholders": {
@@ -586,7 +586,7 @@
   "colourCustomisationEarlierVersion": "1 colour customisation from an earlier version",
   "coloursLostUnlessHave": "Its colours are lost unless you have exported it to a file.",
   "commit": "Commit",
-  "commitCopied": "Commit copied.",
+  "commitCopied": "Commit copied",
   "commitShortCommitGitHub": "commit {shortCommit} on GitHub",
   "@commitShortCommitGitHub": {
     "placeholders": {
@@ -1293,7 +1293,7 @@
       "count": {}
     }
   },
-  "exportedEventsCountEntries": "Exported {eventsCount} entries.",
+  "exportedEventsCountEntries": "Exported {eventsCount} entries",
   "@exportedEventsCountEntries": {
     "placeholders": {
       "eventsCount": {}
@@ -1593,7 +1593,7 @@
   "iAcceptHomeserverS": "I accept this homeserver's ",
   "iHaveLostPassphrase": "I have lost the passphrase",
   "iHaveSavedSomewhere": "I have saved it somewhere safe",
-  "imageCopied": "Image copied.",
+  "imageCopied": "Image copied",
   "importEllipsis": "Import…",
   "importKeysAfterSigningIn": "Import the file under Settings › Sessions after you sign in again.",
   "importSettings": "Import",
@@ -1667,7 +1667,7 @@
       "name": {}
     }
   },
-  "importedName2": "Imported \"{name}\".",
+  "importedName2": "Imported \"{name}\"",
   "@importedName2": {
     "placeholders": {
       "name": {}
@@ -1976,7 +1976,7 @@
     }
   },
   "link": "Link",
-  "linkCopied": "Link copied.",
+  "linkCopied": "Link copied",
   "linkEmailHasNot": "The link in the email has not been opened yet. Open it, then press Continue again.",
   "linkPreviews": "Link previews",
   "linkRoomMessageAlreadyOpens": "A link to a room or a message you are already in opens here and never asks. Only http and https links in a message are clickable at all.",
@@ -3125,7 +3125,7 @@
   "password": "Password",
   "passwordAgain": "Password again",
   "passwordChanged": "Password changed",
-  "passwordChanged2": "Password changed.",
+  "passwordChanged2": "Password changed",
   "passwordEmailIdentityServer": "Password, email, identity server, ignored people, deactivate",
   "pasteClipboard": "Paste from clipboard",
   "pasteCoordinatesLinkOpenStreetMap": "Paste coordinates or a link from OpenStreetMap, Google Maps or Apple Maps. Hardline does not know where this computer is.",
@@ -3565,7 +3565,7 @@
       }
     }
   },
-  "reported": "Reported.",
+  "reported": "Reported",
   "reset": "Reset",
   "resetEncryption": "Reset encryption",
   "resetEncryption2": "Reset encryption…",
@@ -3850,7 +3850,7 @@
   "settingsFileContents": "Themes, layout, hotkeys, overlay, chat and call settings. No sign-in data, keys, messages or proxy, and nothing about this computer's screens.",
   "settingsFileHint": "To take them to another computer or keep a copy.",
   "settingsFileTooNew": "This file comes from a newer Hardline. Update Hardline first.",
-  "settingsImported": "Settings imported.",
+  "settingsImported": "Settings imported",
   "setTooHighPeopleStop": "Set too high, people stop hearing you.",
   "setUp": "Set up",
   "setUpEncryption": "Set up encryption",
@@ -4432,7 +4432,7 @@
   "upgrade2": "Upgrade…",
   "upgradeMakesNewRoom": "An upgrade makes a new room with the same name, settings and roles, and closes this one with a link to it. Messages stay behind in the old room. Everybody has to move over, which their apps offer them. This cannot be undone.",
   "upgradeRoom": "Upgrade this room?",
-  "upgradedRoomVersionVersion": "Upgraded to room version {version}.",
+  "upgradedRoomVersionVersion": "Upgraded to room version {version}",
   "@upgradedRoomVersionVersion": {
     "placeholders": {
       "version": {}
@@ -4487,7 +4487,7 @@
   "usefulWhenNewRoom": "Useful when the new room is invitation only.",
   "user": "User",
   "userIDCannotRegistered": "Your user ID cannot be registered again.",
-  "userIDCopied": "User ID copied.",
+  "userIDCopied": "User ID copied",
   "userIDEmail": "User ID or email",
   "userIDNeedsServer": "A user ID needs a server, after a colon.",
   "userIDStartsExample": "A user ID starts with @ — for example @alice:example.org.",

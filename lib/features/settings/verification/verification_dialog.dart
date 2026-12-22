@@ -18,6 +18,7 @@ import 'qr_view.dart';
 import 'sas_display.dart';
 import 'verification_session.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 part 'verification_floating.dart';
 
@@ -103,10 +104,8 @@ class VerificationDialog extends ConsumerStatefulWidget {
 
       // The card is gone by now: a new request that cannot go out says so
       // rather than leaving "Try again" without an answer.
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      void failed() => messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.verificationFailed)),
-      );
+      final notices = Notices.maybeOf(context);
+      void failed() => notices?.failed(l10n.verificationFailed);
       final KeyVerification? next;
       try {
         next = await (restart ?? (s) => restartVerification(s.request))(ended);

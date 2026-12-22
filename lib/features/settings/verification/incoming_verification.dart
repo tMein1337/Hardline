@@ -20,6 +20,7 @@ import '../../chat/verification_request.dart';
 import 'verification_dialog.dart';
 import 'verification_session.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Verification requests started by somebody else.
 ///
@@ -502,9 +503,7 @@ class _IncomingVerificationListenerState
     // Another verification is open or on its way, from a chat row or the
     // settings: the card stays, to be answered once that one is done.
     if (accept && _busy) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+      Notices.maybeOf(context)?.info(l10n.verifyRowBusy);
       return;
     }
     final session = _dropPending();

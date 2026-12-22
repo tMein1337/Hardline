@@ -15,6 +15,7 @@ import '../../common/context_card.dart';
 import '../../chat/link_previews/site_groups.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Settings › Chat › Link previews, for the floating layouts.
 class LinkPreviewSettings extends ConsumerStatefulWidget {
@@ -231,7 +232,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
   }
 
   Future<void> _import() async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       final file = await openFile(
         acceptedTypeGroups: [
@@ -245,16 +246,14 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       final group = ref
           .read(linkPreviewPrefsProvider.notifier)
           .importGroup(await file.readAsString());
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.importedNameTop(group.label))),
-      );
+      notices?.done(l10n.importedNameTop(group.label));
     } catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+      notices?.failed(_describe(error));
     }
   }
 
   Future<void> _export(SiteGroup group) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       final stem = group.name
           .toLowerCase()
@@ -265,9 +264,9 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
       );
       if (path == null) return;
       await writeChosenText(path, siteGroupFile(group));
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
+      notices?.done(l10n.savedPath(path));
     } catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+      notices?.failed(_describe(error));
     }
   }
 

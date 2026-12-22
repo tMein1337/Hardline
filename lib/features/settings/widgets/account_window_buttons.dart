@@ -9,6 +9,7 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_entry.dart';
 import '../../accounts/account_windows.dart';
+import '../../common/notice.dart';
 
 /// Whether another Hardline window has [entry]'s account open right now.
 ///
@@ -36,13 +37,11 @@ class OpenInNewWindowButton extends StatelessWidget {
       key: Key('account_open_window_${entry.userId}'),
       tooltip: l10n.openInNewWindow,
       onPressed: () async {
-        final messenger = ScaffoldMessenger.maybeOf(context);
+        final notices = Notices.maybeOf(context);
         try {
           await openAccountInNewWindow(entry.storageKey);
         } catch (error) {
-          messenger?.showSnackBar(
-            SnackBar(content: Text(l10n.couldNotOpenWindow(error))),
-          );
+          notices?.failed(l10n.couldNotOpenWindow(error));
         }
       },
       icon: Icon(Icons.open_in_new, size: 18, color: context.colors.textMuted),
