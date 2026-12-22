@@ -159,6 +159,56 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets('offers members after @, with what was typed in bold', (
+      tester,
+    ) async {
+      client.addRoom(
+        _room,
+        name: 'Lobby',
+        members: ['@jana:example.org', '@benjamin:example.org'],
+      );
+      await pump(tester);
+      final field = find.byKey(const Key('composer_field'));
+      final card = find.byKey(const Key('composer_suggestions'));
+      Finder row(String name) =>
+          find.byKey(Key('mention_suggestion_@$name:example.org'));
+
+      await tester.enterText(field, 'hi @');
+      await tester.pump();
+      expect(
+        find.descendant(of: card, matching: find.text('Members')),
+        findsOneWidget,
+      );
+      expect(row('jana'), findsOneWidget);
+      expect(row('benjamin'), findsOneWidget);
+      expect(find.text('@jana:example.org'), findsOneWidget);
+
+      await tester.enterText(field, 'hi @ja');
+      await tester.pump();
+      final bold = <String>[];
+      for (final text in tester.widgetList<RichText>(
+        find.descendant(of: card, matching: find.byType(RichText)),
+      )) {
+        text.text.visitChildren((span) {
+          if (span is TextSpan && span.style?.fontWeight == FontWeight.w700) {
+            if (span.text case final part? when part.length > 1) bold.add(part);
+          }
+          return true;
+        });
+      }
+      expect(bold.map((part) => part.toLowerCase()), ['ja', 'ja']);
+
+      await tester.tap(row('benjamin'));
+      await tester.pump();
+      expect(card, findsNothing);
+      expect(
+        tester.widget<TextField>(field).controller!.text.toLowerCase(),
+        'hi @benjamin ',
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+    });
+
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,
     ) async {
