@@ -93,8 +93,13 @@ class _Browser implements PushBrowser {
   final accounts = <String>{};
 
   @override
-  Future<bool> setAccount(String account, {required bool on}) async =>
-      on ? !accounts.add(account) : accounts.remove(account);
+  Future<bool> setAccount(String account, {required bool on}) async {
+    if (on) meanwhile?.call();
+    return on ? !accounts.add(account) : accounts.remove(account);
+  }
+
+  /// What happens as an account is being noted.
+  void Function()? meanwhile;
 
   @override
   Future<void> unsubscribe() async => p256dh = 'p256dh-new';
@@ -155,6 +160,11 @@ class _Browser implements PushBrowser {
 
 class _Client extends FakeMatrixClient {
   _Client({super.me});
+
+  bool signedOut = false;
+
+  @override
+  String? get userID => signedOut ? null : super.userID;
 
   Object? fails;
 
@@ -998,6 +1008,17 @@ void main() {
         ..config = config
         ..configFails = false;
     }
+  });
+
+  test('signing out during a renewal leaves no account behind', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.accounts.clear();
+    browser.meanwhile = () => client.signedOut = true;
+    await start();
+    expect(browser.accounts, isEmpty);
+    expect(client.posts, 1);
   });
 
   test('push given up stays away when the page comes back', () async {

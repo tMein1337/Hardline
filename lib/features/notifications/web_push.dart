@@ -257,6 +257,8 @@ class _Account {
     _again = DateTime.now().add(Duration(seconds: 15 << _failures));
   }
 
+  bool get signedOut => client.userID == null || client.userID != _user;
+
   Client get client => active.client;
   String get key => active.storageKey;
 
@@ -279,7 +281,7 @@ class _Account {
 
   Future<void> save() async {
     // Signed out meanwhile: nothing of the account is to stay.
-    if (client.userID == null || client.userID != _user) return;
+    if (signedOut) return;
     await _values.write(
       _choiceKey,
       jsonEncode({
@@ -792,7 +794,7 @@ class WebPushController extends Notifier<WebPushState> {
     final config = leftWith ?? _config!;
     final previous = account.pushkey;
     final subscription = await browser.subscribe(config.key);
-    if (_gone(account) && (leftWith == null || account.client.userID == null)) {
+    if (_gone(account) && (leftWith == null || account.signedOut)) {
       throw StateError('another account is open');
     }
     // Known before the homeserver has it: should its answer get lost, the
@@ -800,6 +802,11 @@ class WebPushController extends Notifier<WebPushState> {
     account.pushkey = subscription.p256dh;
     await account.save();
     await browser.setAccount(account.key, on: true);
+    // Meanwhile: what was noted has been cleared away already.
+    if (account.signedOut) {
+      await browser.setAccount(account.key, on: false);
+      throw StateError('signed out');
+    }
     browser.setLeftBehind(account.key, false);
     ref.read(_endedProvider).remove(account.key);
     await account.client.postPusher(
