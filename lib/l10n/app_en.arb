@@ -4956,6 +4956,12 @@
   },
   "syncOwnCallsStay": "This account's own call sounds, noise suppression and push-to-talk stay here.",
   "syncOffQuestion": "Turn off syncing?",
+  "syncGroupOffQuestion": "Stop syncing \"{group}\"?",
+  "@syncGroupOffQuestion": {
+    "placeholders": {
+      "group": {}
+    }
+  },
   "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",

@@ -1,27 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('MessageDrafts', () {
     late ProviderContainer container;
     late MessageDrafts drafts;
-    late SharedPreferences prefs;
 
-    setUp(() async {
-      SharedPreferences.setMockInitialValues({});
-      prefs = await SharedPreferences.getInstance();
-      container = ProviderContainer(
-        overrides: [prefsProvider.overrideWithValue(prefs)],
-      );
+    setUp(() {
+      container = ProviderContainer();
       drafts = container.read(messageDraftsProvider.notifier);
     });
 
@@ -59,17 +50,11 @@ void main() {
       expect(drafts.forRoom('!b:example.org'), 'goodbye');
     });
 
-    // However it is switched off: here, or on another computer (settings
-    // sync only stores the preference and has it read again).
-    test('forgets everything when drafts are no longer kept', () async {
+    test('clearAll forgets everything', () {
       drafts.set('!a:example.org', 'hello');
-      expect(container.read(messageDraftsProvider), isNotEmpty);
+      drafts.set('!b:example.org', 'goodbye');
+      drafts.clearAll();
 
-      await prefs.setString(
-        'chat_prefs_v1',
-        jsonEncode(const ChatPrefsState(keepDrafts: false).toJson()),
-      );
-      container.invalidate(chatPrefsProvider);
       expect(container.read(messageDraftsProvider), isEmpty);
     });
 

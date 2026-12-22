@@ -2527,6 +2527,7 @@
   "syncOtherHasNone": "{account} gleicht die gemeinsamen Einstellungen hier nicht ab.",
   "syncOwnCallsStay": "Eigene Anruftöne, Rauschunterdrückung und Push-to-Talk dieses Kontos bleiben hier.",
   "syncOffQuestion": "Abgleich ausschalten?",
+  "syncGroupOffQuestion": "„{group}“ nicht mehr abgleichen?",
   "switchOffAnyway": "Trotzdem ausschalten",
   "leaveEnds": "Dieser Browser behält dieses Konto nicht, wenn du ein anderes öffnest.",
   "leaveUnsent": "Deine letzten Änderungen an den Einstellungen sind noch nicht in der abgeglichenen Kopie und gingen verloren.",

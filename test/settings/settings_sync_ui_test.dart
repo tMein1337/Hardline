@@ -34,7 +34,11 @@ class _FakeSync extends SettingsSync {
       different;
 
   @override
-  Future<int?> turnOn({required bool useCopy, bool lead = false}) async {
+  Future<int?> turnOn({
+    required bool useCopy,
+    bool lead = false,
+    bool asked = false,
+  }) async {
     calls.add('on $useCopy${lead ? ' lead' : ''}');
     if (onFails case final error?) throw error;
     state = SettingsSyncState(
@@ -720,6 +724,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_sync_chat')));
     await tester.pumpAndSettle();
+    expect(find.text('Stop syncing "Chat and notifications"?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('settings_sync_off_anyway')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['chat false true']);

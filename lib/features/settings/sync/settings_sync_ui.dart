@@ -67,7 +67,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     if (!mounted) return false;
     return _confirm(
       context,
-      title: l10n.syncOffQuestion,
+      title: group == null
+          ? l10n.syncOffQuestion
+          : l10n.syncGroupOffQuestion(_label(group)),
       text: l10n.signOutUnsent,
       action: l10n.switchOffAnyway,
       key: const Key('settings_sync_off_anyway'),
@@ -94,7 +96,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     if (!mounted) return;
     final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
     if (use == null) return;
-    final undo = await sync.turnOn(useCopy: use, lead: lead);
+    final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
     if (!use) await _arrived(sync);
     _offerUndo(messenger, sync, undo, _inUse(use));
   });
@@ -524,7 +526,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   if (use == null) return;
   await _orSay(messenger, () async {
     if (use) {
-      final undo = await sync.turnOn(useCopy: true);
+      final undo = await sync.turnOn(useCopy: true, asked: true);
       _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
       return;
     }
@@ -557,6 +559,8 @@ Future<void> _orSay(
     await work();
   } on SyncNeedsKey {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
+  } on SyncCopyGone {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.syncDeletedElsewhere)));
   } catch (error) {
     messenger.showSnackBar(
       SnackBar(content: Text(l10n.syncNotChanged('$error'))),

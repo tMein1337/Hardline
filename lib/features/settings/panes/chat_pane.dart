@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_prefs.dart';
+import '../../chat/message_drafts.dart';
 import '../../chat/packs/pack_editor.dart';
 import '../../chat/packs/pack_store.dart';
 import '../../chat/spellcheck/spell_check.dart';
@@ -84,7 +85,16 @@ class ChatPane extends ConsumerWidget {
                 title: l10n.keepWhatIHave,
                 subtitle: l10n.keptMemoryUntilHardline,
                 details: l10n.halfWrittenMessageStays,
-                onChanged: controller.setKeepDrafts,
+                onChanged: (value) async {
+                  await controller.setKeepDrafts(value);
+                  // Forgetting what was already kept, rather than leaving
+                  // drafts to be restored by a composer that has been told
+                  // not to save any. Otherwise switching this off appears to
+                  // do nothing until each room has been visited once more.
+                  if (!value) {
+                    ref.read(messageDraftsProvider.notifier).clearAll();
+                  }
+                },
               ),
               SettingsSwitchTile(
                 key: const Key('settings_show_deleted'),

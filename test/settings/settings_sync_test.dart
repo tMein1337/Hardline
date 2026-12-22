@@ -1930,4 +1930,50 @@ void main() {
       expect(work.state.leader, isNull);
     },
   );
+
+  test('after new account keys the other settings are asked about', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await a.turnOn(useCopy: true);
+    a.stop();
+    running.remove(a);
+    final b = await computer(key: 8, settings: {'emoji_skin_tone_v1': 4});
+    await b.turnOn(useCopy: true);
+
+    final again = await computer(key: 8, sharing: a);
+    expect(again.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(again.state.on, isFalse);
+    expect(again.state.ask, isTrue);
+    await again.run(() => again.sync.turnOn(useCopy: true, asked: true));
+    expect(again.prefs.getInt('emoji_skin_tone_v1'), 4);
+    expect(again.state.ask, isFalse);
+    await again.undo();
+    expect(again.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(again.state.ask, isFalse);
+  });
+
+  test('the first with new account keys goes on as before', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await a.turnOn(useCopy: true);
+    a.stop();
+    running.remove(a);
+    final again = await computer(key: 8, sharing: a);
+    await again.run(again.sync.refresh);
+    expect(again.state.on, isTrue);
+    expect(server.data[SyncGroup.chat.type]!['key'], 'key8');
+  });
+
+  test('a copy deleted while it was asked about is not made again', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 4});
+    expect(b.state.ask, isTrue);
+    await a.run(a.sync.deleteCopy);
+    await b.update();
+    await expectLater(
+      b.run(() => b.sync.turnOn(useCopy: true, asked: true)),
+      throwsA(isA<SyncCopyGone>()),
+    );
+    expect(b.state.on, isFalse);
+    expect(b.state.hasCopy, isFalse);
+  });
 }

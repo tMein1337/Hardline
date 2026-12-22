@@ -293,14 +293,26 @@ class AccountActions extends Notifier<AccountActionState> {
     final registry = ref.read(accountRegistryProvider);
     final existing = registry.byKey(active.storageKey);
 
+    // Listed already, with a session of its own: this one replaces it, as in
+    // [completeAddAccount], and is refused as there when a window has it open.
+    final replaced = registry.byUserId(userId);
+    final replaces =
+        replaced != null && replaced.storageKey != active.storageKey;
+    if (replaces && await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+      state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
+      try {
+        await active.client.logout();
+      } catch (error) {
+        debugPrint('Could not sign the second session out: $error');
+      }
+      return;
+    }
+
     // The session of another account ended here, and this one took its place.
     if (existing != null && existing.userId != userId) {
       await forgetSync(ref.read(prefsProvider), existing.userId);
     }
     if (existing == null || existing.userId != userId) {
-      // Listed already, with a session of its own: this one replaces it, as
-      // in [completeAddAccount].
-      final replaced = registry.byUserId(userId);
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -315,9 +327,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await ref
           .read(accountRegistryProvider.notifier)
           .setActive(active.storageKey);
-      if (replaced != null &&
-          replaced.storageKey != active.storageKey &&
-          !await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+      if (replaces) {
         await _endSession(replaced.storageKey, replaced.userId);
         await deleteAccountStorage(replaced.storageKey);
       }
