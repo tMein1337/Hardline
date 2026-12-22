@@ -255,6 +255,11 @@ class _Undo {
   /// The settings that came here since: what each was before, and the
   /// fingerprint of what came, as the app stored it.
   final came = <String, ({Object? before, String print})>{};
+
+  /// By group, what joining in added to a copy that was taken over otherwise.
+  /// Only that is taken back there: what somebody changes later, on purpose,
+  /// stays with the other computers.
+  final added = <SyncGroup, Set<String>>{};
 }
 
 class SettingsSync extends Notifier<SettingsSyncState> {
@@ -423,6 +428,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   }
 
   SyncProblem? get problem => state.problem;
+  bool get isSending => _sending;
 
   /// What starting to sync [group] with its copy comes to.
   SyncMerge _joining(SyncGroup group, SyncKey key) {
@@ -477,7 +483,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (browser) await keepSettingsBefore(_prefs, groups, _userId);
   }
 
-  @visibleForTesting
+  /// Whether this is a browser; set by tests alone.
   bool browser = kIsWeb;
 
   Map<String, KnownItem> _claim(SyncGroup group, SyncKey key) {
@@ -503,12 +509,17 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   }) {
     final memory = readSyncMemory(_prefs);
     final copies = <SyncGroup, Map<String, SyncEntry>?>{};
+    final added = <SyncGroup, Set<String>>{};
     var replaces = false;
     for (final group in groups) {
       if (_tooNew(group)) continue;
       final copy = copies[group] = _readCopy(group, key)?.items;
       if (copy == null) continue;
-      if (!useCopy || _joining(group, key).apply.isNotEmpty) replaces = true;
+      final joining = _joining(group, key);
+      if (!useCopy || joining.apply.isNotEmpty) replaces = true;
+      if (useCopy) {
+        added[group] = joining.copy.keys.toSet().difference(copy.keys.toSet());
+      }
     }
     final owner = _owner;
     if (!replaces && !(lead && owner != null && owner != _userId)) return null;
@@ -518,7 +529,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       turnsOff: only == null && !_isOn,
       elsewhere: !useCopy,
       groups: groups,
-    );
+    )..added.addAll(added);
     var isBack = false;
     undo.run = (key) async {
       final generation = _generation;
@@ -643,14 +654,25 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     ).save(_prefs, _userId);
   }
 
-  /// Switches one group on or off here. When switching on, [useCopy] is as
+  /// Switches one group on or off here, with sync off for when it is switched
+  /// on. When switching on, [useCopy] is as
   /// for [turnOn], and so is what it returns.
   Future<int?> setGroup(SyncGroup group, bool on, {bool useCopy = true}) async {
     int? undo;
     await _run((key) async {
       await _reload();
       final stored = StoredSync.read(_prefs, _userId);
-      if (stored == null || !stored.on) return;
+      if (stored == null || !stored.on) {
+        await StoredSync(
+          on: false,
+          groups: on ? {..._groups, group} : _groups.difference({group}),
+          taken: stored?.taken ?? const {},
+          seenDeletion: stored == null ? _deletion : stored.seenDeletion,
+          deletedElsewhere: stored?.deletedElsewhere ?? false,
+        ).save(_prefs, _userId);
+        await _compare(key);
+        return;
+      }
       final replace = on && !useCopy && key != null;
       if (on && key != null) {
         undo = _rememberFor({group}, key, useCopy: useCopy, only: group)?.id;
@@ -823,8 +845,19 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   }
 
   /// Done when the homeserver has answered what was sent so far.
-  @visibleForTesting
   Future<void> get sent => _sent;
+
+  /// Sends what is still to be sent. Whether the copy has everything then:
+  /// false when the homeserver does not answer soon, or refuses.
+  Future<bool> flush() async {
+    if (!_isOn) return true;
+    try {
+      await refresh().then((_) => _sent).timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      return false;
+    }
+    return state.verified && state.problem == null && !_sending;
+  }
 
   /// Takes in what another window stored. The controllers here have to read
   /// it too: they write their preference whole, and would put back, as if it
@@ -975,7 +1008,12 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         for (final undo in _undos) {
           final wrote = undo.wrote[group] ??= {};
           for (final MapEntry(key: id, value: entry) in merge.copy.entries) {
-            if (entry.time != copy[id]?.time) wrote[id] = entry.time;
+            if (entry.time == copy[id]?.time) continue;
+            if (undo.added[group] case final added?) {
+              if (added.contains(id)) wrote.putIfAbsent(id, () => entry.time);
+            } else {
+              wrote[id] = entry.time;
+            }
           }
         }
       }
@@ -1030,7 +1068,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
             ? KnownItem(
                 fingerprint(settled[id]),
                 value.time,
-                fingerprint(merge.copy[id]?.value),
+                fingerprint(asRead(id, merge.copy[id]?.value)),
               )
             : value,
     };
@@ -1059,7 +1097,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       verified: verified,
       ready: _isFresh,
       on: on,
-      groups: stored?.groups ?? const {},
+      groups: _groups,
       peopleOnly: on && owner != _userId,
       leader: others ? owner : null,
       hasCopy: SyncGroup.values.any(_hasCopy),

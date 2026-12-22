@@ -362,6 +362,53 @@ final Map<String, Map<String, Object?>> kSyncDefaults = {
   'activity_prefs_v1': const ActivityPrefsState.empty().toJson(),
 };
 
+/// What this version makes of a preference: read and written again.
+final Map<String, Map<String, Object?> Function(Map<String, Object?> json)>
+_rewritten = {
+  'shell_prefs_v1': (json) => ShellPrefs.fromJson(json).toJson(),
+  'app_theme_v1': (json) => AppThemeState.fromJson(json).toJson(),
+  'theme_library_v1': (json) => ThemeLibraryState.fromJson(json).toJson(),
+  'chat_backgrounds_v1': (json) => ChatBackgrounds.fromJson(json).toJson(),
+  'chat_prefs_v1': (json) => ChatPrefsState.fromJson(json).toJson(),
+  'media_prefs_v1': (json) => MediaPrefs.fromJson(json).toJson(),
+  'security_prefs_v1': (json) => SecurityPrefsState.fromJson(json).toJson(),
+  'call_view_v1': (json) => CallViewPrefs.fromJson(json).toJson(),
+  'voice_prefs_v1': (json) => VoicePrefsState.fromJson(json).toJson(),
+  'activity_prefs_v1': (json) => ActivityPrefsState.fromJson(json).toJson(),
+};
+
+/// [value] as this version would store it itself; null when it cannot read
+/// it. A newer Hardline may have chosen something unknown here. Stored as it
+/// is, that would be replaced with the next change to anything else in the
+/// same preference, and look like a change somebody made.
+Object? asRead(String id, Object? value) {
+  final parts = _split(id);
+  if (value == null || parts == null) return value;
+  final (key, field, entry) = parts;
+  final rewrite = _rewritten[key];
+  if (rewrite == null) return value;
+  final path = '$key/$field';
+  try {
+    final json = rewrite({
+      ...kSyncDefaults[key]!,
+      field: entry == null
+          ? value
+          : _creations.contains(path)
+          ? [value]
+          : _sets.contains(path)
+          ? [entry]
+          : {entry: value},
+    });
+    final read = json.containsKey(field)
+        ? json[field]
+        : kSyncDefaults[key]![field];
+    return _orStays(entry == null ? read : _entries(read)[entry]);
+  } catch (error) {
+    debugPrint('Cannot read $id: $error');
+    return null;
+  }
+}
+
 /// The preferences any group reads, for noticing changes.
 final Set<String> kSyncedKeys = {
   for (final keys in _whole.values) ...keys,
@@ -454,6 +501,10 @@ Object? _orStays(Object? value) {
   if (value['kind'] == ChatBackdrop.image.name) return kStaysHere;
   return {...value}..remove('image');
 }
+
+/// Whether [name] is a field whose entries are settings of their own.
+@visibleForTesting
+bool isMapField(String name) => _maps.contains(name);
 
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;

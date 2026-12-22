@@ -4906,7 +4906,6 @@
       "device": {}
     }
   },
-  "useSyncedReplaces": "They replace the settings on this computer.",
   "useSyncedReplacesGroup": "On this computer they replace: {group}.",
   "@useSyncedReplacesGroup": {
     "placeholders": {
@@ -4939,6 +4938,8 @@
   },
   "undoElsewhere": "Your other computers go back too.",
   "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
+  "deleteSyncedCopyBrowser": "This browser goes back to its settings from before sync when you log out.",
+  "signOutUnsaved": "The latest changes are not in the synced copy yet and will be lost.",
   "syncInterrupted": "Not finished: another account was opened meanwhile.",
   "deletingSyncedCopy": "Deleting…",
   "syncedCopyLeft": "Sync is off on all your computers, but part of the copy could not be deleted: {error}",

@@ -106,13 +106,19 @@ SyncMerge mergeSettings({
     }
     var tieIsOurs = false;
     if (theirs != null && theirs.time >= time) {
-      final their = fingerprint(theirs.value);
-      final settledBefore = before?.print == print && before?.from == their;
-      if (theirs.time == time && (their == print || settledBefore)) continue;
       if (!fitsItem(id, theirs.value)) continue;
-      if (theirs.time > time || their.compareTo(print) > 0) {
+      final value = fingerprint(theirs.value) == print
+          ? theirs.value
+          : asRead(id, theirs.value);
+      if (value == null && theirs.value != null) continue;
+      final their = fingerprint(value);
+      final taken = before?.print == print ? before?.from : null;
+      if (theirs.time == time && (their == print || taken == their)) continue;
+      // Taken over before, by a version that could not read all of it.
+      final reread = taken != null && theirs.time == time;
+      if (theirs.time > time || reread || their.compareTo(print) > 0) {
         nextKnown[id] = KnownItem(their, theirs.time, their);
-        if (their != print) apply[id] = theirs.value;
+        if (their != print) apply[id] = value;
         continue;
       }
       tieIsOurs = true;

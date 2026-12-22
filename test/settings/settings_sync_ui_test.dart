@@ -11,6 +11,7 @@ import 'package:hardline/features/settings/encryption/encryption_status.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/settings_sync_ui.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
+import 'package:hardline/features/settings/sync/sync_store.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -44,6 +45,7 @@ class _FakeSync extends SettingsSync {
       },
       changedAt: DateTime(2026, 12, 1, 14, 2),
       changedBy: 'Hardline (NixOS)',
+      problem: problemAfter,
     );
     return different || lead ? 1 : null;
   }
@@ -55,6 +57,10 @@ class _FakeSync extends SettingsSync {
   }
 
   Object? undoFails;
+  SyncProblem? problemAfter;
+
+  @override
+  Future<bool> flush() async => false;
 
   @override
   int session = 1;
@@ -124,15 +130,18 @@ void main() {
       const SettingsSyncState(verified: true, ready: true),
     );
     await show(tester, sync);
-    expect(find.byKey(const Key('settings_sync_what')), findsNothing);
+    // What to sync can be chosen before.
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_appearance')));
+    expect(sync.calls, ['appearance true true']);
+    sync.calls.clear();
 
     await tester.tap(find.byKey(const Key('settings_sync')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['on true']);
     expect(find.textContaining('Hardline (NixOS)'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('settings_sync_what')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_sync_hotkeys')));
     expect(sync.calls.last, 'hotkeys true true');
 
@@ -321,6 +330,7 @@ void main() {
       const SettingsSyncState(
         verified: true,
         ready: true,
+        groups: {SyncGroup.appearance, SyncGroup.people},
         leader: '@a:example.org',
       ),
       different: true,
@@ -432,5 +442,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(sync.calls, ['undo']);
     expect(find.text('The settings from before are back.'), findsOneWidget);
+  });
+
+  testWidgets('says what the homeserver made of it, not what it should', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.appearance, SyncGroup.people},
+      ),
+      different: true,
+    )..problemAfter = SyncProblem.refused;
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('replace: Appearance, Pinned chats and people.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('settings_sync_ask_no')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('will follow this one'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Your homeserver did not accept the settings.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a browser warns of changes that signing out loses', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true, on: true),
+    )..browser = true;
+    await show(
+      tester,
+      sync,
+      child: Consumer(
+        builder: (context, ref, _) => TextButton(
+          onPressed: () async {
+            await const StoredSync(
+              on: true,
+              taken: {SyncGroup.chat},
+            ).save(ref.read(prefsProvider), '@a:o');
+            if (!context.mounted) return;
+            await askSignOut(context, ref, userId: '@a:o');
+          },
+          child: const Text('out'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('out'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('from before sync'), findsOneWidget);
+    expect(find.textContaining('will be lost'), findsOneWidget);
   });
 }

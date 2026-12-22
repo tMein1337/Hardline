@@ -198,11 +198,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// account's settings here, encrypted, rather than delete them.
 ///
 /// [removesSynced] says that a browser forgets the settings that came here
-/// with the account, which the other accounts in it use too.
+/// with the account, which the other accounts in it use too; [unsaved] that
+/// the synced copy lacks the latest of them.
 Future<SignOutChoice?> confirmSignOut(
   BuildContext context, {
   String? account,
   bool removesSynced = false,
+  bool unsaved = false,
 }) async {
   final colors = context.colors;
   var keep = false;
@@ -224,7 +226,13 @@ Future<SignOutChoice?> confirmSignOut(
             ),
             if (removesSynced) ...[
               const SizedBox(height: 12),
-              Text(l10n.signOutRemovesSynced, style: context.text.subtitle),
+              Text(
+                [
+                  l10n.signOutRemovesSynced,
+                  if (unsaved) l10n.signOutUnsaved,
+                ].join(' '),
+                style: context.text.subtitle,
+              ),
             ],
             const SizedBox(height: 12),
             CheckboxListTile(

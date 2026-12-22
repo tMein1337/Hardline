@@ -1670,4 +1670,79 @@ void main() {
       expect(known(), isNotNull);
     });
   });
+
+  test('undo leaves later changes with the other computers', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: true);
+    await b.chat((p) => p.copyWith(notify: false));
+    await b.run(b.sync.refresh);
+    await a.update();
+    expect(a.chatPrefs.notify, isFalse);
+    await b.undo();
+    await a.update();
+    expect(a.chatPrefs.notify, isFalse);
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('what only a newer Hardline knows is not replaced', () {
+    final copy = {
+      'call_view_v1/layout': const SyncEntry('holodeck', 5000),
+      'call_view_v1/hideBars': const SyncEntry(true, 5000),
+    };
+    final normal = kSyncDefaults['call_view_v1']!['layout'];
+    final merge = mergeSettings(
+      group: SyncGroup.calls,
+      local: {'call_view_v1/layout': normal, 'call_view_v1/hideBars': false},
+      known: const {},
+      copy: copy,
+      now: 9000,
+    );
+    expect(merge.apply, {'call_view_v1/hideBars': true});
+    // Everything is written with the next change here.
+    final later = mergeSettings(
+      group: SyncGroup.calls,
+      local: {'call_view_v1/layout': normal, 'call_view_v1/hideBars': false},
+      known: merge.known,
+      copy: copy,
+      now: 9000,
+    );
+    expect(later.copy['call_view_v1/layout'], copy['call_view_v1/layout']);
+    expect(later.copy['call_view_v1/hideBars']?.time, 9000);
+  });
+
+  test('every default reads as itself', () {
+    for (final MapEntry(:key, value: fields) in kSyncDefaults.entries) {
+      for (final MapEntry(key: field, :value) in fields.entries) {
+        final id = '$key/$field';
+        if (!SyncGroup.values.any((g) => itemNames(g).contains(id))) continue;
+        if (isMapField(id)) continue;
+        expect(fingerprint(asRead(id, value)), fingerprint(value), reason: id);
+      }
+    }
+  });
+
+  test('what to sync can be chosen before', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    expect(b.state.groups, SyncGroup.defaults);
+    await b.run(() => b.sync.setGroup(SyncGroup.chat, false));
+    expect(b.state.on, isFalse);
+    expect(b.state.groups, isNot(contains(SyncGroup.chat)));
+    await b.turnOn(useCopy: true);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('says before signing out whether everything arrived', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.chat((p) => p.copyWith(notify: false));
+    expect(await a.run(a.sync.flush), isTrue);
+    await a.chat((p) => p.copyWith(notify: true));
+    server.refuse = Exception('offline');
+    expect(await a.run(a.sync.flush), isFalse);
+  });
 }

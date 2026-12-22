@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/time_format.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
@@ -20,6 +21,7 @@ import '../settings_section.dart';
 import '../widgets/settings_layout.dart';
 import 'settings_sync.dart';
 import 'sync_items.dart';
+import 'sync_store.dart';
 
 class SettingsSyncSection extends ConsumerStatefulWidget {
   const SettingsSyncSection({super.key});
@@ -71,12 +73,14 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
     if (use == null) return;
     final undo = await sync.turnOn(useCopy: use, lead: lead);
+    if (!use) await _arrived(sync);
     _offerUndo(messenger, sync, undo, _inUse(use));
   });
 
   Future<void> _setGroup(SyncGroup group, bool on) =>
       _change((sync, messenger) async {
-        if (!on || !await sync.differs(group: group)) {
+        final synced = ref.read(settingsSyncProvider).on;
+        if (!synced || !on || !await sync.differs(group: group)) {
           await sync.setGroup(group, on);
           return;
         }
@@ -88,6 +92,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         );
         if (use == null) return;
         final undo = await sync.setGroup(group, on, useCopy: use);
+        if (!use) await _arrived(sync);
         _offerUndo(messenger, sync, undo, _inUse(use));
       });
 
@@ -100,7 +105,13 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         title: Text(l10n.deleteSyncedCopyQuestion, style: context.text.title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(l10n.deleteSyncedCopyBody, style: context.text.subtitle),
+          child: Text(
+            [
+              l10n.deleteSyncedCopyBody,
+              if (sync.browser) l10n.deleteSyncedCopyBrowser,
+            ].join(' '),
+            style: context.text.subtitle,
+          ),
         ),
         actions: [
           TextButton(
@@ -205,6 +216,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
                 child: Text(l10n.useThisAccount),
               ),
             ),
+        ],
+        // Before switching on too: what is not wanted is not replaced then.
+        if (sync.on || (sync.verified && sync.ready)) ...[
           SettingsMoreHeader(
             tapKey: const Key('settings_sync_what'),
             open: _what,
@@ -213,7 +227,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           ),
           if (_what)
             for (final group in SyncGroup.values)
-              if (!sync.peopleOnly || group == SyncGroup.people)
+              if (_mayFollow(sync, lead: false).contains(group))
                 SettingsSwitchTile(
                   key: Key('settings_sync_${group.name}'),
                   value: sync.groups.contains(group),
@@ -259,6 +273,12 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     );
   }
 }
+
+/// The groups this account has a say over here.
+Set<SyncGroup> _mayFollow(SettingsSyncState sync, {required bool lead}) =>
+    !lead && (sync.peopleOnly || sync.leader != null)
+    ? const {SyncGroup.people}
+    : SyncGroup.values.toSet();
 
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
@@ -378,13 +398,16 @@ Future<bool?> _ask(
               ),
               _ => null,
             },
-          switch (group) {
-            final group? => l10n.useSyncedReplacesGroup(_label(group)),
-            _ when !lead && sync.leader != null => l10n.useSyncedReplacesGroup(
-              _label(SyncGroup.people),
-            ),
-            _ => l10n.useSyncedReplaces,
-          },
+          l10n.useSyncedReplacesGroup(
+            [
+              for (final one in SyncGroup.values)
+                if (group == null
+                    ? sync.groups.contains(one) &&
+                          _mayFollow(sync, lead: lead).contains(one)
+                    : one == group)
+                  _label(one),
+            ].join(', '),
+          ),
           if (lead)
             if (sync.leader case final other?) l10n.noLongerFollows(other),
           if (afterSignIn) l10n.laterChangesToo,
@@ -442,12 +465,18 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
         : true;
     if (use == null) return;
     final undo = await sync.turnOn(useCopy: use);
+    if (!use) await _arrived(sync);
     _offerUndo(messenger, sync, undo, _inUse(use));
   });
 }
 
 String _inUse(bool synced) =>
     synced ? l10n.syncedSettingsInUse : l10n.thisComputersInUse;
+
+/// Waits for the homeserver, but not for long: "follow this one" is only true
+/// once it has the settings.
+Future<void> _arrived(SettingsSync sync) =>
+    sync.sent.timeout(const Duration(seconds: 4), onTimeout: () {});
 
 /// Says that it is [done], and offers to take it back with [undo]. Null:
 /// nothing was replaced, and the switch says enough.
@@ -459,6 +488,8 @@ void _offerUndo(
 ) {
   if (undo == null) return;
   final text = switch (sync.problem) {
+    _ when sync.isSending && done == l10n.thisComputersInUse =>
+      l10n.syncSending,
     SyncProblem.waiting => l10n.syncWaiting,
     SyncProblem.refused => l10n.syncRefused,
     _ => done,
@@ -522,4 +553,26 @@ void _offer(
         ),
       ),
     );
+}
+
+/// [confirmSignOut] for [userId], with what it means for settings sync.
+Future<SignOutChoice?> askSignOut(
+  BuildContext context,
+  WidgetRef ref, {
+  required String userId,
+  String? account,
+}) async {
+  final sync = ref.read(settingsSyncProvider.notifier);
+  final removesSynced =
+      sync.browser &&
+      syncedSettingsHere(ref.read(prefsProvider), userId).isNotEmpty;
+  // The last changes go first: afterwards they are nowhere else.
+  final saved = !removesSynced || account != null || await sync.flush();
+  if (!context.mounted) return null;
+  return confirmSignOut(
+    context,
+    account: account,
+    removesSynced: removesSynced,
+    unsaved: !saved,
+  );
 }
