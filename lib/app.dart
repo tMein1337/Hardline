@@ -60,7 +60,7 @@ class HardlineApp extends ConsumerWidget {
         ),
         child: MaterialApp(
           title: 'Hardline',
-          navigatorKey: ref.watch(appNavigatorKeyProvider),
+          navigatorObservers: [ref.watch(pushRoutesProvider)],
           debugShowCheckedModeBanner: false,
           theme: ref.watch(themeDataProvider),
           locale: ref.watch(appLocaleProvider),

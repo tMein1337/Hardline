@@ -130,6 +130,7 @@ class _Client extends FakeMatrixClient {
   /// The homeserver does what it is asked, but its answer gets lost.
   bool answerLost = false;
   bool deleteFails = false;
+  bool deleteAnswerLost = false;
 
   /// Holds a pusher back until completed.
   Completer<void>? hold;
@@ -151,6 +152,7 @@ class _Client extends FakeMatrixClient {
     if (deleteFails) throw Exception('down');
     expect(pusher.appId, kWebPushAppId);
     pushers.remove(pusher.pushkey);
+    if (deleteAnswerLost) throw Exception('no answer');
   }
 }
 
@@ -346,6 +348,18 @@ void main() {
     client.fails = null;
     final (again, _) = await start();
     expect(again.read(webPushProvider).showSender, isFalse);
+  });
+
+  test('turning off whose answer was lost puts the pusher back', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.deleteAnswerLost = true;
+    await push.turnOff();
+    expect(client.pushers, isEmpty);
+    client.synced();
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+    expect(client.pushers, hasLength(1));
   });
 
   test('turning off without the homeserver leaves push on', () async {
@@ -671,12 +685,12 @@ void main() {
     client.addRoom('!room:x');
     final c = await container();
     addTearDown(c.dispose);
-    final navigator = c.read(appNavigatorKeyProvider);
+    final routes = c.read(pushRoutesProvider);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
         child: MaterialApp(
-          navigatorKey: navigator,
+          navigatorObservers: [routes],
           home: Consumer(
             builder: (_, ref, _) {
               ref.watch(webPushDriverProvider);
@@ -686,7 +700,8 @@ void main() {
         ),
       ),
     );
-    final context = navigator.currentContext!;
+    final navigator = routes.navigator!;
+    final context = navigator.context;
     Future<void> click() async {
       browser.click = (account: 'acc', room: '!room:x');
       browser.waking.add(null);
@@ -705,9 +720,22 @@ void main() {
     expect(find.text('recovery key'), findsOneWidget);
     expect(c.read(selectedRoomIdProvider), isNull);
 
-    navigator.currentState!.pop();
+    navigator.pop();
+    final typed = TextEditingController(text: 'half a name');
+    addTearDown(typed.dispose);
     unawaited(
-      navigator.currentState!.push(
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(child: TextField(controller: typed)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await click();
+    expect(find.text('half a name'), findsOneWidget);
+
+    navigator.pop();
+    unawaited(
+      navigator.push(
         MaterialPageRoute<void>(builder: (_) => const Text('settings')),
       ),
     );

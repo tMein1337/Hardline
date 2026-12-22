@@ -478,6 +478,8 @@ class WebPushController extends Notifier<WebPushState> {
       await _renewal;
       await account.removePusher();
     } catch (error) {
+      // It may be gone all the same: put back with the next sync.
+      account.unsure = true;
       return _fail(error, account);
     }
     account.on = false;
@@ -706,28 +708,56 @@ Future<void> abandonPush(Ref ref, String storageKey) async {
 /// there would be lost.
 const kKeepOpenRoute = 'keep-open';
 
-bool _mustStay(Route<Object?> route) =>
-    route.settings.name == kKeepOpenRoute ||
-    route is PopupRoute && !route.barrierDismissible;
+/// The routes over the chats, for a click that has to get back to them.
+class PushRoutes extends NavigatorObserver {
+  final _open = <Route<Object?>>[];
 
-Route<Object?>? _topRoute(NavigatorState? navigator) {
-  Route<Object?>? top;
-  navigator?.popUntil((route) {
-    top = route;
-    return true;
-  });
-  return top;
-}
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _open.add(route);
 
-/// Closes what lies over the chats. False when something there must stay.
-bool _backToChats(NavigatorState? navigator) {
-  for (;;) {
-    final top = _topRoute(navigator);
-    if (navigator == null || top == null || top.isFirst) return true;
-    if (_mustStay(top)) return false;
-    navigator.pop();
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _open.remove(route);
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      _open.remove(route);
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    _open.remove(oldRoute);
+    if (newRoute != null) _open.add(newRoute);
   }
+
+  /// Whether one of them must stay: marked as such, a dialog that only its
+  /// own buttons close, or one with something typed in it.
+  bool get mustStay => _open.any(
+    (route) =>
+        route.settings.name == kKeepOpenRoute ||
+        route is PopupRoute && (!route.barrierDismissible || _hasText(route)),
+  );
+
+  bool _hasText(PopupRoute<Object?> route) {
+    var found = false;
+    void visit(Element element) {
+      if (element.widget case EditableText(
+        readOnly: false,
+        :final controller,
+      ) when controller.text.isNotEmpty) {
+        found = true;
+      }
+      if (!found) element.visitChildElements(visit);
+    }
+
+    route.subtreeContext?.visitChildElements(visit);
+    return found;
+  }
+
+  void backToChats() => navigator?.popUntil((route) => route.isFirst);
 }
+
+final pushRoutesProvider = Provider<PushRoutes>((_) => PushRoutes());
 
 /// Whether an account outlives its tab. A provider so tests can answer.
 final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
@@ -747,7 +777,7 @@ Future<bool> _maySwitch(
       l10n.pushSwitchLeavesCall,
   ];
   if (prices.isEmpty) return true;
-  final context = container.read(appNavigatorKeyProvider).currentContext;
+  final context = container.read(pushRoutesProvider).navigator?.context;
   if (context == null) return false;
   return confirmRoomChange(
     context,
@@ -756,12 +786,6 @@ Future<bool> _maySwitch(
     action: l10n.switchLabel,
   );
 }
-
-/// The app's own navigator, for a click that comes while a page or a dialog
-/// is over the chats.
-final appNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
-  (_) => GlobalKey<NavigatorState>(),
-);
 
 /// Opens the room of a clicked notification, takes back the notifications of
 /// rooms that have been read, and keeps the number on the app's icon.
@@ -782,8 +806,7 @@ final webPushDriverProvider = Provider<void>((ref) {
           ref.read(accountActionsProvider).busy) {
         return false;
       }
-      final top = _topRoute(ref.read(appNavigatorKeyProvider).currentState);
-      if (top != null && _mustStay(top)) return false;
+      if (ref.read(pushRoutesProvider).mustStay) return false;
       // Open in another tab: only that one can show the chat.
       return account == active.storageKey ||
           !await accountLocks.isOpenElsewhere(account);
@@ -796,9 +819,7 @@ final webPushDriverProvider = Provider<void>((ref) {
     }
     // Settings and the like lie over the chats, and read providers that an
     // account switch takes away.
-    if (!_backToChats(container.read(appNavigatorKeyProvider).currentState)) {
-      return;
-    }
+    container.read(pushRoutesProvider).backToChats();
     if (click.account != active.storageKey) {
       await container
           .read(accountActionsProvider.notifier)

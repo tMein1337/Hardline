@@ -252,6 +252,9 @@ class _WebPushBrowser implements PushBrowser {
     }
   }
 
+  /// The accounts that had push on since the page started, and no longer do.
+  final _ended = <String>{};
+
   @override
   Future<void> setAccount(
     String account, {
@@ -262,11 +265,12 @@ class _WebPushBrowser implements PushBrowser {
     if (cache == null) return;
     final entry = _accountEntry(account);
     if (on) {
+      _ended.remove(account);
       await cache.put(entry, _Response('')).toDart;
       return;
     }
-    final had = (await cache.delete(entry).toDart).toDart;
-    if (!(had && abandon)) {
+    if ((await cache.delete(entry).toDart).toDart) _ended.add(account);
+    if (!(abandon && _ended.contains(account))) {
       final entries = (await cache.keys().toDart).toDart;
       if (entries.any((e) => e.url.contains(_accountEntry('')))) return;
     }

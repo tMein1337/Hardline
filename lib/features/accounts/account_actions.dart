@@ -262,6 +262,7 @@ class AccountActions extends Notifier<AccountActionState> {
       );
     } catch (error) {
       debugPrint('Could not open the old session of $userId: $error');
+      await abandonPush(ref, storageKey);
       return;
     }
     try {
