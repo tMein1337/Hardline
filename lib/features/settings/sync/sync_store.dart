@@ -145,7 +145,14 @@ Future<void> writeSyncOwner(SharedPreferences prefs, String? userId) =>
 /// Lets this computer's shared settings follow [userId] from now on. An
 /// account they followed before goes on with [SyncGroup.people] alone, and
 /// does not take the lead back by itself.
-Future<void> takeSyncLead(SharedPreferences prefs, String userId) async {
+///
+/// Returns the groups that followed any of them so far, which are now for
+/// [userId] to answer for: [StoredSync.taken].
+Future<Set<SyncGroup>> takeSyncLead(
+  SharedPreferences prefs,
+  String userId,
+) async {
+  final taken = _followed(prefs);
   await writeSyncOwner(prefs, userId);
   for (final key in _stateKeys(prefs).toList()) {
     final other = key.substring(_statePrefix.length + 1);
@@ -159,7 +166,13 @@ Future<void> takeSyncLead(SharedPreferences prefs, String userId) async {
         )
         .save(prefs, other);
   }
+  return taken;
 }
+
+Set<SyncGroup> _followed(SharedPreferences prefs) => {
+  for (final key in _stateKeys(prefs))
+    ...?StoredSync.read(prefs, key.substring(_statePrefix.length + 1))?.taken,
+};
 
 Iterable<String> _stateKeys(SharedPreferences prefs) =>
     prefs.getKeys().where((key) => key.startsWith('$_statePrefix:'));
@@ -200,10 +213,7 @@ Future<void> keepSettingsBefore(
   Set<SyncGroup> groups,
   String userId,
 ) async {
-  final followed = {
-    for (final key in _stateKeys(prefs))
-      ...?StoredSync.read(prefs, key.substring(_statePrefix.length + 1))?.taken,
-  };
+  final followed = _followed(prefs);
   final kept = _settingsBefore(prefs);
   await prefs.setString(
     _beforeKey,

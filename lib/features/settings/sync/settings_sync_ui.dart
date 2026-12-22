@@ -125,6 +125,8 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     try {
       await sync.deleteCopy();
       done = l10n.syncedCopyDeleted;
+    } on SyncInterrupted {
+      done = l10n.syncInterrupted;
     } on SyncCopyLeft catch (error) {
       done = l10n.syncedCopyLeft('$error');
     } catch (error) {
@@ -476,6 +478,8 @@ Future<void> _undo(
       ..showSnackBar(
         SnackBar(content: Text(done ? l10n.settingsAreBack : l10n.undoGone)),
       );
+  } on SyncInterrupted {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
   } on SyncNeedsKey {
     messenger.showSnackBar(
       SnackBar(content: Text(l10n.couldNotUndoSync(l10n.syncVerifyFirst))),

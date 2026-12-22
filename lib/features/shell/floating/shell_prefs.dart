@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/storage/setting_stored.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 
@@ -286,6 +287,7 @@ class ShellPrefsController extends Notifier<ShellPrefs> {
       await ref
           .read(prefsProvider)
           .setString(_prefsKey, jsonEncode(state.toJson()));
+      settingStored.value++;
     }
   }
 

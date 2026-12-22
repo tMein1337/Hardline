@@ -4939,6 +4939,7 @@
   },
   "undoElsewhere": "Your other computers go back too.",
   "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
+  "syncInterrupted": "Not finished: another account was opened meanwhile.",
   "deletingSyncedCopy": "Deleting…",
   "syncedCopyLeft": "Sync is off on all your computers, but part of the copy could not be deleted: {error}",
   "@syncedCopyLeft": {

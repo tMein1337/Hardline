@@ -1600,4 +1600,74 @@ void main() {
       expect(a.state.problem, problem, reason: '$error, big: $big');
     }
   });
+
+  test('nothing is said to be done when another account came first', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    server.slow = Completer();
+    final deleting = a._zone.run(a.sync.deleteCopy);
+    final said = expectLater(deleting, throwsA(isA<SyncInterrupted>()));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    a._zone.run(() {
+      a.container.invalidate(settingsSyncProvider);
+      a.container.read(settingsSyncProvider);
+    });
+    server.slow!.complete();
+    server.slow = null;
+    await said;
+    expect(server.data[SyncGroup.chat.type], isNotEmpty);
+  });
+
+  test('a browser gives back a group switched off before the rest', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    b.sync.browser = true;
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.sync.setGroup(SyncGroup.chat, false));
+    await b.run(b.sync.turnOff);
+    await b.turnOn(useCopy: true);
+    // Also when another account led in between.
+    final work = await computer(me: _work, sharing: b);
+    work.sync.browser = true;
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    await b.run(() => forgetSync(b.prefs, _me, browser: true));
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 1);
+    await b.run(() => forgetSync(b.prefs, _work, browser: true));
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('undo brings back what came later as well', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: true);
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.run(() => a.prefs.setInt('emoji_skin_tone_v1', 3));
+    await a.update();
+    await b.update();
+    expect(b.chatPrefs.notify, isFalse);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 3);
+    await b.undo();
+    expect(b.chatPrefs.notify, isTrue);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('letting go of a slider counts as a change', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.run(() async {
+      final voice = a.container.read(voicePrefsProvider.notifier);
+      await voice.setUserMicVolume('@x:o', 'D', 0.5, commit: false);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      KnownItem? known() => StoredSync.read(
+        a.prefs,
+        _me,
+      )!.known[SyncGroup.people]!['voice_prefs_v1/users/@x:o'];
+      expect(known(), isNull);
+      await voice.setUserMicVolume('@x:o', 'D', 0.5);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(known(), isNotNull);
+    });
+  });
 }
