@@ -437,6 +437,7 @@ class FloatingSettingsTheme extends StatelessWidget {
       fontWeight: FontWeight.w600,
     );
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(9));
+    final phone = isPhoneLayout(context);
     WidgetStateProperty<Color?> fill(double rest, double hover) =>
         WidgetStateProperty.resolveWith(
           (states) => colors.textHeader.withValues(
@@ -456,14 +457,17 @@ class FloatingSettingsTheme extends StatelessWidget {
       ),
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       textStyle: WidgetStatePropertyAll(label),
-      minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 12),
+      minimumSize: WidgetStatePropertyAll(Size(0, phone ? 36 : 30)),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: phone ? 14 : 12),
       ),
       shape: WidgetStatePropertyAll(pill),
       side: const WidgetStatePropertyAll(BorderSide.none),
-      visualDensity: VisualDensity.compact,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: phone ? VisualDensity.standard : VisualDensity.compact,
+      // Drawn smaller than a finger needs, but reaching past the edges.
+      tapTargetSize: phone
+          ? MaterialTapTargetSize.padded
+          : MaterialTapTargetSize.shrinkWrap,
     );
     return Theme(
       data: theme.copyWith(

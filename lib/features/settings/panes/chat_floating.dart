@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../phone/phone_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/media_prefs.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
@@ -58,6 +59,57 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
       if (_field.text != '$mb') _field.text = '$mb';
     }
 
+    // A phone has no width for the label too: it goes on top.
+    final phone = isPhoneLayout(context);
+    final label = Text(
+      l10n.loadAutomaticallyUp,
+      maxLines: 1,
+      style: context.text.messageBody.copyWith(color: colors.textHeader),
+    );
+    final controls = [
+      Expanded(
+        child: Slider(
+          key: const Key('media_auto_load'),
+          value: prefs.autoLoadMb.toDouble(),
+          max: kMaxAutoLoadMb.toDouble(),
+          divisions: kMaxAutoLoadMb,
+          onChanged: (v) => set(v.round(), commit: false),
+          onChangeEnd: (v) => set(v.round()),
+        ),
+      ),
+      SizedBox(
+        width: 86,
+        height: 32,
+        child: TextField(
+          key: const Key('media_auto_load_field'),
+          controller: _field,
+          textAlign: TextAlign.right,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(3),
+          ],
+          style: context.text.messageBody,
+          decoration: const InputDecoration(
+            isDense: true,
+            suffixText: 'MB',
+            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
+          onSubmitted: (text) =>
+              set((int.tryParse(text) ?? 0).clamp(0, kMaxAutoLoadMb)),
+          onTapOutside: (_) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            set(
+              (int.tryParse(_field.text) ?? prefs.autoLoadMb).clamp(
+                0,
+                kMaxAutoLoadMb,
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -73,66 +125,23 @@ class _MediaSettingsState extends ConsumerState<MediaSettings> {
           opacity: prefs.filePreviews ? 1 : 0.5,
           child: IgnorePointer(
             ignoring: !prefs.filePreviews,
-            child: SizedBox(
-              height: 40,
-              child: Row(
-                children: [
-                  Text(
-                    l10n.loadAutomaticallyUp,
-                    maxLines: 1,
-                    style: context.text.messageBody.copyWith(
-                      color: colors.textHeader,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Slider(
-                      key: const Key('media_auto_load'),
-                      value: prefs.autoLoadMb.toDouble(),
-                      max: kMaxAutoLoadMb.toDouble(),
-                      divisions: kMaxAutoLoadMb,
-                      onChanged: (v) => set(v.round(), commit: false),
-                      onChangeEnd: (v) => set(v.round()),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 86,
-                    height: 32,
-                    child: TextField(
-                      key: const Key('media_auto_load_field'),
-                      controller: _field,
-                      textAlign: TextAlign.right,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                      style: context.text.messageBody,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        suffixText: 'MB',
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
+            child: phone
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      label,
+                      SizedBox(
+                        height: kPhoneTouchTarget,
+                        child: Row(children: controls),
                       ),
-                      onSubmitted: (text) => set(
-                        (int.tryParse(text) ?? 0).clamp(0, kMaxAutoLoadMb),
-                      ),
-                      onTapOutside: (_) {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        set(
-                          (int.tryParse(_field.text) ?? prefs.autoLoadMb).clamp(
-                            0,
-                            kMaxAutoLoadMb,
-                          ),
-                        );
-                      },
+                    ],
+                  )
+                : SizedBox(
+                    height: 40,
+                    child: Row(
+                      children: [label, const SizedBox(width: 8), ...controls],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         ),
         const SizedBox(height: 6),

@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../notifications/notification_rules.dart';
+import '../../phone/phone_layout.dart';
 import '../../../l10n/l10n.dart';
 
 /// Settings › Notifications › Keywords: words that notify like a
@@ -184,6 +185,7 @@ class _KeywordChip extends StatelessWidget {
     final colors = context.colors;
     final shapes = context.shapes;
     final paused = !keyword.enabled;
+    final phone = isPhoneLayout(context);
 
     return Opacity(
       opacity: working ? 0.5 : 1,
@@ -191,12 +193,12 @@ class _KeywordChip extends StatelessWidget {
         ignoring: working,
         child: Container(
           key: Key('keyword_${keyword.word}'),
-          height: 28,
-          padding: const EdgeInsets.only(left: 10, right: 4),
+          height: phone ? kPhoneTouchTarget + 2 : 28,
+          padding: phone ? null : const EdgeInsets.only(left: 10, right: 4),
           decoration: ShapeDecoration(
             color: colors.inputBackgroundAlt,
             shape: shapes.rounded(
-              14,
+              phone ? 22 : 14,
               BorderSide(color: paused ? colors.divider : colors.cardBorder),
             ),
           ),
@@ -210,30 +212,38 @@ class _KeywordChip extends StatelessWidget {
                 child: Hoverable(
                   key: Key('keyword_toggle_${keyword.word}'),
                   onTap: onToggle,
-                  builder: (context, hovered) => Text(
-                    keyword.word,
-                    style: context.text.messageBody.copyWith(
-                      fontSize: context.text.sized(13),
-                      color: paused
-                          ? colors.textFaint
-                          : hovered
-                          ? colors.textHeader
-                          : colors.textPrimary,
-                      decoration: paused ? TextDecoration.lineThrough : null,
+                  builder: (context, hovered) => _target(
+                    phone,
+                    const EdgeInsets.only(left: 14, right: 4),
+                    Text(
+                      keyword.word,
+                      style: context.text.messageBody.copyWith(
+                        fontSize: context.text.sized(13),
+                        color: paused
+                            ? colors.textFaint
+                            : hovered
+                            ? colors.textHeader
+                            : colors.textPrimary,
+                        decoration: paused ? TextDecoration.lineThrough : null,
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              if (!phone) const SizedBox(width: 4),
               AppTooltip(
                 message: l10n.remove,
                 child: Hoverable(
                   key: Key('keyword_remove_${keyword.word}'),
                   onTap: onRemove,
-                  builder: (context, hovered) => Icon(
-                    Icons.close,
-                    size: 14,
-                    color: hovered ? colors.danger : colors.textFaint,
+                  builder: (context, hovered) => _target(
+                    phone,
+                    EdgeInsets.zero,
+                    Icon(
+                      Icons.close,
+                      size: phone ? 18 : 14,
+                      color: hovered ? colors.danger : colors.textFaint,
+                    ),
                   ),
                 ),
               ),
@@ -243,4 +253,17 @@ class _KeywordChip extends StatelessWidget {
       ),
     );
   }
+
+  /// On a phone, [child] fills the chip's height so a finger can hit it.
+  static Widget _target(bool phone, EdgeInsets padding, Widget child) => phone
+      ? Container(
+          constraints: const BoxConstraints(
+            minWidth: kPhoneTouchTarget,
+            minHeight: kPhoneTouchTarget,
+          ),
+          padding: padding,
+          alignment: Alignment.center,
+          child: child,
+        )
+      : child;
 }

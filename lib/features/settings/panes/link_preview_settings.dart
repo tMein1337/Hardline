@@ -7,6 +7,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../phone/phone_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
@@ -142,7 +143,12 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
             last: index == prefs.groups.length - 1,
             onToggle: (on) => controller.toggleGroup(group.id, on),
             onMove: (delta) => controller.moveGroup(group.id, delta),
-            onMore: (anchor) => _groupMenu(anchor, group),
+            onMore: (anchor) => _groupMenu(
+              anchor,
+              group,
+              first: index == 0,
+              last: index == prefs.groups.length - 1,
+            ),
           ),
         const SizedBox(height: 6),
         Row(
@@ -177,20 +183,39 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
     );
   }
 
-  void _groupMenu(BuildContext anchor, SiteGroup group) {
+  void _groupMenu(
+    BuildContext anchor,
+    SiteGroup group, {
+    required bool first,
+    required bool last,
+  }) {
     final controller = ref.read(linkPreviewPrefsProvider.notifier);
     showContextCard<void>(
       anchor,
-      builder: (menu) => ContextMenuCard(
+      builder: (_) => ContextMenuCard(
         actions: [
+          // On a phone the row has no room for these.
+          if (isPhoneLayout(context)) ...[
+            if (!first)
+              CardAction(
+                key: Key('site_group_up_${group.id}'),
+                label: l10n.moveUp,
+                icon: Icons.arrow_upward,
+                onTap: () => controller.moveGroup(group.id, -1),
+              ),
+            if (!last)
+              CardAction(
+                key: Key('site_group_down_${group.id}'),
+                label: l10n.moveDown,
+                icon: Icons.arrow_downward,
+                onTap: () => controller.moveGroup(group.id, 1),
+              ),
+          ],
           CardAction(
             key: Key('site_group_export_${group.id}'),
             label: l10n.exportLabel,
             icon: Icons.save_alt,
-            onTap: () {
-              Navigator.of(menu).pop();
-              _export(group);
-            },
+            onTap: () => _export(group),
           ),
           if (!group.builtIn)
             CardAction(
@@ -198,10 +223,7 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
               label: l10n.remove,
               icon: Icons.delete_outline,
               danger: true,
-              onTap: () {
-                Navigator.of(menu).pop();
-                controller.removeGroup(group.id);
-              },
+              onTap: () => controller.removeGroup(group.id),
             ),
         ],
       ),
@@ -282,68 +304,86 @@ class _GroupRow extends StatelessWidget {
       SiteGroupKind.block => colors.danger,
       SiteGroupKind.mixed => colors.warning,
     };
+    final phone = isPhoneLayout(context);
+    final name = Text(
+      group.label,
+      style: context.text.messageBody,
+      overflow: TextOverflow.ellipsis,
+    );
+    final kind = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: ShapeDecoration(
+        color: tagColor.withValues(alpha: 0.18),
+        shape: context.shapes.rounded(6),
+      ),
+      child: Text(
+        group.kind.label,
+        style: context.text.timestamp.copyWith(
+          color: tagColor,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final size = Text(
+      l10n.sizeSites(group.size),
+      style: context.text.timestamp,
+    );
     return Opacity(
       opacity: group.enabled ? 1 : 0.55,
-      child: SizedBox(
-        height: 40,
+      child: Container(
+        height: phone ? null : 40,
+        constraints: phone ? const BoxConstraints(minHeight: 56) : null,
         child: Row(
           children: [
             Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      group.label,
-                      style: context.text.messageBody,
-                      overflow: TextOverflow.ellipsis,
+              child: phone
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: 2,
+                      children: [
+                        name,
+                        Row(
+                          children: [
+                            kind,
+                            const SizedBox(width: 8),
+                            Flexible(child: size),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Flexible(child: name),
+                        const SizedBox(width: 8),
+                        kind,
+                        const SizedBox(width: 8),
+                        size,
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: tagColor.withValues(alpha: 0.18),
-                      shape: context.shapes.rounded(6),
-                    ),
-                    child: Text(
-                      group.kind.label,
-                      style: context.text.timestamp.copyWith(
-                        color: tagColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.sizeSites(group.size),
-                    style: context.text.timestamp,
-                  ),
-                ],
+            ),
+            if (!phone) ...[
+              IconButton(
+                tooltip: l10n.moveUp,
+                iconSize: 16,
+                visualDensity: VisualDensity.compact,
+                onPressed: first ? null : () => onMove(-1),
+                icon: const Icon(Icons.arrow_upward),
               ),
-            ),
-            IconButton(
-              tooltip: l10n.moveUp,
-              iconSize: 16,
-              visualDensity: VisualDensity.compact,
-              onPressed: first ? null : () => onMove(-1),
-              icon: const Icon(Icons.arrow_upward),
-            ),
-            IconButton(
-              tooltip: l10n.moveDown,
-              iconSize: 16,
-              visualDensity: VisualDensity.compact,
-              onPressed: last ? null : () => onMove(1),
-              icon: const Icon(Icons.arrow_downward),
-            ),
+              IconButton(
+                tooltip: l10n.moveDown,
+                iconSize: 16,
+                visualDensity: VisualDensity.compact,
+                onPressed: last ? null : () => onMove(1),
+                icon: const Icon(Icons.arrow_downward),
+              ),
+            ],
             Builder(
               builder: (anchor) => IconButton(
                 key: Key('site_group_more_${group.id}'),
                 tooltip: l10n.more,
                 iconSize: 16,
-                visualDensity: VisualDensity.compact,
+                visualDensity: phone ? null : VisualDensity.compact,
                 onPressed: () => onMore(anchor),
                 icon: const Icon(Icons.more_horiz),
               ),

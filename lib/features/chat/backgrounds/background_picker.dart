@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
+import '../../phone/phone_layout.dart';
 import '../attachments/attachment_picker_source.dart';
 import 'chat_background.dart';
 import '../../../l10n/l10n.dart';
@@ -116,12 +117,11 @@ class ChatBackgroundDim extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = '${(value.dim * 100).round()}%';
-    return Row(
+    final phone = isPhoneLayout(context);
+    final label = Text(l10n.dimBackground, style: context.text.messageBody);
+    final row = Row(
       children: [
-        SizedBox(
-          width: 120,
-          child: Text(l10n.dimBackground, style: context.text.messageBody),
-        ),
+        if (!phone) SizedBox(width: 120, child: label),
         Expanded(
           child: Slider(
             key: const Key('chat_background_dim'),
@@ -142,6 +142,13 @@ class ChatBackgroundDim extends StatelessWidget {
         ),
       ],
     );
+    // A phone has no width for a label column: the label goes on top.
+    return phone
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [label, row],
+          )
+        : row;
   }
 }
 

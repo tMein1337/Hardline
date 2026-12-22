@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../phone/phone_layout.dart';
 import '../../common/app_tooltip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -76,6 +77,36 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
         for (final s in others)
           if (!s.verified) s,
       ];
+      final summary = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.unverifiedcountNotVerified(unverified.length),
+            style: context.text.messageBody.copyWith(color: colors.warning),
+          ),
+          Text(
+            l10n.otherClientsWarnAbout,
+            style: context.text.timestamp.copyWith(color: colors.textMuted),
+          ),
+        ],
+      );
+      final buttons = [
+        TextButton(
+          key: const Key('sessions_refresh'),
+          onPressed: () => ref.invalidate(deviceListProvider),
+          child: Text(l10n.refresh),
+        ),
+        if (unverified.isNotEmpty)
+          TextButton(
+            key: const Key('sessions_sign_out_unverified'),
+            style: TextButton.styleFrom(
+              backgroundColor: colors.danger.withValues(alpha: 0.12),
+              foregroundColor: colors.danger,
+            ),
+            onPressed: () => _signOutAll(context, unverified),
+            child: Text(l10n.signOutUnverified),
+          ),
+      ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -92,48 +123,21 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
             ),
           for (final session in others) _SessionRow(session: session),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: unverified.isEmpty
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.unverifiedcountNotVerified(unverified.length),
-                            style: context.text.messageBody.copyWith(
-                              color: colors.warning,
-                            ),
-                          ),
-                          Text(
-                            l10n.otherClientsWarnAbout,
-                            style: context.text.timestamp.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-              TextButton(
-                key: const Key('sessions_refresh'),
-                onPressed: () => ref.invalidate(deviceListProvider),
-                child: Text(l10n.refresh),
-              ),
-              if (unverified.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                TextButton(
-                  key: const Key('sessions_sign_out_unverified'),
-                  style: TextButton.styleFrom(
-                    backgroundColor: colors.danger.withValues(alpha: 0.12),
-                    foregroundColor: colors.danger,
-                  ),
-                  onPressed: () => _signOutAll(context, unverified),
-                  child: Text(l10n.signOutUnverified),
+          if (isPhoneLayout(context)) ...[
+            if (unverified.isNotEmpty) summary,
+            Wrap(spacing: 8, children: buttons),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: unverified.isEmpty ? const SizedBox.shrink() : summary,
                 ),
+                for (final (i, button) in buttons.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  button,
+                ],
               ],
-            ],
-          ),
+            ),
         ],
       );
     }
@@ -237,86 +241,98 @@ class _SessionRow extends ConsumerWidget {
     final card = _SessionCard(session: session);
     final tint = verified ? colors.success : colors.warning;
     final seen = card._lastSeen;
+    final phone = isPhoneLayout(context);
+    final buttons = [
+      if (session.canVerify && !verified)
+        FilledButton(
+          onPressed: () => card._verify(context),
+          child: Text(l10n.verify),
+        ),
+      TextButton(
+        onPressed: () => card._rename(context),
+        child: Text(l10n.rename2),
+      ),
+      if (!session.isCurrent)
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: colors.danger),
+          onPressed: () => card._signOut(context),
+          child: Text(l10n.signOut),
+        ),
+    ];
+    final row = Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: tint.withValues(alpha: 0.16),
+            shape: context.shapes.rounded(10),
+          ),
+          child: Text(
+            floatingInitialsOf(session.label),
+            style: context.text.buttonLabel.copyWith(
+              fontSize: context.text.sized(12),
+              fontWeight: FontWeight.w700,
+              color: tint,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    session.label,
+                    style: context.text.messageBody.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textHeader,
+                    ),
+                  ),
+                  if (session.isCurrent)
+                    _Tag(label: l10n.session2, color: colors.textLink),
+                  _Tag(
+                    label: verified ? l10n.verified : l10n.notVerified,
+                    color: tint,
+                  ),
+                ],
+              ),
+              Text(
+                [session.deviceId, ?seen].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.timestamp.copyWith(color: colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        if (!phone) ...[
+          for (final button in buttons) ...[const SizedBox(width: 8), button],
+        ],
+      ],
+    );
     return Padding(
       key: Key('session_${session.deviceId}'),
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: ShapeDecoration(
-              color: tint.withValues(alpha: 0.16),
-              shape: context.shapes.rounded(10),
-            ),
-            child: Text(
-              floatingInitialsOf(session.label),
-              style: context.text.buttonLabel.copyWith(
-                fontSize: context.text.sized(12),
-                fontWeight: FontWeight.w700,
-                color: tint,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+      // A phone has no room for the buttons beside the name.
+      child: phone
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      session.label,
-                      style: context.text.messageBody.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.textHeader,
-                      ),
-                    ),
-                    if (session.isCurrent)
-                      _Tag(label: l10n.session2, color: colors.textLink),
-                    _Tag(
-                      label: verified ? l10n.verified : l10n.notVerified,
-                      color: tint,
-                    ),
-                  ],
-                ),
-                Text(
-                  [session.deviceId, ?seen].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.timestamp.copyWith(
-                    color: colors.textMuted,
-                  ),
+                row,
+                Padding(
+                  padding: const EdgeInsets.only(left: 46),
+                  child: Wrap(spacing: 8, children: buttons),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (session.canVerify && !verified) ...[
-            FilledButton(
-              onPressed: () => card._verify(context),
-              child: Text(l10n.verify),
-            ),
-            const SizedBox(width: 8),
-          ],
-          TextButton(
-            onPressed: () => card._rename(context),
-            child: Text(l10n.rename2),
-          ),
-          if (!session.isCurrent) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: colors.danger),
-              onPressed: () => card._signOut(context),
-              child: Text(l10n.signOut),
-            ),
-          ],
-        ],
-      ),
+            )
+          : row,
     );
   }
 }
@@ -409,6 +425,21 @@ class _EncryptionCard extends ConsumerWidget {
         // happy — saying they flag us here would simply be untrue — but we hold
         // nothing to sign anyone else with.
         final signedButKeyless = data.ownDeviceSigned && !data.secretsCached;
+        final unlock = needsSetup
+            ? FilledButton(
+                onPressed: () => EncryptionSetupDialog.show(context),
+                child: Text(l10n.setUpEncryption),
+              )
+            : FilledButton(
+                onPressed: () => unlockWithRecoveryKey(context, ref),
+                child: Text(l10n.useRecoveryKey),
+              );
+        final explanation = Text(
+          needsSetup
+              ? l10n.createsSigningIdentityRecovery
+              : l10n.verifyAnotherSignedSession,
+          style: context.text.timestamp,
+        );
 
         return SettingsAsideCard(
           child: Column(
@@ -431,29 +462,18 @@ class _EncryptionCard extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (needsSetup)
-                    FilledButton(
-                      onPressed: () => EncryptionSetupDialog.show(context),
-                      child: Text(l10n.setUpEncryption),
-                    )
-                  else
-                    FilledButton(
-                      onPressed: () => unlockWithRecoveryKey(context, ref),
-                      child: Text(l10n.useRecoveryKey),
-                    ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      needsSetup
-                          ? l10n.createsSigningIdentityRecovery
-                          : l10n.verifyAnotherSignedSession,
-                      style: context.text.timestamp,
-                    ),
-                  ),
-                ],
-              ),
+              if (isPhoneLayout(context)) ...[
+                explanation,
+                const SizedBox(height: 4),
+                Align(alignment: Alignment.centerLeft, child: unlock),
+              ] else
+                Row(
+                  children: [
+                    unlock,
+                    const SizedBox(width: 12),
+                    Expanded(child: explanation),
+                  ],
+                ),
               if (!needsSetup) ...[
                 const SizedBox(height: 8),
                 // A verified session can re-key without the old key; one that

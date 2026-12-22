@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../phone/phone_layout.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../core/providers/own_profile_provider.dart';
@@ -171,6 +172,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           ),
                         ),
                         Row(
+                          spacing: isPhoneLayout(context) ? 8 : 0,
                           children: [
                             Flexible(
                               child: Text(
@@ -258,34 +260,21 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                 ),
               ),
               if (dirty)
-                Row(
+                _UnsavedRow(
                   key: const Key('account_unsaved'),
-                  children: [
-                    Icon(Icons.circle, size: 8, color: colors.warning),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.unsavedChangesOthersStill,
-                        style: context.text.timestamp.copyWith(
-                          color: colors.warning,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      key: const Key('account_discard'),
-                      onPressed: () => setState(_reset),
-                      child: Text(l10n.discard),
-                    ),
-                    const SizedBox(width: 4),
-                    FilledButton(
-                      key: const Key('account_save'),
-                      // The controller runs one request at a time and drops
-                      // the rest, so a name saved during a picture upload would
-                      // be lost while still reported as saved.
-                      onPressed: _saving || busy ? null : _save,
-                      child: Text(l10n.save),
-                    ),
-                  ],
+                  discard: TextButton(
+                    key: const Key('account_discard'),
+                    onPressed: () => setState(_reset),
+                    child: Text(l10n.discard),
+                  ),
+                  save: FilledButton(
+                    key: const Key('account_save'),
+                    // The controller runs one request at a time and drops
+                    // the rest, so a name saved during a picture upload would
+                    // be lost while still reported as saved.
+                    onPressed: _saving || busy ? null : _save,
+                    child: Text(l10n.save),
+                  ),
                 )
               else if (_saved)
                 Text(
@@ -762,6 +751,43 @@ class _PasswordDialogState extends State<_PasswordDialog> {
               : null,
           child: Text(l10n.change2),
         ),
+      ],
+    );
+  }
+}
+
+/// Says that the page has changes to save, with the two ways on. On a phone
+/// the buttons go under the sentence.
+class _UnsavedRow extends StatelessWidget {
+  const _UnsavedRow({super.key, required this.discard, required this.save});
+
+  final Widget discard;
+  final Widget save;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final buttons = [discard, const SizedBox(width: 4), save];
+    final phone = isPhoneLayout(context);
+    final note = Row(
+      children: [
+        Icon(Icons.circle, size: 8, color: colors.warning),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            l10n.unsavedChangesOthersStill,
+            style: context.text.timestamp.copyWith(color: colors.warning),
+          ),
+        ),
+        if (!phone) ...buttons,
+      ],
+    );
+    if (!phone) return note;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        note,
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons),
       ],
     );
   }
