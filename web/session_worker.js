@@ -21,7 +21,9 @@
 // browser stop the worker sooner, the next start of the app ends it.
 //
 // It handles no requests: no `fetch` listener, so the app loads as it would
-// without it.
+// without it. Push notifications are the worker's other job, in a file of
+// their own.
+importScripts("push_worker.js");
 
 // Without a reload to wait for, everything, the logout included, stays well
 // below what browsers let a worker spend on one event (Firefox stops it after

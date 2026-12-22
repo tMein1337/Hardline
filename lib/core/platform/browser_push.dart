@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+/// What the page may do about notifications, as the browser says.
+enum PushPermission {
+  /// Not asked yet, or the question was closed without an answer.
+  ask,
+  granted,
+
+  /// Refused. Only the browser's or the system's own settings undo it.
+  denied,
+}
+
+/// Which device this is, for texts that name it.
+enum PushDevice { iphone, ipad, other }
+
+/// A browser's subscription to its push service: where to send, and the keys
+/// to encrypt for it.
+typedef PushSubscription = ({String endpoint, String p256dh, String auth});
+
+/// A notification that was clicked: the account and the room it was for.
+typedef PushClick = ({String account, String room});
+
+/// What push notifications need from the browser. The web build's is
+/// `browserPush()` in `browser_push_web.dart`; the desktop has none, and
+/// tests bring their own.
+abstract interface class PushBrowser {
+  /// Whether this page can receive pushes at all. On an iPhone or iPad only
+  /// a web app opened from the Home Screen can.
+  bool get supported;
+
+  /// Whether adding the page to the Home Screen would make [supported] true:
+  /// an iPhone or iPad with the page open in a browser.
+  bool get needsHomeScreen;
+
+  PushDevice get device;
+
+  PushPermission get permission;
+
+  /// The text of `push.json`, which names the server's push gateway, or null
+  /// where there is none.
+  Future<String?> loadConfig();
+
+  /// Asks for the permission. Must be called straight from a tap: iOS
+  /// answers nothing else.
+  Future<PushPermission> askPermission();
+
+  /// The page's subscription for the gateway's public [key], a new one if it
+  /// has none yet or has one for another key.
+  Future<PushSubscription> subscribe(String key);
+
+  /// Closes the notifications [when] picks, by account, room and the time
+  /// they were shown.
+  Future<void> closeNotifications(
+    bool Function(String account, String room, DateTime shown) when,
+  );
+
+  /// The number on the app's icon; 0 removes it.
+  void setBadge(int count);
+
+  /// The notification clicked last, once: null when there is none new.
+  Future<PushClick?> takeClick();
+
+  /// Fires when a notification was clicked while the page is open, and when
+  /// the page comes back into view.
+  Stream<void> get wakes;
+}
+
+/// None on the desktop.
+PushBrowser? browserPush() => null;

@@ -3208,7 +3208,13 @@
   "pinnedListHint": "Everyone in this room sees these. Last pinned first.",
   "searchPinnedMessages": "Search pinned messages",
   "noPinnedMessageContains": "No pinned message contains “{query}”.",
-  "@noPinnedMessageContains": {"placeholders": {"query": {"type": "String"}}},
+  "@noPinnedMessageContains": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "nothingPinnedYet": "Nothing pinned yet",
   "nothingPinnedHintCanPin": "Hover over a message and click the pin icon. Everyone in this room will see it here.",
   "nothingPinnedHintCannotPin": "Moderators can pin important messages. They will show up here.",
@@ -3220,7 +3226,13 @@
   "switcherOpenBeside": "Open beside, in the quick switcher",
   "unpinAllEllipsis": "Unpin all…",
   "unpinAllCountMessages": "Unpin all {count} messages?",
-  "@unpinAllCountMessages": {"placeholders": {"count": {"type": "int"}}},
+  "@unpinAllCountMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "unpinAllExplain": "The messages stay in the chat. Only the pins go, for everyone in the room.",
   "unpinAll": "Unpin all",
   "unpinnedForEveryone": "Unpinned for everyone",
@@ -3234,7 +3246,16 @@
     }
   },
   "jumpToMessageFrom": "Jump to the message from {name}, {date}",
-  "@jumpToMessageFrom": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
+  "@jumpToMessageFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "showMore": "Show more",
   "verificationRequestSetAside": "Verification request set aside.",
   "viewAllPins": "View all",
@@ -4829,5 +4850,77 @@
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "pushTitle": "Push notifications",
+  "pushAlsoWhenClosed": "Also when Hardline is closed.",
+  "pushAskTitle": "Get notified on this {device, select, iphone{iPhone} ipad{iPad} other{device}}",
+  "@pushAskTitle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pushOnThis": "On this {device, select, iphone{iPhone} ipad{iPad} other{device}}",
+  "@pushOnThis": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pushBlocked": "Blocked in the {device, select, iphone{iPhone’s} ipad{iPad’s} other{browser’s}} settings.",
+  "@pushBlocked": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pushUnblock": "{device, select, other{Allow notifications for this site in the browser’s settings, then come back here.} iphone{Open Settings › Notifications › Hardline and turn on Allow Notifications. Then come back here.} ipad{Open Settings › Notifications › Hardline and turn on Allow Notifications. Then come back here.}}",
+  "@pushUnblock": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pushFailed": "Could not turn on. Try again.",
+  "pushNoThanks": "No thanks",
+  "pushTurnOn": "Turn on",
+  "pushShowSender": "Show who wrote",
+  "pushShowSenderOff": "Off: only “New message”.",
+  "pushShowText": "Show message text",
+  "pushShowTextWhere": "Only in rooms that are not encrypted.",
+  "pushStayTitle": "Stay logged in on this {device, select, iphone{iPhone} ipad{iPad} other{device}}?",
+  "@pushStayTitle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pushStayBody": "Notifications need it. Without it, closing Hardline logs you out.",
+  "pushKeywordsEncrypted": "On this {device, select, iphone{iPhone} ipad{iPad} other{device}}: not in encrypted rooms.",
+  "@pushKeywordsEncrypted": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationsPerRoomPhone": "Per room: hold a room › Notify me about.",
+  "pushQuietTimes": "For quiet times, use {device, select, iphone{a Focus in the iPhone’s settings} ipad{a Focus in the iPad’s settings} other{your device’s own settings}}.",
+  "@pushQuietTimes": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "homeScreenFirst": "Add Hardline to your Home Screen first",
+  "homeScreenWhy": "Only there can it notify you. You sign in there, not here.",
+  "homeScreenShare": "Tap Share in Safari",
+  "homeScreenAdd": "Tap Add to Home Screen",
+  "pushNotSaved": "Could not save. Try again."
 }

@@ -10,6 +10,7 @@ import '../../hotkeys/share_hotkey.dart';
 import '../../notifications/message_notifications.dart';
 import '../../notifications/quiet_hours.dart';
 import '../../notifications/timed_mute.dart';
+import '../../notifications/web_push.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
@@ -63,6 +64,8 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(staleRingSweepProvider);
     ref.watch(staleMembershipSweepProvider);
     ref.watch(messageNotificationsProvider);
+    // In a browser: push, for while Hardline is closed.
+    ref.watch(webPushDriverProvider);
     // The overlay, the global shortcuts and the updater exist once per
     // computer, so they run in the main window only — not in one opened with
     // "Open in new window" (see `account_windows.dart`).

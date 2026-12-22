@@ -1,0 +1,498 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// Push notifications in the web build: signing this browser up with the
+/// homeserver, so that messages arrive while Hardline is closed.
+///
+/// The server that serves the app names its push gateway (Sygnal) in
+/// `push.json`; without one there is no push, and nothing about it is shown.
+/// Turning push on asks for the browser's permission, subscribes to its push
+/// service, and sets a pusher on the homeserver that sends to the gateway.
+/// `web/push_worker.js` shows what arrives. Setup: docs/push.md.
+///
+/// The homeserver decides what is pushed, by the account's push rules. It
+/// cannot read encrypted messages, so from encrypted rooms it knows neither
+/// text nor mentions, keywords or calls.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart';
+
+import '../../core/platform/browser_push.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_push_web.dart';
+import '../../core/providers/login_state_provider.dart';
+import '../../core/storage/account_values.dart';
+import '../../l10n/l10n.dart';
+import '../accounts/account_actions.dart';
+import '../accounts/active_client.dart';
+import '../activity/activity_navigation.dart';
+import '../auth/login_controller.dart';
+import '../shell/chat_windows.dart';
+
+/// The app id of the pusher, and the name of the gateway's app: the key under
+/// `apps` in Sygnal's configuration (docs/push.md).
+const kWebPushAppId = 'com.mein1337.hardline.web';
+
+/// Where the Matrix spec has every push gateway listen.
+const _gatewayPath = '/_matrix/push/v1/notify';
+
+/// The browser's part, or null on the desktop. Overridden in tests.
+final pushBrowserProvider = Provider<PushBrowser?>((_) => browserPush());
+
+/// What `push.json` says: the gateway to send to, and its public key.
+@immutable
+class PushConfig {
+  const PushConfig({required this.gateway, required this.key});
+
+  final Uri gateway;
+
+  /// The gateway's VAPID public key, base64url, as `applicationServerKey`.
+  final String key;
+
+  /// Null for anything that does not name a usable gateway: a server without
+  /// push answers with empty values, or with a page of its own.
+  static PushConfig? parse(String? source) {
+    if (source == null) return null;
+    try {
+      final json = jsonDecode(source);
+      if (json is! Map) return null;
+      final gateway = json['gateway'];
+      final key = json['key'];
+      if (gateway is! String || key is! String) return null;
+      var uri = Uri.parse(gateway.trim());
+      final local = uri.host == 'localhost' || uri.host == '127.0.0.1';
+      if (uri.host.isEmpty ||
+          !(uri.isScheme('https') || (local && uri.isScheme('http')))) {
+        return null;
+      }
+      if (uri.path.isEmpty || uri.path == '/') {
+        uri = uri.replace(path: _gatewayPath);
+      }
+      // An uncompressed P-256 point: 65 bytes, starting with 4.
+      final bytes = base64Url.decode(base64Url.normalize(key.trim()));
+      if (bytes.length != 65 || bytes.first != 4) return null;
+      return PushConfig(gateway: uri, key: key.trim());
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+final pushConfigProvider = FutureProvider<PushConfig?>((ref) async {
+  final browser = ref.watch(pushBrowserProvider);
+  if (browser == null || !(browser.supported || browser.needsHomeScreen)) {
+    return null;
+  }
+  return PushConfig.parse(await browser.loadConfig());
+});
+
+/// Whether to say, at sign-in, that notifications need the Home Screen: on
+/// an iPhone or iPad with the page open in a browser, on a server with push.
+final pushNeedsHomeScreenProvider = Provider<bool>((ref) {
+  final browser = ref.watch(pushBrowserProvider);
+  return browser != null &&
+      browser.needsHomeScreen &&
+      ref.watch(pushConfigProvider).value != null;
+});
+
+enum WebPushStatus {
+  /// Not on the desktop, not without a gateway, not in a browser that cannot.
+  unavailable,
+  off,
+  on,
+
+  /// The browser or the system refuses, and only its settings change that.
+  blocked,
+}
+
+@immutable
+class WebPushState {
+  const WebPushState({
+    this.status = WebPushStatus.unavailable,
+    this.device = PushDevice.other,
+    this.showSender = true,
+    this.showText = true,
+    this.ask = false,
+    this.busy = false,
+    this.failed = false,
+  });
+
+  final WebPushStatus status;
+  final PushDevice device;
+
+  /// Who wrote and where. Off, the homeserver does not even send it.
+  final bool showSender;
+
+  /// The message's text, where the homeserver can read it. Nothing without
+  /// [showSender].
+  final bool showText;
+
+  /// Whether to offer push in the chat list: never answered so far.
+  final bool ask;
+  final bool busy;
+
+  /// The last change did not reach the homeserver or the push service.
+  final bool failed;
+
+  WebPushState copyWith({
+    WebPushStatus? status,
+    bool? showSender,
+    bool? showText,
+    bool? ask,
+    bool? busy,
+    bool? failed,
+  }) => WebPushState(
+    status: status ?? this.status,
+    device: device,
+    showSender: showSender ?? this.showSender,
+    showText: showText ?? this.showText,
+    ask: ask ?? this.ask,
+    busy: busy ?? this.busy,
+    failed: failed ?? this.failed,
+  );
+}
+
+/// The account's choice, in its own values (which go when it signs out).
+const _choiceKey = 'web_push';
+
+class WebPushController extends Notifier<WebPushState> {
+  /// Null while push is unavailable.
+  PushConfig? _config;
+
+  /// The pushkey of the pusher the homeserver has for this account here.
+  String? _pushkey;
+
+  /// Counts the accounts this was built for: work begun for an earlier one
+  /// stops where it is.
+  int _generation = 0;
+
+  @override
+  WebPushState build() {
+    final generation = ++_generation;
+    _config = null;
+    _pushkey = null;
+    final browser = ref.watch(pushBrowserProvider);
+    if (browser == null || !browser.supported) return const WebPushState();
+    ref.watch(activeClientProvider);
+    if (!ref.watch(isLoggedInProvider)) return const WebPushState();
+    final wakes = browser.wakes.listen((_) => _recheck());
+    ref.onDispose(wakes.cancel);
+    unawaited(_start(browser, generation));
+    return WebPushState(device: browser.device);
+  }
+
+  bool _stale(int generation) => !ref.mounted || generation != _generation;
+
+  AccountValues get _values => ref.read(accountValuesProvider);
+
+  Future<void> _start(PushBrowser browser, int generation) async {
+    final config = await ref.read(pushConfigProvider.future);
+    if (config == null || _stale(generation)) return;
+    final choice = _decode(await _values.read(_choiceKey));
+    if (_stale(generation)) return;
+    _config = config;
+    _pushkey = choice['pushkey'] as String?;
+    final wanted = choice['on'] == true;
+    state = state.copyWith(
+      status: _statusFor(browser, wanted),
+      showSender: choice['sender'] != false,
+      showText: choice['text'] != false,
+      ask: choice['on'] == null && choice['asked'] != true,
+    );
+    // Every start: the browser may have replaced the subscription, the
+    // homeserver may have dropped the pusher, and the language or the
+    // gateway may be another. Should it fail, the pusher from before most
+    // likely still works, so push stays on.
+    if (state.status == WebPushStatus.on) {
+      try {
+        await _register(browser, generation);
+      } catch (error) {
+        debugPrint('Could not renew push notifications: $error');
+      }
+    }
+  }
+
+  WebPushStatus _statusFor(PushBrowser browser, bool wanted) =>
+      switch (browser.permission) {
+        PushPermission.denied => WebPushStatus.blocked,
+        PushPermission.granted when wanted => WebPushStatus.on,
+        _ => WebPushStatus.off,
+      };
+
+  /// The permission may have been changed in the system's settings while the
+  /// page was away.
+  void _recheck() {
+    final browser = ref.read(pushBrowserProvider);
+    if (browser == null || _config == null || state.busy) return;
+    final same = switch (state.status) {
+      WebPushStatus.on => browser.permission == PushPermission.granted,
+      WebPushStatus.blocked => browser.permission == PushPermission.denied,
+      _ => browser.permission != PushPermission.denied,
+    };
+    if (!same) unawaited(_start(browser, _generation));
+  }
+
+  /// Turns push on. Must be called straight from a tap, with nothing awaited
+  /// before it: iOS asks for the permission only then.
+  ///
+  /// The account must stay logged in (`browser_session.dart`): one that does
+  /// not is signed out as Hardline closes, and its pusher goes with it.
+  Future<void> turnOn() async {
+    final browser = ref.read(pushBrowserProvider);
+    if (browser == null || _config == null || state.busy) return;
+    final generation = _generation;
+    final asked = browser.askPermission();
+    state = state.copyWith(busy: true, failed: false);
+    try {
+      final permission = await asked;
+      if (_stale(generation)) return;
+      if (permission != PushPermission.granted) {
+        state = state.copyWith(busy: false, status: _statusFor(browser, false));
+        return;
+      }
+      await _register(browser, generation);
+      if (_stale(generation)) return;
+      state = state.copyWith(busy: false, status: WebPushStatus.on, ask: false);
+      await _save();
+    } catch (error) {
+      _fail(error, generation);
+    }
+  }
+
+  /// The browser did not keep the choice to stay logged in, without which
+  /// push is not turned on.
+  void couldNotStay() => state = state.copyWith(failed: true);
+
+  Future<void> turnOff() async {
+    if (state.busy || state.status != WebPushStatus.on) return;
+    final generation = _generation;
+    final client = ref.read(activeClientProvider).client;
+    state = state.copyWith(busy: true, failed: false);
+    try {
+      if (_pushkey case final pushkey?) {
+        await client.deletePusher(
+          PusherId(appId: kWebPushAppId, pushkey: pushkey),
+        );
+      }
+      if (_stale(generation)) return;
+      _pushkey = null;
+      state = state.copyWith(busy: false, status: WebPushStatus.off);
+      await _save();
+    } catch (error) {
+      _fail(error, generation);
+    }
+  }
+
+  Future<void> setShowSender(bool value) =>
+      _change(state.copyWith(showSender: value));
+
+  Future<void> setShowText(bool value) =>
+      _change(state.copyWith(showText: value));
+
+  Future<void> _change(WebPushState next) async {
+    final browser = ref.read(pushBrowserProvider);
+    if (browser == null || state.busy || state.status != WebPushStatus.on) {
+      return;
+    }
+    final generation = _generation;
+    final before = state;
+    state = next.copyWith(busy: true, failed: false);
+    try {
+      await _register(browser, generation);
+      if (_stale(generation)) return;
+      state = state.copyWith(busy: false);
+      await _save();
+    } catch (error) {
+      if (_stale(generation)) return;
+      state = before;
+      _fail(error, generation);
+    }
+  }
+
+  /// "No thanks" in the chat list: not offered there again.
+  Future<void> dismissAsk() async {
+    state = state.copyWith(ask: false);
+    await _save();
+  }
+
+  void _fail(Object error, int generation) {
+    debugPrint('Could not change push notifications: $error');
+    if (_stale(generation)) return;
+    state = state.copyWith(busy: false, failed: true);
+  }
+
+  /// Subscribes with the browser's push service, and tells the homeserver.
+  Future<void> _register(PushBrowser browser, int generation) async {
+    final config = _config!;
+    final active = ref.read(activeClientProvider);
+    final previous = _pushkey;
+    final subscription = await browser.subscribe(config.key);
+    if (_stale(generation)) return;
+    await active.client.postPusher(
+      pusherFor(
+        config: config,
+        subscription: subscription,
+        account: active.storageKey,
+        showSender: state.showSender,
+        showText: state.showText,
+      ),
+      // One browser has one subscription for all its accounts; without this
+      // the homeserver drops the other accounts' pushers.
+      append: true,
+    );
+    if (_stale(generation)) return;
+    _pushkey = subscription.p256dh;
+    if (previous == subscription.p256dh) return;
+    if (state.status == WebPushStatus.on) await _save();
+    if (previous == null) return;
+    // The subscription before this one is dead; the gateway would find out
+    // with the next message, too.
+    active.client
+        .deletePusher(PusherId(appId: kWebPushAppId, pushkey: previous))
+        .ignore();
+  }
+
+  Future<void> _save() => _values.write(
+    _choiceKey,
+    jsonEncode({
+      if (state.status == WebPushStatus.on) 'on': true,
+      if (state.status != WebPushStatus.on && !state.ask) 'on': false,
+      if (!state.ask) 'asked': true,
+      'sender': state.showSender,
+      'text': state.showText,
+      'pushkey': ?_pushkey,
+    }),
+  );
+
+  Map<String, Object?> _decode(String? source) {
+    if (source == null) return const {};
+    try {
+      final json = jsonDecode(source);
+      return json is Map<String, Object?> ? json : const {};
+    } on FormatException {
+      return const {};
+    }
+  }
+}
+
+final webPushProvider = NotifierProvider<WebPushController, WebPushState>(
+  WebPushController.new,
+);
+
+/// The pusher that makes the homeserver send this account's notifications
+/// to this browser.
+@visibleForTesting
+Pusher pusherFor({
+  required PushConfig config,
+  required PushSubscription subscription,
+  required String account,
+  required bool showSender,
+  required bool showText,
+}) => Pusher(
+  appId: kWebPushAppId,
+  pushkey: subscription.p256dh,
+  appDisplayName: 'Hardline',
+  deviceDisplayName: deviceDisplayName(),
+  kind: 'http',
+  lang: l10n.localeName,
+  data: PusherData(
+    url: config.gateway,
+    // Only the ids of room and event: neither the gateway nor anything after
+    // it learns who wrote.
+    format: showSender ? null : 'event_id_only',
+    additionalProperties: {
+      'endpoint': subscription.endpoint,
+      'auth': subscription.auth,
+      // No push for a changed unread count alone: it would show nothing, and
+      // iOS takes the permission from a site that does that.
+      'events_only': true,
+      // Comes with every push, for web/push_worker.js.
+      'default_payload': {
+        'hardline': {
+          'account': account,
+          'who': showSender,
+          'text': showSender && showText,
+          'words': {
+            'message': l10n.newMessage,
+            'call': l10n.voiceCall,
+            'invited': l10n.inviterInvited('{name}'),
+          },
+        },
+      },
+    },
+  ),
+);
+
+/// How long a notification stays although its room has nothing unread: a
+/// push can be here before the sync that brings its message.
+const _settle = Duration(seconds: 10);
+
+/// Opens the room of a clicked notification, takes back the notifications of
+/// rooms that have been read, and keeps the number on the app's icon.
+/// Kept alive by `BackgroundWorkers`.
+final webPushDriverProvider = Provider<void>((ref) {
+  final browser = ref.watch(pushBrowserProvider);
+  if (browser == null || !browser.supported) return;
+  ref.listen(webPushProvider, (_, _) {});
+  final active = ref.watch(activeClientProvider);
+  final client = active.client;
+
+  Future<void> openClicked() async {
+    final click = await browser.takeClick();
+    if (click == null || !ref.mounted) return;
+    final container = ref.container;
+    if (click.account != active.storageKey) {
+      await container
+          .read(accountActionsProvider.notifier)
+          .switchTo(click.account);
+      if (container.read(activeClientProvider).storageKey != click.account) {
+        return;
+      }
+    }
+    openRoomIn(container, click.room);
+  }
+
+  int? badge;
+  void tidy() {
+    if (ref.read(webPushProvider).status != WebPushStatus.on) return;
+    final unread = {
+      for (final room in client.rooms)
+        if (room.notificationCount > 0 || room.membership == Membership.invite)
+          room.id,
+    };
+    // As Synapse counts: rooms, not messages.
+    if (badge != unread.length) browser.setBadge(badge = unread.length);
+    final inFront = ref.read(roomsInFrontProvider);
+    final now = DateTime.now();
+    unawaited(
+      browser.closeNotifications(
+        (account, room, shown) =>
+            account == active.storageKey &&
+            !unread.contains(room) &&
+            (inFront.contains(room) || now.difference(shown) > _settle),
+      ),
+    );
+  }
+
+  // Signed out: nothing of the account stays on the lock screen.
+  ref.listen(isLoggedInProvider, (_, signedIn) {
+    if (signedIn) return;
+    browser.setBadge(badge = 0);
+    unawaited(
+      browser.closeNotifications(
+        (account, _, _) => account == active.storageKey,
+      ),
+    );
+  });
+  unawaited(openClicked());
+  final syncs = client.onSync.stream.listen((_) => tidy());
+  final wakes = browser.wakes.listen((_) => unawaited(openClicked()));
+  ref.onDispose(() {
+    unawaited(syncs.cancel());
+    unawaited(wakes.cancel());
+  });
+});

@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// The web build's side of `browser_push.dart`: the Push, Notifications and
+/// Badging APIs, and what `web/push_worker.js` leaves for the page.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'package:flutter/foundation.dart';
+
+import 'browser_push.dart';
+
+export 'browser_push.dart' hide browserPush;
+
+PushBrowser? browserPush() => _push;
+
+final _push = _WebPushBrowser();
+
+/// The cache and entry a clicked notification is left in
+/// (`web/push_worker.js`).
+const _cacheName = 'hardline-push';
+const _clicked = 'clicked';
+
+/// A click older than this is not acted on: the page it was meant to open
+/// never started, and the person has long moved on.
+const _clickFor = Duration(minutes: 2);
+
+@JS('window')
+external JSObject get _window;
+
+@JS('navigator')
+external _Navigator get _navigator;
+
+extension type _Navigator._(JSObject _) implements JSObject {
+  external String get userAgent;
+  external int? get maxTouchPoints;
+
+  /// Only in Safari: whether this is a web app from the Home Screen.
+  external bool? get standalone;
+  external _Workers? get serviceWorker;
+  external JSPromise<JSAny?> setAppBadge(int count);
+  external JSPromise<JSAny?> clearAppBadge();
+}
+
+extension type _Workers._(JSObject _) implements JSObject {
+  external JSPromise<_Registration> get ready;
+  external void addEventListener(String type, JSFunction listener);
+}
+
+extension type _Registration._(JSObject _) implements JSObject {
+  external _PushManager get pushManager;
+  external JSPromise<JSArray<_Notification>> getNotifications();
+}
+
+extension type _PushManager._(JSObject _) implements JSObject {
+  external JSPromise<_Subscription?> getSubscription();
+  external JSPromise<_Subscription> subscribe(_SubscribeOptions options);
+}
+
+extension type _SubscribeOptions._(JSObject _) implements JSObject {
+  external factory _SubscribeOptions({
+    bool userVisibleOnly,
+    JSUint8Array applicationServerKey,
+  });
+}
+
+extension type _Subscription._(JSObject _) implements JSObject {
+  external String get endpoint;
+  external _SubscriptionOptions? get options;
+  external JSArrayBuffer? getKey(String name);
+  external JSPromise<JSBoolean> unsubscribe();
+}
+
+extension type _SubscriptionOptions._(JSObject _) implements JSObject {
+  external JSArrayBuffer? get applicationServerKey;
+}
+
+extension type _Notification._(JSObject _) implements JSObject {
+  external JSAny? get data;
+  external void close();
+}
+
+@JS('Notification.permission')
+external String get _permission;
+
+@JS('Notification.requestPermission')
+external JSPromise<JSString> _requestPermission();
+
+@JS('fetch')
+external JSPromise<_Response> _fetch(String url);
+
+extension type _Response._(JSObject _) implements JSObject {
+  external bool get ok;
+  external JSPromise<JSString> text();
+}
+
+@JS('caches')
+external _Caches? get _caches;
+
+extension type _Caches._(JSObject _) implements JSObject {
+  external JSPromise<_Cache> open(String name);
+}
+
+extension type _Cache._(JSObject _) implements JSObject {
+  external JSPromise<_Response?> match(String key);
+  external JSPromise<JSBoolean> delete(String key);
+}
+
+@JS('document')
+external _Document get _document;
+
+extension type _Document._(JSObject _) implements JSObject {
+  external String get visibilityState;
+  external void addEventListener(String type, JSFunction listener);
+}
+
+extension type _MessageEvent._(JSObject _) implements JSObject {
+  external JSAny? get data;
+}
+
+class _WebPushBrowser implements PushBrowser {
+  @override
+  bool get supported =>
+      _navigator.serviceWorker != null &&
+      _window.has('PushManager') &&
+      _window.has('Notification');
+
+  @override
+  bool get needsHomeScreen =>
+      device != PushDevice.other && !(_navigator.standalone ?? false);
+
+  @override
+  late final PushDevice device = () {
+    final agent = _navigator.userAgent;
+    if (agent.contains('iPhone')) return PushDevice.iphone;
+    // An iPad says it is a Mac, which has no touch screen.
+    if (agent.contains('iPad') ||
+        (agent.contains('Macintosh') && (_navigator.maxTouchPoints ?? 0) > 1)) {
+      return PushDevice.ipad;
+    }
+    return PushDevice.other;
+  }();
+
+  @override
+  PushPermission get permission => _read(_permission);
+
+  PushPermission _read(String value) => switch (value) {
+    'granted' => PushPermission.granted,
+    'denied' => PushPermission.denied,
+    _ => PushPermission.ask,
+  };
+
+  @override
+  Future<String?> loadConfig() async {
+    try {
+      final response = await _fetch('push.json').toDart;
+      if (!response.ok) return null;
+      return (await response.text().toDart).toDart;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<PushPermission> askPermission() async =>
+      _read((await _requestPermission().toDart).toDart);
+
+  Future<_Registration> get _registration =>
+      _navigator.serviceWorker!.ready.toDart
+      // `ready` waits forever for a worker that never started.
+      .timeout(const Duration(seconds: 15));
+
+  @override
+  Future<PushSubscription> subscribe(String key) async {
+    final manager = (await _registration).pushManager;
+    final bytes = base64Url.decode(base64Url.normalize(key));
+    var subscription = await manager.getSubscription().toDart;
+    final current = subscription?.options?.applicationServerKey?.toDart;
+    if (subscription != null &&
+        current != null &&
+        !listEquals(current.asUint8List(), bytes)) {
+      await subscription.unsubscribe().toDart;
+      subscription = null;
+    }
+    subscription ??= await manager
+        .subscribe(
+          _SubscribeOptions(
+            userVisibleOnly: true,
+            applicationServerKey: bytes.toJS,
+          ),
+        )
+        .toDart;
+    String keyNamed(String name) => base64Url
+        .encode(subscription!.getKey(name)!.toDart.asUint8List())
+        .replaceAll('=', '');
+    return (
+      endpoint: subscription.endpoint,
+      p256dh: keyNamed('p256dh'),
+      auth: keyNamed('auth'),
+    );
+  }
+
+  @override
+  Future<void> closeNotifications(
+    bool Function(String account, String room, DateTime shown) when,
+  ) async {
+    try {
+      final shown = await (await _registration).getNotifications().toDart;
+      for (final notification in shown.toDart) {
+        final data = notification.data.dartify();
+        if (data
+            case {
+              'account': final String account,
+              'room': final String room,
+              'at': final num at,
+            }
+            when when(
+              account,
+              room,
+              DateTime.fromMillisecondsSinceEpoch(at.toInt()),
+            )) {
+          notification.close();
+        }
+      }
+    } catch (error) {
+      debugPrint('Could not close notifications: $error');
+    }
+  }
+
+  @override
+  void setBadge(int count) {
+    if (!_navigator.has('setAppBadge')) return;
+    (count > 0 ? _navigator.setAppBadge(count) : _navigator.clearAppBadge())
+        .toDart
+        .ignore();
+  }
+
+  @override
+  Future<PushClick?> takeClick() async {
+    try {
+      final cache = await _caches?.open(_cacheName).toDart;
+      final entry = await cache?.match(_clicked).toDart;
+      if (cache == null || entry == null) return null;
+      final text = (await entry.text().toDart).toDart;
+      // Two takers at once: only the one that removes it has it.
+      if (!(await cache.delete(_clicked).toDart).toDart) return null;
+      if (jsonDecode(text) case {
+        'account': final String account,
+        'room': final String room,
+        'at': final num at,
+      }) {
+        final age = DateTime.now().millisecondsSinceEpoch - at;
+        if (age <= _clickFor.inMilliseconds) {
+          return (account: account, room: room);
+        }
+      }
+    } catch (error) {
+      debugPrint('Could not read the clicked notification: $error');
+    }
+    return null;
+  }
+
+  @override
+  late final Stream<void> wakes = () {
+    final controller = StreamController<void>.broadcast();
+    _navigator.serviceWorker?.addEventListener(
+      'message',
+      ((_MessageEvent event) {
+        if (event.data.dartify() case {'type': 'clicked'}) controller.add(null);
+      }).toJS,
+    );
+    _document.addEventListener(
+      'visibilitychange',
+      ((JSAny? _) {
+        if (_document.visibilityState == 'visible') controller.add(null);
+      }).toJS,
+    );
+    return controller.stream;
+  }();
+}

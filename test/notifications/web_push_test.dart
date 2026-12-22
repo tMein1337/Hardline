@@ -1,0 +1,455 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/platform/browser_push.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/login_state_provider.dart';
+import 'package:hardline/core/storage/account_values.dart';
+import 'package:hardline/features/accounts/active_client.dart';
+import 'package:hardline/features/notifications/web_push.dart';
+import 'package:hardline/features/notifications/widgets/push_switches.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/phone/push_ask_card.dart';
+import 'package:hardline/features/settings/panes/notifications_pane.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+final _key = base64Url
+    .encode([4, for (var i = 0; i < 64; i++) i])
+    .replaceAll('=', '');
+
+class _Browser implements PushBrowser {
+  @override
+  bool supported = true;
+  @override
+  bool needsHomeScreen = false;
+  @override
+  PushDevice device = PushDevice.iphone;
+  @override
+  PushPermission permission = PushPermission.ask;
+
+  /// What the person answers when asked.
+  PushPermission answer = PushPermission.granted;
+  int asked = 0;
+  String? config = jsonEncode({
+    'gateway': 'https://push.example.org',
+    'key': _key,
+  });
+  String p256dh = 'p256dh-1';
+  Object? subscribeFails;
+  int? badge;
+  PushClick? click;
+  final waking = StreamController<void>.broadcast(sync: true);
+
+  /// Shown notifications.
+  List<(String, String, DateTime)> shown = [];
+
+  @override
+  Future<String?> loadConfig() async => config;
+
+  @override
+  Future<PushPermission> askPermission() async {
+    asked++;
+    return permission = answer;
+  }
+
+  @override
+  Future<PushSubscription> subscribe(String key) async {
+    if (subscribeFails case final error?) throw error;
+    return (
+      endpoint: 'https://web.push.apple.com/x',
+      p256dh: p256dh,
+      auth: 'auth',
+    );
+  }
+
+  @override
+  Future<void> closeNotifications(
+    bool Function(String account, String room, DateTime shown) when,
+  ) async => shown.removeWhere((n) => when(n.$1, n.$2, n.$3));
+
+  @override
+  void setBadge(int count) => badge = count;
+
+  @override
+  Future<PushClick?> takeClick() async {
+    final taken = click;
+    click = null;
+    return taken;
+  }
+
+  @override
+  Stream<void> get wakes => waking.stream;
+}
+
+class _Client extends FakeMatrixClient {
+  Object? fails;
+  final pushers = <String, Pusher>{};
+  final appended = <bool?>[];
+
+  @override
+  Future<void> postPusher(Pusher pusher, {bool? append}) async {
+    if (fails case final error?) throw error;
+    pushers[pusher.pushkey] = pusher;
+    appended.add(append);
+  }
+
+  @override
+  Future<void> deletePusher(PusherId pusher) async {
+    if (fails case final error?) throw error;
+    expect(pusher.appId, kWebPushAppId);
+    pushers.remove(pusher.pushkey);
+  }
+}
+
+class _Active extends ActiveClientController {
+  _Active(this.client);
+  final Client client;
+  @override
+  ActiveClient build() => ActiveClient(client: client, storageKey: 'acc');
+}
+
+void main() {
+  late _Browser browser;
+  late _Client client;
+  late MemoryAccountValues values;
+
+  setUp(() {
+    browser = _Browser();
+    client = _Client();
+    values = MemoryAccountValues();
+  });
+
+  Future<ProviderContainer> container({bool stays = true}) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    return ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+        activeClientProvider.overrideWith(() => _Active(client)),
+        isLoggedInProvider.overrideWithValue(true),
+        accountValuesProvider.overrideWithValue(values),
+        pushBrowserProvider.overrideWithValue(browser),
+        staysLoggedInProvider.overrideWithValue((_) => stays),
+      ],
+    );
+  }
+
+  /// The controller, as after a start of the app.
+  Future<(ProviderContainer, WebPushController)> start() async {
+    final c = await container();
+    addTearDown(c.dispose);
+    c.listen(webPushProvider, (_, _) {});
+    await pumpEventQueue();
+    return (c, c.read(webPushProvider.notifier));
+  }
+
+  group('push.json', () {
+    PushConfig? parse(String gateway, [String? key]) =>
+        PushConfig.parse(jsonEncode({'gateway': gateway, 'key': key ?? _key}));
+
+    test('completes the gateway address with the path of the spec', () {
+      const path = 'https://push.example.org/_matrix/push/v1/notify';
+      expect(parse('https://push.example.org')!.gateway.toString(), path);
+      expect(parse('https://push.example.org/')!.gateway.toString(), path);
+      expect(parse(path)!.gateway.toString(), path);
+    });
+
+    test('is nothing unless it names an https gateway and a real key', () {
+      expect(PushConfig.parse(null), isNull);
+      expect(PushConfig.parse('<!DOCTYPE html>'), isNull);
+      expect(PushConfig.parse('[]'), isNull);
+      expect(PushConfig.parse('{"gateway":"","key":""}'), isNull);
+      expect(parse('http://push.example.org'), isNull);
+      expect(parse('push.example.org'), isNull);
+      expect(parse('https://push.example.org', 'short'), isNull);
+      expect(parse('https://push.example.org', 'not base64!'), isNull);
+    });
+  });
+
+  test('without a gateway there is no push', () async {
+    browser.config = null;
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+  });
+
+  test(
+    'in a browser on an iPhone, sign-in points to the Home Screen',
+    () async {
+      browser
+        ..supported = false
+        ..needsHomeScreen = true;
+      final (c, _) = await start();
+      c.listen(pushNeedsHomeScreenProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(c.read(pushNeedsHomeScreenProvider), isTrue);
+      expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+    },
+  );
+
+  test('without a gateway sign-in says nothing of it', () async {
+    browser
+      ..needsHomeScreen = true
+      ..config = null;
+    final (c, _) = await start();
+    c.listen(pushNeedsHomeScreenProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(c.read(pushNeedsHomeScreenProvider), isFalse);
+  });
+
+  test('turning on asks at once, then sets the pusher', () async {
+    final (c, push) = await start();
+    expect(c.read(webPushProvider).ask, isTrue);
+    final done = push.turnOn();
+    // iOS only answers within the tap.
+    expect(browser.asked, 1);
+    await done;
+
+    final state = c.read(webPushProvider);
+    expect(state.status, WebPushStatus.on);
+    expect(state.ask, isFalse);
+    expect(client.appended, [true]);
+    final json = client.pushers['p256dh-1']!.toJson();
+    expect(json['app_id'], 'com.mein1337.hardline.web');
+    expect(json['kind'], 'http');
+    final data = json['data']! as Map;
+    expect(data['url'], 'https://push.example.org/_matrix/push/v1/notify');
+    expect(data['endpoint'], 'https://web.push.apple.com/x');
+    expect(data['auth'], 'auth');
+    expect(data['events_only'], isTrue);
+    expect(data.containsKey('format'), isFalse);
+    expect(data['default_payload'], {
+      'hardline': {
+        'account': 'acc',
+        'who': true,
+        'text': true,
+        'words': {
+          'message': 'New message',
+          'call': isNotEmpty,
+          'invited': contains('{name}'),
+        },
+      },
+    });
+  });
+
+  test('without names the homeserver sends only ids', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    await push.setShowSender(false);
+    final data = client.pushers['p256dh-1']!.toJson()['data']! as Map;
+    expect(data['format'], 'event_id_only');
+    final hardline = (data['default_payload'] as Map)['hardline'] as Map;
+    expect(hardline['who'], isFalse);
+    expect(hardline['text'], isFalse);
+    expect(c.read(webPushProvider).showText, isTrue);
+  });
+
+  test('a refusal leaves push blocked until the settings allow it', () async {
+    browser.answer = PushPermission.denied;
+    final (c, push) = await start();
+    await push.turnOn();
+    expect(c.read(webPushProvider).status, WebPushStatus.blocked);
+    expect(client.pushers, isEmpty);
+
+    browser.permission = PushPermission.granted;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+  });
+
+  test('a failure leaves push off and says so', () async {
+    client.fails = Exception('down');
+    final (c, push) = await start();
+    await push.turnOn();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(c.read(webPushProvider).failed, isTrue);
+    expect(c.read(webPushProvider).busy, isFalse);
+
+    client.fails = null;
+    await push.turnOn();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+    expect(c.read(webPushProvider).failed, isFalse);
+  });
+
+  test('a failed change goes back to what the homeserver has', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.fails = Exception('down');
+    await push.setShowSender(false);
+    expect(c.read(webPushProvider).showSender, isTrue);
+    expect(c.read(webPushProvider).failed, isTrue);
+  });
+
+  test('a restart renews the pusher and drops one left behind', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+
+    browser.p256dh = 'p256dh-2';
+    final (second, _) = await start();
+    expect(second.read(webPushProvider).status, WebPushStatus.on);
+    expect(second.read(webPushProvider).ask, isFalse);
+    expect(client.pushers.keys, ['p256dh-2']);
+    second.dispose();
+
+    // The new pushkey was kept.
+    browser.p256dh = 'p256dh-3';
+    await start();
+    expect(client.pushers.keys, ['p256dh-3']);
+  });
+
+  test('a restart that cannot renew keeps push on', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.subscribeFails = Exception('offline');
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
+  test('turning off removes the pusher and is remembered', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    await push.turnOff();
+    expect(client.pushers, isEmpty);
+    first.dispose();
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(c.read(webPushProvider).ask, isFalse);
+    expect(client.pushers, isEmpty);
+  });
+
+  test('read rooms lose their notifications, and the badge follows', () async {
+    client.addRoom('!read:x');
+    client.addRoom('!unread:x').notificationCount = 2;
+    final (c, push) = await start();
+    c.listen(webPushDriverProvider, (_, _) {});
+    await push.turnOn();
+    final before = DateTime.now().subtract(const Duration(minutes: 1));
+    browser.shown = [
+      ('acc', '!read:x', before),
+      ('acc', '!read:x', DateTime.now()),
+      ('acc', '!unread:x', before),
+      ('other', '!read:x', before),
+    ];
+    client.synced();
+    await pumpEventQueue();
+    expect(browser.badge, 1);
+    // The new one may be ahead of its sync; the other account has its own.
+    expect(browser.shown.map((n) => (n.$1, n.$2)), [
+      ('acc', '!read:x'),
+      ('acc', '!unread:x'),
+      ('other', '!read:x'),
+    ]);
+  });
+
+  group('widgets', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester,
+      Widget child, {
+      bool stays = true,
+    }) async {
+      debugPhoneLayoutEverywhere = true;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = await container(stays: stays);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(body: child),
+          ),
+        ),
+      );
+      addTearDown(c.dispose);
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    testWidgets('the card in Chats turns push on and goes', (tester) async {
+      await pump(tester, const Column(children: [PushAskCard()]));
+      expect(find.text('Get notified on this iPhone'), findsOneWidget);
+      for (final key in ['push_ask_no', 'push_ask_yes']) {
+        expect(
+          tester.getSize(find.byKey(Key(key))).height,
+          greaterThanOrEqualTo(kPhoneTouchTarget),
+        );
+      }
+      await tester.tap(find.byKey(const Key('push_ask_yes')));
+      await tester.pumpAndSettle();
+      expect(client.pushers, hasLength(1));
+      expect(find.byKey(const Key('push_ask')), findsNothing);
+    });
+
+    testWidgets('"No thanks" hides the card for good', (tester) async {
+      await pump(tester, const Column(children: [PushAskCard()]));
+      await tester.tap(find.byKey(const Key('push_ask_no')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('push_ask')), findsNothing);
+      // As after a restart.
+      await pump(tester, const Column(children: [PushAskCard()]));
+      expect(find.byKey(const Key('push_ask')), findsNothing);
+    });
+
+    testWidgets('an account that does not stay is asked about it first', (
+      tester,
+    ) async {
+      await pump(tester, const Column(children: [PushAskCard()]), stays: false);
+      await tester.tap(find.byKey(const Key('push_ask_yes')));
+      await tester.pumpAndSettle();
+      expect(browser.asked, 0);
+      expect(find.text('Stay logged in on this iPhone?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(browser.asked, 0);
+      expect(find.byKey(const Key('push_ask')), findsOneWidget);
+    });
+
+    testWidgets('settings: push takes the place of the desktop switches', (
+      tester,
+    ) async {
+      await pump(tester, const NotificationsPane());
+      expect(find.byKey(const Key('settings_push')), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings_notifications_desktop')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('settings_notifications_quiet_hours')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('settings_push_sender')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('settings_push_on')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_push_sender')));
+      await tester.pumpAndSettle();
+      final data = client.pushers['p256dh-1']!.toJson()['data']! as Map;
+      expect(data['format'], 'event_id_only');
+    });
+
+    testWidgets('settings: blocked by the iPhone', (tester) async {
+      browser.permission = PushPermission.denied;
+      await pump(tester, const NotificationsPane());
+      expect(find.byKey(const Key('settings_push_unblock')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_push_on')));
+      await tester.pumpAndSettle();
+      expect(browser.asked, 0);
+    });
+  });
+}

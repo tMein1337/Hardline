@@ -13,7 +13,6 @@ This is an early stage. Signing in with a password, syncing, and reading and
 sending end-to-end encrypted messages work. Not yet:
 
 - signing in through the browser (SSO, next-gen auth): password only
-- notifications while the app is closed (Web Push)
 - voice messages, local search (the server still searches
   unencrypted rooms), exporting and importing room keys
 
@@ -85,6 +84,12 @@ Each release is also a Docker image, `ghcr.io/tmein1337/hardline-web`: nginx
 with the files and the headers under [Serving](#serving), on port 8080
 behind your HTTPS proxy. Setup, Compose example and settings:
 [`docker.md`](docker.md).
+
+## Notifications
+
+While the app is closed, messages arrive as push notifications, if your server
+has a push gateway: [`push.md`](push.md). On an iPhone or iPad only the web app
+on the Home Screen gets them.
 
 ## On a phone
 

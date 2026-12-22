@@ -450,6 +450,16 @@ a new version exists; your own system configuration updates it.
 Turning the automatic check off under `Settings → Updates` stops every request
 to GitHub except the ones you start yourself.
 
+### Push notifications (web version, only if you turn them on)
+
+Your homeserver then sends each notification to the push gateway named by the
+server you open Hardline from: the room, the sender and, for rooms that are
+not encrypted, the text. The gateway encrypts it for your browser and passes
+it to the browser maker's push service (Apple, Google, Mozilla or Microsoft),
+which sees the time, the size and your device's IP address, not the content.
+With **Show who wrote** off, the gateway only gets the ids of the room and the
+message. The desktop app does not use push. See [push.md](push.md).
+
 ### Identity server (only if you invite by email)
 
 Inviting somebody by email address needs an identity server: the one your

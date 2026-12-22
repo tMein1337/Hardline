@@ -18,6 +18,7 @@ import '../security_prefs.dart';
 import '../widgets/passphrase_prompt.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
+import '../../notifications/web_push.dart';
 
 /// The safeguards that stand between a stray click and something leaving the
 /// app, and the lock on what it has already written down.
@@ -105,8 +106,11 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
           value: stay,
           title: l10n.stayLoggedIn,
           subtitle: stay ? l10n.stayLoggedInOn : l10n.stayLoggedInOff,
-          onChanged: (value) =>
-              setState(() => setStaysLoggedIn(storageKey, value)),
+          onChanged: (value) {
+            setState(() => setStaysLoggedIn(storageKey, value));
+            // Signed out as Hardline closes, there is nothing left to push.
+            if (!value) ref.read(webPushProvider.notifier).turnOff();
+          },
         ),
         SettingsDetails(l10n.stayLoggedInDetails, label: l10n.whatThisProtects),
       ],
