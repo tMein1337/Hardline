@@ -279,6 +279,11 @@ class _Account {
   }
 }
 
+/// What came from the homeserver: the SDK also reports what it changes by
+/// itself as a sync, such as a message being sent, without a batch.
+Stream<SyncUpdate> _serverSyncs(Client client) =>
+    client.onSync.stream.where((sync) => sync.nextBatch.isNotEmpty);
+
 class WebPushController extends Notifier<WebPushState> {
   /// Null while push is unavailable.
   PushConfig? _config;
@@ -286,6 +291,10 @@ class WebPushController extends Notifier<WebPushState> {
   /// The account this was built for. Work begun for an earlier one no longer
   /// touches [state].
   _Account? _account;
+
+  /// When push.json was last read.
+  @visibleForTesting
+  DateTime configRead = DateTime.now();
 
   /// The renewal a start does. A change waits for it: the two could
   /// otherwise reach the homeserver in the wrong order.
@@ -307,7 +316,7 @@ class WebPushController extends Notifier<WebPushState> {
       ref.watch(accountValuesProvider),
     );
     final wakes = browser.wakes.listen((_) => _recheck());
-    final syncs = active.client.onSync.stream.listen((_) {
+    final syncs = _serverSyncs(active.client).listen((_) {
       if (!account.retryDue ||
           account.on != true ||
           state.busy ||
@@ -335,6 +344,7 @@ class WebPushController extends Notifier<WebPushState> {
     ref.listen(pushConfigProvider, (_, answer) {
       // Not the answer from before, while asking again.
       if (answer case AsyncData(:final value, isLoading: false)) {
+        configRead = DateTime.now();
         unawaited(_start(browser, account, value));
       }
     }, fireImmediately: true);
@@ -486,6 +496,11 @@ class WebPushController extends Notifier<WebPushState> {
     final account = _account;
     if (browser == null || account == null || state.busy) return;
     if (ref.read(pushConfigProvider).hasError) {
+      return ref.invalidate(pushConfigProvider);
+    }
+    // The gateway or its key may be new, and the homeserver may have dropped
+    // the pusher: a web app can stay open for weeks.
+    if (DateTime.now().difference(configRead) > const Duration(hours: 1)) {
       return ref.invalidate(pushConfigProvider);
     }
     if (_config == null) return;
@@ -1008,7 +1023,7 @@ final webPushDriverProvider = Provider<void>((ref) {
     if (!busy) retry();
   });
   unawaited(openClicked());
-  final syncs = client.onSync.stream.listen((_) => tidy());
+  final syncs = _serverSyncs(client).listen((_) => tidy());
   final wakes = browser.wakes.listen((_) {
     closeInFront();
     unawaited(openClicked());

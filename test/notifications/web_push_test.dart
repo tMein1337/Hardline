@@ -760,6 +760,26 @@ void main() {
     expect(client.pushers.keys, ['p256dh-2']);
   });
 
+  test('a new gateway is found when the page comes back', () async {
+    final (_, push) = await start();
+    await push.turnOn();
+    browser.config = jsonEncode({
+      'gateway': 'https://new.example.org',
+      'key': _key,
+    });
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.posts, 1);
+    push.configRead = DateTime.now().subtract(const Duration(hours: 2));
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.posts, 2);
+    expect(
+      '${client.pushers.values.single.data.url}',
+      startsWith('https://new.example.org/'),
+    );
+  });
+
   test('push turned off as the page closes stays off', () async {
     final (first, push) = await start();
     await push.turnOn();
