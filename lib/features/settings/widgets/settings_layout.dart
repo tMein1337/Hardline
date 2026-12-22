@@ -586,7 +586,7 @@ class SettingsDetails extends StatefulWidget {
 
   final String text;
 
-  /// The link's text while closed; "More" by default.
+  /// The row's text while closed; "More" by default.
   final String? label;
 
   @override
@@ -598,40 +598,28 @@ class _SettingsDetailsState extends State<SettingsDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final text = context.text;
-    final style = text.timestamp.copyWith(
-      fontSize: text.sized(12),
-      color: colors.textMuted,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        SettingsMoreHeader(
+          open: _open,
+          label: widget.label ?? l10n.more,
+          onTap: () => setState(() => _open = !_open),
+        ),
         if (_open)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(widget.text, style: style.copyWith(height: 1.45)),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _HoverText(
-            onTap: () => setState(() => _open = !_open),
-            // Hovering brightens the link rather than dimming it, so it never
-            // loses contrast against the row's own hover fill.
-            builder: (hovered) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                _open ? l10n.showLess : widget.label ?? l10n.more,
-                style: style.copyWith(
-                  color: hovered ? colors.textHeader : colors.textLink,
-                  decoration: hovered ? TextDecoration.underline : null,
-                  decorationColor: colors.textHeader,
-                ),
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              widget.text,
+              style: text.timestamp.copyWith(
+                fontSize: text.sized(12),
+                color: context.colors.textMuted,
+                height: 1.45,
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -679,8 +667,8 @@ class _SettingsMoreState extends State<SettingsMore> {
   }
 }
 
-/// The row that opens a floating [SettingsMore]; on its own for a page that
-/// keeps the open state itself.
+/// The row that opens a [SettingsMore] or [SettingsDetails]; on its own for a
+/// page that keeps the open state itself.
 class SettingsMoreHeader extends StatelessWidget {
   const SettingsMoreHeader({
     super.key,

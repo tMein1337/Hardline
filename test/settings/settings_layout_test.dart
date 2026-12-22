@@ -75,6 +75,8 @@ void main() {
       );
 
       expect(find.text('The long explanation.'), findsNothing);
+      // The same row as every other fold in the settings.
+      expect(find.byType(SettingsMoreHeader), findsOneWidget);
 
       await tester.tap(find.text('More'));
       await tester.pump();
