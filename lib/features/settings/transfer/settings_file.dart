@@ -93,6 +93,7 @@ const kNotTransferred = <String, String>{
   'first_start_tour_v1': 'whether the tour has run on this computer',
   'settings_sync_v1': 'whether and since when this computer syncs',
   'settings_sync_owner_v1': 'whose settings this computer syncs',
+  'settings_sync_before_v1': 'what a browser goes back to after signing out',
   'last_homeserver': 'the last address typed on the sign-in screen',
 };
 

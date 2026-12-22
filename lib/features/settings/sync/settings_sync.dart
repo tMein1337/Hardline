@@ -190,16 +190,53 @@ class SettingsSyncState {
 /// What an undo does besides bringing the settings back: it switches sync
 /// [off] here, or only the one [group], and it reaches the other computers
 /// ([elsewhere]) when they had taken over the settings from here.
-typedef SyncUndo = ({SyncGroup? group, bool off, bool elsewhere});
+/// The [id] is what [SettingsSync.undo] takes.
+typedef SyncUndo = ({int id, SyncGroup? group, bool off, bool elsewhere});
+
+/// What [SettingsSync.undo] throws when only a session with the key can take
+/// it back on the other computers. Here it is done.
+class SyncNeedsKey implements Exception {
+  const SyncNeedsKey();
+}
+
+/// What [SettingsSync.deleteCopy] throws when sync is off everywhere, but the
+/// homeserver did not take all of the rest.
+class SyncCopyLeft implements Exception {
+  const SyncCopyLeft(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => '$cause';
+}
+
+/// The homeserver answered, and will not take it the next time either.
+class _Refused implements Exception {
+  const _Refused(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => '$cause';
+}
 
 /// The way back from a change that replaced settings.
 class _Undo {
-  _Undo({required this.group, required this.turnsOff, required this.elsewhere});
+  _Undo({
+    required this.id,
+    required this.group,
+    required this.turnsOff,
+    required this.elsewhere,
+  });
+
+  final int id;
 
   /// The one group that was switched on; null for sync itself.
   final SyncGroup? group;
   final bool turnsOff;
-  final bool elsewhere;
+
+  /// Not any more once the copy is deleted: nothing reaches them then.
+  bool elsewhere;
 
   late final Future<void> Function(SyncKey? key) run;
 
@@ -247,6 +284,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// What takes back each [turnOn] and [setGroup] that replaced settings, the
   /// last one last.
   final _undos = <_Undo>[];
+  int _undoCount = 0;
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -386,28 +424,44 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Switches sync on here. With [useCopy] the synced settings replace this
   /// computer's, otherwise the other way round. With [lead] the settings all
   /// accounts here share follow this account even if they followed another.
-  Future<void> turnOn({required bool useCopy, bool lead = false}) =>
-      _run((key) async {
-        if (key == null) return;
-        await _reload();
-        final groups = _groups;
-        final allowed = _allowed(groups, lead: lead);
-        _rememberFor(allowed, key, useCopy: useCopy, lead: lead);
-        final leads = lead || _owner == null;
-        if (leads) await takeSyncLead(_prefs, _userId);
-        await StoredSync(
-          on: true,
-          groups: groups,
-          leads: leads,
-          seenDeletion: _deletion,
-          known: {
-            if (!useCopy)
-              for (final group in allowed) group: _claim(group, key),
-          },
-        ).save(_prefs, _userId);
-        _show(verified: true, key: key);
-        await _compare(key);
-      });
+  ///
+  /// Returns what [undo] takes to bring back what this replaced, if anything.
+  Future<int?> turnOn({required bool useCopy, bool lead = false}) async {
+    int? undo;
+    await _run((key) async {
+      if (key == null) return;
+      await _reload();
+      final groups = _groups;
+      final allowed = _allowed(groups, lead: lead);
+      undo = _rememberFor(allowed, key, useCopy: useCopy, lead: lead)?.id;
+      final leads = lead || _owner == null;
+      if (leads) {
+        await _keepBefore(allowed);
+        await takeSyncLead(_prefs, _userId);
+      }
+      await StoredSync(
+        on: true,
+        groups: groups,
+        leads: leads,
+        seenDeletion: _deletion,
+        known: {
+          if (!useCopy)
+            for (final group in allowed) group: _claim(group, key),
+        },
+      ).save(_prefs, _userId);
+      _show(verified: true, key: key);
+      await _compare(key);
+    });
+    return undo;
+  }
+
+  /// A browser gives its settings back when the account goes.
+  Future<void> _keepBefore(Set<SyncGroup> groups) async {
+    if (browser) await keepSettingsBefore(_prefs, groups, _userId);
+  }
+
+  @visibleForTesting
+  bool browser = kIsWeb;
 
   Map<String, KnownItem> _claim(SyncGroup group, SyncKey key) {
     final copy = _tooNew(group) ? null : _readCopy(group, key)?.items;
@@ -423,7 +477,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// replace it. Only what sync itself changes: what somebody changes here
   /// meanwhile, a microphone they mute, stays. Nothing is kept when nothing
   /// is replaced.
-  void _rememberFor(
+  _Undo? _rememberFor(
     Set<SyncGroup> groups,
     SyncKey key, {
     required bool useCopy,
@@ -449,8 +503,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     final replaces = useCopy
         ? settings.isNotEmpty
         : copies.values.any((copy) => copy != null);
-    if (!replaces && !(lead && owner != null && owner != _userId)) return;
+    if (!replaces && !(lead && owner != null && owner != _userId)) return null;
     final undo = _Undo(
+      id: ++_undoCount,
       group: only,
       turnsOff: only == null && !_isOn,
       elsewhere: !useCopy,
@@ -482,7 +537,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       back = true;
       // Nothing may arrive there after this.
       await _sent;
-      if (key == null) return;
+      if (key == null) {
+        if (undo.elsewhere) throw const SyncNeedsKey();
+        return;
+      }
       for (final MapEntry(key: group, value: old) in copies.entries) {
         if (generation != _generation) return;
         final current = _readCopy(group, key)?.items;
@@ -517,6 +575,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       }
     };
     _undos.add(undo);
+    return undo;
   }
 
   /// Stops here; the copy and the other computers go on. The settings that
@@ -528,15 +587,21 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   bool get canUndo => _undos.isNotEmpty;
 
-  /// Takes back the last [turnOn] or [setGroup] that replaced settings, on
-  /// the other computers too where it changed them. Throws when the
-  /// homeserver has to know and cannot be reached.
-  Future<void> undo() => _orThrow((key) async {
-    if (_undos.isEmpty) return;
-    final undo = _undos.last;
-    await undo.run(key);
-    _undos.remove(undo);
-  });
+  /// Takes back the [turnOn] or [setGroup] that returned [id], on the other
+  /// computers too where it changed them. False when it can no longer be, or
+  /// another came after it. Throws when the homeserver has to know and cannot
+  /// be told; here it is done by then.
+  Future<bool> undo(int id) async {
+    var done = false;
+    await _orThrow((key) async {
+      final undo = _undos.lastOrNull;
+      if (undo?.id != id) return;
+      await undo!.run(key);
+      _undos.remove(undo);
+      done = true;
+    });
+    return done;
+  }
 
   void _putBack(Map<String, Object?> settings) {
     _stopListening();
@@ -559,35 +624,40 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   }
 
   /// Switches one group on or off here. When switching on, [useCopy] is as
-  /// for [turnOn].
-  Future<void> setGroup(SyncGroup group, bool on, {bool useCopy = true}) =>
-      _run((key) async {
-        await _reload();
-        final stored = StoredSync.read(_prefs, _userId);
-        if (stored == null || !stored.on) return;
-        final replace = on && !useCopy && key != null;
-        if (on && key != null) {
-          _rememberFor({group}, key, useCopy: useCopy, only: group);
-        }
-        await stored
-            .copyWith(
-              groups: on
-                  ? {...stored.groups, group}
-                  : stored.groups.difference({group}),
-              // Forgotten either way: joining in again starts from the copy.
-              known: {
-                for (final MapEntry(key: other, :value) in stored.known.entries)
-                  if (other != group) other: value,
-                if (replace) group: _claim(group, key),
-              },
-            )
-            .save(_prefs, _userId);
-        _show(verified: key != null, key: key);
-        await _compare(key);
-      });
+  /// for [turnOn], and so is what it returns.
+  Future<int?> setGroup(SyncGroup group, bool on, {bool useCopy = true}) async {
+    int? undo;
+    await _run((key) async {
+      await _reload();
+      final stored = StoredSync.read(_prefs, _userId);
+      if (stored == null || !stored.on) return;
+      final replace = on && !useCopy && key != null;
+      if (on && key != null) {
+        undo = _rememberFor({group}, key, useCopy: useCopy, only: group)?.id;
+      }
+      if (on && _owner == _userId) await _keepBefore({group});
+      await stored
+          .copyWith(
+            groups: on
+                ? {...stored.groups, group}
+                : stored.groups.difference({group}),
+            // Forgotten either way: joining in again starts from the copy.
+            known: {
+              for (final MapEntry(key: other, :value) in stored.known.entries)
+                if (other != group) other: value,
+              if (replace) group: _claim(group, key),
+            },
+          )
+          .save(_prefs, _userId);
+      _show(verified: key != null, key: key);
+      await _compare(key);
+    });
+    return undo;
+  }
 
   /// Deletes the copy from the homeserver and switches sync off on every
-  /// computer. Throws when the homeserver does not take it.
+  /// computer. Throws when the homeserver does not take it, [SyncCopyLeft]
+  /// when it only took the switching off.
   Future<void> deleteCopy() => _orThrow((key) async {
     final id = List.generate(
       4,
@@ -599,11 +669,19 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (generation != _generation) return;
     await _put(kSyncDeletedType, {'id': id});
     if (generation != _generation) return;
+    _elsewhereGone();
     await _stop();
+    Object? left;
     for (final group in SyncGroup.values) {
       if (generation != _generation) return;
-      if (_hasCopy(group)) await _put(group.type, {});
+      if (!_hasCopy(group)) continue;
+      try {
+        await _put(group.type, {});
+      } catch (error) {
+        left = error;
+      }
     }
+    if (left != null) throw SyncCopyLeft(left);
   });
 
   /// [_run] for what somebody waits for: a failure is theirs to hear about,
@@ -644,13 +722,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     debugPrint('Could not sync the settings: $error');
     // The session can end in the middle of it.
     if (_client.userID == null) return;
-    final refused =
-        error is MatrixException &&
-        const {
-          'M_TOO_LARGE',
-          'M_FORBIDDEN',
-          'M_BAD_JSON',
-        }.contains(error.errcode);
+    final refused = error is _Refused || _refuses(error);
     _show(
       problem: refused ? SyncProblem.refused : SyncProblem.waiting,
       problemWith: group,
@@ -662,6 +734,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       microseconds: min(_retryIn.inMicroseconds * 2, _lastRetry.inMicroseconds),
     );
   }
+
+  /// Whether [error] is an answer that will be the same next time.
+  bool _refuses(Object error, {int size = 0}) => switch (error) {
+    MatrixException() => !const {
+      'M_LIMIT_EXCEEDED',
+      'M_UNKNOWN_TOKEN',
+      'M_MISSING_TOKEN',
+      'M_USER_LOCKED',
+      // What a homeserver in trouble says.
+      'M_UNKNOWN',
+    }.contains(error.errcode),
+    EventTooLarge() => true,
+    // The SDK's words for an answer that is not from the homeserver, but from
+    // a proxy in front of it. With this much to send it is likely the size.
+    _ => size > 60000 && '$error'.contains('http error response'),
+  };
 
   /// Sends [copies] without anybody waiting for it. One the homeserver does
   /// not take does not hold up the others.
@@ -678,7 +766,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       await Future.wait([
         for (final MapEntry(key: group, value: items) in copies.entries)
           _upload(group, items, key).catchError((Object error) {
-            failure ??= (error, group);
+            // The one somebody can do something about, if any.
+            if (failure == null || error is _Refused) failure = (error, group);
           }),
       ]);
       if (generation != _generation) return;
@@ -782,6 +871,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       // First, so that it is tried again should it fail.
       if (key != null) await _clearOwnCopies(key);
       if (generation != _generation || !_isOn) return;
+      _elsewhereGone();
       await _stop(deletedElsewhere: true);
       stored = StoredSync.read(_prefs, _userId);
     }
@@ -948,6 +1038,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
               group: stored?.groups.contains(_undos.last.group) ?? false
                   ? _undos.last.group
                   : null,
+              id: _undos.last.id,
               off: on && _undos.last.turnsOff,
               elsewhere: _undos.last.elsewhere,
             ),
@@ -973,6 +1064,12 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     return accounts.isEmpty || accounts.any((a) => a.userId == owner)
         ? owner
         : null;
+  }
+
+  void _elsewhereGone() {
+    for (final undo in _undos) {
+      undo.elsewhere = false;
+    }
   }
 
   Future<void> _stop({bool deletedElsewhere = false}) async {
@@ -1058,13 +1155,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     SyncKey key,
   ) async {
     final text = encodeCopy(items, at: _now(), device: _client.deviceID);
-    await _put(group.type, {
-      'v': 1,
-      'key': key.id,
-      'data': base64Encode(
-        sealBytes(key.forType(group.type), utf8.encode(text)),
-      ),
-    });
+    final data = base64Encode(
+      sealBytes(key.forType(group.type), utf8.encode(text)),
+    );
+    try {
+      await _put(group.type, {'v': 1, 'key': key.id, 'data': data});
+    } catch (error) {
+      if (_refuses(error, size: data.length)) throw _Refused(error);
+      rethrow;
+    }
   }
 
   Future<void> _put(String type, Map<String, Object?> content) async {

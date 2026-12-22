@@ -588,25 +588,35 @@ String fingerprint(Object? value) {
   return base64Encode(digest.bytes.sublist(0, 12));
 }
 
-/// Resets the settings of [groups], but for the accounts' own ones, which go
-/// with the account, and for what stays on the computer in the same
-/// preferences.
-void removeSyncedSettings(
+/// The settings of [group] that all accounts here share and that sync can
+/// change, but for those at their default.
+Map<String, Object?> sharedSettings(
   SharedPreferences prefs,
-  Set<SyncGroup> groups,
+  SyncGroup group,
   String userId,
+) => {
+  for (final MapEntry(key: id, :value) in readSyncItems(
+    prefs,
+    group,
+    userId,
+  ).entries)
+    if (id.split('/').first case final key
+        when value != null &&
+            value != kStaysHere &&
+            kTransferableSettings.containsKey(key) &&
+            prefs.containsKey(key))
+      id: value,
+};
+
+/// Puts [items] in the place of all [sharedSettings] of [group].
+void replaceSharedSettings(
+  SharedPreferences prefs,
+  SyncGroup group,
+  String userId,
+  Map<String, Object?> items,
 ) => writeSyncItems(prefs, {
-  for (final group in groups)
-    for (final MapEntry(key: id, :value) in readSyncItems(
-      prefs,
-      group,
-      userId,
-    ).entries)
-      if (id.split('/').first case final key
-          when value != kStaysHere &&
-              kTransferableSettings.containsKey(key) &&
-              prefs.containsKey(key))
-        id: null,
+  for (final id in sharedSettings(prefs, group, userId).keys) id: null,
+  ...items,
 }, userId);
 
 /// Where preference [key] is stored for [userId].

@@ -15,6 +15,9 @@ const _statePrefix = 'settings_sync_v1';
 /// follow. They are shared by every account here, so only one can lead.
 const _ownerKey = 'settings_sync_owner_v1';
 
+/// The shared settings a browser had before it followed an account.
+const _beforeKey = 'settings_sync_before_v1';
+
 /// What this computer remembers about syncing one account's settings.
 @immutable
 class StoredSync {
@@ -189,13 +192,46 @@ void restoreSyncMemory(
   );
 }
 
+/// Keeps what the shared settings in [groups] are now, for [forgetSync] to
+/// put back. A group that already follows an account has nothing of its own:
+/// what was kept before that stays.
+Future<void> keepSettingsBefore(
+  SharedPreferences prefs,
+  Set<SyncGroup> groups,
+  String userId,
+) async {
+  final followed = {
+    for (final key in _stateKeys(prefs))
+      ...?StoredSync.read(prefs, key.substring(_statePrefix.length + 1))?.taken,
+  };
+  final kept = _settingsBefore(prefs);
+  await prefs.setString(
+    _beforeKey,
+    jsonEncode({
+      ...kept,
+      for (final group in groups)
+        if (!followed.contains(group) || !kept.containsKey(group.name))
+          group.name: sharedSettings(prefs, group, userId),
+    }),
+  );
+}
+
+Map<String, Object?> _settingsBefore(SharedPreferences prefs) {
+  try {
+    final json = jsonDecode(prefs.getString(_beforeKey) ?? '{}');
+    return json is Map<String, Object?> ? json : const {};
+  } on FormatException {
+    return const {};
+  }
+}
+
 /// Forgets that [userId] synced here. Has to happen before the account's
 /// settings are removed: their absence would otherwise look like a change
 /// and reset them everywhere.
 ///
 /// In a [browser] the settings that came with the account go too, also when
-/// its sync was switched off by now. They can name rooms and sites, and the
-/// browser may be somebody else's.
+/// its sync was switched off by now, and those from before come back. They
+/// can name rooms and sites, and the browser may be somebody else's.
 Future<void> forgetSync(
   SharedPreferences prefs,
   String userId, {
@@ -206,7 +242,14 @@ Future<void> forgetSync(
   await prefs.remove('$_statePrefix:$userId');
   if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
   if (taken.isEmpty) return;
-  removeSyncedSettings(prefs, taken, userId);
+  final before = _settingsBefore(prefs);
+  for (final group in taken) {
+    replaceSharedSettings(prefs, group, userId, switch (before[group.name]) {
+      final Map<String, Object?> items => items,
+      _ => const {},
+    });
+  }
+  await prefs.remove(_beforeKey);
   syncedSettingsRemoved.value++;
 }
 

@@ -121,6 +121,7 @@ class _Computer {
     Zone? sharing,
     SharedPreferences? sharedPrefs,
     bool synced = true,
+    bool Function()? hasKey,
   }) {
     final zone =
         sharing ??
@@ -147,7 +148,7 @@ class _Computer {
           clientProvider.overrideWithValue(client),
           isLoggedInProvider.overrideWithValue(true),
           settingsSyncKeyProvider.overrideWithValue(
-            (_) async => verified
+            (_) async => hasKey?.call() ?? verified
                 ? SyncKey('key$key', Uint8List(32)..fillRange(0, 32, key))
                 : null,
           ),
@@ -179,6 +180,8 @@ class _Computer {
 
   Future<void> turnOn({required bool useCopy}) =>
       run(() => sync.turnOn(useCopy: useCopy));
+
+  Future<bool> undo() => run(() => sync.undo(state.undo!.id));
 
   /// Fetches from the homeserver and compares, as after a sync.
   Future<void> update() => run(() async {
@@ -212,6 +215,7 @@ void main() {
     int key = 7,
     _Computer? sharing,
     bool synced = true,
+    bool Function()? hasKey,
   }) async {
     final c = await _Computer.start(
       server,
@@ -222,6 +226,7 @@ void main() {
       sharing: sharing?._zone,
       sharedPrefs: sharing?.prefs,
       synced: synced,
+      hasKey: hasKey,
     );
     running.add(c);
     return c;
@@ -355,7 +360,7 @@ void main() {
     await a.turnOn(useCopy: true);
     final b = await computer(settings: {'emoji_skin_tone_v1': 2});
     await b.turnOn(useCopy: true);
-    await b.run(b.sync.undo);
+    await b.undo();
 
     expect(b.state.on, isFalse);
     expect(b.state.ask, isFalse);
@@ -669,7 +674,7 @@ void main() {
       expect(c.prefs.getInt('emoji_skin_tone_v1'), isNull);
       expect(c.prefs.getStringList('pinned_dms_v1:$_me'), isNull);
     }
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.prefs.getString('security_prefs_v1'), contains('c.org'));
     expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
     expect(b.prefs.getStringList('pinned_dms_v1:$_me'), ['!dm:example.org']);
@@ -695,11 +700,11 @@ void main() {
     expect(a.prefs.getString('security_prefs_v1'), isNot(contains('a.org')));
 
     server.refuse = Exception('offline');
-    await expectLater(b.run(b.sync.undo), throwsException);
+    await expectLater(b.undo(), throwsException);
     expect(b.sync.canUndo, isTrue);
     expect(b.state.on, isFalse, reason: 'here it is undone already');
     server.refuse = null;
-    await b.run(b.sync.undo);
+    await b.undo();
     await a.update();
     expect(b.state.on, isFalse);
     expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
@@ -718,7 +723,7 @@ void main() {
     final b = await computer(settings: {'app_hotkeys_v1': '{"b":1}'});
     await b.turnOn(useCopy: true);
     await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
     expect(b.state.on, isTrue);
     expect(b.state.groups, isNot(contains(SyncGroup.hotkeys)));
@@ -737,10 +742,7 @@ void main() {
     final a = await computer();
     await a.turnOn(useCopy: true);
     server.refuseType = SyncGroup.chat.type;
-    await expectLater(
-      a.run(a.sync.deleteCopy),
-      throwsA(isA<MatrixException>()),
-    );
+    await expectLater(a.run(a.sync.deleteCopy), throwsA(isA<SyncCopyLeft>()));
     expect(a.state.on, isFalse);
     expect(a.state.hasCopy, isTrue);
     server.refuseType = null;
@@ -944,7 +946,7 @@ void main() {
     server.refuse = Exception('offline');
     await b.turnOn(useCopy: false);
     expect(b.sync.problem, SyncProblem.waiting);
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.state.on, isFalse);
     server.refuse = null;
     await b.update();
@@ -962,7 +964,7 @@ void main() {
     await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true, useCopy: false));
     await a.update();
     expect(a.prefs.getString('app_hotkeys_v1'), '{"b":1}');
-    await b.run(b.sync.undo);
+    await b.undo();
     await a.update();
     expect(a.prefs.getString('app_hotkeys_v1'), '{"a":1}');
     expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
@@ -991,7 +993,7 @@ void main() {
     await b.turnOn(useCopy: true);
     await a.update();
     expect(themes(a), ['mine-b']);
-    await b.run(b.sync.undo);
+    await b.undo();
     await a.update();
     expect(themes(a), isEmpty);
     expect(themes(b), ['mine-b']);
@@ -1016,7 +1018,7 @@ void main() {
         jsonEncode({...voice(), 'selfMuted': true}),
       ),
     );
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(voice()['callSounds'], isTrue);
     expect(voice()['selfMuted'], isTrue);
   });
@@ -1176,7 +1178,7 @@ void main() {
     await a.chat((p) => p.copyWith(showDeleted: false));
     await a.update();
     await b.update();
-    await b.run(b.sync.undo);
+    await b.undo();
     await a.update();
     expect(a.chatPrefs.showDeleted, isFalse, reason: 'changed since');
     expect(a.chatPrefs.notify, isFalse, reason: 'taken back');
@@ -1192,7 +1194,7 @@ void main() {
     await b.turnOn(useCopy: true);
     await b.run(() => b.prefs.setInt('emoji_skin_tone_v1', 5));
     expect(b.state.canUndo, isTrue);
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.state.canUndo, isFalse);
     expect(b.prefs.getInt('emoji_skin_tone_v1'), 5);
     expect(b.chatPrefs.notify, isTrue);
@@ -1204,7 +1206,7 @@ void main() {
     final work = await computer(me: _work, sharing: a);
     await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
     await work.run(() => deleteAccountSettings(a.prefs, _me));
-    await work.run(work.sync.undo);
+    await work.undo();
     expect(StoredSync.read(a.prefs, _me), isNull);
     expect(readSyncOwner(a.prefs), isNull);
   });
@@ -1293,7 +1295,7 @@ void main() {
     final other = await computer(me: _work);
     await other.turnOn(useCopy: true);
     expect(other.prefs.getInt('emoji_skin_tone_v1'), 1);
-    await alone.run(alone.sync.undo);
+    await alone.undo();
     await other.update();
     expect(other.prefs.getInt('emoji_skin_tone_v1'), 1);
     expect(alone.state.on, isFalse);
@@ -1313,7 +1315,7 @@ void main() {
       expect(b.prefs.getInt('emoji_skin_tone_v1'), 1);
       await b.run(() => end(b));
       expect(b.state.canUndo, isTrue);
-      await b.run(b.sync.undo);
+      await b.undo();
       expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
       expect(b.state.on, isFalse);
       expect(b.state.canUndo, isFalse);
@@ -1332,10 +1334,10 @@ void main() {
     await b.turnOn(useCopy: false);
     await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
     expect(b.prefs.getString('app_hotkeys_v1'), '{"a":1}');
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
     expect(b.state.on, isTrue);
-    await b.run(b.sync.undo);
+    await b.undo();
     expect(b.state.on, isFalse);
     await a.update();
     expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
@@ -1419,7 +1421,7 @@ void main() {
     await a.turnOn(useCopy: true);
     final b = await computer(settings: {'app_theme_v1': '{"presetId":"dark"}'});
     await b.turnOn(useCopy: true);
-    await b.run(b.sync.undo);
+    await b.undo();
     final json = jsonDecode(b.prefs.getString('app_theme_v1')!) as Map;
     expect(json['presetId'], 'dark');
   });
@@ -1502,4 +1504,100 @@ void main() {
       expect(server.data[SyncGroup.chat.type]!['v'], 2);
     },
   );
+
+  test('a browser goes back to its settings from before', () async {
+    final a = await computer(
+      settings: {
+        'emoji_skin_tone_v1': 1,
+        'theme_library_v1': library([theme('mine-a', 'A')]),
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'emoji_skin_tone_v1': 2,
+        'theme_library_v1': library([theme('mine-b', 'B')]),
+      },
+    );
+    b.sync.browser = true;
+    await b.turnOn(useCopy: true);
+    // Off and on again, or by another account: still the ones from before.
+    await b.run(b.sync.turnOff);
+    await b.turnOn(useCopy: true);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 1);
+    await b.run(() => forgetSync(b.prefs, _me, browser: true));
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(themes(b), ['mine-b']);
+    expect(b.prefs.getString('settings_sync_before_v1'), isNull);
+  });
+
+  test('an undo that cannot reach the others says so', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    var verified = true;
+    final b = await computer(
+      settings: {'emoji_skin_tone_v1': 2},
+      hasKey: () => verified,
+    );
+    await b.turnOn(useCopy: false);
+    expect(b.state.undo?.elsewhere, isTrue);
+    verified = false;
+    await expectLater(b.undo(), throwsA(isA<SyncNeedsKey>()));
+    expect(b.state.on, isFalse);
+    verified = true;
+    await b.undo();
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+
+    // Nor does it promise anything once there is no copy.
+    await b.turnOn(useCopy: false);
+    await b.run(b.sync.deleteCopy);
+    expect(b.state.undo?.elsewhere, isFalse);
+  });
+
+  test('only the undo that was offered is done', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    final first = await b.run(() => b.sync.turnOn(useCopy: true));
+    expect(first, isNotNull);
+    server.data[SyncGroup.hotkeys.type] = {'v': 2, 'key': 'key7', 'data': 'x'};
+    await b.update();
+    final second = await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
+    expect(second, isNull);
+    expect(await b.run(() => b.sync.undo(first! + 1)), isFalse);
+    expect(b.state.on, isTrue);
+  });
+
+  test('tells a refusal from a homeserver in trouble', () async {
+    for (final (error, big, problem) in [
+      (Exception('http error response'), false, SyncProblem.waiting),
+      (Exception('http error response'), true, SyncProblem.refused),
+      (Exception('offline'), true, SyncProblem.waiting),
+      (
+        MatrixException.fromJson({'errcode': 'M_UNRECOGNIZED', 'error': ''}),
+        false,
+        SyncProblem.refused,
+      ),
+      (
+        MatrixException.fromJson({'errcode': 'M_LIMIT_EXCEEDED', 'error': ''}),
+        false,
+        SyncProblem.waiting,
+      ),
+    ]) {
+      server = _Server()..refuse = error;
+      final a = await computer(
+        settings: {
+          'security_prefs_v1': jsonEncode({
+            'trustedSites': {
+              for (var i = 0; i < (big ? 3000 : 1); i++)
+                'a-rather-long-name-$i.example.org': 1,
+            },
+          }),
+        },
+      );
+      await a.turnOn(useCopy: true);
+      expect(a.state.problem, problem, reason: '$error, big: $big');
+    }
+  });
 }

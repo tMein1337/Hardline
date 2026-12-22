@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,10 +32,7 @@ class _FakeSync extends SettingsSync {
       different;
 
   @override
-  bool get canUndo => true;
-
-  @override
-  Future<void> turnOn({required bool useCopy, bool lead = false}) async {
+  Future<int?> turnOn({required bool useCopy, bool lead = false}) async {
     calls.add('on $useCopy${lead ? ' lead' : ''}');
     state = SettingsSyncState(
       verified: true,
@@ -46,6 +45,7 @@ class _FakeSync extends SettingsSync {
       changedAt: DateTime(2026, 12, 1, 14, 2),
       changedBy: 'Hardline (NixOS)',
     );
+    return different || lead ? 1 : null;
   }
 
   @override
@@ -60,20 +60,25 @@ class _FakeSync extends SettingsSync {
   int session = 1;
 
   @override
-  Future<void> undo() async {
+  Future<bool> undo(int id) async {
     calls.add('undo');
     if (undoFails case final error?) throw error;
+    return id == 1;
   }
 
   @override
-  Future<void> setGroup(
-    SyncGroup group,
-    bool on, {
-    bool useCopy = true,
-  }) async => calls.add('${group.name} $on $useCopy');
+  Future<int?> setGroup(SyncGroup group, bool on, {bool useCopy = true}) async {
+    calls.add('${group.name} $on $useCopy');
+    return different ? 1 : null;
+  }
 
   @override
-  Future<void> deleteCopy() async => calls.add('delete');
+  Future<void> deleteCopy() async {
+    calls.add('delete');
+    await deletes?.future;
+  }
+
+  Completer<void>? deletes;
 }
 
 void main() {
@@ -136,6 +141,28 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_sync_delete_confirm')));
     await tester.pumpAndSettle();
     expect(sync.calls.last, 'delete');
+    expect(find.textContaining('Synced copy deleted.'), findsOneWidget);
+  });
+
+  testWidgets('says that sync is off when the copy was only partly deleted', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true, hasCopy: true),
+    )..deletes = Completer();
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_delete_confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Deleting…'), findsOneWidget);
+    // Not a second time meanwhile.
+    await tester.tap(find.byKey(const Key('settings_sync_delete')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_sync_delete_confirm')), findsNothing);
+    sync.deletes!.completeError(const SyncCopyLeft('offline'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sync is off on all'), findsOneWidget);
   });
 
   testWidgets('asks whose settings to keep when they differ', (tester) async {
@@ -199,6 +226,7 @@ void main() {
   testWidgets('the question after signing in: both answers', (tester) async {
     final sync = _FakeSync(
       const SettingsSyncState(verified: true, ready: true, ask: true),
+      different: true,
     );
     await show(
       tester,
@@ -225,6 +253,14 @@ void main() {
     await tester.tap(find.text('Not on this computer'));
     await tester.pumpAndSettle();
     expect(sync.calls.last, 'off');
+
+    // Switched on after all, it asks whose settings to keep.
+    await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'off');
+    await tester.tap(find.text("Use this computer's"));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'on false');
   });
 
   testWidgets('waits for the homeserver before it can be switched on', (
@@ -323,7 +359,7 @@ void main() {
       _FakeSync(
         const SettingsSyncState(
           hasCopy: true,
-          undo: (group: null, off: false, elsewhere: false),
+          undo: (id: 1, group: null, off: false, elsewhere: false),
         ),
       ),
     );
@@ -382,7 +418,7 @@ void main() {
         verified: true,
         ready: true,
         on: true,
-        undo: (group: null, off: true, elsewhere: true),
+        undo: (id: 1, group: null, off: true, elsewhere: true),
       ),
     );
     await show(tester, sync);

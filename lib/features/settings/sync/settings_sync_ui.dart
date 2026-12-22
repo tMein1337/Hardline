@@ -32,6 +32,7 @@ class SettingsSyncSection extends ConsumerStatefulWidget {
 class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   bool _what = false;
   bool _busy = false;
+  bool _deleting = false;
 
   /// One change at a time. The offer to undo the one before goes with it: it
   /// would no longer take back what is on screen.
@@ -62,23 +63,22 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       if (lead && leader != null && !await _confirmLead(context, leader)) {
         return;
       }
-      await sync.turnOn(useCopy: true, lead: lead);
-      if (lead && leader != null) {
-        _offerUndo(messenger, sync, l10n.followsThisAccount);
-      }
+      final undo = await sync.turnOn(useCopy: true, lead: lead);
+      _offerUndo(messenger, sync, undo, l10n.followsThisAccount);
       return;
     }
     if (!mounted) return;
     final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
     if (use == null) return;
-    await sync.turnOn(useCopy: use, lead: lead);
-    _offerUndo(messenger, sync, _inUse(use));
+    final undo = await sync.turnOn(useCopy: use, lead: lead);
+    _offerUndo(messenger, sync, undo, _inUse(use));
   });
 
   Future<void> _setGroup(SyncGroup group, bool on) =>
       _change((sync, messenger) async {
         if (!on || !await sync.differs(group: group)) {
-          return sync.setGroup(group, on);
+          await sync.setGroup(group, on);
+          return;
         }
         if (!mounted) return;
         final use = await _ask(
@@ -87,13 +87,11 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           group: group,
         );
         if (use == null) return;
-        await sync.setGroup(group, on, useCopy: use);
-        _offerUndo(messenger, sync, _inUse(use));
+        final undo = await sync.setGroup(group, on, useCopy: use);
+        _offerUndo(messenger, sync, undo, _inUse(use));
       });
 
-  Future<void> _delete() async {
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    final sync = ref.read(settingsSyncProvider.notifier);
+  Future<void> _delete() => _change((sync, messenger) async {
     final colors = context.colors;
     final go = await showDialog<bool>(
       context: context,
@@ -122,14 +120,20 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       ),
     );
     if (go != true) return;
+    if (mounted) setState(() => _deleting = true);
+    String done;
     try {
       await sync.deleteCopy();
+      done = l10n.syncedCopyDeleted;
+    } on SyncCopyLeft catch (error) {
+      done = l10n.syncedCopyLeft('$error');
     } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotDeleteSyncedCopy('$error'))),
-      );
+      done = l10n.couldNotDeleteSyncedCopy('$error');
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
-  }
+    messenger.showSnackBar(SnackBar(content: Text(done)));
+  });
 
   /// What this session lacks before it can sync, and the way there.
   Widget _keyRow() {
@@ -226,7 +230,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
               key: const Key('settings_sync_undo'),
               onPressed: _busy
                   ? null
-                  : () => _change((sync, messenger) => _undo(messenger, sync)),
+                  : () => _change(
+                      (sync, messenger) => _undo(messenger, sync, undo.id),
+                    ),
               child: Text(l10n.undo),
             ),
           ),
@@ -236,13 +242,13 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           const SettingsDivider(),
           SettingsRow(
             title: l10n.syncedCopy,
-            subtitle: l10n.syncedCopyHint,
+            subtitle: _deleting ? l10n.deletingSyncedCopy : l10n.syncedCopyHint,
             trailing: TextButton(
               key: const Key('settings_sync_delete'),
               style: TextButton.styleFrom(
                 foregroundColor: context.colors.danger,
               ),
-              onPressed: _delete,
+              onPressed: _busy ? null : _delete,
               child: Text('${l10n.delete}…'),
             ),
           ),
@@ -415,61 +421,72 @@ Future<bool?> _ask(
 /// Asked once; the switch in the settings stays for later.
 Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
   final sync = ref.read(settingsSyncProvider.notifier);
-  final use = await _ask(
-    context,
-    ref.read(settingsSyncProvider),
-    afterSignIn: true,
-  );
+  final copy = ref.read(settingsSyncProvider);
+  final use = await _ask(context, copy, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
   if (use == null) return;
   if (use) {
-    await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync, l10n.syncedSettingsInUse);
+    final undo = await sync.turnOn(useCopy: true);
+    _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
     return;
   }
   await sync.turnOff();
   _offer(messenger, sync, l10n.syncStaysOff, l10n.turnOnSync, () async {
-    await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync, l10n.syncedSettingsInUse);
+    // The synced settings were not wanted a moment ago.
+    final use = await sync.differs() && navigator.mounted
+        ? await _ask(navigator.context, copy)
+        : true;
+    if (use == null) return;
+    final undo = await sync.turnOn(useCopy: use);
+    _offerUndo(messenger, sync, undo, _inUse(use));
   });
 }
 
 String _inUse(bool synced) =>
     synced ? l10n.syncedSettingsInUse : l10n.thisComputersInUse;
 
+/// Says that it is [done], and offers to take it back with [undo]. Null:
+/// nothing was replaced, and the switch says enough.
 void _offerUndo(
   ScaffoldMessengerState messenger,
   SettingsSync sync,
+  int? undo,
   String done,
 ) {
-  if (!sync.canUndo) return;
+  if (undo == null) return;
   final text = switch (sync.problem) {
     SyncProblem.waiting => l10n.syncWaiting,
     SyncProblem.refused => l10n.syncRefused,
     _ => done,
   };
-  _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync));
+  _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync, undo));
 }
 
-Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
-  if (!sync.canUndo) {
-    // Another account is open by now, or something else was changed.
-    messenger.showSnackBar(SnackBar(content: Text(l10n.undoGone)));
-    return;
-  }
+Future<void> _undo(
+  ScaffoldMessengerState messenger,
+  SettingsSync sync,
+  int undo,
+) async {
   try {
-    await sync.undo();
+    final done = await sync.undo(undo);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.settingsAreBack)));
+      ..showSnackBar(
+        SnackBar(content: Text(done ? l10n.settingsAreBack : l10n.undoGone)),
+      );
+  } on SyncNeedsKey {
+    messenger.showSnackBar(
+      SnackBar(content: Text(l10n.couldNotUndoSync(l10n.syncVerifyFirst))),
+    );
   } catch (error) {
     _offer(
       messenger,
       sync,
       l10n.couldNotUndoSync('$error'),
       l10n.tryAgain,
-      () => _undo(messenger, sync),
+      () => _undo(messenger, sync, undo),
     );
   }
 }

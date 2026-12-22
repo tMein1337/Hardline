@@ -4887,7 +4887,7 @@
   "syncOutdated": "Some settings need a newer Hardline.",
   "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
   "thisComputersInUse": "Your other computers will follow this one.",
-  "couldNotUndoSync": "Could not undo: {error}",
+  "couldNotUndoSync": "Back here, but not on your other computers: {error}",
   "@couldNotUndoSync": {
     "placeholders": {
       "error": {}
@@ -4919,7 +4919,7 @@
       "account": {}
     }
   },
-  "signOutRemovesSynced": "The synced settings are removed from this browser, for its other accounts too.",
+  "signOutRemovesSynced": "This browser goes back to its settings from before sync, for its other accounts too.",
   "useThisAccountQuestion": "Use this account for the settings?",
   "followsThisAccount": "The settings here now follow this account.",
   "syncSending": "Saving to your homeserver…",
@@ -4938,6 +4938,14 @@
     }
   },
   "undoElsewhere": "Your other computers go back too.",
+  "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
+  "deletingSyncedCopy": "Deleting…",
+  "syncedCopyLeft": "Sync is off on all your computers, but part of the copy could not be deleted: {error}",
+  "@syncedCopyLeft": {
+    "placeholders": {
+      "error": {}
+    }
+  },
   "settingsAreBack": "The settings from before are back.",
   "otherAccountOpen": "Another account is open now.",
   "syncNeedsEncryption": "Set up encryption first. It protects the synced copy.",

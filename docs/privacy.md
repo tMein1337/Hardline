@@ -211,6 +211,7 @@ is a JSON file inside the same application data directory:
 | `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
 | `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined: what it syncs, and for each setting a fingerprint and the time of its last change |
 | `settings_sync_owner_v1` | Which account the settings shared by all accounts here are synced with |
+| `settings_sync_before_v1` | Browser only: the shared settings from before sync, put back when that account signs out |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 **The preference store is not encrypted**, even with on-device encryption
@@ -340,7 +341,7 @@ your other computers use the same ones. There is one entry for each group under
 `What to sync`, of type `org.hardline.settings_sync.<group>`.
 
 - **Included:** themes and layout, chat and call settings, sites you trust, link
-  preview lists, chat backgrounds other than your own pictures, pinned chats,
+  preview lists, room directory servers, chat backgrounds other than your own pictures, pinned chats,
   people you follow, per-person volumes and local mutes. Hotkeys only if you
   switch them on.
 - **Never included:** microphone and speakers, text size, overlay settings, proxy,
@@ -354,7 +355,8 @@ your other computers use the same ones. There is one entry for each group under
   (`org.hardline.settings_sync.deleted`) stays behind and tells them so. Each
   computer keeps the settings it has.
 
-Signing out in a browser also removes the synced settings from that browser.
+Signing out in a browser also removes the synced settings from that browser and
+puts back the ones from before.
 
 ### Call servers (MatrixRTC / LiveKit)
 
