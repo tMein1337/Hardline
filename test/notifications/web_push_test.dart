@@ -1029,6 +1029,26 @@ void main() {
     expect(client.posts, 1);
   });
 
+  test('nothing is written for an account that has left', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    final hold = client.hold = Completer();
+    final (c, waiting) = await start();
+    final stopping = waiting.stop();
+    await pumpEventQueue();
+    (c.read(activeClientProvider.notifier) as _Active).open(
+      _Client(me: '@other:x'),
+      'other',
+    );
+    await pumpEventQueue();
+    pushSessionEnded(c, 'acc');
+    await values.write('web_push', null);
+    hold.complete();
+    await stopping;
+    expect(await values.read('web_push'), isNull);
+  });
+
   test('push given up stays away when the page comes back', () async {
     final (first, push) = await start();
     await push.turnOn();

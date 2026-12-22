@@ -208,11 +208,17 @@ const _choiceKey = 'web_push';
 /// the homeserver has. Work that outlives a switch to another account goes on
 /// with the one it was begun for.
 class _Account {
-  _Account(this.active, this._values) : _user = active.client.userID;
+  _Account(this.active, this._values, this._departures)
+    : _user = active.client.userID,
+      _departed = _departures[active.storageKey];
 
   final ActiveClient active;
   final AccountValues _values;
   final String? _user;
+
+  /// [_departuresProvider], and what it said when this began.
+  final Map<String, int> _departures;
+  final int? _departed;
 
   /// Null while it was never turned on or off.
   bool? on;
@@ -257,7 +263,12 @@ class _Account {
     _again = DateTime.now().add(Duration(seconds: 15 << _failures));
   }
 
-  bool get signedOut => client.userID == null || client.userID != _user;
+  /// The client alone does not tell: one that was only closed still knows
+  /// whose it was, though the account may have been signed out of since.
+  bool get signedOut =>
+      client.userID == null ||
+      client.userID != _user ||
+      _departures[key] != _departed;
 
   Client get client => active.client;
   String get key => active.storageKey;
@@ -343,6 +354,7 @@ class WebPushController extends Notifier<WebPushState> {
     final account = _account = _Account(
       active,
       ref.watch(accountValuesProvider),
+      ref.read(_departuresProvider),
     );
     final wakes = browser.wakes.listen((_) => _recheck());
     final syncs = _serverSyncs(active.client).listen((_) {
@@ -927,6 +939,13 @@ final pushAccountsProvider = Provider<void>((ref) {
 /// The accounts whose session is known to be over, and its pushers with it.
 final _endedProvider = Provider<Set<String>>((_) => {});
 
+/// How often an account has left this browser under each storage key.
+final _departuresProvider = Provider<Map<String, int>>((_) => {});
+
+void _depart(ProviderContainer container, String storageKey) => container
+    .read(_departuresProvider)
+    .update(storageKey, (count) => count + 1, ifAbsent: () => 1);
+
 Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
   final ended = ref.read(_endedProvider);
   await browser.closeNotifications((account, _, _) => account == storageKey);
@@ -945,6 +964,7 @@ Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
 /// For an account whose session has ended: the homeserver has dropped its
 /// pushers.
 void pushSessionEnded(ProviderContainer container, String storageKey) {
+  _depart(container, storageKey);
   container.read(_endedProvider).add(storageKey);
   container.read(pushBrowserProvider)?.setLeftBehind(storageKey, false);
 }
@@ -1010,6 +1030,7 @@ Future<void> abandonPush(
   final browser = container.read(pushBrowserProvider);
   final controller = container.read(webPushProvider.notifier);
   if (browser == null || !browser.supported) return;
+  _depart(container, storageKey);
   // Over already, and its pushers with it. Not when only the token ran out.
   if (error is MatrixException &&
       error.error == MatrixError.M_UNKNOWN_TOKEN &&
