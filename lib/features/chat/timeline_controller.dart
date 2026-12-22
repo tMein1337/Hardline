@@ -939,8 +939,10 @@ class TimelineController extends ChangeNotifier {
             Event.fromMatrixEvent(event, room),
         ],
       );
-      // The server gave no way on from here.
+      // The server gave no way on from here, in one direction or the other.
       if (chunk.nextBatch.isEmpty ||
+          (chunk.prevBatch.isEmpty &&
+              chunk.events.lastOrNull?.type != EventTypes.RoomCreate) ||
           !chunk.events.any((event) => event.eventId == eventId)) {
         return AroundResult.unreachable;
       }
@@ -1164,6 +1166,8 @@ class TimelineController extends ChangeNotifier {
         for (final type in [
           RelationshipTypes.edit,
           RelationshipTypes.reaction,
+          // The votes of a poll.
+          RelationshipTypes.reference,
         ]) {
           final known = {
             for (final event in live.aggregatedEvents[id]?[type] ?? <Event>{})

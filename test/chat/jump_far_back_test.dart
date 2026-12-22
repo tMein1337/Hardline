@@ -38,6 +38,9 @@ class _Server {
   int count;
   bool offline = false;
 
+  /// Leaves out where the history before a `/context` answer goes on.
+  bool withoutStart = false;
+
   /// Relations to serve with a message, by number.
   final Map<int, Map<String, Object?>> bundled = {};
 
@@ -46,6 +49,9 @@ class _Server {
 
   /// Reactions that `/relations` answers with, by message number.
   final Map<int, List<Map<String, Object?>>> reactions = {};
+
+  /// What `/relations` answers with for any poll.
+  final List<Map<String, Object?>> votes = [];
 
   /// Holds back the answer to `/context` until it completes.
   Completer<void>? contextGate;
@@ -92,7 +98,7 @@ class _Server {
       final first = (n - half).clamp(0, n);
       final end = (n + 1 + half).clamp(0, count);
       return ok({
-        'start': '$first',
+        if (!withoutStart) 'start': '$first',
         'end': '$end',
         'event': event(n),
         'events_before': [for (var i = n - 1; i >= first; i--) event(i)],
@@ -105,6 +111,9 @@ class _Server {
     if (path.contains('/relations/') && path.contains('m.annotation')) {
       final target = path.split(r'/relations/$').last.split('/').first;
       return ok({'chunk': reactions[int.parse(target)] ?? const []});
+    }
+    if (path.contains('/relations/') && path.contains('m.reference')) {
+      return ok({'chunk': votes});
     }
     if (path.endsWith('/messages')) {
       final back = query['dir'] == 'b';
@@ -944,5 +953,42 @@ void main() {
         if (item is DateSeparatorItem) item.date.month,
     };
     expect(months, {1});
+  });
+
+  testWidgets('an answer without a way back is not taken for the beginning', (
+    tester,
+  ) async {
+    server.withoutStart = true;
+    final controller = await pump(tester);
+    await jump(tester, 1500);
+    expect(controller.window, isNull);
+  });
+
+  testWidgets('the votes of a poll with an open thread outlive the history', (
+    tester,
+  ) async {
+    server.special[700] = {
+      'type': PollEventContent.startType,
+      'content': <String, Object?>{},
+    };
+    server.votes.add({
+      'type': PollEventContent.responseType,
+      'event_id': r'$vote',
+      'room_id': _roomId,
+      'sender': '@bob:example.org',
+      'origin_server_ts': DateTime(2026, 6).millisecondsSinceEpoch,
+      'content': {
+        'm.relates_to': {'rel_type': 'm.reference', 'event_id': r'$700'},
+      },
+    });
+    final controller = await pump(tester);
+    await tester.runAsync(() => controller.openAround(r'$700'));
+    await tester.runAsync(() => controller.loadThread(r'$700'));
+    controller.showNewest();
+    expect(
+      controller.liveTimeline!.aggregatedEvents[r'$700']?['m.reference'],
+      hasLength(1),
+    );
+    await settle(tester, 2);
   });
 }
