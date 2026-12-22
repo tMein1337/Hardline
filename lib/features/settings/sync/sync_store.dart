@@ -31,7 +31,7 @@ class StoredSync {
     this.deletedElsewhere = false,
     this.pending = const {},
     this.key,
-    this.askAgain = false,
+    this.askAfter,
   });
 
   /// False also stands for "asked, and answered no".
@@ -62,9 +62,10 @@ class StoredSync {
   /// The id of the key the copy was made with when last compared.
   final String? key;
 
-  /// Off because the account's keys were made anew and somebody else wrote
-  /// the first copy with them: whose settings count is a question again.
-  final bool askAgain;
+  /// Off although nobody here said so: the copy was deleted elsewhere, or the
+  /// account's keys were made anew and another computer was first with them.
+  /// Whether to use a copy newer than this is a question again.
+  final int? askAfter;
 
   StoredSync copyWith({
     bool? on,
@@ -74,7 +75,7 @@ class StoredSync {
     Set<SyncGroup>? taken,
     Set<SyncGroup>? pending,
     String? key,
-    bool? askAgain,
+    bool asked = false,
   }) => StoredSync(
     on: on ?? this.on,
     groups: groups ?? this.groups,
@@ -85,7 +86,7 @@ class StoredSync {
     deletedElsewhere: deletedElsewhere,
     pending: pending ?? this.pending,
     key: key ?? this.key,
-    askAgain: askAgain ?? this.askAgain,
+    askAfter: asked ? null : askAfter,
   );
 
   /// As it is with [group] switched off. What is known about it is forgotten:
@@ -130,7 +131,7 @@ class StoredSync {
         deletedElsewhere: json['deletedElsewhere'] == true,
         pending: groups(json['pending']),
         key: json['key'] as String?,
-        askAgain: json['askAgain'] == true,
+        askAfter: json['askAfter'] as int?,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -152,7 +153,7 @@ class StoredSync {
       },
       'deletion': ?seenDeletion,
       'key': ?key,
-      if (askAgain) 'askAgain': true,
+      'askAfter': ?askAfter,
       if (leads) 'leads': true,
       if (deletedElsewhere) 'deletedElsewhere': true,
       if (pending.isNotEmpty)

@@ -457,11 +457,19 @@ class AccountActions extends Notifier<AccountActionState> {
       try {
         await client.init(waitForFirstSync: false);
         settled = await _settleSettings(client, keepSettings: keepSettings);
-        await client.logout();
+        if (settled || !keepSettings) await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
       } finally {
         await disposeAccountClient(client, storageKey);
+      }
+      // Nothing was encrypted, and nothing is lost yet.
+      if (keepSettings && !settled) {
+        state = AccountActionState(
+          keepsClient: true,
+          error: l10n.couldNotKeepSettings(entry.label),
+        );
+        return;
       }
       // Whatever happened above, nothing plain is left behind.
       if (!settled) {

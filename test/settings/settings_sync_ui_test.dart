@@ -752,4 +752,79 @@ void main() {
     expect(find.textContaining('does not sync the settings'), findsOneWidget);
     expect(find.textContaining('Synced through'), findsNothing);
   });
+
+  testWidgets('where sync was on, the question has all three answers', (
+    tester,
+  ) async {
+    Future<_FakeSync> answer(String button) async {
+      await tester.pumpWidget(const SizedBox());
+      final sync = _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          groups: {SyncGroup.chat},
+          copies: {SyncGroup.chat},
+          newKeys: true,
+          again: true,
+        ),
+      );
+      await show(
+        tester,
+        sync,
+        child: Consumer(
+          builder: (context, ref, _) => TextButton(
+            onPressed: () => askAboutSyncedSettings(context, ref),
+            child: const Text('go'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('keys were renewed'), findsOneWidget);
+      await tester.tap(find.byKey(Key('settings_sync_ask_$button')));
+      await tester.pumpAndSettle();
+      return sync;
+    }
+
+    expect((await answer('cancel')).calls, ['off']);
+    expect((await answer('no')).calls, ['on false']);
+    expect((await answer('yes')).calls, ['on true']);
+  });
+
+  testWidgets('says when nothing is selected', (tester) async {
+    await show(
+      tester,
+      _FakeSync(
+        SettingsSyncState(
+          verified: true,
+          ready: true,
+          on: true,
+          changedAt: DateTime(2026),
+        ),
+      ),
+    );
+    expect(find.text('Nothing is selected below.'), findsOneWidget);
+    expect(find.textContaining('Up to date'), findsNothing);
+  });
+
+  testWidgets('a browser says that off does not keep the settings', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        resets: true,
+        groups: {SyncGroup.chat},
+      ),
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('when you log out'), findsOneWidget);
+    await tester.tap(find.text('Turn off'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['off']);
+  });
 }

@@ -53,6 +53,12 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
         ref.watch(tourProvider) == null &&
         (ModalRoute.isCurrentOf(context) ?? true);
     final session = ref.read(settingsSyncProvider.notifier).session;
+    // It ends without anybody here having done something.
+    ref.listen(settingsSyncProvider, (before, now) {
+      if (now.stopped && before?.stopped != true && !now.ask) {
+        sayThatSyncStopped(context, now);
+      }
+    });
     if (ask && free && _asked != session) {
       _asked = session;
       WidgetsBinding.instance.addPostFrameCallback((_) {

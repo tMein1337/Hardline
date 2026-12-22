@@ -109,6 +109,10 @@ class SettingsSyncState {
     this.undoing = false,
     this.sending = false,
     this.deletedElsewhere = false,
+    this.newKeys = false,
+    this.again = false,
+    this.stopped = false,
+    this.resets = false,
     this.ask = false,
   });
 
@@ -163,6 +167,20 @@ class SettingsSyncState {
   /// Off because the copy was deleted on another computer.
   final bool deletedElsewhere;
 
+  /// Off because the account's keys were made anew, and another computer made
+  /// the first copy with them.
+  final bool newKeys;
+
+  /// Off for one of those reasons, and there is a copy made since.
+  final bool again;
+
+  /// Whether sync ended for one of them since the account was opened.
+  final bool stopped;
+
+  /// Whether this browser goes back to its settings from before sync when the
+  /// account goes, sync still on or not.
+  final bool resets;
+
   /// There is a synced copy, and nobody has said yet whether to use it here.
   final bool ask;
 
@@ -187,6 +205,10 @@ class SettingsSyncState {
       other.undo == undo &&
       other.sending == sending &&
       other.deletedElsewhere == deletedElsewhere &&
+      other.newKeys == newKeys &&
+      other.again == again &&
+      other.stopped == stopped &&
+      other.resets == resets &&
       other.ask == ask;
 
   @override
@@ -331,6 +353,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   SyncKey? _key;
   int _undoCount = 0;
   bool _undoing = false;
+  bool _stopped = false;
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -354,7 +377,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _generation++;
     _key = null;
     _undos.clear();
-    _sending = _again = _undoing = false;
+    _sending = _again = _undoing = _stopped = false;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
     ref.onDispose(() {
@@ -730,9 +753,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     restoreSyncMemory(_prefs, memory, _userId);
     final stored = StoredSync.read(_prefs, _userId);
     if (stored != null && (wasOn || !stored.on)) {
-      return stored
-          .copyWith(groups: groups, askAgain: false)
-          .save(_prefs, _userId);
+      return stored.copyWith(groups: groups, asked: true).save(_prefs, _userId);
     }
     await StoredSync(
       on: false,
@@ -757,6 +778,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           taken: stored?.taken ?? const {},
           seenDeletion: stored == null ? _deletion : stored.seenDeletion,
           deletedElsewhere: stored?.deletedElsewhere ?? false,
+          askAfter: stored?.askAfter,
         ).save(_prefs, _userId);
         await _compare(key);
         return;
@@ -941,9 +963,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       } else {
         final stored = StoredSync.read(_prefs, _userId);
         if (!again && stored != null && stored.pending.isNotEmpty) {
-          await stored
-              .copyWith(pending: stored.pending.difference(copies.keys.toSet()))
-              .save(_prefs, _userId);
+          try {
+            await stored
+                .copyWith(
+                  pending: stored.pending.difference(copies.keys.toSet()),
+                )
+                .save(_prefs, _userId);
+          } catch (error) {
+            // Compared again, it is found out then.
+            debugPrint('Could not store that the settings arrived: $error');
+          }
           if (generation != _generation) return;
         }
         _done(key, problem);
@@ -978,7 +1007,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (left.isNegative) return false;
       try {
         await refresh().then((_) => _sent).timeout(left);
-      } on TimeoutException {
+      } catch (_) {
+        // Too slow, or it did not even get that far.
         return generation == _generation && !pending();
       }
       if (generation != _generation) return false;
@@ -1069,7 +1099,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (key != null) await _clearOwnCopies(key);
       if (generation != _generation || !_isOn) return;
       _elsewhereGone();
-      await _stop(deletedElsewhere: true);
+      await _stop(
+        deletedElsewhere: true,
+        askAfter: [
+          0,
+          if (key != null)
+            for (final group in SyncGroup.values)
+              _readCopy(group, key)?.at ?? 0,
+        ].reduce(max),
+      );
+      _stopped = true;
       stored = StoredSync.read(_prefs, _userId);
     }
     if (stored == null || !stored.on || key == null) {
@@ -1092,7 +1131,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           groups.any((g) => _joining(g, key).apply.isNotEmpty)) {
         // The account's keys were made anew, and another computer was first
         // with them. What is known here is about the copy before that.
-        await _stop(askAgain: true);
+        await _stop(askAfter: 0);
+        _stopped = true;
         _done(key);
         return;
       }
@@ -1239,12 +1279,17 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     final on = stored?.on ?? false;
     SyncedCopy? latest;
     if (key != null) {
-      for (final group in SyncGroup.values) {
+      for (final group in _allowed(_groups)) {
         final copy = _readCopy(group, key);
         if (copy != null && copy.at > (latest?.at ?? 0)) latest = copy;
       }
     }
     final device = latest?.device;
+    final askAfter = on ? null : stored?.askAfter;
+    final again =
+        askAfter != null &&
+        key != null &&
+        _allowed(_groups).any((g) => (_readCopy(g, key)?.at ?? 0) > askAfter);
     final leader = others ? StoredSync.read(_prefs, owner) : null;
     final copies = {
       for (final group in SyncGroup.values)
@@ -1287,11 +1332,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       undoing: _undoing,
       sending: sending || _sending,
       deletedElsewhere: stored?.deletedElsewhere ?? false,
+      newKeys: askAfter != null && !stored!.deletedElsewhere,
+      again: again,
+      stopped: _stopped && !on,
+      resets: browser && syncedSettingsHere(_prefs, _userId).isNotEmpty,
       ask:
           verified &&
           _isFresh &&
-          (stored == null ? _mayAsk && !others : !on && stored.askAgain) &&
-          _groups.any(copies.contains) &&
+          (stored == null
+              ? _mayAsk && !others && _groups.any(copies.contains)
+              : again) &&
           !ref.read(isAccountWindowProvider),
     );
   }
@@ -1313,10 +1363,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     }
   }
 
-  Future<void> _stop({
-    bool deletedElsewhere = false,
-    bool askAgain = false,
-  }) async {
+  Future<void> _stop({bool deletedElsewhere = false, int? askAfter}) async {
     _stopListening();
     await StoredSync(
       on: false,
@@ -1324,7 +1371,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       taken: syncedSettingsHere(_prefs, _userId),
       seenDeletion: _deletion,
       deletedElsewhere: deletedElsewhere,
-      askAgain: askAgain,
+      askAfter: askAfter,
     ).save(_prefs, _userId);
     if (_owner == _userId) await writeSyncOwner(_prefs, null);
   }

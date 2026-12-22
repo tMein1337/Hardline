@@ -1943,6 +1943,7 @@ void main() {
     expect(again.prefs.getInt('emoji_skin_tone_v1'), 2);
     expect(again.state.on, isFalse);
     expect(again.state.ask, isTrue);
+    expect(again.state.newKeys, isTrue);
     await again.run(() => again.sync.turnOn(useCopy: true, asked: true));
     expect(again.prefs.getInt('emoji_skin_tone_v1'), 4);
     expect(again.state.ask, isFalse);
@@ -1975,5 +1976,39 @@ void main() {
     );
     expect(b.state.on, isFalse);
     expect(b.state.hasCopy, isFalse);
+  });
+
+  test('a new copy after a deletion is asked about', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(a.sync.deleteCopy);
+    await b.update();
+    expect(b.state.stopped, isTrue);
+    expect(b.state.ask, isFalse);
+    expect(a.state.stopped, isFalse);
+
+    await a.run(() => a.prefs.setInt('emoji_skin_tone_v1', 3));
+    await a.turnOn(useCopy: true);
+    await b.update();
+    expect(b.state.ask, isTrue);
+    expect(b.state.again, isTrue);
+    // No is an answer.
+    await b.run(b.sync.turnOff);
+    await b.update();
+    expect(b.state.ask, isFalse);
+  });
+
+  test('the last change is one of what is synced here', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    expect(b.state.changedAt, isNotNull);
+    for (final group in SyncGroup.values) {
+      await b.run(() => b.sync.setGroup(group, false));
+    }
+    expect(b.state.changedAt, isNull);
   });
 }

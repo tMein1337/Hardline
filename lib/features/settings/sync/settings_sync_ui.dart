@@ -63,15 +63,21 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   /// Switching off ends what is on its way too: the last changes go first.
   /// False: they did not arrive, and sync stays on for them.
   Future<bool> _sentOrAsked(SettingsSync sync, [SyncGroup? group]) async {
-    if (await sync.flush(group: group)) return true;
+    final sent = await sync.flush(group: group);
     if (!mounted) return false;
+    // Off, a browser still does not keep them for good.
+    final resets = group == null && ref.read(settingsSyncProvider).resets;
+    if (sent && !resets) return true;
     return _confirm(
       context,
       title: group == null
           ? l10n.syncOffQuestion
           : l10n.syncGroupOffQuestion(_label(group)),
-      text: l10n.signOutUnsent,
-      action: l10n.switchOffAnyway,
+      text: [
+        if (!sent) l10n.signOutUnsent,
+        if (resets) l10n.deleteSyncedCopyBrowser,
+      ].join(' '),
+      action: sent ? l10n.turnOff : l10n.switchOffAnyway,
       key: const Key('settings_sync_off_anyway'),
     );
   }
@@ -237,7 +243,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           if (!sync.verified) _keyRow(),
           if (sync.peopleOnly)
             SettingsRow(
-              title: l10n.syncAllSettings,
+              title: sync.groups.contains(SyncGroup.people)
+                  ? l10n.syncAllSettings
+                  : l10n.sharedSettings,
               subtitle: switch (sync.leader) {
                 final leader? => _followsOther(sync, leader),
                 null => l10n.syncFollowsNobody,
@@ -321,12 +329,21 @@ String _status(SettingsSyncState sync) {
     if (sync.leader case final leader?) {
       return _followsOther(sync, leader);
     }
-    return sync.deletedElsewhere
-        ? l10n.syncDeletedElsewhere
-        : l10n.syncSettingsHint;
+    return [
+      if (sync.deletedElsewhere)
+        l10n.syncDeletedElsewhere
+      else if (sync.newKeys)
+        l10n.syncNewKeys
+      else if (!sync.resets)
+        l10n.syncSettingsHint,
+      if (sync.resets) l10n.deleteSyncedCopyBrowser,
+    ].join(' ');
   }
   if (!sync.verified) return l10n.syncPaused;
   if (sync.sending) return l10n.syncSending;
+  if (sync.groups.intersection(_mayFollow(sync, lead: false)).isEmpty) {
+    return l10n.syncNothing;
+  }
   return switch ((sync.problem, sync.changedAt, sync.changedBy)) {
     (SyncProblem.waiting, _, _) => l10n.syncWaiting,
     (SyncProblem.refused, _, _) => switch (sync.problemWith) {
@@ -442,7 +459,8 @@ Future<bool> _confirm(
 /// without an answer.
 ///
 /// In the settings the other button is "Use this computer's". The question
-/// after signing in ([afterSignIn]) has "Not on this computer" instead.
+/// after signing in ([afterSignIn]) has "Not on this computer" instead, or,
+/// where sync was on before, as well: null then.
 Future<bool?> _ask(
   BuildContext context,
   SettingsSyncState sync, {
@@ -450,6 +468,8 @@ Future<bool?> _ask(
   bool lead = false,
   bool afterSignIn = false,
 }) {
+  // Sync was on here: any of the three may be what is wanted.
+  final again = afterSignIn && sync.again;
   final asked = group == null
       ? sync.groups.intersection(_mayFollow(sync, lead: lead))
       : {group};
@@ -464,7 +484,9 @@ Future<bool?> _ask(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Text(
           [
-            if (group == null)
+            if (again)
+              sync.deletedElsewhere ? l10n.askAgainDeleted : l10n.askAgainKeys,
+            if (group == null && !lead)
               ?switch ((sync.changedAt, sync.changedBy)) {
                 (final at?, final by?) => l10n.syncedLastChangedOn(
                   formatMessageTimestamp(at),
@@ -477,23 +499,30 @@ Future<bool?> _ask(
               },
             if (asked.intersection(copies) case final both when both.isNotEmpty)
               l10n.useSyncedReplacesGroup(_labels(both)),
+            if (asked.intersection(copies) case final both
+                when both.isNotEmpty) ...[
+              if (both.contains(SyncGroup.people) ||
+                  both.contains(SyncGroup.privacy))
+                l10n.useSyncedRemoves,
+              l10n.useSyncedUndo,
+            ],
             if (asked.difference(copies) case final rest when rest.isNotEmpty)
               l10n.useSyncedAdds(_labels(rest)),
             if (lead)
               if (sync.leader case final other?) _noLongerFollows(sync, other),
             if (afterSignIn) l10n.laterChangesToo,
-            if (!afterSignIn) '\n${l10n.useThisComputersHint}',
+            if (!afterSignIn || again) '\n${l10n.useThisComputersHint}',
           ].join(' ').replaceAll(' \n', '\n\n'),
           style: context.text.subtitle,
         ),
       ),
       actions: [
-        if (!afterSignIn)
+        if (!afterSignIn || again)
           TextButton(
             key: const Key('settings_sync_ask_cancel'),
             onPressed: () => Navigator.of(context).pop(),
             child: Text(
-              l10n.cancel,
+              again ? l10n.notOnThisComputer : l10n.cancel,
               style: TextStyle(color: context.colors.textMuted),
             ),
           ),
@@ -501,7 +530,9 @@ Future<bool?> _ask(
           key: const Key('settings_sync_ask_no'),
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(
-            afterSignIn ? l10n.notOnThisComputer : l10n.useThisComputers,
+            afterSignIn && !again
+                ? l10n.notOnThisComputer
+                : l10n.useThisComputers,
           ),
         ),
         FilledButton(
@@ -523,9 +554,15 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final copy = ref.read(settingsSyncProvider);
   final use = await _ask(context, copy, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
-  if (use == null) return;
+  if (use == null && !copy.again) return;
   await _orSay(messenger, () async {
-    if (use) {
+    if (use == false && copy.again) {
+      final undo = await sync.turnOn(useCopy: false);
+      await _arrived(sync);
+      _offerUndo(messenger, sync, undo, l10n.thisComputersInUse);
+      return;
+    }
+    if (use ?? false) {
       final undo = await sync.turnOn(useCopy: true, asked: true);
       _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
       return;
@@ -549,6 +586,17 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
     );
   });
 }
+
+/// Says that sync has ended here, and why.
+void sayThatSyncStopped(BuildContext context, SettingsSyncState sync) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${l10n.settingsSync}: '
+          '${sync.newKeys ? l10n.syncNewKeys : l10n.syncDeletedElsewhere}',
+        ),
+      ),
+    );
 
 /// Says why, when [work] came to nothing.
 Future<void> _orSay(
