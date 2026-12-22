@@ -34,6 +34,10 @@ String _expiredEntry(String database) =>
 /// next account to subscribe does it first.
 const _toEnd = 'hardline.push_end';
 
+/// In localStorage: the accounts it may have to end for, still being asked
+/// about.
+const _inDoubt = 'hardline.push_in_doubt';
+
 /// How long to wait for the push service.
 const _patience = Duration(seconds: 20);
 
@@ -348,7 +352,7 @@ class _WebPushBrowser implements PushBrowser {
     });
     if (last) {
       unawaited(
-        finishEnding().catchError((Object error) {
+        _finishEnding().catchError((Object error) {
           debugPrint('Could not end the push subscription: $error');
         }),
       );
@@ -359,11 +363,19 @@ class _WebPushBrowser implements PushBrowser {
   @override
   Future<void> unsubscribe() async {
     writeBrowserValue(_toEnd, 'true');
-    await finishEnding();
+    await _finishEnding();
   }
 
   @override
-  Future<void> finishEnding() => _locked(_subscription, () async {
+  Future<void> finishEnding() {
+    if (readBrowserValue(_inDoubt) != null) {
+      writeBrowserValue(_toEnd, 'true');
+      writeBrowserValue(_inDoubt, null);
+    }
+    return _finishEnding();
+  }
+
+  Future<void> _finishEnding() => _locked(_subscription, () async {
     // Another page may have done it.
     if (readBrowserValue(_toEnd) == null) return;
     final subscription = await (await _registration).pushManager
@@ -394,10 +406,11 @@ class _WebPushBrowser implements PushBrowser {
   }();
 
   @override
-  bool get mustEnd => readBrowserValue(_toEnd) != null;
-
-  @override
-  set mustEnd(bool value) => writeBrowserValue(_toEnd, value ? 'true' : null);
+  void setInDoubt(String account, bool value) {
+    final accounts = {...?readBrowserValue(_inDoubt)?.split(' ')};
+    value ? accounts.add(account) : accounts.remove(account);
+    writeBrowserValue(_inDoubt, accounts.isEmpty ? null : accounts.join(' '));
+  }
 
   @override
   bool isLeftBehind(String account) =>

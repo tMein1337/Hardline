@@ -1052,15 +1052,17 @@ Future<void> abandonPush(
     // Not a request that failed: the client had been cleared before there
     // was one, most likely since the session was ended from elsewhere.
     if (error is Error && session != null) {
-      final before = browser.mustEnd;
-      browser.mustEnd = true;
+      browser.setInDoubt(storageKey, true);
       if (await _isOver(session)) {
-        browser.mustEnd = before;
+        browser.setInDoubt(storageKey, false);
         return pushSessionEnded(container, storageKey);
       }
     }
     try {
-      await browser.unsubscribe();
+      final ending = browser.unsubscribe();
+      // Noted by that now.
+      browser.setInDoubt(storageKey, false);
+      await ending;
     } catch (error) {
       debugPrint('Could not end the push subscription: $error');
     }

@@ -107,8 +107,11 @@ class _Browser implements PushBrowser {
   @override
   Future<String?> currentKey() async => p256dh;
 
+  final inDoubt = <String>{};
+
   @override
-  bool mustEnd = false;
+  void setInDoubt(String account, bool value) =>
+      value ? inDoubt.add(account) : inDoubt.remove(account);
 
   @override
   Future<void> finishEnding() async {}
@@ -715,7 +718,7 @@ void main() {
         await abandonPush(c, 'other', TypeError(), (
           http: MockClient((_) async {
             // Should the page close now.
-            expect(browser.mustEnd, isTrue);
+            expect(browser.inDoubt, {'other'});
             return http.Response(answer, 401);
           }),
           homeserver: Uri.parse('https://example.org'),
@@ -723,7 +726,7 @@ void main() {
         ));
         await pumpEventQueue();
         expect(browser.p256dh == 'p256dh-new', ends);
-        expect(browser.mustEnd, ends);
+        expect(browser.inDoubt, isEmpty);
       }
     },
   );

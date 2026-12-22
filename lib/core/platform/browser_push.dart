@@ -73,12 +73,13 @@ abstract interface class PushBrowser {
   /// [subscribe] ends it first, or [finishEnding].
   Future<void> unsubscribe();
 
-  /// Whether the subscription is still to end: noted before anything that
-  /// takes a while, since the page may close meanwhile.
-  bool get mustEnd;
-  set mustEnd(bool value);
+  /// Notes that the subscription may have to end because of [account], while
+  /// its homeserver is being asked. Should the page close before the answer,
+  /// the next start ends it ([finishEnding]).
+  void setInDoubt(String account, bool value);
 
-  /// Tries again what [unsubscribe] could not do, if anything.
+  /// For the start: does what [unsubscribe] could not, or what was still
+  /// [setInDoubt] as a page closed.
   Future<void> finishEnding();
 
   /// Fires when another page has ended or replaced the subscription.
