@@ -390,10 +390,11 @@ class _DocAside extends StatelessWidget {
             onPressed: () => _copy(context, kBuildCommit, l10n.commitCopied),
             child: Text(l10n.copyCommit),
           ),
-        FilledButton(
+        FilledButton.icon(
           key: const Key('about_open_source'),
           onPressed: () => AboutPane._open(context, kSourceUrlForThisBuild),
-          child: Text(l10n.openGitHub),
+          icon: const Icon(Icons.open_in_new, size: 16),
+          label: Text(l10n.openGitHub),
         ),
       ],
       _AboutDoc.security => [
@@ -401,10 +402,11 @@ class _DocAside extends StatelessWidget {
           onPressed: () => AboutPane._copy(context, kSecurityUrl),
           child: Text(l10n.copyLink),
         ),
-        FilledButton(
+        FilledButton.icon(
           key: const Key('about_open_security'),
           onPressed: () => AboutPane._open(context, kSecurityUrl),
-          child: Text(l10n.openGitHub),
+          icon: const Icon(Icons.open_in_new, size: 16),
+          label: Text(l10n.openGitHub),
         ),
       ],
       _AboutDoc.thirdParty => [
@@ -432,9 +434,10 @@ class _DocAside extends StatelessWidget {
         ),
       ],
       _AboutDoc.license => [
-        TextButton(
+        TextButton.icon(
           onPressed: () => AboutPane._open(context, kLicenseUrl),
-          child: Text(l10n.openGnuOrg),
+          icon: const Icon(Icons.open_in_new, size: 16),
+          label: Text(l10n.openGnuOrg),
         ),
         FilledButton(
           key: const Key('about_read_full'),
@@ -449,9 +452,10 @@ class _DocAside extends StatelessWidget {
         ),
       ],
       _AboutDoc.privacy => [
-        TextButton(
+        TextButton.icon(
           onPressed: () => AboutPane._open(context, kPrivacyUrl),
-          child: Text(l10n.openGitHub),
+          icon: const Icon(Icons.open_in_new, size: 16),
+          label: Text(l10n.openGitHub),
         ),
         FilledButton(
           key: const Key('about_read_full'),
