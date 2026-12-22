@@ -185,7 +185,7 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     final keys = <String>{
       active.storageKey,
       ...ref.read(accountRegistryProvider).entries.map((e) => e.storageKey),
-      ...readReplacedSessions(ref.read(prefsProvider)).keys,
+      ...await replacedStores(ref.read(prefsProvider), from),
     };
 
     state = DeviceEncryptionState(

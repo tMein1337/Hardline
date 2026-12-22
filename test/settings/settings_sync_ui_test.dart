@@ -856,7 +856,7 @@ void main() {
     expect(sync.calls, ['off']);
   });
 
-  testWidgets('switches off although the settings are closed meanwhile', (
+  testWidgets('stays on when the settings close before one can be asked', (
     tester,
   ) async {
     final sync = _FakeSync(
@@ -884,9 +884,8 @@ void main() {
     await tester.pump();
     sync.flushes!.complete(false);
     await tester.pumpAndSettle();
-    expect(sync.calls, ['off']);
-    expect(find.textContaining('Settings sync is off here.'), findsOneWidget);
-    expect(find.textContaining('will not get them'), findsOneWidget);
+    expect(sync.calls, isEmpty);
+    expect(find.textContaining('Nothing was changed'), findsOneWidget);
   });
 
   testWidgets('says who syncs less without this account', (tester) async {

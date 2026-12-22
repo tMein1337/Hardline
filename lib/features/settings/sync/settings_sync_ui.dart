@@ -77,8 +77,13 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       if (group == null && state.resets) l10n.deleteSyncedCopyBrowser,
     ].join(' ');
     if (text.isEmpty) return true;
+    if (!mounted && !sent) {
+      // Nobody is there to ask about what would be lost.
+      _notAsked(messenger);
+      return false;
+    }
     if (!mounted) {
-      // Nobody is there to ask. It was switched off all the same.
+      // Nothing to lose: it was switched off all the same.
       messenger.showSnackBar(
         SnackBar(content: Text('${l10n.syncIsOff(_offLabel(group))} $text')),
       );

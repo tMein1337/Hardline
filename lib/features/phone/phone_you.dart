@@ -100,11 +100,12 @@ class PhoneYouTab extends ConsumerWidget {
               final actions = ref.read(accountActionsProvider.notifier);
               final client = ref.read(clientProvider);
               final storageKey = ref.read(activeClientProvider).storageKey;
-              final confirmKeys = confirmKeysFrom(context);
+              final confirmKeys = confirmKeysFrom(
+                context,
+                gather: (client) => actions.gatherKeys(client, storageKey),
+              );
               final choice = await askSignOut(context, ref, userId: userId);
-              if (choice == null) return;
-              await actions.gatherKeys(client, storageKey);
-              if (!await confirmKeys(client)) return;
+              if (choice == null || !await confirmKeys(client)) return;
               if (!navigator.mounted) return;
               await signOutKeeping(
                 navigator.context,
@@ -113,6 +114,7 @@ class PhoneYouTab extends ConsumerWidget {
                 signOut: ({required keepSettings}) => actions.signOutActive(
                   keepSettings: keepSettings,
                   keysConfirmed: true,
+                  storageKey: storageKey,
                 ),
               );
             },

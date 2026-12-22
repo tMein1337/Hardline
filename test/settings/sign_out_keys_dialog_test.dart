@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,7 +118,11 @@ void main() {
 
   setUp(() => answers = []);
 
-  Future<void> ask(WidgetTester tester, Client client) async {
+  Future<void> ask(
+    WidgetTester tester,
+    Client client, {
+    Future<void>? gathering,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -124,8 +130,11 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () async =>
-                    answers.add(await confirmKeysFrom(context)(client)),
+                onPressed: () async => answers.add(
+                  await confirmKeysFrom(context, gather: (_) => gathering)(
+                    client,
+                  ),
+                ),
                 child: const Text('ask'),
               ),
             ),
@@ -134,8 +143,31 @@ void main() {
       ),
     );
     await tester.tap(find.text('ask'));
-    await tester.pumpAndSettle();
+    if (gathering == null) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
   }
+
+  testWidgets('waits for keys from elsewhere, and can be cancelled', (
+    tester,
+  ) async {
+    final gathering = Completer<void>();
+    await ask(tester, _Client(), gathering: gathering.future);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(answers, isEmpty);
+    gathering.complete();
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await ask(tester, _Client(), gathering: Completer<void>().future);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(answers, [true, false]);
+  });
 
   testWidgets('nothing to back up asks nothing', (tester) async {
     await ask(tester, _Client());

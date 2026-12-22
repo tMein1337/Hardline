@@ -105,7 +105,10 @@ class StoredSync {
   /// Null when nothing was ever chosen for [userId] here.
   static StoredSync? read(SharedPreferences prefs, String userId) {
     final raw = prefs.getString('$_statePrefix:$userId');
-    if (raw == null) return null;
+    return raw == null ? null : _parse(raw);
+  }
+
+  static StoredSync _parse(String raw) {
     try {
       final json = jsonDecode(raw) as Map<String, Object?>;
       Set<SyncGroup> groups(Object? names) => {
@@ -229,26 +232,43 @@ Map<String, Object?> readSyncMemory(SharedPreferences prefs) => {
   for (final key in _stateKeys(prefs)) key: prefs.get(key),
 };
 
-/// Puts [memory] back, but for other accounts than [userId] that have signed
-/// out since. With their settings gone, what was known about them would make
-/// it look as if somebody had removed every one.
+/// Puts [memory] back. Of other accounts than [userId] that is only what
+/// [takeSyncLead] took from them, and nothing if they have signed out or
+/// stopped syncing since. With their settings gone, what was known about them
+/// would make it look as if somebody had removed every one.
 void restoreSyncMemory(
   SharedPreferences prefs,
   Map<String, Object?> memory,
   String userId,
 ) {
   final mine = '$_statePrefix:$userId';
-  bool stays(String key) => key == mine || prefs.containsKey(key);
-  if (!memory.containsKey(mine)) writePref(prefs, mine, null);
+  writePref(prefs, mine, memory[mine]);
+  // Not to be led by an account that stopped since.
+  final gone = <String>{};
   for (final MapEntry(:key, :value) in memory.entries) {
-    if (key != _ownerKey && stays(key)) writePref(prefs, key, value);
+    if (key == _ownerKey || key == mine || value is! String) continue;
+    final other = key.substring(_statePrefix.length + 1);
+    final before = StoredSync._parse(value);
+    final now = StoredSync.read(prefs, other);
+    if (now == null || before.on && !now.on) gone.add(other);
+    if (now == null || before.on != now.on) continue;
+    bool shared(SyncGroup group) =>
+        group != SyncGroup.people && now.groups.contains(group);
+    now
+        .copyWith(
+          leads: before.leads,
+          taken: before.taken,
+          known: {
+            ...now.known,
+            for (final MapEntry(:key, :value) in before.known.entries)
+              if (shared(key)) key: value,
+          },
+          pending: {...now.pending, ...before.pending.where(shared)},
+        )
+        .save(prefs, other);
   }
   final owner = memory[_ownerKey];
-  writePref(
-    prefs,
-    _ownerKey,
-    owner != null && stays('$_statePrefix:$owner') ? owner : null,
-  );
+  writePref(prefs, _ownerKey, gone.contains(owner) ? null : owner);
 }
 
 /// Keeps what the shared settings in [groups] are now, for [forgetSync] to

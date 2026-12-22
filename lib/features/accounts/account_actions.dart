@@ -285,10 +285,11 @@ class AccountActions extends Notifier<AccountActionState> {
 
   /// Before [client], stored under [storageKey], is signed out: hands it the
   /// room keys of the sessions it replaced, so that they are asked about too.
-  Future<void> gatherKeys(Client client, String storageKey) async {
+  /// Null when there are none.
+  Future<void>? gatherKeys(Client client, String storageKey) {
     final userId = ref.read(accountRegistryProvider).byKey(storageKey)?.userId;
-    if (userId == null) return;
-    await _gather(client, storageKey, userId, again: true);
+    if (userId == null || !_replaced.containsValue(userId)) return null;
+    return _gather(client, storageKey, userId, again: true);
   }
 
   Future<void> _gather(
@@ -450,12 +451,17 @@ class AccountActions extends Notifier<AccountActionState> {
   ///
   /// [keysConfirmed]: the room keys are backed up, or the user goes on without
   /// (see `confirmKeysFrom`), so there is no need to wait for the backup.
+  ///
+  /// [storageKey]: the account that was asked about, should another be open
+  /// by now.
   Future<bool> signOutActive({
     bool keepSettings = false,
     bool keysConfirmed = false,
+    String? storageKey,
   }) async {
     if (state.busy) return true;
     final active = ref.read(activeClientProvider);
+    if (storageKey != null && active.storageKey != storageKey) return true;
     // The client forgets who it was when the server has ended the session.
     final userId =
         ref.read(accountRegistryProvider).byKey(active.storageKey)?.userId ??

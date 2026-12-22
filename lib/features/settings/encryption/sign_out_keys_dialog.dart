@@ -20,9 +20,17 @@ typedef ConfirmKeys = Future<bool> Function(Client client);
 
 /// A [ConfirmKeys] that asks in the window of [context], also when what was
 /// open there is closed by then.
-ConfirmKeys confirmKeysFrom(BuildContext context) {
+///
+/// [gather] brings in keys kept elsewhere first; null when there are none.
+ConfirmKeys confirmKeysFrom(
+  BuildContext context, {
+  Future<void>? Function(Client client)? gather,
+}) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return (client) async {
+    if (gather?.call(client) case final gathering?) {
+      if (!await _whileWaiting(navigator, gathering)) return false;
+    }
     try {
       final waiting = await client.database.getInboundGroupSessionsToUpload();
       if (waiting.isEmpty) return true;
@@ -39,6 +47,58 @@ ConfirmKeys confirmKeysFrom(BuildContext context) {
         ) ??
         false;
   };
+}
+
+/// Shows that [work] is going on, so that nothing else is pressed meanwhile.
+/// False: cancelled.
+Future<bool> _whileWaiting(NavigatorState navigator, Future<void> work) async {
+  if (!navigator.mounted) return false;
+  final route = DialogRoute<void>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (context) => _Waiting(
+      l10n.backingUpKeys,
+      onCancel: () => Navigator.of(context).pop(),
+    ),
+  );
+  final done = await Future.any([
+    navigator.push(route).then((_) => false),
+    work.then((_) => true),
+  ]);
+  if (done && route.isActive) navigator.removeRoute(route);
+  return done;
+}
+
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.message, {required this.onCancel});
+
+  final String message;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    content: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(message)),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: onCancel,
+        child: Text(
+          l10n.cancel,
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+    ],
+  );
 }
 
 enum _Step { saving, failed, exported }
@@ -146,20 +206,9 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
     );
 
     if (running != null) {
-      return AlertDialog(
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Flexible(child: Text(running)),
-          ],
-        ),
-        actions: [cancel],
+      return _Waiting(
+        running,
+        onCancel: () => Navigator.of(context).pop(false),
       );
     }
 

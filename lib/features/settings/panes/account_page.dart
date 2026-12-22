@@ -437,14 +437,14 @@ class _AccountRow extends ConsumerWidget {
         final navigator = Navigator.of(context);
         final actions = ref.read(accountActionsProvider.notifier);
         final client = ref.read(clientProvider);
-        final ask = confirmKeysFrom(context);
+        final ask = confirmKeysFrom(
+          context,
+          gather: (client) => actions.gatherKeys(client, entry.storageKey),
+        );
         // Asked once, also when keeping the settings takes another try.
         var confirmed = false;
-        Future<bool> confirmKeys(Client client) async {
-          if (confirmed) return true;
-          await actions.gatherKeys(client, entry.storageKey);
-          return confirmed = await ask(client);
-        }
+        Future<bool> confirmKeys(Client client) async =>
+            confirmed = confirmed || await ask(client);
 
         final choice = await askSignOut(
           context,
@@ -466,6 +466,7 @@ class _AccountRow extends ConsumerWidget {
               ? actions.signOutActive(
                   keepSettings: keepSettings,
                   keysConfirmed: true,
+                  storageKey: entry.storageKey,
                 )
               : actions.signOutOther(
                   entry.storageKey,

@@ -206,6 +206,8 @@ Future<bool> moveRoomKeys({
 
 /// Whether the session has [key] now.
 Future<bool> _takeIn(KeyManager keyManager, ExportedRoomKey key) async {
+  // The SDK keeps the better of two, but only compares with what is loaded.
+  await keyManager.loadInboundGroupSession(key.roomId, key.sessionId);
   await keyManager.setInboundGroupSession(
     key.roomId,
     key.sessionId,

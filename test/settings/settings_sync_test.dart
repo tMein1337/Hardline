@@ -2249,4 +2249,36 @@ void main() {
     expect(await order([mine, first, second]), ['mine']);
     expect(await order([second, first, ...rest]), [second.id]);
   });
+
+  test('undo leaves an account alone that stopped syncing since', () async {
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.resetStatic();
+    final prefs = await SharedPreferences.getInstance();
+    const other = '@other:x';
+    final known = {
+      SyncGroup.chat: {'x': const KnownItem('1', 1)},
+    };
+    final before = StoredSync(
+      on: true,
+      groups: const {SyncGroup.chat},
+      leads: true,
+      taken: const {SyncGroup.chat},
+      known: known,
+    );
+    await before.save(prefs, other);
+    await writeSyncOwner(prefs, other);
+    final memory = readSyncMemory(prefs);
+
+    await takeSyncLead(prefs, _me);
+    restoreSyncMemory(prefs, memory, _me);
+    expect(readSyncOwner(prefs), other);
+    expect(StoredSync.read(prefs, other)?.known[SyncGroup.chat], isNotEmpty);
+    expect(StoredSync.read(prefs, other)?.leads, isTrue);
+
+    await takeSyncLead(prefs, _me);
+    await StoredSync.read(prefs, other)!.copyWith(on: false).save(prefs, other);
+    restoreSyncMemory(prefs, memory, _me);
+    expect(readSyncOwner(prefs), isNull);
+    expect(StoredSync.read(prefs, other)?.on, isFalse);
+  });
 }
