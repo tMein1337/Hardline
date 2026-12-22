@@ -8,6 +8,8 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
+import 'package:hardline/core/platform/browser_media.dart';
+import 'package:hardline/features/voice/widgets/mic_blocked_card.dart';
 import 'package:hardline/features/voice/widgets/voice_status_footer.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -55,7 +57,16 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool get micBlocked => false;
 
   @override
-  bool get showMicBlocked => false;
+  bool showMicBlocked = false;
+
+  @override
+  MicProblem get micProblem => MicProblem.refused;
+
+  @override
+  Future<bool> retryMicrophone() async => false;
+
+  @override
+  void listenOnly() {}
 
   @override
   List<LocalShare> get shares => const [];
@@ -80,11 +91,12 @@ void main() {
     WidgetTester tester, {
     String? selectedRoom,
     bool last = false,
+    bool micBlocked = false,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     final client = FakeMatrixClient()..addRoom(_room, name: 'Lounge');
-    call = _Call();
+    call = _Call()..showMicBlocked = micBlocked;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -121,12 +133,22 @@ void main() {
     expect(call.left, isTrue);
   });
 
-  testWidgets('the tile steps aside while the call fills the view', (
-    tester,
-  ) async {
+  testWidgets('the tile stays while the call fills the view', (tester) async {
     await pump(tester, selectedRoom: _room);
-    expect(find.byKey(const Key('call_tile')), findsNothing);
-    expect(find.byIcon(Icons.call_end), findsNothing);
+    expect(find.byKey(const Key('call_tile')), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.call_end));
+    expect(call.left, isTrue);
+  });
+
+  testWidgets('only the big view shows the microphone card', (tester) async {
+    await pump(tester, selectedRoom: _room, micBlocked: true);
+    expect(find.byKey(const Key('call_tile')), findsOneWidget);
+    expect(find.byType(MicBlockedCard), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, micBlocked: true);
+    expect(find.byType(MicBlockedCard), findsOneWidget);
   });
 
   testWidgets('at the end of the card the gaps match on every side', (

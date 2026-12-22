@@ -36,14 +36,14 @@ class VoiceStatusFooter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(callControllerProvider);
-    // The big call view brings its own controls; the tile is for when you
-    // look at something else and the call carries on out of sight.
+    // The tile stays while the call fills the base plate, but the big view
+    // already shows the microphone card.
     final onStage = ref.watch(callOnStageProvider);
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.status == CallStatus.idle || onStage) {
+        if (controller.status == CallStatus.idle) {
           return const SizedBox.shrink();
         }
 
@@ -68,7 +68,7 @@ class VoiceStatusFooter extends ConsumerWidget {
           roomName: roomName,
           last: last,
         );
-        if (!controller.showMicBlocked) return tile;
+        if (!controller.showMicBlocked || onStage) return tile;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
