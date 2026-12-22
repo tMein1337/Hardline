@@ -440,9 +440,7 @@ class EncryptionSetup {
       // For the room list; an open chat asks for its own.
       if (fetchKeys) {
         unawaited(
-          requestFromBackup([
-            for (final room in client.rooms) ?room.lastEvent,
-          ], newKey: true),
+          requestFromBackup([for (final room in client.rooms) ?room.lastEvent]),
         );
       }
       await encryption.crossSigning.selfSign(openSsss: handle);

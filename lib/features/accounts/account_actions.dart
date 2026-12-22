@@ -413,7 +413,9 @@ class AccountActions extends Notifier<AccountActionState> {
     Future<bool> Function(Client client)? confirmKeys,
   }) async {
     if (state.busy) return;
-    if (ref.read(activeClientProvider).storageKey == storageKey) {
+    final active = ref.read(activeClientProvider);
+    if (active.storageKey == storageKey) {
+      if (confirmKeys != null && !await confirmKeys(active.client)) return;
       return signOutActive(keepSettings: keepSettings);
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);

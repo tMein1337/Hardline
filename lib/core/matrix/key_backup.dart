@@ -23,6 +23,12 @@ bool isLocked(Event event) =>
 final _requests = Expando<_Requests>();
 
 class _Requests {
+  _Requests(this.backupKey);
+
+  /// The key the backup is read with. Another one opens another backup, about
+  /// which nothing here says anything.
+  final String backupKey;
+
   /// When the backup last answered for a key, so that opening a room again
   /// and again does not ask every time for keys the backup does not have.
   final answered = <(String, String), DateTime>{};
@@ -30,8 +36,11 @@ class _Requests {
   /// Shared by everyone who wants the same key.
   final running = <(String, String), Future<bool>>{};
 
-  bool isAnswered((String, String) key, {required DateTime since}) =>
-      answered[key]?.isBefore(since) == false;
+  bool isAnswered((String, String) key) {
+    final last = answered[key];
+    return last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 5);
+  }
 }
 
 /// Fetches the keys of the [locked] messages from the key backup, each key
@@ -41,29 +50,16 @@ class _Requests {
 /// Asks even when the SDK has asked for the same key before: it does so only
 /// once per start, also when this session could not open the backup yet, and
 /// not at all before it knows that this session is verified.
-///
-/// [newKey]: the backup was opened just now, maybe a new one, so what it
-/// answered before does not count.
-Future<bool> requestFromBackup(
-  Iterable<Event> locked, {
-  bool newKey = false,
-}) async {
-  final now = DateTime.now();
+Future<bool> requestFromBackup(Iterable<Event> locked) async {
   try {
-    return await _requestFromBackup(
-      locked,
-      since: newKey ? now : now.subtract(const Duration(minutes: 5)),
-    );
+    return await _requestFromBackup(locked);
   } catch (error) {
     debugPrint('Could not ask the key backup: $error');
     return false;
   }
 }
 
-Future<bool> _requestFromBackup(
-  Iterable<Event> locked, {
-  required DateTime since,
-}) async {
+Future<bool> _requestFromBackup(Iterable<Event> locked) async {
   final wanted = <(String, String)>{};
   Client? client;
   for (final event in locked) {
@@ -74,13 +70,19 @@ Future<bool> _requestFromBackup(
     }
   }
   if (client == null) return true;
-  final keyManager = client.encryption?.keyManager;
-  if (keyManager == null) return false;
-  final requests = _requests[keyManager] ??= _Requests();
-  wanted.removeWhere((key) => requests.isAnswered(key, since: since));
+  final encryption = client.encryption;
+  if (encryption == null) return false;
+  final keyManager = encryption.keyManager;
+  if (!await keyManager.isCached()) return false;
+  final backupKey = await encryption.ssss.getCached(EventTypes.MegolmBackup);
+  if (backupKey == null) return false;
+  final known = _requests[keyManager];
+  final requests = known?.backupKey == backupKey
+      ? known!
+      : _requests[keyManager] = _Requests(backupKey);
+  wanted.removeWhere(requests.isAnswered);
   if (wanted.isEmpty) return true;
 
-  if (!await keyManager.isCached()) return false;
   try {
     // Every request needs this. Not the SDK's copy: another session can have
     // replaced the backup.
@@ -119,8 +121,7 @@ Future<bool> _requestFromBackup(
   for (var i = 0; i < keys.length; i += _parallelRequests) {
     final answered = await Future.wait([
       for (final key in keys.skip(i).take(_parallelRequests))
-        if (!requests.isAnswered(key, since: since))
-          requests.running[key] ??= load(key),
+        if (!requests.isAnswered(key)) requests.running[key] ??= load(key),
     ]);
     if (answered.contains(false)) {
       complete = false;

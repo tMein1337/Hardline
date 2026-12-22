@@ -120,10 +120,10 @@ class TimelineController extends ChangeNotifier {
   /// which grows with every failure.
   bool _backupPending = false;
   bool _askingBackup = false;
-  bool _askWithNewKey = false;
 
-  /// The key to the backup that was last asked with.
-  String? _backupKey;
+  /// Something came up meanwhile that [_askBackup] does not cover: another
+  /// key to the backup, or a page whose own request failed.
+  bool _askAgain = false;
   Duration _backupWait = _firstBackupWait;
   DateTime? _backupRetry;
   static const _firstBackupWait = Duration(seconds: 5);
@@ -1362,7 +1362,12 @@ class TimelineController extends ChangeNotifier {
     if (_disposed) return;
     unawaited(
       requestFromBackup(_lockedIn(live).where(wanted)).then((reached) {
-        if (!reached && !_backupPending) _backupFailed();
+        if (reached) return;
+        if (_askingBackup) {
+          _askAgain = true;
+        } else if (!_backupPending) {
+          _backupFailed();
+        }
       }),
     );
   }
@@ -1370,20 +1375,15 @@ class TimelineController extends ChangeNotifier {
   /// Asks for the keys of everything loaded once the key backup can be
   /// opened. Nothing else would before the room is opened again.
   Future<void> _onSecretStored() async {
-    final String? backupKey;
     try {
-      backupKey = await client.encryption?.ssss.getCached(
-        EventTypes.MegolmBackup,
-      );
+      final open = await client.encryption?.keyManager.isCached() ?? false;
+      if (!open || _disposed) return;
     } catch (error) {
       debugPrint('Could not look for the backup key: $error');
       return;
     }
-    // Every secret is announced, without saying which one it is.
-    if (backupKey == null || backupKey == _backupKey || _disposed) return;
-    _backupKey = backupKey;
     _backupWait = _firstBackupWait;
-    await _askBackup(newKey: true);
+    await _askBackup();
   }
 
   void _backupFailed() {
@@ -1393,22 +1393,22 @@ class TimelineController extends ChangeNotifier {
     if (_backupWait > _longestBackupWait) _backupWait = _longestBackupWait;
   }
 
-  Future<void> _askBackup({bool newKey = false}) async {
+  Future<void> _askBackup() async {
     if (_disposed) return;
     if (_askingBackup) {
-      // What is running may have asked with the old key.
-      _askWithNewKey |= newKey;
+      _askAgain = true;
       return;
     }
     _askingBackup = true;
     final reached = await requestFromBackup([
       for (final timeline in {?_window, ?_live}) ..._lockedIn(timeline),
-    ], newKey: newKey);
+    ]);
     _askingBackup = false;
-    if (_askWithNewKey) {
-      _askWithNewKey = false;
-      return _askBackup(newKey: true);
+    if (reached && _askAgain) {
+      _askAgain = false;
+      return _askBackup();
     }
+    _askAgain = false;
     if (reached) {
       _backupPending = false;
       _backupWait = _firstBackupWait;
