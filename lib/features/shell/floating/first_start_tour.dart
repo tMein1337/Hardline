@@ -274,6 +274,13 @@ enum _Side { left, right, above, below }
   ),
 };
 
+/// The keys that press a button.
+final _presses = {
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.space,
+};
+
 /// Gap between the card and its target.
 const _gap = 14.0;
 
@@ -383,6 +390,9 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   /// The lit part, in this layer. Null while there is nothing to light.
   RRect? _hole;
 
+  /// The target [_hole] is of.
+  LayerLink? _holeOf;
+
   RRect? _holeFor(RenderBox? box, double radius) {
     final layer = context.findRenderObject();
     if (box == null || layer is! RenderBox || !layer.hasSize) return null;
@@ -423,7 +433,10 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     final now = found?.link;
     final hole = _holeFor(found?.box, found?.radius ?? 0);
     if (now != _shown || hole != _hole) {
-      setState(() => _hole = hole);
+      setState(() {
+        _hole = hole;
+        _holeOf = now;
+      });
       return;
     }
     if (now != null) {
@@ -465,6 +478,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     if (step == null) {
       _shown = null;
       _hole = null;
+      _holeOf = null;
       _nudge = Offset.zero;
       return const SizedBox.shrink();
     }
@@ -483,11 +497,18 @@ class _TourLayerState extends ConsumerState<TourLayer> {
       },
       child: FocusScope(
         node: _scope,
+        // Next has the focus again on every card: held down, Enter would run
+        // through the whole tour.
+        onKeyEvent: (_, event) =>
+            event is KeyRepeatEvent && _presses.contains(event.logicalKey)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored,
         child: Stack(
           children: [
             Positioned.fill(
               child: _TourMask(
                 hole: found == null ? null : _hole,
+                target: _holeOf,
                 dockHandle: widget.dockHandle && step == TourStep.spaces,
               ),
             ),
@@ -545,50 +566,95 @@ class _TourLayerState extends ConsumerState<TourLayer> {
 }
 
 /// The dark over the window, with the lit part cut out and ringed. The lit
-/// part glides from one target to the next.
-class _TourMask extends StatelessWidget {
-  const _TourMask({required this.hole, required this.dockHandle});
+/// part glides from one target to the next, and stays on a target that moves.
+class _TourMask extends StatefulWidget {
+  const _TourMask({
+    required this.hole,
+    required this.target,
+    required this.dockHandle,
+  });
 
   final RRect? hole;
+
+  /// What [hole] is of: another one is glided to.
+  final Object? target;
   final bool dockHandle;
 
   @override
+  State<_TourMask> createState() => _TourMaskState();
+}
+
+class _TourMaskState extends State<_TourMask> with TickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this, duration: _glide);
+  late final _move = AnimationController(
+    vsync: this,
+    duration: _glide,
+    value: 1,
+  );
+
+  /// Where the lit part was when it set off for the target it is on now.
+  RRect? _from;
+
+  /// The lit part right now, on its way to [hole].
+  RRect? _lit(RRect? hole) {
+    final from = _from;
+    if (hole == null || from == null) return hole;
+    return RRect.lerp(from, hole, Curves.easeOutCubic.transform(_move.value));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _fade.value = 1;
+      _move.value = 1;
+    } else {
+      _fade.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TourMask old) {
+    super.didUpdateWidget(old);
+    if (widget.hole == null || old.hole == null) {
+      _from = null;
+    } else if (widget.target != old.target &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _from = _lit(old.hole);
+      _move.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    _move.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    Widget paint(RRect? hole, double shown) => CustomPaint(
-      key: const Key('tour_mask'),
-      size: Size.infinite,
-      painter: _MaskPainter(hole: hole, dockHandle: dockHandle, shown: shown),
-    );
     // Screen readers skip what is under the mask, as the pointer does.
     return BlockSemantics(
       child: MouseRegion(
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: still ? 1 : 0, end: 1),
-            duration: still ? Duration.zero : _glide,
-            builder: (context, shown, _) => switch (hole) {
-              null => paint(null, shown),
-              final hole => TweenAnimationBuilder<RRect?>(
-                tween: _RRectTween(end: hole),
-                duration: still ? Duration.zero : _glide,
-                curve: Curves.easeOutCubic,
-                builder: (context, hole, _) => paint(hole, shown),
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_fade, _move]),
+            builder: (context, _) => CustomPaint(
+              key: const Key('tour_mask'),
+              size: Size.infinite,
+              painter: _MaskPainter(
+                hole: _lit(widget.hole),
+                dockHandle: widget.dockHandle,
+                shown: _fade.value,
               ),
-            },
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _RRectTween extends Tween<RRect?> {
-  _RRectTween({super.end});
-
-  @override
-  RRect? lerp(double t) => RRect.lerp(begin, end, t);
 }
 
 class _MaskPainter extends CustomPainter {

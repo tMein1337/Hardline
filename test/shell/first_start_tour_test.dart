@@ -82,12 +82,22 @@ void main() {
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: Scaffold(
-              body: AppShortcuts(
-                child: ValueListenableBuilder(
-                  valueListenable: shellShown,
-                  builder: (_, shown, _) =>
-                      shown ? FloatingShell(layout: layout) : const SizedBox(),
-                ),
+              body: Stack(
+                children: [
+                  // Where the app has its update banner.
+                  Semantics(
+                    label: 'Above the shell',
+                    child: const SizedBox.square(dimension: 1),
+                  ),
+                  AppShortcuts(
+                    child: ValueListenableBuilder(
+                      valueListenable: shellShown,
+                      builder: (_, shown, _) => shown
+                          ? FloatingShell(layout: layout)
+                          : const SizedBox(),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -389,6 +399,69 @@ void main() {
           )
           ..rrect(),
       );
+    });
+
+    testWidgets('the lit part stays on a target that moves', (tester) async {
+      final c = await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      c.read(tourProvider.notifier)
+        ..start()
+        ..next()
+        ..next();
+      await tester.pumpAndSettle();
+      for (var width = 1430.0; width > 1300; width -= 10) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Measured once painted, so a frame behind.
+      await tester.pump(const Duration(milliseconds: 16));
+      final tab = tester.getRect(find.byKey(const Key('side_tab_1_members')));
+      expect(
+        find.byKey(const Key('tour_mask')),
+        paints
+          ..path(
+            includes: [tab.centerLeft - const Offset(20, 0)],
+            excludes: [tab.centerLeft],
+          )
+          ..rrect(),
+      );
+    });
+
+    testWidgets('holding Enter on Next goes one step, not through', (
+      tester,
+    ) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      expect(c.read(tourProvider), TourStep.jump);
+    });
+
+    testWidgets('hides only the shell under it from screen readers', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final c = await pump(tester);
+      final banner = find.semantics.byLabel(RegExp('Above the shell'));
+      final room = find.semantics.byLabel(RegExp('Lobby'));
+      expect(banner, findsOne);
+      expect(room, findsAny);
+
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      expect(banner, findsOne);
+      expect(room, findsNothing);
+      handle.dispose();
     });
 
     testWidgets('Esc ends it at any step, Tab reaches its buttons', (
