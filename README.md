@@ -7,6 +7,12 @@ overlay. Runs on Windows, macOS and NixOS.
 Hardline is an independent project and not affiliated with The Matrix.org
 Foundation.
 
+![A chat with a picture, a file and a link preview](docs/images/chat.webp)
+
+| Overview | Calls | Appearance |
+| :---: | :---: | :---: |
+| ![The overview: running calls, mentions and new messages](docs/images/overview.webp) | ![A call with a shared screen](docs/images/call.webp) | ![Appearance settings: layout, themes, colors and a live preview](docs/images/settings.webp) |
+
 ## Install
 
 Download the latest version from the
