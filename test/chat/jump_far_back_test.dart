@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/message_item.dart';
+import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/message_list.dart';
@@ -19,6 +20,7 @@ import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
@@ -41,6 +43,12 @@ class _Server {
 
   /// Events that are not plain messages, by number.
   final Map<int, Map<String, Object?>> special = {};
+
+  /// Reactions that `/relations` answers with, by message number.
+  final Map<int, List<Map<String, Object?>>> reactions = {};
+
+  /// Holds back the answer to `/context` until it completes.
+  Completer<void>? contextGate;
 
   final List<String> requests = [];
 
@@ -72,6 +80,7 @@ class _Server {
     final query = request.url.queryParameters;
     if (path.contains('/context/')) {
       requests.add('context');
+      await contextGate?.future;
       final n = int.tryParse(path.split(r'/context/$').last);
       if (n == null || n >= count) {
         return http.Response(
@@ -89,6 +98,10 @@ class _Server {
         'events_before': [for (var i = n - 1; i >= first; i--) event(i)],
         'events_after': [for (var i = n + 1; i < end; i++) event(i)],
       });
+    }
+    if (path.contains('/relations/') && path.contains('m.annotation')) {
+      final target = path.split(r'/relations/$').last.split('/').first;
+      return ok({'chunk': reactions[int.parse(target)] ?? const []});
     }
     if (path.endsWith('/messages')) {
       final back = query['dir'] == 'b';
@@ -128,16 +141,6 @@ class _FarRoom extends Room {
     String? eventContextId,
     int? limit = Room.defaultHistoryCount,
   }) async {
-    if (eventContextId != null) {
-      return Timeline(
-        room: this,
-        chunk: (await getEventContext(eventContextId))!,
-        onUpdate: onUpdate,
-        onInsert: onInsert,
-        onChange: onChange,
-        onRemove: onRemove,
-      );
-    }
     return _LiveTimeline(
       this,
       onUpdate: onUpdate,
@@ -187,6 +190,38 @@ class _LiveTimeline extends Timeline {
   }
 }
 
+/// Reads a message once the key of its session is in [keys].
+class _Keys extends Fake implements Encryption {
+  final Set<String> keys = {};
+
+  @override
+  bool get enabled => true;
+
+  @override
+  Future<Event> decryptRoomEvent(
+    Event event, {
+    bool store = false,
+    EventUpdateType updateType = EventUpdateType.timeline,
+  }) async {
+    if (store) fail('history far back must not be stored');
+    if (!keys.contains(event.content['session_id'])) return event;
+    return Event.fromJson({
+      ...event.toJson(),
+      'type': 'm.room.message',
+      'content': event.content['plain'],
+    }, event.room);
+  }
+}
+
+class _EncryptedClient extends FakeMatrixClient {
+  _EncryptedClient({super.httpClient, this.fakeKeys});
+
+  final _Keys? fakeKeys;
+
+  @override
+  Encryption? get encryption => fakeKeys;
+}
+
 void main() {
   late _Server server;
   late FakeMatrixClient client;
@@ -203,12 +238,13 @@ void main() {
     }
   }
 
-  Future<TimelineController> pump(WidgetTester tester) async {
+  Future<TimelineController> pump(WidgetTester tester, {_Keys? keys}) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
-    client = FakeMatrixClient(httpClient: MockClient(server.handle))
-      ..homeserver = Uri.parse('https://example.org')
-      ..accessToken = 'token';
+    client =
+        _EncryptedClient(httpClient: MockClient(server.handle), fakeKeys: keys)
+          ..homeserver = Uri.parse('https://example.org')
+          ..accessToken = 'token';
     client.rooms.add(_FarRoom(client, server));
     await tester.pumpWidget(
       ProviderScope(
@@ -441,6 +477,8 @@ void main() {
     await jump(tester, 9999);
 
     expect(controller.window, isNull);
+    // As far as any jump pages before it asks the server, and no further.
+    expect(controller.liveTimeline!.events.length, lessThan(1000));
     expectOnScreen(tester, 4999);
   });
 
@@ -478,5 +516,151 @@ void main() {
     await tester.tap(find.text(l10n.loadNewerMessages));
     await settle(tester);
     expect(numbers(controller).first, greaterThan(newest));
+  });
+
+  Map<String, Object?> reaction(int n, {String sender = '@bob:example.org'}) =>
+      {
+        'type': 'm.reaction',
+        'event_id': '\$reaction$n',
+        'room_id': _roomId,
+        'sender': sender,
+        'origin_server_ts': DateTime(2026, 6).millisecondsSinceEpoch,
+        'content': {
+          'm.relates_to': {
+            'rel_type': 'm.annotation',
+            'event_id': '\$$n',
+            'key': '👍',
+          },
+        },
+      };
+
+  MessageItem itemOf(TimelineController controller, int n) => controller.items
+      .whereType<MessageItem>()
+      .firstWhere((item) => item.key == '\$$n');
+
+  testWidgets('"Jump to latest" ends a jump that is still loading', (
+    tester,
+  ) async {
+    server.contextGate = Completer();
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    expect(server.requests, contains('context'));
+    // Away from the newest message, where the button is.
+    for (var i = 0; i < 5; i++) {
+      await tester.drag(find.byType(MessageList), const Offset(0, 500));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.tap(find.byKey(const Key('jump_to_latest')));
+    await settle(tester);
+    server.contextGate!.complete();
+    await settle(tester);
+
+    expect(controller.window, isNull);
+    expectOnScreen(tester, 4999);
+    expect(container.read(highlightedEventProvider), isNull);
+  });
+
+  testWidgets('a reaction from long after shows on the message', (
+    tester,
+  ) async {
+    server.reactions[700] = [reaction(700, sender: '@me:example.org')];
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    expect(itemOf(controller, 700).reactions.single.mine, isTrue);
+  });
+
+  testWidgets('a message deleted while it loads is not shown', (tester) async {
+    server.contextGate = Completer();
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    client.onTimelineEvent.add(
+      sync({
+        'type': 'm.room.redaction',
+        'event_id': r'$gone',
+        'sender': '@bob:example.org',
+        'redacts': r'$700',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': <String, Object?>{'redacts': r'$700'},
+      }),
+    );
+    await settle(tester, 2);
+    server.contextGate!.complete();
+    await settle(tester);
+
+    expect(controller.window, isNotNull);
+    expect(itemOf(controller, 700).original.redacted, isTrue);
+  });
+
+  testWidgets('a thread opened in history outlives it', (tester) async {
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    await tester.runAsync(() => controller.loadThread(r'$700'));
+    expect(controller.threadItems(r'$700'), isNotEmpty);
+    controller.showNewest();
+    await tester.pump();
+    expect(controller.threadItems(r'$700'), isNotEmpty);
+  });
+
+  testWidgets('a message in a thread opens the thread alone', (tester) async {
+    server.special[700] = {
+      'content': {
+        'msgtype': 'm.text',
+        'body': 'in a thread',
+        'm.relates_to': {'rel_type': 'm.thread', 'event_id': r'$650'},
+      },
+    };
+    final controller = await pump(tester);
+    await jump(tester, 700);
+
+    expect(container.read(openThreadsProvider)[_roomId], isNotNull);
+    expect(controller.window, isNull);
+    expectOnScreen(tester, 4999);
+  });
+
+  testWidgets('a late key also reads the edit, and stores nothing', (
+    tester,
+  ) async {
+    Map<String, Object?> locked(String session, Map<String, Object?> plain) => {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+      'session_id': session,
+      'ciphertext': 'x',
+      'plain': plain,
+      'm.relates_to': ?plain['m.relates_to'],
+    };
+    server.special[700] = {
+      'type': 'm.room.encrypted',
+      'content': locked('one', {'msgtype': 'm.text', 'body': 'before'}),
+    };
+    server.bundled[700] = {
+      'm.replace': {
+        'type': 'm.room.encrypted',
+        'event_id': r'$edit',
+        'room_id': _roomId,
+        'sender': '@bob:example.org',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': locked('two', {
+          'msgtype': 'm.text',
+          'body': '* after',
+          'm.new_content': {'msgtype': 'm.text', 'body': 'after'},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$700'},
+        }),
+      },
+    };
+    final keys = _Keys();
+    final controller = await pump(tester, keys: keys);
+    // One key comes while the message loads, the other once it is shown.
+    server.contextGate = Completer();
+    await jump(tester, 700);
+    keys.keys.add('one');
+    client.rooms.single.onSessionKeyReceived.add('one');
+    await settle(tester, 2);
+    server.contextGate!.complete();
+    await settle(tester);
+    expect(itemOf(controller, 700).event.body, 'before');
+
+    keys.keys.add('two');
+    client.rooms.single.onSessionKeyReceived.add('two');
+    await settle(tester);
+    expect(itemOf(controller, 700).event.body, 'after');
   });
 }

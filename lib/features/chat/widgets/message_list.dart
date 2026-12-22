@@ -185,11 +185,15 @@ class _MessageListState extends ConsumerState<MessageList> {
   final _awayFromNewest = ValueNotifier(false);
 
   void _toNewest() {
+    // A jump still loading must not take the list away again later.
     _reveals++;
-    if (_controller.window != null) {
-      _controller.showNewest();
-      return;
+    _revealing = false;
+    if (ref.read(highlightedEventProvider)?.roomId == widget.roomId) {
+      ref.read(highlightedEventProvider.notifier).clear();
     }
+    final inHistory = _controller.window != null;
+    _controller.showNewest();
+    if (inHistory) return;
     if (!_scroll.hasClients) return;
     unawaited(
       _scroll.animateTo(
@@ -325,6 +329,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   Future<void> _reveal(String eventId) async {
     final reveal = ++_reveals;
     _revealing = true;
+    _controller.cancelOpening();
     try {
       await _revealAs(reveal, eventId);
     } finally {
@@ -347,15 +352,14 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (gone() || controller.status != TimelineStatus.ready) return;
 
     // A message in a thread has no row here: it is shown in its thread.
-    Future<bool> openedThread() async {
-      final rootId = controller.threadRootOfLoaded(eventId);
+    Future<bool> openedThread(String? rootId) async {
       if (rootId == null) return false;
       ref.read(highlightedEventProvider.notifier).clear();
       await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
       return true;
     }
 
-    if (await openedThread()) return;
+    if (await openedThread(controller.threadRootOfLoaded(eventId))) return;
 
     // Somewhere else in history: the newest messages may have it.
     if (controller.window != null && controller.indexNearEvent(eventId) < 0) {
@@ -389,13 +393,19 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (controller.indexNearEvent(eventId) < 0) {
       final result = await controller.openAround(eventId);
       if (gone()) return;
+      if (result == AroundResult.opened) {
+        final rootId = controller.threadRootOfLoaded(eventId);
+        // Only the thread was asked for, not the history around it.
+        if (rootId != null) controller.showNewest();
+        if (await openedThread(rootId)) return;
+      }
       if (result == AroundResult.unreachable) {
         controller.showNewest();
         await hunt(_maxOfflineRevealPages);
         if (gone()) return;
       }
     }
-    if (await openedThread()) return;
+    if (await openedThread(controller.threadRootOfLoaded(eventId))) return;
 
     // Mark it even when it could not be found: the wash is what identifies the
     // message once the user scrolls to it themselves, and marking nothing would

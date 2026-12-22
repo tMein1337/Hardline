@@ -92,8 +92,21 @@ class TimelineController extends ChangeNotifier {
   /// The timeline the rows are built from.
   Timeline? get _timeline => _window ?? _live;
 
-  /// Subscriptions that keep [_window] up to date; see [_watchWindow].
-  final _windowSubs = <StreamSubscription<Object?>>[];
+  /// Keeps [_window] up to date; see [_watchWindow].
+  StreamSubscription<Event>? _windowSub;
+
+  /// What was deleted since the room was opened: the redaction, by the id of
+  /// what it deletes. History can be on its way while a deletion arrives.
+  final _deletions = <String, Event>{};
+  StreamSubscription<Event>? _deletionSub;
+
+  /// The sessions whose keys arrived since the room was opened. The same goes
+  /// for them: a key can arrive while the message it is for is still loading.
+  final _keysArrived = <String>{};
+  StreamSubscription<String>? _keySub;
+
+  /// Threads that were opened, whose roots must outlive [_window].
+  final _openedThreads = <String>{};
 
   /// The row [_window] was laid out from; see [windowAnchorIndex].
   String? _windowAnchor;
@@ -234,6 +247,18 @@ class TimelineController extends ChangeNotifier {
       _live = timeline;
       _status = TimelineStatus.ready;
       _receiptSub = client.onSync.stream.listen(_onSync);
+      _deletionSub = client.onTimelineEvent.stream.listen((event) {
+        if (event.roomId != roomId || event.type != EventTypes.Redaction) {
+          return;
+        }
+        final target = event.redacts ?? event.content.tryGet<String>('redacts');
+        if (target != null) _deletions[target] = event;
+      });
+      _keySub = room.onSessionKeyReceived.stream.listen((sessionId) {
+        _keysArrived.add(sessionId);
+        final window = _window;
+        if (window != null) unawaited(_decryptIn(window, {sessionId}));
+      });
       _rebuildItems();
       notifyListeners();
 
@@ -271,6 +296,7 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _rebuildItems() {
+    if (_window case final window?) _deleteIn(window);
     final timeline = _timeline;
     _items = timeline == null
         ? const []
@@ -531,6 +557,7 @@ class TimelineController extends ChangeNotifier {
   Future<void> loadThread(String rootId) async {
     final timeline = _live;
     if (timeline == null) return;
+    _openedThreads.add(rootId);
     if (threadRoot(rootId) == null) {
       final root = await _rootRequests.putIfAbsent(rootId, () async {
         try {
@@ -631,6 +658,9 @@ class TimelineController extends ChangeNotifier {
     _loadingMore = false;
     _lastLoadFailed = failed;
     _rebuildItems();
+    if (identical(timeline, _window)) {
+      unawaited(_decryptIn(timeline, _keysArrived));
+    }
     if (!failed) {
       _pagesWithoutRows = _items.length > rowsBefore
           ? 0
@@ -684,6 +714,7 @@ class TimelineController extends ChangeNotifier {
           ? 0
           : _newerPagesWithoutRows + 1;
     }
+    unawaited(_decryptIn(window, _keysArrived));
     notifyListeners();
   }
 
@@ -724,64 +755,105 @@ class TimelineController extends ChangeNotifier {
     if (room == null || _live == null) return AroundResult.unreachable;
     final request = ++_showRequest;
 
-    Timeline? shown;
-    void onChanged() {
-      if (_disposed || _folding || shown == null) return;
-      if (!identical(shown, _window)) return;
-      _rebuildItems();
-      notifyListeners();
-    }
+    bool superseded() => _disposed || request != _showRequest;
 
     final Timeline opened;
     try {
-      opened = await room.getTimeline(
-        eventContextId: eventId,
+      // Not by [Room.getTimeline]: a key that arrives while that is still at
+      // work stores the message it reads. The store holds the newest stretch
+      // of the room only, and a message from far back does not belong there.
+      final chunk = await room.getEventContext(eventId);
+      if (superseded()) return AroundResult.superseded;
+      if (chunk == null ||
+          // The server gave no way on from here.
+          chunk.nextBatch.isEmpty ||
+          !chunk.events.any((event) => event.eventId == eventId)) {
+        return AroundResult.unreachable;
+      }
+      // Called from within the constructor already.
+      Timeline? shown;
+      void onChanged() {
+        if (_disposed || _folding || shown == null) return;
+        if (!identical(shown, _window)) return;
+        _rebuildItems();
+        notifyListeners();
+      }
+
+      opened = shown = Timeline(
+        room: room,
+        chunk: chunk,
         onUpdate: onChanged,
         onInsert: (_) => onChanged(),
         onChange: (_) => onChanged(),
         onRemove: (_) => onChanged(),
       );
+      // The storing, and its own handling of a sync with a gap, which
+      // empties it.
+      unawaited(opened.sessionIdReceivedSub?.cancel());
+      unawaited(opened.roomSub?.cancel());
     } on MatrixException catch (error) {
       debugPrint('Could not open $roomId around $eventId: $error');
-      final status = error.response?.statusCode;
-      if (_disposed || request != _showRequest) return AroundResult.superseded;
-      return status != null && (status == 403 || status == 404)
-          ? AroundResult.refused
-          : AroundResult.unreachable;
+      final refused =
+          const {'M_NOT_FOUND', 'M_FORBIDDEN'}.contains(error.errcode) &&
+          !await _isStored(room, eventId);
+      if (superseded()) return AroundResult.superseded;
+      return refused ? AroundResult.refused : AroundResult.unreachable;
     } catch (error) {
       debugPrint('Could not open $roomId around $eventId: $error');
-      if (_disposed || request != _showRequest) return AroundResult.superseded;
-      return AroundResult.unreachable;
+      return superseded() ? AroundResult.superseded : AroundResult.unreachable;
     }
-    shown = opened;
-    // Its own handling of a sync with a gap empties it, and its own handling
-    // of a late key writes to the store, which holds the newest stretch of
-    // the room only: a message from far back does not belong there.
-    unawaited(opened.roomSub?.cancel());
-    unawaited(opened.sessionIdReceivedSub?.cancel());
 
-    // Not around the message after all: the store held it, or the server
-    // gave no way on from here.
-    final usable =
-        opened.isFragmentedTimeline &&
-        opened.events.any((event) => event.eventId == eventId);
-    if (usable) await _foldIn(opened, opened.events);
-    if (_disposed || request != _showRequest || !usable) {
+    try {
+      await _decryptEvents(opened, (_) => true);
+      await Future.wait([
+        for (final event in opened.events)
+          if (event.type == PollEventContent.startType)
+            opened.fetchAggregatedEvents(
+              event.eventId,
+              RelationshipTypes.reference,
+            ),
+      ]);
+      await _foldIn(opened, opened.events);
+    } catch (error) {
+      debugPrint('Could not read $roomId around $eventId: $error');
       opened.cancelSubscriptions();
-      return usable || _disposed || request != _showRequest
-          ? AroundResult.superseded
-          : AroundResult.unreachable;
+      return superseded() ? AroundResult.superseded : AroundResult.unreachable;
+    }
+    if (superseded()) {
+      opened.cancelSubscriptions();
+      return AroundResult.superseded;
     }
 
     _closeWindow();
     _window = opened;
     _windowAnchor = opened.events.first.eventId;
-    _watchWindow(room, opened);
+    _watchWindow(opened);
     _joinNewest(opened);
     _rebuildItems();
     notifyListeners();
+    unawaited(_decryptIn(opened, _keysArrived));
+    unawaited(_loadReactions(opened, eventId));
     return AroundResult.opened;
   }
+
+  /// Whether the store has [eventId], also when the server no longer does.
+  Future<bool> _isStored(Room room, String eventId) async {
+    try {
+      return await client.database.getEventById(eventId, room) != null;
+    } catch (error) {
+      debugPrint('Could not look up $eventId in the store: $error');
+      return false;
+    }
+  }
+
+  /// Fetches the reactions to [eventId]. Servers send edits along with a
+  /// message but not reactions, and one sent much later is in no page near
+  /// it. One request per message, so only for the one that was asked for.
+  Future<void> _loadReactions(Timeline window, String eventId) =>
+      window.fetchAggregatedEvents(eventId, RelationshipTypes.reaction);
+
+  /// Drops what [openAround] is still loading, and leaves what is shown.
+  void cancelOpening() => _showRequest++;
 
   /// Goes back to the newest messages from [openAround].
   void showNewest() {
@@ -793,10 +865,14 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _closeWindow() {
-    for (final sub in _windowSubs) {
-      unawaited(sub.cancel());
+    unawaited(_windowSub?.cancel());
+    _windowSub = null;
+    // An open thread still shows its root.
+    for (final event in _window?.events ?? const <Event>[]) {
+      if (_openedThreads.contains(event.eventId)) {
+        _roots[event.eventId] = event;
+      }
     }
-    _windowSubs.clear();
     _window?.cancelSubscriptions();
     _window = null;
     _windowAnchor = null;
@@ -857,39 +933,41 @@ class TimelineController extends ChangeNotifier {
   /// Keeps [window] current while it does not take new messages itself: the
   /// SDK ignores everything that arrives until then, also an edit, a deletion
   /// or a reaction to a message that is on screen.
-  void _watchWindow(Room room, Timeline window) {
-    _windowSubs
-      ..add(
-        client.onTimelineEvent.stream.listen((event) {
-          if (event.roomId != roomId || window.allowNewEvent) return;
-          final deleted = event.type == EventTypes.Redaction
-              ? event.redacts ?? event.content.tryGet<String>('redacts')
-              : null;
-          if (deleted != null) {
-            final index = window.events.indexWhere((e) => e.eventId == deleted);
-            final target = index >= 0
-                ? window.events[index]
-                : _aggregatedIn(window, deleted);
-            if (target == null) return;
-            window.removeAggregatedEvent(target);
-            if (index >= 0) target.setRedactionEvent(event);
-          } else {
-            final target = event.relationshipEventId;
-            if (target == null ||
-                !window.events.any((e) => e.eventId == target)) {
-              return;
-            }
-            window.addAggregatedEvent(event);
-          }
-          _rebuildItems();
-          notifyListeners();
-        }),
-      )
-      ..add(
-        room.onSessionKeyReceived.stream.listen(
-          (sessionId) => unawaited(_decryptIn(window, sessionId)),
-        ),
-      );
+  void _watchWindow(Timeline window) {
+    _windowSub = client.onTimelineEvent.stream.listen((event) {
+      if (event.roomId != roomId || window.allowNewEvent) return;
+      if (event.type != EventTypes.Redaction) {
+        final target = event.relationshipEventId;
+        if (target == null || !window.events.any((e) => e.eventId == target)) {
+          return;
+        }
+        window.addAggregatedEvent(event);
+      }
+      // Applies deletions as well.
+      _rebuildItems();
+      notifyListeners();
+    });
+  }
+
+  /// Applies [_deletions] to what [window] holds.
+  void _deleteIn(Timeline window) {
+    if (_deletions.isEmpty) return;
+    _folding = true;
+    try {
+      for (final event in window.events) {
+        final deletion = _deletions[event.eventId];
+        if (deletion == null || event.redacted) continue;
+        window.removeAggregatedEvent(event);
+        event.setRedactionEvent(deletion);
+      }
+      for (final id in _deletions.keys) {
+        if (_aggregatedIn(window, id) case final event?) {
+          window.removeAggregatedEvent(event);
+        }
+      }
+    } finally {
+      _folding = false;
+    }
   }
 
   static Event? _aggregatedIn(Timeline timeline, String eventId) {
@@ -903,30 +981,53 @@ class TimelineController extends ChangeNotifier {
     return null;
   }
 
-  /// Decrypts what [window] could not read before the key [sessionId] came,
-  /// without storing it.
-  Future<void> _decryptIn(Timeline window, String sessionId) async {
+  /// Decrypts what [window] could not read before the keys of [sessions]
+  /// came.
+  Future<void> _decryptIn(Timeline window, Set<String> sessions) async {
+    if (sessions.isEmpty) return;
+    final changed = await _decryptEvents(
+      window,
+      (event) => sessions.contains(event.content['session_id']),
+    );
+    if (!changed || _disposed || !identical(window, _window)) return;
+    _rebuildItems();
+    notifyListeners();
+  }
+
+  /// Decrypts the messages in [window] that are [wanted], and the edits of
+  /// its messages, without storing them. True if any became readable.
+  Future<bool> _decryptEvents(
+    Timeline window,
+    bool Function(Event event) wanted,
+  ) async {
     final encryption = client.encryption;
-    if (encryption == null) return;
+    if (encryption == null) return false;
     var changed = false;
-    for (final event in List.of(window.events)) {
-      if (event.type != EventTypes.Encrypted ||
-          event.content['session_id'] != sessionId) {
-        continue;
-      }
+    final locked = {
+      for (final event in [
+        ...window.events,
+        for (final types in window.aggregatedEvents.values)
+          for (final events in types.values) ...events,
+      ])
+        if (event.type == EventTypes.Encrypted && wanted(event))
+          event.eventId: event,
+    };
+    for (final event in locked.values) {
       final readable = await encryption.decryptRoomEvent(event);
-      if (_disposed || !identical(window, _window)) return;
+      if (_disposed) return changed;
       if (readable.type == EventTypes.Encrypted) continue;
       // Pages may have been added meanwhile.
       final index = window.events.indexWhere((e) => e.eventId == event.eventId);
-      if (index < 0) continue;
-      window.events[index] = readable;
+      if (index >= 0) {
+        window.events[index] = readable;
+      } else if (_aggregatedIn(window, event.eventId) == null) {
+        // Deleted meanwhile.
+        continue;
+      }
       window.addAggregatedEvent(readable);
       changed = true;
     }
-    if (!changed) return;
-    _rebuildItems();
-    notifyListeners();
+    return changed;
   }
 
   /// Leaves history far back when a message is sent: it appears among the
@@ -1060,6 +1161,9 @@ class TimelineController extends ChangeNotifier {
     final room = client.getRoomById(roomId);
     final timeline = timelineOf(original.eventId);
     if (room == null || !original.status.isSent) return;
+    if (timeline != null && identical(timeline, _window)) {
+      await _loadReactions(timeline, original.eventId);
+    }
     if (timeline != null &&
         reactionsOf(
           original,
@@ -1314,6 +1418,8 @@ class TimelineController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _receiptSub?.cancel();
+    _deletionSub?.cancel();
+    _keySub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _closeWindow();
