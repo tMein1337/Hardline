@@ -36,8 +36,12 @@ void main() {
     String? html,
     String sender = '@alice:example.org',
     EventStatus status = EventStatus.synced,
+    List<String> mentions = const [],
   }) => Event(
     content: {
+      'm.mentions': {
+        'user_ids': [for (final name in mentions) '@$name:example.org'],
+      },
       'msgtype': MessageTypes.Text,
       'body': body,
       if (html != null) ...{
@@ -55,7 +59,11 @@ void main() {
 
   late ProviderContainer container;
 
-  Future<void> pump(WidgetTester tester, Event event) async {
+  Future<void> pump(
+    WidgetTester tester,
+    Event event, {
+    bool edited = false,
+  }) async {
     // As in a running app, where a text that loses the focus loses its
     // selection.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -87,7 +95,11 @@ void main() {
           home: Scaffold(
             body: Align(
               alignment: Alignment.topLeft,
-              child: MessageTile(event: event, showHeader: true),
+              child: MessageTile(
+                event: event,
+                showHeader: true,
+                edited: edited,
+              ),
             ),
           ),
         ),
@@ -176,6 +188,53 @@ void main() {
       );
     });
   }
+
+  Future<void> selectAll(WidgetTester tester, String text) async {
+    await tester.tapAt(textAt(tester, text), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a mention in the selection is copied by name', (tester) async {
+    await pump(tester, message(body: 'ask @bob about it', mentions: ['bob']));
+    await selectAll(tester, 'ask');
+    // Hovering rebuilds the message, which must not lose the selection.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.moveTo(const Offset(700, 30));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(const Offset(700, 800));
+    await tester.pumpAndSettle();
+    await mouse.removePointer();
+    // Beside the text, which takes the focus off it.
+    await rightClick(tester, const Offset(700, 30));
+    await tester.tap(find.text('Copy selection'));
+    await tester.pumpAndSettle();
+
+    expect(copied, ['ask @bob about it']);
+  });
+
+  testWidgets('blocks are copied on lines of their own', (tester) async {
+    await pump(
+      tester,
+      message(
+        html:
+            '<p>First <b>line</b></p><p>Second</p>'
+            '<ul><li>one</li><li>two</li></ul>'
+            '<table><tr><td>a</td><td>b</td></tr>'
+            '<tr><td>c</td><td>d</td></tr></table>',
+      ),
+      edited: true,
+    );
+    await selectAll(tester, 'First');
+    await rightClick(tester, textAt(tester, 'First'));
+    await tester.tap(find.text('Copy selection'));
+    await tester.pumpAndSettle();
+
+    expect(copied, ['First line\nSecond\n• one\n• two\na b\nc d']);
+  });
 
   for (final (name, html) in [
     ('plain', null),

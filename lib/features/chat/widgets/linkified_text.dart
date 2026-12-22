@@ -75,18 +75,31 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
     }
   }
 
-  /// The selected text, for the message's right-click menu.
+  /// The selected text, for the message's right-click menu: of the body alone,
+  /// without the [LinkifiedText.suffix].
   String? _readSelection() {
     final selection = _selection;
     if (selection == null || !selection.isValid) return null;
-    final text = _shown.toPlainText(includeSemanticsLabels: false);
-    if (selection.end > text.length) return null;
-    // A mention is a widget in the text, which stands there as this character.
-    return selection.textInside(text).replaceAll('\uFFFC', '');
+    final text = StringBuffer();
+    var start = 0;
+    for (final span in _spans) {
+      // A mention is a widget in the text, which counts as one character.
+      final length = span.isMention ? 1 : span.text.length;
+      final from = (selection.start - start).clamp(0, length);
+      final to = (selection.end - start).clamp(0, length);
+      if (from < to) {
+        text.write(span.isMention ? span.text : span.text.substring(from, to));
+      }
+      start += length;
+    }
+    return text.toString();
   }
 
-  /// What was drawn last; [_selection] counts in it.
-  TextSpan _shown = const TextSpan();
+  /// The text as last built, and what it was built from. Kept while that
+  /// stays the same: a mention's widget differs with every build, and
+  /// [SelectableText] drops the selection when it is given different text.
+  TextSpan? _built;
+  Object? _builtFrom;
 
   @override
   void initState() {
@@ -110,7 +123,6 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
     // being dragged.
     if (oldWidget.text != widget.text ||
         !mapEquals(oldWidget.mentions, widget.mentions)) {
-      _selection = null;
       _parse();
     }
   }
@@ -159,7 +171,29 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.colors.accent;
+    final span = _span(context.colors.accent);
+    // On a phone, holding a message opens its sheet, which has Copy text;
+    // selectable text would take the long press for itself.
+    if (isPhoneLayout(context)) return Text.rich(span);
+    return SelectableText.rich(
+      span,
+      focusNode: _focus,
+      onSelectionChanged: (selection, _) => _selection = selection,
+    );
+  }
+
+  TextSpan _span(Color accent) {
+    final from = (
+      _spans,
+      accent,
+      widget.style,
+      widget.suffix,
+      widget.suffixStyle,
+    );
+    if (_built case final built? when _builtFrom == from) return built;
+    _selection = null;
+    _builtFrom = from;
+
     final linkStyle = widget.style.copyWith(
       color: accent,
       decoration: TextDecoration.underline,
@@ -212,16 +246,7 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
       children.add(TextSpan(text: suffix, style: widget.suffixStyle));
     }
 
-    final span = TextSpan(style: widget.style, children: children);
-    // On a phone, holding a message opens its sheet, which has Copy text;
-    // selectable text would take the long press for itself.
-    if (isPhoneLayout(context)) return Text.rich(span);
-    _shown = span;
-    return SelectableText.rich(
-      span,
-      focusNode: _focus,
-      onSelectionChanged: (selection, _) => _selection = selection,
-    );
+    return _built = TextSpan(style: widget.style, children: children);
   }
 }
 

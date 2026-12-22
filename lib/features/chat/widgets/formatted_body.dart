@@ -20,6 +20,7 @@ import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
 import 'message_menu.dart';
+import 'selection_lines.dart';
 import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
@@ -157,7 +158,12 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
     final blocks = renderer.blocks(_fragment.nodes, widget.style, 0);
     final suffix = widget.suffix;
     if (suffix != null) {
-      blocks.add(Text(suffix.trim(), style: widget.suffixStyle));
+      // Not part of the message, so not of what is copied from it either.
+      blocks.add(
+        SelectionContainer.disabled(
+          child: Text(suffix.trim(), style: widget.suffixStyle),
+        ),
+      );
     }
 
     final body = Column(
@@ -171,7 +177,7 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
     return SelectionArea(
       focusNode: _focus,
       onSelectionChanged: (content) => _selected = content?.plainText,
-      child: body,
+      child: SelectionLines(child: body),
     );
   }
 }
@@ -247,7 +253,11 @@ class _Renderer {
       ];
       run = [];
       if (_isBlank(spans)) return;
-      out.add(Text.rich(TextSpan(style: style, children: spans)));
+      out.add(
+        SelectionLine(
+          child: Text.rich(TextSpan(style: style, children: spans)),
+        ),
+      );
     }
 
     for (final node in nodes) {
@@ -439,34 +449,36 @@ class _Renderer {
     final header = style.copyWith(fontWeight: FontWeight.w700);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        border: TableBorder.all(color: colors.divider),
-        children: [
-          for (final row in rows)
-            TableRow(
-              children: [
-                for (var i = 0; i < width; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
+      child: SelectionLines(
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(color: colors.divider),
+          children: [
+            for (final row in rows)
+              TableRow(
+                children: [
+                  for (var i = 0; i < width; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: i < row.length
+                          ? _column([
+                              ...blocks(
+                                row[i].$1.nodes,
+                                row[i].$2 ? header : style,
+                                0,
+                              ),
+                              if (row[i].$1.nodes.isEmpty)
+                                const SizedBox.shrink(),
+                            ])
+                          : const SizedBox.shrink(),
                     ),
-                    child: i < row.length
-                        ? _column([
-                            ...blocks(
-                              row[i].$1.nodes,
-                              row[i].$2 ? header : style,
-                              0,
-                            ),
-                            if (row[i].$1.nodes.isEmpty)
-                              const SizedBox.shrink(),
-                          ])
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
-        ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

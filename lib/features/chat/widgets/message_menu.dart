@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/platform/browser_menu.dart'
+    if (dart.library.js_interop) '../../../core/platform/browser_menu_web.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/context_card.dart';
 import '../../shell/chat_window_scope.dart';
@@ -24,6 +26,8 @@ import 'reaction_picker.dart';
 /// opens a toolbar of its own), and starts on that before the button is up.
 /// Claiming the press at once keeps it out. Where several of these are nested,
 /// the innermost wins: a link's menu comes before its message's.
+///
+/// In a browser it also keeps the browser's own menu from covering ours.
 class RightClickRecognizer extends TapGestureRecognizer {
   RightClickRecognizer({super.debugOwner});
 
@@ -31,6 +35,7 @@ class RightClickRecognizer extends TapGestureRecognizer {
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
     if (event.buttons == kSecondaryButton) {
+      holdBrowserMenu();
       resolve(GestureDisposition.accepted);
     }
   }
@@ -118,6 +123,10 @@ class MessageMenuRegion extends StatefulWidget {
 
 class _MessageMenuRegionState extends State<MessageMenuRegion> {
   final _selection = MessageSelection();
+
+  /// What was selected as the button went down. Text that is right-clicked
+  /// beside loses its selection to that press.
+  String? _selected;
   bool _open = false;
 
   Future<void> _show(Offset at) async {
@@ -127,17 +136,20 @@ class _MessageMenuRegionState extends State<MessageMenuRegion> {
       at: at,
       original: widget.original,
       shown: widget.shown,
-      selection: _selection.text,
+      selection: _selected,
     );
     if (mounted) setState(() => _open = false);
   }
 
   @override
-  Widget build(BuildContext context) => RightClickRegion(
-    onRightClick: _show,
-    child: _SelectionScope(
-      selection: _selection,
-      child: Builder(builder: (context) => widget.builder(context, _open)),
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => _selected = _selection.text,
+    child: RightClickRegion(
+      onRightClick: _show,
+      child: _SelectionScope(
+        selection: _selection,
+        child: Builder(builder: (context) => widget.builder(context, _open)),
+      ),
     ),
   );
 }
