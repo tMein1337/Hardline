@@ -283,6 +283,7 @@ class WebPushController extends Notifier<WebPushState> {
     final wakes = browser.wakes.listen((_) => _recheck());
     final syncs = active.client.onSync.stream.listen((_) {
       if (!account.unsure ||
+          account.on != true ||
           state.busy ||
           _gone(account) ||
           state.status != WebPushStatus.on) {
@@ -342,7 +343,10 @@ class WebPushController extends Notifier<WebPushState> {
     // likely still works, so push stays on.
     if (state.status == WebPushStatus.on) {
       await (_renewal = _renew(browser, account));
-    } else if (account.on != true && account.pushkey != null) {
+    } else if (account.pushkey != null &&
+        (account.on != true || state.status == WebPushStatus.blocked)) {
+      // Blocked, nothing could be shown, so nothing is to be sent either; it
+      // stays chosen, and comes back once the person allows it again.
       // Left behind: it could not be taken back before.
       await (_renewal = _withdraw(browser, account));
     }
@@ -355,14 +359,18 @@ class WebPushController extends Notifier<WebPushState> {
     } catch (error) {
       debugPrint('Could not renew push notifications: $error');
       // A real refusal would be the same again.
-      account.unsure = switch (error) {
-        MatrixException(:final error) =>
-          error == MatrixError.M_LIMIT_EXCEEDED ||
-              error == MatrixError.M_UNKNOWN_TOKEN,
-        _ => true,
-      };
+      account.unsure =
+          error is! MatrixException || !_refusals.contains(error.error);
     }
   }
+
+  static const _refusals = {
+    MatrixError.M_FORBIDDEN,
+    MatrixError.M_MISSING_PARAM,
+    MatrixError.M_INVALID_PARAM,
+    MatrixError.M_BAD_JSON,
+    MatrixError.M_UNRECOGNIZED,
+  };
 
   /// Ends push for [account] in the browser and at the homeserver. The first
   /// is enough for nothing of it to be shown any more; a homeserver that
@@ -404,50 +412,47 @@ class WebPushController extends Notifier<WebPushState> {
   }
 
   /// Turns push on. Must be called straight from a tap, with nothing awaited
-  /// before it: iOS asks for the permission only then. Answers whether push
-  /// is on after it.
+  /// before it: iOS asks for the permission only then.
   ///
   /// The account must stay logged in (`browser_session.dart`): one that does
   /// not is signed out as Hardline closes, and its pusher goes with it.
-  Future<bool> turnOn() {
-    final done = _turnOn();
-    _change = done;
-    return done;
-  }
+  /// [onFailed] takes back what was changed for that. Not called once another
+  /// account is open: this one was left as one that stays.
+  Future<void> turnOn({VoidCallback? onFailed}) => _change = _turnOn(onFailed);
 
-  Future<bool> _turnOn() async {
+  Future<void> _turnOn(VoidCallback? onFailed) async {
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
     if (browser == null || account == null || _config == null || state.busy) {
-      return false;
+      return;
     }
     final asked = browser.askPermission();
     state = state.copyWith(busy: true, failed: false);
     try {
       final permission = await asked;
-      if (_gone(account)) return false;
+      if (_gone(account)) return;
       if (permission != PushPermission.granted) {
+        onFailed?.call();
         state = state.copyWith(
           busy: false,
           status: _statusFor(browser, account),
         );
-        return false;
+        return;
       }
       await _renewal;
-      if (_gone(account)) return false;
+      if (_gone(account)) return;
       await _register(browser, account);
       account
         ..on = true
         ..asked = true;
       await account.save();
-      if (_gone(account)) return true;
+      if (_gone(account)) return;
       state = state.copyWith(busy: false, status: WebPushStatus.on, ask: false);
-      return true;
     } catch (error) {
       // The homeserver may have the pusher all the same.
       await _withdraw(browser, account);
+      if (!_gone(account)) onFailed?.call();
       _fail(error, account);
-      return false;
     }
   }
 
@@ -493,10 +498,16 @@ class WebPushController extends Notifier<WebPushState> {
     // Not read yet while the server has not said whether it has push.
     if (account.on == null) await account.load();
     if (account.on != true) return;
-    account.on = false;
+    account
+      ..on = false
+      ..unsure = false;
+    if (!_gone(account)) state = state.copyWith(busy: true, failed: false);
     await _withdraw(browser, account);
-    if (_gone(account) || state.status != WebPushStatus.on) return;
-    state = state.copyWith(status: WebPushStatus.off, failed: false);
+    if (_gone(account)) return;
+    state = state.copyWith(
+      busy: false,
+      status: state.status == WebPushStatus.on ? WebPushStatus.off : null,
+    );
   }
 
   Future<void> setShowSender(bool value) =>
@@ -675,6 +686,49 @@ Future<void> _forget(PushBrowser browser, String storageKey) async {
   }
 }
 
+/// For an account that leaves without its homeserver having been reached: its
+/// session goes on there, with nothing left here to end it, and so would its
+/// pushes, as "New message" for nobody. So the subscription they are sent to
+/// ends. The open account gets a new one at once; any other one with push on,
+/// when it is next opened.
+Future<void> abandonPush(Ref ref, String storageKey) async {
+  final browser = ref.read(pushBrowserProvider);
+  if (browser == null || !browser.supported) return;
+  try {
+    await browser.setAccount(storageKey, on: false, abandon: true);
+  } catch (error) {
+    debugPrint('Could not end the push subscription: $error');
+  }
+  ref.invalidate(webPushProvider);
+}
+
+/// The name of a route that a click must not close: what was typed or shown
+/// there would be lost.
+const kKeepOpenRoute = 'keep-open';
+
+bool _mustStay(Route<Object?> route) =>
+    route.settings.name == kKeepOpenRoute ||
+    route is PopupRoute && !route.barrierDismissible;
+
+Route<Object?>? _topRoute(NavigatorState? navigator) {
+  Route<Object?>? top;
+  navigator?.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top;
+}
+
+/// Closes what lies over the chats. False when something there must stay.
+bool _backToChats(NavigatorState? navigator) {
+  for (;;) {
+    final top = _topRoute(navigator);
+    if (navigator == null || top == null || top.isFirst) return true;
+    if (_mustStay(top)) return false;
+    navigator.pop();
+  }
+}
+
 /// Whether an account outlives its tab. A provider so tests can answer.
 final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
   (_) => staysLoggedIn,
@@ -728,20 +782,24 @@ final webPushDriverProvider = Provider<void>((ref) {
           ref.read(accountActionsProvider).busy) {
         return false;
       }
+      final top = _topRoute(ref.read(appNavigatorKeyProvider).currentState);
+      if (top != null && _mustStay(top)) return false;
       // Open in another tab: only that one can show the chat.
       return account == active.storageKey ||
           !await accountLocks.isOpenElsewhere(account);
     });
     if (click == null || !ref.mounted) return;
     final container = ref.container;
+    if (click.account != active.storageKey &&
+        !await _maySwitch(container, active)) {
+      return;
+    }
     // Settings and the like lie over the chats, and read providers that an
     // account switch takes away.
-    container
-        .read(appNavigatorKeyProvider)
-        .currentState
-        ?.popUntil((route) => route.isFirst);
+    if (!_backToChats(container.read(appNavigatorKeyProvider).currentState)) {
+      return;
+    }
     if (click.account != active.storageKey) {
-      if (!await _maySwitch(container, active)) return;
       await container
           .read(accountActionsProvider.notifier)
           .switchTo(click.account);

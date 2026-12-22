@@ -253,7 +253,11 @@ class _WebPushBrowser implements PushBrowser {
   }
 
   @override
-  Future<void> setAccount(String account, {required bool on}) async {
+  Future<void> setAccount(
+    String account, {
+    required bool on,
+    bool abandon = false,
+  }) async {
     final cache = await _caches?.open(_cacheName).toDart;
     if (cache == null) return;
     final entry = _accountEntry(account);
@@ -261,9 +265,11 @@ class _WebPushBrowser implements PushBrowser {
       await cache.put(entry, _Response('')).toDart;
       return;
     }
-    await cache.delete(entry).toDart;
-    final entries = (await cache.keys().toDart).toDart;
-    if (entries.any((e) => e.url.contains(_accountEntry('')))) return;
+    final had = (await cache.delete(entry).toDart).toDart;
+    if (!(had && abandon)) {
+      final entries = (await cache.keys().toDart).toDart;
+      if (entries.any((e) => e.url.contains(_accountEntry('')))) return;
+    }
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;

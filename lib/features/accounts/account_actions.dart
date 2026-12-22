@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
+import '../notifications/web_push.dart';
 import '../settings/device_encryption.dart';
 import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
@@ -268,6 +269,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await client.logout();
     } catch (error) {
       debugPrint('Remote sign-out of $userId failed: $error');
+      await abandonPush(ref, storageKey);
     } finally {
       await disposeAccountClient(client, storageKey);
     }
@@ -342,6 +344,7 @@ class AccountActions extends Notifier<AccountActionState> {
         // logout() clears local state in a finally block even when the server
         // call fails, so the session is gone either way.
         debugPrint('Logout request failed, session cleared locally: $error');
+        await abandonPush(ref, active.storageKey);
       }
       // In a browser the account's own values are beside its database, not
       // in it, so `logout()` leaves them; and the client that stays for the
@@ -431,6 +434,7 @@ class AccountActions extends Notifier<AccountActionState> {
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
+        await abandonPush(ref, storageKey);
       } finally {
         await disposeAccountClient(client, storageKey);
       }

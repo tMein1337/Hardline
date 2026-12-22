@@ -59,7 +59,10 @@ class LoginScreen extends ConsumerStatefulWidget {
     }
 
     final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => LoginScreen(pending: pending)),
+      MaterialPageRoute(
+        settings: const RouteSettings(name: kKeepOpenRoute),
+        builder: (_) => LoginScreen(pending: pending),
+      ),
     );
     if (added != true) {
       forgetAddedSession(pending.storageKey);

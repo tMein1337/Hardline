@@ -87,8 +87,17 @@ class _Browser implements PushBrowser {
   final accounts = <String>{};
 
   @override
-  Future<void> setAccount(String account, {required bool on}) async =>
-      on ? accounts.add(account) : accounts.remove(account);
+  Future<void> setAccount(
+    String account, {
+    required bool on,
+    bool abandon = false,
+  }) async {
+    if (on) {
+      accounts.add(account);
+      return;
+    }
+    if (accounts.remove(account) && abandon) p256dh = 'p256dh-new';
+  }
 
   @override
   bool inFront = true;
@@ -547,6 +556,35 @@ void main() {
     expect(browser.accounts, isEmpty);
   });
 
+  test('blocked, nothing is sent until it is allowed again', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    browser.permission = PushPermission.denied;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.blocked);
+    expect(client.pushers, isEmpty);
+    browser.permission = PushPermission.granted;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+    expect(client.pushers, hasLength(1));
+  });
+
+  test('an account left unreachable takes the subscription along', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    await browser.setAccount('other', on: true);
+    final abandon = Provider(
+      (ref) =>
+          (String key) => abandonPush(ref, key),
+    );
+    await c.read(abandon)('other');
+    await pumpEventQueue();
+    expect(client.pushers.keys, ['p256dh-new']);
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
   test('coming back asks the server again that did not answer', () async {
     browser.configFails = true;
     final (c, _) = await start();
@@ -625,6 +663,58 @@ void main() {
     browser.waking.add(null);
     await pumpEventQueue();
     expect(c.read(selectedRoomIdProvider), isNull);
+  });
+
+  testWidgets('a click closes pages over the chats, but not every one', (
+    tester,
+  ) async {
+    client.addRoom('!room:x');
+    final c = await container();
+    addTearDown(c.dispose);
+    final navigator = c.read(appNavigatorKeyProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          navigatorKey: navigator,
+          home: Consumer(
+            builder: (_, ref, _) {
+              ref.watch(webPushDriverProvider);
+              return const Text('chats');
+            },
+          ),
+        ),
+      ),
+    );
+    final context = navigator.currentContext!;
+    Future<void> click() async {
+      browser.click = (account: 'acc', room: '!room:x');
+      browser.waking.add(null);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Text('recovery key'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await click();
+    expect(find.text('recovery key'), findsOneWidget);
+    expect(c.read(selectedRoomIdProvider), isNull);
+
+    navigator.currentState!.pop();
+    unawaited(
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('settings')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await click();
+    expect(find.text('settings'), findsNothing);
+    expect(c.read(selectedRoomIdProvider), '!room:x');
   });
 
   group('widgets', () {

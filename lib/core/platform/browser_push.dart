@@ -59,8 +59,13 @@ abstract interface class PushBrowser {
 
   /// Notes whether [account] has push on here. What still arrives for one
   /// that has not is shown without its content, and once none has it on, the
-  /// subscription ends.
-  Future<void> setAccount(String account, {required bool on});
+  /// subscription ends. It also ends with [abandon], if [account] had push on:
+  /// nobody can stop that one's pushes any more.
+  Future<void> setAccount(
+    String account, {
+    required bool on,
+    bool abandon = false,
+  });
 
   /// Whether the person is looking at the page: in view, and on a computer
   /// the window they work in.
