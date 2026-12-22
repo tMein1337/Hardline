@@ -725,4 +725,62 @@ void main() {
     await settle(tester);
     expect(itemOf(controller, 700).event.body, 'after');
   });
+
+  testWidgets('a message sent ends a jump that is still paging', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    container
+        .read(highlightedEventProvider.notifier)
+        .request(roomId: _roomId, eventId: r'$700');
+    await tester.pump();
+    unawaited(controller.send('hello'));
+    await settle(tester);
+
+    expect(controller.window, isNull);
+    expectOnScreen(tester, 4999);
+    expect(container.read(highlightedEventProvider), isNull);
+  });
+
+  testWidgets('a jump that fails leaves the open history alone', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    final window = controller.window;
+    server.offline = true;
+    await jump(tester, 2000);
+    expect(controller.window, same(window));
+    expectOnScreen(tester, 700);
+  });
+
+  testWidgets('passing the newest messages does not mark them read', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    client.calls.clear();
+    // In the newest messages, but far above the last one.
+    await jump(tester, 4960);
+    expect(controller.window, isNull);
+    expectOnScreen(tester, 4960);
+    await tester.pump(const Duration(seconds: 5));
+    expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+  });
+
+  testWidgets('a deletion in a page applies to what is open', (tester) async {
+    final controller = await pump(tester);
+    server.special[730] = {
+      'type': 'm.room.redaction',
+      'redacts': r'$700',
+      'content': {'redacts': r'$700'},
+    };
+    await jump(tester, 700);
+    while (controller.items.whereType<MessageItem>().every(
+      (item) => item.key != r'$740',
+    )) {
+      await tester.runAsync(controller.loadNewer);
+    }
+    expect(itemOf(controller, 700).original.redacted, isTrue);
+  });
 }

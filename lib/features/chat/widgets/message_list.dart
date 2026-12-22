@@ -297,8 +297,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     // starts pinned to the newest end — so "no clients yet" is at the bottom.
     // History that was jumped to is not the newest end, wherever it is
     // scrolled; see [_backAtNewest].
+    // Nor is where a jump passes through.
     final atBottom =
         _controller.window == null &&
+        !_revealing &&
         (!_scroll.hasClients || isAtNewestEnd(_scroll.position));
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
     // A reaction moves no read receipt, so Home's "For you" is told directly
@@ -329,21 +331,30 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Scrolls to [eventId] and marks it.
   Future<void> _reveal(String eventId) async {
     final reveal = ++_reveals;
+    final sends = _controller.sends;
     _revealing = true;
     _controller.cancelOpening();
     try {
-      await _revealAs(reveal, eventId);
+      await _revealAs(reveal, sends, eventId);
     } finally {
-      if (reveal == _reveals) _revealing = false;
+      if (mounted && reveal == _reveals) {
+        _revealing = false;
+        // Ended by a message sent: it must not start over later.
+        if (sends != _controller.sends &&
+            ref.read(highlightedEventProvider)?.eventId == eventId) {
+          ref.read(highlightedEventProvider.notifier).clear();
+        }
+        _markReadIfLooking();
+      }
     }
   }
 
   /// Whether a jump is under way, whose scrolling is not the user's.
   bool _revealing = false;
 
-  Future<void> _revealAs(int reveal, String eventId) async {
+  Future<void> _revealAs(int reveal, int sends, String eventId) async {
     final controller = _controller;
-    bool gone() => !mounted || reveal != _reveals;
+    bool gone() => !mounted || reveal != _reveals || sends != controller.sends;
 
     // Jumping from another room mounts this list and the timeline at the same
     // moment, so on arrival there is usually nothing loaded yet. Hunting now
@@ -400,7 +411,10 @@ class _MessageListState extends ConsumerState<MessageList> {
         if (rootId != null) controller.showNewest();
         if (await openedThread(rootId)) return;
       }
-      if (result == AroundResult.unreachable) {
+      // What is open stays open unless the message can be paged to.
+      if (result == AroundResult.unreachable &&
+          (controller.window == null || await controller.isStored(eventId))) {
+        if (gone()) return;
         controller.showNewest();
         await hunt(_maxOfflineRevealPages);
         if (gone()) return;

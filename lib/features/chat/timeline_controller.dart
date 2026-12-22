@@ -151,7 +151,12 @@ class TimelineController extends ChangeNotifier {
   TimelineStatus get status => _status;
   Object? get error => _error;
   List<TimelineItem> get items => _items;
-  bool get isLoadingMore => _loadingMore;
+
+  /// Also true for a page that was asked for before [window] was opened and
+  /// closed again.
+  bool get isLoadingMore =>
+      _loadingMore ||
+      (_window == null && (_live?.isRequestingHistory ?? false));
   bool get canLoadMore {
     final window = _window;
     if (window == null) return _live?.canRequestHistory ?? false;
@@ -232,11 +237,7 @@ class TimelineController extends ChangeNotifier {
       // Before the timeline's own subscriptions, so that a rebuild for a
       // deletion already knows of it.
       _deletionSub = client.onTimelineEvent.stream.listen((event) {
-        if (event.roomId != roomId || event.type != EventTypes.Redaction) {
-          return;
-        }
-        final target = event.redacts ?? event.content.tryGet<String>('redacts');
-        if (target != null) _deletions[target] = event;
+        if (event.roomId == roomId) _noteDeletion(event);
       });
 
       final timeline = await room.getTimeline(
@@ -280,6 +281,12 @@ class TimelineController extends ChangeNotifier {
       _status = TimelineStatus.error;
       notifyListeners();
     }
+  }
+
+  void _noteDeletion(Event event) {
+    if (event.type != EventTypes.Redaction) return;
+    final target = event.redacts ?? event.content.tryGet<String>('redacts');
+    if (target != null) _deletions[target] = event;
   }
 
   void _onTimelineChanged() {
@@ -350,7 +357,7 @@ class TimelineController extends ChangeNotifier {
     if (_window != null &&
         reachesNewest &&
         (sync.rooms?.join?[roomId]?.timeline?.limited ?? false)) {
-      showNewest();
+      _leaveWindow();
     }
     if (_forgetChanged(sync.rooms?.join?[roomId]?.timeline?.events)) {
       notifyListeners();
@@ -710,7 +717,7 @@ class TimelineController extends ChangeNotifier {
     if (!failed && !_joinNewest(window) && atEnd) {
       // The server has nothing newer, yet nothing in common with what the
       // sync delivered: there is a gap that cannot be closed from here.
-      showNewest();
+      _leaveWindow();
       return;
     }
     _rebuildItems();
@@ -740,6 +747,12 @@ class TimelineController extends ChangeNotifier {
       filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
     );
     final known = {for (final event in window.events) event.eventId};
+    // A sync with a gap may have left these out.
+    for (final event in page.chunk) {
+      if (event.type == EventTypes.Redaction) {
+        _noteDeletion(Event.fromMatrixEvent(event, window.room));
+      }
+    }
     final events = [
       for (final event in page.chunk)
         if (known.add(event.eventId)) Event.fromMatrixEvent(event, window.room),
@@ -854,7 +867,7 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not open $roomId around $eventId: $error');
       final refused =
           const {'M_NOT_FOUND', 'M_FORBIDDEN'}.contains(error.errcode) &&
-          !await _isStored(room, eventId);
+          !await isStored(eventId);
       if (superseded()) return AroundResult.superseded;
       return refused ? AroundResult.refused : AroundResult.unreachable;
     } catch (error) {
@@ -887,7 +900,9 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Whether the store has [eventId], also when the server no longer does.
-  Future<bool> _isStored(Room room, String eventId) async {
+  Future<bool> isStored(String eventId) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return false;
     try {
       return await client.database.getEventById(eventId, room) != null;
     } catch (error) {
@@ -899,15 +914,25 @@ class TimelineController extends ChangeNotifier {
   /// Fetches the reactions to [eventId]. Servers send edits along with a
   /// message but not reactions, and one sent much later is in no page near
   /// it. One request per message, so only for the one that was asked for.
-  Future<void> _loadReactions(Timeline window, String eventId) =>
-      window.fetchAggregatedEvents(eventId, RelationshipTypes.reaction);
+  Future<void> _loadReactions(Timeline window, String eventId) async {
+    try {
+      await window.fetchAggregatedEvents(eventId, RelationshipTypes.reaction);
+    } catch (error) {
+      debugPrint('Could not fetch the reactions to $eventId: $error');
+    }
+  }
 
   /// Drops what [openAround] is still loading, and leaves what is shown.
   void cancelOpening() => _showRequest++;
 
   /// Goes back to the newest messages from [openAround].
   void showNewest() {
-    _showRequest++;
+    cancelOpening();
+    _leaveWindow();
+  }
+
+  /// [showNewest], but a jump under way goes on.
+  void _leaveWindow() {
     if (_disposed || _window == null) return;
     _closeWindow();
     _rebuildItems();
@@ -1136,8 +1161,15 @@ class TimelineController extends ChangeNotifier {
   /// Leaves history far back when a message is sent: it appears among the
   /// newest ones. A message in a thread appears in the thread.
   void _showSent(String? threadRootId) {
-    if (threadRootId == null) showNewest();
+    if (threadRootId != null) return;
+    _sends++;
+    showNewest();
   }
+
+  /// Counts the messages sent to the room, each of which ends a jump that is
+  /// still under way.
+  int get sends => _sends;
+  int _sends = 0;
 
   /// Sends a text message.
   ///
