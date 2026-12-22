@@ -108,7 +108,7 @@ class PollView extends ConsumerWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final timeline = controller.timeline;
+        final timeline = controller.timelineOf(event.eventId);
         final tally = PollTally.from(
           responses: timeline == null
               ? const {}

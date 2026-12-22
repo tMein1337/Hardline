@@ -4,6 +4,20 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// What a jump is after.
+enum JumpTarget {
+  /// The message itself. One in a thread opens the thread.
+  message,
+
+  /// Where the message is in the room, or the message before that: where
+  /// reading stopped.
+  lastRead,
+
+  /// Where the message is in the room, or the message after that: where a
+  /// day begins.
+  dayStart,
+}
+
 /// "Take me to this message, and mark it when you get there."
 ///
 /// The [seq] is what makes asking twice work. Without it a second request for
@@ -16,17 +30,13 @@ class HighlightRequest {
     required this.roomId,
     required this.eventId,
     required this.seq,
-    this.deep = false,
+    this.target = JumpTarget.message,
   });
 
   final String roomId;
   final String eventId;
   final int seq;
-
-  /// Whether the list may page much further back to find it: for a jump to
-  /// a date or to the first unread message, which can lie weeks back, where
-  /// a reply quote is almost always near.
-  final bool deep;
+  final JumpTarget target;
 
   @override
   bool operator ==(Object other) =>
@@ -34,10 +44,11 @@ class HighlightRequest {
       other is HighlightRequest &&
           roomId == other.roomId &&
           eventId == other.eventId &&
-          seq == other.seq;
+          seq == other.seq &&
+          target == other.target;
 
   @override
-  int get hashCode => Object.hash(roomId, eventId, seq);
+  int get hashCode => Object.hash(roomId, eventId, seq, target);
 }
 
 /// The pending jump, if any.
@@ -55,13 +66,13 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
   void request({
     required String roomId,
     required String eventId,
-    bool deep = false,
+    JumpTarget target = JumpTarget.message,
   }) {
     state = HighlightRequest(
       roomId: roomId,
       eventId: eventId,
       seq: ++_seq,
-      deep: deep,
+      target: target,
     );
   }
 

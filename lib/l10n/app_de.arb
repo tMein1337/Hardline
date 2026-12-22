@@ -1080,6 +1080,7 @@
   "loadedEventsRead": "{loaded} Ereignisse gelesen…",
   "loading": "Lade…",
   "loadingReply": "Lade Antwort…",
+  "loadNewerMessages": "Neuere Nachrichten laden",
   "loadOlderMessages": "Ältere Nachrichten laden",
   "location": "Standort",
   "lockfile": "Lockfile",

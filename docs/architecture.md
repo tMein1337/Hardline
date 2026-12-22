@@ -70,6 +70,20 @@ restored, and afterwards either the login screen or the main shell.
 - **Preferences** are read once in `main()` and injected, so the first frame
   already has the right theme and account.
 
+## Jumping far back
+
+A jump pages up to 200 events back. Beyond that,
+`TimelineController.openAround` fetches the history around the message
+(`/context`) and shows it as a second timeline, the window, in place of the
+newest messages. Read receipts, threads and sending keep using the live
+timeline beside it.
+
+- The window pages in both directions. Once it overlaps with the live timeline
+  and has been read to its end, the list goes back to the live one.
+- It is never written to the store, which holds only the newest stretch.
+- One controller serves every list of a room, so a call's chat and the room
+  itself show the same window.
+
 ## Storage
 
 Everything an account keeps is in one SQLite file per account, under the app's
