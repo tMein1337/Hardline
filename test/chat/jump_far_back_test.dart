@@ -1018,4 +1018,66 @@ void main() {
     expect(controller.window, isNull);
     expect(tester.getRect(message(998)).top, closeTo(before.top - 30, 1));
   });
+
+  testWidgets('history stays open while another list reads in it', (
+    tester,
+  ) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    final other = Object();
+    controller.setReading(other, reading: true);
+    while (!controller.reachesNewest) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 40; i++) {
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+    }
+    expect(controller.window, isNotNull);
+    controller.setReading(other, reading: false);
+    position.jumpTo(position.minScrollExtent + 1);
+    await settle(tester, 3);
+    expect(controller.window, isNull);
+  });
+
+  testWidgets('many reactions are one redraw', (tester) async {
+    server.reactions[700] = [
+      for (var i = 0; i < 50; i++)
+        {...reaction(700, sender: '@u$i:example.org'), 'event_id': '\$r$i'},
+    ];
+    final controller = await pump(tester);
+    var redraws = 0;
+    controller.addListener(() => redraws++);
+    await jump(tester, 700);
+    expect(itemOf(controller, 700).reactions.single.count, 50);
+    expect(redraws, lessThan(40));
+  });
+
+  testWidgets('an edit is known after the history is closed', (tester) async {
+    server.bundled[700] = {
+      'm.replace': {
+        ...server.event(700),
+        'event_id': r'$edit',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': {
+          'msgtype': 'm.text',
+          'body': '* corrected',
+          'm.new_content': {'msgtype': 'm.text', 'body': 'corrected'},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$700'},
+        },
+      },
+    };
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    final original = itemOf(controller, 700).original;
+    controller.showNewest();
+    await tester.pump();
+    final timeline = controller.timelineOf(r'$700')!;
+    expect(original.getDisplayEvent(timeline).body, 'corrected');
+  });
 }

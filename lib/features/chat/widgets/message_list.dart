@@ -179,7 +179,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     _highlightTimer?.cancel();
     _lifecycle?.dispose();
     _inView.set(widget.roomId, this, looking: false);
-    _controller.removeListener(_onTimelineChanged);
+    _controller
+      ..setReading(this, reading: false)
+      ..removeListener(_onTimelineChanged);
     _receipts.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
@@ -218,6 +220,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       _awayFromNewest.value =
           _controller.window != null ||
           position.pixels > position.viewportDimension * 1.5;
+      _controller.setReading(this, reading: !isAtNewestEnd(position));
     }
     if (_backAtNewest()) return;
     _maybePaginate();
@@ -248,6 +251,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     )..addListener(_onScroll);
     _fromNewest = 0;
     _awayFromNewest.value = window != null;
+    _controller.setReading(this, reading: false);
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
@@ -258,6 +262,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (_controller.window == null ||
         !_controller.reachesNewest ||
         _revealing ||
+        _controller.othersReading(this) ||
         !_scroll.hasClients ||
         !isAtNewestEnd(_scroll.position)) {
       return false;
@@ -339,10 +344,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     // Before the first layout there is no scroll position, and the list
     // starts pinned to the newest end — so "no clients yet" is at the bottom.
     // History that was jumped to is not the newest end, wherever it is
-    // scrolled; see [_backAtNewest].
+    // scrolled, until it has been read down to there.
     // Nor is where a jump passes through.
     final atBottom =
-        _controller.window == null &&
+        _controller.reachesNewest &&
         !_revealing &&
         (!_scroll.hasClients || isAtNewestEnd(_scroll.position));
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);

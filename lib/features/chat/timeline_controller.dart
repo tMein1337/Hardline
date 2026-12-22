@@ -288,7 +288,14 @@ class TimelineController extends ChangeNotifier {
   void _noteDeletion(Event event) {
     if (event.type != EventTypes.Redaction) return;
     final target = event.redacts ?? event.content.tryGet<String>('redacts');
-    if (target != null) _deletions[target] = event;
+    if (target == null) return;
+    _deletions[target] = event;
+    // What came from history the SDK does not find there.
+    if (_live case final live?) {
+      if (_aggregatedIn(live, target) case final related?) {
+        live.removeAggregatedEvent(related);
+      }
+    }
   }
 
   void _onTimelineChanged() {
@@ -316,7 +323,6 @@ class TimelineController extends ChangeNotifier {
       _deleteIn(window);
       _shareThreadRoots(window);
     }
-    if (_openedThreads.isNotEmpty) _deleteRelationsIn(_live);
     for (final MapEntry(key: id, value: root) in _roots.entries) {
       final deletion = _deletions[id];
       if (deletion != null && !root.redacted) root.setRedactionEvent(deletion);
@@ -948,11 +954,17 @@ class TimelineController extends ChangeNotifier {
       }
       // Called from within the constructor already.
       Timeline? shown;
+      var queued = false;
       void onChanged() {
-        if (_disposed || _folding || shown == null) return;
-        if (!identical(shown, _window)) return;
-        _rebuildItems();
-        notifyListeners();
+        if (_folding || queued || shown == null) return;
+        // Once for all that changes in one go, like a page of votes.
+        queued = true;
+        scheduleMicrotask(() {
+          queued = false;
+          if (_disposed || !identical(shown, _window)) return;
+          _rebuildItems();
+          notifyListeners();
+        });
       }
 
       opened = shown = Timeline(
@@ -1058,6 +1070,14 @@ class TimelineController extends ChangeNotifier {
       unawaited(sub.cancel());
     }
     _windowSubs.clear();
+    // An edit begun there goes by the edits before it.
+    if (_window case final window?) {
+      _share(
+        window,
+        [for (final event in window.events) event.eventId],
+        const [RelationshipTypes.edit],
+      );
+    }
     // An open thread still shows its root.
     for (final event in _window?.events ?? const <Event>[]) {
       if (_openedThreads.contains(event.eventId)) {
@@ -1156,26 +1176,33 @@ class TimelineController extends ChangeNotifier {
 
   /// Hands the newest messages what [window] knows about the roots of open
   /// threads: a thread is built from those, also once [window] is closed.
-  void _shareThreadRoots(Timeline window) {
+  void _shareThreadRoots(Timeline window) =>
+      _share(window, _openedThreads, const [
+        RelationshipTypes.edit,
+        RelationshipTypes.reaction,
+        // The votes of a poll.
+        RelationshipTypes.reference,
+      ]);
+
+  /// Hands [_live] the relations of [types] that [window] has for [eventIds].
+  void _share(Timeline window, Iterable<String> eventIds, List<String> types) {
     final live = _live;
     if (live == null) return;
     _folding = true;
     try {
-      for (final id in _openedThreads) {
+      for (final id in eventIds) {
         final relations = window.aggregatedEvents[id];
-        for (final type in [
-          RelationshipTypes.edit,
-          RelationshipTypes.reaction,
-          // The votes of a poll.
-          RelationshipTypes.reference,
-        ]) {
+        if (relations == null) continue;
+        for (final type in types) {
           final known = {
             for (final event in live.aggregatedEvents[id]?[type] ?? <Event>{})
               if (event.type != EventTypes.Encrypted) event.eventId,
           };
-          for (final event in relations?[type] ?? <Event>{}) {
+          for (final event in relations[type] ?? <Event>{}) {
             // What is still being sent, the newest messages know already.
-            if (event.status.isSynced && !known.contains(event.eventId)) {
+            if (event.status.isSynced &&
+                !known.contains(event.eventId) &&
+                !_deletions.containsKey(event.eventId)) {
               live.addAggregatedEvent(event);
             }
           }
@@ -1185,6 +1212,16 @@ class TimelineController extends ChangeNotifier {
       _folding = false;
     }
   }
+
+  /// The lists that are scrolled away from the newest end of [window]. It
+  /// closes by itself only when nobody else is reading in it.
+  final _readers = <Object>{};
+
+  void setReading(Object list, {required bool reading}) =>
+      reading ? _readers.add(list) : _readers.remove(list);
+
+  bool othersReading(Object list) =>
+      _readers.any((reader) => !identical(reader, list));
 
   /// Applies [_deletions] to what [window] holds.
   void _deleteIn(Timeline window) {
