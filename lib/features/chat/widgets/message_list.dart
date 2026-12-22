@@ -19,6 +19,7 @@ import '../pinned_messages.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
 import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import 'date_separator.dart';
@@ -164,7 +165,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // chat panel — is already sitting in the provider when we mount.
     final pending = ref.read(highlightedEventProvider);
     if (pending != null && pending.roomId == widget.roomId) {
-      unawaited(_reveal(pending.eventId));
+      unawaited(_reveal(pending));
     }
   }
 
@@ -329,13 +330,14 @@ class _MessageListState extends ConsumerState<MessageList> {
   }
 
   /// Scrolls to [eventId] and marks it.
-  Future<void> _reveal(String eventId) async {
+  Future<void> _reveal(HighlightRequest request) async {
+    final eventId = request.eventId;
     final reveal = ++_reveals;
     final sends = _controller.sends;
     _revealing = true;
     _controller.cancelOpening();
     try {
-      await _revealAs(reveal, sends, eventId);
+      await _revealAs(reveal, sends, request);
     } finally {
       if (mounted && reveal == _reveals) {
         _revealing = false;
@@ -352,7 +354,12 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Whether a jump is under way, whose scrolling is not the user's.
   bool _revealing = false;
 
-  Future<void> _revealAs(int reveal, int sends, String eventId) async {
+  Future<void> _revealAs(
+    int reveal,
+    int sends,
+    HighlightRequest request,
+  ) async {
+    final eventId = request.eventId;
     final controller = _controller;
     bool gone() => !mounted || reveal != _reveals || sends != controller.sends;
 
@@ -365,7 +372,7 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // A message in a thread has no row here: it is shown in its thread.
     Future<bool> openedThread(String? rootId) async {
-      if (rootId == null) return false;
+      if (rootId == null || request.place) return false;
       ref.read(highlightedEventProvider.notifier).clear();
       // The jump ends here: what follows can be a dialog, and lasts until
       // that is closed.
@@ -407,14 +414,16 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // Too far back to page to: open the history around it instead.
     if (controller.indexNearEvent(eventId) < 0) {
+      // A message in a thread opens the thread, and leaves the room where it
+      // is.
+      if (!request.place) {
+        await controller.fetchEvent(eventId);
+        if (gone()) return;
+        final found = controller.knownOriginal(eventId);
+        if (found != null && await openedThread(threadRootIdOf(found))) return;
+      }
       final result = await controller.openAround(eventId);
       if (gone()) return;
-      if (result == AroundResult.opened) {
-        final rootId = controller.threadRootOfLoaded(eventId);
-        // Only the thread was asked for, not the history around it.
-        if (rootId != null) controller.showNewest();
-        if (await openedThread(rootId)) return;
-      }
       // What is open stays open unless the message can be paged to.
       if (result == AroundResult.unreachable &&
           (controller.window == null || await controller.isStored(eventId))) {
@@ -602,7 +611,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // list existed is picked up in initState instead.
     ref.listen(highlightedEventProvider, (_, request) {
       if (request == null || request.roomId != widget.roomId) return;
-      unawaited(_reveal(request.eventId));
+      unawaited(_reveal(request));
     });
 
     // ListenableBuilder rather than provider state: the timeline changes far

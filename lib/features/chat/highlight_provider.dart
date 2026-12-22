@@ -16,11 +16,16 @@ class HighlightRequest {
     required this.roomId,
     required this.eventId,
     required this.seq,
+    this.place = false,
   });
 
   final String roomId;
   final String eventId;
   final int seq;
+
+  /// The place in the room is asked for, not the message: one in a thread
+  /// leads to what is around it instead of opening the thread.
+  final bool place;
 
   @override
   bool operator ==(Object other) =>
@@ -28,10 +33,11 @@ class HighlightRequest {
       other is HighlightRequest &&
           roomId == other.roomId &&
           eventId == other.eventId &&
-          seq == other.seq;
+          seq == other.seq &&
+          place == other.place;
 
   @override
-  int get hashCode => Object.hash(roomId, eventId, seq);
+  int get hashCode => Object.hash(roomId, eventId, seq, place);
 }
 
 /// The pending jump, if any.
@@ -46,8 +52,17 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
   @override
   HighlightRequest? build() => null;
 
-  void request({required String roomId, required String eventId}) {
-    state = HighlightRequest(roomId: roomId, eventId: eventId, seq: ++_seq);
+  void request({
+    required String roomId,
+    required String eventId,
+    bool place = false,
+  }) {
+    state = HighlightRequest(
+      roomId: roomId,
+      eventId: eventId,
+      seq: ++_seq,
+      place: place,
+    );
   }
 
   void clear() => state = null;

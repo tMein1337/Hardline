@@ -79,9 +79,14 @@ Future<void> joinFromActivity(
 ///
 /// The request outlives this call: selecting the room rebuilds the chat panel,
 /// so the list that has to act on it does not exist yet.
-void jumpToMessage(WidgetRef ref, String roomId, String eventId) {
+void jumpToMessage(
+  WidgetRef ref,
+  String roomId,
+  String eventId, {
+  bool place = false,
+}) {
   openRoom(ref, roomId);
   ref
       .read(highlightedEventProvider.notifier)
-      .request(roomId: roomId, eventId: eventId);
+      .request(roomId: roomId, eventId: eventId, place: place);
 }

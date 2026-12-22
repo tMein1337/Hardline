@@ -97,17 +97,10 @@ class _Server {
         'event': event(n),
         'events_before': [for (var i = n - 1; i >= first; i--) event(i)],
         'events_after': [for (var i = n + 1; i < end; i++) event(i)],
-        'state': [
-          {
-            'type': 'm.room.member',
-            'event_id': r'$member',
-            'sender': '@bob:example.org',
-            'state_key': '@bob:example.org',
-            'origin_server_ts': 0,
-            'content': {'membership': 'join', 'displayname': 'Bobby'},
-          },
-        ],
       });
+    }
+    if (path.contains('/state/m.room.member/')) {
+      return ok({'membership': 'join', 'displayname': 'Bobby'});
     }
     if (path.contains('/relations/') && path.contains('m.annotation')) {
       final target = path.split(r'/relations/$').last.split('/').first;
@@ -673,20 +666,40 @@ void main() {
     expect(itemOf(controller, 700).event.body, startsWith('message 700'));
   });
 
-  testWidgets('a message in a thread opens the thread alone', (tester) async {
-    server.special[700] = {
-      'content': {
-        'msgtype': 'm.text',
-        'body': 'in a thread',
-        'm.relates_to': {'rel_type': 'm.thread', 'event_id': r'$650'},
+  group('a message in a thread', () {
+    setUp(
+      () => server.special[700] = {
+        'content': {
+          'msgtype': 'm.text',
+          'body': 'in a thread',
+          'm.relates_to': {'rel_type': 'm.thread', 'event_id': r'$650'},
+        },
       },
-    };
-    final controller = await pump(tester);
-    await jump(tester, 700);
+    );
 
-    expect(container.read(openThreadsProvider)[_roomId], isNotNull);
-    expect(controller.window, isNull);
-    expectOnScreen(tester, 4999);
+    testWidgets('opens the thread and leaves the room alone', (tester) async {
+      final controller = await pump(tester);
+      client.roomEvents[r'$700'] = MatrixEvent.fromJson(server.event(700));
+      await jump(tester, 2000);
+      final window = controller.window;
+      await jump(tester, 700);
+
+      expect(container.read(openThreadsProvider)[_roomId], isNotNull);
+      expect(controller.window, same(window));
+      expectOnScreen(tester, 2000);
+    });
+
+    testWidgets('leads to its place when that is asked for', (tester) async {
+      final controller = await pump(tester);
+      container
+          .read(highlightedEventProvider.notifier)
+          .request(roomId: _roomId, eventId: r'$700', place: true);
+      await settle(tester);
+
+      expect(container.read(openThreadsProvider), isEmpty);
+      expect(controller.window, isNotNull);
+      expectOnScreen(tester, 699);
+    });
   });
 
   testWidgets('a late key also reads the edit, and stores nothing', (

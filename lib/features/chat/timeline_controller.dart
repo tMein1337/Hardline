@@ -752,7 +752,6 @@ class TimelineController extends ChangeNotifier {
       limit: _pageSize,
       filter: _pageFilter,
     );
-    _addMembers(window.room, page.state);
     final known = {for (final event in window.events) event.eventId};
     // A sync with a gap may have left these out.
     for (final event in page.chunk) {
@@ -772,6 +771,7 @@ class TimelineController extends ChangeNotifier {
       if (!atEnd) chunk.nextBatch = page.end!;
       window.events.insertAll(0, events.reversed);
     }
+    unawaited(_loadSenders(window, events));
     final added = {for (final event in events) event.eventId};
     await _completeEvents(window, (event) => added.contains(event.eventId));
     return atEnd;
@@ -781,18 +781,36 @@ class TimelineController extends ChangeNotifier {
     StateFilter(lazyLoadMembers: true).toJson(),
   );
 
-  /// Takes the names and pictures of people from [state], as the server sent
-  /// it with a page. Only of people not known yet: it is as old as the page.
-  static void _addMembers(Room room, List<MatrixEvent>? state) {
-    for (final event in state ?? const <MatrixEvent>[]) {
-      final userId = event.stateKey;
-      if (event.type != EventTypes.RoomMember ||
-          userId == null ||
-          room.getState(EventTypes.RoomMember, userId) != null) {
-        continue;
-      }
-      room.setState(Event.fromMatrixEvent(event, room));
-    }
+  /// Looks up who wrote [events], for people whose name is not at hand: the
+  /// SDK does it as well, but nothing redraws the rows when it is done. Not
+  /// taken from what the server sends with a page, which is as old as that.
+  Future<void> _loadSenders(Timeline window, Iterable<Event> events) async {
+    final room = window.room;
+    bool unknown(String userId) =>
+        room.getState(EventTypes.RoomMember, userId) == null;
+    final missing = {
+      for (final event in events)
+        if (unknown(event.senderId)) event.senderId,
+    };
+    if (missing.isEmpty) return;
+    await Future.wait([
+      for (final userId in missing)
+        () async {
+          try {
+            final stored = await client.database.getUser(userId, room);
+            if (stored != null) {
+              if (unknown(userId)) room.setState(stored);
+            } else {
+              await room.requestUser(userId, ignoreErrors: true);
+            }
+          } catch (error) {
+            debugPrint('Could not look up $userId in $roomId: $error');
+          }
+        }(),
+    ]);
+    if (_disposed || !identical(window, _window)) return;
+    _rebuildItems();
+    notifyListeners();
   }
 
   /// Decrypts the [wanted] messages of [window], and adds what belongs to
@@ -803,16 +821,19 @@ class TimelineController extends ChangeNotifier {
   ) async {
     await _decryptEvents(window, wanted);
     final events = window.events.where(wanted).toList();
-    await Future.wait([
-      for (final event in events)
-        if (event.type == PollEventContent.startType)
-          window.fetchAggregatedEvents(
-            event.eventId,
-            RelationshipTypes.reference,
-          ),
-    ]);
+    await _loadVotes(window, events);
     await _foldIn(window, events);
   }
+
+  /// Fetches the votes of the polls among [events], each only once.
+  Future<void> _loadVotes(Timeline window, List<Event> events) => Future.wait([
+    for (final event in events)
+      if (event.type == PollEventContent.startType)
+        window.fetchAggregatedEvents(
+          event.eventId,
+          RelationshipTypes.reference,
+        ),
+  ]);
 
   /// Puts what [_live] has beyond [window] on top of it, once the two
   /// overlap; from then on [window] receives new messages itself. False if
@@ -880,7 +901,6 @@ class TimelineController extends ChangeNotifier {
         filter: _pageFilter,
       );
       if (superseded()) return AroundResult.superseded;
-      _addMembers(room, around.state);
       final chunk = TimelineChunk(
         prevBatch: around.start ?? '',
         nextBatch: around.end ?? '',
@@ -953,6 +973,7 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
     unawaited(_decryptIn(opened, _keysArrived));
     unawaited(_loadReactions(opened, eventId));
+    unawaited(_loadSenders(opened, List.of(opened.events)));
     return AroundResult.opened;
   }
 
@@ -1177,6 +1198,12 @@ class TimelineController extends ChangeNotifier {
     if (!changed || _disposed || !identical(window, _window)) return;
     _rebuildItems();
     notifyListeners();
+    // A poll that has just become one. Its votes redraw it themselves.
+    try {
+      await _loadVotes(window, List.of(window.events));
+    } catch (error) {
+      debugPrint('Could not fetch votes in $roomId: $error');
+    }
   }
 
   /// Decrypts the messages in [window] that are [wanted], and the edits of
