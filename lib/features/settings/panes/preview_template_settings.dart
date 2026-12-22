@@ -7,6 +7,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/context_card.dart';
+import '../../phone/phone_layout.dart';
 import '../../../core/app_info.dart';
 import '../../../core/util/open_link.dart';
 import '../../../theme/theme_context.dart';
@@ -152,9 +154,61 @@ class _TemplateRow extends StatelessWidget {
   final VoidCallback onExport;
   final VoidCallback? onDelete;
 
+  /// The row's actions as a sheet, for a phone, whose rows have no room for
+  /// them.
+  void _menu(BuildContext anchor) {
+    showContextCard<void>(
+      anchor,
+      builder: (menu) {
+        CardAction action(
+          String id,
+          String label,
+          IconData icon,
+          VoidCallback onTap, {
+          bool danger = false,
+        }) => CardAction(
+          key: Key('preview_template_${id}_${template.id}'),
+          label: label,
+          icon: icon,
+          danger: danger,
+          onTap: onTap,
+        );
+        return ContextMenuCard(
+          actions: [
+            if (!first)
+              action('up', l10n.moveUp, Icons.arrow_upward, () => onMove(-1)),
+            if (!last)
+              action(
+                'down',
+                l10n.moveDown,
+                Icons.arrow_downward,
+                () => onMove(1),
+              ),
+            action(
+              'duplicate',
+              l10n.duplicate,
+              Icons.copy_all_outlined,
+              onDuplicate,
+            ),
+            action('export', l10n.exportLabel, Icons.save_alt, onExport),
+            if (onDelete case final delete?)
+              action(
+                'delete',
+                l10n.delete,
+                Icons.delete_outline,
+                delete,
+                danger: true,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final phone = isPhoneLayout(context);
     IconButton action(
       String tip,
       IconData icon,
@@ -172,7 +226,7 @@ class _TemplateRow extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.55,
       child: SizedBox(
-        height: 44,
+        height: phone ? 56 : 44,
         child: Row(
           children: [
             Expanded(
@@ -226,30 +280,42 @@ class _TemplateRow extends StatelessWidget {
                 ],
               ),
             ),
-            action(
-              l10n.moveUp,
-              Icons.arrow_upward,
-              first ? null : () => onMove(-1),
-            ),
-            action(
-              l10n.moveDown,
-              Icons.arrow_downward,
-              last ? null : () => onMove(1),
-            ),
-            action(
-              l10n.duplicate,
-              Icons.copy_all_outlined,
-              onDuplicate,
-              Key('preview_template_duplicate_${template.id}'),
-            ),
-            action(l10n.exportLabel, Icons.save_alt, onExport),
-            if (onDelete != null)
+            if (phone)
+              Builder(
+                builder: (anchor) => IconButton(
+                  key: Key('preview_template_more_${template.id}'),
+                  tooltip: l10n.more,
+                  iconSize: 20,
+                  onPressed: () => _menu(anchor),
+                  icon: const Icon(Icons.more_horiz),
+                ),
+              )
+            else ...[
               action(
-                l10n.delete,
-                Icons.delete_outline,
-                onDelete,
-                Key('preview_template_delete_${template.id}'),
+                l10n.moveUp,
+                Icons.arrow_upward,
+                first ? null : () => onMove(-1),
               ),
+              action(
+                l10n.moveDown,
+                Icons.arrow_downward,
+                last ? null : () => onMove(1),
+              ),
+              action(
+                l10n.duplicate,
+                Icons.copy_all_outlined,
+                onDuplicate,
+                Key('preview_template_duplicate_${template.id}'),
+              ),
+              action(l10n.exportLabel, Icons.save_alt, onExport),
+              if (onDelete != null)
+                action(
+                  l10n.delete,
+                  Icons.delete_outline,
+                  onDelete,
+                  Key('preview_template_delete_${template.id}'),
+                ),
+            ],
             const SizedBox(width: 6),
             CompactSwitch(
               key: Key('preview_template_${template.id}'),

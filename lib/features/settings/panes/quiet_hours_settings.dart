@@ -9,6 +9,7 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../notifications/quiet_hours.dart';
+import '../../phone/phone_layout.dart';
 import '../widgets/settings_layout.dart';
 
 /// Settings › Notifications › Quiet hours: a weekly span that switches to "Do not
@@ -142,7 +143,7 @@ class _TimeDropdown extends StatelessWidget {
       child: DropdownButtonHideUnderline(
         child: DropdownButton<Duration>(
           isExpanded: true,
-          isDense: true,
+          isDense: !isPhoneLayout(context),
           dropdownColor: colors.floatingSurface,
           menuMaxHeight: 320,
           value: value,
@@ -182,6 +183,7 @@ class _DayToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final phone = isPhoneLayout(context);
     return Hoverable(
       onTap: onTap,
       builder: (context, hovered) {
@@ -195,8 +197,8 @@ class _DayToggle extends StatelessWidget {
             : colors.inputBackgroundAlt;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          width: 36,
-          height: 26,
+          width: phone ? kPhoneTouchTarget : 36,
+          height: phone ? kPhoneTouchTarget : 26,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: fill,
