@@ -453,6 +453,7 @@ class _LeftGroup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(callStatusTickProvider);
     final inCall = ref.watch(callControllerProvider).status != CallStatus.idle;
+    final textScale = math.max(1.0, context.text.scale);
     final dock = IgnorePointer(
       ignoring: dockT < 0.5,
       child: Opacity(
@@ -479,7 +480,9 @@ class _LeftGroup extends ConsumerWidget {
         roomWidth: roomWidth,
         wideFill: wideFill,
         rich: rich,
-        minRoomHeight: kMinRoomCardHeight + (inCall ? kCallTileHeight : 0),
+        minRoomHeight:
+            kMinRoomCardHeight + (inCall ? kCallTileHeight * textScale : 0),
+        minFillHeight: kMinFillHeight * textScale,
       ),
       children: [
         LayoutId(
@@ -508,6 +511,7 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     required this.wideFill,
     required this.rich,
     required this.minRoomHeight,
+    required this.minFillHeight,
   });
 
   final double dockT;
@@ -515,6 +519,7 @@ class _LeftLayout extends MultiChildLayoutDelegate {
   final bool wideFill;
   final bool rich;
   final double minRoomHeight;
+  final double minFillHeight;
 
   @override
   void performLayout(Size size) {
@@ -526,7 +531,7 @@ class _LeftLayout extends MultiChildLayoutDelegate {
       final width = wideFill ? fullWidth : roomWidth;
       final minRoom = math.min(
         minRoomHeight,
-        math.max(kMinRoomCardHeight, size.height - kMinFillHeight),
+        math.max(kMinRoomCardHeight, size.height - minFillHeight),
       );
       final fill = layoutChild(
         _Slot.fill,
@@ -568,7 +573,8 @@ class _LeftLayout extends MultiChildLayoutDelegate {
       old.roomWidth != roomWidth ||
       old.wideFill != wideFill ||
       old.rich != rich ||
-      old.minRoomHeight != minRoomHeight;
+      old.minRoomHeight != minRoomHeight ||
+      old.minFillHeight != minFillHeight;
 }
 
 /// Information-rich: the edge to drag, "Live now", "For you", then the

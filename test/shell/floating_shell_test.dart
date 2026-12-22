@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
@@ -277,6 +278,7 @@ void main() {
       Map<String, Object> values = const {},
       LiveKitCallController? call,
       List<Room> live = const [],
+      double textScale = kDefaultTextScale,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -284,7 +286,11 @@ void main() {
 
       SharedPreferences.setMockInitialValues(values);
       final prefs = await SharedPreferences.getInstance();
-      final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        textScale: textScale,
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -1159,29 +1165,38 @@ void main() {
         call: _Call(),
         live: calls,
       );
-      expect(card(tester), kMinRoomCardHeight + kCallTileHeight);
+      expect(
+        card(tester),
+        kMinRoomCardHeight + kCallTileHeight * kDefaultTextScale,
+      );
       final tile = tester.getRect(find.byKey(const Key('call_tile')));
-      expect(tile.height, lessThanOrEqualTo(kCallTileHeight));
+      expect(
+        tile.height,
+        lessThanOrEqualTo(kCallTileHeight * kDefaultTextScale),
+      );
       expect(tester.getRect(find.byType(RoomCard)).bottom, tile.bottom);
     });
 
-    testWidgets('a call leaves the account card whole in a very low window', (
-      tester,
-    ) async {
-      const size = Size(1440, 340);
-      await pump(
+    for (final (scale, height) in [(kDefaultTextScale, 340.0), (1.5, 380.0)]) {
+      testWidgets('a call leaves the account card whole at text size $scale', (
         tester,
-        size: size,
-        layout: AppLayout.informationRich,
-        call: _Call(),
-        live: [client.getRoomById(_loose)!],
-      );
-      expect(tester.takeException(), isNull);
-      expect(
-        tester.getRect(find.byKey(const Key('user_card'))).bottom,
-        lessThanOrEqualTo(size.height - kCardMargin),
-      );
-    });
+      ) async {
+        final size = Size(1440, height);
+        await pump(
+          tester,
+          size: size,
+          layout: AppLayout.informationRich,
+          textScale: scale,
+          call: _Call(),
+          live: [client.getRoomById(_loose)!],
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(find.byKey(const Key('user_card'))).bottom,
+          lessThanOrEqualTo(size.height - kCardMargin),
+        );
+      });
+    }
   });
 
   group('card widths', () {
