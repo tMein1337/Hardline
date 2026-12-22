@@ -21,6 +21,7 @@ import '../../voice/wayland_screencast.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
+import '../widgets/settings_menu_button.dart';
 import 'call_view_settings.dart';
 import '../../../l10n/l10n.dart';
 
@@ -440,6 +441,15 @@ class _DeviceSection extends StatelessWidget {
   final AudioDeviceRef? selected;
   final ValueChanged<AudioDeviceRef?> onChanged;
 
+  String _labelOf(String? deviceId) {
+    if (deviceId == null) return l10n.systemDefault;
+    final device = devices.firstWhere(
+      (d) => d.deviceId == deviceId,
+      orElse: () => selected!,
+    );
+    return device.label.isEmpty ? device.deviceId : device.label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -464,60 +474,19 @@ class _DeviceSection extends StatelessWidget {
             style: context.text.subtitle.copyWith(color: colors.voiceError),
           )
         else
-          Container(
-            decoration: BoxDecoration(
-              color: colors.inputBackground,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: colors.inputBorder),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                dropdownColor: colors.floatingSurface,
-                // Keyed by device id rather than the object: the list is
-                // rebuilt on every hotplug, so identity comparison would drop
-                // the selection whenever a device appears or disappears.
-                value: selected?.deviceId,
-                items: [
-                  // A real entry rather than a `hint`. It was a hint, which
-                  // meant two things went wrong at once: it drew in the muted
-                  // hint style while every device below it drew in the body
-                  // style — so "System default" looked disabled — and there
-                  // was no way to choose it, because nothing in a dropdown can
-                  // select the hint. Every fresh install starts here, with
-                  // nothing remembered, and could leave but never come back.
-                  DropdownMenuItem(
-                    value: null,
-                    child: Text(
-                      l10n.systemDefault,
-                      style: context.text.messageBody,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  for (final device in devices)
-                    DropdownMenuItem(
-                      value: device.deviceId,
-                      child: Text(
-                        device.label.isEmpty ? device.deviceId : device.label,
-                        style: context.text.messageBody,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (deviceId) {
-                  // Null is the system-default entry, and `setInputDevice`
-                  // already takes a nullable ref: forgetting the remembered
-                  // device *is* going back to the default.
-                  if (deviceId == null) {
-                    onChanged(null);
-                    return;
-                  }
-                  onChanged(devices.firstWhere((d) => d.deviceId == deviceId));
-                },
-              ),
+          // By device id rather than the object: the list is rebuilt on every
+          // hotplug. Null is the system default, a real entry so that one can
+          // go back to it.
+          SettingsMenuButton<String?>(
+            key: ValueKey('settings_device_$label'),
+            expanded: true,
+            values: [null, for (final device in devices) device.deviceId],
+            selected: selected?.deviceId,
+            labelOf: _labelOf,
+            onChanged: (deviceId) => onChanged(
+              deviceId == null
+                  ? null
+                  : devices.firstWhere((d) => d.deviceId == deviceId),
             ),
           ),
       ],

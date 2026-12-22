@@ -4,11 +4,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_entry.dart';
 import '../common/mx_avatar.dart';
+import '../settings/encryption/sign_out_keys_dialog.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_section.dart';
 import '../settings/sync/settings_sync_ui.dart';
@@ -92,16 +94,22 @@ class PhoneYouTab extends ConsumerWidget {
             label: l10n.logOut,
             color: colors.danger,
             onTap: () async {
+              // Before any wait: a wider window replaces this page.
               final navigator = Navigator.of(context);
+              final actions = ref.read(accountActionsProvider.notifier);
+              final client = ref.read(clientProvider);
+              final confirmKeys = confirmKeysFrom(context);
               final choice = await askSignOut(context, ref, userId: userId);
-              if (choice == null || !navigator.mounted) return;
+              if (choice == null || !await confirmKeys(client)) return;
+              if (!navigator.mounted) return;
               await signOutKeeping(
                 navigator.context,
                 account: userId,
                 keep: choice.keepSettings,
-                signOut: ref
-                    .read(accountActionsProvider.notifier)
-                    .signOutActive,
+                signOut: ({required keepSettings}) => actions.signOutActive(
+                  keepSettings: keepSettings,
+                  keysConfirmed: true,
+                ),
               );
             },
           ),

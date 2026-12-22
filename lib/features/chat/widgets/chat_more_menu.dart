@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
+import '../highlight_provider.dart';
 import '../../common/context_card.dart';
 import '../../../core/util/display_name.dart';
 import '../../rooms/room_widgets/room_widgets_dialog.dart';
@@ -155,7 +156,7 @@ void jumpToFirstUnread(BuildContext host, WidgetRef ref, Room room) {
     )?.showSnackBar(SnackBar(content: Text(l10n.nothingUnreadHere)));
     return;
   }
-  jumpToMessage(ref, room.id, marker, deep: true);
+  jumpToMessage(ref, room.id, marker, target: JumpTarget.lastRead);
 }
 
 /// Asks for a day and scrolls to the first message of it, found by the
@@ -183,7 +184,7 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
       DateTime(day.year, day.month, day.day).millisecondsSinceEpoch,
       Direction.f,
     );
-    jumpToMessage(ref, room.id, found.eventId, deep: true);
+    jumpToMessage(ref, room.id, found.eventId, target: JumpTarget.dayStart);
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(content: Text(l10n.couldNotFindDay(error))),

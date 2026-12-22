@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/encryption/room_keys_card.dart';
 import 'package:hardline/features/settings/widgets/text_prompt.dart';
 
@@ -11,7 +12,10 @@ import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 
+import '../support/fake_matrix.dart';
+
 Widget _app(Widget child) => ProviderScope(
+  overrides: [clientProvider.overrideWithValue(FakeMatrixClient())],
   child: MaterialApp(
     theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
     home: Scaffold(

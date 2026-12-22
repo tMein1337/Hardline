@@ -484,8 +484,7 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
     return Hoverable(
       key: Key('media_photo_${message.eventId}'),
       // Deep: the tab lists messages from far back in the room.
-      onTap: () =>
-          jumpToMessage(ref, message.roomId, message.eventId, deep: true),
+      onTap: () => jumpToMessage(ref, message.roomId, message.eventId),
       builder: (context, hovered) => ClipPath(
         clipper: ShapeBorderClipper(shape: context.shapes.row()),
         child: Stack(
@@ -528,8 +527,7 @@ class _MediaRow extends ConsumerWidget {
     return Hoverable(
       key: Key('media_row_${message.eventId}'),
       // Deep: the tab lists messages from far back in the room.
-      onTap: () =>
-          jumpToMessage(ref, message.roomId, message.eventId, deep: true),
+      onTap: () => jumpToMessage(ref, message.roomId, message.eventId),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

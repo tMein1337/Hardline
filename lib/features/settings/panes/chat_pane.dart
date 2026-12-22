@@ -10,8 +10,8 @@ import '../../chat/message_drafts.dart';
 import '../../chat/packs/pack_editor.dart';
 import '../../chat/packs/pack_store.dart';
 import '../../chat/spellcheck/spell_check.dart';
-import '../../../theme/theme_context.dart';
 import '../widgets/settings_layout.dart';
+import '../widgets/settings_menu_button.dart';
 import 'link_preview_settings.dart';
 import 'chat_floating.dart';
 import 'search_settings.dart';
@@ -270,7 +270,6 @@ class _SpellingLanguageState extends State<_SpellingLanguage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return FutureBuilder<List<String>>(
       future: _languages,
       builder: (context, snapshot) {
@@ -278,36 +277,20 @@ class _SpellingLanguageState extends State<_SpellingLanguage> {
         if (widget.selected.isNotEmpty && !tags.contains(widget.selected)) {
           tags.insert(0, widget.selected);
         }
-        Widget label(String text) => Text(
-          text,
-          style: context.text.messageBody,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        );
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
           child: SettingsRow(
             title: l10n.language,
-            trailing: SizedBox(
-              width: 200,
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  key: const Key('settings_spell_language'),
-                  isExpanded: true,
-                  dropdownColor: colors.floatingSurface,
-                  value: widget.selected,
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: label(
-                        l10n.systemSystemLanguageTag(systemLanguageTag()),
-                      ),
-                    ),
-                    for (final tag in tags)
-                      DropdownMenuItem(value: tag, child: label(tag)),
-                  ],
-                  onChanged: (tag) => widget.onChanged(tag ?? ''),
-                ),
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: SettingsMenuButton<String>(
+                key: const Key('settings_spell_language'),
+                values: ['', ...tags],
+                selected: widget.selected,
+                labelOf: (tag) => tag.isEmpty
+                    ? l10n.systemSystemLanguageTag(systemLanguageTag())
+                    : tag,
+                onChanged: widget.onChanged,
               ),
             ),
           ),

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,7 @@ import '../pinned_messages.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
 import '../threads/open_thread.dart';
+import '../threads/thread_summary.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import 'date_separator.dart';
@@ -36,20 +38,20 @@ const _highlightDuration = Duration(milliseconds: 2500);
 
 /// Pages pulled while hunting for a message that is not loaded yet.
 ///
-/// The activity summary only ever points at something inside its "recent"
-/// window, so the target is almost always on the first page already. This is
-/// the ceiling for the case where it is not, so a jump to something the room
-/// has long since scrolled past stops rather than paginating to the start of
-/// history.
+/// Most jumps go somewhere near, and paging keeps one unbroken list. Anything
+/// further back is opened on its own, with the history around it.
 const _maxRevealPages = 4;
 
-/// The same for a jump to a date or to the first unread message: 2,000
-/// events, a few seconds on a busy room, where giving up early would leave
-/// the jump doing nothing at all.
-const _maxDeepRevealPages = 40;
+/// How many pages a jump looks through for a row next to an event that has
+/// none of its own.
+const _maxBesidePages = 10;
 
-/// Frames to wait for the target row to be laid out before giving up.
-const _maxRevealFrames = 3;
+/// The same when the history around the message cannot be fetched (offline):
+/// 2,000 events, most of them likely in the store.
+const _maxOfflineRevealPages = 40;
+
+/// How many screens to look through for the target row once it is loaded.
+const _maxRevealSteps = 60;
 
 class MessageList extends ConsumerStatefulWidget {
   const MessageList({
@@ -71,7 +73,17 @@ class MessageList extends ConsumerStatefulWidget {
 }
 
 class _MessageListState extends ConsumerState<MessageList> {
-  final _scroll = ScrollController();
+  /// Replaced when the list starts over: see [_followWindow].
+  var _scroll = ScrollController();
+
+  /// [TimelineController.window] as [_scroll] belongs to.
+  Object? _window;
+
+  /// Which part of the list in [TimelineController.window] keeps its place.
+  final _windowCenter = GlobalKey();
+
+  /// Counts the jumps, so that a newer one ends the one under way.
+  int _reveals = 0;
 
   /// Attached to the highlighted row only, so `ensureVisible` has something to
   /// aim at. One key rather than one per row: only one message is ever the
@@ -143,6 +155,8 @@ class _MessageListState extends ConsumerState<MessageList> {
     // The controller notifies on every timeline change, which is exactly when
     // "the newest event" can have moved.
     _controller.addListener(_onTimelineChanged);
+    _window = _controller.window;
+    _awayFromNewest.value = _window != null;
     _markReadIfLooking();
     _scheduleFill();
     // Every change counts, not only coming back: losing focus or hiding
@@ -156,7 +170,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // chat panel — is already sitting in the provider when we mount.
     final pending = ref.read(highlightedEventProvider);
     if (pending != null && pending.roomId == widget.roomId) {
-      unawaited(_reveal(pending.eventId, deep: pending.deep));
+      unawaited(_reveal(pending));
     }
   }
 
@@ -165,7 +179,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     _highlightTimer?.cancel();
     _lifecycle?.dispose();
     _inView.set(widget.roomId, this, looking: false);
-    _controller.removeListener(_onTimelineChanged);
+    _controller
+      ..setReading(this, reading: false)
+      ..removeListener(_onTimelineChanged);
     _receipts.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
@@ -178,6 +194,16 @@ class _MessageListState extends ConsumerState<MessageList> {
   final _awayFromNewest = ValueNotifier(false);
 
   void _toNewest() {
+    // A jump still loading must not take the list away again later.
+    _reveals++;
+    _revealing = false;
+    _fadeHighlight();
+    if (ref.read(highlightedEventProvider)?.roomId == widget.roomId) {
+      ref.read(highlightedEventProvider.notifier).clear();
+    }
+    final inHistory = _controller.window != null;
+    _controller.returnToNewest();
+    if (inHistory) return;
     if (!_scroll.hasClients) return;
     unawaited(
       _scroll.animateTo(
@@ -192,8 +218,11 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (_scroll.hasClients) {
       final position = _scroll.position;
       _awayFromNewest.value =
+          _controller.window != null ||
           position.pixels > position.viewportDimension * 1.5;
+      _controller.setReading(this, reading: !isAtNewestEnd(position));
     }
+    if (_backAtNewest()) return;
     _maybePaginate();
     // Scrolling back down to the newest end is the other way somebody reads
     // what arrived while they were up in history.
@@ -202,9 +231,125 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   void _onTimelineChanged() {
     if (!mounted) return;
+    _followWindow();
+    _followNewest();
     _markReadIfLooking();
     _scheduleFill();
   }
+
+  /// Whether the history shown reached the newest message at the last change.
+  bool _reachedNewest = false;
+
+  bool _followScheduled = false;
+
+  /// Lets new messages push the list up in history too, where they are added
+  /// below what is in view. That stays open at its newest end while another
+  /// list reads in it; see [_backAtNewest].
+  void _followNewest() {
+    final reached = _controller.window != null && _controller.reachesNewest;
+    // A page that has just joined the newest messages is still to be read.
+    final followed = reached && _reachedNewest;
+    _reachedNewest = reached;
+    if (!followed ||
+        _followScheduled ||
+        _revealing ||
+        !_scroll.hasClients ||
+        !isAtNewestEnd(_scroll.position)) {
+      return;
+    }
+    final scroll = _scroll;
+    final before = scroll.position.minScrollExtent;
+    _followScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followScheduled = false;
+      if (!mounted ||
+          _revealing ||
+          !identical(scroll, _scroll) ||
+          !scroll.hasClients) {
+        return;
+      }
+      final position = scroll.position;
+      final added = before - position.minScrollExtent;
+      // Moving the list would cut off a drag or a fling.
+      if (added <= 0 || position.isScrollingNotifier.value) return;
+      position.jumpTo(position.pixels - added);
+    });
+  }
+
+  /// Starts over at the newest end when the timeline shows another stretch of
+  /// history. A new scroll controller, since the old position means nothing
+  /// there; the old one is still attached until the list has been rebuilt.
+  void _followWindow() {
+    final window = _controller.window;
+    if (identical(window, _window)) return;
+    _window = window;
+    _reachedNewest = false;
+    final old = _scroll..removeListener(_onScroll);
+    _awaitingRest = false;
+    _scroll = ScrollController(
+      keepScrollOffset: false,
+      initialScrollOffset: _fromNewest,
+    )..addListener(_onScroll);
+    _fromNewest = 0;
+    _awayFromNewest.value = window != null;
+    _controller.setReading(this, reading: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  /// Leaves history that was jumped to once it has been read down to the
+  /// newest message, so that new ones push the list up again. Looks the same:
+  /// both end with the same messages. Only ask when the list is laid out.
+  bool _backAtNewest() {
+    if (_controller.window == null ||
+        !_controller.reachesNewest ||
+        _revealing ||
+        _controller.othersReading(this) ||
+        !_scroll.hasClients ||
+        !isAtNewestEnd(_scroll.position)) {
+      return false;
+    }
+    // A new list would cut off the drag or the fling.
+    final scrolling = _scroll.position.isScrollingNotifier;
+    if (scrolling.value) {
+      if (_awaitingRest) return false;
+      _awaitingRest = true;
+      void atRest() {
+        if (scrolling.value) return;
+        scrolling.removeListener(atRest);
+        _awaitingRest = false;
+        if (mounted) _backAtNewest();
+      }
+
+      scrolling.addListener(atRest);
+      return false;
+    }
+    final window = _controller.window;
+    // Not from here: this can be the middle of a layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Another jump may have begun since, or a sync have left a gap.
+      if (mounted &&
+          !_revealing &&
+          identical(window, _controller.window) &&
+          _controller.reachesNewest &&
+          !_controller.othersReading(this) &&
+          _scroll.hasClients &&
+          isAtNewestEnd(_scroll.position)) {
+        final position = _scroll.position;
+        _fromNewest = math.max(0, position.pixels - position.minScrollExtent);
+        _controller.showNewest();
+        _fromNewest = 0;
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+    return true;
+  }
+
+  /// How far from the newest end the next list starts, so that what is read
+  /// stays where it is.
+  double _fromNewest = 0;
+
+  /// Whether [_backAtNewest] waits for the list to stop moving.
+  bool _awaitingRest = false;
 
   bool _fillScheduled = false;
 
@@ -222,13 +367,21 @@ class _MessageListState extends ConsumerState<MessageList> {
       _fillScheduled = false;
       if (!mounted) return;
       final controller = _controller;
-      if (controller.status != TimelineStatus.ready ||
-          controller.isLoadingMore ||
-          !controller.canLoadMore ||
-          controller.historyStalled) {
-        return;
+      if (controller.status != TimelineStatus.ready) return;
+      // Rows added below take the list away from the end without a scroll.
+      if (_scroll.hasClients) {
+        controller.setReading(this, reading: !isAtNewestEnd(_scroll.position));
       }
-      _maybePaginate();
+      if (_backAtNewest()) return;
+      final older =
+          !controller.isLoadingMore &&
+          controller.canLoadMore &&
+          !controller.historyStalled;
+      final newer =
+          !controller.reachesNewest &&
+          !controller.isLoadingNewer &&
+          !controller.newerStalled;
+      if (older || newer) _maybePaginate();
     });
     // Nothing else may be drawing, and a post-frame callback waits for a frame.
     WidgetsBinding.instance.scheduleFrame();
@@ -239,7 +392,13 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (_controller.status != TimelineStatus.ready) return;
     // Before the first layout there is no scroll position, and the list
     // starts pinned to the newest end — so "no clients yet" is at the bottom.
-    final atBottom = !_scroll.hasClients || isAtNewestEnd(_scroll.position);
+    // History that was jumped to is not the newest end, wherever it is
+    // scrolled, until it has been read down to there.
+    // Nor is where a jump passes through.
+    final atBottom =
+        _controller.reachesNewest &&
+        !_revealing &&
+        (!_scroll.hasClients || isAtNewestEnd(_scroll.position));
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
     // A reaction moves no read receipt, so Home's "For you" is told directly
     // that this room has been looked at, and is still being looked at.
@@ -256,82 +415,229 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (!_scroll.hasClients) return;
     // reverse: true means scrolling up towards older messages *increases*
     // pixels, so maxScrollExtent is the top of history.
-    final distanceToTop =
-        _scroll.position.maxScrollExtent - _scroll.position.pixels;
-    if (distanceToTop > _paginationThreshold) return;
-
-    unawaited(_controller.loadMore());
+    final position = _scroll.position;
+    if (position.maxScrollExtent - position.pixels <= _paginationThreshold) {
+      unawaited(_controller.loadMore());
+    }
+    if (!_controller.reachesNewest &&
+        position.pixels - position.minScrollExtent <= _paginationThreshold) {
+      unawaited(_controller.loadNewer());
+    }
   }
 
   /// Scrolls to [eventId] and marks it.
-  ///
-  /// The list is a `ListView.builder` with no fixed extent, so there is no
-  /// offset to scroll to directly. The two-step below is what avoids pulling in
-  /// a positioned-list package for one screen: aim with the delegate's own
-  /// extent estimate, then let `ensureVisible` correct it once the real row has
-  /// been laid out.
-  Future<void> _reveal(String eventId, {bool deep = false}) async {
+  Future<void> _reveal(HighlightRequest request) async {
+    final eventId = request.eventId;
+    final reveal = ++_reveals;
+    final returns = _controller.returns;
+    _revealing = true;
+    _controller.cancelOpening(except: eventId);
+    try {
+      await _revealAs(reveal, returns, request);
+    } finally {
+      if (mounted && reveal == _reveals) {
+        _revealing = false;
+        _fadeHighlight();
+        // Ended by going back: it must not start over later.
+        if (returns != _controller.returns &&
+            ref.read(highlightedEventProvider)?.eventId == eventId) {
+          ref.read(highlightedEventProvider.notifier).clear();
+        }
+        _markReadIfLooking();
+        // Nothing else asks whether the jump ended at the newest message.
+        _scheduleFill();
+      }
+    }
+  }
+
+  /// Whether a jump is under way, whose scrolling is not the user's.
+  bool _revealing = false;
+
+  Future<void> _revealAs(
+    int reveal,
+    int returns,
+    HighlightRequest request,
+  ) async {
+    final eventId = request.eventId;
     final controller = _controller;
+    bool gone() =>
+        !mounted || reveal != _reveals || returns != controller.returns;
 
     // Jumping from another room mounts this list and the timeline at the same
     // moment, so on arrival there is usually nothing loaded yet. Hunting now
     // would find no event, see `canLoadMore` false because there is no timeline
     // to page, and give up before the room had opened.
     await _awaitTimeline(controller);
-    if (!mounted || controller.status != TimelineStatus.ready) return;
+    if (gone() || controller.status != TimelineStatus.ready) return;
 
     // A message in a thread has no row here: it is shown in its thread.
-    final rootId = controller.threadRootOfLoaded(eventId);
-    if (rootId != null) {
+    Future<bool> openedThread(String? rootId) async {
+      if (rootId == null || request.target != JumpTarget.message) return false;
       ref.read(highlightedEventProvider.notifier).clear();
+      // The jump ends here: what follows can be a dialog, and lasts until
+      // that is closed.
+      _revealing = false;
+      _fadeHighlight();
+      _markReadIfLooking();
       await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
-      return;
+      return true;
+    }
+
+    if (await openedThread(controller.threadRootOfLoaded(eventId))) return;
+
+    // Somewhere else in history: the newest messages may have it.
+    if (controller.window != null && controller.indexNearEvent(eventId) < 0) {
+      if (controller.liveTimeline!.events.any((e) => e.eventId == eventId)) {
+        controller.showNewest();
+      }
     }
 
     // The message may be older than the first page. Pull history until it turns
     // up, or until there is no more to pull.
-    var index = controller.indexOfEvent(eventId);
-    final pages = deep ? _maxDeepRevealPages : _maxRevealPages;
-    for (var page = 0; index < 0 && page < pages; page++) {
-      if (!controller.canLoadMore) break;
-      await controller.loadMore();
-      if (!mounted) return;
-      index = controller.indexOfEvent(eventId);
+    Future<void> hunt(int pages) async {
+      for (var page = 0; page < pages; page++) {
+        if (controller.indexNearEvent(eventId) >= 0 ||
+            !controller.canLoadMore ||
+            controller.historyStalled) {
+          return;
+        }
+        if (controller.isLoadingMore) {
+          await _awaitPage(controller);
+        } else {
+          await controller.loadMore();
+        }
+        if (gone()) return;
+      }
+    }
+
+    if (controller.window == null) await hunt(_maxRevealPages);
+    if (gone()) return;
+
+    // Too far back to page to: open the history around it instead.
+    if (controller.indexNearEvent(eventId) < 0) {
+      // A message in a thread opens the thread, and leaves the room where it
+      // is.
+      if (request.target == JumpTarget.message) {
+        await controller.fetchEvent(eventId);
+        if (gone()) return;
+        final found = controller.knownOriginal(eventId);
+        if (found != null && await openedThread(threadRootIdOf(found))) return;
+      }
+      final result = await controller.openAround(eventId);
+      if (gone()) return;
+      // What is open stays open unless the message can be paged to.
+      final pageable =
+          result == AroundResult.unreachable &&
+          (controller.window == null || await controller.isStored(eventId));
+      if (gone()) return;
+      if (pageable) {
+        controller.showNewest();
+        await hunt(_maxOfflineRevealPages);
+        if (gone()) return;
+      }
+    }
+    if (await openedThread(controller.threadRootOfLoaded(eventId))) return;
+
+    // Nothing drawn on the side that was asked for, such as the start of a
+    // day full of call events: look a little further.
+    final newer = request.target == JumpTarget.dayStart;
+    for (var page = 0; page < _maxBesidePages; page++) {
+      if (!controller.lacksRowBeside(eventId, newer: newer)) break;
+      if (newer) {
+        if (controller.reachesNewest || controller.newerStalled) break;
+        if (controller.isLoadingNewer) {
+          await _awaitUntil(controller, () => !controller.isLoadingNewer);
+        } else {
+          await controller.loadNewer();
+        }
+      } else {
+        if (!controller.canLoadMore || controller.historyStalled) break;
+        if (controller.isLoadingMore) {
+          await _awaitPage(controller);
+        } else {
+          await controller.loadMore();
+        }
+      }
+      if (gone()) return;
     }
 
     // Mark it even when it could not be found: the wash is what identifies the
     // message once the user scrolls to it themselves, and marking nothing would
     // make a failed jump indistinguishable from a jump to the wrong place.
-    _setHighlight(eventId);
+    final index = controller.indexNearEvent(eventId, newerFirst: newer);
+    _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
-    if (index < 0) return;
-
-    // Aim. `maxScrollExtent` on a builder-backed list is extrapolated from the
-    // children built so far, which is exactly the average-row estimate wanted
-    // here — approximate, and corrected in the next step.
-    if (_scroll.hasClients && controller.items.isNotEmpty) {
-      final estimate =
-          _scroll.position.maxScrollExtent * index / controller.items.length;
-      _scroll.jumpTo(estimate.clamp(0.0, _scroll.position.maxScrollExtent));
-    }
-
-    // Correct. The row is only laid out once the aimed-at region has been
-    // built, which is a frame or two away.
-    for (var frame = 0; frame < _maxRevealFrames; frame++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-
-      final target = _highlightKey.currentContext;
-      if (target == null || !target.mounted) continue;
-      await Scrollable.ensureVisible(
-        target,
-        alignment: 0.5,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-      );
-      return;
-    }
+    if (index >= 0) await _scrollToHighlight(index, gone);
   }
+
+  /// Brings the highlighted row, at [index], to the middle.
+  ///
+  /// The list builds its rows lazily and they have no fixed height, so there
+  /// is no offset to scroll to directly. This is what avoids pulling in a
+  /// positioned-list package for one screen: aim with the list's own estimate
+  /// of its length, look around there if the row is not among those built,
+  /// then let `ensureVisible` correct it.
+  Future<void> _scrollToHighlight(int index, bool Function() gone) async {
+    Future<bool> built() async {
+      await WidgetsBinding.instance.endOfFrame;
+      return !gone() && (_highlightKey.currentContext?.mounted ?? false);
+    }
+
+    // A list that has just been replaced has no position before this.
+    if (!await built()) {
+      if (gone() || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final count = _controller.items.length;
+      final anchor = _controller.window == null
+          ? 0
+          : _controller.windowAnchorIndex;
+      // Rows before the anchor lie at negative offsets.
+      final aim = index >= anchor
+          ? position.maxScrollExtent * (index - anchor) / (count - anchor)
+          : position.minScrollExtent * (anchor - index) / anchor;
+      _scroll.jumpTo(
+        aim.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+
+      // Further and further away from there, in both directions.
+      var found = await built();
+      for (var step = 1; !found && step <= _maxRevealSteps; step++) {
+        if (gone() || !_scroll.hasClients) return;
+        final position = _scroll.position;
+        final away = position.viewportDimension * ((step + 1) ~/ 2);
+        final target = aim + (step.isOdd ? away : -away);
+        if (target > position.maxScrollExtent + position.viewportDimension ||
+            target < position.minScrollExtent - position.viewportDimension) {
+          continue;
+        }
+        _scroll.jumpTo(
+          target.clamp(position.minScrollExtent, position.maxScrollExtent),
+        );
+        found = await built();
+      }
+      if (!found) {
+        // Better near it than wherever the search ended.
+        if (!gone() && _scroll.hasClients) {
+          final position = _scroll.position;
+          _scroll.jumpTo(
+            aim.clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        }
+        return;
+      }
+    }
+    if (gone()) return;
+    await Scrollable.ensureVisible(
+      _highlightKey.currentContext!,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Waits for the page of history that is already on its way.
+  Future<void> _awaitPage(TimelineController controller) =>
+      _awaitUntil(controller, () => !controller.isLoadingMore);
 
   /// Waits for the timeline's first page, or gives up.
   ///
@@ -339,14 +645,20 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// second or more, and spinning frames to find out would burn a whole core to
   /// learn nothing. The timeout is the escape hatch for a room that never
   /// resolves, where a jump that quietly does nothing beats one that hangs.
-  Future<void> _awaitTimeline(TimelineController controller) async {
-    if (controller.status != TimelineStatus.loading) return;
+  Future<void> _awaitTimeline(TimelineController controller) => _awaitUntil(
+    controller,
+    () => controller.status != TimelineStatus.loading,
+  );
+
+  Future<void> _awaitUntil(
+    TimelineController controller,
+    bool Function() reached,
+  ) async {
+    if (reached()) return;
 
     final ready = Completer<void>();
     void check() {
-      if (controller.status != TimelineStatus.loading && !ready.isCompleted) {
-        ready.complete();
-      }
+      if (reached() && !ready.isCompleted) ready.complete();
     }
 
     controller.addListener(check);
@@ -362,9 +674,63 @@ class _MessageListState extends ConsumerState<MessageList> {
   void _setHighlight(String eventId) {
     _highlightTimer?.cancel();
     setState(() => _highlightedEventId = eventId);
+  }
+
+  /// Takes the mark away again after a while. Not from when it was set: the
+  /// row can take a while to be found, and is found by its mark.
+  void _fadeHighlight() {
+    if (_highlightedEventId == null || (_highlightTimer?.isActive ?? false)) {
+      return;
+    }
     _highlightTimer = Timer(_highlightDuration, () {
       if (mounted) setState(() => _highlightedEventId = null);
     });
+  }
+
+  /// The list while it shows history far back, which grows at both ends.
+  ///
+  /// Rows added at the newest end of an ordinary list push everything else
+  /// up. Here they go into a list of their own on the other side of the
+  /// scroll view's center, at negative offsets, and what is on screen stays.
+  Widget _windowed(
+    TimelineController controller,
+    Widget Function(int index) row,
+    Widget Function() oldest,
+  ) {
+    final count = controller.items.length;
+    final anchor = controller.windowAnchorIndex;
+    final padding = widget.padding;
+    return CustomScrollView(
+      controller: _scroll,
+      reverse: true,
+      center: _windowCenter,
+      slivers: [
+        SliverPadding(
+          padding: padding.copyWith(top: 0),
+          sliver: SliverList.builder(
+            itemCount: anchor + (controller.reachesNewest ? 0 : 1),
+            itemBuilder: (context, index) => index < anchor
+                ? row(anchor - 1 - index)
+                : controller.newerStalled && !controller.isLoadingNewer
+                ? HistoryResume(
+                    newer: true,
+                    onPressed: () =>
+                        unawaited(controller.loadNewer(resume: true)),
+                  )
+                : const HistoryLoader(),
+          ),
+        ),
+        SliverPadding(
+          key: _windowCenter,
+          padding: padding.copyWith(bottom: 0),
+          sliver: SliverList.builder(
+            itemCount: count - anchor + 1,
+            itemBuilder: (context, index) =>
+                anchor + index == count ? oldest() : row(anchor + index),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -387,7 +753,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // list existed is picked up in initState instead.
     ref.listen(highlightedEventProvider, (_, request) {
       if (request == null || request.roomId != widget.roomId) return;
-      unawaited(_reveal(request.eventId, deep: request.deep));
+      unawaited(_reveal(request));
     });
 
     // ListenableBuilder rather than provider state: the timeline changes far
@@ -412,61 +778,68 @@ class _MessageListState extends ConsumerState<MessageList> {
         final items = controller.items;
         final readMarks = controller.readMarks;
 
+        Widget row(int index) {
+          final item = items[index];
+          final highlighted = item.key == _highlightedEventId;
+
+          return switch (item) {
+            MessageItem() => MessageTile(
+              key: ValueKey(item.key),
+              event: item.event,
+              original: item.original,
+              edited: item.edited,
+              reactions: item.reactions,
+              thread: item.thread,
+              showHeader: item.showHeader,
+              highlighted: highlighted,
+              // The scroll target, and only on the one row that is it.
+              anchorKey: highlighted ? _highlightKey : null,
+              readMarks: showReadMarks ? readMarks[item.key] ?? const [] : null,
+              pinned: pins.contains(item.original.eventId),
+              verification: item.verification,
+            ),
+            SystemItem() => KeyedSubtree(
+              key: ValueKey(item.key),
+              child: SystemEventTile(
+                key: highlighted ? _highlightKey : null,
+                event: item.event,
+                declinedBy: item.declinedBy,
+              ),
+            ),
+            DateSeparatorItem() => DateSeparator(
+              key: ValueKey(item.key),
+              date: item.date,
+            ),
+          };
+        }
+
+        // The far end of the list: the loader or the start-of-history block.
+        Widget oldest() {
+          if (!controller.canLoadMore) {
+            return ChannelWelcome(roomName: widget.roomName);
+          }
+          return controller.historyStalled && !controller.isLoadingMore
+              ? HistoryResume(
+                  onPressed: () => unawaited(controller.loadMore(resume: true)),
+                )
+              : const HistoryLoader();
+        }
+
+        final window = controller.window;
         final list = Scrollbar(
+          key: ObjectKey(window),
           controller: _scroll,
-          child: ListView.builder(
-            controller: _scroll,
-            reverse: true,
-            padding: widget.padding,
-            // One extra row at the end (visually the top) for the loader or
-            // the start-of-history block.
-            itemCount: items.length + 1,
-            itemBuilder: (context, index) {
-              if (index == items.length) {
-                if (!controller.canLoadMore) {
-                  return ChannelWelcome(roomName: widget.roomName);
-                }
-                return controller.historyStalled && !controller.isLoadingMore
-                    ? HistoryResume(
-                        onPressed: () =>
-                            unawaited(controller.loadMore(resume: true)),
-                      )
-                    : const HistoryLoader();
-              }
-
-              final item = items[index];
-              final highlighted = item.key == _highlightedEventId;
-
-              return switch (item) {
-                MessageItem() => MessageTile(
-                  key: ValueKey(item.key),
-                  event: item.event,
-                  original: item.original,
-                  edited: item.edited,
-                  reactions: item.reactions,
-                  thread: item.thread,
-                  showHeader: item.showHeader,
-                  highlighted: highlighted,
-                  // The scroll target, and only on the one row that is it.
-                  anchorKey: highlighted ? _highlightKey : null,
-                  readMarks: showReadMarks
-                      ? readMarks[item.key] ?? const []
-                      : null,
-                  pinned: pins.contains(item.original.eventId),
-                  verification: item.verification,
+          child: window != null
+              ? _windowed(controller, row, oldest)
+              : ListView.builder(
+                  controller: _scroll,
+                  reverse: true,
+                  padding: widget.padding,
+                  // One extra row at the end, visually the top.
+                  itemCount: items.length + 1,
+                  itemBuilder: (context, index) =>
+                      index == items.length ? oldest() : row(index),
                 ),
-                SystemItem() => SystemEventTile(
-                  key: ValueKey(item.key),
-                  event: item.event,
-                  declinedBy: item.declinedBy,
-                ),
-                DateSeparatorItem() => DateSeparator(
-                  key: ValueKey(item.key),
-                  date: item.date,
-                ),
-              };
-            },
-          ),
         );
         return Stack(
           children: [

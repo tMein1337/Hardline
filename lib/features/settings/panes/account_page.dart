@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client;
 
 import '../../phone/phone_layout.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -24,6 +25,7 @@ import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
 import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
+import '../encryption/sign_out_keys_dialog.dart';
 import '../profile_controller.dart';
 import '../sync/settings_sync_ui.dart';
 import '../widgets/settings_layout.dart';
@@ -431,25 +433,40 @@ class _AccountRow extends ConsumerWidget {
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
+        // Before any wait: this row can be gone after it.
         final navigator = Navigator.of(context);
+        final actions = ref.read(accountActionsProvider.notifier);
+        final client = ref.read(clientProvider);
+        final ask = confirmKeysFrom(context);
+        // Asked once, also when keeping the settings takes another try.
+        var confirmed = false;
+        Future<bool> confirmKeys(Client client) async =>
+            confirmed = confirmed || await ask(client);
         final choice = await askSignOut(
           context,
           ref,
           userId: entry.userId,
           account: current ? null : entry.label,
         );
-        if (choice == null || !context.mounted || !navigator.mounted) return;
-        final actions = ref.read(accountActionsProvider.notifier);
-        if (current) navigator.pop();
+        if (choice == null) return;
+        if (current) {
+          if (!await confirmKeys(client)) return;
+          if (context.mounted) Navigator.of(context).pop();
+        }
+        if (!navigator.mounted) return;
         await signOutKeeping(
           navigator.context,
           account: entry.label,
           keep: choice.keepSettings,
           signOut: ({required keepSettings}) => current
-              ? actions.signOutActive(keepSettings: keepSettings)
+              ? actions.signOutActive(
+                  keepSettings: keepSettings,
+                  keysConfirmed: true,
+                )
               : actions.signOutOther(
                   entry.storageKey,
                   keepSettings: keepSettings,
+                  confirmKeys: confirmKeys,
                 ),
         );
       },

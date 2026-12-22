@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/settings/panes/system_pane.dart';
 import 'package:hardline/features/settings/system/autostart.dart';
 import 'package:hardline/features/settings/system/network_prefs.dart';
+import 'package:hardline/features/settings/system/system_prefs.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -177,5 +180,71 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Export settings'), findsNothing);
+  });
+
+  testWidgets('the language is picked from a menu, also by keyboard', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    tester.view.physicalSize = const Size(1400, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, ref, _) => MaterialApp(
+            theme: ref.watch(themeDataProvider),
+            home: const Scaffold(body: SystemPane()),
+          ),
+        ),
+      ),
+    );
+    String? language() => container.read(systemPrefsProvider).language;
+    final button = find.byKey(const Key('settings_language'));
+    Finder inButton(String text) =>
+        find.descendant(of: button, matching: find.text(text));
+    expect(inButton('Same as the system'), findsOneWidget);
+    // Tab shows where it is, with a ring in the button's own shape.
+    BorderSide? ring() {
+      final material = tester.widget<Material>(
+        find.descendant(of: button, matching: find.byType(Material)).first,
+      );
+      return (material.shape as OutlinedBorder?)?.side;
+    }
+
+    final unfocused = ring();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(ring(), isNot(unfocused));
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    // The menu hangs under the button, right edges in line.
+    final menu = tester.getRect(find.byType(ContextMenuCard));
+    expect(menu.top, greaterThanOrEqualTo(tester.getRect(button).bottom));
+    expect(menu.right, moreOrLessEquals(tester.getRect(button).right));
+    await tester.tap(find.text('Deutsch'));
+    await tester.pumpAndSettle();
+    expect(language(), 'de');
+    expect(inButton('Deutsch'), findsOneWidget);
+    expect(find.byType(ContextMenuCard), findsNothing);
+
+    // Back to the first entry, the system's language, without the mouse.
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    // The menu starts at the current choice, one below it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(language(), isNull);
+    expect(inButton('Same as the system'), findsOneWidget);
   });
 }

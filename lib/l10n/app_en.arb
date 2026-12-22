@@ -234,6 +234,7 @@
   "back": "Back",
   "backCall": "Back to the call",
   "backHardline": "Back to Hardline",
+  "backingUpKeys": "Backing up keys…",
   "backSign": "Back to sign in",
   "background": "Background",
   "backgroundName": "Background for {name}",
@@ -1238,6 +1239,8 @@
   "enterHomeserverExampleMatrix": "Enter a homeserver, for example matrix.org",
   "enterPassphraseFileExported": "Enter the passphrase this file was exported with. Keys you already have stay as they are unless the file has a better copy.",
   "enterRecoveryKey": "Enter your recovery key.",
+  "enterRecoveryKeyButton": "Recovery key",
+  "enterRecoveryKeyFirst": "Enter your recovery key first.",
   "enterSendsHereSearch": "Enter sends here and the search stays open. Esc goes back to the results.",
   "enterStartsNewLine": "Enter starts a new line.",
   "enterToken": "Enter the token.",
@@ -1281,6 +1284,7 @@
   "exportChat2": "Export chat…",
   "exportEllipsis": "Export…",
   "exportFile": "Export to a file",
+  "exportKeys": "Export keys",
   "exportLabel": "Export",
   "exportRoomKeys": "Export room keys",
   "exportedCountRoomKeys": "Exported {count} room keys",
@@ -1591,6 +1595,7 @@
   "iHaveSavedSomewhere": "I have saved it somewhere safe",
   "imageCopied": "Image copied.",
   "importEllipsis": "Import…",
+  "importKeysAfterSigningIn": "Import the file under Settings › Sessions after you sign in again.",
   "importSettings": "Import",
   "importSettingsOtherAccount": "Its account settings belong to {userId} and are left out.",
   "@importSettingsOtherAccount": {
@@ -1846,6 +1851,7 @@
   "keyFileHasNo": "The key file has no keys in it.",
   "keyFileTooShort": "This key file is too short to be real.",
   "keyFileUsesVersion": "This key file uses a version Hardline does not understand.",
+  "keysExported": "Keys exported",
   "keyVirtualKey": "Key {virtualKey}",
   "@keyVirtualKey": {
     "placeholders": {
@@ -2010,9 +2016,13 @@
   },
   "loading": "Loading…",
   "loadingReply": "Loading reply…",
+  "loadNewerMessages": "Load newer messages",
   "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",
+  "logOutAnyway": "Log out anyway",
+  "logOutLosesMessages": "If you log out now, you may not be able to read some encrypted messages again.",
+  "notAllKeysBackedUp": "Not all keys are backed up",
   "onlyOnYourOwnDevice": "Only on your own device.",
   "openInRoom": "Open in {room}",
   "@openInRoom": {
@@ -4826,6 +4836,7 @@
     }
   },
   "you": "You",
+  "yourKeysNotBackedUp": "Your keys are not backed up",
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
@@ -4947,7 +4958,6 @@
   "@useSyncedAdds": {"placeholders": {"groups": {}}},
   "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
   "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them. Without the box below, those of this account are deleted.",
-  "logOutAnyway": "Log out anyway",
   "syncOtherHasNone": "{account} does not sync the settings you share here.",
   "@syncOtherHasNone": {
     "placeholders": {

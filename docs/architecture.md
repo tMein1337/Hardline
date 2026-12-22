@@ -70,6 +70,20 @@ restored, and afterwards either the login screen or the main shell.
 - **Preferences** are read once in `main()` and injected, so the first frame
   already has the right theme and account.
 
+## Jumping far back
+
+A jump pages up to 200 events back. Beyond that,
+`TimelineController.openAround` fetches the history around the message
+(`/context`) and shows it as a second timeline, the window, in place of the
+newest messages. Read receipts, threads and sending keep using the live
+timeline beside it.
+
+- The window pages in both directions. Once it overlaps with the live timeline
+  and has been read to its end, the list goes back to the live one.
+- It is never written to the store, which holds only the newest stretch.
+- One controller serves every list of a room, so a call's chat and the room
+  itself show the same window.
+
 ## Storage
 
 Everything an account keeps is in one SQLite file per account, under the app's
@@ -129,6 +143,24 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
   may wrap a request, and only one dialog is open at a time
   (`VerificationDialog.openDialogs`). Requests that arrive meanwhile wait and
   show on the corner card afterwards.
+
+## Room keys
+
+`core/matrix/key_backup.dart` closes gaps the SDK leaves between a session and
+the key backup on the homeserver.
+
+- **Locked messages:** `TimelineController` decrypts older pages again when it
+  loads them, since the SDK returns them from the store as they arrived, and
+  asks the backup for keys that are missing (`requestFromBackup`). It asks
+  again once the recovery key opens the backup, and after a failure with
+  growing pauses.
+- **Signing out** deletes the room keys on this computer, and `Client.logout`
+  backs up at most 50 of them first. `confirmKeysFrom`
+  (`settings/encryption/sign_out_keys_dialog.dart`) sends all of them before
+  and asks when that fails: enter the recovery key, export the keys (not in a
+  browser), or log out anyway. A session that signing in again replaces is
+  backed up without asking. Closing a browser tab without "Stay logged in"
+  backs up nothing more; its service worker cannot.
 
 ## Calls
 
