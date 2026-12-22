@@ -87,8 +87,9 @@ Future<void> createTheme(BuildContext context, WidgetRef ref) async {
     title: l10n.newTheme,
     description: l10n.startsCopyNameEvery(source.name),
     hint: l10n.themeName,
-    initial: '${source.name} (copy)',
+    initial: library.uniqueName('${source.name} (copy)'),
     confirmLabel: l10n.create,
+    validate: (name) => _nameError(ref, name),
   );
   if (name == null || name.isEmpty || !context.mounted) return;
 
@@ -252,6 +253,15 @@ class _ThemeRow extends ConsumerWidget {
       deleteTheme(context, ref, entry);
 }
 
+/// What is wrong with [name] for a theme, or null if it can be used.
+///
+/// The library would put a number behind a taken name instead of refusing it,
+/// which is right for an import but not for a name somebody just typed.
+String? _nameError(WidgetRef ref, String name, {String? exceptId}) =>
+    ref.read(themeLibraryProvider).isNameTaken(name, exceptId: exceptId)
+    ? l10n.themeNameTaken
+    : null;
+
 Future<void> renameTheme(
   BuildContext context,
   WidgetRef ref,
@@ -263,6 +273,7 @@ Future<void> renameTheme(
     initial: entry.name,
     hint: l10n.themeName,
     confirmLabel: l10n.rename2,
+    validate: (name) => _nameError(ref, name, exceptId: entry.id),
   );
   if (name == null || name.isEmpty) return;
   await ref.read(themeLibraryProvider.notifier).rename(entry.id, name);
