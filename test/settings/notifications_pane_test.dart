@@ -231,6 +231,49 @@ void main() {
     expect(hours().days, isNot(contains(6)));
   });
 
+  testWidgets('half a typed time is not saved for another Hardline window', (
+    tester,
+  ) async {
+    final other = FocusNode();
+    addTearDown(other.dispose);
+    await pump(
+      tester,
+      Column(
+        children: [
+          FocusScope(
+            child: Focus(focusNode: other, child: const SizedBox(height: 10)),
+          ),
+          const Expanded(
+            child: FocusScope(
+              child: Focus(autofocus: true, child: NotificationsPane()),
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('quiet_hours_start')),
+      matching: find.byType(TextField),
+    );
+    Duration start() => ProviderScope.containerOf(
+      tester.element(field),
+    ).read(quietHoursProvider).start;
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, '1');
+    other.requestFocus();
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 22));
+    expect(tester.widget<TextField>(field).controller!.text, '1');
+
+    // Back on the page at something else: that does end the typing.
+    Focus.of(tester.element(find.byType(NotificationsPane))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 1));
+  });
+
   testWidgets('arrow keys scroll a menu past a mouse that lies still', (
     tester,
   ) async {

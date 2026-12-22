@@ -144,21 +144,15 @@ class _TimeFieldState extends State<_TimeField> {
   late final _focus = FocusNode()..addListener(_focusChanged);
   bool _hovered = false;
 
-  /// The focus went because the whole window lost it; it comes back with it.
+  /// The focus left the whole page, for another program or another window of
+  /// Hardline. Not the end of typing: "1" on the way to "15:30" is not a time
+  /// to save. It is kept until the focus is back.
   bool _away = false;
-  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-        // Back in the window, but at something else in it.
-        if (!mounted || !_away || _focus.hasFocus) return;
-        _away = false;
-        _commit();
-      }),
-    );
+    FocusManager.instance.addListener(_focusMoved);
   }
 
   @override
@@ -169,7 +163,7 @@ class _TimeFieldState extends State<_TimeField> {
 
   @override
   void dispose() {
-    _lifecycle.dispose();
+    FocusManager.instance.removeListener(_focusMoved);
     _focus.dispose();
     _text.dispose();
     super.dispose();
@@ -190,11 +184,17 @@ class _TimeFieldState extends State<_TimeField> {
       );
       return;
     }
-    // Another window in front is not the end of typing: "1" on the way to
-    // "15:30" is not a time to save.
-    final state = WidgetsBinding.instance.lifecycleState;
-    _away = state != null && state != AppLifecycleState.resumed;
+    _away = !_pageHasFocus;
     if (!_away) _commit();
+  }
+
+  bool get _pageHasFocus => _focus.enclosingScope?.hasFocus ?? false;
+
+  /// Back on the page, but at something else on it.
+  void _focusMoved() {
+    if (!_away || _focus.hasFocus || !_pageHasFocus) return;
+    _away = false;
+    _commit();
   }
 
   void _commit() {
@@ -217,7 +217,8 @@ class _TimeFieldState extends State<_TimeField> {
   /// the settings.
   void _leave() {
     final page = _focus.ancestors
-        .where((node) => node is! FocusScopeNode && node.canRequestFocus)
+        .takeWhile((node) => node is! FocusScopeNode)
+        .where((node) => node.canRequestFocus)
         .firstOrNull;
     if (page == null) {
       _focus.unfocus();
@@ -282,7 +283,10 @@ class _TimeFieldState extends State<_TimeField> {
                   onTapOutside: (_) => _leave(),
                   onEditingComplete: _leave,
                   maxLines: 1,
-                  keyboardType: TextInputType.datetime,
+                  // A phone's keys for a time have no letters for "pm".
+                  keyboardType: use24HourClock
+                      ? TextInputType.datetime
+                      : TextInputType.text,
                   style: context.text.buttonLabel.copyWith(
                     fontSize: context.text.sized(12.5),
                     fontWeight: FontWeight.w600,
