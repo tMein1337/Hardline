@@ -639,21 +639,15 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
     final prefs = ref.watch(shellPrefsProvider);
     final notifier = ref.read(shellPrefsProvider.notifier);
     // Larger text needs more height; the rows around smaller text stay.
-    final scale = math.max(1.0, context.text.scale);
-    final minTop = minSideCardHeight(ref, second: false) * scale;
-    final minBottom = minSideCardHeight(ref, second: true) * scale;
+    final least = kMinSideCardHeight * math.max(1, context.text.scale);
     return LayoutBuilder(
       builder: (context, constraints) {
         final space = (constraints.maxHeight - kCardMargin).clamp(
           0.0,
           double.infinity,
         );
-        double topFor(double split) => sideCardTopHeight(
-          space: space,
-          split: split,
-          minTop: minTop,
-          minBottom: minBottom,
-        );
+        double topFor(double split) =>
+            sideCardTopHeight(space: space, split: split, least: least);
         final top = topFor(
           prefs.dragFillEdge ? prefs.sideSplit : kDefaultSideSplit,
         );
@@ -666,11 +660,10 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
             if (widget.showSecond) ...[
               _CardGapDrag(
                 key: const Key('side_split_edge'),
-                enabled: prefs.dragFillEdge,
+                // Too short to share: what was dragged before stays.
+                enabled: prefs.dragFillEdge && space > 2 * least,
                 onStart: () => _dragTop = top,
                 onDrag: (dy) {
-                  // Nothing to share: what was dragged before stays.
-                  if (space <= minTop + minBottom) return;
                   _dragTop += dy;
                   final split = topFor(_dragTop / space) / space;
                   notifier.update(
@@ -693,18 +686,16 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
 }
 
 /// How tall the upper of two side cards is when they share [space] and it
-/// takes [split] of it: each keeps its minimum, or its part of what there is
-/// when both do not fit.
+/// takes [split] of it: each keeps [least], or half of what there is when
+/// both do not fit.
 @visibleForTesting
 double sideCardTopHeight({
   required double space,
   required double split,
-  required double minTop,
-  required double minBottom,
+  required double least,
 }) {
-  final both = minTop + minBottom;
-  if (space <= both) return space * minTop / both;
-  return (space * split).clamp(minTop, space - minBottom).toDouble();
+  if (space <= 2 * least) return space / 2;
+  return (space * split).clamp(least, space - least).toDouble();
 }
 
 /// The gap between two cards above each other, which can be dragged to share

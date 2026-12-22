@@ -350,13 +350,15 @@ void main() {
         expect(top(tester), before);
       });
 
-      testWidgets('leave room for what a tab needs', (tester) async {
+      testWidgets('fit every tab at their shortest', (tester) async {
         await open(tester);
         await dragBy(tester, -900);
-        expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
-        await tester.tap(find.byKey(const Key('side_tab_1_pinned')));
-        await tester.pumpAndSettle();
-        expect(top(tester), closeTo(kMinSideCardHeightPins, 0.5));
+        for (final tab in SideTab.shown) {
+          await tester.tap(find.byKey(Key('side_tab_1_${tab.name}')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: tab.name);
+          expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        }
       });
 
       testWidgets('keep what was dragged where nothing can be', (tester) async {
@@ -369,15 +371,11 @@ void main() {
       });
 
       test('share a height too short for both', () {
-        double top(double space, double minBottom) => sideCardTopHeight(
-          space: space,
-          split: 0.9,
-          minTop: 160,
-          minBottom: minBottom,
-        );
-        expect(top(200, 160), 100);
-        expect(top(0, 160), 0);
-        expect(top(1000, 280), 720);
+        double top(double space) =>
+            sideCardTopHeight(space: space, split: 0.9, least: 160);
+        expect(top(200), 100);
+        expect(top(0), 0);
+        expect(top(1000), 840);
       });
     });
 

@@ -300,11 +300,11 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
 
-    testWidgets('unpin all fits the shortest side card', (tester) async {
+    testWidgets('unpin all fits a short side card', (tester) async {
       client.addRoom(_room, levels: {client.me: 50});
       pin([for (var i = 0; i < kPinnedSearchFrom; i++) '\$$i']);
-      // Without the card's tab row.
-      await list(tester, height: kMinSideCardHeightPins - 46);
+      // What the side card gives its pins when it is dragged shorter.
+      await list(tester, height: 320);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pinned_list_more')));
       await tester.pumpAndSettle();

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,13 +12,13 @@ import '../../activity/widgets/following_manager.dart';
 import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
-import '../../chat/threads/open_thread.dart';
 import '../../chat/threads/threads_tab.dart';
 import '../../chat/pinned_messages.dart';
 import '../../chat/widgets/pinned_list.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/short_space.dart';
 import '../../phone/phone_layout.dart';
 import '../../phone/phone_sheet.dart';
 import '../../rooms/room_members.dart';
@@ -26,7 +28,6 @@ import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
-import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import 'first_start_tour.dart';
 import 'floating_card.dart';
@@ -37,36 +38,6 @@ import '../../../l10n/l10n.dart';
 /// Width of the side card.
 /// The side card's default width; it can be dragged wider or narrower.
 const kSideCardWidth = kDefaultSideCardWidth;
-
-/// The shortest the side card can be dragged with what it shows now.
-double minSideCardHeight(WidgetRef ref, {required bool second}) {
-  // The upper card gives its tab up to a call, or to the call's chat. All of
-  // it is watched up front: the controller itself does not say when a call
-  // starts or ends.
-  ref.watch(callStatusTickProvider);
-  final callHere = ref.watch(callInSideCardProvider);
-  final chat =
-      ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider);
-  if (!second) {
-    if (callHere && ref.watch(callControllerProvider).isInCall) {
-      return kMinSideCardHeightCall;
-    }
-    if (chat) return kMinSideCardHeightChat;
-  }
-  final tab = ref.watch(
-    shellPrefsProvider.select((p) => second ? p.secondTab : p.sideTab),
-  );
-  final roomId = ref.watch(activeRoomIdProvider);
-  return switch (tab) {
-    SideTab.pinned => kMinSideCardHeightPins,
-    SideTab.threads
-        when ref.watch(
-          openThreadsProvider.select((open) => open[roomId] != null),
-        ) =>
-      kMinSideCardHeightChat,
-    _ => kMinSideCardHeight,
-  };
-}
 
 /// The card on the right: one tab at a time, chosen in its own tab row.
 ///
@@ -144,6 +115,15 @@ class SideCard extends ConsumerWidget {
     String labelOf(SideTab t) => t == SideTab.pinned && pinCount > 0
         ? '${t.label} · $pinCount'
         : t.label;
+
+    // Search fields, chips and questions around a list need more than the
+    // shortest card has.
+    Widget tall(double height, Widget child) => inSheet
+        ? child
+        : AtLeastHeight(
+            height: height * math.max(1, context.text.scale),
+            child: child,
+          );
 
     final roomId = ref.watch(selectedRoomIdProvider);
     // Another chat opened from the sheet, from the activity or a member:
@@ -231,9 +211,9 @@ class SideCard extends ConsumerWidget {
                   ? const SideChatView()
                   : switch (tab) {
                       SideTab.members => const RoomMembersList(),
-                      SideTab.media => const MediaTab(),
+                      SideTab.media => tall(240, const MediaTab()),
                       SideTab.threads => const _ThreadsTab(),
-                      SideTab.pinned => const _PinnedTab(),
+                      SideTab.pinned => tall(320, const _PinnedTab()),
                       SideTab.activity => const _ActivityTab(),
                     },
             ),

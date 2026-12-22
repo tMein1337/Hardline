@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/widgets/message_composer.dart';
 import '../../chat/widgets/message_list.dart';
+import '../../common/short_space.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
@@ -130,22 +131,17 @@ class SideChatView extends ConsumerWidget {
     final roomId = ref.watch(callControllerProvider).roomId;
     if (roomId == null) return const SizedBox.shrink();
     final name = ref.watch(roomHeaderProvider(roomId))?.name ?? '';
-    return Column(
+    return MessagesAndComposer(
       key: const Key('side_chat'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: MessageList(
-            roomId: roomId,
-            roomName: name,
-            padding: const EdgeInsets.only(bottom: 8),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-          child: MessageComposer(roomId: roomId, roomName: name),
-        ),
-      ],
+      messages: MessageList(
+        roomId: roomId,
+        roomName: name,
+        padding: const EdgeInsets.only(bottom: 8),
+      ),
+      composer: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+        child: MessageComposer(roomId: roomId, roomName: name),
+      ),
     );
   }
 }
