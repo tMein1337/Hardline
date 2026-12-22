@@ -28,16 +28,12 @@ class UserAudioMenu extends ConsumerWidget {
     super.key,
     required this.participant,
     required this.roomId,
-    required this.host,
   });
 
   final VoiceParticipant participant;
 
   /// The room whose call the person is listed under.
   final String roomId;
-
-  /// Outlives the card, for the profile card opened from it.
-  final BuildContext host;
 
   static Future<void> show(
     BuildContext context,
@@ -46,12 +42,14 @@ class UserAudioMenu extends ConsumerWidget {
   }) => showContextCard<void>(
     context,
     width: 290,
-    builder: (_) =>
-        UserAudioMenu(participant: participant, roomId: roomId, host: context),
+    builder: (_) => UserAudioMenu(participant: participant, roomId: roomId),
   );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Opens the profile card once this one has closed. Not the row's context:
+    // the row is gone when the person leaves the call in the meantime.
+    final host = Navigator.of(context, rootNavigator: true).context;
     return ContextCardSurface(
       key: const Key('user_audio_menu'),
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),

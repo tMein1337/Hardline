@@ -68,6 +68,9 @@ class CallPersonHeader extends StatelessWidget {
 /// real problem. A browser's audio element stops at 100%.
 const double _max = kIsWeb ? 1.0 : kMaxVolume;
 
+/// Close to 100% is 100%, so the normal volume is easy to get back to.
+double _snap(double value) => (value - 1).abs() <= 0.03 ? 1 : value;
+
 /// One volume on a call card: its name, the slider and the percentage.
 class CallVolumeRow extends StatelessWidget {
   const CallVolumeRow({
@@ -112,15 +115,15 @@ class CallVolumeRow extends StatelessWidget {
                 max: _max,
                 activeColor: colors.volumeSliderActive,
                 inactiveColor: colors.volumeSliderTrack,
-                onChanged: enabled ? onChanged : null,
-                onChangeEnd: enabled ? onChangeEnd : null,
+                onChanged: enabled ? (v) => onChanged(_snap(v)) : null,
+                onChangeEnd: enabled ? (v) => onChangeEnd(_snap(v)) : null,
               ),
             ),
           ),
           SizedBox(
             width: 40,
             child: Text(
-              '${(value * 100).round()}%',
+              '${(value.clamp(0.0, _max) * 100).round()}%',
               style: context.text.timestamp,
               textAlign: TextAlign.right,
             ),

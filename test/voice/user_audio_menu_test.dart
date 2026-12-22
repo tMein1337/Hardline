@@ -68,6 +68,7 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 void main() {
   late _Call call;
   late ProviderContainer container;
+  late ValueNotifier<bool> inCall;
 
   Future<void> openMenu(
     WidgetTester tester, {
@@ -78,6 +79,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     call = _Call(joined: joined);
+    inCall = ValueNotifier(true);
+    addTearDown(inCall.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -92,15 +95,22 @@ void main() {
               alignment: Alignment.topLeft,
               child: SizedBox(
                 width: 260,
-                child: VoiceParticipantRow(
-                  roomId: _room,
-                  participant: VoiceParticipant(
-                    userId: self ? '@kai:example.org' : '@lena:example.org',
-                    deviceIds: devices,
-                    displayName: self ? 'kai' : 'lena',
-                    avatarMxc: null,
-                    isSelf: self,
-                  ),
+                child: ValueListenableBuilder(
+                  valueListenable: inCall,
+                  builder: (_, here, _) => here
+                      ? VoiceParticipantRow(
+                          roomId: _room,
+                          participant: VoiceParticipant(
+                            userId: self
+                                ? '@kai:example.org'
+                                : '@lena:example.org',
+                            deviceIds: devices,
+                            displayName: self ? 'kai' : 'lena',
+                            avatarMxc: null,
+                            isSelf: self,
+                          ),
+                        )
+                      : const SizedBox(),
                 ),
               ),
             ),
@@ -169,5 +179,47 @@ void main() {
           .locallyMuted,
       isTrue,
     );
+  });
+
+  testWidgets('the profile opens although the person has just left', (
+    tester,
+  ) async {
+    await openMenu(tester, self: false);
+    inCall.value = false;
+    await tester.pump();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('@lena:example.org'), findsOneWidget);
+  });
+
+  testWidgets('a volume near 100% becomes exactly 100%', (tester) async {
+    await openMenu(tester, self: false);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChangeEnd!(1.4);
+    await tester.pump();
+    expect(find.text('140%'), findsWidgets);
+    slider.onChangeEnd!(1.02);
+    await tester.pump();
+    expect(
+      container
+          .read(voicePrefsProvider)
+          .audioFor('@lena:example.org', 'DEV')
+          .micVolume,
+      1,
+    );
+    // The row's badge is gone, the card's figure stays.
+    expect(find.text('100%'), findsOneWidget);
+  });
+
+  testWidgets('your own row ignores a mute stored for yourself', (
+    tester,
+  ) async {
+    await openMenu(tester, self: true);
+    await container
+        .read(voicePrefsProvider.notifier)
+        .setUserLocallyMuted('@kai:example.org', true);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.volume_off), findsNothing);
   });
 }

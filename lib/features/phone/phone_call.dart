@@ -981,7 +981,6 @@ class _PeopleSheet extends ConsumerWidget {
                             builder: (_) => UserAudioMenu(
                               participant: member,
                               roomId: roomId!,
-                              host: context,
                             ),
                           ),
                         _ => null,
