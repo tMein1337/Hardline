@@ -4,7 +4,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/common/notice.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -15,18 +14,22 @@ void main() {
 
   /// Two chats side by side, each with a header 56 px high, 12 px in.
   Future<BuildContext> pumpChats(WidgetTester tester) async {
-    PointerTracker.ensure();
     late BuildContext inside;
     Widget chat(String name) => Expanded(
-      child: Stack(
-        children: [
-          Positioned(
-            left: 12,
-            right: 12,
-            top: 12,
-            child: NoticeAnchor(child: SizedBox(height: 56, child: Text(name))),
-          ),
-        ],
+      child: NoticeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(child: Text('in $name')),
+            Positioned(
+              left: 12,
+              right: 12,
+              top: 12,
+              child: NoticeAnchor(
+                child: SizedBox(height: 56, child: Text(name)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     await tester.pumpWidget(
@@ -87,6 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(notice));
+    await mouse.moveBy(const Offset(2, 0));
     await tester.pump();
     await tester.pump(const Duration(seconds: 20));
     await tester.pumpAndSettle();
@@ -96,6 +100,89 @@ void main() {
     await tester.pumpAndSettle();
     expect(notice, findsNothing);
     await mouse.removePointer();
+  });
+
+  testWidgets('a mouse lying where it appears does not hold it', (
+    tester,
+  ) async {
+    final context = await pumpChats(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(200, 95));
+    Notices.of(context).done('Link copied');
+    await tester.pumpAndSettle();
+    expect(tester.getRect(notice).contains(const Offset(200, 95)), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a menu reaching over the other chat still means its own', (
+    tester,
+  ) async {
+    final context = await pumpChats(tester);
+    final navigator = Navigator.of(context).context;
+    await tester.tapAt(const Offset(390, 300));
+    showDialog<void>(
+      context: context,
+      builder: (menu) => Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: () {
+            Navigator.of(menu).pop();
+            Notices.of(navigator).done('Link copied');
+          },
+          child: const Text('Copy link'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(notice).dx, moreOrLessEquals(200, epsilon: 1));
+  });
+
+  testWidgets('shows in the chat that asked, whichever was pressed', (
+    tester,
+  ) async {
+    await pumpChats(tester);
+    await tester.tapAt(const Offset(100, 300));
+    Notices.of(tester.element(find.text('in right'))).done('Copied');
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(notice).dx, moreOrLessEquals(600, epsilon: 1));
+  });
+
+  testWidgets('follows a header that is still sliding in', (tester) async {
+    late BuildContext inside;
+    Widget page(double x) => MaterialApp(
+      theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+      home: Builder(
+        builder: (context) {
+          inside = context;
+          return AnimatedSlide(
+            offset: Offset(x, 0),
+            duration: const Duration(milliseconds: 220),
+            child: const Align(
+              alignment: Alignment.topCenter,
+              child: NoticeAnchor(child: SizedBox(height: 56, width: 800)),
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(page(1));
+    await tester.pumpWidget(page(0));
+    Notices.of(inside).done('Upgraded');
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(notice).dx, moreOrLessEquals(400, epsilon: 1));
+  });
+
+  testWidgets('a context that has gone gets none, and no error', (
+    tester,
+  ) async {
+    final context = await pumpChats(tester);
+    await tester.pumpWidget(const SizedBox());
+    expect(Notices.maybeOf(context), isNull);
   });
 
   testWidgets('the action runs once and closes it', (tester) async {

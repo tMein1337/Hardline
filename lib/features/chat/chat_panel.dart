@@ -70,11 +70,13 @@ class ChatPanel extends ConsumerWidget {
       }
     }
 
-    return _FloatingChat(
-      roomId: roomId,
-      header: header,
-      onClose: onClose,
-      onSwap: onSwap,
+    return NoticeArea(
+      child: _FloatingChat(
+        roomId: roomId,
+        header: header,
+        onClose: onClose,
+        onSwap: onSwap,
+      ),
     );
   }
 }
@@ -197,12 +199,12 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
           top: safe.top + margin,
           child: MeasureSize(
             onChange: _setHeader,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                NoticeAnchor(
-                  child: FloatingCard(
+            child: NoticeAnchor(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FloatingCard(
                     key: const Key('chat_header_card'),
                     // The pins ride in the header's card, so the list below
                     // makes room for them through the same measurement.
@@ -219,11 +221,11 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                       ],
                     ),
                   ),
-                ),
-                // A running call, under the header on a phone: there is no
-                // room list beside the chat to show it.
-                if (phone) PhoneCallStrip(roomId: roomId),
-              ],
+                  // A running call, under the header on a phone: there is no
+                  // room list beside the chat to show it.
+                  if (phone) PhoneCallStrip(roomId: roomId),
+                ],
+              ),
             ),
           ),
         ),

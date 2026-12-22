@@ -7,7 +7,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
-import 'context_card.dart';
 
 /// The widest a notice gets before its text wraps.
 const kNoticeMaxWidth = 480.0;
@@ -39,9 +38,12 @@ enum NoticeKind {
 /// notices?.done(l10n.linkCopied);
 /// ```
 class Notices {
-  const Notices._(this._overlay);
+  const Notices._(this._overlay, this._area);
 
   final OverlayState _overlay;
+
+  /// The chat that asked, when it asked from inside one.
+  final _NoticeAreaState? _area;
 
   /// The notice each window shows. A window never shows two.
   static final _current = Expando<OverlayEntry>();
@@ -50,8 +52,15 @@ class Notices {
   static Notices of(BuildContext context) => maybeOf(context)!;
 
   static Notices? maybeOf(BuildContext context) {
+    // A menu's action can run after the row that opened it has gone. It must
+    // still do its work, only without a word about it.
+    if (!context.mounted) return null;
     final overlay = _overlayOf(context);
-    return overlay == null ? null : Notices._(overlay);
+    if (overlay == null) return null;
+    return Notices._(
+      overlay,
+      context.findAncestorStateOfType<_NoticeAreaState>(),
+    );
   }
 
   /// Through the navigator, since menus hand on the navigator's own context,
@@ -80,6 +89,7 @@ class Notices {
         text: text,
         kind: kind,
         action: action,
+        area: _area,
         onGone: () => _remove(entry),
       ),
     );
@@ -117,6 +127,32 @@ Duration noticeDuration(
   if (hasAction) return const Duration(seconds: 5);
   final reading = 1000 + text.length * 50;
   return Duration(milliseconds: reading.clamp(2000, 6000));
+}
+
+/// One of possibly several chats in a window. A notice shows in the one that
+/// asked for it; a menu is outside of all of them, so for its actions that is
+/// the one last pressed.
+class NoticeArea extends StatefulWidget {
+  const NoticeArea({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<NoticeArea> createState() => _NoticeAreaState();
+}
+
+class _NoticeAreaState extends State<NoticeArea> {
+  static _NoticeAreaState? _lastPressed;
+
+  @override
+  void dispose() {
+    if (_lastPressed == this) _lastPressed = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Listener(onPointerDown: (_) => _lastPressed = this, child: widget.child);
 }
 
 /// Marks what notices hang below: the header of a chat. Without one in the
@@ -158,17 +194,17 @@ class _NoticeAnchorState extends State<NoticeAnchor> {
     return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
   }
 
-  /// The anchor to use in [overlay]. With two chats side by side, the one
-  /// that was clicked.
-  static Rect? find(OverlayState overlay) {
-    final rects = [for (final anchor in _mounted) ?anchor._rectIn(overlay)];
-    if (rects.isEmpty) return null;
-    final x = PointerTracker.lastDown?.dx;
-    if (x == null) return rects.first;
-    return rects.firstWhere(
-      (rect) => rect.left <= x && x <= rect.right,
-      orElse: () => rects.first,
-    );
+  /// The anchor to use in [overlay]: the one in [area], or else in the area
+  /// last pressed.
+  static Rect? find(OverlayState overlay, _NoticeAreaState? area) {
+    final rects = {
+      for (final anchor in _mounted)
+        anchor.context.findAncestorStateOfType<_NoticeAreaState>(): ?anchor
+            ._rectIn(overlay),
+    };
+    return rects[area] ??
+        rects[_NoticeAreaState._lastPressed] ??
+        rects.values.firstOrNull;
   }
 
   @override
@@ -181,12 +217,14 @@ class _Notice extends StatefulWidget {
     required this.text,
     required this.kind,
     required this.action,
+    required this.area,
     required this.onGone,
   });
 
   final String text;
   final NoticeKind kind;
   final NoticeAction? action;
+  final _NoticeAreaState? area;
   final VoidCallback onGone;
 
   @override
@@ -206,19 +244,15 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   Timer? _timer;
   Rect? _anchor;
   bool _started = false;
+  bool _held = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Again whenever the window changes size: the header moves with it, but
-    // is only laid out after this.
-    MediaQuery.sizeOf(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _place();
-    });
     if (_started) return;
     _started = true;
-    _anchor = _NoticeAnchorState.find(Overlay.of(context));
+    _anchor = _findAnchor();
+    _follow();
     if (MediaQuery.disableAnimationsOf(context)) {
       _shown.value = 1;
     } else {
@@ -227,9 +261,19 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     _wait();
   }
 
-  void _place() {
-    final anchor = _NoticeAnchorState.find(Overlay.of(context));
-    if (anchor != _anchor) setState(() => _anchor = anchor);
+  Rect? _findAnchor() =>
+      _NoticeAnchorState.find(Overlay.of(context), widget.area);
+
+  /// Keeps below the header while that moves: the window changes size, a chat
+  /// slides in on a phone, a call hides its bar. Looks after every frame there
+  /// is, without asking for any.
+  void _follow() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final anchor = _findAnchor();
+      if (anchor != _anchor) setState(() => _anchor = anchor);
+      _follow();
+    });
   }
 
   void _wait() {
@@ -244,6 +288,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   }
 
   Future<void> _leave() async {
+    _held = false;
     _timer?.cancel();
     if (!MediaQuery.disableAnimationsOf(context)) {
       await _shown.reverse().orCancel.catchError((_) {});
@@ -284,8 +329,17 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
             ),
           ),
           child: MouseRegion(
-            onEnter: (_) => _timer?.cancel(),
-            onExit: (_) => _wait(),
+            // Not onEnter: that also fires for a mouse that was lying there
+            // when the notice came, which would hold it for good.
+            onHover: (_) {
+              _held = true;
+              _timer?.cancel();
+            },
+            onExit: (_) {
+              if (!_held) return;
+              _held = false;
+              _wait();
+            },
             child: GestureDetector(
               onTap: _leave,
               child: _NoticeCard(
