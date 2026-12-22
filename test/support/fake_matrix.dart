@@ -43,6 +43,10 @@ class FakeMatrixClient extends Client {
   /// entry lets them through again.
   final Map<String, Object> refuse = {};
 
+  /// What reading a room's stored state fails with, when it does.
+  set storeFailure(Object failure) =>
+      (database as _NoDatabase).failure = failure;
+
   /// Members the server knows about and this client has not loaded.
   ///
   /// What lazy loading leaves out, and what `/members` returns on top of the
@@ -651,10 +655,15 @@ class _NoDatabase extends Fake implements DatabaseApi {
   Future<List<Event>> getUnimportantRoomEventStatesForRoom(
     List<String> events,
     Room room,
-  ) async => [
-    for (final event in storedState[room.id] ?? const <MatrixEvent>[])
-      Event.fromMatrixEvent(event, room),
-  ];
+  ) async {
+    if (failure case final failure?) throw failure;
+    return [
+      for (final event in storedState[room.id] ?? const <MatrixEvent>[])
+        Event.fromMatrixEvent(event, room),
+    ];
+  }
+
+  Object? failure;
 
   @override
   Future<User?> getUser(String userId, Room room) async => null;

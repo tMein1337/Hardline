@@ -188,6 +188,37 @@ void main() {
       );
     });
 
+    testWidgets('a store that cannot be read does not leave it empty', (
+      tester,
+    ) async {
+      client.addRoom(_space, name: 'Test', space: true, levels: {_me: 100});
+      client.storedState(_space, EventTypes.RoomTopic, {'topic': 'Say hello'});
+      client.storeFailure = Exception('database is locked');
+      await open(tester, roomId: _space);
+
+      expect(find.text('Leave space'), findsOneWidget);
+    });
+
+    testWidgets('renaming leaves a topic set meanwhile alone', (tester) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      client.state(_room, EventTypes.RoomTopic, {'topic': 'Old'});
+      await open(tester);
+
+      client.state(_room, EventTypes.RoomTopic, {'topic': 'New'});
+      client.synced();
+      await settle(tester);
+      await tester.enterText(
+        find.byKey(const Key('room_manage_name')),
+        'Foyer',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await settle(tester);
+
+      expect(client.calls, ['state $_room m.room.name']);
+      expect(client.getRoomById(_room)!.topic, 'New');
+    });
+
     testWidgets('a join rule this app does not set is still named', (
       tester,
     ) async {

@@ -405,9 +405,13 @@ final roomAdminProvider = Provider<RoomAdmin>(
 /// rest is loaded it also ignores changes to it that sync brings. Opening a
 /// timeline loads it; a space has no timeline, so its join rule, topic and
 /// guest access would read as unset here, and changing them would show nothing.
+///
+/// Not tried again on a failure: what there is gets shown then, and waiting
+/// for further attempts would leave the dialog empty meanwhile.
 final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
   (ref, roomId) async =>
       ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
+  retry: (_, _) => null,
 );
 
 /// Whether a room is in the homeserver's public directory.

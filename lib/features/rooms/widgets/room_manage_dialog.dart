@@ -107,6 +107,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// the info provider recomputes on every sync tick.
   bool _seeded = false;
 
+  /// What the fields were filled with, or last saved as. Only a field that
+  /// differs from it was edited; the room itself may have changed meanwhile.
+  String _savedName = '';
+  String _savedTopic = '';
+
   bool _busy = false;
   String? _error;
   String? _saved;
@@ -153,9 +158,14 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       // Only what changed. Each is a state event and a round trip, and
       // rewriting a topic nobody touched would put a pointless entry in
       // everybody's timeline.
-      if (name != info.name) await admin.rename(widget.roomId, name);
-      if (_topic.text.trim() != info.topic) {
-        await admin.setTopic(widget.roomId, _topic.text.trim());
+      if (name != _savedName.trim()) {
+        await admin.rename(widget.roomId, name);
+        _savedName = name;
+      }
+      final topic = _topic.text.trim();
+      if (topic != _savedTopic.trim()) {
+        await admin.setTopic(widget.roomId, topic);
+        _savedTopic = topic;
       }
     }, done: l10n.saved);
   }
@@ -330,8 +340,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
 
     if (!_seeded && !loading) {
       _seeded = true;
-      _name.text = info.name;
-      _topic.text = info.topic;
+      _savedName = _name.text = info.name;
+      _savedTopic = _topic.text = info.topic;
     }
 
     // A direct chat has two people in it and nothing to configure: no member
