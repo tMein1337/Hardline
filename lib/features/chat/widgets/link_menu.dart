@@ -32,56 +32,44 @@ Future<void> showLinkMenu(
     context,
     at: at,
     width: 280,
-    builder: (menu) {
-      void run(VoidCallback action) {
-        Navigator.of(menu).pop();
-        action();
-      }
-
-      return ContextMenuCard(
-        actions: [
-          CardAction(
-            key: const Key('link_menu_open'),
-            label: l10n.openLink2,
-            icon: Icons.open_in_new,
-            onTap: () => run(() => openMessageLink(context, ref, target)),
-          ),
-          CardAction(
-            key: const Key('link_menu_copy'),
-            label: l10n.copyLink,
-            icon: Icons.link,
-            onTap: () => run(
-              () => Clipboard.setData(ClipboardData(text: target.toString())),
+    builder: (_) => ContextMenuCard(
+      actions: [
+        CardAction(
+          key: const Key('link_menu_open'),
+          label: l10n.openLink2,
+          icon: Icons.open_in_new,
+          onTap: () => openMessageLink(context, ref, target),
+        ),
+        CardAction(
+          key: const Key('link_menu_copy'),
+          label: l10n.copyLink,
+          icon: Icons.link,
+          onTap: () =>
+              Clipboard.setData(ClipboardData(text: target.toString())),
+        ),
+        if (verdict != null) ...[
+          kContextDivider,
+          if (!verdict.allowed)
+            CardAction(
+              key: const Key('link_menu_allow_site'),
+              label: l10n.loadPreviewsSite(site),
+              icon: Icons.check_circle_outline,
+              onTap: () => ref
+                  .read(linkPreviewPrefsProvider.notifier)
+                  .addSite(site, allow: true),
+            )
+          else
+            CardAction(
+              key: const Key('link_menu_block_site'),
+              label: l10n.neverLoadPreviewsSite(site),
+              icon: Icons.block,
+              danger: true,
+              onTap: () => ref
+                  .read(linkPreviewPrefsProvider.notifier)
+                  .addSite(site, allow: false),
             ),
-          ),
-          if (verdict != null) ...[
-            kContextDivider,
-            if (!verdict.allowed)
-              CardAction(
-                key: const Key('link_menu_allow_site'),
-                label: l10n.loadPreviewsSite(site),
-                icon: Icons.check_circle_outline,
-                onTap: () => run(
-                  () => ref
-                      .read(linkPreviewPrefsProvider.notifier)
-                      .addSite(site, allow: true),
-                ),
-              )
-            else
-              CardAction(
-                key: const Key('link_menu_block_site'),
-                label: l10n.neverLoadPreviewsSite(site),
-                icon: Icons.block,
-                danger: true,
-                onTap: () => run(
-                  () => ref
-                      .read(linkPreviewPrefsProvider.notifier)
-                      .addSite(site, allow: false),
-                ),
-              ),
-          ],
         ],
-      );
-    },
+      ],
+    ),
   );
 }
