@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/transfers.dart';
 import '../../core/platform/browser_push.dart'
     if (dart.library.js_interop) '../../core/platform/browser_push_web.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
@@ -43,6 +44,7 @@ import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/direct_calls/direct_calls.dart';
+import '../voice/livekit_call_controller.dart' show CallStatus;
 import 'push_routes.dart';
 
 /// The app id of the pusher, and the name of the gateway's app: the key under
@@ -900,17 +902,20 @@ final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
 );
 
 /// Asks before a click switches away from [active] at a price: an account
-/// that does not stay is logged out by that, and a call ends.
+/// that does not stay is logged out by that, and a call or an upload ends.
 Future<bool> _maySwitch(
   ProviderContainer container,
   ActiveClient active,
 ) async {
+  final call = container.read(callControllerProvider).status;
   final prices = [
     if (!container.read(staysLoggedInProvider)(active.storageKey))
       l10n.pushSwitchEndsSession(active.client.userID ?? ''),
-    if (container.read(callControllerProvider).isInCall ||
+    if (call == CallStatus.connected ||
+        call == CallStatus.joining ||
         container.read(directCallsProvider).call != null)
       l10n.pushSwitchLeavesCall,
+    if (Transfers.instance.isUploading) l10n.pushSwitchStopsUpload,
   ];
   if (prices.isEmpty) return true;
   final context = container.read(pushRoutesProvider).navigator?.context;

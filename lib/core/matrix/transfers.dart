@@ -80,6 +80,9 @@ class Transfers extends ChangeNotifier {
 
   bool get hasRunning => _all.any((t) => t.running);
 
+  bool get isUploading =>
+      _all.any((t) => t.running && t.kind == TransferKind.upload);
+
   void expectUpload({
     required String roomId,
     required String name,
