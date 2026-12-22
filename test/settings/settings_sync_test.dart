@@ -2066,4 +2066,19 @@ void main() {
     expect(merge.copy[id]?.value, theme);
     expect(merge.copy[id]?.time, 9);
   });
+
+  test('choosing what to sync is no answer to whether', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 4});
+    await b.run(() => b.sync.setGroup(SyncGroup.privacy, false));
+    expect(b.state.ask, isTrue);
+    b.stop();
+    running.remove(b);
+    final later = await computer(sharing: b);
+    expect(later.state.ask, isTrue);
+    expect(later.state.groups, isNot(contains(SyncGroup.privacy)));
+    await later.run(later.sync.turnOff);
+    expect(later.state.ask, isFalse);
+  });
 }

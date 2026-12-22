@@ -614,11 +614,12 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
       l10n.turnOnSync,
       () => _orSay(messenger, () async {
         // The synced settings were not wanted a moment ago.
-        final use = await sync.differs() && navigator.mounted
-            ? await _ask(navigator.context, copy)
-            : true;
+        final ask = await sync.differs() && navigator.mounted;
+        final use = !ask || !navigator.mounted
+            ? true
+            : await _ask(navigator.context, copy);
         if (use == null) return;
-        final undo = await sync.turnOn(useCopy: use);
+        final undo = await sync.turnOn(useCopy: use, asked: ask);
         if (!use) await _arrived(sync);
         _offerUndo(messenger, sync, undo, _inUse(use));
       }),

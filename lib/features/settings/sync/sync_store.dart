@@ -32,6 +32,7 @@ class StoredSync {
     this.pending = const {},
     this.key,
     this.askAgain = false,
+    this.undecided = false,
   });
 
   /// False also stands for "asked, and answered no".
@@ -67,6 +68,9 @@ class StoredSync {
   /// Whether to use a copy made since is a question again.
   final bool askAgain;
 
+  /// Only what to sync was chosen so far, not whether to.
+  final bool undecided;
+
   StoredSync copyWith({
     bool? on,
     Set<SyncGroup>? groups,
@@ -87,6 +91,7 @@ class StoredSync {
     pending: pending ?? this.pending,
     key: key ?? this.key,
     askAgain: !asked && askAgain,
+    undecided: !asked && undecided,
   );
 
   /// As it is with [group] switched off. What is known about it is forgotten:
@@ -132,6 +137,7 @@ class StoredSync {
         pending: groups(json['pending']),
         key: json['key'] as String?,
         askAgain: json['askAgain'] == true,
+        undecided: json['undecided'] == true,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -154,6 +160,7 @@ class StoredSync {
       'deletion': ?seenDeletion,
       'key': ?key,
       if (askAgain) 'askAgain': true,
+      if (undecided) 'undecided': true,
       if (leads) 'leads': true,
       if (deletedElsewhere) 'deletedElsewhere': true,
       if (pending.isNotEmpty)

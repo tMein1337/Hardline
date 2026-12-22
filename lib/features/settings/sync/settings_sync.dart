@@ -402,7 +402,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (!ref.watch(isLoggedInProvider) || _client.userID == null) {
       return const SettingsSyncState();
     }
-    _mayAsk = StoredSync.read(_prefs, _userId) == null;
+    _mayAsk = StoredSync.read(_prefs, _userId)?.undecided ?? true;
     _heardAt = null;
     if (_client.onSync.value case final last?) _heard(last);
     final syncs = _client.onSync.stream.listen((update) {
@@ -795,6 +795,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           seenDeletion: stored == null ? _deletion : stored.seenDeletion,
           deletedElsewhere: stored?.deletedElsewhere ?? false,
           askAgain: stored?.askAgain ?? false,
+          undecided: stored?.undecided ?? true,
         ).save(_prefs, _userId);
         await _compare(key);
         return;
@@ -1361,7 +1362,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       ask:
           verified &&
           _isFresh &&
-          (stored == null
+          (stored?.undecided ?? true
               ? _mayAsk && !others && _groups.any(copies.contains)
               : again) &&
           !ref.read(isAccountWindowProvider),
