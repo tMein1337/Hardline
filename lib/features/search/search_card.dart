@@ -6,10 +6,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Event, EventStatusExtension;
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../chat/composer_focus.dart';
+import '../chat/composer_target.dart';
+import '../chat/threads/thread_summary.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
@@ -125,6 +129,10 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
       }
     case JumpAction(:final roomId, :final eventId):
       jumpToMessage(ref, roomId, eventId);
+      // Not on a phone, where the keyboard would cover the message.
+      if (!isPhoneLayout(context)) {
+        unawaited(_answer(ProviderScope.containerOf(context), roomId, eventId));
+      }
     case JoinCallAction(:final call):
       unawaited(
         joinFromActivity(
@@ -155,6 +163,48 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         ),
       );
   }
+}
+
+/// Sets the composer up to answer the message just jumped to, with the caret
+/// in it. An edit in progress there stays: only the caret moves.
+Future<void> _answer(
+  ProviderContainer providers,
+  String roomId,
+  String eventId,
+) async {
+  final before = providers.read(composerTargetsProvider);
+  Event? event;
+  try {
+    final room = providers.read(clientProvider).getRoomById(roomId);
+    event = await room?.getEventById(eventId);
+  } catch (error) {
+    debugPrint('search: could not fetch $eventId to answer it: $error');
+  }
+
+  // The server may have taken a while: no reply in a room that has been left.
+  final inWindow =
+      providers.read(chatWindowsProvider.notifier).entryFor(roomId) != null;
+  if (!inWindow && !providers.read(visibleRoomIdsProvider).contains(roomId)) {
+    return;
+  }
+
+  // A message in a thread is shown there, and answered there.
+  final scope = composerScopeKey(
+    roomId,
+    threadRootId: event == null ? null : threadRootIdOf(event),
+  );
+  final target = providers.read(composerTargetsProvider)[scope];
+  // Nor over a reply or an edit started in the meantime.
+  if (event != null &&
+      event.status.isSent &&
+      !event.redacted &&
+      target is! EditTarget &&
+      target == before[scope]) {
+    providers
+        .read(composerTargetsProvider.notifier)
+        .replyTo(event, scope: scope);
+  }
+  providers.read(composerFocusProvider.notifier).request(scope);
 }
 
 /// The search card: one field for rooms, calls, people and messages, a

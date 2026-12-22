@@ -19,6 +19,7 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
+import '../composer_focus.dart';
 import '../composer_format.dart';
 import '../location/geo.dart';
 import '../location/location_widgets.dart';
@@ -166,6 +167,26 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
+    // Asked for before this composer was there, as its room was opening.
+    if (ref.read(composerFocusProvider) != null) _takeRequestedFocus();
+  }
+
+  /// Takes the focus if it was asked for here.
+  ///
+  /// After the frame: this may be called while building, and a card that has
+  /// just closed hands the focus back to the page first. A composer in a card
+  /// that is on its way out, such as the search preview's, leaves the request
+  /// to the one in the page.
+  void _takeRequestedFocus() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (ref.read(composerFocusProvider)?.scope != _scope) return;
+        if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+        ref.read(composerFocusProvider.notifier).clear();
+        _focus.requestFocus();
+      })
+      ..ensureVisualUpdate();
   }
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
@@ -597,6 +618,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
+    });
+    ref.listen<ComposerFocusRequest?>(composerFocusProvider, (_, next) {
+      if (next != null && next.scope == _scope) _takeRequestedFocus();
     });
 
     return _floatingCard(context, target, suggestions, attachments, blocked);
