@@ -1088,7 +1088,7 @@ class _FloatingShape extends ConsumerWidget {
           SettingsToggleRow(
             key: const Key('layout_drag_fill_edge'),
             value: prefs.dragFillEdge,
-            title: l10n.dragEdgeAboveLive,
+            title: l10n.dragEdgesBetweenCards,
             inline: l10n.doubleClickResets,
             onChanged: (v) => shell.update((p) => p.copyWith(dragFillEdge: v)),
           ),
@@ -1256,12 +1256,10 @@ class _LivePreview extends ConsumerWidget {
     final forYouY = forYouOn ? bottom : bottom - 50;
     if (liveOn) bottom -= 50;
     final liveY = liveOn ? bottom : bottom - 50;
-    final dock = rich
-        ? const Rect.fromLTWH(8, 8, 34, 150)
-        : const Rect.fromLTWH(8, 8, 34, 302);
-    final rooms = rich
-        ? Rect.fromLTWH(48, 8, 130, bottom - 14)
-        : const Rect.fromLTWH(48, 8, 130, 302);
+    // The dock and the room card end above the cards below them.
+    final height = rich ? bottom - 14 : 302.0;
+    final dock = Rect.fromLTWH(8, 8, 34, height);
+    final rooms = Rect.fromLTWH(48, 8, 130, height);
 
     Widget small2(
       String title,

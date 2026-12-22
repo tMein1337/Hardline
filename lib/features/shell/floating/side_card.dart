@@ -528,13 +528,18 @@ class _ActivityTab extends ConsumerWidget {
     final voice = ref.watch(followedVoiceActivityProvider).items;
     final messages = ref.watch(followedMessagesProvider).items;
     if (voice.isEmpty && messages.isEmpty) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _TabHint(l10n.followPeopleSeeHere),
-          SizedBox(height: 8),
-          AddPeopleButton(),
-        ],
+      // Scrolls where the card is dragged too short for it.
+      return Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _TabHint(l10n.followPeopleSeeHere),
+              SizedBox(height: 8),
+              AddPeopleButton(),
+            ],
+          ),
+        ),
       );
     }
     return ListView(

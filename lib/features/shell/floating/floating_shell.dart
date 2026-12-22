@@ -319,28 +319,15 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                     child: AnimatedOpacity(
                       opacity: sideOpen ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: SideCard(
-                              onClose: () => ref
-                                  .read(shellPrefsProvider.notifier)
-                                  .update(
-                                    (p) => wide
-                                        ? p.copyWith(sideCardOpenWide: false)
-                                        : p.copyWith(sideCardOpen: false),
-                                  ),
+                      child: _SideColumn(
+                        showSecond: rich && prefs.showSecondSideCard,
+                        onClose: () => ref
+                            .read(shellPrefsProvider.notifier)
+                            .update(
+                              (p) => wide
+                                  ? p.copyWith(sideCardOpenWide: false)
+                                  : p.copyWith(sideCardOpen: false),
                             ),
-                          ),
-                          if (rich && prefs.showSecondSideCard) ...[
-                            const SizedBox(height: kCardMargin),
-                            const Expanded(
-                              flex: 2,
-                              child: SideCard(second: true),
-                            ),
-                          ],
-                        ],
                       ),
                     ),
                   ),
@@ -434,8 +421,8 @@ class _LeftGroup extends ConsumerWidget {
   final bool roomOut;
   final bool rich;
 
-  /// The cards below span the dock's width too, because the dock is pinned
-  /// and only as tall as its entries.
+  /// The cards below span the dock's width too, because the dock is pinned:
+  /// it ends above them, level with the room card.
   final bool wideFill;
   final bool dockHidden;
   final VoidCallback onSpaceName;
@@ -448,7 +435,7 @@ class _LeftGroup extends ConsumerWidget {
         opacity: dockT,
         child: Transform.translate(
           offset: Offset(-18 * (1 - dockT), 0),
-          child: SpaceDock(fitContent: rich),
+          child: const SpaceDock(),
         ),
       ),
     );
@@ -532,14 +519,10 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     );
     positionChild(_Slot.room, Offset(roomX, 0));
 
-    final dockMax = wideFill
-        ? (size.height - fillHeight).clamp(0.0, size.height)
-        : size.height;
+    final dockHeight = wideFill ? roomHeight : size.height;
     layoutChild(
       _Slot.dock,
-      rich
-          ? BoxConstraints(maxWidth: kDockWidth, maxHeight: dockMax)
-          : BoxConstraints.tightFor(width: kDockWidth, height: dockMax),
+      BoxConstraints.tightFor(width: kDockWidth, height: dockHeight),
     );
     positionChild(_Slot.dock, Offset.zero);
   }
@@ -589,7 +572,8 @@ class _FillColumnState extends ConsumerState<_FillColumn> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasCards) ...[
-          _FillEdge(
+          _CardGapDrag(
+            key: const Key('fill_edge'),
             enabled: prefs.dragFillEdge,
             onStart: () {
               final box =
@@ -633,11 +617,86 @@ class _FillColumnState extends ConsumerState<_FillColumn> {
   }
 }
 
-/// The gap above the fill cards, which can be dragged to share the height
-/// between them and the room card. Double-click hands it back to the
-/// automatic rule.
-class _FillEdge extends StatefulWidget {
-  const _FillEdge({
+/// The side card and — in Information-rich — the second one below it. The gap
+/// between them can be dragged to share the height.
+class _SideColumn extends ConsumerStatefulWidget {
+  const _SideColumn({required this.showSecond, required this.onClose});
+
+  final bool showSecond;
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<_SideColumn> createState() => _SideColumnState();
+}
+
+class _SideColumnState extends ConsumerState<_SideColumn> {
+  double _dragTop = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = SideCard(onClose: widget.onClose);
+    final prefs = ref.watch(shellPrefsProvider);
+    final notifier = ref.read(shellPrefsProvider.notifier);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final space = (constraints.maxHeight - kCardMargin).clamp(
+          0.0,
+          double.infinity,
+        );
+        final top = sideCardTopHeight(
+          space: space,
+          split: prefs.dragFillEdge ? prefs.sideSplit : kDefaultSideSplit,
+        );
+        return Column(
+          children: [
+            SizedBox(
+              height: widget.showSecond ? top : constraints.maxHeight,
+              child: first,
+            ),
+            if (widget.showSecond) ...[
+              _CardGapDrag(
+                key: const Key('side_split_edge'),
+                enabled: prefs.dragFillEdge,
+                onStart: () => _dragTop = top,
+                onDrag: (dy) {
+                  if (space <= 0) return;
+                  _dragTop += dy;
+                  final split =
+                      sideCardTopHeight(space: space, split: _dragTop / space) /
+                      space;
+                  notifier.update(
+                    (p) => p.copyWith(sideSplit: split),
+                    commit: false,
+                  );
+                },
+                onEnd: () => notifier.update((p) => p),
+                onReset: () => notifier.update(
+                  (p) => p.copyWith(sideSplit: kDefaultSideSplit),
+                ),
+              ),
+              const Expanded(child: SideCard(second: true)),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// How tall the upper of two side cards is when they share [space] and it
+/// takes [split] of it: each keeps [kMinSideCardHeight], or half of what
+/// there is when both do not fit.
+@visibleForTesting
+double sideCardTopHeight({required double space, required double split}) {
+  final least = kMinSideCardHeight.clamp(0.0, space / 2);
+  return (space * split).clamp(least, space - least).toDouble();
+}
+
+/// The gap between two cards above each other, which can be dragged to share
+/// the height between them. Double-click hands it back to the automatic rule.
+class _CardGapDrag extends StatefulWidget {
+  const _CardGapDrag({
+    super.key,
     required this.enabled,
     required this.onStart,
     required this.onDrag,
@@ -652,22 +711,24 @@ class _FillEdge extends StatefulWidget {
   final VoidCallback onReset;
 
   @override
-  State<_FillEdge> createState() => _FillEdgeState();
+  State<_CardGapDrag> createState() => _CardGapDragState();
 }
 
-class _FillEdgeState extends State<_FillEdge> {
+class _CardGapDragState extends State<_CardGapDrag> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return const SizedBox(height: kCardMargin);
     return MouseRegion(
-      key: const Key('fill_edge'),
       cursor: SystemMouseCursors.resizeRow,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // Measured from where the button went down, so the gap stays under
+        // the pointer.
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragStart: (_) => widget.onStart(),
         onVerticalDragUpdate: (d) => widget.onDrag(d.delta.dy),
         onVerticalDragEnd: (_) => widget.onEnd(),
