@@ -433,7 +433,10 @@ class _AccountRow extends ConsumerWidget {
           if (choice == null || !context.mounted) return;
           if (!await confirmKeys(ref.read(clientProvider))) return;
           if (context.mounted) Navigator.of(context).pop();
-          await actions.signOutActive(keepSettings: choice.keepSettings);
+          await actions.signOutActive(
+            keepSettings: choice.keepSettings,
+            keysConfirmed: true,
+          );
         } else {
           final choice = await confirmSignOut(context, account: entry.label);
           if (choice == null) return;

@@ -99,7 +99,10 @@ class PhoneYouTab extends ConsumerWidget {
               final confirmKeys = confirmKeysFrom(context);
               final choice = await confirmSignOut(context);
               if (choice == null || !await confirmKeys(client)) return;
-              await actions.signOutActive(keepSettings: choice.keepSettings);
+              await actions.signOutActive(
+                keepSettings: choice.keepSettings,
+                keysConfirmed: true,
+              );
             },
           ),
         ),

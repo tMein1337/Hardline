@@ -326,9 +326,19 @@ class AccountActions extends Notifier<AccountActionState> {
   ///
   /// [keepSettings]: the account's settings on this computer stay, encrypted
   /// (see `keepAccountSettings`); otherwise they are deleted.
-  Future<void> signOutActive({bool keepSettings = false}) async {
+  ///
+  /// [keysConfirmed]: the room keys are backed up, or the user goes on without
+  /// (see `confirmKeysFrom`), so there is no need to wait for the backup.
+  Future<void> signOutActive({
+    bool keepSettings = false,
+    bool keysConfirmed = false,
+  }) async {
     if (state.busy) return;
     final active = ref.read(activeClientProvider);
+    // The client forgets who it was when the server has ended the session.
+    final userId =
+        ref.read(accountRegistryProvider).byKey(active.storageKey)?.userId ??
+        active.client.userID;
     final remaining = [
       for (final entry in ref.read(accountRegistryProvider).entries)
         if (entry.storageKey != active.storageKey) entry,
@@ -337,9 +347,9 @@ class AccountActions extends Notifier<AccountActionState> {
     state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
       await _leaveCall();
-      await _settleSettings(active.client, keepSettings: keepSettings);
+      await _settleSettings(active.client, userId, keepSettings: keepSettings);
       try {
-        await _backUpKeys(active.client);
+        if (!keysConfirmed) await _backUpKeys(active.client);
         await active.client.logout();
       } catch (error) {
         // logout() clears local state in a finally block even when the server
@@ -416,7 +426,10 @@ class AccountActions extends Notifier<AccountActionState> {
     final active = ref.read(activeClientProvider);
     if (active.storageKey == storageKey) {
       if (confirmKeys != null && !await confirmKeys(active.client)) return;
-      return signOutActive(keepSettings: keepSettings);
+      return signOutActive(
+        keepSettings: keepSettings,
+        keysConfirmed: confirmKeys != null,
+      );
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
     if (entry == null) return;
@@ -445,9 +458,9 @@ class AccountActions extends Notifier<AccountActionState> {
           stay = confirmKeys != null && !await confirmKeys(client);
         }
         if (stay) return;
-        await _settleSettings(client, keepSettings: keepSettings);
+        await _settleSettings(client, entry.userId, keepSettings: keepSettings);
         settled = true;
-        await _backUpKeys(client);
+        if (confirmKeys == null) await _backUpKeys(client);
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
@@ -480,10 +493,10 @@ class AccountActions extends Notifier<AccountActionState> {
   /// If keeping fails (the homeserver did not take the key), they are
   /// deleted: nothing plain stays behind.
   Future<void> _settleSettings(
-    Client client, {
+    Client client,
+    String? userId, {
     required bool keepSettings,
   }) async {
-    final userId = client.userID;
     if (userId == null) return;
     final prefs = ref.read(prefsProvider);
     if (keepSettings) {
