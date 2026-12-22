@@ -73,8 +73,9 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     // Under the first-start tour's mask nothing changes, by keyboard either.
     // The phone layout never shows the tour, even with a step still set.
+    // Taken all the same: a browser would run its own Ctrl+K.
     if (ref.read(tourProvider) != null && !isPhoneLayout(context)) {
-      return false;
+      return true;
     }
     switch (action) {
       case AppHotkey.searchEverywhere:

@@ -36,6 +36,21 @@ import '../../../l10n/l10n.dart';
 /// The side card's default width; it can be dragged wider or narrower.
 const kSideCardWidth = kDefaultSideCardWidth;
 
+/// Whether the call has moved from the stage into the side card.
+final sideCardShowsCallProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(callInSideCardProvider) &&
+      ref.watch(callControllerProvider).isInCall,
+);
+
+/// Home's overview has no room for the side card's tabs to be about: it shows
+/// the people you follow instead.
+final sideCardShowsFollowingProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
+      ref.watch(selectedRoomIdProvider) == null,
+);
+
 /// The card on the right: one tab at a time, chosen in its own tab row.
 ///
 /// [second] is the card below it in Information-rich, which shows the other
@@ -74,11 +89,7 @@ class SideCard extends ConsumerWidget {
         : FloatingCard(key: key, child: child);
 
     // The call moved here from the stage.
-    final callHere =
-        !second &&
-        ref.watch(callInSideCardProvider) &&
-        ref.watch(callControllerProvider).isInCall;
-    if (callHere) {
+    if (!second && ref.watch(sideCardShowsCallProvider)) {
       return FloatingCard(
         key: const Key('side_card'),
         inCall: true,
@@ -89,12 +100,7 @@ class SideCard extends ConsumerWidget {
     final offersChat = !second && ref.watch(callOnStageProvider);
     final chat = offersChat && ref.watch(sideChatShownProvider);
 
-    // Home's overview has no room for the tabs to be about: the people you
-    // follow instead.
-    final onHome =
-        ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
-        ref.watch(selectedRoomIdProvider) == null;
-    if (onHome && !second) {
+    if (!second && ref.watch(sideCardShowsFollowingProvider)) {
       return FloatingCard(
         key: const Key('side_card'),
         child: SizedBox(

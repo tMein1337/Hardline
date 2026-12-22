@@ -351,7 +351,12 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   /// What had the focus before, to get it back after.
   FocusNode? _returnTo;
 
+  /// The tour is walked through by keyboard: a button of the card that goes
+  /// had the focus, so Next on the new one gets it.
+  bool _byKeyboard = false;
+
   void _onStep(TourStep? previous, TourStep? step) {
+    _byKeyboard = previous != null && _scope.focusedChild != null;
     if (previous == null) {
       // The shell's own, not the whole app's: started from the settings, the
       // focus is still on that page, which is closing.
@@ -492,6 +497,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
                 child: _TourCard(
                   key: Key('tour_card_${step.name}'),
                   step: step,
+                  focusNext: _byKeyboard,
                 ),
               )
             else
@@ -527,6 +533,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
           child: _TourCard(
             key: Key('tour_card_${step.name}'),
             step: step,
+            focusNext: _byKeyboard,
             // Moved off its place, the arrow would point past the target.
             arrow: _nudge == Offset.zero ? place.side : null,
             arrowFar: place.far,
@@ -637,11 +644,15 @@ class _TourCard extends ConsumerWidget {
   const _TourCard({
     super.key,
     required this.step,
+    required this.focusNext,
     this.arrow,
     this.arrowFar = false,
   });
 
   final TourStep step;
+
+  /// Whether Next takes the focus when the card appears.
+  final bool focusNext;
 
   /// Which side of its target the card is on, so the arrow is on the
   /// opposite edge of the card. Null: no arrow.
@@ -760,6 +771,7 @@ class _TourCard extends ConsumerWidget {
                         key: const Key('tour_next'),
                         label: last ? l10n.done : l10n.tourNext,
                         onTap: tour.next,
+                        autofocus: focusNext,
                         kind: _ButtonKind.primary,
                       ),
                     ],
@@ -875,11 +887,13 @@ class _TourButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     required this.kind,
+    this.autofocus = false,
   });
 
   final String label;
   final VoidCallback onTap;
   final _ButtonKind kind;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -888,6 +902,7 @@ class _TourButton extends StatelessWidget {
     return Hoverable(
       onTap: onTap,
       focusable: true,
+      autofocus: autofocus,
       builder: (context, hovered) {
         final (fill, ink) = switch (kind) {
           _ButtonKind.primary => (

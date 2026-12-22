@@ -188,7 +188,13 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         final roomOut = !portrait || leftOut || dragging || tourOnLeft;
         final sideOpen =
             (wide ? prefs.sideCardOpenWide : prefs.sideCardOpen) &&
-            !(portrait && tourStep != null && tourStep != TourStep.sideCard);
+            !(portrait &&
+                tourStep != null &&
+                (tourStep != TourStep.sideCard ||
+                    // Without its tabs the step points at the button the
+                    // card would lie on.
+                    ref.watch(sideCardShowsCallProvider) ||
+                    ref.watch(sideCardShowsFollowingProvider)));
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.
           WidgetsBinding.instance.addPostFrameCallback(
@@ -297,19 +303,22 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 top: kCardMargin,
                 bottom: kCardMargin,
                 width: groupWidth,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: dockOut ? 1 : 0),
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, t, _) => _LeftGroup(
-                    dockT: t,
-                    roomWidth: roomWidth,
-                    roomOut: roomOut,
-                    rich: rich,
-                    wideFill: rich && dockPinned,
-                    dockHidden: !dockOut,
-                    onSpaceName: () =>
-                        _onSpaceName(portrait: portrait, wide: wide),
+                child: ExcludeFocus(
+                  excluding: tourStep != null,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: dockOut ? 1 : 0),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, _) => _LeftGroup(
+                      dockT: t,
+                      roomWidth: roomWidth,
+                      roomOut: roomOut,
+                      rich: rich,
+                      wideFill: rich && dockPinned,
+                      dockHidden: !dockOut,
+                      onSpaceName: () =>
+                          _onSpaceName(portrait: portrait, wide: wide),
+                    ),
                   ),
                 ),
               ),
@@ -327,28 +336,31 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                     child: AnimatedOpacity(
                       opacity: sideOpen ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: SideCard(
-                              onClose: () => ref
-                                  .read(shellPrefsProvider.notifier)
-                                  .update(
-                                    (p) => wide
-                                        ? p.copyWith(sideCardOpenWide: false)
-                                        : p.copyWith(sideCardOpen: false),
-                                  ),
+                      child: ExcludeFocus(
+                        excluding: tourStep != null,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: SideCard(
+                                onClose: () => ref
+                                    .read(shellPrefsProvider.notifier)
+                                    .update(
+                                      (p) => wide
+                                          ? p.copyWith(sideCardOpenWide: false)
+                                          : p.copyWith(sideCardOpen: false),
+                                    ),
+                              ),
                             ),
-                          ),
-                          if (rich && prefs.showSecondSideCard) ...[
-                            const SizedBox(height: kCardMargin),
-                            const Expanded(
-                              flex: 2,
-                              child: SideCard(second: true),
-                            ),
+                            if (rich && prefs.showSecondSideCard) ...[
+                              const SizedBox(height: kCardMargin),
+                              const Expanded(
+                                flex: 2,
+                                child: SideCard(second: true),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),

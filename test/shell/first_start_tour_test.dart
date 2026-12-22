@@ -15,6 +15,7 @@ import 'package:hardline/features/shell/floating/first_start_tour.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -388,6 +389,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(c.read(tourProvider), TourStep.jump);
+      // Next has the focus again.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.sideCard);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
@@ -491,7 +496,8 @@ void main() {
       final c = await pump(tester);
       Future<void> nextRoom() async {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        // Taken either way, so a browser does not act on it.
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown), isTrue);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
         await tester.pumpAndSettle();
       }
@@ -555,6 +561,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(opacity('room_card_space_name'), 0);
       expect(opacity('side_tab_1_members'), 0);
+
+      // On Home the side card has no tabs: its step points at the button,
+      // which the open card would lie on.
+      tour.back();
+      await tester.pumpAndSettle();
+      expect(opacity('side_tab_1_members'), 1);
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pumpAndSettle();
+      expect(opacity('side_card'), 0);
+      expect(find.text(l10n.tourSideCardClosedBody), findsOneWidget);
+      c.read(selectedSpaceIdProvider.notifier).select(_space);
+      await tester.pumpAndSettle();
 
       tour.finish();
       await tester.pumpAndSettle();
