@@ -178,8 +178,9 @@ class SettingsPane extends StatelessWidget {
     Widget main,
     double height,
   ) {
-    // The editor in it grows with the text.
-    final pins = height >= _minPinHeight * settingsTextScale(context);
+    // Of it, some 200 px are the preview, which does not grow with the text.
+    final pins =
+        height >= 200 + (_minPinHeight - 200) * settingsTextScale(context);
     final aside = Padding(
       padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
       child: Align(
@@ -246,26 +247,31 @@ class SettingsPane extends StatelessWidget {
         child: child,
       ),
     );
-    return CustomScrollView(
-      slivers: [
-        _headingSliver(heading, gap: _headingGap - _pinMargin),
-        _PinnedCardSliver(
-          paneHeight: constraints.maxHeight,
-          child: Padding(
-            padding: const EdgeInsets.all(_pinMargin),
-            child: column(card, math.min(room, floatingMainWidth)),
+    // By position, Tab would skip the card once fields have scrolled off above
+    // it.
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: CustomScrollView(
+        slivers: [
+          _headingSliver(heading, gap: _headingGap - _pinMargin),
+          _PinnedCardSliver(
+            paneHeight: constraints.maxHeight,
+            child: Padding(
+              padding: const EdgeInsets.all(_pinMargin),
+              child: column(card, math.min(room, floatingMainWidth)),
+            ),
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            12,
-            _headingGap - _pinMargin,
-            12,
-            48,
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              12,
+              _headingGap - _pinMargin,
+              12,
+              48,
+            ),
+            sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
           ),
-          sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

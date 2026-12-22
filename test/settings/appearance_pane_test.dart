@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -168,6 +169,44 @@ void main() {
       await tester.pump();
       expect(position.pixels, before);
     }
+  });
+
+  for (final size in const [Size(692, 560), Size(390, 700), Size(1240, 700)]) {
+    testWidgets('Tab comes back to the pinned editor at $size', (tester) async {
+      debugPhoneLayoutEverywhere = size.width < 600;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      await pump(tester, size: size);
+      await ownTheme(tester);
+      await scrollToFullColors(tester);
+      final custom = find.byKey(const Key('slot_editor_custom'));
+      var visits = 0;
+      for (var i = 0; i < 80; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (Focus.of(
+          tester.element(
+            find.descendant(of: custom, matching: find.byType(Text)),
+          ),
+        ).hasPrimaryFocus) {
+          visits++;
+        }
+      }
+      expect(visits, greaterThan(1));
+    });
+  }
+
+  testWidgets('large text leaves the preview pinned in two columns', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1240, 560), textScaler: 0.9);
+    await ownTheme(tester);
+    container.read(themeControllerProvider.notifier).setTextScale(1.5);
+    await tester.pumpAndSettle();
+    await scrollToFullColors(tester);
+    expect(tester.getTopLeft(preview).dy, greaterThanOrEqualTo(0));
+    expect(tester.getSize(preview).height, greaterThan(80));
+    expect(tester.getBottomLeft(editor).dy, lessThanOrEqualTo(560));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a mouse can drag to the last color on a phone', (tester) async {
