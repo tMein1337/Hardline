@@ -150,16 +150,23 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
 
   /// What this session lacks before it can sync, and the way there.
   Widget _keyRow() {
-    final (hint, action, onPressed) = switch (ref
-        .watch(encryptionStatusProvider)
-        .value) {
+    final status = ref.watch(encryptionStatusProvider);
+    final (hint, action, VoidCallback? onPressed) = switch (status.value) {
+      // Known in a moment.
+      null when !status.hasError => (l10n.syncWaiting, null, null),
+      EncryptionStatus(isComplete: true) => (l10n.syncWaiting, null, null),
+      EncryptionStatus(available: false) => (
+        l10n.encryptionUnavailableBuild,
+        null,
+        null,
+      ),
       EncryptionStatus(needsSetup: true) => (
         l10n.syncNeedsEncryption,
         l10n.setUpEncryption,
         () => unawaited(EncryptionSetupDialog.show(context)),
       ),
       // Verified, but by an app that did not hand over the keys.
-      EncryptionStatus(needsUnlock: true, ownDeviceSigned: true) => (
+      EncryptionStatus(ownDeviceSigned: true) => (
         l10n.syncNeedsRecoveryKey,
         l10n.useRecoveryKey,
         () => unawaited(unlockWithRecoveryKey(context, ref)),
@@ -175,11 +182,13 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     return SettingsRow(
       title: l10n.syncSettings,
       subtitle: hint,
-      trailing: OutlinedButton(
-        key: const Key('settings_sync_verify'),
-        onPressed: onPressed,
-        child: Text(action),
-      ),
+      trailing: action == null
+          ? null
+          : OutlinedButton(
+              key: const Key('settings_sync_verify'),
+              onPressed: onPressed,
+              child: Text(action),
+            ),
     );
   }
 
@@ -321,6 +330,7 @@ String _undoHint(SyncUndo undo) => [
 String _label(SyncGroup group) => switch (group) {
   SyncGroup.appearance => l10n.appearance,
   SyncGroup.chat => l10n.chatAndNotifications,
+  SyncGroup.privacy => l10n.privacy,
   SyncGroup.calls => l10n.calls,
   SyncGroup.hotkeys => l10n.hotkeys,
   SyncGroup.people => l10n.pinnedChatsAndPeople,
@@ -329,6 +339,7 @@ String _label(SyncGroup group) => switch (group) {
 String _hint(SyncGroup group) => switch (group) {
   SyncGroup.appearance => l10n.syncAppearanceHint,
   SyncGroup.chat => l10n.syncChatHint,
+  SyncGroup.privacy => l10n.syncPrivacyHint,
   SyncGroup.calls => l10n.syncCallsHint,
   SyncGroup.hotkeys => l10n.syncHotkeysHint,
   SyncGroup.people => l10n.syncPeopleHint,
@@ -492,6 +503,7 @@ void _offerUndo(
       l10n.syncSending,
     SyncProblem.waiting => l10n.syncWaiting,
     SyncProblem.refused => l10n.syncRefused,
+    SyncProblem.outdated => l10n.syncOutdated,
     _ => done,
   };
   _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync, undo));
@@ -561,18 +573,14 @@ Future<SignOutChoice?> askSignOut(
   WidgetRef ref, {
   required String userId,
   String? account,
-}) async {
-  final sync = ref.read(settingsSyncProvider.notifier);
-  final removesSynced =
-      sync.browser &&
-      syncedSettingsHere(ref.read(prefsProvider), userId).isNotEmpty;
-  // The last changes go first: afterwards they are nowhere else.
-  final saved = !removesSynced || account != null || await sync.flush();
-  if (!context.mounted) return null;
-  return confirmSignOut(
-    context,
-    account: account,
-    removesSynced: removesSynced,
-    unsaved: !saved,
-  );
-}
+}) => confirmSignOut(
+  context,
+  account: account,
+  removesSynced: resetsBrowser(ref, userId),
+);
+
+/// Whether this browser goes back to its settings from before sync when
+/// [userId] goes.
+bool resetsBrowser(WidgetRef ref, String userId) =>
+    ref.read(settingsSyncProvider.notifier).browser &&
+    syncedSettingsHere(ref.read(prefsProvider), userId).isNotEmpty;

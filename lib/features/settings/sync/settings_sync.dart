@@ -1269,6 +1269,16 @@ final settingsSyncOnResumeProvider = Provider<void>((ref) {
         unawaited(ref.read(settingsSyncProvider.notifier).refresh());
       }
     },
+    // A browser tab may be on its way out: the last change goes now.
+    onHide: () {
+      if (StoredSync.read(
+            ref.read(prefsProvider),
+            ref.read(clientProvider).userID ?? '',
+          )?.on ??
+          false) {
+        unawaited(ref.read(settingsSyncProvider.notifier).refresh());
+      }
+    },
   );
   ref.onDispose(listener.dispose);
 });

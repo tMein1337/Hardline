@@ -38,6 +38,10 @@ import '../transfer/settings_file.dart';
 enum SyncGroup {
   appearance,
   chat,
+
+  /// Apart from the rest: what others learn about you and what is shown
+  /// openly may differ at work and at home.
+  privacy,
   calls,
 
   /// Off until asked for: keyboards differ.
@@ -92,16 +96,12 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
     'chat_prefs_v1': [
       'keepDrafts',
       'notify',
-      'notificationPreview',
       'showDeleted',
       'showJoinLeave',
       'showProfileChanges',
       'showHiddenEvents',
       'use24HourClock',
       'ctrlEnterSends',
-      'sendTyping',
-      'publicReceipts',
-      'sharePresence',
       'showFormattingBar',
       'spellCheck',
       'spellCheckLanguage',
@@ -110,6 +110,15 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
     ],
     'media_prefs_v1': ['filePreviews', 'autoLoadMb'],
     'room_directory_v1': ['servers'],
+    'preview_templates_v1': ['order', 'disabled', 'imported'],
+  },
+  SyncGroup.privacy: {
+    'chat_prefs_v1': [
+      'notificationPreview',
+      'sendTyping',
+      'publicReceipts',
+      'sharePresence',
+    ],
     'link_previews_v1': [
       'normal',
       'encrypted',
@@ -120,7 +129,6 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'builtInGroups',
       'groupOrder',
     ],
-    'preview_templates_v1': ['order', 'disabled', 'imported'],
     'security_prefs_v1': ['confirmLinks', 'trustedSites'],
   },
   SyncGroup.calls: {

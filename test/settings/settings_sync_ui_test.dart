@@ -60,9 +60,6 @@ class _FakeSync extends SettingsSync {
   SyncProblem? problemAfter;
 
   @override
-  Future<bool> flush() async => false;
-
-  @override
   int session = 1;
 
   @override
@@ -86,6 +83,15 @@ class _FakeSync extends SettingsSync {
 
   Completer<void>? deletes;
 }
+
+const _unverified = EncryptionStatus(
+  available: true,
+  crossSigningEnabled: true,
+  secretsCached: false,
+  ownDeviceSigned: false,
+  keyBackupEnabled: true,
+  hasRecoveryKey: true,
+);
 
 void main() {
   Future<void> show(
@@ -118,7 +124,12 @@ void main() {
   testWidgets('an unverified session offers to verify, not to sync', (
     tester,
   ) async {
-    await show(tester, _FakeSync(const SettingsSyncState()));
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      status: _unverified,
+    );
+    await tester.pump();
     expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
     expect(find.byKey(const Key('settings_sync')), findsNothing);
   });
@@ -348,7 +359,9 @@ void main() {
     await show(
       tester,
       _FakeSync(const SettingsSyncState(ready: true, on: true)),
+      status: _unverified,
     );
+    await tester.pump();
     expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
     expect(find.byKey(const Key('settings_sync')), findsOneWidget);
 
@@ -372,7 +385,9 @@ void main() {
           undo: (id: 1, group: null, off: false, elsewhere: false),
         ),
       ),
+      status: _unverified,
     );
+    await tester.pump();
     expect(find.byKey(const Key('settings_sync')), findsNothing);
     expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
     expect(find.byKey(const Key('settings_sync_undo')), findsOneWidget);
@@ -474,7 +489,7 @@ void main() {
     );
   });
 
-  testWidgets('a browser warns of changes that signing out loses', (
+  testWidgets('a browser says what signing out does to the settings', (
     tester,
   ) async {
     final sync = _FakeSync(
@@ -500,6 +515,13 @@ void main() {
     await tester.tap(find.text('out'));
     await tester.pumpAndSettle();
     expect(find.textContaining('from before sync'), findsOneWidget);
-    expect(find.textContaining('will be lost'), findsOneWidget);
+    expect(find.textContaining('are lost'), findsOneWidget);
+  });
+
+  testWidgets('without encryption nobody is sent to verify', (tester) async {
+    await show(tester, _FakeSync(const SettingsSyncState()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_sync_verify')), findsNothing);
+    expect(find.textContaining('Encryption is unavailable'), findsOneWidget);
   });
 }

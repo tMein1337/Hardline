@@ -340,7 +340,7 @@ then keeps your settings in your account's data on your homeserver, so that
 your other computers use the same ones. There is one entry for each group under
 `What to sync`, of type `org.hardline.settings_sync.<group>`.
 
-- **Included:** themes and layout, chat and call settings, sites you trust, link
+- **Included:** themes and layout, chat, privacy and call settings, sites you trust, link
   preview lists, room directory servers, chat backgrounds other than your own pictures, pinned chats,
   people you follow, per-person volumes and local mutes. Hotkeys only if you
   switch them on.

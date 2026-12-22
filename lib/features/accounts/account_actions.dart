@@ -8,6 +8,8 @@ import 'package:matrix/matrix.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
+import '../settings/sync/settings_sync.dart';
+import '../settings/sync/sync_store.dart';
 import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
 import '../../core/platform/browser.dart'
@@ -123,6 +125,7 @@ class AccountActions extends Notifier<AccountActionState> {
     );
     try {
       await _leaveCall();
+      await _sendSettings();
       await ref.read(activeClientProvider.notifier).swapTo(storageKey);
       await ref.read(accountRegistryProvider.notifier).setActive(storageKey);
       _resetSelection();
@@ -335,6 +338,7 @@ class AccountActions extends Notifier<AccountActionState> {
     state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
       await _leaveCall();
+      await _sendSettings();
       await _settleSettings(active.client, keepSettings: keepSettings);
       try {
         await active.client.logout();
@@ -437,6 +441,9 @@ class AccountActions extends Notifier<AccountActionState> {
       // Whatever happened above, nothing plain is left behind.
       if (!keepSettings) {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
+      } else {
+        // Done already, unless the session could not be opened.
+        await forgetSync(ref.read(prefsProvider), entry.userId);
       }
 
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
@@ -466,6 +473,16 @@ class AccountActions extends Notifier<AccountActionState> {
       }
     }
     await deleteAccountSettings(prefs, userId);
+  }
+
+  /// Sends the last changes to the synced copy while the account is still
+  /// there. In a browser they may be nowhere else afterwards.
+  Future<void> _sendSettings() async {
+    final userId = ref.read(clientProvider).userID;
+    if (userId == null) return;
+    if (StoredSync.read(ref.read(prefsProvider), userId)?.on ?? false) {
+      await ref.read(settingsSyncProvider.notifier).flush();
+    }
   }
 
   void dismissError() => state = state.copyWith(clearError: true);
