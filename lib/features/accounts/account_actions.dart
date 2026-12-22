@@ -453,10 +453,11 @@ class AccountActions extends Notifier<AccountActionState> {
       try {
         try {
           await client.init(waitForFirstSync: false);
-        } finally {
-          // Also for an account that does not start: its keys can be there.
-          stay = confirmKeys != null && !await confirmKeys(client);
+        } catch (error) {
+          // What is on this computer can still be saved, and is deleted below.
+          debugPrint('Could not open ${entry.userId}: $error');
         }
+        stay = confirmKeys != null && !await confirmKeys(client);
         if (stay) return;
         await _settleSettings(client, entry.userId, keepSettings: keepSettings);
         settled = true;
