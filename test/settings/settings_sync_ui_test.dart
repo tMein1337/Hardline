@@ -969,4 +969,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('microphone then stays closed'), findsOneWidget);
   });
+
+  testWidgets('the question fits a phone, and says what goes on both sides', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final all = SyncGroup.values.toSet();
+    final sync = _FakeSync(
+      SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: all,
+        copies: all,
+        otherAccounts: true,
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.ensureVisible(find.byKey(const Key('settings_sync')));
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('are removed there'), findsOneWidget);
+    expect(find.textContaining('other accounts here use them'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsOneWidget,
+    );
+  });
 }

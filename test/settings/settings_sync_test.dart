@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/storage/counting_prefs.dart';
+import 'package:hardline/core/storage/reload_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/features/accounts/account_registry.dart';
@@ -2080,5 +2081,21 @@ void main() {
     expect(later.state.groups, isNot(contains(SyncGroup.privacy)));
     await later.run(later.sync.turnOff);
     expect(later.state.ask, isFalse);
+  });
+
+  test('a list of accounts read again leaves no old setting behind', () async {
+    final a = await computer();
+    expect(a.chatPrefs.notify, isTrue);
+    await a.run(() async {
+      // Another window, straight into the file.
+      await SharedPreferencesStorePlatform.instance.setValue(
+        'String',
+        'flutter.chat_prefs_v1',
+        jsonEncode({'notify': false}),
+      );
+      await reloadPrefs(a.prefs);
+      await Future<void>.delayed(Duration.zero);
+    });
+    expect(a.chatPrefs.notify, isFalse);
   });
 }

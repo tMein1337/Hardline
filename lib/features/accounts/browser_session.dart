@@ -35,6 +35,7 @@ import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' show Client;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/storage/reload_prefs.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
@@ -342,7 +343,7 @@ Future<void> clearLeftAccounts(
       // The list as it is now, before each: other tabs go on meanwhile (an
       // account added there is listed by now, one cleared there is gone).
       Future<AccountsState> now() async {
-        await prefs.reload();
+        await reloadPrefs(prefs);
         return readAccounts(prefs);
       }
 
@@ -564,7 +565,7 @@ Future<void> _forget(
   SharedPreferences prefs,
 ) async {
   try {
-    await prefs.reload();
+    await reloadPrefs(prefs);
     final entry = readAccounts(prefs).byKey(storageKey);
     if (entry != null) await deleteAccountSettings(prefs, entry.userId);
     await registry.remove(storageKey);

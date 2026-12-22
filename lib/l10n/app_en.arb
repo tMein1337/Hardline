@@ -4946,7 +4946,7 @@
   "useSyncedAdds": "Not in the synced copy yet, so taken from this computer: {groups}.",
   "@useSyncedAdds": {"placeholders": {"groups": {}}},
   "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
-  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them.",
+  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them. Without the box below, those of this account are deleted.",
   "logOutAnyway": "Log out anyway",
   "syncOtherHasNone": "{account} does not sync the settings you share here.",
   "@syncOtherHasNone": {
@@ -4970,7 +4970,7 @@
   "useSyncedRemoves": "Entries the copy does not have, such as pins, chat backgrounds or trusted sites, are removed here.",
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
-  "couldNotKeepSettings": "Could not encrypt the settings of {account}, so it is still signed in. To log out without them, leave the box unticked.",
+  "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. It is still signed in, so you can try again. Without the box, its settings are deleted.",
   "@couldNotKeepSettings": {
     "placeholders": {
       "account": {}
@@ -4991,6 +4991,9 @@
     }
   },
   "useSyncedPushToTalk": "Push-to-talk may be on in them. Your microphone then stays closed until you hold its key.",
+  "signOutUnsentLost": "Your last settings changes are not in the synced copy yet. Your other computers will not get them, and without the box below those of this account are deleted here too.",
+  "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
+  "useThisComputersRemoves": "Entries this computer does not have are removed there.",
   "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",

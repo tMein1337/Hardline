@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/storage/reload_prefs.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
@@ -107,7 +108,7 @@ class AccountActions extends Notifier<AccountActionState> {
     // Another tab may have cleared it away since this one read the list.
     if (kIsWeb) {
       final prefs = ref.read(prefsProvider);
-      await prefs.reload();
+      await reloadPrefs(prefs);
       if (readAccounts(prefs).byKey(storageKey) == null) {
         await ref.read(accountRegistryProvider.notifier).remove(storageKey);
         return;

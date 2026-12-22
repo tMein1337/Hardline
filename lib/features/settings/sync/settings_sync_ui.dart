@@ -151,6 +151,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: colors.floatingSurface,
         title: Text(l10n.deleteSyncedCopyQuestion, style: context.text.title),
         content: ConstrainedBox(
@@ -464,6 +465,7 @@ Future<bool> _confirm(
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: context.colors.floatingSurface,
         title: Text(title, style: context.text.title),
         content: ConstrainedBox(
@@ -509,6 +511,7 @@ Future<bool?> _ask(
   final newer = asked.intersection(sync.newer);
   final copies = (group == null ? sync.copies : asked).difference(newer);
   final both = asked.intersection(copies);
+  final removes = both.any(hasEntries);
   // Nor is there anything it could replace when only a newer Hardline can.
   final useOwn =
       (!afterSignIn || again) &&
@@ -517,40 +520,59 @@ Future<bool?> _ask(
     context: context,
     barrierDismissible: !afterSignIn,
     builder: (context) => AlertDialog(
+      scrollable: true,
       backgroundColor: context.colors.floatingSurface,
       title: Text(l10n.useSyncedQuestion, style: context.text.title),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Text(
           [
-            if (again)
-              sync.deletedElsewhere ? l10n.askAgainDeleted : l10n.askAgainKeys,
-            if (group == null && !lead)
-              ?switch ((sync.changedAt, sync.changedBy)) {
-                (final at?, final by?) => l10n.syncedLastChangedOn(
-                  formatMessageTimestamp(at),
-                  by,
-                ),
-                (final at?, _) => l10n.syncedLastChanged(
-                  formatMessageTimestamp(at),
-                ),
-                _ => null,
-              },
-            if (both.isNotEmpty) l10n.useSyncedReplacesGroup(_labels(both)),
-            if (both.isNotEmpty) ...[
-              if (both.any(hasEntries)) l10n.useSyncedRemoves,
-              l10n.useSyncedUndo,
-            ],
-            if (newer.isNotEmpty) l10n.useSyncedNewer(_labels(newer)),
-            if (asked.difference(copies).difference(newer) case final rest
-                when rest.isNotEmpty)
-              l10n.useSyncedAdds(_labels(rest)),
-            if (lead)
-              if (sync.leader case final other?) _noLongerFollows(sync, other),
-            if (afterSignIn) l10n.laterChangesToo,
-            if (both.contains(SyncGroup.hotkeys)) l10n.useSyncedPushToTalk,
-            if (useOwn) '\n${l10n.useThisComputersHint}',
-          ].join(' ').replaceAll(' \n', '\n\n'),
+                [
+                  if (again)
+                    sync.deletedElsewhere
+                        ? l10n.askAgainDeleted
+                        : l10n.askAgainKeys,
+                  if (group == null && !lead)
+                    ?switch ((sync.changedAt, sync.changedBy)) {
+                      (final at?, final by?) => l10n.syncedLastChangedOn(
+                        formatMessageTimestamp(at),
+                        by,
+                      ),
+                      (final at?, _) => l10n.syncedLastChanged(
+                        formatMessageTimestamp(at),
+                      ),
+                      _ => null,
+                    },
+                ],
+                [
+                  if (both.isNotEmpty)
+                    l10n.useSyncedReplacesGroup(_labels(both)),
+                  if (removes) l10n.useSyncedRemoves,
+                  if (sync.otherAccounts &&
+                      both.any((group) => group != SyncGroup.people))
+                    l10n.useSyncedAllAccounts,
+                  if (both.contains(SyncGroup.hotkeys))
+                    l10n.useSyncedPushToTalk,
+                  if (newer.isNotEmpty) l10n.useSyncedNewer(_labels(newer)),
+                  if (asked.difference(copies).difference(newer) case final rest
+                      when rest.isNotEmpty)
+                    l10n.useSyncedAdds(_labels(rest)),
+                ],
+                [
+                  if (lead)
+                    if (sync.leader case final other?)
+                      _noLongerFollows(sync, other),
+                  if (afterSignIn) l10n.laterChangesToo,
+                  if (both.isNotEmpty) l10n.useSyncedUndo,
+                ],
+                [
+                  if (useOwn) l10n.useThisComputersHint,
+                  if (useOwn && removes) l10n.useThisComputersRemoves,
+                ],
+              ]
+              .where((part) => part.isNotEmpty)
+              .map((p) => p.join(' '))
+              .join('\n\n'),
           style: context.text.subtitle,
         ),
       ),
@@ -859,6 +881,7 @@ class _LeavingDialogState extends State<_LeavingDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     backgroundColor: context.colors.floatingSurface,
     title: Text(l10n.settingsSync, style: context.text.title),
     content: ConstrainedBox(

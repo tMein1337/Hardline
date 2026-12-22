@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/storage/counting_prefs.dart';
+import '../../../core/storage/reload_prefs.dart';
 import '../../../core/storage/setting_stored.dart';
 import '../../../core/providers/login_state_provider.dart';
 import '../../accounts/account_registry.dart';
@@ -115,6 +116,7 @@ class SettingsSyncState {
     this.stopped = false,
     this.resets = false,
     this.leadsOthers = false,
+    this.otherAccounts = false,
     this.newer = const {},
     this.ask = false,
   });
@@ -187,6 +189,10 @@ class SettingsSyncState {
   /// Whether other accounts here sync less once this one does not sync.
   final bool leadsOthers;
 
+  /// Whether other accounts are signed in here, which use the shared settings
+  /// too.
+  final bool otherAccounts;
+
   /// The groups whose copy only a newer Hardline can read.
   final Set<SyncGroup> newer;
 
@@ -219,6 +225,7 @@ class SettingsSyncState {
       other.stopped == stopped &&
       other.resets == resets &&
       other.leadsOthers == leadsOthers &&
+      other.otherAccounts == otherAccounts &&
       setEquals(other.newer, newer) &&
       other.ask == ask;
 
@@ -399,6 +406,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _retry?.cancel();
       _stopListening();
     });
+    final elsewhere = prefsChangedElsewhere.listen(
+      (keys) => reloadSettings(keys, ref.invalidate),
+    );
+    ref.onDispose(elsewhere.cancel);
     if (!ref.watch(isLoggedInProvider) || _client.userID == null) {
       return const SettingsSyncState();
     }
@@ -1355,6 +1366,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       deletedElsewhere: stored?.deletedElsewhere ?? false,
       newKeys: askAgain && !stored!.deletedElsewhere,
       leadsOthers: leadsOthers(_prefs, _userId),
+      otherAccounts: readAccounts(
+        _prefs,
+      ).entries.any((account) => account.userId != _userId),
       newer: SyncGroup.values.where(_tooNew).toSet(),
       again: again,
       stopped: _stopped && !on,

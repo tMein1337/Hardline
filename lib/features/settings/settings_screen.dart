@@ -220,6 +220,7 @@ Future<SignOutChoice?> confirmSignOut(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        scrollable: true,
         backgroundColor: colors.floatingSurface,
         title: Text(l10n.logOut2, style: context.text.title),
         content: Column(
@@ -284,7 +285,7 @@ Future<SignOutChoice?> confirmSignOut(
                       if (!sent || !route.isCurrent) {
                         setState(() {
                           sending = false;
-                          if (!sent) unsent = l10n.signOutUnsent;
+                          if (!sent) unsent = l10n.signOutUnsentLost;
                         });
                         return;
                       }

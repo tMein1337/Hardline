@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/storage/reload_prefs.dart';
 import '../../core/providers/injected_providers.dart';
 import 'account_entry.dart';
 
@@ -150,7 +151,7 @@ class AccountRegistry extends Notifier<AccountsState> {
   Future<void> _mutate(AccountsState Function(AccountsState current) change) {
     final run = _pending.then((_) async {
       final prefs = ref.read(prefsProvider);
-      await prefs.reload();
+      await reloadPrefs(prefs);
       final next = change(readAccounts(prefs));
       state = next;
       await prefs.setString(_prefsKey, jsonEncode(next.toJson()));

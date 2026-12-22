@@ -296,6 +296,7 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
     );
 
     return AlertDialog(
+      scrollable: true,
       title: Text(l10n.deactivateAccount2),
       content: SizedBox(
         width: 420,
