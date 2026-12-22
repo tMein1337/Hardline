@@ -313,6 +313,9 @@ class WebPushController extends Notifier<WebPushState> {
   /// Null while push is unavailable.
   PushConfig? _config;
 
+  /// Whether the server has said that it has no push any more.
+  bool _givenUp = false;
+
   /// The account this was built for. Work begun for an earlier one no longer
   /// touches [state].
   _Account? _account;
@@ -331,6 +334,7 @@ class WebPushController extends Notifier<WebPushState> {
   @override
   WebPushState build() {
     _config = null;
+    _givenUp = false;
     _account = null;
     final browser = ref.watch(pushBrowserProvider);
     if (browser == null || !browser.supported) return const WebPushState();
@@ -402,7 +406,10 @@ class WebPushController extends Notifier<WebPushState> {
       account.on = false;
       await account.save();
     }
+    if (_gone(account)) return;
     final config = server.config;
+    // Not having it says nothing new.
+    _givenUp = server.givenUp || config == null && _givenUp;
     if (config == null) {
       // Given up for good, not just missing for a while: nothing is to reach
       // the old gateway. The choice stays, should there be one again.
@@ -542,12 +549,11 @@ class WebPushController extends Notifier<WebPushState> {
   WebPushStatus get _off =>
       _config == null ? WebPushStatus.unavailable : WebPushStatus.off;
 
-  /// Without a gateway there is only push the homeserver still sends.
+  /// Without a gateway there is only push that is on already.
   WebPushStatus _shownFor(PushBrowser browser, _Account account) =>
       switch (_statusFor(browser, account)) {
         final status
-            when _config != null ||
-                status == WebPushStatus.on && account.pushkey != null =>
+            when _config != null || status == WebPushStatus.on && !_givenUp =>
           status,
         _ => WebPushStatus.unavailable,
       };
@@ -573,6 +579,11 @@ class WebPushController extends Notifier<WebPushState> {
     // the pusher: a web app can stay open for weeks.
     else if (DateTime.now().difference(configRead) > const Duration(hours: 1)) {
       return ref.invalidate(pushConfigProvider);
+    }
+    // What the homeserver was not reached for then.
+    if (_givenUp && account.pushkey != null) {
+      unawaited(_start(browser, account, (config: null, givenUp: true)));
+      return;
     }
     if (_shownFor(browser, account) == state.status) {
       if (state.status == WebPushStatus.on) {

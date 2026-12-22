@@ -1034,10 +1034,18 @@ void main() {
     await push.turnOn();
     first.dispose();
     browser.config = '{"gateway":"","key":""}';
+    client.deleteFails = true;
     final (c, _) = await start();
+    expect(client.pushers, isNotEmpty);
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+    client.deleteFails = false;
     browser.waking.add(null);
     await pumpEventQueue();
     expect(client.pushers, isEmpty);
+    browser.waking.add(null);
+    await pumpEventQueue();
     expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
   });
 
