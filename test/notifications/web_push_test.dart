@@ -504,12 +504,24 @@ void main() {
       ('acc', '!unread:x', before),
       ('other', '!read:x', before),
     ];
+    // Something sent from here says nothing about what is unread.
+    client.onSync.add(SyncUpdate(nextBatch: ''));
+    await pumpEventQueue();
+    expect(browser.shown, hasLength(4));
+    client.synced();
+    await pumpEventQueue();
+    // The new one may be ahead of its sync; the other account has its own.
+    expect(browser.badge, 2);
+    expect(browser.shown.map((n) => (n.$1, n.$2)), [
+      ('acc', '!read:x'),
+      ('acc', '!unread:x'),
+      ('other', '!read:x'),
+    ]);
+    // The next one was asked for after it.
     client.synced();
     await pumpEventQueue();
     expect(browser.badge, 1);
-    // The new one may be ahead of its sync; the other account has its own.
     expect(browser.shown.map((n) => (n.$1, n.$2)), [
-      ('acc', '!read:x'),
       ('acc', '!unread:x'),
       ('other', '!read:x'),
     ]);

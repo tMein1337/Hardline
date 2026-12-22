@@ -584,7 +584,8 @@ class _SearchField extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: SearchInput(
+            child: UnsavedInput(
+              unsaved: () => false,
               child: TextField(
                 key: const Key('search_input'),
                 controller: controller,

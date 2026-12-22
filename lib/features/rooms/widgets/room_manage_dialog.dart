@@ -23,6 +23,7 @@ import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/push_routes.dart';
 import '../../notifications/widgets/timed_mute_row.dart';
 import '../room_admin.dart';
 import '../room_tags.dart';
@@ -543,21 +544,30 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           ],
           if (info.canDescribe) ...[
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('room_manage_name'),
-              controller: _name,
-              enabled: !_busy,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.name),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('room_manage_topic'),
-              controller: _topic,
-              enabled: !_busy,
-              maxLines: 3,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.topic),
+            UnsavedInput(
+              unsaved: () =>
+                  _name.text.trim() != info.name ||
+                  _topic.text.trim() != info.topic,
+              child: Column(
+                children: [
+                  TextField(
+                    key: const Key('room_manage_name'),
+                    controller: _name,
+                    enabled: !_busy,
+                    style: context.text.inputText,
+                    decoration: InputDecoration(labelText: l10n.name),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('room_manage_topic'),
+                    controller: _topic,
+                    enabled: !_busy,
+                    maxLines: 3,
+                    style: context.text.inputText,
+                    decoration: InputDecoration(labelText: l10n.topic),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             Align(

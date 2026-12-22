@@ -134,7 +134,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsLabel(l10n.profile),
-        UnsavedInput(unsaved: dirty),
+        UnsavedInput(unsaved: () => dirty, child: const SizedBox.shrink()),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

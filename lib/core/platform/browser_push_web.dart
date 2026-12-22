@@ -328,7 +328,13 @@ class _WebPushBrowser implements PushBrowser {
       if (last) writeBrowserValue(_toEnd, 'true');
       return (had, last);
     });
-    if (last) await finishEnding();
+    if (last) {
+      unawaited(
+        finishEnding().catchError((Object error) {
+          debugPrint('Could not end the push subscription: $error');
+        }),
+      );
+    }
     return had;
   }
 

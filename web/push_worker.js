@@ -106,13 +106,16 @@ async function hasAccount(account) {
   return !!(await cache.match(ACCOUNT + encodeURIComponent(account)));
 }
 
-/** This app's pages: the site may hold others beside it. */
+/** This app's pages: the site may hold others beside or below it. */
 async function hardlinePages() {
   const pages = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
   });
-  return pages.filter((p) => p.url.startsWith(self.registration.scope));
+  const own = new URL(self.registration.scope).pathname;
+  return pages.filter((p) =>
+    [own, `${own}index.html`].includes(new URL(p.url).pathname),
+  );
 }
 
 /** The one of [pages] that has [account] open, if any says so in time. */

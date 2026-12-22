@@ -22,8 +22,9 @@ void turnPushOn(BuildContext context, WidgetRef ref) {
     push.turnOn();
     return;
   }
+  final device = ref.read(webPushProvider).device.name;
   Widget sheet(BuildContext context) => _StaySheet(
-    device: ref.read(webPushProvider).device.name,
+    device: device,
     onStay: () {
       Navigator.of(context).pop();
       final before = storedStayChoice(storageKey);

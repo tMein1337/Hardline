@@ -497,7 +497,8 @@ class _SearchField extends StatelessWidget {
               : Icon(Icons.travel_explore, size: 20, color: colors.textMuted),
           const SizedBox(width: 10),
           Expanded(
-            child: SearchInput(
+            child: UnsavedInput(
+              unsaved: () => false,
               child: TextField(
                 key: const Key('explore_input'),
                 controller: controller,

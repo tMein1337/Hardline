@@ -225,8 +225,12 @@ class _Account {
     _again = null;
   }
 
+  /// Whether the person was told that a renewal was given up on.
+  bool toldFailed = false;
+
   void renewed() {
     unsure = false;
+    toldFailed = false;
     _failures = 0;
     _again = null;
   }
@@ -428,6 +432,9 @@ class WebPushController extends Notifier<WebPushState> {
   Future<void> _renew(PushBrowser browser, _Account account) async {
     try {
       await _register(browser, account);
+      if (account.toldFailed && !_gone(account)) {
+        state = state.copyWith(failed: false);
+      }
       account.renewed();
     } catch (error) {
       debugPrint('Could not renew push notifications: $error');
@@ -437,6 +444,7 @@ class WebPushController extends Notifier<WebPushState> {
       );
       // The pusher from before may be for a subscription that is gone.
       if (!account.unsure && !_gone(account)) {
+        account.toldFailed = true;
         state = state.copyWith(failed: true);
       }
     }
@@ -473,6 +481,7 @@ class WebPushController extends Notifier<WebPushState> {
   /// The subscription ended because of [leaving], which signed out. Not a
   /// rebuild: a change by hand may be waiting for the person.
   void resubscribe(String leaving) {
+    if (!ref.mounted) return;
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
     if (browser == null || account == null || account.key == leaving) return;
@@ -783,9 +792,9 @@ Pusher pusherFor({
   ),
 );
 
-/// How long a notification stays although its room has nothing unread: a
-/// push can be here before the sync that brings its message.
-const _settle = Duration(seconds: 10);
+/// When this page began, at the latest: no account's first sync was asked for
+/// before the notifications shown until then.
+final _began = DateTime.now();
 
 /// Forgets the accounts that leave this browser, however they do: what they
 /// have on the lock screen goes, and nothing they still send is shown, even
@@ -846,6 +855,7 @@ Future<void> abandonPush(
   Object? error,
 ]) async {
   final browser = container.read(pushBrowserProvider);
+  final controller = container.read(webPushProvider.notifier);
   if (browser == null || !browser.supported) return;
   // Over already, and its pushers with it. Not when only the token ran out.
   if (error is MatrixException &&
@@ -859,11 +869,19 @@ Future<void> abandonPush(
     final had = await browser.setAccount(storageKey, on: false);
     final forgotten = container.read(_forgottenProvider).remove(storageKey);
     if (!had && !left && !forgotten) return;
-    await browser.unsubscribe();
   } catch (error) {
-    debugPrint('Could not end the push subscription: $error');
+    debugPrint('Could not end push for a signed-out account: $error');
   }
-  container.read(webPushProvider.notifier).resubscribe(storageKey);
+  // Not waited for: what is left of the account goes first, and the push
+  // service may take long. Should it fail, the next start tries again.
+  unawaited(() async {
+    try {
+      await browser.unsubscribe();
+    } catch (error) {
+      debugPrint('Could not end the push subscription: $error');
+    }
+    controller.resubscribe(storageKey);
+  }());
 }
 
 /// Whether an account outlives its tab. A provider so tests can answer.
@@ -969,7 +987,13 @@ final webPushDriverProvider = Provider<void>((ref) {
 
   // Only after a sync: until then a page that starts or comes back does not
   // know yet what arrived while it was away.
-  void tidy() {
+  var asked = _began;
+  Future<void> tidy() async {
+    // What the homeserver says is from after this sync was asked for, which
+    // is as soon as the one before was here. A page that was frozen meanwhile
+    // gets to see an old answer, with newer notifications beside it.
+    final since = asked;
+    asked = DateTime.now();
     if (ref.read(webPushProvider).status != WebPushStatus.on) return;
     closeInFront();
     final unread = {
@@ -977,19 +1001,21 @@ final webPushDriverProvider = Provider<void>((ref) {
         if (room.notificationCount > 0 || room.membership == Membership.invite)
           room.id,
     };
+    final inFront = browser.inFront
+        ? ref.read(roomsInFrontProvider)
+        : const <String>{};
+    final waiting = <String>{};
+    await browser.closeNotifications((account, room, shown) {
+      // One without an account only said that something had arrived.
+      if (account != active.storageKey && account.isNotEmpty) return false;
+      if (unread.contains(room)) return false;
+      if (shown.isBefore(since)) return true;
+      if (account.isNotEmpty && !inFront.contains(room)) waiting.add(room);
+      return false;
+    });
     // As Synapse counts: rooms, not messages. Each time, since the worker
     // sets it as well.
-    browser.setBadge(active.storageKey, unread.length);
-    final now = DateTime.now();
-    unawaited(
-      browser.closeNotifications(
-        (account, room, shown) =>
-            // One without an account only said that something had arrived.
-            (account == active.storageKey || account.isEmpty) &&
-            !unread.contains(room) &&
-            now.difference(shown) > _settle,
-      ),
-    );
+    browser.setBadge(active.storageKey, unread.length + waiting.length);
   }
 
   ref.listen(webPushProvider, (previous, next) {
@@ -1023,7 +1049,7 @@ final webPushDriverProvider = Provider<void>((ref) {
     if (!busy) retry();
   });
   unawaited(openClicked());
-  final syncs = _serverSyncs(client).listen((_) => tidy());
+  final syncs = _serverSyncs(client).listen((_) => unawaited(tidy()));
   final wakes = browser.wakes.listen((_) {
     closeInFront();
     unawaited(openClicked());

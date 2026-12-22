@@ -8,22 +8,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// typed or shown there would be lost.
 const kKeepOpenRoute = 'keep-open';
 
-/// Put anywhere on a page, marks it as holding something that is lost when it
-/// closes, while [unsaved]. Shows nothing.
+/// Says for the fields in [child] whether they hold something that is lost
+/// when their page or dialog closes. On a page, the only way to say so; in a
+/// dialog, for fields where having been typed in does not tell: a search, or
+/// what is saved while the dialog stays open.
 class UnsavedInput extends StatelessWidget {
-  const UnsavedInput({super.key, required this.unsaved});
+  const UnsavedInput({super.key, required this.unsaved, required this.child});
 
-  final bool unsaved;
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
-
-/// Around a search field that does not show the usual icon in it: what was
-/// typed there is nothing to keep.
-class SearchInput extends StatelessWidget {
-  const SearchInput({super.key, required this.child});
-
+  /// Asked only when a notification is clicked.
+  final bool Function() unsaved;
   final Widget child;
 
   @override
@@ -92,12 +85,12 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
     var found = false;
     _visit(route, (widget) {
       switch (widget) {
-        case UnsavedInput(unsaved: true):
-          found = true;
-        case SearchInput() ||
-            TextField(
-              decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),
-            ):
+        case UnsavedInput(:final unsaved):
+          found = unsaved();
+          return false;
+        case TextField(
+          decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),
+        ):
           return false;
         // A page may hold text that is saved already, a dialog's is not.
         case EditableText(readOnly: false, :final controller)

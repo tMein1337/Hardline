@@ -11,6 +11,7 @@ import 'package:mime/mime.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mxc_image.dart';
+import '../../notifications/push_routes.dart';
 import 'pack_store.dart';
 import '../../../l10n/l10n.dart';
 
@@ -285,16 +286,19 @@ class _ImageRowState extends State<_ImageRow> {
           MxcThumbnail(mxc: widget.url, size: 36),
           const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: _name,
-              enabled: widget.enabled,
-              decoration: const InputDecoration(
-                isDense: true,
-                prefixText: ':',
-                suffixText: ':',
+            child: UnsavedInput(
+              unsaved: () => _name.text != widget.shortcode,
+              child: TextField(
+                controller: _name,
+                enabled: widget.enabled,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixText: ':',
+                  suffixText: ':',
+                ),
+                onSubmitted: (_) => _commit(),
+                onTapOutside: (_) => _commit(),
               ),
-              onSubmitted: (_) => _commit(),
-              onTapOutside: (_) => _commit(),
             ),
           ),
           const SizedBox(width: 8),
