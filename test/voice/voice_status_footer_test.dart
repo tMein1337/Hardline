@@ -76,7 +76,11 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 void main() {
   late _Call call;
 
-  Future<void> pump(WidgetTester tester, {String? selectedRoom}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    String? selectedRoom,
+    bool last = false,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     final client = FakeMatrixClient()..addRoom(_room, name: 'Lounge');
@@ -91,10 +95,10 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-          home: const Scaffold(
+          home: Scaffold(
             body: Align(
               alignment: Alignment.bottomLeft,
-              child: SizedBox(width: 272, child: VoiceStatusFooter()),
+              child: SizedBox(width: 272, child: VoiceStatusFooter(last: last)),
             ),
           ),
         ),
@@ -123,5 +127,28 @@ void main() {
     await pump(tester, selectedRoom: _room);
     expect(find.byKey(const Key('call_tile')), findsNothing);
     expect(find.byIcon(Icons.call_end), findsNothing);
+  });
+
+  testWidgets('at the end of the card the gaps match on every side', (
+    tester,
+  ) async {
+    await pump(tester, last: true);
+    final outer = tester.getRect(find.byType(VoiceStatusFooter));
+    final tile = tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(const Key('call_tile')),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final first = tester.getRect(find.byIcon(Icons.videocam_off)).center.dx;
+    final hangUp = tester.getRect(find.byIcon(Icons.call_end)).center;
+
+    expect(tile.left - outer.left, 6);
+    expect(outer.right - tile.right, 6);
+    expect(outer.bottom - tile.bottom, 6);
+    expect(first - tile.left, tile.right - hangUp.dx);
+    expect(tile.bottom - hangUp.dy, tile.right - hangUp.dx);
   });
 }

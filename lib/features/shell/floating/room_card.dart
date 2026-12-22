@@ -181,7 +181,7 @@ class RoomCard extends ConsumerWidget {
                   },
                 ),
               ),
-            const VoiceStatusFooter(),
+            VoiceStatusFooter(last: !userInside),
             if (userInside) const UserCard(),
           ],
         ),
