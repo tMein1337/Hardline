@@ -2997,7 +2997,6 @@
   },
   "onlySeeOtherApps": "Only you see this. Other apps signed in to your account sort it the same way.",
   "onlyTimeShownOnly": "This is the only time it is shown. It is the only way back into your encrypted history if you lose every signed-in session.",
-  "onlyWhenCallAlready": "Off by default: with it on, every single click on a channel waits to see whether a second one follows, so switching rooms feels slower.",
   "onlyWhenCallRunning": "Only when a call is already running there.",
   "onlyWhenRecoveryKey": "Only for when your recovery key is lost and no signed-in session can verify this one. It replaces your encryption identity, your recovery key and your message-key backup.",
   "onlyWhileOverlay": "Only while the overlay is on",

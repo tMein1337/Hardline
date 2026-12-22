@@ -1490,7 +1490,6 @@
   "onlyPeopleWhoHave": "Es werden nur Leute angezeigt, die aktiv waren. Die vollständige Liste konnte nicht abgerufen werden: {error}",
   "onlySeeOtherApps": "Nur du siehst das. Andere Apps, die bei deinem Konto angemeldet sind, sortieren genauso.",
   "onlyTimeShownOnly": "Er wird nur dieses eine Mal gezeigt. Er ist der einzige Weg zurück in deinen verschlüsselten Verlauf, wenn du jede angemeldete Sitzung verlierst.",
-  "onlyWhenCallAlready": "Standardmäßig aus: Ist es an, wartet jeder einfache Klick auf einen Kanal ab, ob ein zweiter folgt, und der Raumwechsel fühlt sich träger an.",
   "onlyWhenCallRunning": "Nur wenn dort schon ein Anruf läuft.",
   "onlyWhenRecoveryKey": "Nur für den Fall, dass dein Wiederherstellungsschlüssel verloren ist und keine angemeldete Sitzung diese verifizieren kann. Ersetzt deine Verschlüsselungsidentität, deinen Wiederherstellungsschlüssel und die Sicherung deiner Nachrichtenschlüssel.",
   "onlyWhileOverlay": "Nur solange das Overlay an ist",

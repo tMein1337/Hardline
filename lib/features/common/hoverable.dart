@@ -1,9 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../phone/phone_layout.dart';
+
+/// How soon a second click must follow the first to make a double click:
+/// what Windows and macOS allow by default. Flutter's own
+/// [kDoubleTapTimeout] is 300 ms, which misses an unhurried double click.
+const kDoubleClickWindow = Duration(milliseconds: 500);
 
 /// Rebuilds its child with the current hover state.
 ///
@@ -31,12 +38,12 @@ class Hoverable extends StatefulWidget {
   /// will try this, so it lives here rather than being re-plumbed per widget.
   final VoidCallback? onSecondaryTap;
 
-  /// Double-click.
+  /// Double-click, on top of [onTap]: the first click acts at once and never
+  /// waits, and a second one within [kDoubleClickWindow] calls this instead
+  /// of [onTap] again.
   ///
-  /// Pass this **only** when something is actually bound to it: a
-  /// `GestureDetector` carrying both `onTap` and `onDoubleTap` holds every
-  /// single tap for the double-tap timeout before firing it, which on a room
-  /// list reads as the whole app being slow.
+  /// Not `GestureDetector.onDoubleTap`, which holds every single tap back
+  /// until it knows that no second one follows.
   final VoidCallback? onDoubleTap;
 
   final MouseCursor cursor;
@@ -64,8 +71,12 @@ class _HoverableState extends State<Hoverable> {
   bool _focused = false;
   final _node = FocusNode();
 
+  /// Runs while a second click would make a double click.
+  Timer? _doubleClick;
+
   @override
   void dispose() {
+    _doubleClick?.cancel();
     _node.dispose();
     super.dispose();
   }
@@ -74,6 +85,16 @@ class _HoverableState extends State<Hoverable> {
       widget.onTap != null ||
       widget.onSecondaryTap != null ||
       widget.onDoubleTap != null;
+
+  void _onTap() {
+    final onDoubleTap = widget.onDoubleTap;
+    final second = _doubleClick?.isActive ?? false;
+    _doubleClick?.cancel();
+    _doubleClick = null;
+    if (second && onDoubleTap != null) return onDoubleTap();
+    if (onDoubleTap != null) _doubleClick = Timer(kDoubleClickWindow, () {});
+    widget.onTap?.call();
+  }
 
   void _setHovered(bool value) {
     if (_hovered == value) return;
@@ -134,9 +155,8 @@ class _HoverableState extends State<Hoverable> {
       onExit: (_) => _setHovered(false),
       child: _hasGesture
           ? GestureDetector(
-              onTap: widget.onTap,
+              onTap: widget.onDoubleTap == null ? widget.onTap : _onTap,
               onSecondaryTap: widget.onSecondaryTap,
-              onDoubleTap: widget.onDoubleTap,
               // A phone has no right button: holding the row down does what
               // a right-click does on the desktop.
               onLongPress: isPhoneLayout(context)
