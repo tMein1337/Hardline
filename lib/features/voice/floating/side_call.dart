@@ -10,6 +10,7 @@ import '../../chat/widgets/message_list.dart';
 import '../../phone/phone_layout.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../shell/chat_window_scope.dart';
+import '../../shell/chat_windows.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../shell/selection_providers.dart';
@@ -76,25 +77,32 @@ final sideChatOfferedProvider = Provider<bool>((ref) {
       ref.watch(selectedRoomIdProvider) != null;
 });
 
-/// Brings the chat of [roomId] on screen when its call has taken its place.
+/// Brings the chat of [roomId] on screen, so that something can be typed into
+/// it: a call may have taken its place, or it may be in a window of its own.
 ///
-/// Beside the call, in the side card. Where there is no side card to use (a
-/// phone, a chat window), the chat takes the call's place instead.
-void showChatOfCall(BuildContext context, WidgetRef ref, String roomId) {
+/// A call stays where it is, with the chat beside it in the side card. Where
+/// there is no side card to use (a phone, a chat window), the chat takes the
+/// call's place instead. The chat is there from the next frame on.
+void showChatOf(BuildContext context, WidgetRef ref, String roomId) {
+  final inChatWindow = ChatWindowScope.of(context);
   final callInPlace =
       ref.read(callControllerProvider).isInCallFor(roomId) &&
       !ref.read(timelinePreferredProvider);
-  if (!callInPlace) return;
-  if (isPhoneLayout(context) ||
-      ChatWindowScope.of(context) ||
-      !ref.read(sideChatOfferedProvider)) {
-    ref.read(timelinePreferredProvider.notifier).showTimeline();
+  if (callInPlace &&
+      !inChatWindow &&
+      !isPhoneLayout(context) &&
+      ref.read(sideChatOfferedProvider)) {
+    ref.read(sideChatShownProvider.notifier).set(true);
+    if (!ref.read(sideCardShownProvider)) {
+      ref.read(shellPrefsProvider.notifier).setSideCard(open: true);
+    }
     return;
   }
-  ref.read(sideChatShownProvider.notifier).set(true);
-  if (!ref.read(sideCardShownProvider)) {
-    ref.read(shellPrefsProvider.notifier).setSideCard(open: true);
-  }
+  if (callInPlace) ref.read(timelinePreferredProvider.notifier).showTimeline();
+  if (inChatWindow) return;
+  // The main window only shows a note for a chat in a window of its own.
+  final windows = ref.read(chatWindowsProvider.notifier);
+  if (windows.entryFor(roomId) case final entry?) windows.show(entry.viewId);
 }
 
 /// The call, small, in the side card.

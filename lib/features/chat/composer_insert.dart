@@ -22,12 +22,8 @@ class ComposerInsertion {
 }
 
 /// The latest insertion request. The open room's composer listens and puts
-/// the text in at its cursor. One that only appears because of the request
-/// (the call's chat in the side card) picks it up with [takePending].
+/// the text in at its cursor.
 class ComposerInsert extends Notifier<ComposerInsertion?> {
-  /// Serial of the last request a composer has put in.
-  int _taken = 0;
-
   @override
   ComposerInsertion? build() => null;
 
@@ -36,22 +32,6 @@ class ComposerInsert extends Notifier<ComposerInsertion?> {
     text: text,
     serial: (state?.serial ?? 0) + 1,
   );
-
-  /// A composer has put [insertion] in.
-  void markTaken(ComposerInsertion insertion) => _taken = insertion.serial;
-
-  /// The request for [roomId] that no composer was there to put in, if any;
-  /// from then on it counts as put in.
-  ComposerInsertion? takePending(String roomId) {
-    final pending = state;
-    if (pending == null ||
-        pending.roomId != roomId ||
-        pending.serial == _taken) {
-      return null;
-    }
-    markTaken(pending);
-    return pending;
-  }
 }
 
 final composerInsertProvider =

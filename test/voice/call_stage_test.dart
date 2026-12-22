@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_insert.dart';
 import 'package:hardline/features/people/person_cards.dart';
+import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -61,6 +63,14 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool deafened = false;
 
   bool left = false;
+
+  void leaves(String name) {
+    participants = [
+      for (final p in participants)
+        if (p.displayName != name) p,
+    ];
+    notifyListeners();
+  }
 
   @override
   CallStatus get status => CallStatus.connected;
@@ -139,6 +149,20 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Chat windows that are there from the start.
+class _Windows extends ChatWindows {
+  _Windows(this.entries);
+
+  final List<ChatWindowEntry> entries;
+  final shown = <int>[];
+
+  @override
+  List<ChatWindowEntry> build() => entries;
+
+  @override
+  void show(int viewId) => shown.add(viewId);
 }
 
 /// Never drawn: the tile menu only asks whether a feed is a screen.
@@ -532,8 +556,12 @@ void main() {
   group('Mention on a profile card during a call', () {
     const lena = PersonRef(userId: '@lena:example.org', displayName: 'lena');
     late ProviderContainer container;
+    late _Call call;
 
-    Future<void> pump(WidgetTester tester) async {
+    Future<void> pump(
+      WidgetTester tester, {
+      List<ChatWindowEntry> windows = const [],
+    }) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -541,13 +569,14 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final client = FakeMatrixClient()
         ..addRoom(_room, name: 'Lounge', members: [lena.userId]);
+      call = _Call([person('lena'), person('me', local: true)]);
       container = ProviderContainer(
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
-          callControllerProvider.overrideWithValue(
-            _Call([person('lena'), person('me', local: true)]),
-          ),
+          callControllerProvider.overrideWithValue(call),
+          if (windows.isNotEmpty)
+            chatWindowsProvider.overrideWith(() => _Windows(windows)),
         ],
       );
       addTearDown(container.dispose);
@@ -638,6 +667,52 @@ void main() {
       await mention(tester);
       expect(find.byType(CallStage), findsNothing);
       expect(composer(tester).controller!.text, '@lena ');
+      await close(tester);
+    });
+
+    testWidgets('works though the tile it was opened from is gone', (
+      tester,
+    ) async {
+      await pump(tester);
+      final tile = find.descendant(
+        of: find.byType(CallStage),
+        matching: find.text('lena'),
+      );
+      showProfileCard(tester.element(tile), lena);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      call.leaves('lena');
+      await tester.pump();
+      expect(tile, findsNothing);
+
+      await tester.tap(find.byKey(const Key('profile_mention')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('side_chat')), findsOneWidget);
+      expect(composer(tester).controller!.text, '@lena ');
+      await close(tester);
+    });
+
+    testWidgets('brings the window forward that has the chat', (tester) async {
+      await pump(
+        tester,
+        // Minimised: the call is on no stage that can be seen.
+        windows: [
+          const ChatWindowEntry(viewId: 7, roomId: _room, visible: false),
+        ],
+      );
+      expect(find.byType(CallStage), findsNothing);
+      showProfileCard(tester.element(find.byType(FloatingShell)), lena);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const Key('profile_mention')));
+      await tester.pump();
+
+      final windows = container.read(chatWindowsProvider.notifier) as _Windows;
+      expect(windows.shown, [7]);
+      expect(container.read(timelinePreferredProvider), isTrue);
+      expect(container.read(composerInsertProvider)?.text, '@lena');
+      await tester.pump(const Duration(seconds: 1));
       await close(tester);
     });
   });

@@ -166,16 +166,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
-
-    // Asked for before this composer was there to listen. After the frame:
-    // putting it in saves the draft, which must not happen during a build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final pending = ref
-          .read(composerInsertProvider.notifier)
-          .takePending(_scope);
-      if (pending != null) _insert(pending.text);
-    });
   }
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
@@ -606,9 +596,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _onTargetChanged,
     );
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
-      if (next == null || next.roomId != _scope) return;
-      ref.read(composerInsertProvider.notifier).markTaken(next);
-      _insert(next.text);
+      if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
     return _floatingCard(context, target, suggestions, attachments, blocked);

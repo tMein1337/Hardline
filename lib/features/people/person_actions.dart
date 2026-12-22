@@ -57,16 +57,21 @@ Future<void> callPerson(BuildContext context, String userId) async {
   );
 }
 
-/// Types `@name` into the composer of [roomId], first bringing its chat on
-/// screen if the call is in its place. [context] is where it was asked for.
+/// Types `@name` into the composer of [roomId], bringing its chat on screen
+/// first. [context] has to be mounted, and in the window it was asked for in.
 void mentionPerson(
   BuildContext context,
   WidgetRef ref,
   String roomId,
   String displayName,
 ) {
-  showChatOfCall(context, ref, roomId);
-  ref.read(composerInsertProvider.notifier).insert(roomId, '@$displayName');
+  showChatOf(context, ref, roomId);
+  // Once the chat is there: before that, a composer that is about to go could
+  // take the text with it.
+  final insert = ref.read(composerInsertProvider.notifier);
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) => insert.insert(roomId, '@$displayName'))
+    ..ensureVisualUpdate();
 }
 
 Future<void> copyUserId(BuildContext context, String userId) async {
