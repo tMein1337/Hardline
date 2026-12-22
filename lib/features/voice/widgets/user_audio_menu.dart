@@ -63,9 +63,15 @@ class UserAudioMenu extends ConsumerWidget {
               displayName: participant.displayName,
               avatarMxc: participant.avatarMxc,
             ),
-            if (participant.isSelf)
-              _OwnControls(roomId: roomId)
-            else
+            if (participant.isSelf) ...[
+              _OwnControls(roomId: roomId),
+              // Your other device in the call can be muted here, from its tile.
+              if (ref
+                  .watch(voicePrefsProvider)
+                  .forUser(participant.userId)
+                  .locallyMuted)
+                _MuteForMe(userId: participant.userId),
+            ] else
               ..._othersControls(ref),
             ContextMenuRow(
               action: CardAction(
@@ -136,15 +142,7 @@ class UserAudioMenu extends ConsumerWidget {
         const SizedBox(height: 4),
       ],
       const ContextDivider(),
-      ContextMenuRow(
-        action: CardAction(
-          key: const Key('user_audio_mute'),
-          label: audio.locallyMuted ? l10n.unmuteMe : l10n.muteMe,
-          icon: audio.locallyMuted ? Icons.volume_up : Icons.volume_off,
-          onTap: () =>
-              notifier.setUserLocallyMuted(userId, !audio.locallyMuted),
-        ),
-      ),
+      _MuteForMe(userId: userId),
       ContextMenuRow(
         action: CardAction(
           key: const Key('user_audio_follow'),
@@ -202,6 +200,27 @@ class _OwnControls extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Silences somebody for you only, or lets you hear them again.
+class _MuteForMe extends ConsumerWidget {
+  const _MuteForMe({required this.userId});
+
+  final String userId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = ref.watch(voicePrefsProvider).forUser(userId).locallyMuted;
+    final notifier = ref.read(voicePrefsProvider.notifier);
+    return ContextMenuRow(
+      action: CardAction(
+        key: const Key('user_audio_mute'),
+        label: muted ? l10n.unmuteMe : l10n.muteMe,
+        icon: muted ? Icons.volume_up : Icons.volume_off,
+        onTap: () => notifier.setUserLocallyMuted(userId, !muted),
+      ),
     );
   }
 }

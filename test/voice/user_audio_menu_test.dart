@@ -212,14 +212,25 @@ void main() {
     expect(find.text('100%'), findsOneWidget);
   });
 
-  testWidgets('your own row ignores a mute stored for yourself', (
+  testWidgets('a mute stored for yourself shows and can be undone', (
     tester,
   ) async {
+    // It silences your other device in the call.
     await openMenu(tester, self: true);
-    await container
-        .read(voicePrefsProvider.notifier)
-        .setUserLocallyMuted('@kai:example.org', true);
+    final notifier = container.read(voicePrefsProvider.notifier);
+    await notifier.setUserLocallyMuted('@kai:example.org', true);
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+
+    await tester.tap(find.text('Unmute for me'));
+    await tester.pumpAndSettle();
+    expect(
+      container
+          .read(voicePrefsProvider)
+          .forUser('@kai:example.org')
+          .locallyMuted,
+      isFalse,
+    );
     expect(find.byIcon(Icons.volume_off), findsNothing);
   });
 }

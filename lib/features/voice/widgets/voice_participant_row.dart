@@ -11,7 +11,6 @@ import '../../common/mx_avatar.dart';
 import '../call_controller_provider.dart';
 import '../voice_participant.dart';
 import '../voice_prefs_controller.dart';
-import '../voice_prefs_state.dart';
 import 'speaking_ring.dart';
 import 'user_audio_menu.dart';
 import 'stream_badges.dart';
@@ -40,17 +39,17 @@ class VoiceParticipantRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final metrics = context.metrics;
-    // Your own row shows none of it: you never hear yourself, and the menu
-    // here has no volume for you to undo it with.
-    final audio = participant.isSelf
-        ? const VoiceUserPrefs()
-        : ref.watch(voicePrefsProvider).forUser(participant.userId);
+    final audio = ref.watch(voicePrefsProvider).forUser(participant.userId);
 
     // The badge shows a gain only when it is unambiguous: one connected device
     // with a non-default volume. Someone on two devices with two different
     // gains has no single number to show, and picking one arbitrarily would be
     // worse than showing none — the menu spells it out per device instead.
-    final adjustedVolume = participant.deviceIds.length == 1
+    //
+    // None on your own row: you never hear yourself, and its menu has no
+    // volume.
+    final adjustedVolume =
+        !participant.isSelf && participant.deviceIds.length == 1
         ? switch (audio.forDevice(participant.deviceIds.single).micVolume) {
             1.0 => null,
             final volume => volume,
