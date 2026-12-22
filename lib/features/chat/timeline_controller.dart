@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -92,8 +93,11 @@ class TimelineController extends ChangeNotifier {
   /// The timeline the rows are built from.
   Timeline? get _timeline => _window ?? _live;
 
-  /// Keeps [_window] up to date; see [_watchWindow].
-  StreamSubscription<Event>? _windowSub;
+  /// Keep [_window] up to date; see [_watchWindow].
+  final _windowSubs = <StreamSubscription<Object?>>[];
+
+  /// Reactions on their way, so that a double click sends one.
+  final _reacting = <(String, String)>{};
 
   /// What was deleted since the room was opened: the redaction, by the id of
   /// what it deletes. History can be on its way while a deletion arrives.
@@ -225,6 +229,16 @@ class TimelineController extends ChangeNotifier {
         throw StateError('Room $roomId is not in the local store');
       }
 
+      // Before the timeline's own subscriptions, so that a rebuild for a
+      // deletion already knows of it.
+      _deletionSub = client.onTimelineEvent.stream.listen((event) {
+        if (event.roomId != roomId || event.type != EventTypes.Redaction) {
+          return;
+        }
+        final target = event.redacts ?? event.content.tryGet<String>('redacts');
+        if (target != null) _deletions[target] = event;
+      });
+
       final timeline = await room.getTimeline(
         limit: _pageSize,
         onUpdate: _onTimelineChanged,
@@ -247,13 +261,6 @@ class TimelineController extends ChangeNotifier {
       _live = timeline;
       _status = TimelineStatus.ready;
       _receiptSub = client.onSync.stream.listen(_onSync);
-      _deletionSub = client.onTimelineEvent.stream.listen((event) {
-        if (event.roomId != roomId || event.type != EventTypes.Redaction) {
-          return;
-        }
-        final target = event.redacts ?? event.content.tryGet<String>('redacts');
-        if (target != null) _deletions[target] = event;
-      });
       _keySub = room.onSessionKeyReceived.stream.listen((sessionId) {
         _keysArrived.add(sessionId);
         final window = _window;
@@ -278,7 +285,7 @@ class TimelineController extends ChangeNotifier {
   void _onTimelineChanged() {
     // Callbacks can still fire between cancelSubscriptions() and the stream
     // actually detaching, and notifyListeners() asserts after dispose.
-    if (_disposed) return;
+    if (_disposed || _folding) return;
     // Rows from history stay as they are; what is newest still changed.
     if (_window == null) _rebuildItems();
     notifyListeners();
@@ -296,7 +303,11 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _rebuildItems() {
-    if (_window case final window?) _deleteIn(window);
+    if (_window case final window?) {
+      _deleteIn(window);
+      _shareThreadRoots(window);
+    }
+    if (_openedThreads.isNotEmpty) _deleteRelationsIn(_live);
     final timeline = _timeline;
     _items = timeline == null
         ? const []
@@ -644,10 +655,10 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
     var failed = false;
     try {
-      final loadedBefore = timeline.events.length;
-      await timeline.requestHistory(historyCount: _pageSize);
       if (identical(timeline, _window)) {
-        await _foldIn(timeline, timeline.events.sublist(loadedBefore));
+        await _loadPage(timeline, Direction.b);
+      } else {
+        await timeline.requestHistory(historyCount: _pageSize);
       }
     } catch (error) {
       debugPrint('Could not load more history for $roomId: $error');
@@ -686,23 +697,17 @@ class TimelineController extends ChangeNotifier {
     _loadingNewer = true;
     notifyListeners();
     var failed = false;
+    var atEnd = false;
     try {
-      final loadedBefore = window.events.length;
-      await window.requestFuture(historyCount: _pageSize);
-      await _foldIn(
-        window,
-        window.events.sublist(0, window.events.length - loadedBefore),
-      );
+      atEnd = await _loadPage(window, Direction.f);
     } catch (error) {
       debugPrint('Could not load newer messages for $roomId: $error');
-      // The SDK leaves this set after an error, and would never ask again.
-      window.isRequestingFuture = false;
       failed = true;
     }
     if (_disposed || !identical(window, _window)) return;
     _loadingNewer = false;
     _newerFailed = failed;
-    if (!failed && !_joinNewest(window) && window.allowNewEvent) {
+    if (!failed && !_joinNewest(window) && atEnd) {
       // The server has nothing newer, yet nothing in common with what the
       // sync delivered: there is a gap that cannot be closed from here.
       showNewest();
@@ -716,6 +721,59 @@ class TimelineController extends ChangeNotifier {
     }
     unawaited(_decryptIn(window, _keysArrived));
     notifyListeners();
+  }
+
+  /// Adds the page before or after what [window] holds. True if the server
+  /// has nothing further in that [direction].
+  ///
+  /// Not by [Timeline.requestHistory]: at the end of either direction that
+  /// takes the window to have reached the newest messages, which only
+  /// [_joinNewest] can tell.
+  Future<bool> _loadPage(Timeline window, Direction direction) async {
+    final back = direction == Direction.b;
+    final chunk = window.chunk;
+    final page = await client.getRoomEvents(
+      roomId,
+      direction,
+      from: back ? chunk.prevBatch : chunk.nextBatch,
+      limit: _pageSize,
+      filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
+    );
+    final known = {for (final event in window.events) event.eventId};
+    final events = [
+      for (final event in page.chunk)
+        if (known.add(event.eventId)) Event.fromMatrixEvent(event, window.room),
+    ];
+    final atEnd = page.end == null || page.end == page.start;
+    if (back) {
+      chunk.prevBatch = atEnd ? '' : page.end!;
+      window.events.addAll(events);
+    } else {
+      if (!atEnd) chunk.nextBatch = page.end!;
+      window.events.insertAll(0, events.reversed);
+    }
+    final added = {for (final event in events) event.eventId};
+    await _completeEvents(window, (event) => added.contains(event.eventId));
+    return atEnd;
+  }
+
+  /// Decrypts the [wanted] messages of [window], and adds what belongs to
+  /// them: poll votes and what [_foldIn] finds.
+  Future<void> _completeEvents(
+    Timeline window,
+    bool Function(Event event) wanted,
+  ) async {
+    await _decryptEvents(window, wanted);
+    final events = window.events.where(wanted).toList();
+    await Future.wait([
+      for (final event in events)
+        if (event.type == PollEventContent.startType)
+          window.fetchAggregatedEvents(
+            event.eventId,
+            RelationshipTypes.reference,
+          ),
+    ]);
+    await _foldIn(window, events);
   }
 
   /// Puts what [_live] has beyond [window] on top of it, once the two
@@ -787,9 +845,10 @@ class TimelineController extends ChangeNotifier {
         onChange: (_) => onChanged(),
         onRemove: (_) => onChanged(),
       );
-      // The storing, and its own handling of a sync with a gap, which
-      // empties it.
+      // The storing, its own handling of a sync with a gap, which empties
+      // it, and older messages that something else in the app loads.
       unawaited(opened.sessionIdReceivedSub?.cancel());
+      unawaited(opened.historySub?.cancel());
       unawaited(opened.roomSub?.cancel());
     } on MatrixException catch (error) {
       debugPrint('Could not open $roomId around $eventId: $error');
@@ -804,16 +863,7 @@ class TimelineController extends ChangeNotifier {
     }
 
     try {
-      await _decryptEvents(opened, (_) => true);
-      await Future.wait([
-        for (final event in opened.events)
-          if (event.type == PollEventContent.startType)
-            opened.fetchAggregatedEvents(
-              event.eventId,
-              RelationshipTypes.reference,
-            ),
-      ]);
-      await _foldIn(opened, opened.events);
+      await _completeEvents(opened, (_) => true);
     } catch (error) {
       debugPrint('Could not read $roomId around $eventId: $error');
       opened.cancelSubscriptions();
@@ -865,8 +915,10 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _closeWindow() {
-    unawaited(_windowSub?.cancel());
-    _windowSub = null;
+    for (final sub in _windowSubs) {
+      unawaited(sub.cancel());
+    }
+    _windowSubs.clear();
     // An open thread still shows its root.
     for (final event in _window?.events ?? const <Event>[]) {
       if (_openedThreads.contains(event.eventId)) {
@@ -934,19 +986,63 @@ class TimelineController extends ChangeNotifier {
   /// SDK ignores everything that arrives until then, also an edit, a deletion
   /// or a reaction to a message that is on screen.
   void _watchWindow(Timeline window) {
-    _windowSub = client.onTimelineEvent.stream.listen((event) {
-      if (event.roomId != roomId || window.allowNewEvent) return;
-      if (event.type != EventTypes.Redaction) {
-        final target = event.relationshipEventId;
-        if (target == null || !window.events.any((e) => e.eventId == target)) {
-          return;
+    _windowSubs
+      ..add(
+        client.onTimelineEvent.stream.listen((event) {
+          if (event.roomId != roomId || window.allowNewEvent) return;
+          if (event.type != EventTypes.Redaction) {
+            final target = event.relationshipEventId;
+            if (target == null ||
+                !window.events.any((e) => e.eventId == target)) {
+              return;
+            }
+            window.addAggregatedEvent(event);
+          }
+          // Applies deletions as well.
+          _rebuildItems();
+          notifyListeners();
+        }),
+      )
+      // An edit or a reaction that could not be sent and was given up.
+      ..add(
+        client.onCancelSendEvent.stream.listen((eventId) {
+          final event = _aggregatedIn(window, eventId);
+          if (event == null) return;
+          window.removeAggregatedEvent(event);
+          _rebuildItems();
+          notifyListeners();
+        }),
+      );
+  }
+
+  /// Hands the newest messages what [window] knows about the roots of open
+  /// threads: a thread is built from those, also once [window] is closed.
+  void _shareThreadRoots(Timeline window) {
+    final live = _live;
+    if (live == null) return;
+    _folding = true;
+    try {
+      for (final id in _openedThreads) {
+        final relations = window.aggregatedEvents[id];
+        for (final type in [
+          RelationshipTypes.edit,
+          RelationshipTypes.reaction,
+        ]) {
+          final known = {
+            for (final event in live.aggregatedEvents[id]?[type] ?? <Event>{})
+              if (event.type != EventTypes.Encrypted) event.eventId,
+          };
+          for (final event in relations?[type] ?? <Event>{}) {
+            // What is still being sent, the newest messages know already.
+            if (event.status.isSynced && !known.contains(event.eventId)) {
+              live.addAggregatedEvent(event);
+            }
+          }
         }
-        window.addAggregatedEvent(event);
       }
-      // Applies deletions as well.
-      _rebuildItems();
-      notifyListeners();
-    });
+    } finally {
+      _folding = false;
+    }
   }
 
   /// Applies [_deletions] to what [window] holds.
@@ -960,13 +1056,20 @@ class TimelineController extends ChangeNotifier {
         window.removeAggregatedEvent(event);
         event.setRedactionEvent(deletion);
       }
-      for (final id in _deletions.keys) {
-        if (_aggregatedIn(window, id) case final event?) {
-          window.removeAggregatedEvent(event);
-        }
-      }
     } finally {
       _folding = false;
+    }
+    _deleteRelationsIn(window);
+  }
+
+  /// Takes deleted edits and reactions out of [timeline]: the SDK only does
+  /// that for the ones that are among its messages.
+  void _deleteRelationsIn(Timeline? timeline) {
+    if (timeline == null) return;
+    for (final id in _deletions.keys) {
+      if (_aggregatedIn(timeline, id) case final event?) {
+        timeline.removeAggregatedEvent(event);
+      }
     }
   }
 
@@ -1161,20 +1264,23 @@ class TimelineController extends ChangeNotifier {
     final room = client.getRoomById(roomId);
     final timeline = timelineOf(original.eventId);
     if (room == null || !original.status.isSent) return;
-    if (timeline != null && identical(timeline, _window)) {
-      await _loadReactions(timeline, original.eventId);
-    }
-    if (timeline != null &&
-        reactionsOf(
-          original,
-          timeline,
-        ).any((reaction) => reaction.key == key && reaction.mine)) {
-      return;
-    }
+    final pending = (original.eventId, key);
+    if (!_reacting.add(pending)) return;
     try {
+      if (timeline != null) {
+        if (identical(timeline, _window)) {
+          await _loadReactions(timeline, original.eventId);
+        }
+        final known = reactionsOf(original, timeline);
+        if (known.any((reaction) => reaction.key == key && reaction.mine)) {
+          return;
+        }
+      }
       await room.sendReaction(original.eventId, key);
     } catch (error) {
       debugPrint('Could not react to ${original.eventId}: $error');
+    } finally {
+      _reacting.remove(pending);
     }
   }
 

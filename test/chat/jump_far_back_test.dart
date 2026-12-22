@@ -592,13 +592,75 @@ void main() {
   });
 
   testWidgets('a thread opened in history outlives it', (tester) async {
+    server.reactions[700] = [reaction(700)];
     final controller = await pump(tester);
     await jump(tester, 700);
     await tester.runAsync(() => controller.loadThread(r'$700'));
     expect(controller.threadItems(r'$700'), isNotEmpty);
     controller.showNewest();
     await tester.pump();
-    expect(controller.threadItems(r'$700'), isNotEmpty);
+    final root = controller.threadItems(r'$700').whereType<MessageItem>().last;
+    expect(root.reactions.single.key, '👍');
+
+    client.onTimelineEvent.add(
+      sync({
+        'type': 'm.room.redaction',
+        'event_id': r'$gone',
+        'sender': '@bob:example.org',
+        'redacts': r'$reaction700',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': <String, Object?>{'redacts': r'$reaction700'},
+      }),
+    );
+    await tester.pump();
+    expect(
+      controller.threadItems(r'$700').whereType<MessageItem>().last.reactions,
+      isEmpty,
+    );
+  });
+
+  testWidgets('the beginning of the room is not taken for its end', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    await jump(tester, 20);
+    // The last page is empty: it starts where it ends.
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(controller.loadMore);
+    }
+    await tester.pump();
+    expect(numbers(controller).last, 0);
+    expect(controller.canLoadMore, isFalse);
+    expect(controller.reachesNewest, isFalse);
+    final newest = numbers(controller).first;
+    await tester.runAsync(controller.loadNewer);
+    expect(numbers(controller).first, greaterThan(newest));
+    expectUnbroken(controller);
+  });
+
+  testWidgets('an edit given up on leaves the old message', (tester) async {
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    client.onTimelineEvent.add(
+      sync({
+        'type': 'm.room.message',
+        'event_id': 'echo',
+        'sender': '@bob:example.org',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'status': EventStatus.error.intValue,
+        'content': {
+          'msgtype': 'm.text',
+          'body': '* never sent',
+          'm.new_content': {'msgtype': 'm.text', 'body': 'never sent'},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$700'},
+        },
+      }),
+    );
+    await tester.pump();
+    expect(itemOf(controller, 700).event.body, 'never sent');
+    client.onCancelSendEvent.add('echo');
+    await tester.pump();
+    expect(itemOf(controller, 700).event.body, startsWith('message 700'));
   });
 
   testWidgets('a message in a thread opens the thread alone', (tester) async {

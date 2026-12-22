@@ -150,6 +150,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // "the newest event" can have moved.
     _controller.addListener(_onTimelineChanged);
     _window = _controller.window;
+    _awayFromNewest.value = _window != null;
     _markReadIfLooking();
     _scheduleFill();
     // Every change counts, not only coming back: losing focus or hiding
