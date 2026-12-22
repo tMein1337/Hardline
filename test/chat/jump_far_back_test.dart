@@ -991,4 +991,31 @@ void main() {
     );
     await settle(tester, 2);
   });
+
+  testWidgets('leaving history at the end does not move the list', (
+    tester,
+  ) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    while (!controller.reachesNewest) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 40; i++) {
+      position.jumpTo(position.minScrollExtent + 130);
+      await tester.pump();
+    }
+    expect(controller.window, isNotNull);
+    final before = tester.getRect(message(998));
+    position.jumpTo(position.minScrollExtent + 100);
+    await tester.pump();
+    await tester.pump();
+
+    expect(controller.window, isNull);
+    expect(tester.getRect(message(998)).top, closeTo(before.top - 30, 1));
+  });
 }

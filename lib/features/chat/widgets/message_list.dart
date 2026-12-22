@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -240,7 +241,12 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (identical(window, _window)) return;
     _window = window;
     final old = _scroll..removeListener(_onScroll);
-    _scroll = ScrollController(keepScrollOffset: false)..addListener(_onScroll);
+    _awaitingRest = false;
+    _scroll = ScrollController(
+      keepScrollOffset: false,
+      initialScrollOffset: _fromNewest,
+    )..addListener(_onScroll);
+    _fromNewest = 0;
     _awayFromNewest.value = window != null;
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
@@ -256,6 +262,21 @@ class _MessageListState extends ConsumerState<MessageList> {
         !isAtNewestEnd(_scroll.position)) {
       return false;
     }
+    // A new list would cut off the drag or the fling.
+    final scrolling = _scroll.position.isScrollingNotifier;
+    if (scrolling.value) {
+      if (_awaitingRest) return false;
+      _awaitingRest = true;
+      void atRest() {
+        if (scrolling.value) return;
+        scrolling.removeListener(atRest);
+        _awaitingRest = false;
+        if (mounted) _backAtNewest();
+      }
+
+      scrolling.addListener(atRest);
+      return false;
+    }
     // Not from here: this can be the middle of a layout.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Another jump may have begun since.
@@ -263,12 +284,22 @@ class _MessageListState extends ConsumerState<MessageList> {
           !_revealing &&
           _scroll.hasClients &&
           isAtNewestEnd(_scroll.position)) {
+        final position = _scroll.position;
+        _fromNewest = math.max(0, position.pixels - position.minScrollExtent);
         _controller.showNewest();
+        _fromNewest = 0;
       }
     });
     WidgetsBinding.instance.scheduleFrame();
     return true;
   }
+
+  /// How far from the newest end the next list starts, so that what is read
+  /// stays where it is.
+  double _fromNewest = 0;
+
+  /// Whether [_backAtNewest] waits for the list to stop moving.
+  bool _awaitingRest = false;
 
   bool _fillScheduled = false;
 
