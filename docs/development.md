@@ -95,6 +95,10 @@ individual rule below.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+- **A click shows its result where it happened.** A `SettingsPane` puts its
+  `aside` at the end of the page when the window is narrow. If a row decides
+  what the aside shows, open that content under the row instead, as About does
+  (`SettingsPane.fitsAside`).
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
