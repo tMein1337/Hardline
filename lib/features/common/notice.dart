@@ -38,16 +38,23 @@ enum NoticeKind {
 /// notices?.done(l10n.linkCopied);
 /// ```
 class Notices {
-  const Notices._(this._overlay, this._area);
+  const Notices._(this._overlay, this._area, this._scope);
 
   final OverlayState _overlay;
 
   /// The chat that asked, when it asked from inside one.
   final _NoticeAreaState? _area;
 
+  /// Where the Tab key was going around when it asked. The overlay is outside
+  /// of that, so a notice's button has to join it.
+  final FocusScopeNode _scope;
+
   /// The notice each window shows. A window never shows two.
-  static final _current = Expando<OverlayEntry>();
-  static final _actions = Expando<NoticeAction>();
+  static final _current = Expando<_Shown>();
+
+  /// An offer that a notice without one has pushed aside. It comes back after
+  /// that: "Link copied" must not cost anybody their Undo.
+  static final _aside = Expando<_Shown>();
 
   /// The notices of the window [context] is in.
   static Notices of(BuildContext context) => maybeOf(context)!;
@@ -61,6 +68,7 @@ class Notices {
     return Notices._(
       overlay,
       context.findAncestorStateOfType<_NoticeAreaState>(),
+      FocusScope.of(context, createDependency: false),
     );
   }
 
@@ -81,8 +89,9 @@ class Notices {
 
   /// Takes the notice that offers [action] away, if it is still there.
   void withdraw(NoticeAction action) {
-    final entry = _current[_overlay];
-    if (entry != null && identical(_actions[entry], action)) _remove(entry);
+    if (identical(_aside[_overlay]?.action, action)) _dropAside();
+    final current = _current[_overlay];
+    if (current != null && identical(current.action, action)) _end(current);
   }
 
   void _show(String text, NoticeKind kind, NoticeAction? action) {
@@ -90,31 +99,68 @@ class Notices {
     // The new one takes the old one's place at once. Queued up, the answer to
     // the last click would show seconds after it.
     final previous = _current[_overlay];
-    if (previous != null) _remove(previous);
-    late final OverlayEntry entry;
-    entry = OverlayEntry(
+    if (previous != null) {
+      _takeOff(previous);
+      if (action == null && previous.action != null && !previous.leaving) {
+        _aside[_overlay] = previous;
+      } else {
+        previous.action?.onGone?.call();
+      }
+    }
+    if (action != null) _dropAside();
+    _putOn(_Shown(text, kind, action, _area, _scope));
+  }
+
+  void _putOn(_Shown shown) {
+    final entry = OverlayEntry(
       builder: (context) => _Notice(
-        key: ObjectKey(entry),
-        text: text,
-        kind: kind,
-        action: action,
-        area: _area,
-        onGone: () => _remove(entry),
+        key: ObjectKey(shown),
+        shown: shown,
+        onGone: () => _end(shown),
       ),
     );
-    _current[_overlay] = entry;
-    _actions[entry] = action;
+    shown.entry = entry;
+    _current[_overlay] = shown;
     _overlay.insert(entry);
   }
 
-  void _remove(OverlayEntry entry) {
-    if (_current[_overlay] != entry) return;
+  void _takeOff(_Shown shown) {
     _current[_overlay] = null;
-    entry
-      ..remove()
+    shown.entry
+      ?..remove()
       ..dispose();
-    _actions[entry]?.onGone?.call();
+    shown.entry = null;
   }
+
+  void _end(_Shown shown) {
+    if (!identical(_current[_overlay], shown)) return;
+    _takeOff(shown);
+    shown.action?.onGone?.call();
+    final aside = _aside[_overlay];
+    _aside[_overlay] = null;
+    if (aside != null && _overlay.mounted) _putOn(aside);
+  }
+
+  void _dropAside() {
+    final aside = _aside[_overlay];
+    _aside[_overlay] = null;
+    aside?.action?.onGone?.call();
+  }
+}
+
+/// One notice, on screen or set aside.
+class _Shown {
+  _Shown(this.text, this.kind, this.action, this.area, this.scope);
+
+  final String text;
+  final NoticeKind kind;
+  final NoticeAction? action;
+  final _NoticeAreaState? area;
+  final FocusScopeNode scope;
+  OverlayEntry? entry;
+
+  /// Pressed, clicked away or timed out: only fading now.
+  bool leaving = false;
 }
 
 /// The button of a notice, such as "Undo".
@@ -260,19 +306,9 @@ class _NoticeAnchorState extends State<NoticeAnchor>
 }
 
 class _Notice extends StatefulWidget {
-  const _Notice({
-    super.key,
-    required this.text,
-    required this.kind,
-    required this.action,
-    required this.area,
-    required this.onGone,
-  });
+  const _Notice({super.key, required this.shown, required this.onGone});
 
-  final String text;
-  final NoticeKind kind;
-  final NoticeAction? action;
-  final _NoticeAreaState? area;
+  final _Shown shown;
   final VoidCallback onGone;
 
   @override
@@ -295,6 +331,13 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   bool _started = false;
   bool _held = false;
 
+  /// Around the button, in the focus scope of whoever asked.
+  final _focus = FocusNode(
+    debugLabel: 'notice',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -312,7 +355,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   }
 
   _NoticePlace? _find() =>
-      _NoticeAnchorState.find(Overlay.of(context), widget.area);
+      _NoticeAnchorState.find(Overlay.of(context), widget.shown.area);
 
   /// Keeps below the header while that moves: the window changes size, a chat
   /// slides in on a phone, a call hides its bar. Looks after every frame there
@@ -332,15 +375,37 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   void _wait() {
     _timer?.cancel();
-    final hasAction = widget.action != null;
+    if (_held || _focus.hasFocus) return;
+    final hasAction = widget.shown.action != null;
     _timer = Timer(
-      noticeDuration(widget.text, widget.kind, hasAction: hasAction),
+      noticeDuration(
+        widget.shown.text,
+        widget.shown.kind,
+        hasAction: hasAction,
+      ),
       _leave,
+    );
+  }
+
+  /// Lets Tab reach the button, and waits while it has the focus.
+  Widget _joinFocus(Widget child) {
+    final scope = widget.shown.scope;
+    if (widget.shown.action == null || !(scope.context?.mounted ?? false)) {
+      return child;
+    }
+    return Focus(
+      parentNode: scope,
+      focusNode: _focus,
+      onFocusChange: (_) {
+        if (!widget.shown.leaving) _wait();
+      },
+      child: child,
     );
   }
 
   Future<void> _leave() async {
     _held = false;
+    widget.shown.leaving = true;
     _timer?.cancel();
     if (!MediaQuery.disableAnimationsOf(context)) {
       await _shown.reverse().orCancel.catchError((_) {});
@@ -349,8 +414,21 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   }
 
   @override
+  void deactivate() {
+    // Back to where it was before Tab. Left to the Focus below, the page would
+    // lose its place.
+    if (_focus.hasFocus) {
+      FocusManager.instance.primaryFocus?.unfocus(
+        disposition: UnfocusDisposition.previouslyFocusedChild,
+      );
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _focus.dispose();
     _curve.dispose();
     _shown.dispose();
     super.dispose();
@@ -392,16 +470,19 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
               _held = false;
               _wait();
             },
-            child: GestureDetector(
-              onTap: _leave,
-              child: _NoticeCard(
-                text: widget.text,
-                kind: widget.kind,
-                action: widget.action,
-                onAction: () {
-                  widget.action?.onPressed();
-                  _leave();
-                },
+            child: _joinFocus(
+              GestureDetector(
+                onTap: _leave,
+                child: _NoticeCard(
+                  text: widget.shown.text,
+                  kind: widget.shown.kind,
+                  action: widget.shown.action,
+                  onAction: () {
+                    if (widget.shown.leaving) return;
+                    widget.shown.action?.onPressed();
+                    _leave();
+                  },
+                ),
               ),
             ),
           ),

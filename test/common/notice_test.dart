@@ -3,6 +3,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/common/notice.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -252,6 +253,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(notice, findsNothing);
     expect((undone, gone), (1, 2));
+  });
+
+  testWidgets('an offer comes back after a notice that came between', (
+    tester,
+  ) async {
+    final context = await pumpChats(tester);
+    var undone = 0;
+    var gone = 0;
+    NoticeAction undo() => NoticeAction(
+      label: 'Undo',
+      onPressed: () => undone++,
+      onGone: () => gone++,
+    );
+    final notices = Notices.of(context);
+    notices.done('Unpinned', action: undo());
+    await tester.pumpAndSettle();
+    notices.done('Link copied');
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    expect(gone, 0);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    // Pressed: it does not come back after this one.
+    notices.done('Link copied');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    expect((undone, gone), (1, 1));
+
+    // A newer offer takes the place of one set aside.
+    notices.done('First', action: undo());
+    await tester.pump();
+    notices.failed('No');
+    await tester.pump();
+    notices.done('Second', action: undo());
+    await tester.pumpAndSettle();
+    expect(gone, 2);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    expect(gone, 3);
+  });
+
+  testWidgets('Tab reaches the action, and it waits meanwhile', (tester) async {
+    late BuildContext inside;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              inside = context;
+              return Center(
+                child: TextButton(
+                  autofocus: true,
+                  onPressed: () {},
+                  child: const Text('page'),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    var undone = 0;
+    Notices.of(inside).done(
+      'Unpinned',
+      action: NoticeAction(label: 'Undo', onPressed: () => undone++),
+    );
+    await tester.pumpAndSettle();
+    // The notice is above the button, so back is the short way.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await tester.pump(const Duration(seconds: 20));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+    expect(notice, findsNothing);
+    // The page has the focus again.
+    expect(Focus.of(tester.element(find.text('page'))).hasFocus, isTrue);
   });
 
   testWidgets('one with an action goes on its own, for a screen reader too', (
