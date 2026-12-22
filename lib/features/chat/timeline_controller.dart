@@ -692,7 +692,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     bool replyEach = false,
     String? threadRootId,
-  }) async {
+  }) => Transfers.instance.sending(() async {
     if (files.isEmpty) return;
 
     final room = client.getRoomById(roomId);
@@ -753,7 +753,7 @@ class TimelineController extends ChangeNotifier {
         debugPrint('Could not send an attachment to $roomId: $error');
       }
     }
-  }
+  });
 
   /// Sends a recorded voice message (MSC3245): an Ogg/Opus `m.audio` with
   /// its duration and waveform, marked so other clients draw a player.
@@ -762,7 +762,7 @@ class TimelineController extends ChangeNotifier {
     VoiceDraft draft, {
     Event? inReplyTo,
     String? threadRootId,
-  }) async {
+  }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
     final file = MatrixAudioFile(
@@ -795,7 +795,7 @@ class TimelineController extends ChangeNotifier {
       // As for files: the local echo carries the error and the retry.
       debugPrint('Could not send a voice message to $roomId: $error');
     }
-  }
+  });
 
   /// Sends a sticker from an image pack.
   Future<void> sendSticker({
