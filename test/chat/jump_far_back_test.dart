@@ -41,6 +41,11 @@ class _Server {
   /// Leaves out where the history before a `/context` answer goes on.
   bool withoutStart = false;
 
+  /// Called once, when the first page that goes beyond message [lastPage] is
+  /// on its way; the server says that it is the last.
+  void Function()? onLastPage;
+  int lastPage = 0;
+
   /// Relations to serve with a message, by number.
   final Map<int, Map<String, Object?>> bundled = {};
 
@@ -121,9 +126,10 @@ class _Server {
       final from = int.parse(query['from']!);
       final limit = int.parse(query['limit']!);
       final to = (back ? from - limit : from + limit).clamp(0, count);
-      return ok({
+      final onLast = !back && to > lastPage ? onLastPage : null;
+      final answer = ok({
         'start': '$from',
-        if (to != from) 'end': '$to',
+        if (to != from && onLast == null) 'end': '$to',
         'chunk': [
           if (back)
             for (var i = from - 1; i >= to; i--) event(i),
@@ -131,6 +137,11 @@ class _Server {
             for (var i = from; i < to; i++) event(i),
         ],
       });
+      if (onLast != null) {
+        onLastPage = null;
+        onLast();
+      }
+      return answer;
     }
     return http.Response('{}', 404);
   }
@@ -298,6 +309,27 @@ void main() {
 
   Event sync(Map<String, Object?> json) =>
       Event.fromJson({'room_id': _roomId, ...json}, client.rooms.single);
+
+  /// A sync that brings only the newest of [count] messages.
+  void syncWithGap(int count) {
+    server.count = count;
+    client.onTimelineEvent.add(sync(server.event(count - 1)));
+    client.onSync.add(
+      SyncUpdate(
+        nextBatch: 'x',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                limited: true,
+                events: [MatrixEvent.fromJson(server.event(count - 1))],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+  }
 
   /// Message numbers of the rows, newest first.
   List<int> numbers(TimelineController controller) => [
@@ -902,23 +934,7 @@ void main() {
       await tester.pump();
     }
     final window = controller.window;
-    server.count = 1200;
-    client.onTimelineEvent.add(sync(server.event(1199)));
-    client.onSync.add(
-      SyncUpdate(
-        nextBatch: 'x',
-        rooms: RoomsUpdate(
-          join: {
-            _roomId: JoinedRoomUpdate(
-              timeline: TimelineUpdate(
-                limited: true,
-                events: [MatrixEvent.fromJson(server.event(1199))],
-              ),
-            ),
-          },
-        ),
-      ),
-    );
+    syncWithGap(1200);
     await settle(tester, 3);
 
     expect(controller.window, same(window));
@@ -930,6 +946,68 @@ void main() {
     }
     expect(numbers(controller).first, 1199);
     expectUnbroken(controller);
+  });
+
+  testWidgets('a gap while the last page loads is closed', (tester) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    final window = controller.window;
+    var gap = false;
+    server.lastPage = int.parse(
+      controller.liveTimeline!.events.last.eventId.substring(1),
+    );
+    server.onLastPage = () {
+      gap = true;
+      syncWithGap(1020);
+    };
+    for (var i = 0; i < 20 && !gap; i++) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    expect(gap, isTrue);
+    await settle(tester, 3);
+    expect(controller.window, same(window));
+
+    for (var i = 0; i < 10 && !controller.reachesNewest; i++) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    expect(controller.window, same(window));
+    expect(numbers(controller).first, 1019);
+    expectUnbroken(controller);
+  });
+
+  testWidgets('going back in one list ends the jump in all', (tester) async {
+    final controller = await pump(tester);
+    container
+        .read(highlightedEventProvider.notifier)
+        .request(roomId: _roomId, eventId: r'$600');
+    await tester.pump();
+    // The other list.
+    controller.returnToNewest();
+    await settle(tester);
+
+    expect(controller.window, isNull);
+    expect(container.read(highlightedEventProvider), isNull);
+  });
+
+  testWidgets('a list with newer messages below it counts as reading', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    final other = Object();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    position.jumpTo(position.minScrollExtent);
+    expect(controller.othersReading(other), isFalse);
+    // Newer ones are loaded, without a scroll.
+    await settle(tester);
+    expect(controller.othersReading(other), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    expect(controller.othersReading(other), isFalse);
   });
 
   testWidgets('an edit from another day starts no new day', (tester) async {

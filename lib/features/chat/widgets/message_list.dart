@@ -202,7 +202,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       ref.read(highlightedEventProvider.notifier).clear();
     }
     final inHistory = _controller.window != null;
-    _controller.showNewest();
+    _controller.returnToNewest();
     if (inHistory) return;
     if (!_scroll.hasClients) return;
     unawaited(
@@ -328,6 +328,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       // Another jump may have begun since.
       if (mounted &&
           !_revealing &&
+          !_controller.othersReading(this) &&
           _scroll.hasClients &&
           isAtNewestEnd(_scroll.position)) {
         final position = _scroll.position;
@@ -364,6 +365,10 @@ class _MessageListState extends ConsumerState<MessageList> {
       if (!mounted) return;
       final controller = _controller;
       if (controller.status != TimelineStatus.ready) return;
+      // Rows added below take the list away from the end without a scroll.
+      if (_scroll.hasClients) {
+        controller.setReading(this, reading: !isAtNewestEnd(_scroll.position));
+      }
       if (_backAtNewest()) return;
       final older =
           !controller.isLoadingMore &&
@@ -421,17 +426,17 @@ class _MessageListState extends ConsumerState<MessageList> {
   Future<void> _reveal(HighlightRequest request) async {
     final eventId = request.eventId;
     final reveal = ++_reveals;
-    final sends = _controller.sends;
+    final returns = _controller.returns;
     _revealing = true;
     _controller.cancelOpening(except: eventId);
     try {
-      await _revealAs(reveal, sends, request);
+      await _revealAs(reveal, returns, request);
     } finally {
       if (mounted && reveal == _reveals) {
         _revealing = false;
         _fadeHighlight();
-        // Ended by a message sent: it must not start over later.
-        if (sends != _controller.sends &&
+        // Ended by going back: it must not start over later.
+        if (returns != _controller.returns &&
             ref.read(highlightedEventProvider)?.eventId == eventId) {
           ref.read(highlightedEventProvider.notifier).clear();
         }
@@ -447,12 +452,13 @@ class _MessageListState extends ConsumerState<MessageList> {
 
   Future<void> _revealAs(
     int reveal,
-    int sends,
+    int returns,
     HighlightRequest request,
   ) async {
     final eventId = request.eventId;
     final controller = _controller;
-    bool gone() => !mounted || reveal != _reveals || sends != controller.sends;
+    bool gone() =>
+        !mounted || reveal != _reveals || returns != controller.returns;
 
     // Jumping from another room mounts this list and the timeline at the same
     // moment, so on arrival there is usually nothing loaded yet. Hunting now

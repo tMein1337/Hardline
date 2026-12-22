@@ -737,6 +737,11 @@ class TimelineController extends ChangeNotifier {
     var atEnd = false;
     try {
       atEnd = await _loadPage(window, Direction.f);
+      // A sync with a gap may have come in meanwhile: what the server has
+      // after this page was not there yet when it was asked.
+      if (atEnd && identical(window, _window) && !_joinNewest(window)) {
+        atEnd = await _loadPage(window, Direction.f);
+      }
     } catch (error) {
       debugPrint('Could not load newer messages for $roomId: $error');
       failed = true;
@@ -1329,14 +1334,18 @@ class TimelineController extends ChangeNotifier {
   /// newest ones. A message in a thread appears in the thread.
   void _showSent(String? threadRootId) {
     if (threadRootId != null) return;
-    _sends++;
+    returnToNewest();
+  }
+
+  /// [showNewest], and ends the jumps under way in every list of the room.
+  void returnToNewest() {
+    _returns++;
     showNewest();
   }
 
-  /// Counts the messages sent to the room, each of which ends a jump that is
-  /// still under way.
-  int get sends => _sends;
-  int _sends = 0;
+  /// Counts the calls of [returnToNewest].
+  int get returns => _returns;
+  int _returns = 0;
 
   /// Sends a text message.
   ///
