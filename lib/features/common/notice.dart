@@ -141,7 +141,25 @@ class NoticeArea extends StatefulWidget {
   State<NoticeArea> createState() => _NoticeAreaState();
 }
 
-class _NoticeAreaState extends State<NoticeArea> {
+/// Something a notice can hang below, in the coordinates of its overlay.
+mixin _NoticePlace<T extends StatefulWidget> on State<T> {
+  Rect? _boxIn(OverlayState overlay) {
+    final box = context.findRenderObject();
+    final over = overlay.context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || over is! RenderBox) return null;
+    return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
+  }
+
+  /// The notice goes below the bottom edge of this.
+  Rect? edgeIn(OverlayState overlay);
+
+  /// Whether this is in the window of [overlay], and on top there.
+  bool _showsIn(OverlayState overlay) =>
+      identical(Notices._overlayOf(context), overlay) &&
+      ModalRoute.isCurrentOf(context) != false;
+}
+
+class _NoticeAreaState extends State<NoticeArea> with _NoticePlace<NoticeArea> {
   static _NoticeAreaState? _lastPressed;
 
   @override
@@ -153,10 +171,24 @@ class _NoticeAreaState extends State<NoticeArea> {
   @override
   Widget build(BuildContext context) =>
       Listener(onPointerDown: (_) => _lastPressed = this, child: widget.child);
+
+  /// Its top edge, inset like the cards in it.
+  @override
+  Rect? edgeIn(OverlayState overlay) {
+    final box = _boxIn(overlay);
+    if (box == null) return null;
+    return Rect.fromLTRB(
+      box.left + kNoticeGap,
+      box.top,
+      math.max(box.left + kNoticeGap, box.right - kNoticeGap),
+      box.top,
+    );
+  }
 }
 
-/// Marks what notices hang below: the header of a chat. Without one in the
-/// page on top, they show at the top of the window.
+/// Marks what notices hang below: the header of a chat. In an area without one
+/// they show at the top of that, and over another page or a dialog at the top
+/// of the window.
 class NoticeAnchor extends StatefulWidget {
   const NoticeAnchor({super.key, required this.child});
 
@@ -166,7 +198,8 @@ class NoticeAnchor extends StatefulWidget {
   State<NoticeAnchor> createState() => _NoticeAnchorState();
 }
 
-class _NoticeAnchorState extends State<NoticeAnchor> {
+class _NoticeAnchorState extends State<NoticeAnchor>
+    with _NoticePlace<NoticeAnchor> {
   static final _mounted = <_NoticeAnchorState>{};
 
   @override
@@ -181,30 +214,27 @@ class _NoticeAnchorState extends State<NoticeAnchor> {
     super.dispose();
   }
 
-  /// Where this is in [overlay], or null when it is in another window or
-  /// under another page.
-  Rect? _rectIn(OverlayState overlay) {
-    if (!identical(Notices._overlayOf(context), overlay)) {
-      return null;
-    }
-    if (ModalRoute.isCurrentOf(context) == false) return null;
-    final box = context.findRenderObject();
-    final over = overlay.context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || over is! RenderBox) return null;
-    return box.localToGlobal(Offset.zero, ancestor: over) & box.size;
-  }
+  _NoticeAreaState? get _area =>
+      context.findAncestorStateOfType<_NoticeAreaState>();
 
-  /// The anchor to use in [overlay]: the one in [area], or else in the area
-  /// last pressed.
-  static Rect? find(OverlayState overlay, _NoticeAreaState? area) {
-    final rects = {
+  @override
+  Rect? edgeIn(OverlayState overlay) => _boxIn(overlay);
+
+  /// Where a notice from [asked] goes in [overlay]; null for the top of the
+  /// window. Another chat's header is only used when no chat asked.
+  static _NoticePlace? find(OverlayState overlay, _NoticeAreaState? asked) {
+    final anchors = [
       for (final anchor in _mounted)
-        anchor.context.findAncestorStateOfType<_NoticeAreaState>(): ?anchor
-            ._rectIn(overlay),
-    };
-    return rects[area] ??
-        rects[_NoticeAreaState._lastPressed] ??
-        rects.values.firstOrNull;
+        if (anchor._showsIn(overlay)) anchor,
+    ];
+    final area =
+        [asked, _NoticeAreaState._lastPressed, anchors.firstOrNull?._area]
+            .where(
+              (area) => area != null && area.mounted && area._showsIn(overlay),
+            )
+            .firstOrNull;
+    // The newest: a call's header slides in over the chat's.
+    return anchors.where((anchor) => anchor._area == area).lastOrNull ?? area;
   }
 
   @override
@@ -242,7 +272,8 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     curve: Curves.easeOutCubic,
   );
   Timer? _timer;
-  Rect? _anchor;
+  _NoticePlace? _place;
+  Rect? _edge;
   bool _started = false;
   bool _held = false;
 
@@ -251,7 +282,8 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _anchor = _findAnchor();
+    _place = _find();
+    _edge = _place?.edgeIn(Overlay.of(context));
     _follow();
     if (MediaQuery.disableAnimationsOf(context)) {
       _shown.value = 1;
@@ -261,17 +293,21 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     _wait();
   }
 
-  Rect? _findAnchor() =>
+  _NoticePlace? _find() =>
       _NoticeAnchorState.find(Overlay.of(context), widget.area);
 
   /// Keeps below the header while that moves: the window changes size, a chat
   /// slides in on a phone, a call hides its bar. Looks after every frame there
   /// is, without asking for any.
+  ///
+  /// The place itself stays the same, also while a menu opens over it, unless
+  /// it goes away.
   void _follow() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final anchor = _findAnchor();
-      if (anchor != _anchor) setState(() => _anchor = anchor);
+      if (_place case final place? when !place.mounted) _place = _find();
+      final edge = _place?.edgeIn(Overlay.of(context));
+      if (edge != _edge) setState(() => _edge = edge);
       _follow();
     });
   }
@@ -308,14 +344,14 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
-    final anchor = _anchor;
-    final left = anchor?.left ?? kNoticeGap;
-    final width = anchor?.width ?? size.width - 2 * kNoticeGap;
+    final edge = _edge;
+    final left = edge?.left ?? kNoticeGap;
+    final width = edge?.width ?? size.width - 2 * kNoticeGap;
     return Positioned(
       left: left,
       width: math.max(0, width),
       // A bar that has slid out of the window keeps its place above it.
-      top: math.max(anchor?.bottom ?? 0, padding.top) + kNoticeGap,
+      top: math.max(edge?.bottom ?? 0, padding.top) + kNoticeGap,
       child: Align(
         alignment: Alignment.topCenter,
         heightFactor: 1,
@@ -420,7 +456,8 @@ class _NoticeCard extends StatelessWidget {
               Flexible(
                 child: Text(
                   text,
-                  maxLines: 3,
+                  // An error's reason is often at its end.
+                  maxLines: kind == NoticeKind.failed ? 10 : 3,
                   overflow: TextOverflow.ellipsis,
                   style: style,
                 ),

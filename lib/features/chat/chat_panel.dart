@@ -45,7 +45,10 @@ class ChatPanel extends ConsumerWidget {
   final VoidCallback? onSwap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      NoticeArea(child: _content(context, ref));
+
+  Widget _content(BuildContext context, WidgetRef ref) {
     final roomId = this.roomId ?? ref.watch(selectedRoomIdProvider);
     if (roomId == null) return const _NoRoomView();
 
@@ -70,13 +73,11 @@ class ChatPanel extends ConsumerWidget {
       }
     }
 
-    return NoticeArea(
-      child: _FloatingChat(
-        roomId: roomId,
-        header: header,
-        onClose: onClose,
-        onSwap: onSwap,
-      ),
+    return _FloatingChat(
+      roomId: roomId,
+      header: header,
+      onClose: onClose,
+      onSwap: onSwap,
     );
   }
 }

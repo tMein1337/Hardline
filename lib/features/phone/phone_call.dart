@@ -19,6 +19,7 @@ import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../common/mx_avatar.dart';
+import '../common/notice.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_section.dart';
 import '../settings/widgets/settings_layout.dart';
@@ -156,7 +157,9 @@ class _PhoneCallStageState extends ConsumerState<PhoneCallStage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: safe.top),
-              _Header(roomId: widget.roomId, controller: controller),
+              NoticeAnchor(
+                child: _Header(roomId: widget.roomId, controller: controller),
+              ),
               Expanded(child: body),
               const SizedBox(height: 12),
               PhoneCallControls(controller: controller),

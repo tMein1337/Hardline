@@ -152,6 +152,44 @@ void main() {
     expect(tester.getCenter(notice).dx, moreOrLessEquals(600, epsilon: 1));
   });
 
+  testWidgets('stays put when a menu opens over it', (tester) async {
+    final context = await pumpChats(tester);
+    await tester.tapAt(const Offset(600, 300));
+    Notices.of(context).failed('Could not send the reply.');
+    await tester.pumpAndSettle();
+    final before = tester.getRect(notice);
+    showDialog<void>(context: context, builder: (_) => const Text('menu'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(notice), before);
+  });
+
+  testWidgets('a chat without a header gets it at its own top', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+        home: const Row(
+          children: [
+            Expanded(
+              child: NoticeArea(child: Center(child: Text('home'))),
+            ),
+            Expanded(
+              child: NoticeArea(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: NoticeAnchor(child: SizedBox(height: 56, width: 376)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    Notices.of(tester.element(find.text('home'))).failed('No');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(notice).dy, kNoticeGap);
+    expect(tester.getCenter(notice).dx, moreOrLessEquals(200, epsilon: 1));
+  });
+
   testWidgets('follows a header that is still sliding in', (tester) async {
     late BuildContext inside;
     Widget page(double x) => MaterialApp(
@@ -223,7 +261,8 @@ void main() {
     final card = tester.getRect(notice);
     expect(card.left, greaterThanOrEqualTo(12));
     expect(card.right, lessThanOrEqualTo(388));
-    expect(card.height, lessThan(80));
+    // Long, but the reason at its end is what counts.
+    expect(card.height, inInclusiveRange(80, 250));
     expect(tester.takeException(), isNull);
   });
 
