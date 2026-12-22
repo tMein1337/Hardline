@@ -139,7 +139,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     sync,
     messenger,
   ) async {
-    final synced = ref.read(settingsSyncProvider).on;
+    final state = ref.read(settingsSyncProvider);
+    // Otherwise there is nothing to send or to replace yet.
+    final synced = state.on && _mayFollow(state, lead: false).contains(group);
     if (synced && !on && !await _sentOrAsked(sync, messenger, group)) return;
     if (!synced || !on || !await sync.differs(group: group)) {
       await sync.setGroup(group, on);
@@ -316,12 +318,16 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           ),
           if (_what)
             for (final group in SyncGroup.values)
-              if (_mayFollow(sync, lead: false).contains(group))
+              // The others too when this account could take the lead: it does
+              // so with what is selected here.
+              if (_mayFollow(sync, lead: sync.on).contains(group))
                 SettingsSwitchTile(
                   key: Key('settings_sync_${group.name}'),
                   value: sync.groups.contains(group),
                   title: _label(group),
-                  subtitle: _hint(group),
+                  subtitle: _mayFollow(sync, lead: false).contains(group)
+                      ? _hint(group)
+                      : l10n.syncOnceLeading(l10n.useThisAccount),
                   onChanged: _busy || !sync.ready || !sync.verified
                       ? null
                       : (on) => _setGroup(group, on),
@@ -692,7 +698,7 @@ void sayThatPushToTalkChanged(BuildContext context, {required bool on}) =>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 10),
-        content: Text(on ? l10n.syncPushToTalkOn : l10n.syncPushToTalkOff),
+        content: Text(_pushToTalkText(on: on)),
       ),
     );
 
@@ -742,11 +748,26 @@ void _offerUndo(
     _ => done,
   };
   if (undo == null) {
-    messenger.showSnackBar(SnackBar(content: Text(text)));
+    messenger.showSnackBar(SnackBar(content: Text(_withVoice(sync, text))));
     return;
   }
-  _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync, undo));
+  _offer(
+    messenger,
+    sync,
+    _withVoice(sync, text),
+    l10n.undo,
+    () => _undo(messenger, sync, undo),
+  );
 }
+
+/// [text], which takes the place of [sayThatPushToTalkChanged] if that was
+/// said just now.
+String _withVoice(SettingsSync sync, String text) => sync.voiceJustChanged
+    ? '$text ${_pushToTalkText(on: sync.waitsForKey)}'
+    : text;
+
+String _pushToTalkText({required bool on}) =>
+    on ? l10n.syncPushToTalkOn : l10n.syncPushToTalkOff;
 
 Future<void> _undo(
   ScaffoldMessengerState messenger,
@@ -759,7 +780,11 @@ Future<void> _undo(
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(done ? l10n.settingsAreBack : l10n.undoGone)),
+        SnackBar(
+          content: Text(
+            _withVoice(sync, done ? l10n.settingsAreBack : l10n.undoGone),
+          ),
+        ),
       );
   } on SyncInterrupted {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));

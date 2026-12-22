@@ -380,6 +380,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   bool _undoing = false;
   bool _stopped = false;
   int _voiceChanges = 0;
+  DateTime? _voiceChangedAt;
+
+  /// Whether push-to-talk was switched during a call just now: whatever is
+  /// said next must not take the place of that.
+  bool get voiceJustChanged {
+    final at = _voiceChangedAt;
+    return at != null &&
+        DateTime.now().difference(at).abs() < const Duration(seconds: 10);
+  }
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -404,6 +413,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _key = null;
     _undos.clear();
     _sending = _again = _undoing = _stopped = false;
+    _voiceChanges = 0;
+    _voiceChangedAt = null;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
     ref.onDispose(() {
@@ -795,19 +806,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     return done;
   }
 
+  /// Whether the microphone waits for the push-to-talk key.
+  bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
+
   /// Has the app read the [written] preferences. Push-to-talk that goes off
   /// with them must not open the microphone in the middle of a call: it is
   /// muted then, for whoever sits here to open. Either way they are told:
   /// nobody hears them any more.
   void _useWritten(Iterable<String> written) {
-    bool waitsForKey() => ref.read(voicePrefsProvider).pushToTalkActive;
     final voice = written.any((key) => key.startsWith('voice_prefs_v1'));
-    final waited = voice && waitsForKey();
+    final waited = voice && waitsForKey;
     reloadSettings(written, ref.invalidate);
-    if (!voice || waited == waitsForKey()) return;
+    if (!voice || waited == waitsForKey) return;
     final call = ref.read(callControllerProvider);
     if (!call.isInCall) return;
     _voiceChanges++;
+    _voiceChangedAt = DateTime.now();
     if (waited && !call.micMuted) {
       unawaited(call.setMicMuted(true, persist: false));
     }
@@ -855,6 +869,18 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           askAgain: stored?.askAgain ?? false,
           undecided: stored?.undecided ?? true,
         ).save(_prefs, _userId);
+        await _compare(key);
+        return;
+      }
+      if (_allowed({group}).isEmpty) {
+        // Only a choice for when this account takes the lead.
+        await stored
+            .copyWith(
+              groups: on
+                  ? {...stored.groups, group}
+                  : stored.groups.difference({group}),
+            )
+            .save(_prefs, _userId);
         await _compare(key);
         return;
       }

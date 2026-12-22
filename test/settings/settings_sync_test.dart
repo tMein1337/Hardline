@@ -651,6 +651,22 @@ void main() {
     expect(follows(), isTrue);
   });
 
+  test('a group that is left out stays when taking the lead', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    server = _Server();
+    final work = await computer(me: _work, sharing: a);
+    await work.turnOn(useCopy: true);
+    final undo = await work.run(
+      () => work.sync.setGroup(SyncGroup.chat, false),
+    );
+    expect(undo, isNull);
+    expect(work.state.peopleOnly, isTrue);
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    expect(server.data.keys, contains(SyncGroup.appearance.type));
+    expect(server.data.keys, isNot(contains(SyncGroup.chat.type)));
+  });
+
   test('an account that lost the lead does not take it back', () async {
     final a = await computer();
     await a.turnOn(useCopy: true);

@@ -1103,4 +1103,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Synced settings in use.'), findsOneWidget);
   });
+
+  testWidgets('what to sync can be chosen before taking the lead', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        peopleOnly: true,
+        leader: 'Me',
+        groups: {SyncGroup.privacy, SyncGroup.people},
+        copies: {SyncGroup.privacy},
+      ),
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Counts once'), findsWidgets);
+    await tester.tap(find.byKey(const Key('settings_sync_privacy')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(sync.calls, hasLength(1));
+  });
 }
