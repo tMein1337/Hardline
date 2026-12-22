@@ -205,6 +205,7 @@ void main() {
     );
     await tester.tap(find.text('ask'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('From then on'), findsOneWidget);
     await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['on true']);

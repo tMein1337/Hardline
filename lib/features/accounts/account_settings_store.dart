@@ -16,6 +16,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../activity/activity_prefs_controller.dart';
 import '../people/own_status.dart';
+import '../settings/sync/sync_items.dart';
 import '../settings/sync/sync_store.dart';
 import '../shell/floating/pinned_dms.dart';
 import '../voice/voice_prefs_controller.dart';
@@ -146,8 +147,11 @@ Future<bool> restoreAccountSettings(
             utf8.decode(openBytes(base64Decode(key), base64Decode(stored))),
           )
           as Map<String, Object?>;
+  final synced = StoredSync.read(prefs, userId)?.on ?? false;
   for (final MapEntry(key: prefix, :value) in plain.entries) {
     if (!kPerAccountPrefixes.contains(prefix)) continue;
+    // The synced ones are newer, and these would be taken for a change.
+    if (synced && kSyncedKeys.contains(prefix)) continue;
     final name = '$prefix:$userId';
     switch (value) {
       case final String s:

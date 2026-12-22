@@ -176,7 +176,9 @@ Future<void> importSettingsFile(BuildContext context) async {
     context: context,
     builder: (context) => _ImportDialog(
       otherAccount: otherAccount,
-      synced: providers.read(settingsSyncProvider).on,
+      synced: switch (providers.read(settingsSyncProvider)) {
+        final sync => sync.on || sync.leader != null,
+      },
     ),
   );
   if (go != true) return;

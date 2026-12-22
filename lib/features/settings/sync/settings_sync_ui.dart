@@ -213,6 +213,8 @@ Widget _verifyRow(BuildContext context) => SettingsRow(
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
     if (!sync.ready) return l10n.syncWaiting;
+    // Sync is off, and what is changed here travels all the same.
+    if (sync.leader case final leader?) return l10n.syncFollowsOther(leader);
     return sync.deletedElsewhere
         ? l10n.syncDeletedElsewhere
         : l10n.syncSettingsHint;
@@ -321,6 +323,7 @@ Future<bool?> _ask(
           },
           if (lead)
             if (sync.leader case final other?) l10n.noLongerFollows(other),
+          if (afterSignIn) l10n.laterChangesToo,
           if (!afterSignIn) '\n${l10n.useThisComputersHint}',
         ].join(' ').replaceAll(' \n', '\n\n'),
         style: context.text.subtitle,
@@ -402,6 +405,7 @@ Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
       l10n.couldNotUndoSync('$error'),
       l10n.tryAgain,
       () => _undo(messenger, sync),
+      stays: true,
     );
   }
 }
@@ -411,13 +415,15 @@ void _offer(
   ScaffoldMessengerState messenger,
   String text,
   String action,
-  VoidCallback onPressed,
-) => messenger
+  VoidCallback onPressed, {
+  bool stays = false,
+}) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(
     SnackBar(
       duration: const Duration(seconds: 10),
-      persist: false,
+      persist: stays,
+      showCloseIcon: stays,
       content: Text(text),
       action: SnackBarAction(label: action, onPressed: onPressed),
     ),

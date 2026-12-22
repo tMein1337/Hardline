@@ -177,6 +177,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Long enough for a slider to come to rest.
   static const changeDelay = Duration(seconds: 3);
   static const _noteDelay = Duration(milliseconds: 100);
+
+  /// An idle homeserver answers every 30 seconds.
+  static const _freshFor = Duration(seconds: 90);
   static const _firstRetry = Duration(minutes: 1);
   static const _lastRetry = Duration(minutes: 30);
 
@@ -196,6 +199,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   bool _again = false;
 
   Timer? _note;
+
+  /// When the homeserver last answered a sync, and what runs when it has not
+  /// for too long.
+  DateTime? _heardAt;
+  Timer? _silence;
 
   /// Takes back the last [turnOn] or [setGroup].
   Future<void> Function(SyncKey key)? _undo;
@@ -221,6 +229,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _generation++;
       _soon?.cancel();
       _note?.cancel();
+      _silence?.cancel();
       _retry?.cancel();
       _stopListening();
     });
@@ -228,14 +237,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       return const SettingsSyncState();
     }
     _mayAsk = StoredSync.read(_prefs, _userId) == null;
-    var fresh = _isFresh;
+    _heardAt = null;
+    if (_client.onSync.value != null) _heard();
     final syncs = _client.onSync.stream.listen((update) {
       final data = update.accountData ?? const <BasicEvent>[];
-      if (!fresh ||
+      if (!_isFresh ||
           data.any((e) => e.type.startsWith('org.hardline.settings_sync.'))) {
         _schedule();
       }
-      fresh = _isFresh;
+      _heard();
     });
     ref.onDispose(syncs.cancel);
     // The key arrives when the session is verified, long after the login.
@@ -249,11 +259,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   String get _userId => _client.userID!;
 
-  /// Whether the account data is from this session. What was stored at the
-  /// end of the last one can be long out of date, and writing back from it
-  /// would undo what other computers did since, a deletion included.
-  bool get _isFresh =>
-      _client.prevBatch != null && _client.onSync.value != null;
+  /// Whether the account data is up to date. What was stored when the app was
+  /// last closed, or from before the computer slept, can be long out of date,
+  /// and writing back from it would undo what other computers did since, a
+  /// deletion included.
+  bool get _isFresh {
+    final heardAt = _heardAt;
+    return heardAt != null &&
+        _client.prevBatch != null &&
+        DateTime.now().difference(heardAt).abs() < _freshFor;
+  }
+
+  void _heard() {
+    _heardAt = DateTime.now();
+    _silence?.cancel();
+    _silence = Timer(_freshFor, () => _schedule(Duration.zero));
+  }
 
   void _schedule([Duration delay = const Duration(milliseconds: 200)]) {
     _soon?.cancel();
@@ -367,7 +388,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         settings[id] = local[id];
       }
     }
+    var back = false;
     return (key) async {
+      // What is here comes back at once, whatever the homeserver says.
+      if (!back) _putBack(settings, memory);
+      back = true;
       // Nothing may arrive there after this.
       await _sent;
       for (final MapEntry(key: group, value: old) in copies.entries) {
@@ -387,7 +412,6 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           }
         }
       }
-      _putBack(settings, memory);
     };
   }
 
@@ -574,8 +598,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   Future<void> _reload() async {
     final before = _snapshot();
     await _prefs.reload();
-    // Something stored here while the first was reading is in the second.
-    await _prefs.reload();
+    // Something stored here while the first was reading is in the second. An
+    // account forgotten meanwhile must not come back from it.
+    int forgets;
+    do {
+      forgets = syncForgets;
+      await _prefs.reload();
+    } while (forgets != syncForgets);
     reloadSettings([
       for (final MapEntry(:key, :value) in before.entries)
         if (fingerprint(_prefs.get(key)) != fingerprint(value)) key,
@@ -637,6 +666,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         _deletion != stored.seenDeletion) {
       await _stop(deletedElsewhere: true);
       stored = StoredSync.read(_prefs, _userId);
+      if (key != null) await _clearOwnCopies(key);
+      if (generation != _generation) return;
     }
     if (stored == null || !stored.on || key == null) {
       // Changes count for the account the settings follow, open or not.
@@ -672,12 +703,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         copy: copy,
         now: _now(),
       );
+      // Signing out forgets the state while this runs. Stored again, it would
+      // take the settings that go next for ones somebody removed.
+      if (!_isOn) return;
       var nextKnown = merge.known;
       if (merge.apply.isNotEmpty) {
         final written = writeSyncItems(_prefs, merge.apply, _userId);
         reloadSettings(written, ref.invalidate);
         nextKnown = await _settle(group, merge, written);
-        if (generation != _generation) return;
+        if (generation != _generation || !_isOn) return;
       }
       current = current.copyWith(known: {...current.known, group: nextKnown});
       // Before the upload: should it fail, the times stay as they are now.
@@ -685,6 +719,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (generation != _generation) return;
       if (merge.upload) uploads[group] = merge.copy;
     }
+    if (!_isOn) return;
     final problem = outdated ? SyncProblem.outdated : null;
     if (_sending) {
       // Compared again once that has arrived.
@@ -694,6 +729,18 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _done(key, problem);
     } else {
       _send(uploads, key, problem: problem);
+    }
+  }
+
+  bool get _isOn => StoredSync.read(_prefs, _userId)?.on ?? false;
+
+  /// Empties what this computer still wrote after another had deleted the
+  /// copy, before it heard of that.
+  Future<void> _clearOwnCopies(SyncKey key) async {
+    for (final group in SyncGroup.values) {
+      if (_readCopy(group, key)?.device == _client.deviceID) {
+        await _put(group.type, {});
+      }
     }
   }
 

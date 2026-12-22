@@ -4925,5 +4925,6 @@
   "syncSending": "Saving to your homeserver…",
   "syncPaused": "Paused.",
   "syncDeletedElsewhere": "Off since the synced copy was deleted on another computer.",
-  "importSettingsSynced": "Settings sync is on: your other computers take them over too."
+  "importSettingsSynced": "Settings sync is on: your other computers take them over too.",
+  "laterChangesToo": "From then on, changes here also apply on your other computers."
 }

@@ -182,12 +182,17 @@ Future<void> forgetSync(
   bool browser = kIsWeb,
 }) async {
   final taken = browser ? syncedSettingsHere(prefs, userId) : <SyncGroup>{};
+  syncForgets++;
   await prefs.remove('$_statePrefix:$userId');
   if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
   if (taken.isEmpty) return;
   await removeSyncedSettings(prefs, taken);
   syncedSettingsRemoved.value++;
 }
+
+/// Counts [forgetSync]. Reading the preferences from disk takes a moment, and
+/// puts back in memory what was removed during it.
+int syncForgets = 0;
 
 /// The groups of shared settings that came here with [userId].
 Set<SyncGroup> syncedSettingsHere(SharedPreferences prefs, String userId) =>

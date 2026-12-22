@@ -2509,5 +2509,6 @@
   "syncSending": "Wird auf deinem Homeserver gespeichert …",
   "syncPaused": "Pausiert.",
   "syncDeletedElsewhere": "Aus, seit die abgeglichene Kopie auf einem anderen Computer gelöscht wurde.",
-  "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch."
+  "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch.",
+  "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern."
 }

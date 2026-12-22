@@ -58,6 +58,11 @@ class _Server {
 class _Client extends FakeMatrixClient {
   _Client(this.server, {super.me = _me});
 
+  static int _count = 0;
+
+  @override
+  final String deviceID = 'DEVICE${_count++}';
+
   final _Server server;
   bool started = true;
 
@@ -79,6 +84,12 @@ class _Client extends FakeMatrixClient {
     server.writes++;
     server.data[type] = jsonDecode(jsonEncode(body)) as Map<String, Object?>;
   }
+
+  @override
+  Future<Map<String, Object?>> getAccountData(
+    String userId,
+    String type,
+  ) async => server.data[type]!;
 
   /// What the homeserver has comes down.
   void syncDown() {
@@ -676,6 +687,7 @@ void main() {
     server.refuse = Exception('offline');
     await expectLater(b.run(b.sync.undo), throwsException);
     expect(b.sync.canUndo, isTrue);
+    expect(b.state.on, isFalse, reason: 'here it is undone already');
     server.refuse = null;
     await b.run(b.sync.undo);
     await a.update();
@@ -1085,5 +1097,61 @@ void main() {
     await a.sync.sent;
     expect(a.state.on, isFalse);
     expect(a.state.sending, isFalse);
+  });
+
+  test('a copy written after the deletion is emptied again', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(a.sync.deleteCopy);
+    // Not heard of yet.
+    await b.chat((p) => p.copyWith(notify: false));
+    await b.run(b.sync.refresh);
+    expect(server.data[SyncGroup.chat.type], isNotEmpty);
+    await b.update();
+    expect(b.state.on, isFalse);
+    expect(server.data[SyncGroup.chat.type], isEmpty);
+  });
+
+  test('signing out during a comparison removes nothing elsewhere', () async {
+    const key = 'pinned_dms_v1:$_me';
+    final a = await computer(
+      settings: {
+        key: ['!x:o'],
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    for (var pause = 0; pause < 12; pause++) {
+      if (!b.state.on) await b.turnOn(useCopy: true);
+      await b.run(() async {
+        final comparing = b.sync.refresh();
+        for (var i = 0; i < pause; i++) {
+          await Future<void>.value();
+        }
+        await deleteAccountSettings(b.prefs, _me);
+        await comparing;
+      });
+      expect(StoredSync.read(b.prefs, _me)?.on ?? false, isFalse);
+      await b.update();
+      await a.update();
+      expect(a.prefs.getStringList(key), ['!x:o']);
+    }
+  });
+
+  test('settings kept at sign-out do not replace synced ones', () async {
+    const key = 'pinned_dms_v1:$_me';
+    final a = await computer(
+      settings: {
+        key: ['!old:o'],
+      },
+    );
+    await a.run(() => keepAccountSettings(a.prefs, a.client, _me));
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.prefs.setStringList(key, ['!new:o']));
+    await a.run(() => restoreAccountSettings(a.prefs, a.client, _me));
+    expect(a.prefs.getStringList(key), ['!new:o']);
   });
 }
