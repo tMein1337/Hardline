@@ -361,18 +361,13 @@ Future<void> clearLeftAccounts(
         await clearAway(key, null, listed: false);
       }
       // Media whose database is gone, but which the browser failed to
-      // delete with it.
-      for (final name in await browserMediaCacheNames()) {
-        final key = storageKeyForClientName(name);
-        if (key == null || accountLocks.holds(key)) continue;
-        if (!await accountLocks.tryAcquire(key)) continue;
-        try {
-          final left = await browserDatabaseNames();
-          if (left != null && !left.contains(name)) {
-            await deleteBrowserMediaCache(name);
-          }
-        } finally {
-          await accountLocks.release(key);
+      // delete with it. No lock: an account keeps media only once it has a
+      // database, so the names in this order never include one in use.
+      final media = await browserMediaCacheNames();
+      final left = media.isEmpty ? null : await browserDatabaseNames();
+      if (left != null) {
+        for (final name in media) {
+          if (!left.contains(name)) await deleteBrowserMediaCache(name);
         }
       }
     } catch (error) {

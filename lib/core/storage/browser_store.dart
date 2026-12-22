@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:matrix/matrix.dart';
 
 import '../matrix/media_cache.dart';
@@ -15,6 +17,9 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
 
   final MediaCache media;
 
+  /// While [clear] runs.
+  var _emptying = false;
+
   /// Named after `MatrixSdkDatabase.init`, which it stands in for.
   static Future<BrowserStore> init(
     String name, {
@@ -23,13 +28,21 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   }) async {
     final store = BrowserStore._(name, media: media, maxFileSize: maxFileSize);
     await store.open();
-    // Without a session, media can only be left over from one that is gone.
-    if (await store.getClient(name) != null) {
-      media.resume();
-    } else {
-      await media.suspend();
-    }
     return store;
+  }
+
+  /// The first thing the SDK reads: whether there is a session. Without one,
+  /// media can only be left over from one that is gone.
+  @override
+  Future<Map<String, dynamic>?> getClient(String name) async {
+    final client = await super.getClient(name);
+    if (client != null) {
+      // Not for a token refresh that reads it while signing out.
+      if (!_emptying) media.resume();
+    } else {
+      unawaited(media.suspend());
+    }
+    return client;
   }
 
   /// Signed in.
@@ -66,8 +79,13 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   /// Signed out.
   @override
   Future<void> clear() async {
-    await media.suspend();
-    await super.clear();
+    _emptying = true;
+    try {
+      await media.suspend();
+      await super.clear();
+    } finally {
+      _emptying = false;
+    }
   }
 
   @override

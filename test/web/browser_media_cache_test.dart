@@ -57,6 +57,7 @@ void main() {
       return await cache.read(url(i)) != null;
     }
 
+    expect(await store.getClient(name), isNull);
     expect(await keeps(1), isFalse);
     await store.insertClient(
       name,
@@ -76,6 +77,7 @@ void main() {
     // The session is there until the store is empty, and the pictures on
     // screen may go on loading after it.
     final clearing = store.clear();
+    await store.getClient(name);
     expect(await keeps(3), isFalse);
     await clearing;
     expect(await keeps(4), isFalse);
