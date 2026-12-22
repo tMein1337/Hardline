@@ -689,16 +689,49 @@ void main() {
       expectOnScreen(tester, 2000);
     });
 
-    testWidgets('leads to its place when that is asked for', (tester) async {
+    testWidgets('leads to its place in the room when that is asked for', (
+      tester,
+    ) async {
+      final controller = await pump(tester);
+      for (final (target, nearest) in [
+        (JumpTarget.lastRead, 699),
+        (JumpTarget.dayStart, 701),
+      ]) {
+        container
+            .read(highlightedEventProvider.notifier)
+            .request(roomId: _roomId, eventId: r'$700', target: target);
+        await settle(tester);
+        expect(container.read(openThreadsProvider), isEmpty);
+        expect(controller.window, isNotNull);
+        expect(
+          tester.getCenter(message(nearest)).dy,
+          moreOrLessEquals(300, epsilon: 1),
+        );
+      }
+    });
+
+    testWidgets('leaves no row when it is deleted', (tester) async {
       final controller = await pump(tester);
       container
           .read(highlightedEventProvider.notifier)
-          .request(roomId: _roomId, eventId: r'$700', place: true);
+          .request(
+            roomId: _roomId,
+            eventId: r'$700',
+            target: JumpTarget.lastRead,
+          );
       await settle(tester);
-
-      expect(container.read(openThreadsProvider), isEmpty);
-      expect(controller.window, isNotNull);
-      expectOnScreen(tester, 699);
+      client.onTimelineEvent.add(
+        sync({
+          'type': 'm.room.redaction',
+          'event_id': r'$gone',
+          'sender': '@bob:example.org',
+          'redacts': r'$700',
+          'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+          'content': <String, Object?>{'redacts': r'$700'},
+        }),
+      );
+      await tester.pump();
+      expect(numbers(controller), isNot(contains(700)));
     });
   });
 

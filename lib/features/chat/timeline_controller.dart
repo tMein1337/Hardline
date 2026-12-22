@@ -450,8 +450,9 @@ class TimelineController extends ChangeNotifier {
 
   /// [indexOfEvent], or for an event that has no row of its own (a reaction,
   /// a hidden membership change) the row of the nearest older message, else
-  /// of the nearest newer one. -1 if the event is not loaded.
-  int indexNearEvent(String eventId) {
+  /// of the nearest newer one; the other way round with [newerFirst]. -1 if
+  /// the event is not loaded.
+  int indexNearEvent(String eventId, {bool newerFirst = false}) {
     final own = indexOfEvent(eventId);
     if (own >= 0) return own;
     final events = _timeline?.events;
@@ -462,13 +463,15 @@ class TimelineController extends ChangeNotifier {
       for (final (index, item) in _items.indexed)
         if (item is! DateSeparatorItem) item.key: index,
     };
-    for (var i = at + 1; i < events.length; i++) {
-      if (rows[events[i].eventId] case final index?) return index;
+    int? towards(int step) {
+      for (var i = at + step; i >= 0 && i < events.length; i += step) {
+        if (rows[events[i].eventId] case final index?) return index;
+      }
+      return null;
     }
-    for (var i = at - 1; i >= 0; i--) {
-      if (rows[events[i].eventId] case final index?) return index;
-    }
-    return -1;
+
+    final first = newerFirst ? -1 : 1;
+    return towards(first) ?? towards(-first) ?? -1;
   }
 
   /// The message [eventId] names, as it should be drawn — newest edit applied.
@@ -868,8 +871,9 @@ class TimelineController extends ChangeNotifier {
   /// fetched nor stored. [loadMore] and [loadNewer] go on from there in both
   /// directions, [showNewest] goes back.
   ///
-  /// The room can be in two lists at once, which both follow a jump: asking
-  /// for the same message again joins the request under way.
+  /// The room can be in two lists at once (a call's chat beside the room).
+  /// They show the same rows, so both follow a jump and both go back when
+  /// one does; asking for the same message again joins the request under way.
   Future<AroundResult> openAround(String eventId) {
     if (_opening case (:final id, :final request, :final result)?
         when id == eventId && request == _showRequest) {
@@ -1157,6 +1161,14 @@ class TimelineController extends ChangeNotifier {
         final deletion = _deletions[event.eventId];
         if (deletion == null || event.redacted) continue;
         window.removeAggregatedEvent(event);
+        // These have no row, and would get one by losing their relation.
+        if (const {
+          RelationshipTypes.edit,
+          RelationshipTypes.reaction,
+          RelationshipTypes.thread,
+        }.contains(event.relationshipType)) {
+          continue;
+        }
         event.setRedactionEvent(deletion);
       }
     } finally {

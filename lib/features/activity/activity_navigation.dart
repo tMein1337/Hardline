@@ -83,10 +83,10 @@ void jumpToMessage(
   WidgetRef ref,
   String roomId,
   String eventId, {
-  bool place = false,
+  JumpTarget target = JumpTarget.message,
 }) {
   openRoom(ref, roomId);
   ref
       .read(highlightedEventProvider.notifier)
-      .request(roomId: roomId, eventId: eventId, place: place);
+      .request(roomId: roomId, eventId: eventId, target: target);
 }

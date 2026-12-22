@@ -347,6 +347,8 @@ class _MessageListState extends ConsumerState<MessageList> {
           ref.read(highlightedEventProvider.notifier).clear();
         }
         _markReadIfLooking();
+        // Nothing else asks whether the jump ended at the newest message.
+        _scheduleFill();
       }
     }
   }
@@ -372,7 +374,7 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // A message in a thread has no row here: it is shown in its thread.
     Future<bool> openedThread(String? rootId) async {
-      if (rootId == null || request.place) return false;
+      if (rootId == null || request.target != JumpTarget.message) return false;
       ref.read(highlightedEventProvider.notifier).clear();
       // The jump ends here: what follows can be a dialog, and lasts until
       // that is closed.
@@ -416,7 +418,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (controller.indexNearEvent(eventId) < 0) {
       // A message in a thread opens the thread, and leaves the room where it
       // is.
-      if (!request.place) {
+      if (request.target == JumpTarget.message) {
         await controller.fetchEvent(eventId);
         if (gone()) return;
         final found = controller.knownOriginal(eventId);
@@ -438,11 +440,18 @@ class _MessageListState extends ConsumerState<MessageList> {
     // Mark it even when it could not be found: the wash is what identifies the
     // message once the user scrolls to it themselves, and marking nothing would
     // make a failed jump indistinguishable from a jump to the wrong place.
-    final index = controller.indexNearEvent(eventId);
+    final index = controller.indexNearEvent(
+      eventId,
+      newerFirst: request.target == JumpTarget.dayStart,
+    );
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
-    if (index < 0) return;
-    await _scrollToHighlight(index, gone);
+    try {
+      if (index >= 0) await _scrollToHighlight(index, gone);
+    } finally {
+      // A newer jump marks, and unmarks, its own.
+      if (mounted && (reveal == _reveals || !_revealing)) _fadeHighlight();
+    }
   }
 
   /// Brings the highlighted row, at [index], to the middle.
@@ -490,7 +499,16 @@ class _MessageListState extends ConsumerState<MessageList> {
         );
         found = await built();
       }
-      if (!found) return;
+      if (!found) {
+        // Better near it than wherever the search ended.
+        if (!gone() && _scroll.hasClients) {
+          final position = _scroll.position;
+          _scroll.jumpTo(
+            aim.clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        }
+        return;
+      }
     }
     if (gone()) return;
     await Scrollable.ensureVisible(
@@ -540,6 +558,12 @@ class _MessageListState extends ConsumerState<MessageList> {
   void _setHighlight(String eventId) {
     _highlightTimer?.cancel();
     setState(() => _highlightedEventId = eventId);
+  }
+
+  /// Takes the mark away again after a while. Not from when it was set: the
+  /// row can take a while to be found, and is found by its mark.
+  void _fadeHighlight() {
+    _highlightTimer?.cancel();
     _highlightTimer = Timer(_highlightDuration, () {
       if (mounted) setState(() => _highlightedEventId = null);
     });
