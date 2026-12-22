@@ -41,6 +41,7 @@ import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
+import '../voice/call_view_provider.dart';
 import '../voice/direct_calls/direct_calls.dart';
 import 'push_routes.dart';
 
@@ -926,7 +927,11 @@ final webPushDriverProvider = Provider<void>((ref) {
   browser.openAccount = active.storageKey;
   ref.onDispose(() => browser.openAccount = '');
 
+  // Whether a click waits for something unsaved.
+  var held = false;
+
   Future<void> openClicked() async {
+    held = false;
     final click = await browser.takeClick((account) async {
       // An account is being added or switched: that comes first. What it
       // changes builds this anew, which asks for the click again.
@@ -935,7 +940,7 @@ final webPushDriverProvider = Provider<void>((ref) {
           ref.read(accountActionsProvider).busy) {
         return false;
       }
-      if (ref.read(pushRoutesProvider).mustStay) return false;
+      if (held = ref.read(pushRoutesProvider).mustStay) return false;
       // Open in another tab: only that one can show the chat.
       return account == active.storageKey ||
           !await accountLocks.isOpenElsewhere(account);
@@ -987,12 +992,29 @@ final webPushDriverProvider = Provider<void>((ref) {
           );
       return;
     }
+    if (container.read(callControllerProvider).isInCallFor(click.room)) {
+      container.read(timelinePreferredProvider.notifier).showTimeline();
+    }
     openRoomIn(container, click.room);
   }
 
+  /// The rooms whose messages are in view: no page lies over the chats, nor
+  /// the call over the chat of its room.
+  Set<String> inView() {
+    if (!browser.inFront || ref.read(pushRoutesProvider).coversChats) {
+      return const {};
+    }
+    final call = ref.read(callControllerProvider);
+    final timeline = ref.read(timelinePreferredProvider);
+    return {
+      for (final room in ref.read(roomsInFrontProvider))
+        if (timeline || !call.isInCallFor(room)) room,
+    };
+  }
+
   void closeInFront() {
-    if (!browser.inFront || ref.read(pushRoutesProvider).coversChats) return;
-    final inFront = ref.read(roomsInFrontProvider);
+    final inFront = inView();
+    if (inFront.isEmpty) return;
     unawaited(
       browser.closeNotifications(
         (account, room, _) =>
@@ -1017,9 +1039,7 @@ final webPushDriverProvider = Provider<void>((ref) {
         if (room.notificationCount > 0 || room.membership == Membership.invite)
           room.id,
     };
-    final inFront = browser.inFront
-        ? ref.read(roomsInFrontProvider)
-        : const <String>{};
+    final inFront = inView();
     final waiting = <String>{};
     await browser.closeNotifications((account, room, shown) {
       // One without an account only said that something had arrived.
@@ -1049,6 +1069,7 @@ final webPushDriverProvider = Provider<void>((ref) {
       );
     }
   });
+  ref.listen(timelinePreferredProvider, (_, _) => closeInFront());
   // What kept a click waiting may be over.
   final routes = ref.watch(pushRoutesProvider);
   void retry() => scheduleMicrotask(() {
@@ -1065,7 +1086,11 @@ final webPushDriverProvider = Provider<void>((ref) {
     if (!busy) retry();
   });
   unawaited(openClicked());
-  final syncs = _serverSyncs(client).listen((_) => unawaited(tidy()));
+  final syncs = _serverSyncs(client).listen((_) {
+    unawaited(tidy());
+    // What is sent, say, comes back with a sync.
+    if (held) unawaited(openClicked());
+  });
   final wakes = browser.wakes.listen((_) {
     closeInFront();
     unawaited(openClicked());

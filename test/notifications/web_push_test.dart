@@ -908,6 +908,8 @@ void main() {
     final c = await container();
     addTearDown(c.dispose);
     final routes = c.read(pushRoutesProvider);
+    final draft = ValueNotifier(false);
+    addTearDown(draft.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
@@ -916,7 +918,10 @@ void main() {
           home: Consumer(
             builder: (_, ref, _) {
               ref.watch(webPushDriverProvider);
-              return const Text('chats');
+              return UnsavedInput(
+                unsaved: () => draft.value,
+                child: const Text('chats'),
+              );
             },
           ),
         ),
@@ -982,6 +987,17 @@ void main() {
     navigator.pop();
     await tester.pumpAndSettle();
     expect(routes.mustStay, isFalse);
+
+    // On the page of the chats itself, until a sync finds it gone.
+    c.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
+    c.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);
+    draft.value = true;
+    await click();
+    expect(c.read(selectedRoomIdProvider), isNull);
+    draft.value = false;
+    client.synced();
+    await tester.pumpAndSettle();
+    expect(c.read(selectedRoomIdProvider), '!room:x');
 
     // Neither a search is worth keeping, nor what was filled in already.
     unawaited(

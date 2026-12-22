@@ -71,13 +71,14 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
 
   /// Whether one of them must stay: marked as such, a dialog that only its
   /// own buttons close or with something typed in it, or a page with
-  /// something unsaved.
+  /// something unsaved. For the page of the chats itself, too: opening
+  /// another chat may take it away.
   bool get mustStay => _open.keys.any(
     (route) =>
         !route.isFirst &&
-        (route.settings.name == kKeepOpenRoute ||
-            route is PopupRoute && !route.barrierDismissible ||
-            route is ModalRoute && _hasInput(route)),
+            (route.settings.name == kKeepOpenRoute ||
+                route is PopupRoute && !route.barrierDismissible) ||
+        route is ModalRoute && _hasInput(route),
   );
 
   bool _hasInput(ModalRoute<Object?> route) {
