@@ -225,6 +225,16 @@ void main() {
       expect(await requestFromBackup(events), isFalse);
 
       api[version] = info!;
+      final path = api.keys.singleWhere(
+        (path) => path.contains(
+          Uri.encodeComponent(events.first.content['session_id']! as String),
+        ),
+      );
+      final stored = api[path]!;
+      api[path] = (_) => throw const SocketException('offline');
+      expect(await requestFromBackup(events), isFalse);
+
+      api[path] = stored;
       expect(await requestFromBackup(events), isTrue);
       final key = client.encryption!.keyManager.getInboundGroupSession(
         _roomId,

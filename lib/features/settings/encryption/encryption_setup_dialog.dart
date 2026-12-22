@@ -362,6 +362,8 @@ Future<bool> unlockWithRecoveryKey(
 }) async {
   // Captured before the prompt: everything after it is across an async gap.
   final messenger = ScaffoldMessenger.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final Client client = signingOut ?? ref.read(clientProvider);
 
   final key = await promptForRecoveryKey(
     context,
@@ -372,7 +374,7 @@ Future<bool> unlockWithRecoveryKey(
   if (key == null || key.isEmpty) return false;
 
   final setup = EncryptionSetup(
-    client: signingOut ?? ref.read(clientProvider),
+    client: client,
     // Neither is reachable from `selfSign`; it reads secret storage and signs,
     // touching no endpoint that re-authenticates.
     askPassword: () async => null,
@@ -382,7 +384,7 @@ Future<bool> unlockWithRecoveryKey(
   onUnlocking?.call();
   try {
     await setup.signInWithRecoveryKey(key, fetchKeys: signingOut == null);
-    ref.invalidate(encryptionStatusProvider);
+    container.invalidate(encryptionStatusProvider);
     messenger.showSnackBar(SnackBar(content: Text(l10n.sessionNowVerified)));
     return true;
   } catch (error) {

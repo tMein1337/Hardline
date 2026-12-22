@@ -116,9 +116,14 @@ class TimelineController extends ChangeNotifier {
   /// key was entered; see [_onSecretStored].
   StreamSubscription<String>? _secretSub;
 
-  /// The backup can be opened, but was not reached yet: [_onSync] tries again.
+  /// The backup was not reached: [_onSync] tries again after [_backupRetry],
+  /// which grows with every failure.
   bool _backupPending = false;
   bool _askingBackup = false;
+  Duration _backupWait = _firstBackupWait;
+  DateTime? _backupRetry;
+  static const _firstBackupWait = Duration(seconds: 5);
+  static const _longestBackupWait = Duration(minutes: 5);
 
   /// Threads that were opened, whose roots must outlive [_window].
   final _openedThreads = <String>{};
@@ -378,7 +383,9 @@ class TimelineController extends ChangeNotifier {
   /// reading that here sees the new state.
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
-    if (_backupPending) unawaited(_askBackup());
+    if (_backupPending && !DateTime.now().isBefore(_backupRetry!)) {
+      unawaited(_askBackup());
+    }
     // The SDK drops what it has loaded when a sync leaves a gap. The window
     // keeps its messages up to the gap, which [loadNewer] then fills.
     final arrived = sync.rooms?.join?[roomId]?.timeline;
@@ -1349,7 +1356,11 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not decrypt older messages in $roomId: $error');
     }
     if (_disposed) return;
-    unawaited(requestFromBackup(_lockedIn(live).where(wanted)));
+    unawaited(
+      requestFromBackup(_lockedIn(live).where(wanted)).then((reached) {
+        if (!reached && !_backupPending) _backupFailed();
+      }),
+    );
   }
 
   /// Asks for the keys of everything loaded once the key backup can be
@@ -1362,8 +1373,15 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not look for the backup key: $error');
       return;
     }
-    _backupPending = true;
+    _backupWait = _firstBackupWait;
     await _askBackup();
+  }
+
+  void _backupFailed() {
+    _backupPending = true;
+    _backupRetry = DateTime.now().add(_backupWait);
+    _backupWait *= 2;
+    if (_backupWait > _longestBackupWait) _backupWait = _longestBackupWait;
   }
 
   Future<void> _askBackup() async {
@@ -1373,7 +1391,12 @@ class TimelineController extends ChangeNotifier {
       for (final timeline in {?_window, ?_live}) ..._lockedIn(timeline),
     ]);
     _askingBackup = false;
-    if (reached) _backupPending = false;
+    if (reached) {
+      _backupPending = false;
+      _backupWait = _firstBackupWait;
+    } else {
+      _backupFailed();
+    }
   }
 
   /// What [timeline] holds undecrypted, edits of its messages included.

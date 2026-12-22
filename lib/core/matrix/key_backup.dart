@@ -6,6 +6,8 @@
 /// last ones before signing out.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
@@ -24,7 +26,7 @@ const _askAgainAfter = Duration(minutes: 5);
 
 /// Fetches the keys of the [locked] messages from the key backup, each key
 /// once. What arrives is announced by `Room.onSessionKeyReceived`. False when
-/// the backup could not be opened or reached, so that nothing was asked for.
+/// the backup could not be opened or reached, so that asking again can help.
 ///
 /// Asks even when the SDK has asked for the same key before: it does so only
 /// once per start, also when this session could not open the backup yet, and
@@ -57,24 +59,42 @@ Future<bool> _requestFromBackup(Iterable<Event> locked) async {
 
   final keyManager = client.encryption?.keyManager;
   if (keyManager == null || !await keyManager.isCached()) return false;
-  // Every request needs this, and each would fetch it for itself.
-  await keyManager.getRoomKeysBackupInfo();
+  try {
+    // Every request needs this, and each would fetch it for itself.
+    await keyManager.getRoomKeysBackupInfo();
+  } on MatrixException catch (error) {
+    // The account has no backup (any more).
+    if (error.error == MatrixError.M_NOT_FOUND) return true;
+    rethrow;
+  }
   for (final key in wanted.keys) {
     asked[key] = now;
   }
 
-  final entries = wanted.entries.toList();
-  for (var i = 0; i < entries.length; i += _parallelRequests) {
-    await Future.wait([
-      for (final MapEntry(key: (_, session), value: event)
-          in entries.skip(i).take(_parallelRequests))
-        keyManager.request(
-          event.room,
-          session,
-          event.content.tryGet<String>('sender_key'),
-          onlineKeyBackupOnly: true,
-        ),
-    ]);
+  /// Whether the backup answered. `KeyManager.request` would hide a failure.
+  Future<bool> load((String, String) key) async {
+    try {
+      await keyManager.loadSingleKey(key.$1, key.$2);
+      return true;
+    } on MatrixException catch (error) {
+      if (error.error == MatrixError.M_NOT_FOUND) return true;
+      debugPrint('Could not get a key from the backup: $error');
+    } catch (error) {
+      debugPrint('Could not get a key from the backup: $error');
+    }
+    return false;
+  }
+
+  final keys = wanted.keys.toList();
+  for (var i = 0; i < keys.length; i += _parallelRequests) {
+    final batch = keys.sublist(i, min(i + _parallelRequests, keys.length));
+    final answered = await Future.wait(batch.map(load));
+    if (!answered.contains(false)) continue;
+    for (final (n, key) in batch.indexed) {
+      if (!answered[n]) asked.remove(key);
+    }
+    keys.skip(i + batch.length).forEach(asked.remove);
+    return false;
   }
   return true;
 }
