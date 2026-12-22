@@ -216,7 +216,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
         builder: (context, constraints) {
           // With the keyboard up there is no room left on a phone for more
           // than the search and what it finds.
-          final tight = _roomy && constraints.maxHeight < 360;
+          final tight = _roomy && constraints.maxHeight < 300;
           return CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -231,7 +231,6 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                 if (!tight)
                   if (widget._reacting)
                     _QuickReactions(
-                      tone: tone,
                       height: _roomy ? 46 : 34,
                       onHover: _hoverEmoji,
                       onPick: _pickEmoji,
@@ -301,8 +300,11 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
       list = searchEmoji(_query);
       section = l10n.resultsQuery(_query);
     } else if (_category < 0) {
-      // The same hand in two tones is one entry once the tone is put on.
-      list = {for (final emoji in recent) withSkinTone(emoji, tone)}.toList();
+      // They are stored as they were sent. Here the switch below decides the
+      // tone, so the same hand in two tones is one entry.
+      list = {
+        for (final emoji in recent) emojiEntry(emoji)?.emoji ?? emoji,
+      }.toList();
       section = l10n.recent;
     } else {
       list = [for (final e in emojiCategories[_category].emoji) e.emoji];
@@ -365,6 +367,8 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                 ),
               )
             : GridView.count(
+                // Every section starts at its top.
+                key: ValueKey(section),
                 crossAxisCount: 9,
                 padding: EdgeInsets.zero,
                 children: [
@@ -468,15 +472,16 @@ class _Body extends StatelessWidget {
 
 /// The usual reactions, always one click away, in the tray the composer's
 /// picker has its switch in.
+///
+/// Without a skin tone, so that they join the 👍 others have already given
+/// instead of starting a second one.
 class _QuickReactions extends StatelessWidget {
   const _QuickReactions({
-    required this.tone,
     required this.height,
     required this.onHover,
     required this.onPick,
   });
 
-  final int tone;
   final double height;
   final ValueChanged<String> onHover;
   final ValueChanged<String> onPick;
@@ -497,13 +502,10 @@ class _QuickReactions extends StatelessWidget {
                 height: height,
                 child: _Cell(
                   key: Key('quick_reaction_$emoji'),
-                  label: withSkinTone(emoji, tone),
-                  onHover: () => onHover(withSkinTone(emoji, tone)),
-                  onTap: () => onPick(withSkinTone(emoji, tone)),
-                  child: Text(
-                    withSkinTone(emoji, tone),
-                    style: const TextStyle(fontSize: 20),
-                  ),
+                  label: emoji,
+                  onHover: () => onHover(emoji),
+                  onTap: () => onPick(emoji),
+                  child: Text(emoji, style: const TextStyle(fontSize: 20)),
                 ),
               ),
             ),

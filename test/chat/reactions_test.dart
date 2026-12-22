@@ -192,28 +192,55 @@ void main() {
       });
     });
 
-    testWidgets('uses the skin tone of the emoji picker', (tester) async {
+    testWidgets('a quick reaction joins the plain one, whatever the tone', (
+      tester,
+    ) async {
       final picked = await open(
         tester,
         () => tester.tap(find.byKey(const Key('quick_reaction_👍'))),
         prefs: {'emoji_skin_tone_v1': 3},
       );
-      expect(picked, withSkinTone('👍', 3));
+      expect(picked, '👍');
     });
 
-    testWidgets('a recent emoji keeps to one skin tone', (tester) async {
-      final toned = withSkinTone('👍', 3);
-      final picked = await open(
-        tester,
-        () async {
-          final cell = find.byKey(Key('emoji_$toned'));
-          expect(cell, findsOneWidget);
-          await tester.tap(cell);
-        },
-        prefs: {'emoji_skin_tone_v1': 3},
-        recent: ['👍', withSkinTone('👍', 1), toned],
-      );
-      expect(picked, toned);
+    for (final tone in [0, 3]) {
+      testWidgets('a recent hand is one entry in tone $tone', (tester) async {
+        final picked = await open(
+          tester,
+          () async {
+            final cell = find.byKey(const Key('emoji_👍'));
+            expect(cell, findsOneWidget);
+            expect(
+              find.byKey(Key('emoji_${withSkinTone('👍', 1)}')),
+              findsNothing,
+            );
+            await tester.tap(cell);
+          },
+          prefs: {'emoji_skin_tone_v1': tone},
+          recent: ['👍', withSkinTone('👍', 1), withSkinTone('👍', 3)],
+        );
+        expect(picked, withSkinTone('👍', tone));
+      });
+    }
+
+    testWidgets('a category starts at its top', (tester) async {
+      await open(tester, () async {
+        await tester.drag(find.byType(GridView), const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(emojiCategories[3].name));
+        await tester.pumpAndSettle();
+        final first = emojiCategories[3].emoji.first.emoji;
+        expect(find.byKey(Key('emoji_$first')).hitTestable(), findsOneWidget);
+      });
+    });
+
+    testWidgets('keeps every row on a small phone', (tester) async {
+      debugPhoneLayoutEverywhere = true;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      await open(tester, () async {
+        expect(find.byKey(const Key('quick_reaction_👍')), findsOneWidget);
+        expect(find.byKey(const Key('emoji_picker_tone')), findsOneWidget);
+      }, size: const Size(320, 460));
     });
 
     testWidgets('Enter in the search takes the first match', (tester) async {
