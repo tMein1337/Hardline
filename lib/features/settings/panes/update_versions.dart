@@ -230,9 +230,10 @@ class _VersionCard extends ConsumerWidget {
                   spacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
-                    TextButton(
+                    TextButton.icon(
                       onPressed: () => openReleasePage(release),
-                      child: Text(l10n.releaseNotes),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: Text(l10n.releaseNotes),
                     ),
                     if (action != null)
                       FilledButton.icon(

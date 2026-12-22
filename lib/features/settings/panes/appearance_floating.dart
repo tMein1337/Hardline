@@ -150,32 +150,39 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
           onSelect: (slot) => setState(() => _slot = slot),
         );
 
+    // A phone has no room for the name and the choice side by side.
+    final phone = isPhoneLayout(context);
+    final view = SettingsChoice<_ColorView>(
+      key: const Key('color_view'),
+      values: _ColorView.values,
+      selected: _view,
+      compact: !phone,
+      labelOf: (v) => switch (v) {
+        _ColorView.simple => l10n.simple,
+        _ColorView.advanced => l10n.advanced,
+        _ColorView.full => l10n.full,
+      },
+      onChanged: (v) => setState(() {
+        _view = v;
+        if (v == _ColorView.simple && !simpleColorSlots.containsKey(_slot)) {
+          _slot = ColorSlot.accent;
+        }
+      }),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: SettingsLabel(entry.name)),
-            SettingsChoice<_ColorView>(
-              key: const Key('color_view'),
-              values: _ColorView.values,
-              selected: _view,
-              compact: true,
-              labelOf: (v) => switch (v) {
-                _ColorView.simple => l10n.simple,
-                _ColorView.advanced => l10n.advanced,
-                _ColorView.full => l10n.full,
-              },
-              onChanged: (v) => setState(() {
-                _view = v;
-                if (v == _ColorView.simple &&
-                    !simpleColorSlots.containsKey(_slot)) {
-                  _slot = ColorSlot.accent;
-                }
-              }),
-            ),
-          ],
-        ),
+        if (phone) ...[
+          SettingsLabel(entry.name),
+          view,
+        ] else
+          Row(
+            children: [
+              Expanded(child: SettingsLabel(entry.name)),
+              view,
+            ],
+          ),
         const SizedBox(height: 6),
         Text(switch (_view) {
           _ColorView.simple => l10n.fourColorsRestFollow,
@@ -308,7 +315,7 @@ class _ThemeTiles extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(themeLibraryProvider);
     return GridView.count(
-      crossAxisCount: 4,
+      crossAxisCount: isPhoneLayout(context) ? 2 : 4,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: 10,
@@ -537,9 +544,9 @@ class _FloatingSwatches extends StatelessWidget {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisExtent: 40,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: isPhoneLayout(context) ? 2 : 3,
+        mainAxisExtent: isPhoneLayout(context) ? kPhoneTouchTarget : 40,
         crossAxisSpacing: 6,
         mainAxisSpacing: 6,
       ),
@@ -635,6 +642,19 @@ class _SlotEditor extends StatelessWidget {
     final colors = context.colors;
     final value = colors.slot(slot);
     final locked = entry.isSeeded;
+    final phone = isPhoneLayout(context);
+    final chipSize = phone ? kPhoneTouchTarget : 30.0;
+    final buttons = [
+      if (canRevert) ...[
+        TextButton(onPressed: onRevert, child: Text(l10n.revert)),
+        const SizedBox(width: 6),
+      ],
+      TextButton(
+        key: const Key('slot_editor_custom'),
+        onPressed: onCustom,
+        child: Text(l10n.custom),
+      ),
+    ];
     final hex =
         '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
     final editor = Container(
@@ -685,17 +705,14 @@ class _SlotEditor extends StatelessWidget {
                   ],
                 ),
               ),
-              if (canRevert) ...[
-                TextButton(onPressed: onRevert, child: Text(l10n.revert)),
-                const SizedBox(width: 6),
-              ],
-              TextButton(
-                key: const Key('slot_editor_custom'),
-                onPressed: onCustom,
-                child: Text(l10n.custom),
-              ),
+              if (!phone) ...buttons,
             ],
           ),
+          // Beside them, the name would have no room left.
+          if (phone) ...[
+            const SizedBox(height: 8),
+            Wrap(alignment: WrapAlignment.end, children: buttons),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -707,8 +724,8 @@ class _SlotEditor extends StatelessWidget {
                   onTap: () => onPick(chip),
                   builder: (hovered) => AnimatedContainer(
                     duration: const Duration(milliseconds: 120),
-                    width: 30,
-                    height: 30,
+                    width: chipSize,
+                    height: chipSize,
                     decoration: BoxDecoration(
                       color: chip,
                       borderRadius: BorderRadius.circular(9),
@@ -831,49 +848,7 @@ class _FloatingCardBackground extends ConsumerWidget {
               _Locked(
                 locked: entry.isSeeded,
                 quiet: true,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.duringCallsWhileOverlay,
-                            style: context.text.messageBody.copyWith(
-                              color: colors.textHeader,
-                            ),
-                          ),
-                          Text(
-                            l10n.usedInsteadThenBack,
-                            style: context.text.timestamp.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SettingsChoice<CallCardBackground>(
-                      key: const Key('call_card_background'),
-                      compact: true,
-                      accent: true,
-                      values: [
-                        CallCardBackground.noChange,
-                        if (shape.cardBackground == CardBackground.blur)
-                          CallCardBackground.translucent,
-                        CallCardBackground.solid,
-                      ],
-                      selected: shape.callBackground,
-                      labelOf: (value) => switch (value) {
-                        CallCardBackground.noChange => l10n.noChange,
-                        CallCardBackground.translucent => l10n.translucent,
-                        CallCardBackground.solid => l10n.solid,
-                      },
-                      onChanged: (value) =>
-                          set(shape.copyWith(callBackground: value)),
-                    ),
-                  ],
-                ),
+                child: _CallBackgroundRow(shape: shape, onChanged: set),
               ),
             ],
           ],
@@ -1000,7 +975,10 @@ class _FloatingShape extends ConsumerWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(left: 184, bottom: 6),
+                padding: EdgeInsets.only(
+                  left: isPhoneLayout(context) ? 0 : 184,
+                  bottom: 6,
+                ),
                 child: Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -1671,7 +1649,11 @@ class _OptionChip extends StatelessWidget {
       onTap: onTap,
       builder: (hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: icon == null ? 26 : 30,
+        height: isPhoneLayout(context)
+            ? kPhoneTouchTarget
+            : icon == null
+            ? 26
+            : 30,
         padding: EdgeInsets.fromLTRB(icon == null ? 10 : 6, 0, 10, 0),
         decoration: BoxDecoration(
           color: colors.textHeader.withValues(
@@ -1790,4 +1772,64 @@ class _PressableState extends State<_Pressable> {
       child: widget.builder(_hovered),
     ),
   );
+}
+
+/// What the cards do while a call is on or the overlay shows.
+class _CallBackgroundRow extends StatelessWidget {
+  const _CallBackgroundRow({required this.shape, required this.onChanged});
+
+  final ThemeShape shape;
+  final ValueChanged<ThemeShape> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final phone = isPhoneLayout(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.duringCallsWhileOverlay,
+          style: context.text.messageBody.copyWith(color: colors.textHeader),
+        ),
+        Text(
+          l10n.usedInsteadThenBack,
+          style: context.text.timestamp.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+    final choice = SettingsChoice<CallCardBackground>(
+      key: const Key('call_card_background'),
+      compact: !phone,
+      accent: true,
+      values: [
+        CallCardBackground.noChange,
+        if (shape.cardBackground == CardBackground.blur)
+          CallCardBackground.translucent,
+        CallCardBackground.solid,
+      ],
+      selected: shape.callBackground,
+      labelOf: (value) => switch (value) {
+        CallCardBackground.noChange => l10n.noChange,
+        CallCardBackground.translucent => l10n.translucent,
+        CallCardBackground.solid => l10n.solid,
+      },
+      onChanged: (value) => onChanged(shape.copyWith(callBackground: value)),
+    );
+    // A phone has no room for both side by side.
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [text, choice],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: text),
+        const SizedBox(width: 12),
+        choice,
+      ],
+    );
+  }
 }

@@ -28,9 +28,12 @@ class HistoryLoader extends StatelessWidget {
 
 /// Shown at the top of the list instead of [HistoryLoader] once fetching older
 /// messages stopped by itself: after an error, or after many pages with
-/// nothing to draw.
+/// nothing to draw. [newer] is the same at the other end, below history that
+/// was jumped to.
 class HistoryResume extends StatelessWidget {
-  const HistoryResume({super.key, required this.onPressed});
+  const HistoryResume({super.key, required this.onPressed, this.newer = false});
+
+  final bool newer;
 
   final VoidCallback onPressed;
 
@@ -39,9 +42,9 @@ class HistoryResume extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Center(
       child: TextButton(
-        key: const Key('history_resume'),
+        key: Key(newer ? 'history_resume_newer' : 'history_resume'),
         onPressed: onPressed,
-        child: Text(l10n.loadOlderMessages),
+        child: Text(newer ? l10n.loadNewerMessages : l10n.loadOlderMessages),
       ),
     ),
   );

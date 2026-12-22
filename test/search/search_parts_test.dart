@@ -139,6 +139,58 @@ void main() {
       );
       expect(changed[AppHotkey.searchRoom], AppHotkey.searchRoom.defaultChord);
     });
+
+    test('Ctrl+/ also where the slash is typed with Shift+7', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      AppHotkey? pressed(
+        LogicalKeyboardKey key,
+        Set<LogicalKeyboardKey> modifiers,
+      ) => appHotkeyFor(
+        KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.digit7,
+          logicalKey: key,
+          timeStamp: Duration.zero,
+        ),
+        container.read(appHotkeysProvider),
+        modifiers,
+      );
+      const ctrl = LogicalKeyboardKey.controlLeft;
+      const shift = LogicalKeyboardKey.shiftLeft;
+
+      expect(pressed(LogicalKeyboardKey.slash, {ctrl}), AppHotkey.shortcuts);
+      // The desktop, then a browser, on a German keyboard.
+      expect(
+        pressed(LogicalKeyboardKey.digit7, {ctrl, shift}),
+        AppHotkey.shortcuts,
+      );
+      expect(
+        pressed(LogicalKeyboardKey.slash, {ctrl, shift}),
+        AppHotkey.shortcuts,
+      );
+      // Typing a slash or a 7 stays typing.
+      expect(pressed(LogicalKeyboardKey.digit7, {shift}), isNull);
+      expect(pressed(LogicalKeyboardKey.digit7, {ctrl}), isNull);
+
+      // A chord that was bound to these keys itself comes first.
+      container
+          .read(appHotkeysProvider.notifier)
+          .set(
+            AppHotkey.searchRoom,
+            const Hotkey(
+              modifiers: HotkeyModifier.control | HotkeyModifier.shift,
+              key: 0x37,
+            ),
+          );
+      expect(
+        pressed(LogicalKeyboardKey.digit7, {ctrl, shift}),
+        AppHotkey.searchRoom,
+      );
+    });
   });
 
   Future<void> pumpIn(

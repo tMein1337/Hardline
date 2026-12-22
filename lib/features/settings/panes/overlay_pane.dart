@@ -16,6 +16,7 @@ import '../../../core/util/initials.dart';
 import '../../overlay/overlay_wire.dart';
 import '../../overlay/widgets/overlay_hud.dart';
 import '../widgets/settings_layout.dart';
+import '../widgets/settings_menu_button.dart';
 import '../../../l10n/l10n.dart';
 
 part 'overlay_floating.dart';
@@ -99,13 +100,12 @@ class _MonitorPickerState extends ConsumerState<_MonitorPicker> {
     // An empty id is a real choice, not a missing one: it means "wherever the
     // primary monitor is", which survives being unplugged and replugged in a
     // different port.
-    final items = <DropdownMenuItem<String>>[
-      DropdownMenuItem(value: '', child: Text(l10n.primaryMonitor)),
+    final labels = {
+      '': l10n.primaryMonitor,
       for (final monitor in _monitors)
-        if (!monitor.primary)
-          DropdownMenuItem(value: monitor.id, child: Text(monitor.label)),
-    ];
-    final selected = items.any((item) => item.value == widget.prefs.monitorId)
+        if (!monitor.primary) monitor.id: monitor.label,
+    };
+    final selected = labels.containsKey(widget.prefs.monitorId)
         ? widget.prefs.monitorId
         : '';
 
@@ -119,13 +119,17 @@ class _MonitorPickerState extends ConsumerState<_MonitorPicker> {
             style: context.text.subtitle.copyWith(color: colors.textPrimary),
           ),
         ),
-        DropdownButton<String>(
-          value: selected,
-          items: items,
-          dropdownColor: colors.floatingSurface,
-          style: context.text.subtitle.copyWith(color: colors.textPrimary),
-          underline: const SizedBox.shrink(),
-          onChanged: (value) => notifier.setMonitor(value ?? ''),
+        const SizedBox(width: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 300),
+          child: SettingsMenuButton<String>(
+            key: const Key('settings_overlay_monitor'),
+            menuWidth: 260,
+            values: labels.keys.toList(),
+            selected: selected,
+            labelOf: (id) => labels[id]!,
+            onChanged: notifier.setMonitor,
+          ),
         ),
       ],
     );

@@ -398,6 +398,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
             if (sections.length > 1) ...[
               SettingsChoice<RoomManageSection>(
+                // With the keyboard open, the page below needs every line.
+                wrap: false,
                 values: sections,
                 selected: section,
                 labelOf: (value) => value.label,

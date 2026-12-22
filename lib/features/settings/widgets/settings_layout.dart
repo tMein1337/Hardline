@@ -411,6 +411,7 @@ class SettingsChoice<T> extends StatelessWidget {
     required this.onChanged,
     this.accent = false,
     this.compact = false,
+    this.wrap = true,
     this.dotOf,
   });
 
@@ -428,16 +429,58 @@ class SettingsChoice<T> extends StatelessWidget {
   /// the whole row shared out: for a choice that sits beside a title.
   final bool compact;
 
+  /// Whether labels that do not fit side by side go on further lines on a
+  /// phone. Off where the choice stands above something that needs the
+  /// height more; long labels are cut off there.
+  final bool wrap;
+
   /// In the floating layouts, a coloured dot before each label (a status).
   final Color? Function(T)? dotOf;
 
   Widget _segments(BuildContext context) => LayoutBuilder(
     // In a row that gives no width, each segment takes its label's width.
-    builder: (context, constraints) =>
-        _segmentsFor(context, compact || !constraints.hasBoundedWidth),
+    builder: (context, constraints) {
+      final bounded = constraints.hasBoundedWidth;
+      final columns = wrap && bounded && isPhoneLayout(context)
+          ? _columnsFor(context, constraints.maxWidth - _padding * 2)
+          : values.length;
+      return _segmentsFor(context, compact || !bounded, columns);
+    },
   );
 
-  Widget _segmentsFor(BuildContext context, bool compact) {
+  static const _padding = 3.0;
+
+  /// How many segments fit side by side with their whole label. On a phone
+  /// the rest goes on further lines instead of being cut off.
+  int _columnsFor(BuildContext context, double width) {
+    var widest = 0.0;
+    for (final value in values) {
+      final label = TextPainter(
+        text: TextSpan(
+          text: labelOf(value),
+          style: DefaultTextStyle.of(
+            context,
+          ).style.merge(_Segment.labelStyle(context, compact: compact)),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final needed =
+          label.width +
+          _Segment.sidePadding(compact: compact) * 2 +
+          (dotOf?.call(value) == null ? 0 : _Segment.dotWidth);
+      label.dispose();
+      if (needed > widest) widest = needed;
+    }
+    final fitting = (width / widest.ceil()).floor().clamp(1, values.length);
+    if (fitting == values.length) return fitting;
+    // Even lines where there is a choice: 2 and 2 rather than 3 and 1.
+    final lines = (values.length / fitting).ceil();
+    return (values.length / lines).ceil();
+  }
+
+  Widget _segmentsFor(BuildContext context, bool compact, int columns) {
     final colors = context.colors;
     Widget segment(T value) => _Segment(
       key: ValueKey('segment_$value'),
@@ -449,18 +492,39 @@ class SettingsChoice<T> extends StatelessWidget {
       onTap: () => onChanged(value),
     );
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(_padding),
       decoration: BoxDecoration(
         color: colors.inputBackgroundAlt,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-        children: [
-          for (final value in values)
-            compact ? segment(value) : Expanded(child: segment(value)),
-        ],
-      ),
+      child: columns < values.length
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var start = 0; start < values.length; start += columns)
+                  Row(
+                    children: [
+                      // One left over takes the whole line.
+                      if (start == values.length - 1)
+                        Expanded(child: segment(values[start]))
+                      else
+                        for (var i = start; i < start + columns; i++)
+                          Expanded(
+                            child: i < values.length
+                                ? segment(values[i])
+                                : const SizedBox.shrink(),
+                          ),
+                    ],
+                  ),
+              ],
+            )
+          : Row(
+              mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+              children: [
+                for (final value in values)
+                  compact ? segment(value) : Expanded(child: segment(value)),
+              ],
+            ),
     );
   }
 
@@ -762,7 +826,8 @@ class SettingsToggleRow extends StatelessWidget {
               ),
             ],
             const SizedBox(width: 14),
-            CompactSwitch(value: value, onChanged: onChanged),
+            // The whole row is the target, so the switch needs no room.
+            CompactSwitch(value: value, onChanged: onChanged, tight: true),
           ],
         ),
       ),
@@ -781,7 +846,16 @@ class SettingsToggleRow extends StatelessWidget {
 /// ([AppPalette.switchOn]) and a dark one when off, so the state reads by
 /// lightness and the accent stays for the page's main button.
 class CompactSwitch extends StatelessWidget {
-  const CompactSwitch({super.key, required this.value, this.onChanged});
+  const CompactSwitch({
+    super.key,
+    required this.value,
+    this.onChanged,
+    this.tight = false,
+  });
+
+  /// Whether the switch stays its drawn size on a phone, instead of taking
+  /// the room a finger needs: for a row that is a target as a whole.
+  final bool tight;
 
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -789,43 +863,53 @@ class CompactSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final roomy = !tight && isPhoneLayout(context);
     return MouseRegion(
       cursor: onChanged == null
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          width: 38,
-          height: 22,
-          decoration: BoxDecoration(
-            color: value
-                ? colors.switchOn
-                : colors.textHeader.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: AnimatedAlign(
+        child: Padding(
+          padding: roomy
+              ? const EdgeInsets.symmetric(
+                  horizontal: (kPhoneTouchTarget - 38) / 2,
+                  vertical: (kPhoneTouchTarget - 22) / 2,
+                )
+              : EdgeInsets.zero,
+          child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 18,
-              height: 18,
-              margin: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: colors.switchThumb,
-                shape: BoxShape.circle,
-                // Light knob on a light track: the shadow is what keeps its
-                // edge visible when the switch is on.
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x99000000),
-                    blurRadius: 3,
-                    offset: Offset(0, 1),
-                  ),
-                ],
+            width: 38,
+            height: 22,
+            decoration: BoxDecoration(
+              color: value
+                  ? colors.switchOn
+                  : colors.textHeader.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: AnimatedAlign(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 18,
+                height: 18,
+                margin: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: colors.switchThumb,
+                  shape: BoxShape.circle,
+                  // Light knob on a light track: the shadow is what keeps its
+                  // edge visible when the switch is on.
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x99000000),
+                      blurRadius: 3,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -879,9 +963,14 @@ class _HoverRowState extends State<_HoverRow> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: widget.child,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: isPhoneLayout(context) ? kPhoneTouchTarget : 0,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: widget.child,
+              ),
             ),
           ],
         ),
@@ -911,7 +1000,16 @@ class _HoverTextState extends State<_HoverText> {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      child: widget.builder(_hovered),
+      child: isPhoneLayout(context)
+          ? SizedBox(
+              height: kPhoneTouchTarget,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: widget.builder(_hovered),
+              ),
+            )
+          : widget.builder(_hovered),
     ),
   );
 }
@@ -934,6 +1032,17 @@ class _Segment extends StatefulWidget {
   final bool compact;
   final Color? dot;
   final VoidCallback onTap;
+
+  static double sidePadding({required bool compact}) => compact ? 10 : 8;
+
+  /// The coloured dot and the gap after it.
+  static const dotWidth = 14.0;
+
+  static TextStyle labelStyle(BuildContext context, {required bool compact}) =>
+      context.text.buttonLabel.copyWith(
+        fontSize: context.text.sized(compact ? 12 : 12.5),
+        fontWeight: FontWeight.w600,
+      );
 
   @override
   State<_Segment> createState() => _SegmentState();
@@ -968,12 +1077,14 @@ class _SegmentState extends State<_Segment> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           height: isPhoneLayout(context)
-              ? kPhoneTouchTarget - 6
+              ? kPhoneTouchTarget
               : widget.compact
               ? 26
               : 28,
           alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 10 : 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: _Segment.sidePadding(compact: widget.compact),
+          ),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(8),
@@ -987,18 +1098,17 @@ class _SegmentState extends State<_Segment> {
                   height: 7,
                   decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: _Segment.dotWidth - 7),
               ],
               Flexible(
                 child: Text(
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: context.text.buttonLabel.copyWith(
-                    fontSize: context.text.sized(widget.compact ? 12 : 12.5),
-                    fontWeight: FontWeight.w600,
-                    color: foreground,
-                  ),
+                  style: _Segment.labelStyle(
+                    context,
+                    compact: widget.compact,
+                  ).copyWith(color: foreground),
                 ),
               ),
             ],

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
@@ -788,6 +789,20 @@ void main() {
       expect(client.calls, isEmpty);
       expect(find.textContaining('A user ID starts with @'), findsOneWidget);
     });
+  });
+
+  // The page below needs the height once the keyboard is open.
+  testWidgets('on a phone the pages are chosen on one line', (tester) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    client.addRoom(_room, name: 'Lobby', members: [_alice]);
+    await open(tester, section: RoomManageSection.members);
+    tester.view.physicalSize = const Size(360, 660);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+
+    final pages = find.byType(SettingsChoice<RoomManageSection>);
+    expect(tester.getSize(pages).height, lessThanOrEqualTo(50));
   });
 }
 

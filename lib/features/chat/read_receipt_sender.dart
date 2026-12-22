@@ -122,4 +122,6 @@ class ReadReceiptSender {
 
 /// Whether [position] is showing the newest end of a reversed list.
 bool isAtNewestEnd(ScrollPosition position) =>
-    position.pixels <= _bottomThreshold;
+    position.pixels -
+        (position.hasContentDimensions ? position.minScrollExtent : 0) <=
+    _bottomThreshold;

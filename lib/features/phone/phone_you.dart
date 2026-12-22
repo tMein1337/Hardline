@@ -4,11 +4,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_entry.dart';
 import '../common/mx_avatar.dart';
+import '../settings/encryption/sign_out_keys_dialog.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_section.dart';
 import '../shell/floating/floating_card.dart';
@@ -91,11 +93,16 @@ class PhoneYouTab extends ConsumerWidget {
             label: l10n.logOut,
             color: colors.danger,
             onTap: () async {
+              // Before any wait: a wider window replaces this page.
+              final actions = ref.read(accountActionsProvider.notifier);
+              final client = ref.read(clientProvider);
+              final confirmKeys = confirmKeysFrom(context);
               final choice = await confirmSignOut(context);
-              if (choice == null) return;
-              await ref
-                  .read(accountActionsProvider.notifier)
-                  .signOutActive(keepSettings: choice.keepSettings);
+              if (choice == null || !await confirmKeys(client)) return;
+              await actions.signOutActive(
+                keepSettings: choice.keepSettings,
+                keysConfirmed: true,
+              );
             },
           ),
         ),

@@ -33,6 +33,28 @@ void main() {
       expect(translations, isNotEmpty);
     });
 
+    // Some systems draw these characters as coloured emoji, even plain-looking
+    // ones such as U+2197 (macOS). Use an Icon next to the text instead.
+    test('no text uses an emoji in place of an icon', () {
+      final emoji = RegExp(
+        r'[\u{2194}-\u{2199}\u{21A9}\u{21AA}\u{231A}\u{231B}'
+        r'\u{23E9}-\u{23FA}\u{25AA}\u{25AB}\u{25B6}\u{25C0}'
+        r'\u{2600}-\u{2712}\u{2714}-\u{27BF}\u{2934}\u{2935}'
+        r'\u{2B05}-\u{2B55}\u{FE0F}\u{1F000}-\u{1FAFF}]',
+        unicode: true,
+      );
+      for (final arb in [
+        template,
+        for (final file in translations) _arb(file.path),
+      ]) {
+        final found = {
+          for (final MapEntry(:key, :value) in arb.entries)
+            if (value is String && emoji.hasMatch(value)) key: value,
+        };
+        expect(found, isEmpty);
+      }
+    });
+
     for (final file in translations) {
       final arb = _arb(file.path);
       final name = file.uri.pathSegments.last;

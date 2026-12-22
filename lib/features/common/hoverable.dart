@@ -20,6 +20,8 @@ class Hoverable extends StatefulWidget {
     this.onDoubleTap,
     this.cursor = SystemMouseCursors.click,
     this.focusable = false,
+    this.autofocus = false,
+    this.hoverFocuses = false,
   });
 
   final Widget Function(BuildContext context, bool isHovered) builder;
@@ -45,6 +47,14 @@ class Hoverable extends StatefulWidget {
   /// keyboard too.
   final bool focusable;
 
+  /// With [focusable]: takes the focus when it first appears.
+  final bool autofocus;
+
+  /// With [focusable]: the pointer brings the focus along, and the builder
+  /// gets the focus alone. For the rows of a menu, where the mouse and the
+  /// arrow keys move one and the same highlight.
+  final bool hoverFocuses;
+
   @override
   State<Hoverable> createState() => _HoverableState();
 }
@@ -52,6 +62,13 @@ class Hoverable extends StatefulWidget {
 class _HoverableState extends State<Hoverable> {
   bool _hovered = false;
   bool _focused = false;
+  final _node = FocusNode();
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
 
   bool get _hasGesture =>
       widget.onTap != null ||
@@ -70,7 +87,10 @@ class _HoverableState extends State<Hoverable> {
 
   @override
   Widget build(BuildContext context) {
-    final child = widget.builder(context, _hovered || _focused);
+    final child = widget.builder(
+      context,
+      _focused || (_hovered && !widget.hoverFocuses),
+    );
     final region = _region(child);
     if (!widget.focusable) return region;
     final onTap = widget.onTap;
@@ -80,9 +100,19 @@ class _HoverableState extends State<Hoverable> {
       skipTraversal: true,
       onFocusChange: _setFocused,
       child: FocusableActionDetector(
+        focusNode: _node,
+        autofocus: widget.autofocus,
         actions: {
           if (onTap != null)
             ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                onTap();
+                return null;
+              },
+            ),
+          // What Enter means in a browser.
+          if (onTap != null)
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
               onInvoke: (_) {
                 onTap();
                 return null;
@@ -98,6 +128,9 @@ class _HoverableState extends State<Hoverable> {
     return MouseRegion(
       cursor: widget.cursor,
       onEnter: (_) => _setHovered(true),
+      // Not on entering: that also happens when the arrow keys scroll a row
+      // under a mouse that lies still.
+      onHover: widget.hoverFocuses ? (_) => _node.requestFocus() : null,
       onExit: (_) => _setHovered(false),
       child: _hasGesture
           ? GestureDetector(

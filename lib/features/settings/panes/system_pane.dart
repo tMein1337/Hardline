@@ -13,6 +13,7 @@ import '../system/system_prefs.dart';
 import '../system/window_geometry.dart';
 import '../transfer/settings_transfer.dart';
 import '../widgets/settings_layout.dart';
+import '../widgets/settings_menu_button.dart';
 import '../../shell/chat_windows.dart';
 import '../../../l10n/l10n.dart';
 
@@ -74,7 +75,6 @@ class LanguageSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
     final picked = ref.watch(systemPrefsProvider.select((p) => p.language));
     final languages = [
       for (final locale in kSupportedLocales)
@@ -83,25 +83,18 @@ class LanguageSettings extends ConsumerWidget {
           name: lookupAppLocalizations(locale).languageName,
         ),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final names = {for (final l in languages) l.tag: l.name};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsRow(
           title: l10n.appLanguage,
           subtitle: l10n.appLanguageHint,
-          trailing: DropdownButton<String?>(
+          trailing: SettingsMenuButton<String?>(
             key: const Key('settings_language'),
-            value: languages.any((l) => l.tag == picked) ? picked : null,
-            dropdownColor: colors.floatingSurface,
-            underline: const SizedBox.shrink(),
-            items: [
-              DropdownMenuItem(value: null, child: Text(l10n.systemLanguage)),
-              for (final language in languages)
-                DropdownMenuItem(
-                  value: language.tag,
-                  child: Text(language.name),
-                ),
-            ],
+            values: [null, ...names.keys],
+            selected: names.containsKey(picked) ? picked : null,
+            labelOf: (tag) => names[tag] ?? l10n.systemLanguage,
             onChanged: (tag) => ref
                 .read(systemPrefsProvider.notifier)
                 .update((p) => p.copyWith(language: () => tag)),
