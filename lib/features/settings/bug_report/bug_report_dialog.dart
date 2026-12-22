@@ -59,13 +59,23 @@ String issueBody({required String description, required bool logSaved}) =>
 /// What Copy puts on the clipboard: [summary] and the newest lines of [log].
 /// GitHub refuses an issue over 65,536 characters, and the description needs
 /// room as well. The saved file has every line.
+///
+/// In a code block, or GitHub would read `@user-1` as a mention, `#12` in a
+/// stack trace as a link to an issue, and drop `<redacted>` as a tag.
 @visibleForTesting
 String logForClipboard(String summary, String log) {
   const maxLog = 50000;
-  if (log.length <= maxLog) return '$summary\n\n$log\n';
-  final tail = log.substring(log.length - maxLog);
-  final firstWhole = tail.indexOf('\n') + 1;
-  return '$summary\n\n(older lines left out)\n${tail.substring(firstWhole)}\n';
+  var lines = log;
+  if (log.length > maxLog) {
+    final tail = log.substring(log.length - maxLog);
+    lines = '(older lines left out)\n${tail.substring(tail.indexOf('\n') + 1)}';
+  }
+  // Only a run of backticks at least as long as the fence can end the block.
+  var fence = '```';
+  while (lines.contains(fence)) {
+    fence += '`';
+  }
+  return '$fence\n$summary\n\n$lines\n$fence\n';
 }
 
 class _BugReportDialog extends StatefulWidget {

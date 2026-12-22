@@ -87,13 +87,19 @@ void main() {
   });
 
   test('a long log is copied from its newest whole line on', () {
-    expect(logForClipboard('sys', 'a\nb'), 'sys\n\na\nb\n');
+    expect(logForClipboard('sys', 'a\nb'), '```\nsys\n\na\nb\n```\n');
 
     final log = [for (var i = 0; i < 3000; i++) 'line $i ${'x' * 80}'];
     final copied = logForClipboard('sys', log.join('\n'));
     expect(copied.length, lessThan(51000));
-    expect(copied, startsWith('sys\n\n(older lines left out)\nline '));
-    expect(copied, endsWith('${log.last}\n'));
+    expect(copied, startsWith('```\nsys\n\n(older lines left out)\nline '));
+    expect(copied, endsWith('${log.last}\n```\n'));
+  });
+
+  test('backticks in the log do not end its code block', () {
+    final copied = logForClipboard('sys', 'a\n````\nb');
+    expect(copied, startsWith('`````\nsys'));
+    expect(copied, endsWith('b\n`````\n'));
   });
 
   group('the dialog', () {
