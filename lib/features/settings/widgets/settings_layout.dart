@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import '../../common/app_tooltip.dart';
+import '../../common/measure_size.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../phone/phone_layout.dart';
@@ -248,12 +249,12 @@ class SettingsPane extends StatelessWidget {
     return CustomScrollView(
       slivers: [
         _headingSliver(heading, gap: _headingGap - _pinMargin),
-        _pinnedSliver(
-          Padding(
+        _PinnedCardSliver(
+          paneHeight: constraints.maxHeight,
+          child: Padding(
             padding: const EdgeInsets.all(_pinMargin),
             child: column(card, math.min(room, floatingMainWidth)),
           ),
-          pins: constraints.maxHeight >= _minPinHeight,
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
@@ -279,6 +280,35 @@ class SettingsPane extends StatelessWidget {
   static Widget _pinnedSliver(Widget child, {required bool pins}) => pins
       ? PinnedHeaderSliver(child: child)
       : SliverToBoxAdapter(child: child);
+}
+
+/// Pins [child] while it leaves at least half of the pane to the page.
+class _PinnedCardSliver extends StatefulWidget {
+  const _PinnedCardSliver({required this.paneHeight, required this.child});
+
+  final double paneHeight;
+  final Widget child;
+
+  @override
+  State<_PinnedCardSliver> createState() => _PinnedCardSliverState();
+}
+
+class _PinnedCardSliverState extends State<_PinnedCardSliver> {
+  /// Zero until laid out once. The same pinned or not, so measuring settles.
+  double _height = 0;
+
+  @override
+  Widget build(BuildContext context) => SettingsPane._pinnedSliver(
+    MeasureSize(
+      onChange: (size) {
+        if (mounted) setState(() => _height = size.height);
+      },
+      child: widget.child,
+    ),
+    pins:
+        widget.paneHeight >= SettingsPane._minPinHeight &&
+        _height <= widget.paneHeight / 2,
+  );
 }
 
 /// How much larger than designed text is drawn here.

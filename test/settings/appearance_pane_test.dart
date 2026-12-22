@@ -239,11 +239,24 @@ void main() {
             tester.getBottomRight(chip).dx,
             lessThanOrEqualTo(tester.getTopRight(editor).dx),
           );
+          if (size.width == 692) expect(tester.getRect(editor).top, 12);
           expect(tester.takeException(), isNull);
         });
       }
     }
   }
+
+  testWidgets('a card that would cover most of the page is not pinned', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(352, 430), textScaler: 0.6);
+    await ownTheme(tester);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(editor).height, greaterThan(430 / 2 - 24));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(editor.hitTestable(), findsNothing);
+  });
 
   testWidgets('the preview scrolls along where it cannot fit', (tester) async {
     await pump(tester, size: const Size(1240, 380));
