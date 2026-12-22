@@ -20,6 +20,9 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   /// While [clear] runs.
   var _emptying = false;
 
+  /// Goes up with every sign-in and sign-out.
+  var _sessionChanges = 0;
+
   /// Named after `MatrixSdkDatabase.init`, which it stands in for.
   static Future<BrowserStore> init(
     String name, {
@@ -35,10 +38,13 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   /// media can only be left over from one that is gone.
   @override
   Future<Map<String, dynamic>?> getClient(String name) async {
+    final changes = _sessionChanges;
     final client = await super.getClient(name);
+    // Signed in or out while this was read (a token refresh reads it too):
+    // what it found says nothing about now.
+    if (_emptying || changes != _sessionChanges) return client;
     if (client != null) {
-      // Not for a token refresh that reads it while signing out.
-      if (!_emptying) media.resume();
+      media.resume();
     } else {
       unawaited(media.suspend());
     }
@@ -60,6 +66,7 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
     String? olmAccount,
     String? oidcClientId,
   ) {
+    _sessionChanges++;
     media.resume();
     return super.insertClient(
       name,
@@ -80,6 +87,7 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   @override
   Future<void> clear() async {
     _emptying = true;
+    _sessionChanges++;
     try {
       await media.suspend();
       await super.clear();

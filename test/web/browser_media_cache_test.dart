@@ -76,8 +76,10 @@ void main() {
 
     // The session is there until the store is empty, and the pictures on
     // screen may go on loading after it.
+    final reading = store.getClient(name);
     final clearing = store.clear();
     await store.getClient(name);
+    await reading;
     expect(await keeps(3), isFalse);
     await clearing;
     expect(await keeps(4), isFalse);
