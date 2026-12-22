@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/core/util/snapshot_list.dart';
+import 'package:hardline/features/rooms/room_list_item.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
@@ -22,6 +24,11 @@ import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/shell/floating/fill_cards.dart';
+import 'package:hardline/features/shell/floating/room_card.dart';
+import 'package:hardline/features/voice/call_controller_provider.dart';
+import 'package:hardline/features/voice/livekit_call_controller.dart';
+import 'package:hardline/features/voice/speaking_participants.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -36,6 +43,53 @@ const _inSpace = '!inspace:example.org';
 const _loose = '!loose:example.org';
 const _dm = '!dm:example.org';
 const _friend = '@friend:example.org';
+
+class _Call extends ChangeNotifier implements LiveKitCallController {
+  @override
+  CallStatus get status => CallStatus.connected;
+
+  @override
+  bool get isInCall => true;
+
+  @override
+  String? get roomId => _loose;
+
+  @override
+  bool isInCallFor(String roomId) => roomId == _loose;
+
+  @override
+  String? get error => null;
+
+  @override
+  String? get errorDetail => null;
+
+  @override
+  bool get micMuted => false;
+
+  @override
+  bool get deafened => false;
+
+  @override
+  bool get micBlocked => false;
+
+  @override
+  bool get showMicBlocked => false;
+
+  @override
+  bool get cameraOn => false;
+
+  @override
+  bool get screenSharing => false;
+
+  @override
+  List<LocalShare> get shares => const [];
+
+  @override
+  final speaking = ValueNotifier(const SpeakingParticipants.silent());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late FakeMatrixClient client;
@@ -221,6 +275,8 @@ void main() {
       Size size = const Size(1440, 900),
       AppLayout layout = AppLayout.simple,
       Map<String, Object> values = const {},
+      LiveKitCallController? call,
+      List<Room> live = const [],
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -234,6 +290,13 @@ void main() {
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
+            if (call != null) callControllerProvider.overrideWithValue(call),
+            if (live.isNotEmpty)
+              liveCallRoomsProvider.overrideWithValue(
+                ListSnapshot([
+                  for (final room in live) RoomListItem.from(room),
+                ]),
+              ),
           ],
           child: MaterialApp(
             theme: theme,
@@ -1066,6 +1129,40 @@ void main() {
       // Nobody followed, no calls: no empty fill cards.
       expect(find.byKey(const Key('fill_live_now')), findsNothing);
       expect(find.byKey(const Key('fill_for_you')), findsNothing);
+    });
+
+    testWidgets('a call keeps room for its tile in a low window', (
+      tester,
+    ) async {
+      client.addRoom('!other:example.org', name: 'Second call');
+      final calls = [
+        client.getRoomById(_loose)!,
+        client.getRoomById('!other:example.org')!,
+      ];
+      const size = Size(1440, 400);
+      double card(WidgetTester tester) =>
+          tester.getSize(find.byType(RoomCard)).height;
+
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        live: calls,
+      );
+      expect(card(tester), kMinRoomCardHeight);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        call: _Call(),
+        live: calls,
+      );
+      expect(card(tester), kMinRoomCardHeight + kCallTileHeight);
+      final tile = tester.getRect(find.byKey(const Key('call_tile')));
+      expect(tile.height, lessThanOrEqualTo(kCallTileHeight));
+      expect(tester.getRect(find.byType(RoomCard)).bottom, tile.bottom);
     });
   });
 

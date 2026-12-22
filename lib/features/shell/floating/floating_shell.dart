@@ -12,7 +12,9 @@ import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_windows.dart';
 import '../split_chat_area.dart';
+import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../voice/livekit_call_controller.dart' show CallStatus;
 import 'fill_cards.dart';
 import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
@@ -28,6 +30,9 @@ import 'user_card.dart';
 /// The room card never gets shorter than this to make room for the cards
 /// below it.
 const kMinRoomCardHeight = 180.0;
+
+/// What the call tile adds to that while a call runs.
+const kCallTileHeight = 90.0;
 
 /// How long the pointer rests on the left edge before the dock comes out.
 const kDockOpenDelay = Duration(milliseconds: 300);
@@ -442,6 +447,8 @@ class _LeftGroup extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(callStatusTickProvider);
+    final inCall = ref.watch(callControllerProvider).status != CallStatus.idle;
     final dock = IgnorePointer(
       ignoring: dockT < 0.5,
       child: Opacity(
@@ -468,6 +475,7 @@ class _LeftGroup extends ConsumerWidget {
         roomWidth: roomWidth,
         wideFill: wideFill,
         rich: rich,
+        minRoomHeight: kMinRoomCardHeight + (inCall ? kCallTileHeight : 0),
       ),
       children: [
         LayoutId(
@@ -495,12 +503,14 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     required this.roomWidth,
     required this.wideFill,
     required this.rich,
+    required this.minRoomHeight,
   });
 
   final double dockT;
   final double roomWidth;
   final bool wideFill;
   final bool rich;
+  final double minRoomHeight;
 
   @override
   void performLayout(Size size) {
@@ -515,7 +525,7 @@ class _LeftLayout extends MultiChildLayoutDelegate {
         BoxConstraints(
           minWidth: width,
           maxWidth: width,
-          maxHeight: (size.height - kMinRoomCardHeight).clamp(0, size.height),
+          maxHeight: (size.height - minRoomHeight).clamp(0, size.height),
         ),
       );
       fillHeight = fill.height;
@@ -549,7 +559,8 @@ class _LeftLayout extends MultiChildLayoutDelegate {
       old.dockT != dockT ||
       old.roomWidth != roomWidth ||
       old.wideFill != wideFill ||
-      old.rich != rich;
+      old.rich != rich ||
+      old.minRoomHeight != minRoomHeight;
 }
 
 /// Information-rich: the edge to drag, "Live now", "For you", then the

@@ -113,7 +113,13 @@ class _CallStageState extends ConsumerState<CallStage> {
             ? null
             : entries.whereType<LiveEntry>().where((e) => e.key == fullscreen);
         if (full != null && full.isNotEmpty) {
-          return _Fullscreen(entry: full.first, roomId: widget.roomId);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              _Fullscreen(entry: full.first, roomId: widget.roomId),
+              if (controller.showMicBlocked) _micBlocked(controller),
+            ],
+          );
         }
 
         final layout = effectiveLayout(
@@ -175,22 +181,7 @@ class _CallStageState extends ConsumerState<CallStage> {
                       onPin: () => setState(() => _pinTop = !_pinTop),
                     ),
                   ),
-                  if (controller.showMicBlocked)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: kControlBarSpace + 8,
-                      child: Center(
-                        child: SizedBox(
-                          width: 380,
-                          child: MicBlockedCard(
-                            onTryAgain: controller.retryMicrophone,
-                            onListenOnly: controller.listenOnly,
-                            problem: controller.micProblem,
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (controller.showMicBlocked) _micBlocked(controller),
                   _Bar(
                     visible: bars.controls,
                     top: false,
@@ -210,6 +201,22 @@ class _CallStageState extends ConsumerState<CallStage> {
       },
     );
   }
+
+  Widget _micBlocked(LiveKitCallController controller) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: kControlBarSpace + 8,
+    child: Center(
+      child: SizedBox(
+        width: 380,
+        child: MicBlockedCard(
+          onTryAgain: controller.retryMicrophone,
+          onListenOnly: controller.listenOnly,
+          problem: controller.micProblem,
+        ),
+      ),
+    ),
+  );
 }
 
 class _Bar extends StatelessWidget {
