@@ -7,9 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/widgets/message_composer.dart';
 import '../../chat/widgets/message_list.dart';
+import '../../phone/phone_layout.dart';
 import '../../rooms/room_list_provider.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
+import '../../shell/selection_providers.dart';
+import '../../spaces/space_summary.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../call_view_provider.dart';
@@ -62,6 +66,36 @@ final callOnStageProvider = Provider<bool>((ref) {
   ref.watch(callStatusTickProvider);
   return controller.isInCall && !ref.watch(callOffScreenProvider);
 });
+
+/// Whether the side card has the call's chat to show: the call is on the
+/// stage, and the card holds neither the call itself nor Home's overview.
+final sideChatOfferedProvider = Provider<bool>((ref) {
+  if (!ref.watch(callOnStageProvider)) return false;
+  if (ref.watch(callInSideCardProvider)) return false;
+  return ref.watch(selectedSpaceIdProvider) != kHomeSpaceId ||
+      ref.watch(selectedRoomIdProvider) != null;
+});
+
+/// Brings the chat of [roomId] on screen when its call has taken its place.
+///
+/// Beside the call, in the side card. Where there is no side card to use (a
+/// phone, a chat window), the chat takes the call's place instead.
+void showChatOfCall(BuildContext context, WidgetRef ref, String roomId) {
+  final callInPlace =
+      ref.read(callControllerProvider).isInCallFor(roomId) &&
+      !ref.read(timelinePreferredProvider);
+  if (!callInPlace) return;
+  if (isPhoneLayout(context) ||
+      ChatWindowScope.of(context) ||
+      !ref.read(sideChatOfferedProvider)) {
+    ref.read(timelinePreferredProvider.notifier).showTimeline();
+    return;
+  }
+  ref.read(sideChatShownProvider.notifier).set(true);
+  if (!ref.read(sideCardShownProvider)) {
+    ref.read(shellPrefsProvider.notifier).setSideCard(open: true);
+  }
+}
 
 /// The call, small, in the side card.
 class SideCallView extends ConsumerWidget {

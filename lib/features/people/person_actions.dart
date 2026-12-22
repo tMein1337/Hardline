@@ -10,6 +10,7 @@ import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
+import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
 import '../../l10n/l10n.dart';
 
@@ -56,9 +57,17 @@ Future<void> callPerson(BuildContext context, String userId) async {
   );
 }
 
-/// Types `@name` into the composer of [roomId].
-void mentionPerson(WidgetRef ref, String roomId, String displayName) =>
-    ref.read(composerInsertProvider.notifier).insert(roomId, '@$displayName');
+/// Types `@name` into the composer of [roomId], first bringing its chat on
+/// screen if the call is in its place. [context] is where it was asked for.
+void mentionPerson(
+  BuildContext context,
+  WidgetRef ref,
+  String roomId,
+  String displayName,
+) {
+  showChatOfCall(context, ref, roomId);
+  ref.read(composerInsertProvider.notifier).insert(roomId, '@$displayName');
+}
 
 Future<void> copyUserId(BuildContext context, String userId) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
