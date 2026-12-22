@@ -25,6 +25,7 @@ import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import 'first_start_tour.dart';
 import 'floating_card.dart';
@@ -37,11 +38,12 @@ import '../../../l10n/l10n.dart';
 const kSideCardWidth = kDefaultSideCardWidth;
 
 /// Whether the call has moved from the stage into the side card.
-final sideCardShowsCallProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(callInSideCardProvider) &&
-      ref.watch(callControllerProvider).isInCall,
-);
+final sideCardShowsCallProvider = Provider<bool>((ref) {
+  // The controller is one object throughout: the tick says it changed.
+  ref.watch(callStatusTickProvider);
+  return ref.watch(callInSideCardProvider) &&
+      ref.watch(callControllerProvider).isInCall;
+});
 
 /// Home's overview has no room for the side card's tabs to be about: it shows
 /// the people you follow instead.

@@ -162,6 +162,16 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(shellPrefsProvider);
     final rich = widget.layout == AppLayout.informationRich;
+    // A dock on its way out, or out, on hover goes when the tour starts: the
+    // pointer may lie still and report nothing more.
+    ref.listen<TourStep?>(tourProvider, (previous, step) {
+      if (previous != null || step == null) return;
+      _openTimer?.cancel();
+      _openTimer = null;
+      _closeTimer?.cancel();
+      _closeTimer = null;
+      if (_peek) setState(() => _peek = false);
+    });
 
     return LayoutBuilder(
       builder: (context, constraints) {

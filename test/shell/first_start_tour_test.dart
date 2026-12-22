@@ -324,7 +324,7 @@ void main() {
     testWidgets('the left edge does not bring the dock out under the mask', (
       tester,
     ) async {
-      await pump(tester, values: {_tourKey: 'pending'});
+      final c = await pump(tester, values: {_tourKey: 'pending'});
       double handle() => tester
           .widget<AnimatedOpacity>(find.byKey(const Key('dock_edge_handle')))
           .opacity;
@@ -338,7 +338,18 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
+
+      // Nor when the pointer came to rest there just before it started.
       await mouse.moveTo(const Offset(2, 450));
+      await tester.pump(const Duration(milliseconds: 50));
+      c.read(tourProvider.notifier).start();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(handle(), 1);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(1, 450));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(handle(), 0);
