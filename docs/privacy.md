@@ -458,7 +458,8 @@ not encrypted, the text. The gateway encrypts it for your browser and passes
 it to the browser maker's push service (Apple, Google, Mozilla or Microsoft),
 which sees the time, the size and your device's IP address, not the content.
 With **Show who wrote** off, the gateway only gets the ids of the room and the
-message. The desktop app does not use push. See [push.md](push.md).
+message; turning off only **Show message text** hides the text on the device,
+not from the gateway. The desktop app does not use push. See [push.md](push.md).
 
 ### Identity server (only if you invite by email)
 

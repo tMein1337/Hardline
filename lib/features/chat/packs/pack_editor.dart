@@ -145,6 +145,8 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // The images being uploaded go into the pack at the end.
+            UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
             if (!widget.pack.isUser)
               SwitchListTile(
                 key: const Key('pack_everywhere'),

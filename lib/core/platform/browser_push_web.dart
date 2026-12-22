@@ -483,9 +483,11 @@ class _WebPushBrowser implements PushBrowser {
         switch (event.data.dartify()) {
           case {'type': 'clicked' || 'shown'}:
             controller.add(null);
-          case {'type': 'has', 'account': final String account}:
+          case {'type': 'has'} && final Map<Object?, Object?> request:
             event.ports.toDart.first.postMessage(
-              _noClicks ? 'never'.toJS : (account == openAccount).toJS,
+              _noClicks
+                  ? 'never'.toJS
+                  : (request['account'] == openAccount).toJS,
             );
         }
       }).toJS,

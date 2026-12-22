@@ -84,8 +84,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   bool get _dirty {
     final status = ref.read(ownStatusProvider);
-    return _name.text.trim() != _savedName ||
-        _message.text.trim() != status.message ||
+    return _name.text.trim() != _savedName.trim() ||
+        _message.text.trim() != status.message.trim() ||
         _kind != status.kind;
   }
 

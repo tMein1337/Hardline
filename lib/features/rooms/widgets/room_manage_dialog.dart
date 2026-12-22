@@ -546,8 +546,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             const SizedBox(height: 12),
             UnsavedInput(
               unsaved: () =>
-                  _name.text.trim() != info.name ||
-                  _topic.text.trim() != info.topic,
+                  _name.text.trim() != info.name.trim() ||
+                  _topic.text.trim() != info.topic.trim(),
               child: Column(
                 children: [
                   TextField(

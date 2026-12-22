@@ -117,7 +117,7 @@ every client.
 - **Encrypted rooms:** it cannot read the messages. The notification names the
   room and the sender and says "New message". Mentions, keywords and calls are
   not recognised, so a room set to mentions and keywords sends nothing.
-- **Other rooms:** with the text, unless you turn that off.
+- **Other rooms:** with the text, unless you turn off **Show message text**.
 - Quiet hours and "Do not disturb" do not hold pushes back. Use the device's
   own, such as a Focus.
 - A very long message in a script outside Latin can exceed what push services
@@ -129,13 +129,14 @@ every client.
 The gateway sees the room's name, the sender and, for rooms that are not
 encrypted, the text. It encrypts all of it for the device, so the push service
 sees only that something arrived, and when. With **Show who wrote** off, the
-gateway gets only the ids of the room and the message.
+gateway gets only the ids of the room and the message. **Show message text**
+only decides what the device shows; the gateway gets the text all the same.
 
 ## When nothing arrives
 
 - `docker compose logs sygnal` shows each request from the homeserver, and
-  a warning when a push service refuses one. No request: the homeserver does not reach the gateway; its own log
-  says why.
+  a warning when a push service refuses one. No request: the homeserver does
+  not reach the gateway; its own log says why.
 - Opening an account signs it up again, for example after iOS dropped the
   subscription. With several accounts on a device, open each one once.
 - "Stay logged in" must be on. Without it, closing Hardline logs you out.
