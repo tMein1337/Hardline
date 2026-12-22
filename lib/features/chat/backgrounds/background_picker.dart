@@ -11,9 +11,14 @@ import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
+import '../../shell/floating/floating_card.dart';
 import '../attachments/attachment_picker_source.dart';
 import 'chat_background.dart';
 import '../../../l10n/l10n.dart';
+
+const _kTileWidth = 88.0;
+const _kTileGap = 8.0;
+const _kCardPadding = 14.0;
 
 /// Tiles for the backgrounds and a slider for the dim.
 ///
@@ -27,6 +32,7 @@ class ChatBackgroundPicker extends StatelessWidget {
     required this.onChanged,
     this.onReset,
     this.showDim = true,
+    this.stackDim = false,
   });
 
   final ChatBackground? value;
@@ -36,6 +42,9 @@ class ChatBackgroundPicker extends StatelessWidget {
   final ValueChanged<ChatBackground> onChanged;
   final VoidCallback? onReset;
   final bool showDim;
+
+  /// The dim's name above its slider, where there is no room beside it.
+  final bool stackDim;
 
   Future<void> _pickImage() async {
     final path = await pickImagePath();
@@ -56,8 +65,8 @@ class ChatBackgroundPicker extends StatelessWidget {
       spacing: 10,
       children: [
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: _kTileGap,
+          runSpacing: _kTileGap,
           children: [
             if (onReset != null)
               _Tile(
@@ -97,7 +106,11 @@ class ChatBackgroundPicker extends StatelessWidget {
           ],
         ),
         if (showDim && value != null && shown.kind != ChatBackdrop.none)
-          ChatBackgroundDim(value: shown, onChanged: onChanged),
+          ChatBackgroundDim(
+            value: shown,
+            onChanged: onChanged,
+            stacked: stackDim,
+          ),
       ],
     );
   }
@@ -109,19 +122,23 @@ class ChatBackgroundDim extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.stacked = false,
   });
 
   final ChatBackground value;
   final ValueChanged<ChatBackground> onChanged;
 
+  /// The name above the slider, as on a phone.
+  final bool stacked;
+
   @override
   Widget build(BuildContext context) {
     final percent = '${(value.dim * 100).round()}%';
-    final phone = isPhoneLayout(context);
+    final stacked = this.stacked || isPhoneLayout(context);
     final label = Text(l10n.dimBackground, style: context.text.messageBody);
     final row = Row(
       children: [
-        if (!phone) SizedBox(width: 120, child: label),
+        if (!stacked) SizedBox(width: 120, child: label),
         Expanded(
           child: Slider(
             key: const Key('chat_background_dim'),
@@ -142,8 +159,8 @@ class ChatBackgroundDim extends StatelessWidget {
         ),
       ],
     );
-    // A phone has no width for a label column: the label goes on top.
-    return phone
+    // No width for a label column: the label goes on top.
+    return stacked
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [label, row],
@@ -174,7 +191,7 @@ class _Tile extends StatelessWidget {
       onTap: onTap,
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        width: 88,
+        width: _kTileWidth,
         padding: const EdgeInsets.all(5),
         decoration: ShapeDecoration(
           color: hovered ? colors.listItemHover : colors.elevatedSurface,
@@ -207,20 +224,58 @@ class _Tile extends StatelessWidget {
   }
 }
 
+/// The room or space whose background card is open, so its row can stay
+/// highlighted meanwhile. Null when none is.
+class BackgroundCardRoom extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? id) => state = id;
+}
+
+final backgroundCardRoomProvider =
+    NotifierProvider<BackgroundCardRoom, String?>(BackgroundCardRoom.new);
+
 /// A card to give one room or space its own background.
+///
+/// It opens beside the card that [context], the room's row, is in: not at the
+/// mouse, which is on the menu entry by now, away from the room.
 Future<void> showRoomBackgroundCard(
   BuildContext context, {
   required String id,
   required String name,
-}) => showContextCard<void>(
-  context,
-  width: 520,
-  builder: (_) => Consumer(
-    builder: (context, ref, _) {
-      final all = ref.watch(chatBackgroundsProvider);
-      final controller = ref.read(chatBackgroundsProvider.notifier);
-      return ContextCardSurface(
-        padding: const EdgeInsets.all(14),
+}) async {
+  final open = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(backgroundCardRoomProvider.notifier);
+  open.set(id);
+  try {
+    await showContextCard<void>(
+      context,
+      // Three tiles in a row.
+      width: 3 * _kTileWidth + 2 * _kTileGap + 2 * _kCardPadding,
+      beside: rowInFloatingCard(context),
+      builder: (_) => _RoomBackgroundCard(id: id, name: name),
+    );
+  } finally {
+    open.set(null);
+  }
+}
+
+class _RoomBackgroundCard extends ConsumerWidget {
+  const _RoomBackgroundCard({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = ref.watch(chatBackgroundsProvider);
+    final controller = ref.read(chatBackgroundsProvider.notifier);
+    return ContextCardSurface(
+      padding: const EdgeInsets.all(_kCardPadding),
+      child: SingleChildScrollView(
         child: Column(
           key: const Key('room_background_card'),
           mainAxisSize: MainAxisSize.min,
@@ -229,6 +284,8 @@ Future<void> showRoomBackgroundCard(
           children: [
             Text(
               l10n.backgroundName(name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: context.text.messageBody.copyWith(
                 color: context.colors.textHeader,
                 fontWeight: FontWeight.w600,
@@ -239,10 +296,11 @@ Future<void> showRoomBackgroundCard(
               fallback: all.global,
               onChanged: (background) => controller.setFor(id, background),
               onReset: () => controller.setFor(id, null),
+              stackDim: true,
             ),
           ],
         ),
-      );
-    },
-  ),
-);
+      ),
+    );
+  }
+}

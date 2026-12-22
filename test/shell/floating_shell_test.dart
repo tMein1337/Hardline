@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
@@ -812,6 +814,104 @@ void main() {
       );
       expect(dockOpacity(tester), 1);
     });
+
+    // Opens the background card from the right-click menu of [entry], and
+    // gives where the card is.
+    Future<Rect> openBackgroundCard(WidgetTester tester, Finder entry) async {
+      await tester.tap(entry, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      final entryInMenu = find.byKey(const Key('room_menu_background'));
+      await tester.ensureVisible(entryInMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(entryInMenu);
+      await tester.pumpAndSettle();
+      return tester.getRect(
+        find.ancestor(
+          of: find.byKey(const Key('room_background_card')),
+          matching: find.byType(ContextCardSurface),
+        ),
+      );
+    }
+
+    Rect cardOf(WidgetTester tester, Finder entry) => tester.getRect(
+      find.ancestor(of: entry, matching: find.byType(FloatingCard)).first,
+    );
+
+    bool held(WidgetTester tester, Finder entry) => tester
+        .widget<Hoverable>(
+          find
+              .descendant(
+                of: entry,
+                matching: find.byType(Hoverable),
+                matchRoot: true,
+              )
+              .first,
+        )
+        .held;
+
+    testWidgets('the background card opens beside the room, not at the click', (
+      tester,
+    ) async {
+      await pump(tester);
+      final row = find.byKey(const Key('room_tile_$_loose'));
+      final card = await openBackgroundCard(tester, row);
+
+      expect(card.left, cardOf(tester, row).right + kCardMargin);
+      expect(card.top, tester.getRect(row).top);
+      // Three tiles in a row: the fourth starts the second one.
+      final tiles = [
+        for (final kind in ['default', 'none', 'aurora', 'ember'])
+          tester.getTopLeft(find.byKey(Key('chat_background_$kind'))),
+      ];
+      expect(tiles[2].dy, tiles[0].dy);
+      expect(tiles[3].dx, tiles[0].dx);
+      expect(tiles[3].dy, greaterThan(tiles[0].dy));
+
+      expect(held(tester, row), isTrue);
+      await tester.tapAt(const Offset(1400, 850));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('room_background_card')), findsNothing);
+      expect(held(tester, row), isFalse);
+    });
+
+    testWidgets('the background card slides up where the window ends', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(1440, 420));
+      final row = find.byKey(const Key('room_tile_$_loose'));
+      final before = await openBackgroundCard(tester, row);
+      expect(before.bottom, lessThanOrEqualTo(420 - 8));
+
+      // The dim slider makes the card taller.
+      await tester.tap(find.byKey(const Key('chat_background_ember')));
+      await tester.pumpAndSettle();
+      final after = tester.getRect(
+        find.ancestor(
+          of: find.byKey(const Key('chat_background_dim')),
+          matching: find.byType(ContextCardSurface),
+        ),
+      );
+      expect(after.height, greaterThan(before.height));
+      expect(after.bottom, lessThanOrEqualTo(420 - 8));
+      expect(after.left, cardOf(tester, row).right + kCardMargin);
+    });
+
+    testWidgets(
+      'a space in the dock gets its background card beside the dock',
+      (tester) async {
+        await pump(
+          tester,
+          values: {
+            'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+          },
+        );
+        final button = find.byKey(const Key('dock_$_space'));
+        final card = await openBackgroundCard(tester, button);
+        expect(card.left, cardOf(tester, button).right + kCardMargin);
+        expect(card.top, tester.getRect(button).top);
+        expect(held(tester, button), isTrue);
+      },
+    );
 
     testWidgets('pinned direct chats sit in the dock', (tester) async {
       await pump(
