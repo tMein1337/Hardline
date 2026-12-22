@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
 
+import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
@@ -110,6 +111,23 @@ class TimelineController extends ChangeNotifier {
   /// for them: a key can arrive while the message it is for is still loading.
   final _keysArrived = <String>{};
   StreamSubscription<String>? _keySub;
+
+  /// Fires when this session can open the key backup, e.g. after the recovery
+  /// key was entered; see [_onSecretStored].
+  StreamSubscription<String>? _secretSub;
+
+  /// The backup was not reached: [_onSync] tries again after [_backupRetry],
+  /// which grows with every failure.
+  bool _backupPending = false;
+  bool _askingBackup = false;
+
+  /// Something came up meanwhile that [_askBackup] does not cover: another
+  /// key to the backup, or a page whose own request failed.
+  bool _askAgain = false;
+  Duration _backupWait = _firstBackupWait;
+  DateTime? _backupRetry;
+  static const _firstBackupWait = Duration(seconds: 5);
+  static const _longestBackupWait = Duration(minutes: 5);
 
   /// Threads that were opened, whose roots must outlive [_window].
   final _openedThreads = <String>{};
@@ -268,7 +286,13 @@ class TimelineController extends ChangeNotifier {
         _keysArrived.add(sessionId);
         final window = _window;
         if (window != null) unawaited(_decryptIn(window, {sessionId}));
+        unawaited(_decryptBeside(timeline, {sessionId}));
       });
+      _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
+        (_) => unawaited(_onSecretStored()),
+      );
+      await _unlock(timeline, timeline.events);
+      if (_disposed) return;
       _rebuildItems();
       notifyListeners();
 
@@ -364,6 +388,9 @@ class TimelineController extends ChangeNotifier {
   /// reading that here sees the new state.
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
+    if (_backupPending && !DateTime.now().isBefore(_backupRetry!)) {
+      unawaited(_askBackup());
+    }
     // The SDK drops what it has loaded when a sync leaves a gap. The window
     // keeps its messages up to the gap, which [loadNewer] then fills.
     final arrived = sync.rooms?.join?[roomId]?.timeline;
@@ -635,6 +662,10 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not load the thread $rootId: $error');
     }
     if (_disposed) return;
+    _requestKeys([
+      ...?timeline.aggregatedEvents[rootId]?[RelationshipTypes.thread],
+    ]);
+    unawaited(_decryptBeside(timeline, _keysArrived));
     // The aggregation only reports a change for a root that is loaded.
     _rebuildItems();
     notifyListeners();
@@ -705,7 +736,12 @@ class TimelineController extends ChangeNotifier {
       if (identical(timeline, _window)) {
         await _loadPage(timeline, Direction.b);
       } else {
+        final known = {for (final event in timeline.events) event.eventId};
         await timeline.requestHistory(historyCount: _pageSize);
+        await _unlock(timeline, [
+          for (final event in timeline.events)
+            if (!known.contains(event.eventId)) event,
+        ]);
       }
     } catch (error) {
       debugPrint('Could not load more history for $roomId: $error');
@@ -863,6 +899,8 @@ class TimelineController extends ChangeNotifier {
     bool Function(Event event) wanted,
   ) async {
     await _decryptEvents(window, wanted);
+    if (_disposed) return;
+    _requestKeys(_lockedIn(window).where(wanted));
     final events = window.events.where(wanted).toList();
     await _loadVotes(window, events);
     await _foldIn(window, events);
@@ -1309,26 +1347,131 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Decrypts what [live] holds beside its messages, such as the replies of a
+  /// thread, for the [sessions] whose key came. The SDK does the messages.
+  Future<void> _decryptBeside(Timeline live, Set<String> sessions) async {
+    if (sessions.isEmpty) return;
+    final messages = {for (final event in live.events) event.eventId};
+    final changed = await _decryptEvents(
+      live,
+      (event) =>
+          sessions.contains(event.content['session_id']) &&
+          !messages.contains(event.eventId),
+    );
+    if (!changed || _disposed) return;
+    _rebuildItems();
+    notifyListeners();
+  }
+
+  /// Decrypts the locked ones among [events], just loaded into [live]. The
+  /// SDK does that for the page a timeline starts with, but takes older ones
+  /// from the store as they were when they arrived, even if their key has
+  /// come since.
+  Future<void> _unlock(Timeline live, Iterable<Event> events) async {
+    final locked = {
+      for (final event in events)
+        if (isLocked(event)) event.eventId,
+    };
+    if (locked.isEmpty) return;
+    bool wanted(Event event) => locked.contains(event.eventId);
+    try {
+      await client.database.transaction(
+        () => _decryptEvents(live, wanted, store: true),
+      );
+    } catch (error) {
+      // The messages are loaded; they only stay locked.
+      debugPrint('Could not decrypt older messages in $roomId: $error');
+    }
+    if (_disposed) return;
+    _requestKeys(_lockedIn(live).where(wanted));
+  }
+
+  /// Asks the key backup for what is locked among [events], just loaded. If
+  /// that fails, [_askBackup] tries again.
+  void _requestKeys(Iterable<Event> events) => unawaited(
+    requestFromBackup(events.toList()).then((reached) {
+      if (reached || _disposed) return;
+      if (_askingBackup) {
+        _askAgain = true;
+      } else if (!_backupPending) {
+        _backupFailed();
+      }
+    }),
+  );
+
+  /// Asks for the keys of everything loaded once the key backup can be
+  /// opened. Nothing else would before the room is opened again.
+  Future<void> _onSecretStored() async {
+    try {
+      final open = await client.encryption?.keyManager.isCached() ?? false;
+      if (!open || _disposed) return;
+    } catch (error) {
+      debugPrint('Could not look for the backup key: $error');
+      return;
+    }
+    _backupWait = _firstBackupWait;
+    await _askBackup();
+  }
+
+  void _backupFailed() {
+    _backupPending = true;
+    _backupRetry = DateTime.now().add(_backupWait);
+    _backupWait *= 2;
+    if (_backupWait > _longestBackupWait) _backupWait = _longestBackupWait;
+  }
+
+  Future<void> _askBackup() async {
+    if (_disposed) return;
+    if (_askingBackup) {
+      _askAgain = true;
+      return;
+    }
+    _askingBackup = true;
+    final reached = await requestFromBackup([
+      for (final timeline in {?_window, ?_live}) ..._lockedIn(timeline),
+    ]);
+    _askingBackup = false;
+    if (reached && _askAgain) {
+      _askAgain = false;
+      return _askBackup();
+    }
+    _askAgain = false;
+    if (reached) {
+      _backupPending = false;
+      _backupWait = _firstBackupWait;
+    } else {
+      _backupFailed();
+    }
+  }
+
+  /// What [timeline] holds undecrypted, edits of its messages included.
+  static Iterable<Event> _lockedIn(Timeline timeline) => [
+    ...timeline.events,
+    for (final types in timeline.aggregatedEvents.values)
+      for (final events in types.values) ...events,
+  ].where((event) => event.type == EventTypes.Encrypted);
+
   /// Decrypts the messages in [window] that are [wanted], and the edits of
-  /// its messages, without storing them. True if any became readable.
+  /// its messages. They are stored like that only with [store]. True if any
+  /// became readable.
   Future<bool> _decryptEvents(
     Timeline window,
-    bool Function(Event event) wanted,
-  ) async {
+    bool Function(Event event) wanted, {
+    bool store = false,
+  }) async {
     final encryption = client.encryption;
     if (encryption == null) return false;
     var changed = false;
     final locked = {
-      for (final event in [
-        ...window.events,
-        for (final types in window.aggregatedEvents.values)
-          for (final events in types.values) ...events,
-      ])
-        if (event.type == EventTypes.Encrypted && wanted(event))
-          event.eventId: event,
+      for (final event in _lockedIn(window))
+        if (wanted(event)) event.eventId: event,
     };
     for (final event in locked.values) {
-      final readable = await encryption.decryptRoomEvent(event);
+      final readable = await encryption.decryptRoomEvent(
+        event,
+        store: store,
+        updateType: EventUpdateType.history,
+      );
       if (_disposed) return changed;
       if (readable.type == EventTypes.Encrypted) continue;
       // Pages may have been added meanwhile.
@@ -1753,6 +1896,7 @@ class TimelineController extends ChangeNotifier {
     _receiptSub?.cancel();
     _deletionSub?.cancel();
     _keySub?.cancel();
+    _secretSub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _closeWindow();

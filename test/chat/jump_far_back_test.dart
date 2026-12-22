@@ -24,6 +24,8 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/utils/cached_stream_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -218,6 +220,9 @@ class _Keys extends Fake implements Encryption {
   final Set<String> keys = {};
 
   @override
+  final SSSS ssss = _Secrets();
+
+  @override
   bool get enabled => true;
 
   @override
@@ -234,6 +239,12 @@ class _Keys extends Fake implements Encryption {
       'content': event.content['plain'],
     }, event.room);
   }
+}
+
+class _Secrets extends Fake implements SSSS {
+  @override
+  final CachedStreamController<String> onSecretStored =
+      CachedStreamController();
 }
 
 class _EncryptedClient extends FakeMatrixClient {

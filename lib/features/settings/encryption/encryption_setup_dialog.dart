@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client;
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -349,9 +350,20 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
 /// Joins this session to cross-signing that already exists elsewhere.
 ///
 /// Returns true when the session ends up signed.
-Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
+///
+/// [signingOut]: the account this is for when it is about to be signed out,
+/// which need not be the one that is open. [onUnlocking] is called once a key
+/// was entered.
+Future<bool> unlockWithRecoveryKey(
+  BuildContext context,
+  WidgetRef ref, {
+  Client? signingOut,
+  VoidCallback? onUnlocking,
+}) async {
   // Captured before the prompt: everything after it is across an async gap.
   final messenger = ScaffoldMessenger.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final Client client = signingOut ?? ref.read(clientProvider);
 
   final key = await promptForRecoveryKey(
     context,
@@ -362,16 +374,17 @@ Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
   if (key == null || key.isEmpty) return false;
 
   final setup = EncryptionSetup(
-    client: ref.read(clientProvider),
+    client: client,
     // Neither is reachable from `selfSign`; it reads secret storage and signs,
     // touching no endpoint that re-authenticates.
     askPassword: () async => null,
     askRecoveryKey: () async => null,
   );
 
+  onUnlocking?.call();
   try {
-    await setup.signInWithRecoveryKey(key);
-    ref.invalidate(encryptionStatusProvider);
+    await setup.signInWithRecoveryKey(key, fetchKeys: signingOut == null);
+    container.invalidate(encryptionStatusProvider);
     messenger.showSnackBar(SnackBar(content: Text(l10n.sessionNowVerified)));
     return true;
   } catch (error) {

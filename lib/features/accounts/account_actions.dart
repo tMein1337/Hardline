@@ -12,6 +12,7 @@ import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import 'account_entry.dart';
@@ -265,6 +266,7 @@ class AccountActions extends Notifier<AccountActionState> {
     }
     try {
       await client.init(waitForFirstSync: false);
+      await _backUpKeys(client);
       await client.logout();
     } catch (error) {
       debugPrint('Remote sign-out of $userId failed: $error');
@@ -324,9 +326,19 @@ class AccountActions extends Notifier<AccountActionState> {
   ///
   /// [keepSettings]: the account's settings on this computer stay, encrypted
   /// (see `keepAccountSettings`); otherwise they are deleted.
-  Future<void> signOutActive({bool keepSettings = false}) async {
+  ///
+  /// [keysConfirmed]: the room keys are backed up, or the user goes on without
+  /// (see `confirmKeysFrom`), so there is no need to wait for the backup.
+  Future<void> signOutActive({
+    bool keepSettings = false,
+    bool keysConfirmed = false,
+  }) async {
     if (state.busy) return;
     final active = ref.read(activeClientProvider);
+    // The client forgets who it was when the server has ended the session.
+    final userId =
+        ref.read(accountRegistryProvider).byKey(active.storageKey)?.userId ??
+        active.client.userID;
     final remaining = [
       for (final entry in ref.read(accountRegistryProvider).entries)
         if (entry.storageKey != active.storageKey) entry,
@@ -335,8 +347,9 @@ class AccountActions extends Notifier<AccountActionState> {
     state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
       await _leaveCall();
-      await _settleSettings(active.client, keepSettings: keepSettings);
+      await _settleSettings(active.client, userId, keepSettings: keepSettings);
       try {
+        if (!keysConfirmed) await _backUpKeys(active.client);
         await active.client.logout();
       } catch (error) {
         // logout() clears local state in a finally block even when the server
@@ -401,13 +414,22 @@ class AccountActions extends Notifier<AccountActionState> {
   /// long enough to send the logout — otherwise the account would disappear
   /// from this machine while remaining a live session on the homeserver, which
   /// is precisely the thing someone signing out is trying to prevent.
+  ///
+  /// [confirmKeys] is asked once the account is open, before anything of it
+  /// is deleted; on false it stays signed in.
   Future<void> signOutOther(
     String storageKey, {
     bool keepSettings = false,
+    Future<bool> Function(Client client)? confirmKeys,
   }) async {
     if (state.busy) return;
-    if (ref.read(activeClientProvider).storageKey == storageKey) {
-      return signOutActive(keepSettings: keepSettings);
+    final active = ref.read(activeClientProvider);
+    if (active.storageKey == storageKey) {
+      if (confirmKeys != null && !await confirmKeys(active.client)) return;
+      return signOutActive(
+        keepSettings: keepSettings,
+        keysConfirmed: confirmKeys != null,
+      );
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
     if (entry == null) return;
@@ -425,17 +447,32 @@ class AccountActions extends Notifier<AccountActionState> {
         storageKey: storageKey,
         storePassphrase: ref.read(devicePassphraseProvider),
       );
+      // Until the answer is in, nothing may be deleted.
+      var stay = confirmKeys != null;
+      var settled = false;
       try {
-        await client.init(waitForFirstSync: false);
-        await _settleSettings(client, keepSettings: keepSettings);
+        try {
+          await client.init(waitForFirstSync: false);
+        } catch (error) {
+          // What is on this computer can still be saved, and is deleted below.
+          debugPrint('Could not open ${entry.userId}: $error');
+        }
+        stay = confirmKeys != null && !await confirmKeys(client);
+        if (stay) return;
+        await _settleSettings(client, entry.userId, keepSettings: keepSettings);
+        settled = true;
+        if (confirmKeys == null) await _backUpKeys(client);
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
       } finally {
         await disposeAccountClient(client, storageKey);
+        // Only now can the account be opened again.
+        if (stay) state = const AccountActionState();
       }
+      if (stay) return;
       // Whatever happened above, nothing plain is left behind.
-      if (!keepSettings) {
+      if (!keepSettings || !settled) {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
       }
 
@@ -447,14 +484,20 @@ class AccountActions extends Notifier<AccountActionState> {
     }
   }
 
+  /// Signing out deletes the room keys here, so the backup needs them first.
+  Future<void> _backUpKeys(Client client) async {
+    if (await backUpRemainingKeys(client)) return;
+    debugPrint('Signing ${client.userID} out with room keys not backed up');
+  }
+
   /// Keeps the signing-out account's settings encrypted, or deletes them.
   /// If keeping fails (the homeserver did not take the key), they are
   /// deleted: nothing plain stays behind.
   Future<void> _settleSettings(
-    Client client, {
+    Client client,
+    String? userId, {
     required bool keepSettings,
   }) async {
-    final userId = client.userID;
     if (userId == null) return;
     final prefs = ref.read(prefsProvider);
     if (keepSettings) {
