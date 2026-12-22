@@ -68,4 +68,32 @@ void main() {
       expect(twelve(9, 30), '9:30 AM');
     });
   });
+
+  test('parseClockTime reads a time the way people type it', () {
+    Duration at(int h, [int m = 0]) => Duration(hours: h, minutes: m);
+    expect(parseClockTime('22:15'), at(22, 15));
+    expect(parseClockTime(' 22.15 '), at(22, 15));
+    expect(parseClockTime('2215'), at(22, 15));
+    expect(parseClockTime('930'), at(9, 30));
+    expect(parseClockTime('7'), at(7));
+    expect(parseClockTime('22 Uhr'), at(22));
+    expect(parseClockTime('9:30 PM'), at(21, 30));
+    expect(parseClockTime('12 a.m.'), at(0));
+    expect(parseClockTime('12pm'), at(12));
+    // On the 12-hour clock a bare hour stays in its half of the day.
+    Duration? near(String text, Duration current) =>
+        parseClockTime(text, current: current, twentyFour: false);
+    expect(near('10:30', at(22)), at(22, 30));
+    expect(near('10:30', at(7)), at(10, 30));
+    expect(near('12', at(7)), at(0));
+    expect(near('10:30 am', at(22)), at(10, 30));
+    expect(near('22:30', at(7)), at(22, 30));
+    expect(
+      parseClockTime('10:30', current: at(22), twentyFour: true),
+      at(10, 30),
+    );
+    for (final wrong in ['', 'ab', '24:00', '12:60', '13 pm', '0 am', '1:5']) {
+      expect(parseClockTime(wrong), isNull, reason: wrong);
+    }
+  });
 }

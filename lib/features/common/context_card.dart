@@ -44,6 +44,7 @@ class CardAction {
     this.icon,
     this.shortcut,
     this.danger = false,
+    this.checked,
     this.key,
   });
 
@@ -55,6 +56,10 @@ class CardAction {
 
   /// Leaving, removing, ignoring: drawn red on hover.
   final bool danger;
+
+  /// Set for the options of a choice: the current one gets a tick on the
+  /// right and the keyboard's focus, and the arrow keys move on from there.
+  final bool? checked;
   final VoidCallback onTap;
   final Key? key;
 }
@@ -334,6 +339,9 @@ class ContextMenuRow extends StatelessWidget {
 
     return Hoverable(
       key: action.key,
+      focusable: action.checked != null,
+      autofocus: (action.checked ?? false) && !phone,
+      hoverFocuses: action.checked != null && !phone,
       onTap: () {
         Navigator.of(context).pop();
         action.onTap();
@@ -376,6 +384,8 @@ class ContextMenuRow extends StatelessWidget {
                     color: fg.withValues(alpha: 0.6),
                   ),
                 ),
+              if (action.checked ?? false)
+                Icon(Icons.check, size: phone ? 20 : 16, color: fg),
             ],
           ),
         );
