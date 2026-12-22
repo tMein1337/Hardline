@@ -359,11 +359,17 @@ class TimelineController extends ChangeNotifier {
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
     // The SDK drops what it has loaded when a sync leaves a gap. The window
-    // has the same gap then, and nothing would ever fill it.
-    if (_window != null &&
-        reachesNewest &&
-        (sync.rooms?.join?[roomId]?.timeline?.limited ?? false)) {
-      _leaveWindow();
+    // keeps its messages up to the gap, which [loadNewer] then fills.
+    final arrived = sync.rooms?.join?[roomId]?.timeline;
+    if (_window case final window?
+        when reachesNewest && (arrived?.limited ?? false)) {
+      final after = {...?arrived?.events?.map((event) => event.eventId)};
+      window.events.removeWhere(
+        (event) => after.contains(event.eventId) || !event.status.isSynced,
+      );
+      window.allowNewEvent = false;
+      _rebuildItems();
+      notifyListeners();
     }
     if (_forgetChanged(sync.rooms?.join?[roomId]?.timeline?.events)) {
       notifyListeners();
@@ -455,23 +461,32 @@ class TimelineController extends ChangeNotifier {
   int indexNearEvent(String eventId, {bool newerFirst = false}) {
     final own = indexOfEvent(eventId);
     if (own >= 0) return own;
+    return _rowBeside(eventId, newer: newerFirst) ??
+        _rowBeside(eventId, newer: !newerFirst) ??
+        -1;
+  }
+
+  /// Whether another page in that direction could still give [eventId] a row
+  /// to stand for it: it is loaded, but nothing on that side is drawn.
+  bool lacksRowBeside(String eventId, {required bool newer}) =>
+      indexOfEvent(eventId) < 0 &&
+      (_timeline?.events.any((event) => event.eventId == eventId) ?? false) &&
+      _rowBeside(eventId, newer: newer) == null;
+
+  int? _rowBeside(String eventId, {required bool newer}) {
     final events = _timeline?.events;
-    if (events == null) return -1;
+    if (events == null) return null;
     final at = events.indexWhere((event) => event.eventId == eventId);
-    if (at < 0) return -1;
+    if (at < 0) return null;
     final rows = {
       for (final (index, item) in _items.indexed)
         if (item is! DateSeparatorItem) item.key: index,
     };
-    int? towards(int step) {
-      for (var i = at + step; i >= 0 && i < events.length; i += step) {
-        if (rows[events[i].eventId] case final index?) return index;
-      }
-      return null;
+    final step = newer ? -1 : 1;
+    for (var i = at + step; i >= 0 && i < events.length; i += step) {
+      if (rows[events[i].eventId] case final index?) return index;
     }
-
-    final first = newerFirst ? -1 : 1;
-    return towards(first) ?? towards(-first) ?? -1;
+    return null;
   }
 
   /// The message [eventId] names, as it should be drawn — newest edit applied.
@@ -880,7 +895,14 @@ class TimelineController extends ChangeNotifier {
       return result;
     }
     final result = _openAround(eventId);
-    _opening = (id: eventId, request: _showRequest, result: result);
+    final opening = (id: eventId, request: _showRequest, result: result);
+    _opening = opening;
+    // Asked for once more later on, it is fetched again.
+    unawaited(
+      result.whenComplete(() {
+        if (_opening == opening) _opening = null;
+      }),
+    );
     return result;
   }
 
@@ -1004,8 +1026,16 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
-  /// Drops what [openAround] is still loading, and leaves what is shown.
-  void cancelOpening() => _showRequest++;
+  /// Drops what [openAround] is still loading, unless that is [except], and
+  /// leaves what is shown.
+  void cancelOpening({String? except}) {
+    if (except != null &&
+        _opening?.id == except &&
+        _opening?.request == _showRequest) {
+      return;
+    }
+    _showRequest++;
+  }
 
   /// Goes back to the newest messages from [openAround].
   void showNewest() {

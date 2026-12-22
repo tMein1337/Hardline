@@ -96,8 +96,9 @@ List<TimelineItem> buildTimelineItems(
     for (final event in originals) event.getDisplayEvent(timeline),
   ];
 
+  // By when the messages were sent, not by when they were edited.
   final flags = computeGroupingFlags([
-    for (final event in visible)
+    for (final event in originals)
       (
         senderId: event.senderId,
         type: event.type,
@@ -133,7 +134,9 @@ List<TimelineItem> buildTimelineItems(
     );
 
     // Appended after, so it renders above this message in the reversed list.
-    if (flags[i].crossesDay) items.add(DateSeparatorItem(event.originServerTs));
+    if (flags[i].crossesDay) {
+      items.add(DateSeparatorItem(original.originServerTs));
+    }
   }
 
   return items;
@@ -165,8 +168,9 @@ List<TimelineItem> buildThreadItems(
     for (final event in originals) event.getDisplayEvent(timeline),
   ];
 
+  // By when the messages were sent, not by when they were edited.
   final flags = computeGroupingFlags([
-    for (final event in visible)
+    for (final event in originals)
       (
         senderId: event.senderId,
         type: event.type,
@@ -198,7 +202,9 @@ List<TimelineItem> buildThreadItems(
             )
           : _systemItem(event, timeline),
     );
-    if (flags[i].crossesDay) items.add(DateSeparatorItem(event.originServerTs));
+    if (flags[i].crossesDay) {
+      items.add(DateSeparatorItem(original.originServerTs));
+    }
   }
   return items;
 }

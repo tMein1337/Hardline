@@ -41,6 +41,10 @@ const _highlightDuration = Duration(milliseconds: 2500);
 /// further back is opened on its own, with the history around it.
 const _maxRevealPages = 4;
 
+/// How many pages a jump looks through for a row next to an event that has
+/// none of its own.
+const _maxBesidePages = 10;
+
 /// The same when the history around the message cannot be fetched (offline):
 /// 2,000 events, most of them likely in the store.
 const _maxOfflineRevealPages = 40;
@@ -190,6 +194,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     // A jump still loading must not take the list away again later.
     _reveals++;
     _revealing = false;
+    _fadeHighlight();
     if (ref.read(highlightedEventProvider)?.roomId == widget.roomId) {
       ref.read(highlightedEventProvider.notifier).clear();
     }
@@ -253,7 +258,13 @@ class _MessageListState extends ConsumerState<MessageList> {
     }
     // Not from here: this can be the middle of a layout.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _controller.showNewest();
+      // Another jump may have begun since.
+      if (mounted &&
+          !_revealing &&
+          _scroll.hasClients &&
+          isAtNewestEnd(_scroll.position)) {
+        _controller.showNewest();
+      }
     });
     WidgetsBinding.instance.scheduleFrame();
     return true;
@@ -335,12 +346,13 @@ class _MessageListState extends ConsumerState<MessageList> {
     final reveal = ++_reveals;
     final sends = _controller.sends;
     _revealing = true;
-    _controller.cancelOpening();
+    _controller.cancelOpening(except: eventId);
     try {
       await _revealAs(reveal, sends, request);
     } finally {
       if (mounted && reveal == _reveals) {
         _revealing = false;
+        _fadeHighlight();
         // Ended by a message sent: it must not start over later.
         if (sends != _controller.sends &&
             ref.read(highlightedEventProvider)?.eventId == eventId) {
@@ -379,6 +391,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       // The jump ends here: what follows can be a dialog, and lasts until
       // that is closed.
       _revealing = false;
+      _fadeHighlight();
       _markReadIfLooking();
       await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
       return true;
@@ -437,21 +450,36 @@ class _MessageListState extends ConsumerState<MessageList> {
     }
     if (await openedThread(controller.threadRootOfLoaded(eventId))) return;
 
+    // Nothing drawn on the side that was asked for, such as the start of a
+    // day full of call events: look a little further.
+    final newer = request.target == JumpTarget.dayStart;
+    for (var page = 0; page < _maxBesidePages; page++) {
+      if (!controller.lacksRowBeside(eventId, newer: newer)) break;
+      if (newer) {
+        if (controller.reachesNewest || controller.newerStalled) break;
+        if (controller.isLoadingNewer) {
+          await _awaitUntil(controller, () => !controller.isLoadingNewer);
+        } else {
+          await controller.loadNewer();
+        }
+      } else {
+        if (!controller.canLoadMore || controller.historyStalled) break;
+        if (controller.isLoadingMore) {
+          await _awaitPage(controller);
+        } else {
+          await controller.loadMore();
+        }
+      }
+      if (gone()) return;
+    }
+
     // Mark it even when it could not be found: the wash is what identifies the
     // message once the user scrolls to it themselves, and marking nothing would
     // make a failed jump indistinguishable from a jump to the wrong place.
-    final index = controller.indexNearEvent(
-      eventId,
-      newerFirst: request.target == JumpTarget.dayStart,
-    );
+    final index = controller.indexNearEvent(eventId, newerFirst: newer);
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
-    try {
-      if (index >= 0) await _scrollToHighlight(index, gone);
-    } finally {
-      // A newer jump marks, and unmarks, its own.
-      if (mounted && (reveal == _reveals || !_revealing)) _fadeHighlight();
-    }
+    if (index >= 0) await _scrollToHighlight(index, gone);
   }
 
   /// Brings the highlighted row, at [index], to the middle.
@@ -563,7 +591,9 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Takes the mark away again after a while. Not from when it was set: the
   /// row can take a while to be found, and is found by its mark.
   void _fadeHighlight() {
-    _highlightTimer?.cancel();
+    if (_highlightedEventId == null || (_highlightTimer?.isActive ?? false)) {
+      return;
+    }
     _highlightTimer = Timer(_highlightDuration, () {
       if (mounted) setState(() => _highlightedEventId = null);
     });

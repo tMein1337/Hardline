@@ -862,4 +862,87 @@ void main() {
     expect(results, [AroundResult.opened, AroundResult.opened]);
     expect(server.requests.where((r) => r == 'context'), hasLength(1));
   });
+
+  testWidgets('a day that starts with hidden events is found all the same', (
+    tester,
+  ) async {
+    for (var n = 700; n < 780; n++) {
+      server.special[n] = {
+        'type': 'm.reaction',
+        'content': <String, Object?>{},
+      };
+    }
+    await pump(tester);
+    container
+        .read(highlightedEventProvider.notifier)
+        .request(
+          roomId: _roomId,
+          eventId: r'$700',
+          target: JumpTarget.dayStart,
+        );
+    await settle(tester);
+    expectOnScreen(tester, 780);
+  });
+
+  testWidgets('a sync with a gap leaves the reader in place', (tester) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    while (!controller.reachesNewest) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    final window = controller.window;
+    server.count = 1200;
+    client.onTimelineEvent.add(sync(server.event(1199)));
+    client.onSync.add(
+      SyncUpdate(
+        nextBatch: 'x',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                limited: true,
+                events: [MatrixEvent.fromJson(server.event(1199))],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+    await settle(tester, 3);
+
+    expect(controller.window, same(window));
+    expectOnScreen(tester, 600);
+    expect(controller.reachesNewest, isFalse);
+    for (var i = 0; i < 10 && !controller.reachesNewest; i++) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    expect(numbers(controller).first, 1199);
+    expectUnbroken(controller);
+  });
+
+  testWidgets('an edit from another day starts no new day', (tester) async {
+    server.bundled[700] = {
+      'm.replace': {
+        ...server.event(700),
+        'event_id': r'$edit',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': {
+          'msgtype': 'm.text',
+          'body': '* corrected',
+          'm.new_content': {'msgtype': 'm.text', 'body': 'corrected'},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$700'},
+        },
+      },
+    };
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    final months = {
+      for (final item in controller.items)
+        if (item is DateSeparatorItem) item.date.month,
+    };
+    expect(months, {1});
+  });
 }
