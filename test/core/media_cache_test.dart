@@ -39,6 +39,12 @@ class _MemoryCache implements MediaCache {
   }
 
   @override
+  void resume() {}
+
+  @override
+  Future<void> suspend() => clear();
+
+  @override
   void close() => generation++;
 }
 

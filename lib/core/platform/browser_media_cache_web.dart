@@ -20,6 +20,7 @@ external _CacheStorage? get _caches;
 extension type _CacheStorage._(JSObject _) implements JSObject {
   external JSPromise<_Cache> open(String name);
   external JSPromise<JSBoolean> delete(String name);
+  external JSPromise<JSArray<JSString>> keys();
 }
 
 extension type _Cache._(JSObject _) implements JSObject {
@@ -115,13 +116,24 @@ Future<void> deleteBrowserMediaCache(String name) async {
   }
 }
 
-class _BrowserMediaCache implements MediaCache {
-  _BrowserMediaCache(this._name, this._maxTotal) {
-    unawaited(_tidyOnce());
+/// The names of the media caches there are.
+Future<List<String>> browserMediaCacheNames() async {
+  try {
+    final names = await _caches?.keys().toDart;
+    return [
+      for (final name in names?.toDart ?? const <JSString>[]) name.toDart,
+    ];
+  } catch (_) {
+    return const [];
   }
+}
+
+class _BrowserMediaCache implements MediaCache {
+  _BrowserMediaCache(this._name, this._maxTotal);
 
   final String _name;
   final int _maxTotal;
+  var _off = true;
   var _closed = false;
   Future<_Cache?>? _opened;
   DateTime _tidied = DateTime.now();
@@ -146,7 +158,7 @@ class _BrowserMediaCache implements MediaCache {
 
   @override
   Future<CachedMedia?> read(Uri url) async {
-    if (_closed) return null;
+    if (_off) return null;
     try {
       final cache = await _open();
       final response = await cache?.match('$url').toDart;
@@ -166,11 +178,11 @@ class _BrowserMediaCache implements MediaCache {
     required int generation,
   }) async {
     try {
-      if (_closed || generation != this.generation) return;
+      if (_off || generation != this.generation) return;
       final cache = await _open();
       // Emptied or closed meanwhile. Past this check, a `put` on a cache that
       // is deleted under it goes with that cache.
-      if (cache == null || _closed || generation != this.generation) return;
+      if (cache == null || _off || generation != this.generation) return;
       final headers = _Headers()
         ..set(_keptAtHeader, '${DateTime.now().millisecondsSinceEpoch}')
         ..set(_sizeHeader, '${media.bytes.length}');
@@ -185,7 +197,7 @@ class _BrowserMediaCache implements MediaCache {
     } catch (error) {
       debugPrint('Could not keep media: $error');
       // The site's storage is full, mostly: make room for the database.
-      if (!_closed) await clear();
+      if (!_off) await clear();
       return;
     }
     // By the hour too, for a tab that stays open for days.
@@ -205,8 +217,21 @@ class _BrowserMediaCache implements MediaCache {
   }
 
   @override
+  void resume() {
+    if (_closed || !_off) return;
+    _off = false;
+    unawaited(_tidyOnce());
+  }
+
+  @override
+  Future<void> suspend() {
+    _off = true;
+    return clear();
+  }
+
+  @override
   void close() {
-    _closed = true;
+    _off = _closed = true;
     generation++;
   }
 
@@ -234,7 +259,7 @@ class _BrowserMediaCache implements MediaCache {
       var total = 0;
       // In the order they were written.
       for (final request in (await cache.keys().toDart).toDart) {
-        if (_closed) return;
+        if (_off) return;
         final response = await cache.matchRequest(request).toDart;
         if (response == null) continue;
         if (_isOld(response)) {
@@ -247,7 +272,7 @@ class _BrowserMediaCache implements MediaCache {
       }
       if (total > _maxTotal) {
         for (final (request, size) in kept) {
-          if (_closed || total <= _maxTotal * 4 ~/ 5) break;
+          if (_off || total <= _maxTotal * 4 ~/ 5) break;
           await cache.delete(request).toDart;
           total -= size;
         }

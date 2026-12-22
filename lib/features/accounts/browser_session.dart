@@ -38,6 +38,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+import '../../core/platform/browser_media_cache.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_media_cache_web.dart';
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
@@ -357,6 +359,21 @@ Future<void> clearLeftAccounts(
         if (key == null || (await now()).byKey(key) != null) continue;
         if (key == tabAccount()) continue;
         await clearAway(key, null, listed: false);
+      }
+      // Media whose database is gone, but which the browser failed to
+      // delete with it.
+      for (final name in await browserMediaCacheNames()) {
+        final key = storageKeyForClientName(name);
+        if (key == null || accountLocks.holds(key)) continue;
+        if (!await accountLocks.tryAcquire(key)) continue;
+        try {
+          final left = await browserDatabaseNames();
+          if (left != null && !left.contains(name)) {
+            await deleteBrowserMediaCache(name);
+          }
+        } finally {
+          await accountLocks.release(key);
+        }
       }
     } catch (error) {
       debugPrint('Clearing away closed tabs\' accounts failed: $error');

@@ -13,4 +13,6 @@ MediaCache browserMediaCache(String name) =>
 
 Future<void> deleteBrowserMediaCache(String name) async {}
 
+Future<List<String>> browserMediaCacheNames() async => const [];
+
 http.Client noStoreMediaClient(http.Client inner) => inner;

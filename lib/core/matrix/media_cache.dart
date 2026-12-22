@@ -35,6 +35,14 @@ abstract interface class MediaCache {
 
   Future<void> clear();
 
+  /// Keeps media from now on: there is a session. A new cache does not until
+  /// this is called.
+  void resume();
+
+  /// Empties the cache, and keeps nothing more until [resume]: the session
+  /// is over, though pictures may still be loading.
+  Future<void> suspend();
+
   /// Nothing is read or written any more. What is there stays.
   void close();
 }

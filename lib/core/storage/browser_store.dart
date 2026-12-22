@@ -23,28 +23,63 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   }) async {
     final store = BrowserStore._(name, media: media, maxFileSize: maxFileSize);
     await store.open();
+    // Without a session, media can only be left over from one that is gone.
+    if (await store.getClient(name) != null) {
+      media.resume();
+    } else {
+      await media.suspend();
+    }
     return store;
   }
 
+  /// Signed in.
   @override
-  Future<void> clear() => _withMedia(super.clear);
+  Future<int> insertClient(
+    String name,
+    String homeserverUrl,
+    String token,
+    DateTime? tokenExpiresAt,
+    String? refreshToken,
+    String userId,
+    String? deviceId,
+    String? deviceName,
+    String? prevBatch,
+    String? olmAccount,
+    String? oidcClientId,
+  ) {
+    media.resume();
+    return super.insertClient(
+      name,
+      homeserverUrl,
+      token,
+      tokenExpiresAt,
+      refreshToken,
+      userId,
+      deviceId,
+      deviceName,
+      prevBatch,
+      olmAccount,
+      oidcClientId,
+    );
+  }
+
+  /// Signed out.
+  @override
+  Future<void> clear() async {
+    await media.suspend();
+    await super.clear();
+  }
 
   @override
-  Future<void> clearCache() => _withMedia(super.clearCache);
-
-  @override
-  Future<void> delete() => _withMedia(super.delete);
-
-  /// Empties [media] before [empty], so that it is gone should the store
-  /// fail, and again after it: signing out keeps the session until the store
-  /// is empty, and a picture may have been loaded meanwhile.
-  Future<void> _withMedia(Future<void> Function() empty) async {
+  Future<void> clearCache() async {
     await media.clear();
-    try {
-      await empty();
-    } finally {
-      await media.clear();
-    }
+    await super.clearCache();
+  }
+
+  @override
+  Future<void> delete() async {
+    await media.suspend();
+    await super.delete();
   }
 
   @override
