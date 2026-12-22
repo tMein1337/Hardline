@@ -24,6 +24,7 @@ import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
 import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
+import '../encryption/sign_out_keys_dialog.dart';
 import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../widgets/settings_layout.dart';
@@ -427,6 +428,9 @@ class _AccountRow extends ConsumerWidget {
         if (current) {
           final choice = await confirmSignOut(context);
           if (choice == null || !context.mounted) return;
+          final client = ref.read(clientProvider);
+          if (!await confirmKeysBackedUp(context, client)) return;
+          if (!context.mounted) return;
           Navigator.of(context).pop();
           await ref
               .read(accountActionsProvider.notifier)
@@ -439,6 +443,9 @@ class _AccountRow extends ConsumerWidget {
               .signOutOther(
                 entry.storageKey,
                 keepSettings: choice.keepSettings,
+                confirmKeys: (client) async =>
+                    context.mounted &&
+                    await confirmKeysBackedUp(context, client),
               );
         }
       },

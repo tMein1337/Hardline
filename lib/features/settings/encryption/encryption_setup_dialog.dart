@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client;
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -348,8 +349,13 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
 
 /// Joins this session to cross-signing that already exists elsewhere.
 ///
-/// Returns true when the session ends up signed.
-Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
+/// Returns true when the session ends up signed. [client]: another account's
+/// than the one that is open.
+Future<bool> unlockWithRecoveryKey(
+  BuildContext context,
+  WidgetRef ref, {
+  Client? client,
+}) async {
   // Captured before the prompt: everything after it is across an async gap.
   final messenger = ScaffoldMessenger.of(context);
 
@@ -362,7 +368,7 @@ Future<bool> unlockWithRecoveryKey(BuildContext context, WidgetRef ref) async {
   if (key == null || key.isEmpty) return false;
 
   final setup = EncryptionSetup(
-    client: ref.read(clientProvider),
+    client: client ?? ref.read(clientProvider),
     // Neither is reachable from `selfSign`; it reads secret storage and signs,
     // touching no endpoint that re-authenticates.
     askPassword: () async => null,

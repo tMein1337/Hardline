@@ -404,9 +404,13 @@ class AccountActions extends Notifier<AccountActionState> {
   /// long enough to send the logout — otherwise the account would disappear
   /// from this machine while remaining a live session on the homeserver, which
   /// is precisely the thing someone signing out is trying to prevent.
+  ///
+  /// [confirmKeys] is asked once the account is open, before anything of it
+  /// is deleted; on false it stays signed in.
   Future<void> signOutOther(
     String storageKey, {
     bool keepSettings = false,
+    Future<bool> Function(Client client)? confirmKeys,
   }) async {
     if (state.busy) return;
     if (ref.read(activeClientProvider).storageKey == storageKey) {
@@ -430,6 +434,10 @@ class AccountActions extends Notifier<AccountActionState> {
       );
       try {
         await client.init(waitForFirstSync: false);
+        if (confirmKeys != null && !await confirmKeys(client)) {
+          state = const AccountActionState();
+          return;
+        }
         await _settleSettings(client, keepSettings: keepSettings);
         await _backUpKeys(client);
         await client.logout();

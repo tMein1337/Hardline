@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client;
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -50,7 +51,13 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
             children: [
               OutlinedButton(
                 key: const Key('room_keys_export'),
-                onPressed: busy == null ? () => _export(context) : null,
+                onPressed: busy == null
+                    ? () => exportRoomKeysToFile(
+                        context,
+                        ref.read(clientProvider),
+                        onBusy: _setBusy,
+                      )
+                    : null,
                 child: Text(l10n.exportLabel),
               ),
               const SizedBox(width: 8),
@@ -80,47 +87,10 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
     );
   }
 
-  Future<void> _export(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    // Not `ref` after an await: the card can be gone by the time the prompts
-    // and the picker return, and `ref` throws once it is. The container lives
-    // on.
-    final providers = ProviderScope.containerOf(context, listen: false);
-    final passphrase = await promptForNewPassphrase(
-      context,
-      title: l10n.exportRoomKeys,
-      action: l10n.exportLabel,
-      explanation: l10n.fileHoldsKeysEvery,
-    );
-    if (passphrase == null) return;
-
-    final path = await chooseSaveLocation(suggestedName: 'hardline-keys.txt');
-    if (path == null) return;
-
-    _setBusy(l10n.encryptingKeys);
-    try {
-      final client = providers.read(clientProvider);
-      final export = await exportRoomKeys(client, passphrase);
-      await writeChosenText(path, export.file);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            export.count == 1
-                ? l10n.exportedRoomKey
-                : l10n.exportedCountRoomKeys(export.count),
-          ),
-        ),
-      );
-    } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
-    } finally {
-      _setBusy(null);
-    }
-  }
-
   Future<void> _import(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    // The container, for the reason [_export] gives.
+    // The container, not `ref`: the card can be gone by the
+    // time the picker returns, and `ref` throws once it is.
     final providers = ProviderScope.containerOf(context, listen: false);
     final file = await openFile(
       acceptedTypeGroups: [
@@ -172,11 +142,54 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
   void _setBusy(String? message) {
     if (mounted) setState(() => _busy = message);
   }
-
-  static String _describe(Object error) => switch (error) {
-    RoomKeyFileException(:final message) => message,
-    PathAccessException() => l10n.noPermissionWriteThere,
-    FileSystemException() => l10n.couldNotReadWrite,
-    _ => error.toString(),
-  };
 }
+
+/// Asks for a passphrase and a place, and writes every room key of [client]
+/// there. False when cancelled or failed; a failure is said in a snack bar.
+///
+/// [onBusy] gets what is running, and null at the end.
+Future<bool> exportRoomKeysToFile(
+  BuildContext context,
+  Client client, {
+  required void Function(String? message) onBusy,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final passphrase = await promptForNewPassphrase(
+    context,
+    title: l10n.exportRoomKeys,
+    action: l10n.exportLabel,
+    explanation: l10n.fileHoldsKeysEvery,
+  );
+  if (passphrase == null) return false;
+
+  final path = await chooseSaveLocation(suggestedName: 'hardline-keys.txt');
+  if (path == null) return false;
+
+  onBusy(l10n.encryptingKeys);
+  try {
+    final export = await exportRoomKeys(client, passphrase);
+    await writeChosenText(path, export.file);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          export.count == 1
+              ? l10n.exportedRoomKey
+              : l10n.exportedCountRoomKeys(export.count),
+        ),
+      ),
+    );
+    return true;
+  } catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    return false;
+  } finally {
+    onBusy(null);
+  }
+}
+
+String _describe(Object error) => switch (error) {
+  RoomKeyFileException(:final message) => message,
+  PathAccessException() => l10n.noPermissionWriteThere,
+  FileSystemException() => l10n.couldNotReadWrite,
+  _ => error.toString(),
+};
