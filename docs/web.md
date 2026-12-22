@@ -50,9 +50,9 @@ An account is open in one tab at a time; a second tab says so.
 **Stay logged in** on the sign-in page is off by default, for a computer that
 is not yours. Off, the account lasts as long as its tab: closing the tab, or
 switching to another account, ends the session at the homeserver and deletes
-the account's messages, keys and settings from the browser. Reloading keeps
-it. Tick the box on your own device to stay logged in until you log out; it
-can be changed later under **Security**.
+the account's messages, pictures, keys and settings from the browser.
+Reloading keeps it. Tick the box on your own device to stay logged in until
+you log out; it can be changed later under **Security**.
 
 Closing is noticed by a small service worker (`session_worker.js`), which
 waits a few seconds to tell a closed tab from a reload. If the browser quits
@@ -178,7 +178,8 @@ counterpart here. Run it on a server you trust, as you would the homeserver.
 
 What the app keeps (the session, the encryption keys, the message cache) is in
 the browser's IndexedDB, not encrypted by Hardline itself. Pictures and files
-up to 10 MB are kept for a day in a cache of the account's own (100 MB at
-most), never in the browser's HTTP cache, so logging out deletes them too. On an iPhone it is
-protected by the phone's own encryption, as every app's data is. Unless
-[Stay logged in](#stay-logged-in) is on, it goes when the tab closes.
+up to 10 MB are kept for a day in a cache of the account's own, 100 MB at most.
+They never enter the browser's HTTP cache, which the app could not empty. On an
+iPhone all of it is protected by the phone's own encryption, as every app's
+data is. Logging out deletes it, and so does closing the tab unless
+[Stay logged in](#stay-logged-in) is on.
