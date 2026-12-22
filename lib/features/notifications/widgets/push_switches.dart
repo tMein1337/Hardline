@@ -26,9 +26,13 @@ void turnPushOn(BuildContext context, WidgetRef ref) {
     device: ref.read(webPushProvider).device.name,
     onStay: () {
       Navigator.of(context).pop();
+      final before = storedStayChoice(storageKey);
       if (setStaysLoggedIn(storageKey, true)) {
-        // Still inside the tap, which iOS wants for its question.
-        push.turnOn();
+        // Still inside the tap, which iOS wants for its question. Without
+        // push there is no reason to stay.
+        push.turnOn().then((on) {
+          if (!on) restoreStayChoice(storageKey, before);
+        });
       } else {
         push.couldNotStay();
       }

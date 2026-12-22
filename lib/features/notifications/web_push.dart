@@ -90,12 +90,33 @@ class PushConfig {
   }
 }
 
-final pushConfigProvider = FutureProvider<PushConfig?>((ref) async {
+/// What the server has for push: a gateway, none (no `push.json`, or one that
+/// cannot be read), or none any more, said with empty values.
+typedef PushServer = ({PushConfig? config, bool givenUp});
+
+@visibleForTesting
+PushServer readPushServer(String? source) {
+  final config = PushConfig.parse(source);
+  var givenUp = false;
+  if (config == null && source != null) {
+    try {
+      givenUp = switch (jsonDecode(source)) {
+        {'gateway': '', 'key': ''} => true,
+        _ => false,
+      };
+    } on FormatException {
+      // A page of the server's own.
+    }
+  }
+  return (config: config, givenUp: givenUp);
+}
+
+final pushConfigProvider = FutureProvider<PushServer>((ref) async {
   final browser = ref.watch(pushBrowserProvider);
   if (browser == null || !(browser.supported || browser.needsHomeScreen)) {
-    return null;
+    return (config: null, givenUp: false);
   }
-  return PushConfig.parse(await browser.loadConfig());
+  return readPushServer(await browser.loadConfig());
 });
 
 /// Whether to say, at sign-in, that notifications need the Home Screen: on
@@ -104,7 +125,7 @@ final pushNeedsHomeScreenProvider = Provider<bool>((ref) {
   final browser = ref.watch(pushBrowserProvider);
   return browser != null &&
       browser.needsHomeScreen &&
-      ref.watch(pushConfigProvider).value != null;
+      ref.watch(pushConfigProvider).value?.config != null;
 });
 
 enum WebPushStatus {
@@ -167,12 +188,78 @@ class WebPushState {
 /// The account's choice, in its own values (which go when it signs out).
 const _choiceKey = 'web_push';
 
+/// One account's push on this browser, as stored: what was chosen, and what
+/// the homeserver has. Work that outlives a switch to another account goes on
+/// with the one it was begun for.
+class _Account {
+  _Account(this.active, this._values);
+
+  final ActiveClient active;
+  final AccountValues _values;
+
+  /// Null while it was never turned on or off.
+  bool? on;
+
+  /// Whether the offer in the chat list was answered.
+  bool asked = false;
+  bool sender = true;
+  bool text = true;
+
+  /// The pushkey of the pusher the homeserver has, or may have.
+  String? pushkey;
+
+  /// Whether the homeserver may have something else than this says: a pusher
+  /// was sent, and no answer came. Sent again once a sync gets through.
+  bool unsure = false;
+
+  Client get client => active.client;
+  String get key => active.storageKey;
+
+  Future<void> load() async {
+    Object? json;
+    try {
+      json = jsonDecode(await _values.read(_choiceKey) ?? '');
+    } on FormatException {
+      return;
+    }
+    // Someone else signed in where another account's session was ended from
+    // elsewhere: theirs is not this one's choice.
+    if (json is! Map || json['user'] != client.userID) return;
+    on = json['on'] as bool?;
+    asked = json['asked'] == true;
+    sender = json['sender'] != false;
+    text = json['text'] != false;
+    pushkey = json['pushkey'] as String?;
+  }
+
+  Future<void> save() => _values.write(
+    _choiceKey,
+    jsonEncode({
+      'user': client.userID,
+      'on': ?on,
+      if (asked) 'asked': true,
+      'sender': sender,
+      'text': text,
+      'pushkey': ?pushkey,
+    }),
+  );
+
+  /// Takes the pusher back from the homeserver.
+  Future<void> removePusher() async {
+    final pushkey = this.pushkey;
+    if (pushkey == null) return;
+    await client.deletePusher(PusherId(appId: kWebPushAppId, pushkey: pushkey));
+    if (this.pushkey == pushkey) this.pushkey = null;
+  }
+}
+
 class WebPushController extends Notifier<WebPushState> {
   /// Null while push is unavailable.
   PushConfig? _config;
 
-  /// The pushkey of the pusher the homeserver has for this account here.
-  String? _pushkey;
+  /// The account this was built for. Work begun for an earlier one no longer
+  /// touches [state].
+  _Account? _account;
 
   /// The renewal a start does. A change waits for it: the two could
   /// otherwise reach the homeserver in the wrong order.
@@ -181,123 +268,123 @@ class WebPushController extends Notifier<WebPushState> {
   /// The change in progress, or the last one.
   Future<void> _change = Future.value();
 
-  /// Whether the homeserver may have something else than this says: a pusher
-  /// was sent, and no answer came. Sent again once a sync gets through.
-  bool _unsure = false;
-
-  /// Counts the accounts this was built for: work begun for an earlier one
-  /// stops where it is.
-  int _generation = 0;
-
   @override
   WebPushState build() {
-    final generation = ++_generation;
     _config = null;
-    _pushkey = null;
-    _unsure = false;
+    _account = null;
     final browser = ref.watch(pushBrowserProvider);
     if (browser == null || !browser.supported) return const WebPushState();
-    final client = ref.watch(activeClientProvider).client;
+    final active = ref.watch(activeClientProvider);
     if (!ref.watch(isLoggedInProvider)) return const WebPushState();
+    final account = _account = _Account(
+      active,
+      ref.watch(accountValuesProvider),
+    );
     final wakes = browser.wakes.listen((_) => _recheck());
-    final syncs = client.onSync.stream.listen((_) {
-      if (!_unsure || state.busy || state.status != WebPushStatus.on) return;
-      _unsure = false;
-      _renewal = _renew(browser, generation);
+    final syncs = active.client.onSync.stream.listen((_) {
+      if (!account.unsure ||
+          state.busy ||
+          _gone(account) ||
+          state.status != WebPushStatus.on) {
+        return;
+      }
+      _renewal = _renew(browser, account);
     });
     ref.onDispose(() {
       unawaited(wakes.cancel());
       unawaited(syncs.cancel());
     });
     // Asked again by itself while the server does not answer.
-    ref.listen(pushConfigProvider, (_, config) {
-      if (config case AsyncData(:final value)) {
-        unawaited(_start(browser, generation, value));
+    ref.listen(pushConfigProvider, (_, answer) {
+      if (answer case AsyncData(:final value)) {
+        unawaited(_start(browser, account, value));
       }
     }, fireImmediately: true);
     return WebPushState(device: browser.device);
   }
 
-  bool _stale(int generation) => !ref.mounted || generation != _generation;
-
-  AccountValues get _values => ref.read(accountValuesProvider);
+  /// Whether [account] is no longer the one on screen.
+  bool _gone(_Account account) => !ref.mounted || !identical(_account, account);
 
   Future<void> _start(
     PushBrowser browser,
-    int generation,
-    PushConfig? config,
+    _Account account,
+    PushServer server,
   ) async {
-    final choice = _decode(await _values.read(_choiceKey));
-    if (_stale(generation)) return;
-    _pushkey = choice['pushkey'] as String?;
-    final wanted = choice['on'] == true;
+    await account.load();
+    if (_gone(account)) return;
+    // Logged out as Hardline closes: nothing is to arrive after that.
+    if (account.on == true && !ref.read(staysLoggedInProvider)(account.key)) {
+      account.on = false;
+      await account.save();
+    }
+    final config = server.config;
     if (config == null) {
-      // The server gave its gateway up: nothing is to reach the old one.
-      if (_pushkey == null) return;
-      await _withdraw(browser);
-      if (_pushkey == null && !_stale(generation)) {
-        await _values.write(_choiceKey, null);
+      // Given up for good, not just missing for a while: nothing is to reach
+      // the old gateway.
+      if (server.givenUp && account.pushkey != null) {
+        account.on = null;
+        await _withdraw(browser, account);
       }
       return;
     }
+    if (_gone(account)) return;
     _config = config;
     state = state.copyWith(
-      status: _statusFor(browser, wanted),
-      showSender: choice['sender'] != false,
-      showText: choice['text'] != false,
-      ask: choice['on'] == null && choice['asked'] != true,
+      status: _statusFor(browser, account),
+      showSender: account.sender,
+      showText: account.text,
+      ask: account.on == null && !account.asked,
     );
     // Every start: the browser may have replaced the subscription, the
     // homeserver may have dropped the pusher, and the language or the
     // gateway may be another. Should it fail, the pusher from before most
     // likely still works, so push stays on.
     if (state.status == WebPushStatus.on) {
-      await (_renewal = _renew(browser, generation));
-    } else if (!wanted && _pushkey != null) {
-      // Left behind when turning on failed halfway.
-      await (_renewal = _withdraw(browser));
-      if (!_stale(generation)) await _save();
+      await (_renewal = _renew(browser, account));
+    } else if (account.on != true && account.pushkey != null) {
+      // Left behind: it could not be taken back before.
+      await (_renewal = _withdraw(browser, account));
     }
   }
 
-  Future<void> _renew(PushBrowser browser, int generation) async {
+  Future<void> _renew(PushBrowser browser, _Account account) async {
+    account.unsure = false;
     try {
-      await _register(browser, generation);
+      await _register(browser, account);
     } catch (error) {
       debugPrint('Could not renew push notifications: $error');
-      // A refusal would be the same again.
-      if (!_stale(generation)) _unsure = error is! MatrixException;
+      // A real refusal would be the same again.
+      account.unsure = switch (error) {
+        MatrixException(:final error) =>
+          error == MatrixError.M_LIMIT_EXCEEDED ||
+              error == MatrixError.M_UNKNOWN_TOKEN,
+        _ => true,
+      };
     }
   }
 
-  /// Ends push for this account, in the browser and at the homeserver. The
-  /// first is enough for nothing to be shown any more; a homeserver that
-  /// cannot be reached is asked again at the next start, as long as
-  /// [_pushkey] is kept.
-  Future<void> _withdraw(PushBrowser browser) async {
-    final generation = _generation;
-    final active = ref.read(activeClientProvider);
-    final pushkey = _pushkey;
+  /// Ends push for [account] in the browser and at the homeserver. The first
+  /// is enough for nothing of it to be shown any more; a homeserver that
+  /// cannot be reached is asked again at the next start.
+  Future<void> _withdraw(PushBrowser browser, _Account account) async {
     try {
-      await browser.setAccount(active.storageKey, on: false);
+      await browser.setAccount(account.key, on: false);
     } catch (error) {
       debugPrint('Could not end push in the browser: $error');
     }
-    if (pushkey == null) return;
     try {
-      await active.client.deletePusher(
-        PusherId(appId: kWebPushAppId, pushkey: pushkey),
-      );
-      if (!_stale(generation)) _pushkey = null;
+      await account.removePusher();
     } catch (error) {
       debugPrint('Could not take back the pusher: $error');
     }
+    await account.save();
   }
 
-  WebPushStatus _statusFor(PushBrowser browser, bool wanted) =>
+  WebPushStatus _statusFor(PushBrowser browser, _Account account) =>
       switch (browser.permission) {
         PushPermission.denied => WebPushStatus.blocked,
-        PushPermission.granted when wanted => WebPushStatus.on,
+        PushPermission.granted when account.on == true => WebPushStatus.on,
         _ => WebPushStatus.off,
       };
 
@@ -305,50 +392,62 @@ class WebPushController extends Notifier<WebPushState> {
   /// page was away.
   void _recheck() {
     final browser = ref.read(pushBrowserProvider);
-    if (browser == null || state.busy) return;
+    final account = _account;
+    if (browser == null || account == null || state.busy) return;
     if (ref.read(pushConfigProvider).hasError) {
       return ref.invalidate(pushConfigProvider);
     }
-    if (_config == null) return;
-    final same = switch (state.status) {
-      WebPushStatus.on => browser.permission == PushPermission.granted,
-      WebPushStatus.blocked => browser.permission == PushPermission.denied,
-      _ => browser.permission != PushPermission.denied,
-    };
-    if (!same) unawaited(_start(browser, _generation, _config));
+    if (_config == null || _statusFor(browser, account) == state.status) {
+      return;
+    }
+    unawaited(_start(browser, account, (config: _config, givenUp: false)));
   }
 
   /// Turns push on. Must be called straight from a tap, with nothing awaited
-  /// before it: iOS asks for the permission only then.
+  /// before it: iOS asks for the permission only then. Answers whether push
+  /// is on after it.
   ///
   /// The account must stay logged in (`browser_session.dart`): one that does
   /// not is signed out as Hardline closes, and its pusher goes with it.
-  Future<void> turnOn() => _change = _turnOn();
+  Future<bool> turnOn() {
+    final done = _turnOn();
+    _change = done;
+    return done;
+  }
 
-  Future<void> _turnOn() async {
+  Future<bool> _turnOn() async {
     final browser = ref.read(pushBrowserProvider);
-    if (browser == null || _config == null || state.busy) return;
-    final generation = _generation;
+    final account = _account;
+    if (browser == null || account == null || _config == null || state.busy) {
+      return false;
+    }
     final asked = browser.askPermission();
     state = state.copyWith(busy: true, failed: false);
     try {
       final permission = await asked;
-      if (_stale(generation)) return;
+      if (_gone(account)) return false;
       if (permission != PushPermission.granted) {
-        state = state.copyWith(busy: false, status: _statusFor(browser, false));
-        return;
+        state = state.copyWith(
+          busy: false,
+          status: _statusFor(browser, account),
+        );
+        return false;
       }
       await _renewal;
-      if (_stale(generation)) return;
-      await _register(browser, generation);
-      if (_stale(generation)) return;
+      if (_gone(account)) return false;
+      await _register(browser, account);
+      account
+        ..on = true
+        ..asked = true;
+      await account.save();
+      if (_gone(account)) return true;
       state = state.copyWith(busy: false, status: WebPushStatus.on, ask: false);
-      await _save();
+      return true;
     } catch (error) {
       // The homeserver may have the pusher all the same.
-      if (!_stale(generation)) await _withdraw(browser);
-      if (!_stale(generation)) await _save();
-      _fail(error, generation);
+      await _withdraw(browser, account);
+      _fail(error, account);
+      return false;
     }
   }
 
@@ -360,144 +459,136 @@ class WebPushController extends Notifier<WebPushState> {
   /// account still on here, its pushes would go on arriving.
   Future<void> turnOff() => _change = _turnOff();
 
+  Future<void> _turnOff() async {
+    final browser = ref.read(pushBrowserProvider);
+    final account = _account;
+    if (browser == null ||
+        account == null ||
+        state.busy ||
+        state.status != WebPushStatus.on) {
+      return;
+    }
+    state = state.copyWith(busy: true, failed: false);
+    try {
+      await _renewal;
+      await account.removePusher();
+    } catch (error) {
+      return _fail(error, account);
+    }
+    account.on = false;
+    await _withdraw(browser, account);
+    if (_gone(account)) return;
+    state = state.copyWith(busy: false, status: WebPushStatus.off);
+  }
+
   /// Off in any case, for an account that is to be logged out as Hardline
   /// closes: what the homeserver may still send is shown without its content,
   /// and the next start takes the pusher back.
   Future<void> stop() async {
-    final generation = _generation;
-    bool gone() => _stale(generation) || state.status != WebPushStatus.on;
-    await _change;
-    if (gone()) return;
-    await turnOff();
-    if (gone()) return;
     final browser = ref.read(pushBrowserProvider);
-    if (browser == null) return;
-    await _withdraw(browser);
-    if (gone()) return;
+    final account = _account;
+    if (browser == null || account == null) return;
+    await _change;
+    await _renewal;
+    // Not read yet while the server has not said whether it has push.
+    if (account.on == null) await account.load();
+    if (account.on != true) return;
+    account.on = false;
+    await _withdraw(browser, account);
+    if (_gone(account) || state.status != WebPushStatus.on) return;
     state = state.copyWith(status: WebPushStatus.off, failed: false);
-    await _save();
-  }
-
-  Future<void> _turnOff() async {
-    if (state.busy || state.status != WebPushStatus.on) return;
-    final browser = ref.read(pushBrowserProvider)!;
-    final generation = _generation;
-    state = state.copyWith(busy: true, failed: false);
-    try {
-      await _renewal;
-      if (_stale(generation)) return;
-      final active = ref.read(activeClientProvider);
-      if (_pushkey case final pushkey?) {
-        await active.client.deletePusher(
-          PusherId(appId: kWebPushAppId, pushkey: pushkey),
-        );
-      }
-      if (_stale(generation)) return;
-      _pushkey = null;
-      state = state.copyWith(busy: false, status: WebPushStatus.off);
-      await _save();
-      await browser.setAccount(active.storageKey, on: false);
-    } catch (error) {
-      _fail(error, generation);
-    }
   }
 
   Future<void> setShowSender(bool value) =>
-      _change = _set(state.copyWith(showSender: value));
+      _change = _show(sender: value, text: state.showText);
 
   Future<void> setShowText(bool value) =>
-      _change = _set(state.copyWith(showText: value));
+      _change = _show(sender: state.showSender, text: value);
 
-  Future<void> _set(WebPushState next) async {
+  Future<void> _show({required bool sender, required bool text}) async {
     final browser = ref.read(pushBrowserProvider);
-    if (browser == null || state.busy || state.status != WebPushStatus.on) {
+    final account = _account;
+    if (browser == null ||
+        account == null ||
+        state.busy ||
+        state.status != WebPushStatus.on) {
       return;
     }
-    final generation = _generation;
-    final before = state;
-    state = next.copyWith(busy: true, failed: false);
+    state = state.copyWith(
+      showSender: sender,
+      showText: text,
+      busy: true,
+      failed: false,
+    );
     try {
       await _renewal;
-      if (_stale(generation)) return;
-      await _register(browser, generation);
-      if (_stale(generation)) return;
-      state = state.copyWith(busy: false);
-      await _save();
+      if (_gone(account)) return;
+      await _register(browser, account, sender: sender, text: text);
+      account
+        ..sender = sender
+        ..text = text;
+      await account.save();
+      if (!_gone(account)) state = state.copyWith(busy: false);
     } catch (error) {
-      if (_stale(generation)) return;
-      state = before;
-      _unsure = true;
-      await _save();
-      _fail(error, generation);
+      account.unsure = true;
+      if (_gone(account)) return;
+      state = state.copyWith(
+        showSender: account.sender,
+        showText: account.text,
+      );
+      _fail(error, account);
     }
   }
 
   /// "No thanks" in the chat list: not offered there again.
   Future<void> dismissAsk() async {
     state = state.copyWith(ask: false);
-    await _save();
+    final account = _account;
+    if (account == null) return;
+    account.asked = true;
+    await account.save();
   }
 
-  void _fail(Object error, int generation) {
+  void _fail(Object error, _Account account) {
     debugPrint('Could not change push notifications: $error');
-    if (_stale(generation)) return;
+    if (_gone(account)) return;
     state = state.copyWith(busy: false, failed: true);
   }
 
   /// Subscribes with the browser's push service, and tells the homeserver.
-  Future<void> _register(PushBrowser browser, int generation) async {
+  Future<void> _register(
+    PushBrowser browser,
+    _Account account, {
+    bool? sender,
+    bool? text,
+  }) async {
     final config = _config!;
-    final active = ref.read(activeClientProvider);
-    final previous = _pushkey;
+    final previous = account.pushkey;
     final subscription = await browser.subscribe(config.key);
-    if (_stale(generation)) return;
+    if (_gone(account)) throw StateError('another account is open');
     // Known before the homeserver has it: should its answer get lost, the
     // pusher can still be taken back.
-    _pushkey = subscription.p256dh;
-    await _save();
-    await browser.setAccount(active.storageKey, on: true);
-    if (_stale(generation)) return;
-    await active.client.postPusher(
+    account.pushkey = subscription.p256dh;
+    await account.save();
+    await browser.setAccount(account.key, on: true);
+    await account.client.postPusher(
       pusherFor(
         config: config,
         subscription: subscription,
-        account: active.storageKey,
-        showSender: state.showSender,
-        showText: state.showText,
+        account: account.key,
+        showSender: sender ?? account.sender,
+        showText: text ?? account.text,
       ),
       // One browser has one subscription for all its accounts; without this
       // the homeserver drops the other accounts' pushers.
       append: true,
     );
-    if (_stale(generation)) return;
     if (previous == null || previous == subscription.p256dh) return;
     // The subscription before this one is dead; the gateway would find out
     // with the next message, too.
-    active.client
+    account.client
         .deletePusher(PusherId(appId: kWebPushAppId, pushkey: previous))
         .ignore();
-  }
-
-  Future<void> _save() => _values.write(
-    _choiceKey,
-    jsonEncode({
-      if (state.status == WebPushStatus.on) 'on': true,
-      if (state.status != WebPushStatus.on && !state.ask) 'on': false,
-      if (!state.ask) 'asked': true,
-      'sender': state.showSender,
-      'text': state.showText,
-      'pushkey': ?_pushkey,
-    }),
-  );
-
-  Map<String, Object?> _decode(String? source) {
-    if (source == null) return const {};
-    try {
-      final json = jsonDecode(source);
-      return json is Map<String, Object?> ? json : const {};
-    } on FormatException {
-      return const {};
-    }
   }
 }
 
@@ -566,6 +657,11 @@ final pushAccountsProvider = Provider<void>((ref) {
       if (next.byKey(entry.storageKey) != null) continue;
       unawaited(_forget(browser, entry.storageKey));
     }
+  });
+  // Or stay in the list, their session ended from elsewhere.
+  ref.listen(isLoggedInProvider, (previous, signedIn) {
+    if (previous != true || signedIn) return;
+    unawaited(_forget(browser, ref.read(activeClientProvider).storageKey));
   });
 });
 

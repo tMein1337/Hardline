@@ -28,6 +28,16 @@ const ACCOUNT = "push-account/";
 // How long the pages may take to say whether they have an account open.
 const ANSWER_MS = 500;
 
+// A one-to-one call, and kRtcRingEventTypes in
+// lib/features/voice/matrix_rtc_membership.dart.
+const RINGS = new Set([
+  "m.call.invite",
+  "org.matrix.msc4075.rtc.notification",
+  "m.rtc.invite",
+  "org.matrix.msc4075.call.notify",
+  "m.call.notify",
+]);
+
 const MAX_NAME = 100;
 const MAX_BODY = 300;
 
@@ -136,11 +146,7 @@ function describePush(payload) {
     };
   }
   let text = plain.body;
-  if (
-    payload.type === "m.call.invite" ||
-    payload.type === "org.matrix.msc4075.rtc.notification" ||
-    payload.type === "m.rtc.notification"
-  ) {
+  if (RINGS.has(payload.type)) {
     text = String(words.call || text);
   } else if (own.text && payload.type === "m.room.message") {
     text = messageText(content) || text;
@@ -159,6 +165,9 @@ function messageText(content) {
     const end = text.indexOf("\n\n");
     if (end >= 0) text = text.slice(end + 2);
   }
+  // Spoilers, as Hardline writes them into the plain text; the gateway
+  // leaves out the formatted one that would mark them.
+  text = text.replace(/\|\|[^]+?\|\|/g, "▇▇▇");
   return clean(text, MAX_BODY, HIDDEN_IN_TEXT);
 }
 

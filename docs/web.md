@@ -75,7 +75,8 @@ day all the same.
 3. Serve it over HTTPS with the headers under [Serving](#serving).
 4. Open the address and sign in with your homeserver and password.
 
-To update, replace the folder's contents with a newer build. Open tabs pick
+To update, replace the folder's contents with a newer build (but keep your
+`push.json`, if you have one). Open tabs pick
 up the new version when they are reloaded.
 
 ## Docker

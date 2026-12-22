@@ -93,7 +93,11 @@ external String get _permission;
 external JSPromise<JSString> _requestPermission();
 
 @JS('fetch')
-external JSPromise<_Response> _fetch(String url);
+external JSPromise<_Response> _fetch(String url, _FetchOptions options);
+
+extension type _FetchOptions._(JSObject _) implements JSObject {
+  external factory _FetchOptions({String cache});
+}
 
 @JS('Response')
 extension type _Response._(JSObject _) implements JSObject {
@@ -173,7 +177,12 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   Future<String?> loadConfig() async {
-    final response = await _fetch('push.json').toDart;
+    // Asks the server each time: a copy kept by the browser may name the
+    // gateway or the key from before.
+    final response = await _fetch(
+      'push.json',
+      _FetchOptions(cache: 'no-cache'),
+    ).toDart;
     if (!response.ok) {
       if (response.status == 404) return null;
       // An Exception, not an Error: Riverpod asks again only after those.

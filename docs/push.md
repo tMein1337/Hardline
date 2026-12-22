@@ -106,6 +106,9 @@ Then open Hardline and turn on **Push notifications** under **You ›
 Notifications**. `Content-Security-Policy` needs no change: only the
 homeserver talks to the gateway.
 
+To give push up again, leave both values empty (`{"gateway": "", "key": ""}`):
+Hardline then signs every account off the gateway when it is next opened.
+
 ## What gets through
 
 The homeserver decides by your notification settings, which are the same in

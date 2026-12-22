@@ -114,6 +114,8 @@ class _Browser implements PushBrowser {
 }
 
 class _Client extends FakeMatrixClient {
+  _Client({super.me});
+
   Object? fails;
 
   /// The homeserver does what it is asked, but its answer gets lost.
@@ -154,14 +156,16 @@ void main() {
   late _Browser browser;
   late _Client client;
   late MemoryAccountValues values;
+  var stays = true;
 
   setUp(() {
     browser = _Browser();
     client = _Client();
     values = MemoryAccountValues();
+    stays = true;
   });
 
-  Future<ProviderContainer> container({bool stays = true}) async {
+  Future<ProviderContainer> container() async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     return ProviderContainer(
@@ -195,6 +199,13 @@ void main() {
       expect(parse('https://push.example.org')!.gateway.toString(), path);
       expect(parse('https://push.example.org/')!.gateway.toString(), path);
       expect(parse(path)!.gateway.toString(), path);
+    });
+
+    test('says that push was given up only with empty values', () {
+      expect(readPushServer('{"gateway":"","key":""}').givenUp, isTrue);
+      expect(readPushServer(null).givenUp, isFalse);
+      expect(readPushServer('<html>').givenUp, isFalse);
+      expect(readPushServer('{}').givenUp, isFalse);
     });
 
     test('is nothing unless it names an https gateway and a real key', () {
@@ -449,6 +460,56 @@ void main() {
     expect(client.pushers, isEmpty);
   });
 
+  test('a push.json missing for a while keeps the choice', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    final config = browser.config;
+    browser.config = null;
+    final (missing, _) = await start();
+    expect(missing.read(webPushProvider).status, WebPushStatus.unavailable);
+    missing.dispose();
+    browser.config = config;
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
+  test('an account that does not stay is not renewed', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    stays = false;
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(client.pushers, isEmpty);
+    expect(browser.accounts, isEmpty);
+  });
+
+  test('stopping works before the server has answered', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.configFails = true;
+    final (c, again) = await start();
+    await again.stop();
+    expect(client.pushers, isEmpty);
+    browser.configFails = false;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+  });
+
+  test("another person's choice is not taken over", () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    client = _Client(me: '@bob:example.org');
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(c.read(webPushProvider).ask, isTrue);
+    expect(client.pushers, isEmpty);
+  });
+
   test('a server that does not answer changes nothing', () async {
     final (first, push) = await start();
     await push.turnOn();
@@ -567,17 +628,13 @@ void main() {
   });
 
   group('widgets', () {
-    Future<ProviderContainer> pump(
-      WidgetTester tester,
-      Widget child, {
-      bool stays = true,
-    }) async {
+    Future<ProviderContainer> pump(WidgetTester tester, Widget child) async {
       debugPhoneLayoutEverywhere = true;
       addTearDown(() => debugPhoneLayoutEverywhere = false);
       tester.view.physicalSize = const Size(390, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final c = await container(stays: stays);
+      final c = await container();
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: c,
@@ -620,7 +677,8 @@ void main() {
     testWidgets('an account that does not stay is asked about it first', (
       tester,
     ) async {
-      await pump(tester, const Column(children: [PushAskCard()]), stays: false);
+      stays = false;
+      await pump(tester, const Column(children: [PushAskCard()]));
       await tester.tap(find.byKey(const Key('push_ask_yes')));
       await tester.pumpAndSettle();
       expect(browser.asked, 0);
