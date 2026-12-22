@@ -183,29 +183,64 @@ class ChatBackgrounds {
 }
 
 /// A picture taken off the list, with what it takes to put it back.
-@immutable
 class RemovedImage {
-  const RemovedImage._({
-    required this.path,
-    required this.index,
-    required this.global,
-    required this.overrides,
-  });
+  RemovedImage._(this.path);
 
   final String path;
-  final int index;
+  int _index = 0;
 
   /// The background everywhere before and after, if it showed the picture.
-  final (ChatBackground, ChatBackground)? global;
+  (ChatBackground, ChatBackground)? _global;
 
   /// The rooms and spaces that showed it.
-  final Map<String, ChatBackground> overrides;
+  final _overrides = <String, ChatBackground>{};
+
+  /// Takes the picture out of [current] and notes where it was. Runs on what
+  /// this window shows and again on what is on disk, where another window may
+  /// have given it to more rooms.
+  ChatBackgrounds _removeFrom(ChatBackgrounds current) {
+    final index = current.images.indexOf(path);
+    if (index >= 0) _index = index;
+    var global = current.global;
+    if (global.showsImage(path)) {
+      final before = global;
+      global = before.copyWith(kind: const ChatBackground().kind);
+      _global = (before, global);
+    }
+    final kept = <String, ChatBackground>{};
+    for (final MapEntry(:key, :value) in current.overrides.entries) {
+      (value.showsImage(path) ? _overrides : kept)[key] = value;
+    }
+    return ChatBackgrounds(
+      global: global,
+      overrides: kept,
+      images: [
+        for (final image in current.images)
+          if (image != path) image,
+      ],
+    );
+  }
+
+  ChatBackgrounds _putBackInto(ChatBackgrounds current) {
+    final images = [...current.images];
+    if (!images.contains(path)) {
+      images.insert(_index.clamp(0, images.length), path);
+    }
+    final global = _global;
+    return ChatBackgrounds(
+      global: global != null && current.global == global.$2
+          ? global.$1
+          : current.global,
+      overrides: {..._overrides, ...current.overrides},
+      images: images,
+    );
+  }
 }
 
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   static const _key = 'chat_backgrounds_v1';
 
-  /// Changes shown already but not yet written.
+  /// Changes shown already but not yet written, oldest first.
   final _pending = <ChatBackgrounds Function(ChatBackgrounds)>[];
   bool _writing = false;
 
@@ -241,13 +276,19 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
           // What this window knows is better than not saving at all.
         }
         var next = _read(prefs);
+        final count = _pending.length;
         for (final change in _pending) {
           next = change(next);
         }
-        _pending.clear();
         if (ref.mounted) state = next;
-        await prefs.setString(_key, jsonEncode(next.toJson()));
+        if (!await prefs.setString(_key, jsonEncode(next.toJson()))) {
+          throw StateError('the preferences were not written');
+        }
+        _pending.removeRange(0, count);
       }
+    } catch (error) {
+      // They stay in line and go along with the next change.
+      debugPrint('Could not save the chat backgrounds: $error');
     } finally {
       _writing = false;
     }
@@ -279,53 +320,15 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// What showed it goes back to its default. For [restoreImage], gives what
   /// changed, or null if the picture was not on the list.
   RemovedImage? removeImage(String path) {
-    final before = state;
-    final index = before.images.indexOf(path);
-    if (index < 0) return null;
-    _change(
-      (current) => ChatBackgrounds(
-        global: current.global.showsImage(path)
-            ? current.global.copyWith(kind: const ChatBackground().kind)
-            : current.global,
-        overrides: {
-          for (final MapEntry(:key, :value) in current.overrides.entries)
-            if (!value.showsImage(path)) key: value,
-        },
-        images: [
-          for (final image in current.images)
-            if (image != path) image,
-        ],
-      ),
-    );
-    return RemovedImage._(
-      path: path,
-      index: index,
-      global: before.global.showsImage(path)
-          ? (before.global, state.global)
-          : null,
-      overrides: {
-        for (final MapEntry(:key, :value) in before.overrides.entries)
-          if (value.showsImage(path)) key: value,
-      },
-    );
+    if (!state.images.contains(path)) return null;
+    final removed = RemovedImage._(path);
+    _change(removed._removeFrom);
+    return removed;
   }
 
   /// Takes a [removeImage] back, except where another background has been
   /// chosen since.
-  void restoreImage(RemovedImage removed) => _change((current) {
-    final images = [...current.images];
-    if (!images.contains(removed.path)) {
-      images.insert(removed.index.clamp(0, images.length), removed.path);
-    }
-    final global = removed.global;
-    return ChatBackgrounds(
-      global: global != null && current.global == global.$2
-          ? global.$1
-          : current.global,
-      overrides: {...removed.overrides, ...current.overrides},
-      images: images,
-    );
-  });
+  void restoreImage(RemovedImage removed) => _change(removed._putBackInto);
 }
 
 final chatBackgroundsProvider =

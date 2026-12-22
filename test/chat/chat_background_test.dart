@@ -151,6 +151,73 @@ void main() {
     expect(prefs.getString('chat_backgrounds_v1'), jsonEncode(now.toJson()));
   });
 
+  test('Undo reaches rooms only another window knew of', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    controller.addImage('/a.png');
+    await pumpEventQueue();
+
+    const a = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png');
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode(
+        const ChatBackgrounds(
+          global: a,
+          overrides: {'!r:x': a},
+          images: ['/a.png'],
+        ),
+      ),
+    );
+    final removed = controller.removeImage('/a.png')!;
+    await pumpEventQueue();
+    expect(container.read(chatBackgroundsProvider).overrides, isEmpty);
+
+    controller.restoreImage(removed);
+    await pumpEventQueue();
+    final now = container.read(chatBackgroundsProvider);
+    expect(now.images, ['/a.png']);
+    expect(now.global, a);
+    expect(now.overrides, {'!r:x': a});
+  });
+
+  test('a change that could not be saved goes along with the next', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = _FailingStore();
+    SharedPreferencesStorePlatform.instance = store;
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+
+    store.failing = true;
+    controller.addImage('/a.png');
+    await pumpEventQueue();
+    expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
+
+    store.failing = false;
+    controller.addImage('/b.png');
+    await pumpEventQueue();
+    expect(container.read(chatBackgroundsProvider).images, [
+      '/b.png',
+      '/a.png',
+    ]);
+    await prefs.reload();
+    expect(
+      ChatBackgrounds.fromJson(
+        jsonDecode(prefs.getString('chat_backgrounds_v1')!),
+      ).images,
+      ['/b.png', '/a.png'],
+    );
+  });
+
   testWidgets('a room gets its own background and can go back', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -300,4 +367,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(tile(13).hitTestable(), findsOneWidget);
   });
+}
+
+class _FailingStore extends InMemorySharedPreferencesStore {
+  _FailingStore() : super.empty();
+
+  bool failing = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) => failing
+      ? Future.error(StateError('disk full'))
+      : super.setValue(valueType, key, value);
 }
