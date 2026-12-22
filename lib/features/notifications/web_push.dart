@@ -340,11 +340,14 @@ class WebPushController extends Notifier<WebPushState> {
     );
     final wakes = browser.wakes.listen((_) => _recheck());
     final syncs = _serverSyncs(active.client).listen((_) {
+      final config = ref.read(pushConfigProvider);
       if (!account.retryDue ||
           account.on != true ||
           state.busy ||
           _gone(account) ||
-          state.status != WebPushStatus.on) {
+          state.status != WebPushStatus.on ||
+          // The answer may name another key.
+          config.isLoading && !config.hasError) {
         return;
       }
       // Once: the syncs go on while this is on its way.
@@ -355,7 +358,10 @@ class WebPushController extends Notifier<WebPushState> {
     // for (`abandonPush`), or found a new key in push.json: this one needs a
     // new subscription, for the key as it is now.
     final ends = browser.ended.listen((_) {
-      account.retryAnew();
+      account
+        ..retryAnew()
+        // Should push.json not be had: with a sync, by what is known.
+        ..unsure = true;
       ref.invalidate(pushConfigProvider);
     });
     ref.onDispose(() {
@@ -534,11 +540,14 @@ class WebPushController extends Notifier<WebPushState> {
   WebPushStatus get _off =>
       _config == null ? WebPushStatus.unavailable : WebPushStatus.off;
 
-  /// Without a gateway there is only push that is on already.
+  /// Without a gateway there is only push the homeserver still sends.
   WebPushStatus _shownFor(PushBrowser browser, _Account account) =>
       switch (_statusFor(browser, account)) {
-        != WebPushStatus.on when _config == null => WebPushStatus.unavailable,
-        final status => status,
+        final status
+            when _config != null ||
+                status == WebPushStatus.on && account.pushkey != null =>
+          status,
+        _ => WebPushStatus.unavailable,
       };
 
   WebPushStatus _statusFor(PushBrowser browser, _Account account) =>

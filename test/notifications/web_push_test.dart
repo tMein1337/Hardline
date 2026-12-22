@@ -976,6 +976,42 @@ void main() {
     expect(c.read(webPushProvider).status, WebPushStatus.off);
   });
 
+  test('a subscription another page ended is replaced without '
+      'push.json, too', () async {
+    for (final fails in [false, true]) {
+      final (c, push) = await start();
+      await push.turnOn();
+      final config = browser.config;
+      if (fails) {
+        browser.configFails = true;
+      } else {
+        browser.config = null;
+      }
+      browser.p256dh = 'p256dh-$fails';
+      browser.ending.add(null);
+      await pumpEventQueue();
+      client.synced();
+      await pumpEventQueue();
+      expect(client.pushers.keys, contains('p256dh-$fails'));
+      c.dispose();
+      browser
+        ..config = config
+        ..configFails = false;
+    }
+  });
+
+  test('push given up stays away when the page comes back', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.config = '{"gateway":"","key":""}';
+    final (c, _) = await start();
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.pushers, isEmpty);
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+  });
+
   test('an account opened while push.json cannot be had shows its '
       'push', () async {
     final (c, push) = await start();
