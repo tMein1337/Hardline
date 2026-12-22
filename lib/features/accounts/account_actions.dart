@@ -12,6 +12,7 @@ import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import 'account_entry.dart';
@@ -265,6 +266,7 @@ class AccountActions extends Notifier<AccountActionState> {
     }
     try {
       await client.init(waitForFirstSync: false);
+      await _backUpKeys(client);
       await client.logout();
     } catch (error) {
       debugPrint('Remote sign-out of $userId failed: $error');
@@ -337,6 +339,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await _leaveCall();
       await _settleSettings(active.client, keepSettings: keepSettings);
       try {
+        await _backUpKeys(active.client);
         await active.client.logout();
       } catch (error) {
         // logout() clears local state in a finally block even when the server
@@ -428,6 +431,7 @@ class AccountActions extends Notifier<AccountActionState> {
       try {
         await client.init(waitForFirstSync: false);
         await _settleSettings(client, keepSettings: keepSettings);
+        await _backUpKeys(client);
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
@@ -445,6 +449,12 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
+  }
+
+  /// Signing out deletes the room keys here, so the backup needs them first.
+  Future<void> _backUpKeys(Client client) async {
+    if (await backUpRemainingKeys(client)) return;
+    debugPrint('Signing ${client.userID} out with room keys not backed up');
   }
 
   /// Keeps the signing-out account's settings encrypted, or deletes them.

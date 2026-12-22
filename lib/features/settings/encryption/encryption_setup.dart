@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
+import '../../../core/matrix/key_backup.dart';
 import '../../../l10n/l10n.dart';
 
 /// Asks the user for something the flow cannot proceed without.
@@ -430,6 +431,10 @@ class EncryptionSetup {
       final handle = encryption.ssss.open(EventTypes.CrossSigningMasterKey);
       await handle.unlock(keyOrPassphrase: key, postUnlock: false);
       await handle.maybeCacheAll();
+      // For the room list; an open chat asks for its own.
+      unawaited(
+        requestFromBackup([for (final room in client.rooms) ?room.lastEvent]),
+      );
       await encryption.crossSigning.selfSign(openSsss: handle);
       await _cacheMasterKeyFrom(handle);
     } on InvalidPassphraseException {

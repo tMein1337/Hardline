@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
 
+import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
@@ -110,6 +111,11 @@ class TimelineController extends ChangeNotifier {
   /// for them: a key can arrive while the message it is for is still loading.
   final _keysArrived = <String>{};
   StreamSubscription<String>? _keySub;
+
+  /// Fires when this session can open the key backup, e.g. after the recovery
+  /// key was entered; see [_onSecretStored].
+  StreamSubscription<String>? _secretSub;
+  bool _askedBackup = false;
 
   /// Threads that were opened, whose roots must outlive [_window].
   final _openedThreads = <String>{};
@@ -269,6 +275,11 @@ class TimelineController extends ChangeNotifier {
         final window = _window;
         if (window != null) unawaited(_decryptIn(window, {sessionId}));
       });
+      _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
+        (_) => unawaited(_onSecretStored()),
+      );
+      await _unlock(timeline, timeline.events);
+      if (_disposed) return;
       _rebuildItems();
       notifyListeners();
 
@@ -705,7 +716,12 @@ class TimelineController extends ChangeNotifier {
       if (identical(timeline, _window)) {
         await _loadPage(timeline, Direction.b);
       } else {
+        final known = {for (final event in timeline.events) event.eventId};
         await timeline.requestHistory(historyCount: _pageSize);
+        await _unlock(timeline, [
+          for (final event in timeline.events)
+            if (!known.contains(event.eventId)) event,
+        ]);
       }
     } catch (error) {
       debugPrint('Could not load more history for $roomId: $error');
@@ -1309,26 +1325,65 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Decrypts the locked ones among [events], just loaded into [live]. The
+  /// SDK does that for the page a timeline starts with, but takes older ones
+  /// from the store as they were when they arrived, even if their key has
+  /// come since.
+  Future<void> _unlock(Timeline live, Iterable<Event> events) async {
+    final locked = {
+      for (final event in events)
+        if (isLocked(event)) event.eventId,
+    };
+    if (locked.isEmpty) return;
+    bool wanted(Event event) => locked.contains(event.eventId);
+    await client.database.transaction(
+      () => _decryptEvents(live, wanted, store: true),
+    );
+    // Until the SDK knows that this session is verified, it asks for nothing.
+    if (_disposed || !client.isUnknownSession) return;
+    unawaited(requestFromBackup(_lockedIn(live).where(wanted)));
+  }
+
+  /// Asks for the keys of everything loaded once the key backup can be
+  /// opened. Nothing else would before the room is opened again.
+  Future<void> _onSecretStored() async {
+    if (_askedBackup) return;
+    final cached = await client.encryption?.keyManager.isCached() ?? false;
+    if (!cached || _askedBackup || _disposed) return;
+    _askedBackup = true;
+    await requestFromBackup([
+      for (final timeline in {?_window, ?_live}) ..._lockedIn(timeline),
+    ]);
+  }
+
+  /// What [timeline] holds undecrypted, edits of its messages included.
+  static Iterable<Event> _lockedIn(Timeline timeline) => [
+    ...timeline.events,
+    for (final types in timeline.aggregatedEvents.values)
+      for (final events in types.values) ...events,
+  ].where((event) => event.type == EventTypes.Encrypted);
+
   /// Decrypts the messages in [window] that are [wanted], and the edits of
-  /// its messages, without storing them. True if any became readable.
+  /// its messages. They are stored like that only with [store]. True if any
+  /// became readable.
   Future<bool> _decryptEvents(
     Timeline window,
-    bool Function(Event event) wanted,
-  ) async {
+    bool Function(Event event) wanted, {
+    bool store = false,
+  }) async {
     final encryption = client.encryption;
     if (encryption == null) return false;
     var changed = false;
     final locked = {
-      for (final event in [
-        ...window.events,
-        for (final types in window.aggregatedEvents.values)
-          for (final events in types.values) ...events,
-      ])
-        if (event.type == EventTypes.Encrypted && wanted(event))
-          event.eventId: event,
+      for (final event in _lockedIn(window))
+        if (wanted(event)) event.eventId: event,
     };
     for (final event in locked.values) {
-      final readable = await encryption.decryptRoomEvent(event);
+      final readable = await encryption.decryptRoomEvent(
+        event,
+        store: store,
+        updateType: EventUpdateType.history,
+      );
       if (_disposed) return changed;
       if (readable.type == EventTypes.Encrypted) continue;
       // Pages may have been added meanwhile.
@@ -1753,6 +1808,7 @@ class TimelineController extends ChangeNotifier {
     _receiptSub?.cancel();
     _deletionSub?.cancel();
     _keySub?.cancel();
+    _secretSub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _closeWindow();

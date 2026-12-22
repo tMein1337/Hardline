@@ -1,0 +1,246 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Messages that arrived before this session had their keys, against the SDK's
+// fake homeserver with real cryptography. Needs vodozemac's native library;
+// see test/settings/encryption_setup_test.dart for HARDLINE_VODOZEMAC_LIB.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/key_backup.dart';
+import 'package:hardline/features/chat/message_item.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/settings/encryption/encryption_setup.dart';
+import 'package:matrix/matrix.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:vodozemac/vodozemac.dart' as vod;
+
+// The account, its recovery key and its key backup are FakeMatrixApi's, from
+// the SDK's tests.
+const _recoveryKey =
+    'EsT9 RzbW VhPW yqNp cC7j ViiW 5TZB LuY4 ryyv 9guN Ysmr WDPH';
+const _backupPublicKey = 'GXYaxqhNhUK28zUdxOmEsFRguz+PzBsDlTLlF0O0RkM';
+const _pickledOlmAccount =
+    'huxcPifHlyiQsX7cZeMMITbka3hLeUT3ss6DLL6dV7knaD4wgAYK6gcWknkixnX8C5KMIyxzyt'
+    'xiNqAOhDFRE5NsET8hr2dQ8OvXX7M95eQ7/3dPi7FkPUIbvneTSGgJYNDxJdHsDJ8OBHZ3Boq'
+    'UJFDbTzFfVJjEzN4G9XQwPDafZ2p5WyerOK8Twj/rvk5N+ERmkt1XgVLQl66we/BO1ugTeM3Y'
+    'pDHm5lTzFUitJGTIuuONsKG9mmzdAmVUJ9YIrSxwmOBdegbGA+LAl5acg5VOol3KxRgZUMJQR'
+    'Q58zpBAs72oauHizv1QVoQ7uIUiCUeb9lym+TEjmApvhru/1CPHU90K5jHNZ57wb/4V9VsqBW'
+    'uoNibzDWG35YTFLcx0o+1lrCIjm1QjuC0777G+L1HNw5wnppV3z/k0YujjuPS3wvOA30TjHg';
+const _roomId = '!726s6s6q:example.com';
+const _uploads = '/client/v3/room_keys/keys?version=5';
+
+void main() {
+  final libraryPath = Platform.environment['HARDLINE_VODOZEMAC_LIB'];
+
+  group('messages from before the keys', skip: libraryPath == null, () {
+    late Client client;
+    late Directory files;
+
+    setUpAll(() async {
+      Logs().level = Level.error;
+      await vod.init(wasmPath: './', libraryPath: libraryPath!);
+      sqfliteFfiInit();
+    });
+
+    setUp(() async {
+      files = await Directory.systemTemp.createTemp('hardline_locked_test');
+      client = Client(
+        'hardline-test',
+        httpClient: FakeMatrixApi(),
+        database: await MatrixSdkDatabase.init(
+          'hardline_locked_test',
+          database: await databaseFactoryFfi.openDatabase(
+            inMemoryDatabasePath,
+            options: OpenDatabaseOptions(singleInstance: false),
+          ),
+          sqfliteFactory: databaseFactoryFfi,
+          fileStorageLocation: files.uri,
+        ),
+      );
+      FakeMatrixApi.client = client;
+      await client.checkHomeserver(
+        Uri.parse('https://fakeServer.notExisting'),
+        checkWellKnown: false,
+      );
+      await client.init(
+        newToken: 'abcd',
+        newUserID: '@test:fakeServer.notExisting',
+        newHomeserver: client.homeserver,
+        newDeviceName: 'Hardline test',
+        newDeviceID: 'GHTYAJCE',
+        newOlmAccount: _pickledOlmAccount,
+      );
+      await client.abortSync();
+    });
+
+    tearDown(() async {
+      await client.dispose(closeDatabase: true);
+      await files.delete(recursive: true);
+    });
+
+    Map<String, Object?> keyContent(vod.InboundGroupSession key) => {
+      'algorithm': AlgorithmTypes.megolmV1AesSha2,
+      'room_id': _roomId,
+      'session_id': key.sessionId,
+      'session_key': key.exportAtFirstKnownIndex(),
+      'sender_key': client.identityKey,
+      'forwarding_curve25519_key_chain': <String>[],
+      'sender_claimed_keys': {'ed25519': client.fingerprintKey},
+    };
+
+    Future<void> giveKey(vod.InboundGroupSession key) =>
+        client.encryption!.keyManager.setInboundGroupSession(
+          _roomId,
+          key.sessionId,
+          client.identityKey,
+          keyContent(key),
+          forwarded: true,
+        );
+
+    /// Stores [count] messages this session has no key for, and returns it.
+    Future<vod.InboundGroupSession> receiveLocked(int count) async {
+      final outbound = vod.GroupSession();
+      final key = vod.InboundGroupSession(outbound.sessionKey);
+      final events = [
+        for (var i = 0; i < count; i++)
+          MatrixEvent(
+            type: EventTypes.Encrypted,
+            eventId: '\$locked$i',
+            senderId: '@alice:example.com',
+            originServerTs: DateTime(2026).add(Duration(minutes: i)),
+            content: {
+              'algorithm': AlgorithmTypes.megolmV1AesSha2,
+              'session_id': key.sessionId,
+              'sender_key': client.identityKey,
+              'device_id': 'ALICE',
+              'ciphertext': outbound.encrypt(
+                jsonEncode({
+                  'type': EventTypes.Message,
+                  'room_id': _roomId,
+                  'content': {'msgtype': 'm.text', 'body': 'message $i'},
+                }),
+              ),
+            },
+          ),
+      ];
+      await client.database.transaction(
+        () => client.handleSync(
+          SyncUpdate(
+            nextBatch: 'next',
+            rooms: RoomsUpdate(
+              join: {
+                _roomId: JoinedRoomUpdate(
+                  timeline: TimelineUpdate(limited: false, events: events),
+                ),
+              },
+            ),
+          ),
+        ),
+      );
+      return key;
+    }
+
+    void putInBackup(vod.InboundGroupSession key) {
+      final (ciphertext, mac, ephemeral) = vod.PkEncryption.fromPublicKey(
+        vod.Curve25519PublicKey.fromBase64(_backupPublicKey),
+      ).encrypt(jsonEncode(keyContent(key))).toBase64();
+      final path =
+          '/client/v3/room_keys/keys/${Uri.encodeComponent(_roomId)}'
+          '/${Uri.encodeComponent(key.sessionId)}?version=5';
+      FakeMatrixApi.currentApi!.api['GET']![path] = (_) => {
+        'first_message_index': 0,
+        'forwarded_count': 0,
+        'is_verified': true,
+        'session_data': {
+          'ephemeral': ephemeral,
+          'ciphertext': ciphertext,
+          'mac': mac,
+        },
+      };
+    }
+
+    Future<int> lockedInStore() async {
+      final events = await client.database.getEventList(
+        client.getRoomById(_roomId)!,
+      );
+      return events.where(isLocked).length;
+    }
+
+    int readable(TimelineController controller) => controller.items
+        .whereType<MessageItem>()
+        .where((item) => item.event.body.startsWith('message '))
+        .length;
+
+    test('older pages from the store are decrypted as well', () async {
+      final key = await receiveLocked(120);
+      expect(await lockedInStore(), 120);
+      await giveKey(key);
+
+      final controller = TimelineController(client: client, roomId: _roomId);
+      await controller.start();
+      await controller.loadMore();
+      await controller.loadMore();
+      expect(readable(controller), 120);
+      expect(await lockedInStore(), 0);
+      controller.dispose();
+    });
+
+    test('the recovery key unlocks the open chat', () async {
+      putInBackup(await receiveLocked(30));
+      final controller = TimelineController(client: client, roomId: _roomId);
+      await controller.start();
+      expect(await lockedInStore(), 30);
+
+      await EncryptionSetup(
+        client: client,
+        askPassword: () async => null,
+        askRecoveryKey: () async => null,
+      ).signInWithRecoveryKey(_recoveryKey);
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (await lockedInStore() > 0 && DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await lockedInStore(), 0);
+      expect(client.getRoomById(_roomId)!.lastEvent?.type, EventTypes.Message);
+      controller.dispose();
+    });
+
+    group('keys that are not backed up yet', () {
+      Future<Set<String>> receiveKeys() async {
+        final ids = <String>{};
+        for (var i = 0; i < 120; i++) {
+          final key = vod.InboundGroupSession(vod.GroupSession().sessionKey);
+          await giveKey(key);
+          ids.add(key.sessionId);
+        }
+        FakeMatrixApi.calledEndpoints.clear();
+        return ids;
+      }
+
+      Set<Object?> uploaded() => {
+        for (final body in FakeMatrixApi.calledEndpoints[_uploads] ?? const [])
+          for (final room
+              in (jsonDecode(body as String) as Map)['rooms'].values)
+            ...(room['sessions'] as Map).keys,
+      };
+
+      test('are all sent', () async {
+        final ssss = client.encryption!.ssss.open();
+        await ssss.unlock(keyOrPassphrase: _recoveryKey, postUnlock: false);
+        await ssss.maybeCacheAll();
+        final ids = await receiveKeys();
+        expect(await backUpRemainingKeys(client), isTrue);
+        expect(uploaded(), containsAll(ids));
+      });
+
+      test('are reported when the backup cannot be opened', () async {
+        await receiveKeys();
+        expect(await backUpRemainingKeys(client), isFalse);
+        expect(uploaded(), isEmpty);
+      });
+    });
+  });
+}
