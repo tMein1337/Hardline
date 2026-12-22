@@ -42,7 +42,9 @@ class _SyncQuestion extends ConsumerStatefulWidget {
 }
 
 class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
-  bool _asked = false;
+  /// The [SettingsSync.session] that was asked. Once is enough: `ask` can go
+  /// and come back while the question is still open.
+  int? _asked;
 
   @override
   Widget build(BuildContext context) {
@@ -50,10 +52,9 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     final free =
         ref.watch(tourProvider) == null &&
         (ModalRoute.isCurrentOf(context) ?? true);
-    if (!ask) {
-      _asked = false;
-    } else if (free && !_asked) {
-      _asked = true;
+    final session = ref.read(settingsSyncProvider.notifier).session;
+    if (ask && free && _asked != session) {
+      _asked = session;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(askAboutSyncedSettings(context, ref));
       });

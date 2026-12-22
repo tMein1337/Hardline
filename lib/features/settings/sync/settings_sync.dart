@@ -101,7 +101,7 @@ class SettingsSyncState {
     this.changedBy,
     this.problem,
     this.problemWith,
-    this.canUndo = false,
+    this.undo,
     this.sending = false,
     this.deletedElsewhere = false,
     this.ask = false,
@@ -133,9 +133,11 @@ class SettingsSyncState {
   final SyncProblem? problem;
   final SyncGroup? problemWith;
 
-  /// Whether the last [SettingsSync.turnOn] or [SettingsSync.setGroup] can
-  /// still be taken back.
-  final bool canUndo;
+  /// What taking back the last [SettingsSync.turnOn] or
+  /// [SettingsSync.setGroup] does, while that is possible.
+  final SyncUndo? undo;
+
+  bool get canUndo => undo != null;
 
   /// Whether the homeserver is being told something right now.
   final bool sending;
@@ -160,7 +162,7 @@ class SettingsSyncState {
       other.changedBy == changedBy &&
       other.problem == problem &&
       other.problemWith == problemWith &&
-      other.canUndo == canUndo &&
+      other.undo == undo &&
       other.sending == sending &&
       other.deletedElsewhere == deletedElsewhere &&
       other.ask == ask;
@@ -178,15 +180,27 @@ class SettingsSyncState {
     changedBy,
     problem,
     problemWith,
-    canUndo,
+    undo,
     sending,
     deletedElsewhere,
     ask,
   );
 }
 
+/// What an undo does besides bringing the settings back: it switches sync
+/// [off] here, or only the one [group], and it reaches the other computers
+/// ([elsewhere]) when they had taken over the settings from here.
+typedef SyncUndo = ({SyncGroup? group, bool off, bool elsewhere});
+
 /// The way back from a change that replaced settings.
 class _Undo {
+  _Undo({required this.group, required this.turnsOff, required this.elsewhere});
+
+  /// The one group that was switched on; null for sync itself.
+  final SyncGroup? group;
+  final bool turnsOff;
+  final bool elsewhere;
+
   late final Future<void> Function(SyncKey? key) run;
 
   /// What was written to the copies since, with its time: what other
@@ -240,6 +254,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Counts builds, so that work begun for another account stops.
   int _generation = 0;
+
+  /// Another one once another account is open. For what is offered on screen
+  /// and still there by then.
+  int get session => _generation;
+
+  /// Counts changes the controllers here report.
+  int _changes = 0;
 
   late Client _client;
   late SharedPreferences _prefs;
@@ -314,6 +335,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     }) {
       _listening.add(
         ref.listen(reader as ProviderListenable<Object?>, (_, _) {
+          _changes++;
           _schedule(changeDelay);
           // The time of the change does not wait that long: the app may be
           // closed before.
@@ -336,12 +358,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Whether switching sync on needs an answer first: there is a copy, and
   /// it is not what this computer has. [lead] as for [turnOn].
-  /// Only the one [group] if given.
+  /// Only the one [group] if given. A copy only a newer Hardline can read
+  /// counts as different: it takes over once this one is updated.
   Future<bool> differs({bool lead = false, SyncGroup? group}) async {
     final key = await ref.read(settingsSyncKeyProvider)(_client);
     if (key == null) return false;
     final groups = group == null ? _allowed(_groups, lead: lead) : {group};
-    return groups.any((group) => _joining(group, key).apply.isNotEmpty);
+    return groups.any(
+      (group) => _tooNew(group) || _joining(group, key).apply.isNotEmpty,
+    );
   }
 
   SyncProblem? get problem => state.problem;
@@ -377,8 +402,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           seenDeletion: _deletion,
           known: {
             if (!useCopy)
-              for (final group in allowed)
-                if (!_tooNew(group)) group: _claim(group, key),
+              for (final group in allowed) group: _claim(group, key),
           },
         ).save(_prefs, _userId);
         _show(verified: true, key: key);
@@ -386,10 +410,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       });
 
   Map<String, KnownItem> _claim(SyncGroup group, SyncKey key) {
-    final copy = _readCopy(group, key)?.items ?? const <String, SyncEntry>{};
+    final copy = _tooNew(group) ? null : _readCopy(group, key)?.items;
     return claimSettings(
-      local: _local(group, copy.keys),
-      copy: copy,
+      local: _local(group, copy?.keys ?? const []),
+      copy: copy ?? const {},
       now: _now(),
     );
   }
@@ -426,7 +450,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         ? settings.isNotEmpty
         : copies.values.any((copy) => copy != null);
     if (!replaces && !(lead && owner != null && owner != _userId)) return;
-    final undo = _Undo();
+    final undo = _Undo(
+      group: only,
+      turnsOff: only == null && !_isOn,
+      elsewhere: !useCopy,
+    );
     var back = false;
     undo.run = (key) async {
       final generation = _generation;
@@ -537,7 +565,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         await _reload();
         final stored = StoredSync.read(_prefs, _userId);
         if (stored == null || !stored.on) return;
-        final replace = on && !useCopy && key != null && !_tooNew(group);
+        final replace = on && !useCopy && key != null;
         if (on && key != null) {
           _rememberFor({group}, key, useCopy: useCopy, only: group);
         }
@@ -681,15 +709,17 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// it too: they write their preference whole, and would put back, as if it
   /// were a new change, every field they still had the old value of.
   Future<void> _reload() async {
+    if (_isOn) _listenToSettings();
     final before = _snapshot();
     await _prefs.reload();
-    // Something stored here while the first was reading is in the second. An
-    // account forgotten meanwhile must not come back from it.
-    int forgets;
+    // Something stored here while one was reading is only in the next: a
+    // changed setting, or an account forgotten meanwhile that must not come
+    // back.
+    int forgets, changes;
     do {
-      forgets = syncForgets;
+      (forgets, changes) = (syncForgets, _changes);
       await _prefs.reload();
-    } while (forgets != syncForgets);
+    } while (forgets != syncForgets || changes != _changes);
     reloadSettings([
       for (final MapEntry(:key, :value) in before.entries)
         if (fingerprint(_prefs.get(key)) != fingerprint(value)) key,
@@ -912,7 +942,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
                 ?.deviceDisplayName,
       problem: problem,
       problemWith: problemWith,
-      canUndo: canUndo,
+      undo: _undos.isEmpty
+          ? null
+          : (
+              group: stored?.groups.contains(_undos.last.group) ?? false
+                  ? _undos.last.group
+                  : null,
+              off: on && _undos.last.turnsOff,
+              elsewhere: _undos.last.elsewhere,
+            ),
       sending: sending || _sending,
       deletedElsewhere: stored?.deletedElsewhere ?? false,
       ask:

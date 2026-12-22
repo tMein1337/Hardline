@@ -38,7 +38,15 @@ class _StorePerComputer extends SharedPreferencesStorePlatform {
   @override
   Future<bool> clear() => _here.clear();
   @override
-  Future<Map<String, Object>> getAll() => _here.getAll();
+  Future<Map<String, Object>> getAll() async {
+    final all = await _here.getAll();
+    await onRead?.call();
+    return all;
+  }
+
+  /// Runs between reading the file and handing out what is in it.
+  static Future<void> Function()? onRead;
+
   @override
   Future<bool> remove(String key) => _here.remove(key);
   @override
@@ -1415,4 +1423,83 @@ void main() {
     final json = jsonDecode(b.prefs.getString('app_theme_v1')!) as Map;
     expect(json['presetId'], 'dark');
   });
+
+  test('sites blocked on two computers at once are both kept', () async {
+    Future<void> site(_Computer c, String domain, {bool allow = false}) =>
+        c.run(() async {
+          c.container
+              .read(linkPreviewPrefsProvider.notifier)
+              .addSite(domain, allow: allow);
+        });
+    Map<String, List<String>> mine(_Computer c) => c._zone.run(() {
+      final group = c.container
+          .read(linkPreviewPrefsProvider)
+          .groups
+          .firstWhere((g) => g.id == 'my-sites');
+      return {'allow': group.allow, 'block': group.block};
+    });
+
+    final a = await computer();
+    await site(a, 'first.org');
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    // Its own are added to those of the other, not lost.
+    await site(b, 'own.org');
+    await b.turnOn(useCopy: true);
+    await a.update();
+    await site(a, 'tracker.org');
+    await site(b, 'other.org');
+    await site(b, 'first.org', allow: true);
+    await a.run(a.sync.refresh);
+    await b.run(b.sync.refresh);
+    for (var i = 0; i < 2; i++) {
+      await a.update();
+      await b.update();
+    }
+    for (final c in [a, b]) {
+      expect(mine(c)['allow'], ['first.org']);
+      expect(
+        mine(c)['block'],
+        unorderedEquals(['own.org', 'tracker.org', 'other.org']),
+      );
+    }
+    final writes = server.writes;
+    await a.update();
+    await b.update();
+    expect(server.writes, writes);
+  });
+
+  test('a change made while the settings are read again is kept', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.run(a.sync.refresh);
+
+    var reads = 0;
+    _StorePerComputer.onRead = () async {
+      if (++reads != 2) return;
+      await b.container.read(chatPrefsProvider.notifier).setShowDeleted(false);
+    };
+    addTearDown(() => _StorePerComputer.onRead = null);
+    await b.update();
+    _StorePerComputer.onRead = null;
+    expect(reads, greaterThan(2));
+    expect(b.chatPrefs.notify, isFalse);
+    expect(b.chatPrefs.showDeleted, isFalse);
+  });
+
+  test(
+    '"Use this computer\'s" holds for what a newer Hardline wrote',
+    () async {
+      server.data[SyncGroup.chat.type] = {'v': 2, 'key': 'key7', 'data': 'x'};
+      final a = await computer(settings: {'chat_prefs_v1': '{"notify":false}'});
+      expect(await a.run(a.sync.differs), isTrue);
+      await a.turnOn(useCopy: false);
+      final known = StoredSync.read(a.prefs, _me)!.known[SyncGroup.chat]!;
+      expect(known['chat_prefs_v1/notify']?.time, greaterThan(1000));
+      expect(server.data[SyncGroup.chat.type]!['v'], 2);
+    },
+  );
 }

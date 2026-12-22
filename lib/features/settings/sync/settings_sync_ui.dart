@@ -5,12 +5,16 @@
 /// it finds synced settings it does not use yet.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/util/time_format.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
+import '../encryption/encryption_setup_dialog.dart';
+import '../encryption/encryption_status.dart';
 import '../settings_screen.dart';
 import '../settings_section.dart';
 import '../widgets/settings_layout.dart';
@@ -127,24 +131,59 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     }
   }
 
+  /// What this session lacks before it can sync, and the way there.
+  Widget _keyRow() {
+    final (hint, action, onPressed) = switch (ref
+        .watch(encryptionStatusProvider)
+        .value) {
+      EncryptionStatus(needsSetup: true) => (
+        l10n.syncNeedsEncryption,
+        l10n.setUpEncryption,
+        () => unawaited(EncryptionSetupDialog.show(context)),
+      ),
+      // Verified, but by an app that did not hand over the keys.
+      EncryptionStatus(needsUnlock: true, ownDeviceSigned: true) => (
+        l10n.syncNeedsRecoveryKey,
+        l10n.useRecoveryKey,
+        () => unawaited(unlockWithRecoveryKey(context, ref)),
+      ),
+      _ => (
+        l10n.syncVerifyFirst,
+        l10n.verify,
+        () => unawaited(
+          SettingsScreen.open(context, section: SettingsSection.sessions),
+        ),
+      ),
+    };
+    return SettingsRow(
+      title: l10n.syncSettings,
+      subtitle: hint,
+      trailing: OutlinedButton(
+        key: const Key('settings_sync_verify'),
+        onPressed: onPressed,
+        child: Text(action),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sync = ref.watch(settingsSyncProvider);
-    if (!sync.verified && !sync.on) {
-      return _verifyRow(context);
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSwitchTile(
-          key: const Key('settings_sync'),
-          value: sync.on,
-          title: l10n.syncSettings,
-          subtitle: _status(sync),
-          onChanged: _busy || (!sync.ready && !sync.on) ? null : _toggle,
-        ),
+        if (sync.verified || sync.on)
+          SettingsSwitchTile(
+            key: const Key('settings_sync'),
+            value: sync.on,
+            title: l10n.syncSettings,
+            subtitle: _status(sync),
+            onChanged: _busy || (!sync.ready && !sync.on) ? null : _toggle,
+          )
+        else
+          _keyRow(),
         if (sync.on) ...[
-          if (!sync.verified) _verifyRow(context),
+          if (!sync.verified) _keyRow(),
           if (sync.peopleOnly)
             SettingsRow(
               title: l10n.syncAllSettings,
@@ -154,7 +193,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
               },
               trailing: OutlinedButton(
                 key: const Key('settings_sync_lead'),
-                onPressed: _busy || !sync.ready
+                onPressed: _busy || !sync.ready || !sync.verified
                     ? null
                     : () => _turnOn(lead: true),
                 child: Text(l10n.useThisAccount),
@@ -174,15 +213,15 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
                   value: sync.groups.contains(group),
                   title: _label(group),
                   subtitle: _hint(group),
-                  onChanged: _busy || !sync.ready
+                  onChanged: _busy || !sync.ready || !sync.verified
                       ? null
                       : (on) => _setGroup(group, on),
                 ),
         ],
-        if (sync.canUndo)
+        if (sync.undo case final undo?)
           SettingsRow(
             title: l10n.settingsFromBefore,
-            subtitle: l10n.settingsFromBeforeHint,
+            subtitle: _undoHint(undo),
             trailing: OutlinedButton(
               key: const Key('settings_sync_undo'),
               onPressed: _busy
@@ -213,17 +252,6 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   }
 }
 
-Widget _verifyRow(BuildContext context) => SettingsRow(
-  title: l10n.syncSettings,
-  subtitle: l10n.syncVerifyFirst,
-  trailing: OutlinedButton(
-    key: const Key('settings_sync_verify'),
-    onPressed: () =>
-        SettingsScreen.open(context, section: SettingsSection.sessions),
-    child: Text(l10n.verify),
-  ),
-);
-
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
     if (!sync.ready) return l10n.syncWaiting;
@@ -250,6 +278,17 @@ String _status(SettingsSyncState sync) {
     _ => l10n.syncStarting,
   };
 }
+
+String _undoHint(SyncUndo undo) => [
+  if (undo.group case final group?)
+    l10n.undoTurnsGroupOff(_label(group))
+  else if (undo.off)
+    l10n.undoTurnsSyncOff
+  else
+    l10n.undoBringsBack,
+  if (undo.elsewhere) l10n.undoElsewhere,
+  l10n.settingsFromBeforeHint,
+].join(' ');
 
 String _label(SyncGroup group) => switch (group) {
   SyncGroup.appearance => l10n.appearance,
@@ -390,7 +429,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
     return;
   }
   await sync.turnOff();
-  _offer(messenger, l10n.syncStaysOff, l10n.turnOnSync, () async {
+  _offer(messenger, sync, l10n.syncStaysOff, l10n.turnOnSync, () async {
     await sync.turnOn(useCopy: true);
     _offerUndo(messenger, sync, l10n.syncedSettingsInUse);
   });
@@ -410,7 +449,7 @@ void _offerUndo(
     SyncProblem.refused => l10n.syncRefused,
     _ => done,
   };
-  _offer(messenger, text, l10n.undo, () => _undo(messenger, sync));
+  _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync));
 }
 
 Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
@@ -421,9 +460,13 @@ Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
   }
   try {
     await sync.undo();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(l10n.settingsAreBack)));
   } catch (error) {
     _offer(
       messenger,
+      sync,
       l10n.couldNotUndoSync('$error'),
       l10n.tryAgain,
       () => _undo(messenger, sync),
@@ -431,19 +474,31 @@ Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
   }
 }
 
-/// Up long enough to see what the other settings look like.
+/// Up long enough to see what the other settings look like, and so perhaps
+/// still there when another account is open. The [action] is not for that one.
 void _offer(
   ScaffoldMessengerState messenger,
+  SettingsSync sync,
   String text,
   String action,
   VoidCallback onPressed,
-) => messenger
-  ..hideCurrentSnackBar()
-  ..showSnackBar(
-    SnackBar(
-      duration: const Duration(seconds: 10),
-      persist: false,
-      content: Text(text),
-      action: SnackBarAction(label: action, onPressed: onPressed),
-    ),
-  );
+) {
+  final session = sync.session;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        persist: false,
+        content: Text(text),
+        action: SnackBarAction(
+          label: action,
+          onPressed: () => sync.session == session
+              ? onPressed()
+              : messenger.showSnackBar(
+                  SnackBar(content: Text(l10n.otherAccountOpen)),
+                ),
+        ),
+      ),
+    );
+}

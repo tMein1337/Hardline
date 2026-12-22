@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../l10n/l10n.dart';
 import '../../../theme/app_theme_state.dart';
 import '../../../theme/palettes.dart';
 import '../../../theme/theme_entry.dart';
@@ -60,12 +61,7 @@ enum SyncGroup {
 /// Preferences compared as a whole.
 const _whole = <SyncGroup, List<String>>{
   SyncGroup.appearance: ['app_layout_v1', 'home_cards_v1', 'space_cards_v1'],
-  SyncGroup.chat: [
-    'emoji_skin_tone_v1',
-    'room_directory_v1',
-    'quiet_hours_v1',
-    'sas_display_v1',
-  ],
+  SyncGroup.chat: ['emoji_skin_tone_v1', 'quiet_hours_v1', 'sas_display_v1'],
   SyncGroup.hotkeys: [
     'call_hotkeys_v1',
     'app_hotkeys_v1',
@@ -113,12 +109,14 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'pinnedBanner',
     ],
     'media_prefs_v1': ['filePreviews', 'autoLoadMb'],
+    'room_directory_v1': ['servers'],
     'link_previews_v1': [
       'normal',
       'encrypted',
       'fallback',
       'allowUnlisted',
       'groups',
+      'mySites',
       'builtInGroups',
       'groupOrder',
     ],
@@ -178,6 +176,7 @@ const _maps = {
   'security_prefs_v1/trustedSites',
   'voice_prefs_v1/users',
   _builtInGroups,
+  _mySites,
   ..._creations,
   ..._sets,
 };
@@ -198,14 +197,20 @@ const _sets = {
   'pinned_dms_v1/entries',
   'pinned_dms_top_v1/entries',
   'activity_prefs_v1/following',
+  'room_directory_v1/servers',
 };
 
 /// Which of the site groups every version brings are switched on. One that
 /// is missing here is from a newer Hardline, not removed.
 const _builtInGroups = 'link_previews_v1/builtInGroups';
 
+/// The sites somebody allowed or blocked themselves, one by one: a site
+/// blocked on one computer must not be forgotten for one allowed on another.
+const _mySites = 'link_previews_v1/mySites';
+
 /// The link preview settings with their site groups taken apart: those
-/// somebody added, the switches of the built-in ones, and the order of all.
+/// somebody added, what is in the one they add single sites to, the switches
+/// of the built-in ones, and the order of all.
 Map<String, Object?> _splitGroups(Map<String, Object?> json) {
   final groups = json['groups'];
   if (groups is! List) return json;
@@ -217,12 +222,26 @@ Map<String, Object?> _splitGroups(Map<String, Object?> json) {
     for (final g in all)
       if (g['builtIn'] == true) g['id']! as String: g['enabled'] != false,
   };
+  List<Object?> sites(String list) => [
+    for (final g in all)
+      if (g['id'] == kMySitesId)
+        if (g[list] case final List<Object?> sites) ...sites,
+  ];
   return {
     ...json,
     'groups': [
       for (final g in all)
-        if (g['builtIn'] != true) g,
+        if (g['id'] == kMySitesId)
+          {...g}
+            ..remove('allow')
+            ..remove('block')
+        else if (g['builtIn'] != true)
+          g,
     ],
+    'mySites': {
+      for (final site in sites('allow')) '$site': 'allow',
+      for (final site in sites('block')) '$site': 'block',
+    },
     'builtInGroups': builtIn,
     'groupOrder': {for (final g in all) g['id'], ...builtIn.keys}.toList(),
   };
@@ -234,13 +253,26 @@ Map<String, Object?> _joinGroups(Map<String, Object?> split) {
   final json = {...split};
   final groups = json.remove('builtInGroups');
   final order = json.remove('groupOrder');
+  final sites = _entries(json.remove('mySites'));
   final all = {
+    if (sites.isNotEmpty)
+      kMySitesId: {'id': kMySitesId, 'name': l10n.mySites, 'enabled': true},
     for (final g in json['groups'] as List<Object?>? ?? const [])
       if (g case {'id': final String id}) id: g,
     if (groups is Map)
       for (final MapEntry(:key, :value) in groups.entries)
         key: {'id': key, 'enabled': value != false, 'builtIn': true},
   };
+  if (all[kMySitesId] case final mine?) {
+    all[kMySitesId] = {
+      ...mine,
+      for (final list in ['allow', 'block'])
+        list: [
+          for (final MapEntry(:key, :value) in sites.entries)
+            if (value == list) key,
+        ],
+    };
+  }
   final ordered = {
     if (order is List)
       for (final id in order) id: ?all.remove(id),
@@ -319,6 +351,7 @@ final Map<String, Map<String, Object?>> kSyncDefaults = {
   'system_prefs_v1': {...const SystemPrefs().toJson(), 'language': null},
   'chat_prefs_v1': const ChatPrefsState().toJson(),
   'media_prefs_v1': const MediaPrefs().toJson(),
+  'room_directory_v1': const {'servers': <String>[]},
   'link_previews_v1': _splitGroups(const LinkPreviewPrefs().toJson()),
   'security_prefs_v1': {
     ...const SecurityPrefsState().toJson(),
@@ -425,8 +458,10 @@ Object? _orStays(Object? value) {
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 
-/// Whether [id] is something somebody made, a theme or a preview template.
-bool isCreation(String id) => _creations.any((c) => id.startsWith('$c/'));
+/// Whether [id] is something somebody made: a theme, a preview template, or
+/// the sites they allow and block.
+bool isCreation(String id) =>
+    {..._creations, _mySites}.any((c) => id.startsWith('$c/'));
 
 /// Whether [value] is of a type this item can hold.
 bool fitsItem(String id, Object? value) {

@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/settings/encryption/encryption_status.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/settings_sync_ui.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
+import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -55,6 +57,9 @@ class _FakeSync extends SettingsSync {
   Object? undoFails;
 
   @override
+  int session = 1;
+
+  @override
   Future<void> undo() async {
     calls.add('undo');
     if (undoFails case final error?) throw error;
@@ -74,9 +79,10 @@ class _FakeSync extends SettingsSync {
 void main() {
   Future<void> show(
     WidgetTester tester,
-    _FakeSync sync, [
+    _FakeSync sync, {
     Widget? child,
-  ]) async {
+    EncryptionStatus status = const EncryptionStatus.unavailable(),
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -84,6 +90,7 @@ void main() {
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           settingsSyncProvider.overrideWith(() => sync),
+          encryptionStatusProvider.overrideWith((_) async => status),
         ],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
@@ -196,7 +203,7 @@ void main() {
     await show(
       tester,
       sync,
-      Consumer(
+      child: Consumer(
         builder: (context, ref, _) => TextButton(
           onPressed: () => askAboutSyncedSettings(context, ref),
           child: const Text('ask'),
@@ -298,6 +305,73 @@ void main() {
     );
     expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
     expect(find.byKey(const Key('settings_sync')), findsOneWidget);
+
+    // Nobody could be asked whose settings to keep.
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    final hotkeys = tester.widget<SettingsSwitchTile>(
+      find.byKey(const Key('settings_sync_hotkeys')),
+    );
+    expect(hotkeys.onChanged, isNull);
+  });
+
+  testWidgets('without the key the copy and the way back stay in reach', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          hasCopy: true,
+          undo: (group: null, off: false, elsewhere: false),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('settings_sync')), findsNothing);
+    expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
+    expect(find.byKey(const Key('settings_sync_undo')), findsOneWidget);
+    expect(find.byKey(const Key('settings_sync_delete')), findsOneWidget);
+  });
+
+  testWidgets('names what the session lacks', (tester) async {
+    for (final (setUp, signed, action) in [
+      (false, false, 'Set up encryption'),
+      (true, true, 'Use recovery key'),
+      (true, false, 'Verify'),
+    ]) {
+      await show(
+        tester,
+        _FakeSync(const SettingsSyncState()),
+        status: EncryptionStatus(
+          available: true,
+          crossSigningEnabled: setUp,
+          secretsCached: false,
+          ownDeviceSigned: signed,
+          keyBackupEnabled: false,
+          hasRecoveryKey: setUp,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(action), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('an offer does nothing to another account', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
+    await tester.pumpAndSettle();
+    sync.session++;
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on true']);
+    expect(find.text('Another account is open now.'), findsOneWidget);
   });
 
   testWidgets('undo stays in the settings after the message is gone', (
@@ -308,12 +382,19 @@ void main() {
         verified: true,
         ready: true,
         on: true,
-        canUndo: true,
+        undo: (group: null, off: true, elsewhere: true),
       ),
     );
     await show(tester, sync);
+    expect(
+      find.textContaining(
+        'turns sync off here. Your other computers go back too.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('settings_sync_undo')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['undo']);
+    expect(find.text('The settings from before are back.'), findsOneWidget);
   });
 }

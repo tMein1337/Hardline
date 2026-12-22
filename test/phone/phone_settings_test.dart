@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,8 @@ import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/device_encryption.dart';
+import 'package:hardline/features/settings/panes/about_pane.dart';
+import 'package:hardline/features/settings/panes/sessions_pane.dart';
 import 'package:hardline/features/settings/sessions_provider.dart';
 import 'package:hardline/features/settings/settings_screen.dart';
 import 'package:hardline/features/settings/settings_section.dart';
@@ -290,5 +293,21 @@ void main() {
     final cross = tester.getRect(find.byKey(const Key('keyword_remove_$word')));
     expect(cross.right, lessThanOrEqualTo(320));
     await close(tester);
+  });
+
+  testWidgets('a page opened from another stays on the one screen', (
+    tester,
+  ) async {
+    await pump(tester, SettingsSection.about);
+    unawaited(
+      SettingsScreen.open(
+        tester.element(find.byType(AboutPane)),
+        section: SettingsSection.sessions,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SettingsScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(SessionsPane), findsOneWidget);
   });
 }

@@ -36,7 +36,14 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
   final SettingsSection? initialSection;
 
+  /// From inside the settings this goes to the [section] there: a second
+  /// screen on top would outlive signing out, which closes one.
   static Future<void> open(BuildContext context, {SettingsSection? section}) {
+    final here = context.findAncestorStateOfType<_SettingsScreenState>();
+    if (here != null) {
+      if (section != null) here._show(section);
+      return Future.value();
+    }
     return Navigator.of(context).push(
       PageRouteBuilder(
         // Opaque: nothing of the shell should show through, and an opaque route
@@ -65,6 +72,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late SettingsSection _section =
       widget.initialSection ?? SettingsSection.account;
+
+  void _show(SettingsSection section) => setState(() => _section = section);
 
   @override
   Widget build(BuildContext context) {
@@ -141,10 +150,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             top: kCardMargin,
             bottom: kCardMargin,
             width: 220,
-            child: _FloatingNav(
-              selected: _section,
-              onSelect: (section) => setState(() => _section = section),
-            ),
+            child: _FloatingNav(selected: _section, onSelect: _show),
           ),
           Positioned(
             left: 220 + kCardMargin * 2 + 4,

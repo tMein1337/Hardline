@@ -2512,7 +2512,15 @@
   "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch.",
   "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern.",
   "settingsFromBefore": "Einstellungen von vorher",
-  "settingsFromBeforeHint": "Bis du das Konto wechselst oder Hardline schließt.",
+  "settingsFromBeforeHint": "Möglich, bis du das Konto wechselst oder Hardline schließt.",
+  "undoBringsBack": "„Rückgängig“ holt sie zurück.",
+  "undoTurnsSyncOff": "„Rückgängig“ holt sie zurück und schaltet den Abgleich hier aus.",
+  "undoTurnsGroupOff": "„Rückgängig“ holt sie zurück und schaltet „{group}“ hier aus.",
+  "undoElsewhere": "Auch deine anderen Computer gehen zurück.",
+  "settingsAreBack": "Die Einstellungen von vorher sind zurück.",
+  "otherAccountOpen": "Inzwischen ist ein anderes Konto offen.",
+  "syncNeedsEncryption": "Richte zuerst die Verschlüsselung ein. Sie schützt die abgeglichene Kopie.",
+  "syncNeedsRecoveryKey": "Diese Sitzung braucht einmal deinen Wiederherstellungsschlüssel.",
   "undoGone": "Das lässt sich nicht mehr rückgängig machen.",
   "syncRefusedGroup": "Dein Homeserver nimmt „{group}“ nicht an, vielleicht wegen der Größe. Du kannst es unten ausschalten."
 }

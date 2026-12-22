@@ -4928,7 +4928,20 @@
   "importSettingsSynced": "Settings sync is on: your other computers take them over too.",
   "laterChangesToo": "From then on, changes here also apply on your other computers.",
   "settingsFromBefore": "Settings from before",
-  "settingsFromBeforeHint": "Until you switch accounts or close Hardline.",
+  "settingsFromBeforeHint": "Possible until you switch accounts or close Hardline.",
+  "undoBringsBack": "Undo brings them back.",
+  "undoTurnsSyncOff": "Undo brings them back and turns sync off here.",
+  "undoTurnsGroupOff": "Undo brings them back and turns \"{group}\" off here.",
+  "@undoTurnsGroupOff": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "undoElsewhere": "Your other computers go back too.",
+  "settingsAreBack": "The settings from before are back.",
+  "otherAccountOpen": "Another account is open now.",
+  "syncNeedsEncryption": "Set up encryption first. It protects the synced copy.",
+  "syncNeedsRecoveryKey": "This session needs your recovery key once.",
   "undoGone": "This can no longer be undone.",
   "syncRefusedGroup": "Your homeserver refuses \"{group}\", perhaps for its size. You can switch it off below.",
   "@syncRefusedGroup": {
