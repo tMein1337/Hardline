@@ -24,6 +24,7 @@ import '../../activity/activity_prefs_state.dart';
 import '../../chat/attachments/media_prefs.dart';
 import '../../chat/backgrounds/chat_background.dart';
 import '../../chat/chat_prefs.dart';
+import '../../chat/link_previews/builtin_templates.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
 import '../../chat/link_previews/site_groups.dart';
 import '../../shell/floating/shell_prefs.dart';
@@ -206,11 +207,16 @@ const _sets = {
   'pinned_dms_top_v1/entries',
   'activity_prefs_v1/following',
   'room_directory_v1/servers',
+  _disabledTemplates,
 };
 
 /// Which of the site groups every version brings are switched on. One that
 /// is missing here is from a newer Hardline, not removed.
 const _builtInGroups = 'link_previews_v1/builtInGroups';
+
+/// Which preview templates are switched off, one by one: a template that
+/// comes along when a computer joins in stays off.
+const _disabledTemplates = 'preview_templates_v1/disabled';
 
 /// The sites somebody allowed or blocked themselves, one by one: a site
 /// blocked on one computer must not be forgotten for one allowed on another.
@@ -518,9 +524,13 @@ bool isMapField(String name) => _maps.contains(name);
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 
 /// Whether [id] is something somebody made: a theme, a preview template, or
-/// the sites they allow and block.
+/// the sites they allow and block, or that their template is off.
 bool isCreation(String id) =>
-    {..._creations, _mySites}.any((c) => id.startsWith('$c/'));
+    {..._creations, _mySites}.any((c) => id.startsWith('$c/')) ||
+    id.startsWith('$_disabledTemplates/') &&
+        !builtInTemplateSources.containsKey(
+          id.substring(_disabledTemplates.length + 1),
+        );
 
 /// Whether [value] is of a type this item can hold.
 bool fitsItem(String id, Object? value) {

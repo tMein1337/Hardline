@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/encryption/encryption_status.dart';
+import 'package:hardline/features/settings/settings_screen.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/settings_sync_ui.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
@@ -217,6 +218,7 @@ void main() {
         groups: {SyncGroup.people},
         peopleOnly: true,
         leader: '@a:example.org',
+        leaderGroups: {SyncGroup.appearance},
       ),
     );
     await show(tester, sync);
@@ -224,7 +226,12 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_sync_lead')));
     await tester.pumpAndSettle();
     expect(sync.calls, isEmpty);
-    expect(find.textContaining('stop following @a:example.org'), findsOne);
+    expect(
+      find.textContaining(
+        'No longer synced through @a:example.org here: Appearance.',
+      ),
+      findsOne,
+    );
     await tester.tap(find.byKey(const Key('settings_sync_lead_confirm')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['on true lead']);
@@ -342,6 +349,7 @@ void main() {
         verified: true,
         ready: true,
         groups: {SyncGroup.appearance, SyncGroup.people},
+        copies: {SyncGroup.appearance, SyncGroup.people},
         leader: '@a:example.org',
       ),
       different: true,
@@ -467,6 +475,7 @@ void main() {
         verified: true,
         ready: true,
         groups: {SyncGroup.appearance, SyncGroup.people},
+        copies: {SyncGroup.appearance, SyncGroup.people},
       ),
       different: true,
     )..problemAfter = SyncProblem.refused;
@@ -523,5 +532,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_sync_verify')), findsNothing);
     expect(find.textContaining('Encryption is unavailable'), findsOneWidget);
+  });
+
+  testWidgets('tells what is replaced from what is only added', (tester) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          groups: {SyncGroup.appearance, SyncGroup.privacy},
+          copies: {SyncGroup.appearance},
+        ),
+        different: true,
+      ),
+    );
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('replace: Appearance.'), findsOneWidget);
+    expect(
+      find.textContaining('taken from this computer: Privacy.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('signing out waits for the last changes, and asks if they fail', (
+    tester,
+  ) async {
+    SignOutChoice? choice;
+    final sent = Completer<bool>();
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async =>
+              choice = await confirmSignOut(context, send: () => sent.future),
+          child: const Text('out'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sign_out_confirm')));
+    await tester.pump();
+    expect(find.textContaining('Saving to your homeserver'), findsOneWidget);
+    sent.complete(false);
+    await tester.pumpAndSettle();
+    expect(choice, isNull);
+    expect(find.textContaining('will not get them'), findsOneWidget);
+    await tester.tap(find.text('Log out anyway'));
+    await tester.pumpAndSettle();
+    expect(choice, isNotNull);
   });
 }

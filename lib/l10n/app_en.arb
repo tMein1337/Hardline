@@ -4850,10 +4850,11 @@
   "syncStarting": "Up to date.",
   "syncWaiting": "Waiting for your homeserver.",
   "syncRefused": "Your homeserver did not accept the settings.",
-  "syncFollowsOther": "Themes, chat and calls sync through {account} here, while it is open.",
+  "syncFollowsOther": "Synced through {account}, while it is open: {groups}.",
   "@syncFollowsOther": {
     "placeholders": {
-      "account": {}
+      "account": {},
+      "groups": {}
     }
   },
   "whatToSync": "What to sync",
@@ -4883,7 +4884,7 @@
   "syncStaysOff": "Sync stays off here.",
   "turnOnSync": "Turn on",
   "syncAllSettings": "Only pinned chats and people",
-  "syncFollowsNobody": "Themes, chat and calls stay on this computer.",
+  "syncFollowsNobody": "Themes, chat, privacy and calls stay on this computer.",
   "useThisAccount": "Use this account",
   "syncOutdated": "Some settings need a newer Hardline.",
   "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
@@ -4913,10 +4914,11 @@
       "group": {}
     }
   },
-  "noLongerFollows": "Themes, chat and calls stop following {account} here.",
+  "noLongerFollows": "No longer synced through {account} here: {groups}.",
   "@noLongerFollows": {
     "placeholders": {
-      "account": {}
+      "account": {},
+      "groups": {}
     }
   },
   "signOutRemovesSynced": "This browser goes back to its settings from before sync, for its other accounts too. Changes missing from the synced copy are lost.",
@@ -4941,6 +4943,12 @@
   "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
   "deleteSyncedCopyBrowser": "This browser goes back to its settings from before sync when you log out.",
   "syncedCopyGoesToo": "The synced copy of your settings goes too.",
+  "useSyncedAdds": "Not in the synced copy yet, so taken from this computer: {groups}.",
+  "@useSyncedAdds": {"placeholders": {"groups": {}}},
+  "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
+  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them.",
+  "logOutAnyway": "Log out anyway",
+  "switchUnsent": "Your last settings changes are not in the synced copy yet, and switching logs this account out. Switch again to go on without them.",
   "syncInterrupted": "Not finished: another account was opened meanwhile.",
   "deletingSyncedCopy": "Deleting…",
   "syncedCopyLeft": "Sync is off on all your computers, but part of the copy could not be deleted: {error}",

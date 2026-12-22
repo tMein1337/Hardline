@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
+import 'package:hardline/features/chat/link_previews/builtin_templates.dart';
 import 'package:hardline/features/chat/link_previews/link_preview_prefs.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
@@ -1744,5 +1745,60 @@ void main() {
     await a.chat((p) => p.copyWith(notify: true));
     server.refuse = Exception('offline');
     expect(await a.run(a.sync.flush), isFalse);
+  });
+
+  test('knows what the copy does not have yet', () async {
+    bool pending(_Computer c, String user) =>
+        StoredSync.read(c.prefs, user)!.pending;
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.run(a.sync.refresh);
+    expect(pending(a, _me), isFalse);
+    server.refuse = Exception('offline');
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.run(a.sync.refresh);
+    expect(pending(a, _me), isTrue);
+    server.refuse = null;
+    await a.run(a.sync.refresh);
+    expect(pending(a, _me), isFalse);
+
+    // Changed while another account is open.
+    a.stop();
+    running.remove(a);
+    final work = await computer(me: _work, sharing: a);
+    await work.chat((p) => p.copyWith(notify: true));
+    await work.run(work.sync.refresh);
+    expect(pending(work, _me), isTrue);
+    expect(work.state.leaderGroups, contains(SyncGroup.privacy));
+    expect(work.state.leaderGroups, isNot(contains(SyncGroup.people)));
+  });
+
+  test('a template switched off stays off when a computer joins', () async {
+    String templates(String id, List<String> disabled) => jsonEncode({
+      'order': [id],
+      'disabled': disabled,
+      'imported': [
+        {'id': id, 'text': '{}'},
+      ],
+    });
+    final a = await computer(
+      settings: {'preview_templates_v1': templates('imported-1', [])},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'preview_templates_v1': templates('imported-2', [
+          'imported-2',
+          builtInTemplateSources.keys.first,
+        ]),
+      },
+    );
+    await b.turnOn(useCopy: true);
+    await a.update();
+    for (final c in [a, b]) {
+      final json = jsonDecode(c.prefs.getString('preview_templates_v1')!);
+      expect((json as Map)['disabled'], ['imported-2']);
+      expect(json['imported'], hasLength(2));
+    }
   });
 }

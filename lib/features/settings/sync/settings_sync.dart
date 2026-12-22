@@ -97,6 +97,8 @@ class SettingsSyncState {
     this.groups = const {},
     this.peopleOnly = false,
     this.leader,
+    this.leaderGroups = const {},
+    this.copies = const {},
     this.hasCopy = false,
     this.changedAt,
     this.changedBy,
@@ -123,6 +125,13 @@ class SettingsSyncState {
 
   /// The other account they follow, if any.
   final String? leader;
+
+  /// The groups of shared settings that follow [leader].
+  final Set<SyncGroup> leaderGroups;
+
+  /// The groups there is a synced copy of. The others start with what the
+  /// first computer to sync them has.
+  final Set<SyncGroup> copies;
 
   /// Whether the homeserver has anything to delete, sync on or not.
   final bool hasCopy;
@@ -158,6 +167,8 @@ class SettingsSyncState {
       setEquals(other.groups, groups) &&
       other.peopleOnly == peopleOnly &&
       other.leader == leader &&
+      setEquals(other.leaderGroups, leaderGroups) &&
+      setEquals(other.copies, copies) &&
       other.hasCopy == hasCopy &&
       other.changedAt == changedAt &&
       other.changedBy == changedBy &&
@@ -176,6 +187,8 @@ class SettingsSyncState {
     Object.hashAllUnordered(groups),
     peopleOnly,
     leader,
+    Object.hashAllUnordered(leaderGroups),
+    Object.hashAllUnordered(copies),
     hasCopy,
     changedAt,
     changedBy,
@@ -832,6 +845,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (failure case (final error, final group)?) {
         _failed(error, group);
       } else {
+        final stored = StoredSync.read(_prefs, _userId);
+        if (!again && stored != null && stored.pending) {
+          await stored.copyWith(pending: false).save(_prefs, _userId);
+          if (generation != _generation) return;
+        }
         _done(key, problem);
       }
       if (again) _schedule();
@@ -904,7 +922,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         known[group] = noted;
         changed = true;
       }
-      if (changed) await stored.copyWith(known: known).save(_prefs, userId);
+      if (changed) {
+        await stored.copyWith(known: known, pending: true).save(_prefs, userId);
+      }
     }
   }
 
@@ -1019,6 +1039,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       }
     }
     if (!_isOn) return;
+    if (current.pending != uploads.isNotEmpty) {
+      current = current.copyWith(pending: uploads.isNotEmpty);
+      await current.save(_prefs, _userId);
+      if (generation != _generation) return;
+    }
     final problem = outdated ? SyncProblem.outdated : null;
     if (_sending) {
       // Compared again once that has arrived.
@@ -1100,6 +1125,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       groups: _groups,
       peopleOnly: on && owner != _userId,
       leader: others ? owner : null,
+      leaderGroups: others
+          ? (StoredSync.read(_prefs, owner)?.groups ?? const <SyncGroup>{})
+                .difference({SyncGroup.people})
+          : const {},
+      copies: {
+        for (final group in SyncGroup.values)
+          if (key != null)
+            if (_tooNew(group) || _readCopy(group, key) != null) group,
+      },
       hasCopy: SyncGroup.values.any(_hasCopy),
       changedAt: latest == null
           ? (problem == null ? null : state.changedAt)

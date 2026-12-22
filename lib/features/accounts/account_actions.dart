@@ -119,13 +119,21 @@ class AccountActions extends Notifier<AccountActionState> {
     // account without a window and might open one that another window has.
     if (ref.read(isAccountWindowProvider)) return;
 
+    final leaving = ref.read(activeClientProvider).storageKey;
     state = AccountActionState(
       busy: true,
       message: l10n.openingLabel(target.label),
     );
     try {
+      // In a browser that ends an account that does not stay, and with it
+      // what it has not sent. Said once; the next time counts.
+      final lost = !await _sendSettings() && kIsWeb && !staysLoggedIn(leaving);
+      if (lost && _saidUnsent != leaving) {
+        _saidUnsent = leaving;
+        state = AccountActionState(error: l10n.switchUnsent);
+        return;
+      }
       await _leaveCall();
-      await _sendSettings();
       await ref.read(activeClientProvider.notifier).swapTo(storageKey);
       await ref.read(accountRegistryProvider.notifier).setActive(storageKey);
       _resetSelection();
@@ -192,6 +200,7 @@ class AccountActions extends Notifier<AccountActionState> {
     state = AccountActionState(busy: true, message: l10n.signing);
     try {
       await _leaveCall();
+      await _sendSettings();
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -292,7 +301,11 @@ class AccountActions extends Notifier<AccountActionState> {
     final registry = ref.read(accountRegistryProvider);
     final existing = registry.byKey(active.storageKey);
 
-    if (existing == null) {
+    // The session of another account ended here, and this one took its place.
+    if (existing != null && existing.userId != userId) {
+      await forgetSync(ref.read(prefsProvider), existing.userId);
+    }
+    if (existing == null || existing.userId != userId) {
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -475,14 +488,18 @@ class AccountActions extends Notifier<AccountActionState> {
     await deleteAccountSettings(prefs, userId);
   }
 
+  /// The account whose unsent settings were spoken of already.
+  String? _saidUnsent;
+
   /// Sends the last changes to the synced copy while the account is still
-  /// there. In a browser they may be nowhere else afterwards.
-  Future<void> _sendSettings() async {
+  /// there. In a browser they may be nowhere else afterwards. False when they
+  /// did not arrive.
+  Future<bool> _sendSettings() async {
     final userId = ref.read(clientProvider).userID;
-    if (userId == null) return;
-    if (StoredSync.read(ref.read(prefsProvider), userId)?.on ?? false) {
-      await ref.read(settingsSyncProvider.notifier).flush();
-    }
+    if (userId == null) return true;
+    final stored = StoredSync.read(ref.read(prefsProvider), userId);
+    if (stored == null || !stored.on) return true;
+    return ref.read(settingsSyncProvider.notifier).flush();
   }
 
   void dismissError() => state = state.copyWith(clearError: true);

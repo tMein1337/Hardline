@@ -29,6 +29,7 @@ class StoredSync {
     this.leads = false,
     this.taken = const {},
     this.deletedElsewhere = false,
+    this.pending = false,
   });
 
   /// False also stands for "asked, and answered no".
@@ -53,12 +54,16 @@ class StoredSync {
   /// made here.
   final bool deletedElsewhere;
 
+  /// Whether something was changed here that the copy does not have yet.
+  final bool pending;
+
   StoredSync copyWith({
     bool? on,
     Set<SyncGroup>? groups,
     Map<SyncGroup, Map<String, KnownItem>>? known,
     bool? leads,
     Set<SyncGroup>? taken,
+    bool? pending,
   }) => StoredSync(
     on: on ?? this.on,
     groups: groups ?? this.groups,
@@ -67,6 +72,7 @@ class StoredSync {
     leads: leads ?? this.leads,
     taken: taken ?? this.taken,
     deletedElsewhere: deletedElsewhere,
+    pending: pending ?? this.pending,
   );
 
   /// As it is with [group] switched off. What is known about it is forgotten:
@@ -108,6 +114,7 @@ class StoredSync {
         leads: json['leads'] == true,
         taken: groups(json['taken']),
         deletedElsewhere: json['deletedElsewhere'] == true,
+        pending: json['pending'] == true,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -130,6 +137,7 @@ class StoredSync {
       'deletion': ?seenDeletion,
       if (leads) 'leads': true,
       if (deletedElsewhere) 'deletedElsewhere': true,
+      if (pending) 'pending': true,
       if (taken.isNotEmpty) 'taken': [for (final group in taken) group.name],
     }),
   );

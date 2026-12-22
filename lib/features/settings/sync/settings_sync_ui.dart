@@ -62,7 +62,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final leader = ref.read(settingsSyncProvider).leader;
     if (!await sync.differs(lead: lead)) {
       if (!mounted) return;
-      if (lead && leader != null && !await _confirmLead(context, leader)) {
+      if (lead &&
+          leader != null &&
+          !await _confirmLead(context, ref.read(settingsSyncProvider))) {
         return;
       }
       final undo = await sync.turnOn(useCopy: true, lead: lead);
@@ -214,7 +216,10 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
             SettingsRow(
               title: l10n.syncAllSettings,
               subtitle: switch (sync.leader) {
-                final leader? => l10n.syncFollowsOther(leader),
+                final leader? => l10n.syncFollowsOther(
+                  leader,
+                  _labels(sync.leaderGroups),
+                ),
                 null => l10n.syncFollowsNobody,
               },
               trailing: OutlinedButton(
@@ -293,7 +298,9 @@ String _status(SettingsSyncState sync) {
   if (!sync.on) {
     if (!sync.ready) return l10n.syncWaiting;
     // Sync is off, and what is changed here travels all the same.
-    if (sync.leader case final leader?) return l10n.syncFollowsOther(leader);
+    if (sync.leader case final leader?) {
+      return l10n.syncFollowsOther(leader, _labels(sync.leaderGroups));
+    }
     return sync.deletedElsewhere
         ? l10n.syncDeletedElsewhere
         : l10n.syncSettingsHint;
@@ -315,6 +322,11 @@ String _status(SettingsSyncState sync) {
     _ => l10n.syncStarting,
   };
 }
+
+String _labels(Set<SyncGroup> groups) => [
+  for (final group in SyncGroup.values)
+    if (groups.contains(group)) _label(group),
+].join(', ');
 
 String _undoHint(SyncUndo undo) => [
   if (undo.group case final group?)
@@ -345,8 +357,8 @@ String _hint(SyncGroup group) => switch (group) {
   SyncGroup.people => l10n.syncPeopleHint,
 };
 
-/// Asks before the shared settings stop following [leader].
-Future<bool> _confirmLead(BuildContext context, String leader) async =>
+/// Asks before the shared settings stop following another account.
+Future<bool> _confirmLead(BuildContext context, SettingsSyncState sync) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -355,7 +367,7 @@ Future<bool> _confirmLead(BuildContext context, String leader) async =>
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Text(
-            l10n.noLongerFollows(leader),
+            l10n.noLongerFollows(sync.leader ?? '', _labels(sync.leaderGroups)),
             style: context.text.subtitle,
           ),
         ),
@@ -388,70 +400,70 @@ Future<bool?> _ask(
   SyncGroup? group,
   bool lead = false,
   bool afterSignIn = false,
-}) => showDialog<bool>(
-  context: context,
-  barrierDismissible: !afterSignIn,
-  builder: (context) => AlertDialog(
-    backgroundColor: context.colors.floatingSurface,
-    title: Text(l10n.useSyncedQuestion, style: context.text.title),
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: Text(
-        [
-          if (group == null)
-            ?switch ((sync.changedAt, sync.changedBy)) {
-              (final at?, final by?) => l10n.syncedLastChangedOn(
-                formatMessageTimestamp(at),
-                by,
-              ),
-              (final at?, _) => l10n.syncedLastChanged(
-                formatMessageTimestamp(at),
-              ),
-              _ => null,
-            },
-          l10n.useSyncedReplacesGroup(
-            [
-              for (final one in SyncGroup.values)
-                if (group == null
-                    ? sync.groups.contains(one) &&
-                          _mayFollow(sync, lead: lead).contains(one)
-                    : one == group)
-                  _label(one),
-            ].join(', '),
-          ),
-          if (lead)
-            if (sync.leader case final other?) l10n.noLongerFollows(other),
-          if (afterSignIn) l10n.laterChangesToo,
-          if (!afterSignIn) '\n${l10n.useThisComputersHint}',
-        ].join(' ').replaceAll(' \n', '\n\n'),
-        style: context.text.subtitle,
-      ),
-    ),
-    actions: [
-      if (!afterSignIn)
-        TextButton(
-          key: const Key('settings_sync_ask_cancel'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            l10n.cancel,
-            style: TextStyle(color: context.colors.textMuted),
-          ),
-        ),
-      OutlinedButton(
-        key: const Key('settings_sync_ask_no'),
-        onPressed: () => Navigator.of(context).pop(false),
+}) {
+  final asked = group == null
+      ? sync.groups.intersection(_mayFollow(sync, lead: lead))
+      : {group};
+  final copies = group == null ? sync.copies : asked;
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: !afterSignIn,
+    builder: (context) => AlertDialog(
+      backgroundColor: context.colors.floatingSurface,
+      title: Text(l10n.useSyncedQuestion, style: context.text.title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
         child: Text(
-          afterSignIn ? l10n.notOnThisComputer : l10n.useThisComputers,
+          [
+            if (group == null)
+              ?switch ((sync.changedAt, sync.changedBy)) {
+                (final at?, final by?) => l10n.syncedLastChangedOn(
+                  formatMessageTimestamp(at),
+                  by,
+                ),
+                (final at?, _) => l10n.syncedLastChanged(
+                  formatMessageTimestamp(at),
+                ),
+                _ => null,
+              },
+            l10n.useSyncedReplacesGroup(_labels(asked.intersection(copies))),
+            if (asked.difference(copies) case final rest when rest.isNotEmpty)
+              l10n.useSyncedAdds(_labels(rest)),
+            if (lead)
+              if (sync.leader case final other?)
+                l10n.noLongerFollows(other, _labels(sync.leaderGroups)),
+            if (afterSignIn) l10n.laterChangesToo,
+            if (!afterSignIn) '\n${l10n.useThisComputersHint}',
+          ].join(' ').replaceAll(' \n', '\n\n'),
+          style: context.text.subtitle,
         ),
       ),
-      FilledButton(
-        key: const Key('settings_sync_ask_yes'),
-        onPressed: () => Navigator.of(context).pop(true),
-        child: Text(l10n.useSynced),
-      ),
-    ],
-  ),
-);
+      actions: [
+        if (!afterSignIn)
+          TextButton(
+            key: const Key('settings_sync_ask_cancel'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              l10n.cancel,
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+          ),
+        OutlinedButton(
+          key: const Key('settings_sync_ask_no'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(
+            afterSignIn ? l10n.notOnThisComputer : l10n.useThisComputers,
+          ),
+        ),
+        FilledButton(
+          key: const Key('settings_sync_ask_yes'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l10n.useSynced),
+        ),
+      ],
+    ),
+  );
+}
 
 /// The question on a computer that found synced settings after signing in.
 /// Asked once; the switch in the settings stays for later.
@@ -573,11 +585,23 @@ Future<SignOutChoice?> askSignOut(
   WidgetRef ref, {
   required String userId,
   String? account,
-}) => confirmSignOut(
-  context,
-  account: account,
-  removesSynced: resetsBrowser(ref, userId),
-);
+}) {
+  final stored = StoredSync.read(ref.read(prefsProvider), userId);
+  final synced = stored?.on ?? false;
+  return confirmSignOut(
+    context,
+    account: account,
+    removesSynced: resetsBrowser(ref, userId),
+    // The last changes go first: afterwards they may be nowhere else. Those
+    // of an account that is not open can only be sent by opening it.
+    send: synced && account == null
+        ? ref.read(settingsSyncProvider.notifier).flush
+        : null,
+    unsent: synced && account != null && stored!.pending
+        ? l10n.signOutUnsentOther
+        : null,
+  );
+}
 
 /// Whether this browser goes back to its settings from before sync when
 /// [userId] goes.
