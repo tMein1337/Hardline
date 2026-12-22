@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
+import 'package:hardline/features/chat/mentions.dart';
 import 'package:hardline/features/chat/message_grouping.dart';
 import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
@@ -22,6 +25,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/fake_matrix.dart';
 
 const _room = '!room:example.org';
+
+/// Takes messages without a timeline to put them in.
+class _Sink extends TimelineController {
+  _Sink(Client client) : super(client: client, roomId: _room);
+
+  @override
+  Future<void> send(
+    String text, {
+    List<MentionCandidate> candidates = const [],
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async {}
+}
 
 void main() {
   group('composerSendNote', () {
@@ -139,6 +155,7 @@ void main() {
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
+          timelineControllerProvider.overrideWith((ref, _) => _Sink(client)),
         ],
       );
       addTearDown(container.dispose);
@@ -304,6 +321,27 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
         await tester.pump();
         expect(text(tester), 'hey :smile');
+      });
+
+      testWidgets('Ctrl+Backspace deletes the emoji', (tester) async {
+        await pump(tester);
+        await type(tester, 'hey :smile');
+        await type(tester, 'hey :smile:');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        expect(text(tester), isNot(contains(':')));
+      });
+
+      testWidgets('sending closes the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'hello :smi');
+        expect(find.byKey(card), findsOneWidget);
+        await tester.tap(find.byKey(const Key('composer_send')));
+        await tester.pump();
+        expect(text(tester), isEmpty);
+        expect(find.byKey(card), findsNothing);
       });
 
       testWidgets('uses the skin tone of the picker', (tester) async {

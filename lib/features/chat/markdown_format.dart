@@ -78,6 +78,24 @@ final _extensions = md.ExtensionSet(
   ],
 );
 
+/// Whether something written after [before] would be inside code: a code
+/// block, or backticks or maths that are open and may yet be closed.
+bool endsInMarkdownCode(String before) {
+  const mark = '\u{E010}';
+  bool marked(md.Node node, {required bool inCode}) => switch (node) {
+    md.Element() => (node.children ?? const []).any(
+      (child) => marked(child, inCode: inCode || node.tag == 'code'),
+    ),
+    _ => inCode && node.textContent.contains(mark),
+  };
+  return ['', '`', '``', '```', r'$$'].any(
+    (closing) => md.Document(
+      extensionSet: _extensions,
+      inlineSyntaxes: [_MathsSyntax()],
+    ).parse('$before$mark$closing').any((node) => marked(node, inCode: false)),
+  );
+}
+
 /// Private-use characters around a mention's index while Markdown runs, so a
 /// name like `@snake_case_fan` is not read as emphasis.
 const _tokenStart = '';

@@ -8,9 +8,11 @@
 // too old for.
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md show emojis;
 
 import 'emoji_data.dart';
+import 'markdown_format.dart';
 
 /// An emoji offered for the `:…` being typed.
 ///
@@ -24,7 +26,40 @@ const _newer = {
   'saluting_face': '🫡',
 };
 
-const _emojis = {...md.emojis, ..._newer};
+/// Every name to its emoji, spelled the way every platform draws it.
+///
+/// The package's list leaves the variation selector out in places, which shows
+/// a plain symbol instead of the emoji, and has it in others where it breaks a
+/// sequence apart.
+final Map<String, String> _emojis = {
+  for (final MapEntry(key: name, value: emoji) in {
+    ...md.emojis,
+    ..._newer,
+  }.entries)
+    name: _spelled(emoji),
+};
+
+String _spelled(String emoji) {
+  final bare = emoji.replaceAll('\u{FE0F}', '');
+  // A flag is two letters and nothing between them.
+  if (_flag.hasMatch(bare)) return bare.replaceAll('\u{200D}', '');
+  return bare.replaceAllMapped(_textByDefault, (m) => '${m[0]}\u{FE0F}');
+}
+
+final _flag = RegExp('^[\u{1F1E6}-\u{1F1FF}]', unicode: true);
+
+/// What Unicode draws as text unless U+FE0F follows (emoji-test.txt).
+final _textByDefault = RegExp(
+  '['
+  '#*0123456789©®‼⁉™ℹ↔↕↖↗↘↙↩↪⌨⏏⏭⏮⏯⏱⏲⏸⏹⏺Ⓜ▪▫▶'
+  '◀◻◼☀☁☂☃☄☎☑☘☝☠☢☣☦☪☮☯☸☹☺♀♂♟♠♣♥♦♨♻♾⚒⚔⚕⚖⚗⚙⚛⚜'
+  '⚠⚧⚰⚱⛈⛏⛑⛓⛩⛰⛱⛴⛷⛸⛹✂✈✉✌✍✏✒✔✖✝✡✳✴❄❇❣❤➡⤴⤵⬅⬆⬇〰〽'
+  '㊗㊙🅰🅱🅾🅿🈂🈷🌡🌤🌥🌦🌧🌨🌩🌪🌫🌬🌶🍽🎖🎗🎙🎚🎛🎞🎟🏋🏌🏍🏎🏔🏕🏖🏗🏘🏙🏚🏛🏜'
+  '🏝🏞🏟🏳🏵🏷🐿👁📽🕉🕊🕯🕰🕳🕴🕵🕶🕷🕸🕹🖇🖊🖋🖌🖍🖐🖥🖨🖱🖲🖼🗂🗃🗄🗑🗒🗓🗜🗝🗞'
+  '🗡🗣🗨🗯🗳🗺🛋🛍🛎🛏🛠🛡🛢🛣🛤🛥🛩🛰🛳'
+  ']',
+  unicode: true,
+);
 
 /// The emoji called [name], without its colons, or null.
 String? emojiNamed(String name) => _emojis[name.toLowerCase()];
@@ -68,15 +103,26 @@ String? emojiShortcode(String emoji) {
 ({String query, int start})? emojiQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   final match = _open.firstMatch(text.substring(0, cursor));
-  if (match == null || _inCode(text, match.start)) return null;
+  if (match == null || endsInMarkdownCode(text.substring(0, match.start))) {
+    return null;
+  }
   return (query: match[1]!.toLowerCase(), start: match.start);
 }
 
 final _open = RegExp(
-  r'(?<![\p{L}\p{N}:/]):([a-z0-9_+-]{2,})$',
+  '$_before:([a-z0-9_+-]{2,})\$',
   caseSensitive: false,
   unicode: true,
 );
+
+final _closed = RegExp(
+  '$_before:([a-z0-9_+-]+):',
+  caseSensitive: false,
+  unicode: true,
+);
+
+/// What may not come before the first colon.
+const _before = r'(?<![\p{L}\p{N}:/])';
 
 /// The emoji worth offering for [query], best first and each only once.
 ///
@@ -147,24 +193,56 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   );
 }
 
+/// [body] as it was shown, when names were still turned into emoji on sending.
+///
+/// Such a message has `:rocket:` in its body and the emoji only in [html].
+/// Loaded for an edit as it is, it would lose the emoji.
+String withSentEmoji(String body, String? html) {
+  if (html == null || !body.contains(':')) return body;
+  final shown = _bare(html);
+  return body.replaceAllMapped(_sent, (match) {
+    final emoji = emojiNamed(match[1]!);
+    if (emoji == null ||
+        html.contains(match[0]!) ||
+        !shown.contains(_bare(emoji)) ||
+        endsInMarkdownCode(body.substring(0, match.start))) {
+      return match[0]!;
+    }
+    return emoji;
+  });
+}
+
+final _sent = RegExp(':([a-z0-9_+-]+):');
+
 /// Turns `:name:` into its emoji as the second colon is typed, and back again
 /// when the very next thing is a Backspace.
 ///
 /// Only typing does it. Text that is pasted, or put in by the app, stays as it
 /// is.
 class EmojiShortcodeFormatter extends TextInputFormatter {
-  EmojiShortcodeFormatter({required this.decorate});
+  /// For the field of [controller].
+  EmojiShortcodeFormatter({
+    required TextEditingController controller,
+    required this.decorate,
+  }) {
+    // Sending, an edit or a pick from a list set the text past [formatEditUpdate],
+    // and moving the caret away ends it too.
+    controller.addListener(() {
+      final last = _last;
+      if (last != null &&
+          (controller.text != last.text ||
+              controller.selection !=
+                  TextSelection.collapsed(offset: last.end))) {
+        _last = null;
+      }
+    });
+  }
 
   /// Puts the chosen skin tone on an emoji.
   final String Function(String emoji) decorate;
 
   /// The last replacement, for as long as nothing else has changed the text.
   ({TextEditingValue typed, String text, int start, int end})? _last;
-
-  static final _closed = RegExp(
-    r'(?<!:):([a-z0-9_+-]+):$',
-    caseSensitive: false,
-  );
 
   @override
   TextEditingValue formatEditUpdate(
@@ -176,13 +254,20 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     if (newValue.text == oldValue.text) return newValue;
     _last = null;
 
+    // With a modifier it is "delete word" or an undo, and means what it says.
     if (last != null &&
-        oldValue.text == last.text &&
-        oldValue.selection == TextSelection.collapsed(offset: last.end) &&
+        !_modifierPressed &&
         newValue.text == last.text.replaceRange(last.start, last.end, '')) {
       return last.typed;
     }
     return _replace(oldValue, newValue) ?? newValue;
+  }
+
+  static bool get _modifierPressed {
+    final keyboard = HardwareKeyboard.instance;
+    return keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed;
   }
 
   TextEditingValue? _replace(
@@ -198,16 +283,13 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
       return null;
     }
 
-    final match = _closed.firstMatch(text.substring(0, caret));
-    if (match == null) return null;
-    final name = match[1]!;
+    final match = _closed.allMatches(text.substring(0, caret)).lastOrNull;
+    if (match == null || match.end != caret) return null;
     final start = match.start;
-    // `1:100:` is a scale or a time, not a hundred points.
-    if (start > 0 && _digits.hasMatch(name) && _digit(text, start - 1)) {
+    final emoji = emojiNamed(match[1]!);
+    if (emoji == null || endsInMarkdownCode(text.substring(0, start))) {
       return null;
     }
-    final emoji = emojiNamed(name);
-    if (emoji == null || _inCode(text, start)) return null;
 
     final shown = decorate(emoji);
     final end = start + shown.length;
@@ -223,42 +305,4 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
       selection: TextSelection.collapsed(offset: end),
     );
   }
-
-  static final _digits = RegExp(r'^\d+$');
-
-  static bool _digit(String text, int at) {
-    final unit = text.codeUnitAt(at);
-    return unit >= 0x30 && unit <= 0x39;
-  }
 }
-
-/// Whether [at] is inside Markdown code: a fenced block that is still open
-/// there, or a run of backticks not closed yet on the same line.
-bool _inCode(String text, int at) {
-  final lines = text.substring(0, at).split('\n');
-  String? fence;
-  for (final line in lines.take(lines.length - 1)) {
-    final mark = _fence.firstMatch(line)?[1];
-    if (mark == null) continue;
-    if (fence == null) {
-      fence = mark;
-    } else if (mark.startsWith(fence)) {
-      fence = null;
-    }
-  }
-  if (fence != null) return true;
-
-  int? open;
-  for (final run in _backticks.allMatches(lines.last)) {
-    final length = run.end - run.start;
-    if (open == null) {
-      open = length;
-    } else if (open == length) {
-      open = null;
-    }
-  }
-  return open != null;
-}
-
-final _fence = RegExp(r'^ {0,3}(`{3,}|~{3,})');
-final _backticks = RegExp('`+');

@@ -135,8 +135,9 @@ class SuggestionCard extends StatelessWidget {
   }
 }
 
-/// The title, and the detail in whatever room it leaves: the detail is cut
-/// short before the title is.
+/// The title, and the detail in whatever room it leaves. The detail is cut
+/// short before the title is, but never gone: it may be all that tells two
+/// people of one name apart.
 class _NameAndDetail extends StatelessWidget {
   const _NameAndDetail({required this.suggestion});
 
@@ -158,7 +159,7 @@ class _NameAndDetail extends StatelessWidget {
       builder: (context, constraints) => Row(
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.7),
             child: title,
           ),
           Expanded(

@@ -118,6 +118,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   int _suggestionIndex = 0;
 
   late final _shortcodes = EmojiShortcodeFormatter(
+    controller: _controller,
     decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
   );
 
@@ -282,6 +283,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
+    _refreshSuggestions();
     ref.read(messageDraftsProvider.notifier).clear(_scope);
     // Before the send rather than after: the message arriving is itself proof
     // the typing stopped, and waiting for the round trip leaves the badge up
@@ -469,11 +471,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   });
 
   List<Suggestion> get _suggestions {
+    // A phone's keyboard leaves room for no more.
+    final limit = isPhoneLayout(context) ? 4 : 8;
     if (_mention case final mention?) {
       return [
         for (final person in rankMentions(
           ref.read(mentionCandidatesProvider(widget.roomId)),
           mention.query,
+          limit: limit,
         ))
           Suggestion(
             leading: MxAvatar(
@@ -494,10 +499,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (_emoji case final emoji?) {
       final tone = ref.read(skinToneProvider);
       return [
-        for (final found in suggestEmoji(
-          emoji.query,
-          limit: isPhoneLayout(context) ? 4 : 8,
-        ))
+        for (final found in suggestEmoji(emoji.query, limit: limit))
           Suggestion(
             key: Key('emoji_suggestion_${found.name}'),
             leading: Text(

@@ -467,10 +467,14 @@ final _toneable = {
 
 /// [emoji] in skin tone [tone] (1–5), or unchanged when it takes none or
 /// [tone] is 0.
+///
+/// Couples and families are left alone: a tone on one of the people makes no
+/// emoji anybody can draw.
 String withSkinTone(String emoji, int tone) {
   if (tone < 1 || tone > skinToneModifiers.length) return emoji;
   final runes = emoji.runes.toList();
   if (runes.isEmpty || !_toneable.contains(runes.first)) return emoji;
+  if (runes.where(_toneable.contains).length > 1) return emoji;
   final rest = runes.skip(1).toList();
   // A variation selector after the base is replaced by the modifier.
   if (rest.isNotEmpty && rest.first == 0xFE0F) rest.removeAt(0);

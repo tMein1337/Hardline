@@ -478,6 +478,11 @@ void main() {
       );
       expect(find.text('Enter sends · Esc closes'), findsOneWidget);
 
+      // Emoji are written as in the composer.
+      await tester.enterText(field, ':tada');
+      await tester.enterText(field, ':tada:');
+      expect(tester.widget<TextField>(field).controller!.text, '🎉');
+
       // Not a visit: the draft is not thrown away by leaving Home.
       await tester.tap(find.text('sounds good'));
       await tester.pumpAndSettle();

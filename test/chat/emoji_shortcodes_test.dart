@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/emoji_shortcodes.dart';
@@ -12,6 +12,8 @@ TextEditingValue _at(String text, [int? caret]) => TextEditingValue(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('emojiQuery', () {
     ({String query, int start})? query(String text) =>
         emojiQuery(text, text.length);
@@ -95,48 +97,115 @@ void main() {
     ));
   });
 
+  test('names give the same emoji as the picker', () {
+    for (final category in emojiCategories) {
+      for (final entry in category.emoji) {
+        final code = emojiShortcode(entry.emoji)!;
+        expect(emojiNamed(code.substring(1, code.length - 1)), entry.emoji);
+      }
+    }
+    expect(emojiNamed('technologist'), '🧑\u{200D}💻');
+    expect(emojiNamed('eu'), '🇪🇺');
+    expect(emojiNamed('european_union'), '🇪🇺');
+  });
+
+  test('a skin tone goes on one person, not on one of several', () {
+    expect(withSkinTone('🧑‍💻', 1), '🧑\u{1F3FB}‍💻');
+    final couple = emojiNamed('couple_with_heart_man_man')!;
+    expect(withSkinTone(couple, 3), couple);
+  });
+
+  test('withSentEmoji restores what an older message showed', () {
+    expect(withSentEmoji('go :rocket:', 'go 🚀'), 'go 🚀');
+    expect(withSentEmoji('go :rocket:', null), 'go :rocket:');
+    expect(
+      withSentEmoji('**a** :rocket:', '<strong>a</strong> :rocket:'),
+      '**a** :rocket:',
+    );
+  });
+
   group('EmojiShortcodeFormatter', () {
+    late TextEditingController controller;
     late EmojiShortcodeFormatter formatter;
-    setUp(() => formatter = EmojiShortcodeFormatter(decorate: (e) => e));
+    setUp(() {
+      controller = TextEditingController();
+      formatter = EmojiShortcodeFormatter(
+        controller: controller,
+        decorate: (emoji) => emoji,
+      );
+    });
+
+    /// An edit by the user, as the text field passes it on.
+    TextEditingValue edit(TextEditingValue value) =>
+        controller.value = formatter.formatEditUpdate(controller.value, value);
 
     /// What is in the box after typing a colon behind [text].
-    TextEditingValue close(String text) =>
-        formatter.formatEditUpdate(_at(text), _at('$text:'));
+    TextEditingValue close(String text) {
+      controller.value = _at(text);
+      return edit(_at('$text:'));
+    }
 
     test('replaces a known name', () {
       expect(close('hey :smile'), _at('hey 😄'));
       expect(close(':tada'), _at('🎉'));
       expect(close(':Smile'), _at('😄'));
+      expect(close('🎉:smile'), _at('🎉😄'));
     });
 
     test('works in the middle of the text', () {
-      expect(
-        formatter.formatEditUpdate(_at('a :smile b', 8), _at('a :smile: b', 9)),
-        _at('a 😄 b', 4),
-      );
+      controller.value = _at('a :smile b', 8);
+      expect(edit(_at('a :smile: b', 9)), _at('a 😄 b', 4));
     });
 
-    test('leaves unknown names, times and code alone', () {
-      for (final text in [':foobar', '12:30', '1:100', '`:smile', 'a::smile']) {
+    test('leaves unknown names, colons in text and code alone', () {
+      for (final text in [
+        ':foobar',
+        '12:30',
+        '1:100',
+        'root:x',
+        'a:key',
+        'http://h:100',
+        'a::smile',
+        '`:smile',
+        '`one\n:smile',
+        '```\n:x',
+        '```dart\na\n```dart\n:x',
+        '> ```\n> a :x',
+        '- ```\n  :x',
+        'a\n\n    :x',
+        r'$$:x',
+      ]) {
         expect(close(text).text, '$text:', reason: text);
       }
     });
 
-    test('leaves pasted text alone', () {
-      expect(
-        formatter.formatEditUpdate(_at(''), _at(':smile:')),
-        _at(':smile:'),
-      );
+    test('goes on after code', () {
+      expect(close('```a```\n:smile').text, '```a```\n😄');
+      expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
+      expect(close('- a\n    - :smile').text, '- a\n    - 😄');
     });
 
-    test('Backspace right after brings the text back, later it does not', () {
-      final replaced = close('a :smile');
-      expect(formatter.formatEditUpdate(replaced, _at('a ')), _at('a :smile:'));
+    test('leaves pasted text alone', () {
+      expect(edit(_at(':smile:')), _at(':smile:'));
+    });
 
-      final again = close('a :smile');
-      formatter.formatEditUpdate(again, _at('${again.text}!'));
-      expect(formatter.formatEditUpdate(_at('${again.text}!'), again), again);
-      expect(formatter.formatEditUpdate(again, _at('a ')), _at('a '));
+    test('Backspace right after brings the text back', () {
+      close('a :smile');
+      expect(edit(_at('a ')), _at('a :smile:'));
+      expect(edit(_at('a :smile')), _at('a :smile'));
+    });
+
+    test('Backspace later deletes', () {
+      close('a :smile');
+      edit(_at('a 😄!'));
+      edit(_at('a 😄'));
+      expect(edit(_at('a ')), _at('a '));
+
+      // Sent, and opened again for an edit.
+      close(':smile');
+      controller.clear();
+      controller.value = _at('😄');
+      expect(edit(_at('')), _at(''));
     });
   });
 }

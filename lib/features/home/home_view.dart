@@ -18,6 +18,9 @@ import '../activity/activity_navigation.dart';
 import '../activity/activity_entries.dart' show MessageActivity;
 import '../activity/activity_providers.dart';
 import '../activity/widgets/message_activity_row.dart';
+import '../chat/emoji_data.dart';
+import '../chat/emoji_shortcodes.dart';
+import '../chat/widgets/emoji_picker.dart' show skinToneProvider;
 import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
@@ -949,6 +952,10 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
   bool _sending = false;
   final _reply = TextEditingController();
   final _replyFocus = FocusNode();
+  late final _shortcodes = EmojiShortcodeFormatter(
+    controller: _reply,
+    decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
+  );
 
   ForYouEntry get _entry => widget.entry;
 
@@ -1132,6 +1139,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
         key: Key('home_for_you_reply_field_${_entry.eventId}'),
         controller: _reply,
         focusNode: _replyFocus,
+        inputFormatters: [_shortcodes],
         enabled: !_sending,
         style: context.text.inputText,
         textInputAction: TextInputAction.send,
