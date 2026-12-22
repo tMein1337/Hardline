@@ -26,6 +26,8 @@ import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -652,12 +654,61 @@ void main() {
     final config = browser.config;
     browser.config = null;
     final (missing, _) = await start();
-    expect(missing.read(webPushProvider).status, WebPushStatus.unavailable);
+    // The homeserver goes on sending to the gateway it knows.
+    expect(missing.read(webPushProvider).status, WebPushStatus.on);
+    expect(missing.read(webPushProvider).hasGateway, isFalse);
+    expect(client.posts, 1);
     missing.dispose();
     browser.config = config;
     final (c, _) = await start();
     expect(c.read(webPushProvider).status, WebPushStatus.on);
   });
+
+  test('push can be turned off without push.json, or an answer', () async {
+    for (final fails in [false, true]) {
+      final (first, push) = await start();
+      await push.turnOn();
+      first.dispose();
+      final config = browser.config;
+      if (fails) {
+        browser.configFails = true;
+      } else {
+        browser.config = null;
+      }
+      final (c, again) = await start();
+      expect(c.read(webPushProvider).status, WebPushStatus.on);
+      browser.shown = [('acc', '!a:x', DateTime.now())];
+      await again.turnOff();
+      expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+      expect(client.pushers, isEmpty);
+      expect(browser.shown, isEmpty);
+      c.dispose();
+      browser
+        ..config = config
+        ..configFails = false;
+    }
+  });
+
+  test(
+    'a session ended from elsewhere leaves the subscription alone',
+    () async {
+      final (c, _) = await start();
+      for (final (answer, ends) in [
+        ('{"errcode":"M_UNKNOWN_TOKEN"}', false),
+        ('{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}', true),
+      ]) {
+        browser.p256dh = 'p256dh-1';
+        browser.accounts.add('other');
+        await abandonPush(c, 'other', TypeError(), (
+          http: MockClient((_) async => http.Response(answer, 401)),
+          homeserver: Uri.parse('https://example.org'),
+          token: 'secret',
+        ));
+        await pumpEventQueue();
+        expect(browser.p256dh == 'p256dh-new', ends);
+      }
+    },
+  );
 
   test('an account that does not stay is not renewed', () async {
     final (first, push) = await start();

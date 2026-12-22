@@ -266,14 +266,16 @@ class AccountActions extends Notifier<AccountActionState> {
       await abandonPush(ref.container, storageKey, error);
       return;
     }
+    PushSession? session;
     try {
       await client.init(waitForFirstSync: false);
+      session = pushSessionOf(client);
       await _backUpKeys(client);
       await client.logout();
       pushSessionEnded(ref.container, storageKey);
     } catch (error) {
       debugPrint('Remote sign-out of $userId failed: $error');
-      await abandonPush(ref.container, storageKey, error);
+      await abandonPush(ref.container, storageKey, error, session);
     } finally {
       await disposeAccountClient(client, storageKey);
     }
@@ -349,6 +351,7 @@ class AccountActions extends Notifier<AccountActionState> {
     ];
 
     state = AccountActionState(busy: true, message: l10n.signingOut);
+    final session = pushSessionOf(active.client);
     try {
       await _leaveCall();
       await _settleSettings(active.client, userId, keepSettings: keepSettings);
@@ -360,7 +363,7 @@ class AccountActions extends Notifier<AccountActionState> {
         // logout() clears local state in a finally block even when the server
         // call fails, so the session is gone either way.
         debugPrint('Logout request failed, session cleared locally: $error');
-        await abandonPush(ref.container, active.storageKey, error);
+        await abandonPush(ref.container, active.storageKey, error, session);
       }
       // In a browser the account's own values are beside its database, not
       // in it, so `logout()` leaves them; and the client that stays for the
@@ -456,6 +459,7 @@ class AccountActions extends Notifier<AccountActionState> {
       // Until the answer is in, nothing may be deleted.
       var stay = confirmKeys != null;
       var settled = false;
+      PushSession? session;
       try {
         try {
           await client.init(waitForFirstSync: false);
@@ -463,6 +467,7 @@ class AccountActions extends Notifier<AccountActionState> {
           // What is on this computer can still be saved, and is deleted below.
           debugPrint('Could not open ${entry.userId}: $error');
         }
+        session = pushSessionOf(client);
         stay = confirmKeys != null && !await confirmKeys(client);
         if (stay) return;
         await _settleSettings(client, entry.userId, keepSettings: keepSettings);
@@ -472,7 +477,7 @@ class AccountActions extends Notifier<AccountActionState> {
         pushSessionEnded(ref.container, storageKey);
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
-        await abandonPush(ref.container, storageKey, error);
+        await abandonPush(ref.container, storageKey, error, session);
       } finally {
         await disposeAccountClient(client, storageKey);
         // Only now can the account be opened again.

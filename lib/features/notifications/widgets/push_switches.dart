@@ -189,7 +189,7 @@ class PushSwitches extends ConsumerWidget {
                 style: context.text.messageBody,
               ),
             ),
-          if (on) ...[
+          if (on && push.hasGateway) ...[
             SettingsSwitchTile(
               key: const Key('settings_push_sender'),
               value: push.showSender,

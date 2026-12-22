@@ -20,12 +20,14 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/transfers.dart';
 import '../../core/platform/browser_push.dart'
     if (dart.library.js_interop) '../../core/platform/browser_push_web.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
+import '../../core/platform/left_session.dart';
 import '../../core/providers/bootstrap_provider.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../../core/storage/account_values.dart';
@@ -150,6 +152,7 @@ class WebPushState {
   const WebPushState({
     this.status = WebPushStatus.unavailable,
     this.device = PushDevice.other,
+    this.hasGateway = false,
     this.showSender = true,
     this.showText = true,
     this.ask = false,
@@ -159,6 +162,10 @@ class WebPushState {
 
   final WebPushStatus status;
   final PushDevice device;
+
+  /// Whether the server names a gateway right now. Without, push that is on
+  /// can only be turned off.
+  final bool hasGateway;
 
   /// Who wrote and where. Off, the homeserver does not even send it.
   final bool showSender;
@@ -176,6 +183,7 @@ class WebPushState {
 
   WebPushState copyWith({
     WebPushStatus? status,
+    bool? hasGateway,
     bool? showSender,
     bool? showText,
     bool? ask,
@@ -184,6 +192,7 @@ class WebPushState {
   }) => WebPushState(
     status: status ?? this.status,
     device: device,
+    hasGateway: hasGateway ?? this.hasGateway,
     showSender: showSender ?? this.showSender,
     showText: showText ?? this.showText,
     ask: ask ?? this.ask,
@@ -360,6 +369,10 @@ class WebPushController extends Notifier<WebPushState> {
       if (answer case AsyncData(:final value, isLoading: false)) {
         configRead = DateTime.now();
         unawaited(_start(browser, account, value));
+      } else if (answer.hasError &&
+          _config == null &&
+          state.status == WebPushStatus.unavailable) {
+        unawaited(_start(browser, account, (config: null, givenUp: false)));
       }
     }, fireImmediately: true);
     return WebPushState(device: browser.device);
@@ -391,6 +404,17 @@ class WebPushController extends Notifier<WebPushState> {
         _config = null;
         state = WebPushState(device: browser.device);
       }
+      if (server.givenUp || _gone(account) || _config != null) return;
+      // The homeserver goes on sending to the gateway it knows, so push that
+      // is on is still there, to be tidied up after and turned off.
+      if (!state.busy && _statusFor(browser, account) == WebPushStatus.on) {
+        state = state.copyWith(
+          status: WebPushStatus.on,
+          showSender: account.sender,
+          showText: account.text,
+        );
+      }
+      if (account.pushkey != null) await _settle(browser, account);
       return;
     }
     if (_gone(account)) return;
@@ -398,6 +422,7 @@ class WebPushController extends Notifier<WebPushState> {
     // A change by hand sets it itself, once it knows how it went.
     state = state.copyWith(
       status: state.busy ? null : _statusFor(browser, account),
+      hasGateway: true,
       showSender: account.sender,
       showText: account.text,
       ask: !state.busy && account.on == null && !account.asked,
@@ -420,6 +445,9 @@ class WebPushController extends Notifier<WebPushState> {
           return;
         }
         switch (_statusFor(browser, account)) {
+          case WebPushStatus.on when _config == null:
+            // Nothing to renew it with.
+            break;
           case WebPushStatus.on:
             await _renew(browser, account);
           case WebPushStatus.off when account.on == true:
@@ -500,6 +528,9 @@ class WebPushController extends Notifier<WebPushState> {
     account.unsure = true;
     unawaited(_settle(browser, account));
   }
+
+  WebPushStatus get _off =>
+      _config == null ? WebPushStatus.unavailable : WebPushStatus.off;
 
   WebPushStatus _statusFor(PushBrowser browser, _Account account) =>
       switch (browser.permission) {
@@ -632,7 +663,12 @@ class WebPushController extends Notifier<WebPushState> {
     }
     await _withdraw(browser, account);
     if (_gone(account)) return;
-    state = state.copyWith(busy: false, status: WebPushStatus.off);
+    // Without a gateway there is no turning it on again.
+    if (_config == null) {
+      await browser.closeNotifications((key, _, _) => key == account.key);
+      if (_gone(account)) return;
+    }
+    state = state.copyWith(busy: false, status: _off);
   }
 
   /// Off in any case, for an account that is to be logged out as Hardline
@@ -662,7 +698,7 @@ class WebPushController extends Notifier<WebPushState> {
     if (_gone(account)) return;
     state = state.copyWith(
       busy: false,
-      status: state.status == WebPushStatus.on ? WebPushStatus.off : null,
+      status: state.status == WebPushStatus.on ? _off : null,
     );
   }
 
@@ -896,17 +932,49 @@ Future<void> pushSessionCleared(
   pushSessionEnded(container, storageKey);
 }
 
+/// Enough of a session to ask its homeserver about it.
+typedef PushSession = ({http.Client http, Uri homeserver, String token});
+
+PushSession? pushSessionOf(Client client) =>
+    switch ((client.homeserver, client.accessToken)) {
+      (final homeserver?, final token?) => (
+        http: client.httpClient,
+        homeserver: homeserver,
+        token: token,
+      ),
+      _ => null,
+    };
+
+/// Whether the homeserver says that [session] is no more, rather than that
+/// only its token ran out.
+Future<bool> _isOver(PushSession session) async {
+  try {
+    final response = await session.http
+        .get(
+          matrixUrl(session.homeserver, 'account/whoami'),
+          headers: {'Authorization': 'Bearer ${session.token}'},
+        )
+        .timeout(const Duration(seconds: 8));
+    return response.statusCode == 401 && !isSoftLogout(response.body);
+  } catch (error) {
+    debugPrint('Could not ask about a signed-out session: $error');
+    return false;
+  }
+}
+
 /// For an account that leaves without its homeserver having been reached: its
 /// session goes on there, with nothing left here to end it, and so would its
 /// pushes, as "New message" for nobody. So the subscription they are sent to
 /// ends. The accounts on screen, here and in other tabs, get a new one at
 /// once; any other one with push on, when it is next opened.
 ///
-/// [error] is why the session could not be ended.
+/// [error] is why the session could not be ended, and [session] what it was
+/// when that was begun.
 Future<void> abandonPush(
   ProviderContainer container,
   String storageKey, [
   Object? error,
+  PushSession? session,
 ]) async {
   final browser = container.read(pushBrowserProvider);
   final controller = container.read(webPushProvider.notifier);
@@ -929,6 +997,11 @@ Future<void> abandonPush(
   // Not waited for: what is left of the account goes first, and the push
   // service may take long. Should it fail, the next start tries again.
   unawaited(() async {
+    // Not a request that failed: the client had been cleared before there
+    // was one, most likely since the session was ended from elsewhere.
+    if (error is Error && session != null && await _isOver(session)) {
+      return pushSessionEnded(container, storageKey);
+    }
     try {
       await browser.unsubscribe();
     } catch (error) {

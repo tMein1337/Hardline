@@ -413,9 +413,7 @@ Future<_End> _endSession(({Uri homeserver, String token}) session) async {
     final ok = response.statusCode >= 200 && response.statusCode < 300;
     if (ok) return _End.over;
     if (response.statusCode != 401) return _End.failed;
-    return response.body.contains(RegExp(r'"soft_logout"\s*:\s*true'))
-        ? _End.expired
-        : _End.over;
+    return isSoftLogout(response.body) ? _End.expired : _End.over;
   } catch (error) {
     debugPrint('Ending a session failed: $error');
     return _End.failed;
