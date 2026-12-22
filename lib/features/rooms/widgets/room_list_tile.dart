@@ -159,18 +159,7 @@ class RoomListTile extends StatelessWidget {
                 ] else if (room.markedUnread) ...[
                   // Marked unread by hand: nothing to count, so a dot.
                   const SizedBox(width: 6),
-                  AppTooltip(
-                    message: l10n.markedUnread,
-                    child: Container(
-                      key: Key('room_marked_unread_${room.id}'),
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: colors.unreadBadge,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
+                  MarkedUnreadDot(key: Key('room_marked_unread_${room.id}')),
                 ],
               ],
             ),

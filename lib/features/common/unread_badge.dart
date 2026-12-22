@@ -3,7 +3,9 @@
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
+import 'app_tooltip.dart';
 
 /// The red pill showing a mention or notification count.
 class UnreadBadge extends StatelessWidget {
@@ -37,4 +39,22 @@ class UnreadBadge extends StatelessWidget {
       child: Text(label, style: context.text.badge),
     );
   }
+}
+
+/// The dot for a room marked unread by hand: there is nothing to count.
+class MarkedUnreadDot extends StatelessWidget {
+  const MarkedUnreadDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => AppTooltip(
+    message: l10n.markedUnread,
+    child: Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        color: context.colors.unreadBadge,
+        shape: BoxShape.circle,
+      ),
+    ),
+  );
 }

@@ -56,7 +56,10 @@ class UnreadGroup {
   final SpaceSummary entry;
   final List<RoomListItem> rooms;
 
+  /// Unread messages; zero when its rooms are only marked unread by hand.
   int get count => rooms.fold(0, (n, r) => n + r.notificationCount);
+
+  int get unreadTotal => rooms.fold(0, (n, r) => n + r.unreadTotal);
 }
 
 /// Unread rooms, grouped the way the dock groups them.
@@ -66,7 +69,7 @@ final homeUnreadProvider = Provider<List<UnreadGroup>>((ref) {
       if ([
             for (final room
                 in ref.watch(floatingRoomListProvider(entry.id)).items)
-              if (room.notificationCount > 0 || room.highlightCount > 0) room,
+              if (room.hasUnread || room.hasMention) room,
           ]
           case final rooms when rooms.isNotEmpty)
         UnreadGroup(entry: entry, rooms: rooms),
@@ -814,13 +817,14 @@ List<MessageActivity> _followingIn(WidgetRef ref, Set<String>? scope) => [
     if (_within(scope, message.roomId)) message,
 ];
 
-/// Unread messages in [spaceId]'s rooms, or everywhere.
+/// Unread messages in [spaceId]'s rooms, or everywhere. A room only marked
+/// unread by hand counts as one.
 int _unreadIn(WidgetRef ref, String? spaceId) => spaceId == null
-    ? ref.watch(homeUnreadProvider).fold(0, (n, g) => n + g.count)
+    ? ref.watch(homeUnreadProvider).fold(0, (n, g) => n + g.unreadTotal)
     : ref
           .watch(floatingRoomListProvider(spaceId))
           .items
-          .fold(0, (n, r) => n + r.notificationCount);
+          .fold(0, (n, r) => n + r.unreadTotal);
 
 class _LiveBody extends ConsumerWidget {
   const _LiveBody({required this.spaceId});
@@ -1243,11 +1247,31 @@ class _UnreadBody extends ConsumerWidget {
               group.rooms.map((r) => r.name).join(', '),
               maxLines: 1,
             ),
-            trailing: UnreadBadge(count: group.count),
+            trailing: _UnreadMark(
+              count: group.count,
+              marked: group.rooms.any((r) => r.markedUnread),
+            ),
           ),
       ],
     );
   }
+}
+
+/// The number of unread messages, or the dot of a room only marked unread.
+class _UnreadMark extends StatelessWidget {
+  const _UnreadMark({required this.count, required this.marked});
+
+  final int count;
+  final bool marked;
+
+  @override
+  Widget build(BuildContext context) => count == 0 && marked
+      ? const Padding(
+          // Centred under the badges of the other rows.
+          padding: EdgeInsets.symmetric(horizontal: 4),
+          child: MarkedUnreadDot(),
+        )
+      : UnreadBadge(count: count);
 }
 
 /// A space's unread rooms, each on its own row.
@@ -1260,7 +1284,7 @@ class _SpaceUnreadBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rooms = [
       for (final room in ref.watch(floatingRoomListProvider(spaceId)).items)
-        if (room.notificationCount > 0 || room.highlightCount > 0) room,
+        if (room.hasUnread || room.hasMention) room,
     ];
     if (rooms.isEmpty) return _Empty(l10n.nothingUnread2);
     return Column(
@@ -1278,7 +1302,10 @@ class _SpaceUnreadBody extends ConsumerWidget {
               size: 32,
             ),
             title: Text(room.name),
-            trailing: UnreadBadge(count: room.notificationCount),
+            trailing: _UnreadMark(
+              count: room.notificationCount,
+              marked: room.markedUnread,
+            ),
           ),
       ],
     );
