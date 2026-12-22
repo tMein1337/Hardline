@@ -129,6 +129,13 @@ void main() {
       ),
       '`:rocket:` gives 🚀',
     );
+    expect(
+      withSentEmoji(
+        ':rocket: ja',
+        '<mx-reply><blockquote>:rocket:?</blockquote></mx-reply>🚀 ja',
+      ),
+      '🚀 ja',
+    );
     expect(withSentEmoji('a:done:tada:', 'a:done🎉'), 'a:done🎉');
     // How the package spells this flag.
     expect(
@@ -197,6 +204,8 @@ void main() {
       expect(close('```a```\n:smile').text, '```a```\n😄');
       expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
       expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
+      expect(close('`Widget`s :smile').text, '`Widget`s 😄');
+      expect(close('すごい:smile').text, 'すごい😄');
       expect(close('some \$\$ :smile').text, 'some \$\$ 😄');
       expect(close('- a\n    - :smile').text, '- a\n    - 😄');
     });

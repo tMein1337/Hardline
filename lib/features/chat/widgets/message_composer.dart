@@ -473,8 +473,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   });
 
   List<Suggestion> get _suggestions {
-    // A phone's keyboard leaves room for no more.
-    final limit = isPhoneLayout(context) ? 4 : 8;
+    // A phone's keyboard leaves room for no more, and in a low window the
+    // search preview has little above its composer.
+    final limit = isPhoneLayout(context)
+        ? 4
+        : ((MediaQuery.sizeOf(context).height - 460) / 36).floor().clamp(3, 8);
     if (_mention case final mention?) {
       return [
         for (final person in rankMentions(

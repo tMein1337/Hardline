@@ -16,6 +16,7 @@ import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -354,6 +355,20 @@ void main() {
             const TextSelection.collapsed(offset: 0);
         await tester.pump();
         expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('offers fewer in a low window', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        final rows = find.descendant(
+          of: find.byKey(card),
+          matching: find.byType(Hoverable),
+        );
+        expect(rows, findsNWidgets(8));
+
+        tester.view.physicalSize = const Size(1000, 560);
+        await tester.pump();
+        expect(rows, findsNWidgets(3));
       });
 
       testWidgets('sending closes the list', (tester) async {

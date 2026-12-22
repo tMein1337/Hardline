@@ -13,6 +13,7 @@ import 'package:markdown/markdown.dart' as md show emojis;
 
 import 'emoji_data.dart';
 import 'markdown_format.dart';
+import 'mentions.dart' show unspacedScript;
 
 /// An emoji offered for the `:…` being typed.
 ///
@@ -129,8 +130,9 @@ final _closed = RegExp(
   unicode: true,
 );
 
-/// What may not come before the first colon.
-const _before = r'(?<![\p{L}\p{N}:/])';
+/// What may not come before the first colon: the end of a word, unless it is
+/// of a script that puts no space after one.
+const _before = '(?<!(?!$unspacedScript)[\\p{L}\\p{N}:/])';
 
 /// The emoji worth offering for [query], best first and each only once.
 ///
@@ -207,7 +209,7 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
 /// Loaded for an edit as it is, it would lose the emoji.
 String withSentEmoji(String body, String? html) {
   if (html == null) return body;
-  final text = html.replaceAll(_codeElement, '');
+  final text = html.replaceAll(_quotedReply, '').replaceAll(_codeElement, '');
   final shown = _letters(text);
 
   final found = <TextRange>[];
@@ -239,6 +241,7 @@ String withSentEmoji(String body, String? html) {
 }
 
 final _name = RegExp('[a-z0-9_+-]+');
+final _quotedReply = RegExp('<mx-reply>.*?</mx-reply>', dotAll: true);
 final _codeElement = RegExp('<code[^>]*>.*?</code>', dotAll: true);
 
 /// [text] without what joins and dresses emoji, which has been written in more

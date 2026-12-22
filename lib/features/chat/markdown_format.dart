@@ -83,14 +83,15 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  // geht`s: a backtick for an apostrophe, not the start of code.
-  final text = before.replaceAll(_apostrophe, "'");
-  return [
-    '',
-    '`',
-    '``',
-    '```',
-  ].any((closing) => _codeIn('$text$_codeMark$closing').contains(_codeMark));
+  bool inCode(String closing) =>
+      _codeIn('$before$_codeMark$closing').contains(_codeMark);
+  if (['', '``', '```'].any(inCode)) return true;
+  // The last lone backtick is the one still open. In "geht`s" it stands for an
+  // apostrophe and starts nothing.
+  final open = _loneBacktick.allMatches(before).lastOrNull;
+  return open != null &&
+      _apostrophe.matchAsPrefix(before, open.start) == null &&
+      inCode('`');
 }
 
 /// Which of [ranges] of [text], in order and apart, are not inside code.
@@ -115,6 +116,7 @@ List<TextRange> outsideMarkdownCode(String text, List<TextRange> ranges) {
 }
 
 const _codeMark = '\u{E010}';
+final _loneBacktick = RegExp('(?<!`)`(?!`)');
 final _apostrophe = RegExp(r'(?<=[\p{L}\p{N}])`(?=\p{L})', unicode: true);
 
 /// The text of all the code in [text].
