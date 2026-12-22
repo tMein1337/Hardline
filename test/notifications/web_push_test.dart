@@ -1086,6 +1086,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.read(selectedRoomIdProvider), '!room:x');
 
+    // Nor one whose fields are locked while it sends what was typed.
+    final locked = ValueNotifier(false);
+    addTearDown(locked.dispose);
+    final sent = TextEditingController();
+    addTearDown(sent.dispose);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          child: ValueListenableBuilder(
+            valueListenable: locked,
+            builder: (_, value, _) =>
+                TextField(controller: sent, enabled: !value),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'New room');
+    locked.value = true;
+    await tester.pumpAndSettle();
+    expect(routes.mustStay(switching: false), isTrue);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
     // Neither a search is worth keeping, nor what was filled in already.
     unawaited(
       showDialog<void>(

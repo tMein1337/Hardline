@@ -106,6 +106,11 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
           decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),
         ):
           return false;
+        // Locked while what was typed is on its way.
+        case TextField(enabled: false, controller: final controller?)
+            when route is PopupRoute &&
+                controller.text != (filledIn[controller] ?? ''):
+          found = true;
         // A page may hold text that is saved already, a dialog's is not.
         case EditableText(readOnly: false, :final controller)
             when route is PopupRoute &&
