@@ -431,11 +431,13 @@ class _AccountRow extends ConsumerWidget {
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        final bool done;
         if (current) {
           final choice = await askSignOut(context, ref, userId: entry.userId);
           if (choice == null || !context.mounted) return;
           Navigator.of(context).pop();
-          await ref
+          done = await ref
               .read(accountActionsProvider.notifier)
               .signOutActive(keepSettings: choice.keepSettings);
         } else {
@@ -446,18 +448,17 @@ class _AccountRow extends ConsumerWidget {
             account: entry.label,
           );
           if (choice == null || !context.mounted) return;
-          final messenger = ScaffoldMessenger.of(context);
-          final done = await ref
+          done = await ref
               .read(accountActionsProvider.notifier)
               .signOutOther(
                 entry.storageKey,
                 keepSettings: choice.keepSettings,
               );
-          if (done) return;
-          messenger.showSnackBar(
-            SnackBar(content: Text(l10n.couldNotKeepSettings(entry.label))),
-          );
         }
+        if (done) return;
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.couldNotKeepSettings(entry.label))),
+        );
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),
     );

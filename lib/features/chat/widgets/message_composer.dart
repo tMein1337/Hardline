@@ -187,9 +187,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
       _setText(draft);
-      if (ref.read(chatPrefsProvider).keepDrafts) {
-        ref.read(messageDraftsProvider.notifier).set(_scope, draft);
-      }
+      _keepDraft(draft);
     }
     _refreshMention();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
@@ -224,8 +222,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _refreshMention();
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
-    if (!ref.read(chatPrefsProvider).keepDrafts) return;
-    ref.read(messageDraftsProvider.notifier).set(_scope, text);
+    _keepDraft(text);
+  }
+
+  void _keepDraft(String text) {
+    final drafts = ref.read(messageDraftsProvider.notifier);
+    // One from before the setting was switched off on another computer is
+    // still there. It must not come back once it was changed or deleted.
+    if (ref.read(chatPrefsProvider).keepDrafts || drafts.hasDraft(_scope)) {
+      drafts.set(_scope, text);
+    }
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side

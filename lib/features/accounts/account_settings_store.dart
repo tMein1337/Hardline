@@ -96,24 +96,26 @@ List<Leftover> leftovers(SharedPreferences prefs, Set<String> signedIn) {
 ///
 /// Whoever finds the preference file has only ciphertext; the key comes back
 /// only by signing in to that account. Throws if the homeserver did not take
-/// the key, and leaves the plain values alone then.
+/// the key, and leaves everything as it was then.
 Future<void> keepAccountSettings(
   SharedPreferences prefs,
   Client client,
   String userId,
 ) async {
+  final secret = _random(32);
+  if (accountSettingKeys(prefs, userId).isNotEmpty) {
+    await client.setAccountData(userId, kKeptSettingsType, {
+      'v': 1,
+      'key': base64Encode(secret),
+    });
+  }
   await forgetSync(prefs, userId);
   final keys = accountSettingKeys(prefs, userId);
   if (keys.isEmpty) return;
   final plain = <String, Object?>{
     for (final key in keys) key.substring(0, key.indexOf(':')): prefs.get(key),
   };
-  final secret = _random(32);
   final sealed = sealBytes(secret, utf8.encode(jsonEncode(plain)));
-  await client.setAccountData(userId, kKeptSettingsType, {
-    'v': 1,
-    'key': base64Encode(secret),
-  });
   await prefs.setString(_keptKey(userId), base64Encode(sealed));
   for (final key in keys) {
     await prefs.remove(key);

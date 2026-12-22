@@ -27,6 +27,7 @@ import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/storage/counting_prefs.dart';
 import '../../../core/storage/setting_stored.dart';
 import '../../../core/providers/login_state_provider.dart';
 import '../../accounts/account_registry.dart';
@@ -1029,11 +1030,17 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     // Something stored here while one was reading is only in the next: a
     // changed setting, or an account forgotten meanwhile that must not come
     // back.
-    int forgets, changes;
+    int forgets, changes, writes;
     do {
-      (forgets, changes) = (syncForgets, _changes);
+      (forgets, changes, writes) = (
+        syncForgets,
+        _changes,
+        CountingPrefsStore.writes,
+      );
       await _prefs.reload();
-    } while (forgets != syncForgets || changes != _changes);
+    } while (forgets != syncForgets ||
+        changes != _changes ||
+        writes != CountingPrefsStore.writes);
     reloadSettings([
       for (final MapEntry(:key, :value) in before.entries)
         if (fingerprint(_prefs.get(key)) != fingerprint(value)) key,

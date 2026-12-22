@@ -350,9 +350,10 @@ class AccountActions extends Notifier<AccountActionState> {
   /// look like being signed out altogether.
   ///
   /// [keepSettings]: the account's settings on this computer stay, encrypted
-  /// (see `keepAccountSettings`); otherwise they are deleted.
-  Future<void> signOutActive({bool keepSettings = false}) async {
-    if (state.busy) return;
+  /// (see `keepAccountSettings`); otherwise they are deleted. False when that
+  /// did not work: the account is still signed in then, with all of them.
+  Future<bool> signOutActive({bool keepSettings = false}) async {
+    if (state.busy) return true;
     final active = ref.read(activeClientProvider);
     final remaining = [
       for (final entry in ref.read(accountRegistryProvider).entries)
@@ -363,7 +364,14 @@ class AccountActions extends Notifier<AccountActionState> {
     try {
       await _leaveCall();
       await _sendSettings();
-      await _settleSettings(active.client, keepSettings: keepSettings);
+      final settled = await _settleSettings(
+        active.client,
+        keepSettings: keepSettings,
+      );
+      if (keepSettings && !settled) {
+        state = const AccountActionState();
+        return false;
+      }
       try {
         await active.client.logout();
       } catch (error) {
@@ -388,7 +396,7 @@ class AccountActions extends Notifier<AccountActionState> {
         await disposeAccountClient(active.client, active.storageKey);
         await deleteAccountStorage(active.storageKey);
         await closeAccountWindow();
-        return;
+        return true;
       }
 
       // The first account no other window has open: one that is open
@@ -409,7 +417,7 @@ class AccountActions extends Notifier<AccountActionState> {
         // already empty, so nothing of the old session is left on disk.
         _resetSelection();
         state = const AccountActionState();
-        return;
+        return true;
       }
 
       await ref.read(activeClientProvider.notifier).swapTo(next);
@@ -421,6 +429,7 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
+    return true;
   }
 
   /// Signs out of an account that is not the live one.
@@ -438,8 +447,7 @@ class AccountActions extends Notifier<AccountActionState> {
   }) async {
     if (state.busy) return true;
     if (ref.read(activeClientProvider).storageKey == storageKey) {
-      await signOutActive(keepSettings: keepSettings);
-      return true;
+      return signOutActive(keepSettings: keepSettings);
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
     if (entry == null) return true;
@@ -487,10 +495,8 @@ class AccountActions extends Notifier<AccountActionState> {
   }
 
   /// Keeps the signing-out account's settings encrypted, or deletes them.
-  /// If keeping fails (the homeserver did not take the key), they are
-  /// deleted: nothing plain stays behind.
-  ///
-  /// False when there was no session to do either with.
+  /// False when that did not work, because there is no session or the
+  /// homeserver did not take the key: they are as they were then.
   Future<bool> _settleSettings(
     Client client, {
     required bool keepSettings,
@@ -504,6 +510,7 @@ class AccountActions extends Notifier<AccountActionState> {
         return true;
       } catch (error) {
         debugPrint('Could not keep the settings of $userId: $error');
+        return false;
       }
     }
     await deleteAccountSettings(prefs, userId);

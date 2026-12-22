@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/storage/counting_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/features/accounts/account_registry.dart';
@@ -235,7 +236,9 @@ void main() {
   }
 
   setUp(() {
-    SharedPreferencesStorePlatform.instance = _StorePerComputer();
+    SharedPreferencesStorePlatform.instance = CountingPrefsStore(
+      _StorePerComputer(),
+    );
     server = _Server();
   });
   tearDown(() {
@@ -2024,5 +2027,16 @@ void main() {
       SyncGroup.privacy,
       SyncGroup.people,
     });
+  });
+
+  test('nothing stored while the settings are read goes missing', () async {
+    final a = await computer();
+    _StorePerComputer.onRead = () async {
+      _StorePerComputer.onRead = null;
+      await a.prefs.setString('quiet_hours_claim_v1', 'online');
+    };
+    addTearDown(() => _StorePerComputer.onRead = null);
+    await a.run(a.sync.refresh);
+    expect(a.prefs.getString('quiet_hours_claim_v1'), 'online');
   });
 }
