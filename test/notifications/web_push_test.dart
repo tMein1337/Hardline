@@ -95,6 +95,20 @@ class _Browser implements PushBrowser {
   @override
   Future<void> unsubscribe() async => p256dh = 'p256dh-new';
 
+  final ending = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<void> get ended => ending.stream;
+
+  final leftBehind = <String>{};
+
+  @override
+  bool isLeftBehind(String account) => leftBehind.contains(account);
+
+  @override
+  void setLeftBehind(String account, bool value) =>
+      value ? leftBehind.add(account) : leftBehind.remove(account);
+
   @override
   bool inFront = true;
 
@@ -603,7 +617,7 @@ void main() {
     await browser.setAccount('other', on: true);
     final abandon = Provider(
       (ref) =>
-          (String key, Object error) => abandonPush(ref, key, error),
+          (String key, Object error) => abandonPush(ref.container, key, error),
     );
     await c.read(abandon)(
       'other',
@@ -615,6 +629,40 @@ void main() {
     await pumpEventQueue();
     expect(client.pushers.keys, ['p256dh-new']);
     expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
+  test('a subscription another tab ended is replaced', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    await browser.unsubscribe();
+    browser.ending.add(null);
+    await pumpEventQueue();
+    expect(client.pushers.keys, contains('p256dh-new'));
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
+  test('an account whose pusher stayed behind ends the subscription '
+      'when it is cleared away', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.fails = Exception('down');
+    await push.stop();
+    expect(browser.leftBehind, {'acc'});
+    await abandonPush(c, 'acc');
+    expect(browser.p256dh, 'p256dh-new');
+    expect(browser.leftBehind, isEmpty);
+  });
+
+  test('push turned off as the page closes stays off', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    await push.turnOff();
+    first.dispose();
+    // What the page did not get to.
+    browser.accounts.add('acc');
+    final (second, _) = await start();
+    expect(second.read(webPushProvider).status, WebPushStatus.off);
+    expect(browser.accounts, isEmpty);
   });
 
   test('coming back asks the server again that did not answer', () async {

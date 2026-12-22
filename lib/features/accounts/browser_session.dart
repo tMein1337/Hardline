@@ -43,6 +43,7 @@ import '../../core/platform/browser_media_cache.dart'
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
+import '../notifications/web_push.dart' show abandonPush;
 import 'account_actions.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
@@ -291,6 +292,7 @@ Future<void> clearLeftAccounts(
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
       ({Uri homeserver, String token})? session;
+      var ended = true;
       try {
         session = await _storedSession(key, encryptionAvailable);
       } catch (error) {
@@ -300,6 +302,7 @@ Future<void> clearLeftAccounts(
         debugPrint('Reading the session of $key failed: $error');
         if (_keepForAnotherTry(key)) return;
         session = null;
+        ended = false;
       }
       // Building the client gives the lock back when the store does not
       // open. Nothing is deleted then unless it can be taken again: another
@@ -311,10 +314,10 @@ Future<void> clearLeftAccounts(
       // (offline, a crash, or no session worker). The database goes only
       // once the session is over, as the session worker has it: otherwise
       // the next start tries again, for a while ([_keepForRetries]).
-      if (session != null &&
-          !await _endSession(session) &&
-          _keepForAnotherTry(key)) {
-        return;
+      if (session != null) ended = await _endSession(session);
+      if (!ended) {
+        if (session != null && _keepForAnotherTry(key)) return;
+        await abandonPush(await _appContainer.future, key);
       }
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
@@ -437,6 +440,9 @@ Future<({Uri homeserver, String token})?> _storedSession(
 /// The app's account list, once the app is up.
 final _appRegistry = Completer<AccountRegistry>();
 
+/// The app's providers, known at the same time.
+final _appContainer = Completer<ProviderContainer>();
+
 /// The account on screen, for the moment the tab closes.
 ActiveClient? _onScreen;
 
@@ -492,7 +498,10 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   // Ended by the session worker after another tab closed: gone from this
   // tab's list too.
   final registry = ref.read(accountRegistryProvider.notifier);
-  if (!_appRegistry.isCompleted) _appRegistry.complete(registry);
+  if (!_appRegistry.isCompleted) {
+    _appRegistry.complete(registry);
+    _appContainer.complete(ref.container);
+  }
   final prefs = ref.read(prefsProvider);
   _gone = (database) {
     final key = storageKeyForClientName(database);
@@ -541,9 +550,9 @@ Future<void> _endAccount(
         !await _endSession((
           homeserver: session.homeserver,
           token: session.token,
-        )) &&
-        _keepForAnotherTry(storageKey)) {
-      return;
+        ))) {
+      if (_keepForAnotherTry(storageKey)) return;
+      await abandonPush(await _appContainer.future, storageKey);
     }
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);

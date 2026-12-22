@@ -81,17 +81,21 @@ async function showPush(event) {
     },
   });
   try {
-    if (known && Number.isInteger(payload.unread)) {
-      await setUnread(payload.hardline.account, payload.unread);
-    }
-  } catch (_) {}
-  // A page in view closes it again if it shows that very chat. Not showing it
-  // at all is no option: see the top.
-  try {
-    for (const page of await hardlinePages()) {
-      if (page.visibilityState === "visible") {
-        page.postMessage({ type: "shown" });
-      }
+    const inView = (await hardlinePages()).filter(
+      (page) => page.visibilityState === "visible",
+    );
+    // A page in view closes it again if it shows that very chat. Not showing
+    // it at all is no option: see the top.
+    for (const page of inView) page.postMessage({ type: "shown" });
+    // One that has the account open counts by itself, and may know already
+    // that the message was read.
+    const account = payload.hardline?.account;
+    if (
+      known &&
+      Number.isInteger(payload.unread) &&
+      !(inView.length && (await pageWith(account, inView)))
+    ) {
+      await setUnread(account, payload.unread);
     }
   } catch (_) {}
 }
@@ -199,8 +203,19 @@ function clean(value, max, hidden) {
   return letters.length > max ? letters.slice(0, max).join("") + "…" : text;
 }
 
-/** Notes what [account] has unread, and shows the sum of all accounts. */
-async function setUnread(account, unread) {
+/**
+ * Notes what [account] has unread, and shows the sum of all accounts. Under
+ * the lock the pages change the entries with (browser_push_web.dart): an
+ * account signed out meanwhile must not come back.
+ */
+function setUnread(account, unread) {
+  return self.navigator.locks.request(PUSH_CACHE, () =>
+    countUnread(account, unread),
+  );
+}
+
+async function countUnread(account, unread) {
+  if (!(await hasAccount(account))) return;
   const cache = await caches.open(PUSH_CACHE);
   await cache.put(
     ACCOUNT + encodeURIComponent(account),

@@ -62,8 +62,18 @@ abstract interface class PushBrowser {
   /// subscription ends. Answers whether it had push on before.
   Future<bool> setAccount(String account, {required bool on});
 
-  /// Ends the subscription, and with it the pushes of every account.
+  /// Ends the subscription, and with it the pushes of every account. Other
+  /// pages of the app hear of it ([ended]).
   Future<void> unsubscribe();
+
+  /// Fires when another page has ended the subscription.
+  Stream<void> get ended;
+
+  /// Whether the homeserver may still have a pusher for [account], though it
+  /// has push off here. Kept outside the account's own values, which go with
+  /// its tab or its sign-out.
+  bool isLeftBehind(String account);
+  void setLeftBehind(String account, bool value);
 
   /// Whether the person is looking at the page: in view, and on a computer
   /// the window they work in.

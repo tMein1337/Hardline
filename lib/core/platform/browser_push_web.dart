@@ -13,6 +13,7 @@ import 'dart:js_interop_unsafe';
 import 'package:flutter/foundation.dart';
 
 import 'browser_push.dart';
+import 'browser_web.dart';
 
 export 'browser_push.dart' hide browserPush;
 
@@ -26,6 +27,8 @@ const _cacheName = 'hardline-push';
 const _clicked = 'clicked';
 String _accountEntry(String account) =>
     'push-account/${Uri.encodeComponent(account)}';
+
+String _leftKey(String account) => 'hardline.push_left.$account';
 
 /// A click older than this is not acted on: the page it was meant to open
 /// never started, and the person has long moved on.
@@ -123,6 +126,35 @@ extension type _Cache._(JSObject _) implements JSObject {
 
 extension type _Request._(JSObject _) implements JSObject {
   external String get url;
+}
+
+@JS('navigator.locks')
+external _Locks get _locks;
+
+extension type _Locks._(JSObject _) implements JSObject {
+  external JSPromise<JSAny?> request(String name, JSFunction callback);
+}
+
+/// Runs [action] while neither the worker nor another page changes the
+/// accounts' entries.
+Future<T> _locked<T>(Future<T> Function() action) async {
+  late T result;
+  await _locks
+      .request(
+        _cacheName,
+        ((JSAny? _) => action().then((value) {
+          result = value;
+        }).toJS).toJS,
+      )
+      .toDart;
+  return result;
+}
+
+@JS('BroadcastChannel')
+extension type _Channel._(JSObject _) implements JSObject {
+  external factory _Channel(String name);
+  external void postMessage(JSAny? message);
+  external void addEventListener(String type, JSFunction listener);
 }
 
 extension type _Port._(JSObject _) implements JSObject {
@@ -257,13 +289,16 @@ class _WebPushBrowser implements PushBrowser {
     final cache = await _caches?.open(_cacheName).toDart;
     if (cache == null) return false;
     final entry = _accountEntry(account);
-    if (on) {
-      final had = await cache.match(entry).toDart != null;
-      if (!had) await cache.put(entry, _Response('0')).toDart;
-      return had;
-    }
-    final had = (await cache.delete(entry).toDart).toDart;
-    if (await _countUnread(cache) == null) await unsubscribe();
+    final (had, last) = await _locked(() async {
+      if (on) {
+        final had = await cache.match(entry).toDart != null;
+        if (!had) await cache.put(entry, _Response('0')).toDart;
+        return (had, false);
+      }
+      final had = (await cache.delete(entry).toDart).toDart;
+      return (had, had && await _countUnread(cache) == null);
+    });
+    if (last) await unsubscribe();
     return had;
   }
 
@@ -272,17 +307,43 @@ class _WebPushBrowser implements PushBrowser {
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;
-    await subscription?.unsubscribe().toDart;
+    if (subscription == null) return;
+    await subscription.unsubscribe().toDart;
+    _channel.postMessage(null);
   }
+
+  /// Between the app's pages. A page does not hear itself.
+  late final _channel = _Channel(_cacheName);
+
+  @override
+  late final Stream<void> ended = () {
+    final controller = StreamController<void>.broadcast();
+    _channel.addEventListener(
+      'message',
+      ((JSAny? _) => controller.add(null)).toJS,
+    );
+    return controller.stream;
+  }();
+
+  @override
+  bool isLeftBehind(String account) =>
+      readBrowserValue(_leftKey(account)) != null;
+
+  @override
+  void setLeftBehind(String account, bool value) =>
+      writeBrowserValue(_leftKey(account), value ? 'true' : null);
 
   @override
   void setBadge(String account, int count) => unawaited(() async {
     try {
       final cache = await _caches?.open(_cacheName).toDart;
       final entry = _accountEntry(account);
-      if (cache == null || await cache.match(entry).toDart == null) return;
-      await cache.put(entry, _Response('$count')).toDart;
-      await _countUnread(cache);
+      if (cache == null) return;
+      await _locked(() async {
+        if (await cache.match(entry).toDart == null) return;
+        await cache.put(entry, _Response('$count')).toDart;
+        await _countUnread(cache);
+      });
     } catch (error) {
       debugPrint('Could not set the badge: $error');
     }

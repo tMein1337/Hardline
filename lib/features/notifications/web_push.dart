@@ -220,6 +220,12 @@ class _Account {
 
   bool get retryDue => unsure && !(_again?.isAfter(DateTime.now()) ?? false);
 
+  void renewalDue() {
+    unsure = true;
+    _failures = 0;
+    _again = null;
+  }
+
   void renewed() {
     unsure = false;
     _failures = 0;
@@ -312,9 +318,19 @@ class WebPushController extends Notifier<WebPushState> {
       }
       unawaited(_settle(browser, account));
     });
+    // Another page signed out of an account its homeserver was not reached
+    // for (`abandonPush`): this one needs a new subscription.
+    final ends = browser.ended.listen((_) {
+      if (account.on != true) return;
+      account.renewalDue();
+      if (!state.busy && state.status == WebPushStatus.on) {
+        unawaited(_settle(browser, account));
+      }
+    });
     ref.onDispose(() {
       unawaited(wakes.cancel());
       unawaited(syncs.cancel());
+      unawaited(ends.cancel());
     });
     // Asked again by itself while the server does not answer.
     ref.listen(pushConfigProvider, (_, answer) {
@@ -380,7 +396,13 @@ class WebPushController extends Notifier<WebPushState> {
             // Left behind: it could not be taken back before. Or blocked:
             // nothing could be shown, so nothing is to be sent; it stays
             // chosen, and comes back once the person allows it again.
-            if (account.pushkey != null) await _withdraw(browser, account);
+            if (account.pushkey != null) return _withdraw(browser, account);
+            // The page closed before the browser heard of it.
+            try {
+              await browser.setAccount(account.key, on: false);
+            } catch (error) {
+              debugPrint('Could not end push in the browser: $error');
+            }
         }
       });
 
@@ -414,13 +436,13 @@ class WebPushController extends Notifier<WebPushState> {
     } catch (error) {
       debugPrint('Could not end push in the browser: $error');
     }
-    final leftBehind = ref.read(_leftBehindProvider);
+    // Before asking: the page may close before the answer is here.
+    if (account.pushkey != null) browser.setLeftBehind(account.key, true);
     try {
       await account.removePusher();
-      leftBehind.remove(account.key);
+      browser.setLeftBehind(account.key, false);
     } catch (error) {
       debugPrint('Could not take back the pusher: $error');
-      leftBehind.add(account.key);
     }
     await account.save();
   }
@@ -519,6 +541,8 @@ class WebPushController extends Notifier<WebPushState> {
       return _fail(error, account);
     }
     account.on = false;
+    // At once: the page may close before the rest is done.
+    await account.save();
     await _withdraw(browser, account);
     if (_gone(account)) return;
     state = state.copyWith(busy: false, status: WebPushStatus.off);
@@ -540,6 +564,7 @@ class WebPushController extends Notifier<WebPushState> {
       ..on = false
       ..unsure = false;
     if (!_gone(account)) state = state.copyWith(busy: true, failed: false);
+    await account.save();
     await _withdraw(browser, account);
     if (_gone(account)) return;
     state = state.copyWith(
@@ -620,7 +645,8 @@ class WebPushController extends Notifier<WebPushState> {
     account.pushkey = subscription.p256dh;
     await account.save();
     await browser.setAccount(account.key, on: true);
-    ref.read(_leftBehindProvider).remove(account.key);
+    browser.setLeftBehind(account.key, false);
+    ref.read(_forgottenProvider).remove(account.key);
     await account.client.postPusher(
       pusherFor(
         config: config,
@@ -715,17 +741,18 @@ final pushAccountsProvider = Provider<void>((ref) {
   });
 });
 
-/// The accounts whose pusher the homeserver may still have, though nothing
-/// here has push on for them any more.
-final _leftBehindProvider = Provider<Set<String>>((_) => {});
+/// The accounts that left while their homeserver may have had a pusher.
+/// Whether it was reached to end their session, only `abandonPush` hears.
+final _forgottenProvider = Provider<Set<String>>((_) => {});
 
 Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
-  final leftBehind = ref.read(_leftBehindProvider);
+  final forgotten = ref.read(_forgottenProvider);
+  if (browser.isLeftBehind(storageKey)) forgotten.add(storageKey);
+  browser.setLeftBehind(storageKey, false);
   await browser.closeNotifications((account, _, _) => account == storageKey);
   try {
-    // Whether its session was ended at the homeserver, `abandonPush` hears.
     if (await browser.setAccount(storageKey, on: false)) {
-      leftBehind.add(storageKey);
+      forgotten.add(storageKey);
     }
   } catch (error) {
     debugPrint('Could not end push for a signed-out account: $error');
@@ -735,26 +762,32 @@ Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
 /// For an account that leaves without its homeserver having been reached: its
 /// session goes on there, with nothing left here to end it, and so would its
 /// pushes, as "New message" for nobody. So the subscription they are sent to
-/// ends. The open account gets a new one at once; any other one with push on,
-/// when it is next opened.
+/// ends. The accounts on screen, here and in other tabs, get a new one at
+/// once; any other one with push on, when it is next opened.
 ///
 /// [error] is why the session could not be ended.
-Future<void> abandonPush(Ref ref, String storageKey, Object error) async {
-  final browser = ref.read(pushBrowserProvider);
+Future<void> abandonPush(
+  ProviderContainer container,
+  String storageKey, [
+  Object? error,
+]) async {
+  final browser = container.read(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
   // Over already, and its pushers with it.
   if (error is MatrixException && error.error == MatrixError.M_UNKNOWN_TOKEN) {
     return;
   }
   try {
+    final left = browser.isLeftBehind(storageKey);
+    browser.setLeftBehind(storageKey, false);
     final had = await browser.setAccount(storageKey, on: false);
-    final left = ref.read(_leftBehindProvider).remove(storageKey);
-    if (!had && !left) return;
+    final forgotten = container.read(_forgottenProvider).remove(storageKey);
+    if (!had && !left && !forgotten) return;
     await browser.unsubscribe();
   } catch (error) {
     debugPrint('Could not end the push subscription: $error');
   }
-  ref.invalidate(webPushProvider);
+  container.invalidate(webPushProvider);
 }
 
 /// Whether an account outlives its tab. A provider so tests can answer.
