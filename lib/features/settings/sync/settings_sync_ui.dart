@@ -54,8 +54,25 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     }
   }
 
-  Future<void> _toggle(bool on) =>
-      on ? _turnOn(lead: false) : _change((sync, messenger) => sync.turnOff());
+  Future<void> _toggle(bool on) => on
+      ? _turnOn(lead: false)
+      : _change((sync, messenger) async {
+          if (await _sentOrAsked(sync)) await sync.turnOff();
+        });
+
+  /// Switching off ends what is on its way too: the last changes go first.
+  /// False: they did not arrive, and sync stays on for them.
+  Future<bool> _sentOrAsked(SettingsSync sync, [SyncGroup? group]) async {
+    if (await sync.flush(group: group)) return true;
+    if (!mounted) return false;
+    return _confirm(
+      context,
+      title: l10n.syncOffQuestion,
+      text: l10n.signOutUnsent,
+      action: l10n.switchOffAnyway,
+      key: const Key('settings_sync_off_anyway'),
+    );
+  }
 
   /// With [lead] the settings all accounts here share follow this account.
   Future<void> _turnOn({required bool lead}) => _change((
@@ -85,6 +102,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   Future<void> _setGroup(SyncGroup group, bool on) =>
       _change((sync, messenger) async {
         final synced = ref.read(settingsSyncProvider).on;
+        if (synced && !on && !await _sentOrAsked(sync, group)) return;
         if (!synced || !on || !await sync.differs(group: group)) {
           await sync.setGroup(group, on);
           return;
@@ -219,10 +237,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
             SettingsRow(
               title: l10n.syncAllSettings,
               subtitle: switch (sync.leader) {
-                final leader? => l10n.syncFollowsOther(
-                  leader,
-                  _labels(sync.leaderGroups),
-                ),
+                final leader? => _followsOther(sync, leader),
                 null => l10n.syncFollowsNobody,
               },
               trailing: OutlinedButton(
@@ -302,7 +317,7 @@ String _status(SettingsSyncState sync) {
     if (!sync.ready) return l10n.syncWaiting;
     // Sync is off, and what is changed here travels all the same.
     if (sync.leader case final leader?) {
-      return l10n.syncFollowsOther(leader, _labels(sync.leaderGroups));
+      return _followsOther(sync, leader);
     }
     return sync.deletedElsewhere
         ? l10n.syncDeletedElsewhere
@@ -325,6 +340,16 @@ String _status(SettingsSyncState sync) {
     _ => l10n.syncStarting,
   };
 }
+
+String _followsOther(SettingsSyncState sync, String leader) => [
+  sync.leaderGroups.isEmpty
+      ? l10n.syncOtherHasNone(leader)
+      : l10n.syncFollowsOther(leader, _labels(sync.leaderGroups)),
+  // Each account has its own here.
+  if (sync.leaderGroups.contains(SyncGroup.calls) ||
+      sync.leaderGroups.contains(SyncGroup.hotkeys))
+    l10n.syncOwnCallsStay,
+].join(' ');
 
 String _labels(Set<SyncGroup> groups) => [
   for (final group in SyncGroup.values)
@@ -361,23 +386,37 @@ String _hint(SyncGroup group) => switch (group) {
 };
 
 String _noLongerFollows(SettingsSyncState sync, String leader) => [
-  l10n.noLongerFollows(leader, _labels(sync.leaderGroups)),
+  if (sync.leaderGroups.isNotEmpty)
+    l10n.noLongerFollows(leader, _labels(sync.leaderGroups)),
   if (sync.leaderUnsent) l10n.leaderUnsent,
 ].join(' ');
 
 /// Asks before the shared settings stop following another account.
 Future<bool> _confirmLead(BuildContext context, SettingsSyncState sync) async =>
+    sync.leaderGroups.isEmpty ||
+    await _confirm(
+      context,
+      title: l10n.useThisAccountQuestion,
+      text: _noLongerFollows(sync, sync.leader ?? ''),
+      action: l10n.useThisAccount,
+      key: const Key('settings_sync_lead_confirm'),
+    );
+
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String action,
+  required Key key,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.colors.floatingSurface,
-        title: Text(l10n.useThisAccountQuestion, style: context.text.title),
+        title: Text(title, style: context.text.title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(
-            _noLongerFollows(sync, sync.leader ?? ''),
-            style: context.text.subtitle,
-          ),
+          child: Text(text, style: context.text.subtitle),
         ),
         actions: [
           TextButton(
@@ -388,9 +427,9 @@ Future<bool> _confirmLead(BuildContext context, SettingsSyncState sync) async =>
             ),
           ),
           FilledButton(
-            key: const Key('settings_sync_lead_confirm'),
+            key: key,
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.useThisAccount),
+            child: Text(action),
           ),
         ],
       ),

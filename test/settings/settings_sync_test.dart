@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
+import 'package:hardline/features/accounts/account_registry.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
@@ -1904,4 +1905,29 @@ void main() {
     expect(b.state.undoing, isFalse);
     expect(b.state.canUndo, isFalse);
   });
+
+  test(
+    'the account that led is gone from the settings once signed out',
+    () async {
+      final a = await computer();
+      await a.turnOn(useCopy: true);
+      final work = await computer(me: _work, sharing: a);
+      final registry = work.container.read(accountRegistryProvider.notifier);
+      await work.run(() async {
+        for (final user in [_me, _work]) {
+          await registry.upsert(
+            AccountEntry(storageKey: user, userId: user, homeserver: ''),
+          );
+        }
+      });
+      await work.run(work.sync.refresh);
+      expect(work.state.leader, _me);
+      await work.run(() async {
+        await deleteAccountSettings(work.prefs, _me);
+        await registry.remove(_me);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(work.state.leader, isNull);
+    },
+  );
 }

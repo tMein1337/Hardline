@@ -29,7 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/storage/setting_stored.dart';
 import '../../../core/providers/login_state_provider.dart';
-import '../../accounts/account_registry.dart' show readAccounts;
+import '../../accounts/account_registry.dart';
 import '../../accounts/account_settings_store.dart' show openBytes, sealBytes;
 import '../../accounts/account_windows.dart';
 import '../encryption/encryption_status.dart';
@@ -379,6 +379,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       encryptionStatusProvider.select((s) => s.value?.isComplete ?? false),
       (_, _) => _schedule(),
     );
+    // Another account may have led, and be gone now.
+    ref.listen(
+      accountRegistryProvider.select(
+        (accounts) => [for (final a in accounts.entries) a.userId].join(' '),
+      ),
+      (_, _) => _schedule(Duration.zero),
+    );
     _schedule(Duration.zero);
     return const SettingsSyncState();
   }
@@ -449,6 +456,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Only the one [group] if given. A copy only a newer Hardline can read
   /// counts as different: it takes over once this one is updated.
   Future<bool> differs({bool lead = false, SyncGroup? group}) async {
+    // What is asked next speaks of how things are now, another window's
+    // changes included.
+    await refresh();
     final key = await ref.read(settingsSyncKeyProvider)(_client);
     if (key == null) return false;
     final groups = group == null ? _allowed(_groups, lead: lead) : {group};
@@ -931,11 +941,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   Future<void> get sent => _sent;
 
   /// Sends what is still to be sent. Whether the copy has everything then:
-  /// false when the homeserver does not answer soon, or refuses.
-  Future<bool> flush() async {
+  /// false when the homeserver does not answer soon, or refuses. With [group]
+  /// only that one counts.
+  Future<bool> flush({SyncGroup? group}) async {
     final generation = _generation;
-    bool pending() =>
-        StoredSync.read(_prefs, _userId)?.pending.isNotEmpty ?? false;
+    bool pending() {
+      final pending = StoredSync.read(_prefs, _userId)?.pending ?? const {};
+      return group == null ? pending.isNotEmpty : pending.contains(group);
+    }
+
     if (!_isOn) return true;
     final until = DateTime.now().add(const Duration(seconds: 3));
     do {

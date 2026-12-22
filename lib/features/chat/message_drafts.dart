@@ -3,6 +3,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'chat_prefs.dart';
+
 /// Unsent message text, per room.
 ///
 /// The same shape and the same reasoning as `AttachmentDrafts` next door:
@@ -27,7 +29,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// dropping the entry when it goes empty.
 class MessageDrafts extends Notifier<Map<String, String>> {
   @override
-  Map<String, String> build() => const {};
+  Map<String, String> build() {
+    // Starts over when the setting changes, also from another computer:
+    // drafts kept while it was on would otherwise go on coming back.
+    ref.watch(chatPrefsProvider.select((prefs) => prefs.keepDrafts));
+    return const {};
+  }
 
   String forRoom(String roomId) => state[roomId] ?? '';
 
@@ -50,16 +57,6 @@ class MessageDrafts extends Notifier<Map<String, String>> {
 
   /// Called after a successful send.
   void clear(String roomId) => set(roomId, '');
-
-  /// Forgets everything, for when the setting is switched off.
-  ///
-  /// Otherwise drafts kept while it was on would go on being restored by the
-  /// composer's `initState` — the setting would appear not to take effect until
-  /// each room had been visited once more.
-  void clearAll() {
-    if (state.isEmpty) return;
-    state = const {};
-  }
 }
 
 final messageDraftsProvider =

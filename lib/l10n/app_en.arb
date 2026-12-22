@@ -4948,6 +4948,15 @@
   "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
   "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them.",
   "logOutAnyway": "Log out anyway",
+  "syncOtherHasNone": "{account} does not sync the settings you share here.",
+  "@syncOtherHasNone": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "syncOwnCallsStay": "This account's own call sounds, noise suppression and push-to-talk stay here.",
+  "syncOffQuestion": "Turn off syncing?",
+  "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",
   "leaderUnsent": "Its synced copy does not have the last changes yet, and will not get them.",

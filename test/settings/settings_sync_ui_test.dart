@@ -52,6 +52,11 @@ class _FakeSync extends SettingsSync {
     return different || lead ? 1 : null;
   }
 
+  bool arrives = true;
+
+  @override
+  Future<bool> flush({SyncGroup? group}) async => arrives;
+
   @override
   Future<void> turnOff() async {
     calls.add('off');
@@ -690,5 +695,56 @@ void main() {
       find.byKey(const Key('settings_sync_undo')),
     );
     expect(button.onPressed, isNull);
+  });
+
+  testWidgets('switching off says when changes have not arrived', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        groups: {SyncGroup.chat},
+      ),
+    )..arrives = false;
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('will not get them'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_off_anyway')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['chat false true']);
+  });
+
+  testWidgets('says what does not follow the other account', (tester) async {
+    Future<void> showGroups(Set<SyncGroup> groups) async {
+      await tester.pumpWidget(const SizedBox());
+      await show(
+        tester,
+        _FakeSync(
+          SettingsSyncState(
+            verified: true,
+            ready: true,
+            leader: '@a:example.org',
+            leaderGroups: groups,
+          ),
+        ),
+      );
+    }
+
+    await showGroups({SyncGroup.calls});
+    expect(find.textContaining('push-to-talk stay here'), findsOneWidget);
+    await showGroups({});
+    expect(find.textContaining('does not sync the settings'), findsOneWidget);
+    expect(find.textContaining('Synced through'), findsNothing);
   });
 }

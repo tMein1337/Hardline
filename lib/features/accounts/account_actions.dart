@@ -437,6 +437,7 @@ class AccountActions extends Notifier<AccountActionState> {
       keepsClient: true,
       message: l10n.signingOutLabel(entry.label),
     );
+    var settled = false;
     try {
       final client = await buildMatrixClient(
         encryptionAvailable: ref.read(encryptionAvailableProvider),
@@ -445,7 +446,7 @@ class AccountActions extends Notifier<AccountActionState> {
       );
       try {
         await client.init(waitForFirstSync: false);
-        await _settleSettings(client, keepSettings: keepSettings);
+        settled = await _settleSettings(client, keepSettings: keepSettings);
         await client.logout();
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
@@ -453,11 +454,8 @@ class AccountActions extends Notifier<AccountActionState> {
         await disposeAccountClient(client, storageKey);
       }
       // Whatever happened above, nothing plain is left behind.
-      if (!keepSettings) {
+      if (!settled) {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
-      } else {
-        // Done already, unless the session could not be opened.
-        await forgetSync(ref.read(prefsProvider), entry.userId);
       }
 
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
@@ -471,22 +469,25 @@ class AccountActions extends Notifier<AccountActionState> {
   /// Keeps the signing-out account's settings encrypted, or deletes them.
   /// If keeping fails (the homeserver did not take the key), they are
   /// deleted: nothing plain stays behind.
-  Future<void> _settleSettings(
+  ///
+  /// False when there was no session to do either with.
+  Future<bool> _settleSettings(
     Client client, {
     required bool keepSettings,
   }) async {
     final userId = client.userID;
-    if (userId == null) return;
+    if (userId == null) return false;
     final prefs = ref.read(prefsProvider);
     if (keepSettings) {
       try {
         await keepAccountSettings(prefs, client, userId);
-        return;
+        return true;
       } catch (error) {
         debugPrint('Could not keep the settings of $userId: $error');
       }
     }
     await deleteAccountSettings(prefs, userId);
+    return true;
   }
 
   /// Sends the last changes to the synced copy while the account is still
