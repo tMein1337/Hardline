@@ -11,6 +11,7 @@ import 'registration_controller.dart';
 import 'registration_flow.dart';
 import '../../l10n/l10n.dart';
 import '../../core/util/web_address.dart';
+import '../notifications/push_routes.dart';
 
 /// Makes a new account on a homeserver.
 ///
@@ -25,9 +26,12 @@ import '../../core/util/web_address.dart';
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
+  static Future<void> open(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: kKeepOpenRoute),
+      builder: (_) => const RegisterScreen(),
+    ),
+  );
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();

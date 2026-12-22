@@ -292,7 +292,7 @@ Future<void> clearLeftAccounts(
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
       ({Uri homeserver, String token})? session;
-      var ended = true;
+      var end = _End.over;
       try {
         session = await _storedSession(key, encryptionAvailable);
       } catch (error) {
@@ -302,7 +302,7 @@ Future<void> clearLeftAccounts(
         debugPrint('Reading the session of $key failed: $error');
         if (_keepForAnotherTry(key)) return;
         session = null;
-        ended = false;
+        end = _End.failed;
       }
       // Building the client gives the lock back when the store does not
       // open. Nothing is deleted then unless it can be taken again: another
@@ -314,12 +314,14 @@ Future<void> clearLeftAccounts(
       // (offline, a crash, or no session worker). The database goes only
       // once the session is over, as the session worker has it: otherwise
       // the next start tries again, for a while ([_keepForRetries]).
-      if (session != null) ended = await _endSession(session);
-      if (!ended) {
-        if (session != null && _keepForAnotherTry(key)) return;
-        await abandonPush(await _appContainer.future, key);
-      } else {
+      if (session != null) {
+        end = await _endSession(session);
+        if (end == _End.failed && _keepForAnotherTry(key)) return;
+      }
+      if (end == _End.over) {
         pushSessionEnded(await _appContainer.future, key);
+      } else {
+        await abandonPush(await _appContainer.future, key);
       }
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
@@ -385,9 +387,19 @@ Future<void> clearLeftAccounts(
   }());
 }
 
-/// Ends [session] at its homeserver: whether it is over now, ended or no
-/// longer valid (401).
-Future<bool> _endSession(({Uri homeserver, String token}) session) async {
+/// How ending a session went.
+enum _End {
+  /// Ended, or no longer valid.
+  over,
+
+  /// Only the token ran out, so that nothing here can end the session any
+  /// more. It goes on at the homeserver, and with it its pushes.
+  expired,
+  failed,
+}
+
+/// Ends [session] at its homeserver.
+Future<_End> _endSession(({Uri homeserver, String token}) session) async {
   try {
     final response = await http
         .post(
@@ -396,10 +408,14 @@ Future<bool> _endSession(({Uri homeserver, String token}) session) async {
         )
         .timeout(const Duration(seconds: 8));
     final ok = response.statusCode >= 200 && response.statusCode < 300;
-    return ok || response.statusCode == 401;
+    if (ok) return _End.over;
+    if (response.statusCode != 401) return _End.failed;
+    return response.body.contains(RegExp(r'"soft_logout"\s*:\s*true'))
+        ? _End.expired
+        : _End.over;
   } catch (error) {
     debugPrint('Ending a session failed: $error');
-    return false;
+    return _End.failed;
   }
 }
 
@@ -549,13 +565,15 @@ Future<void> _endAccount(
     // account stays, out of reach of this tab (`canSwitchTo`): closing the
     // tab hands it to the session worker ([_toEnd]), and the next start
     // tries again too, for a while ([_keepForRetries]).
-    if (session != null &&
-        !await _endSession((
-          homeserver: session.homeserver,
-          token: session.token,
-        ))) {
-      if (_keepForAnotherTry(storageKey)) return;
-      await abandonPush(await _appContainer.future, storageKey);
+    if (session != null) {
+      final end = await _endSession((
+        homeserver: session.homeserver,
+        token: session.token,
+      ));
+      if (end == _End.failed && _keepForAnotherTry(storageKey)) return;
+      if (end != _End.over) {
+        await abandonPush(await _appContainer.future, storageKey);
+      }
     }
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);

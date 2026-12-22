@@ -394,11 +394,12 @@ class WebPushController extends Notifier<WebPushState> {
     }
     if (_gone(account)) return;
     _config = config;
+    // A change by hand sets it itself, once it knows how it went.
     state = state.copyWith(
-      status: _statusFor(browser, account),
+      status: state.busy ? null : _statusFor(browser, account),
       showSender: account.sender,
       showText: account.text,
-      ask: account.on == null && !account.asked,
+      ask: !state.busy && account.on == null && !account.asked,
     );
     // Every start: the browser may have replaced the subscription, the
     // homeserver may have dropped the pusher, and the language or the
@@ -827,9 +828,18 @@ final pushAccountsProvider = Provider<void>((ref) {
     }
   });
   // Or stay in the list, their session ended from elsewhere.
-  ref.listen(isLoggedInProvider, (previous, signedIn) {
-    if (previous != true || signedIn) return;
-    unawaited(_forget(ref, browser, ref.read(activeClientProvider).storageKey));
+  ref.listen(loginStateProvider, (previous, next) {
+    if (next.value != LoginState.loggedOut ||
+        (previous?.value ?? LoginState.loggedOut) == LoginState.loggedOut) {
+      return;
+    }
+    final key = ref.read(activeClientProvider).storageKey;
+    // Not by the person here, and more than a token that ran out.
+    if (previous?.value == LoginState.loggedIn &&
+        !ref.read(accountActionsProvider).busy) {
+      pushSessionEnded(ref.container, key);
+    }
+    unawaited(_forget(ref, browser, key));
   });
 });
 
@@ -974,8 +984,18 @@ final webPushDriverProvider = Provider<void>((ref) {
         return false;
       }
       // Open in another tab: only that one can show the chat.
-      return account == active.storageKey ||
-          !await accountLocks.isOpenElsewhere(account);
+      if (account == active.storageKey) return true;
+      if (await accountLocks.isOpenElsewhere(account)) return false;
+      // The list is as this tab last saw it; another may have added the
+      // account since, or removed it.
+      final accounts = ref.read(accountRegistryProvider.notifier);
+      await accounts.reload();
+      if (!ref.mounted) return false;
+      if (ref.read(accountRegistryProvider).byKey(account) == null ||
+          !canSwitchTo(account)) {
+        late = true;
+      }
+      return true;
     });
     if (click == null || late || !ref.mounted) return;
     final container = ref.container;
