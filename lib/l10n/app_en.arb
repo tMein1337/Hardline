@@ -2040,7 +2040,7 @@
       "ms": {}
     }
   },
-  "readLogBeforeSharing": "Read it before you share it.",
+  "readLogBeforeSharing": "May contain server addresses. Read it first.",
   "replyDirectly": "Reply directly",
   "enterSendsEscCloses": "Enter sends · Esc closes",
   "replyToName": "Reply to {name}",

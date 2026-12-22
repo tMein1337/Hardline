@@ -1100,7 +1100,7 @@
   "paused": "Pausiert",
   "pingMs": "{ms} ms",
   "pingTooltip": "Über LiveKit verbunden · {ms} ms Umlaufzeit",
-  "readLogBeforeSharing": "Lies es, bevor du es teilst.",
+  "readLogBeforeSharing": "Kann Serveradressen enthalten. Lies es zuerst.",
   "replyDirectly": "Direkt antworten",
   "enterSendsEscCloses": "Enter sendet · Esc schließt",
   "replyToName": "{name} antworten",

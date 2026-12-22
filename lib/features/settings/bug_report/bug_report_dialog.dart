@@ -56,6 +56,18 @@ String issueBody({required String description, required bool logSaved}) =>
     '${logSaved ? '\n### Log\n\n_Attach the saved log file here, after '
               'reading it through._\n' : ''}';
 
+/// What Copy puts on the clipboard: [summary] and the newest lines of [log].
+/// GitHub refuses an issue over 65,536 characters, and the description needs
+/// room as well. The saved file has every line.
+@visibleForTesting
+String logForClipboard(String summary, String log) {
+  const maxLog = 50000;
+  if (log.length <= maxLog) return '$summary\n\n$log\n';
+  final tail = log.substring(log.length - maxLog);
+  final firstWhole = tail.indexOf('\n') + 1;
+  return '$summary\n\n(older lines left out)\n${tail.substring(firstWhole)}\n';
+}
+
 class _BugReportDialog extends StatefulWidget {
   const _BugReportDialog();
 
@@ -113,11 +125,15 @@ class _BugReportDialogState extends State<_BugReportDialog> {
   }
 
   Future<void> _copyLog() async {
-    await Clipboard.setData(ClipboardData(text: _log));
+    await Clipboard.setData(
+      ClipboardData(text: logForClipboard(systemSummary(), AppLog.text)),
+    );
     if (mounted) {
       setState(() {
         _logFailed = false;
         _logNote = l10n.logCopied;
+        // The link it speaks of is no longer on the clipboard.
+        _openError = null;
       });
     }
   }
@@ -137,7 +153,13 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       Navigator.of(context).pop();
     } else {
       await Clipboard.setData(ClipboardData(text: uri.toString()));
-      if (mounted) setState(() => _openError = l10n.couldNotOpenBrowserLink);
+      if (mounted) {
+        setState(() {
+          _openError = l10n.couldNotOpenBrowserLink;
+          // The link has taken the log's place on the clipboard.
+          if (_logNote == l10n.logCopied) _logNote = null;
+        });
+      }
     }
   }
 
@@ -384,18 +406,22 @@ class _LogRow extends StatelessWidget {
     );
     return SettingsAsideCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: isPhoneLayout(context)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [about, const SizedBox(height: 10), buttons],
-            )
-          : Row(
-              children: [
-                Expanded(child: about),
-                const SizedBox(width: 14),
-                buttons,
-              ],
-            ),
+      // By the room there is, not by the phone layout: a chat window on the
+      // desktop can be as narrow as a phone.
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth < text.sized(340)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [about, const SizedBox(height: 10), buttons],
+              )
+            : Row(
+                children: [
+                  Expanded(child: about),
+                  const SizedBox(width: 14),
+                  buttons,
+                ],
+              ),
+      ),
     );
   }
 }
