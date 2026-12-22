@@ -307,6 +307,12 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // What the state says is only known once all of it is loaded. A load that
+    // fails still shows what there is.
+    ref.listen(roomStateLoadProvider(widget.roomId), (_, load) {
+      if (!load.isLoading) ref.invalidate(roomAdminInfoProvider(widget.roomId));
+    });
+    final loading = ref.watch(roomStateLoadProvider(widget.roomId)).isLoading;
     final info = ref.watch(roomAdminInfoProvider(widget.roomId));
 
     if (info == null) {
@@ -322,7 +328,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       );
     }
 
-    if (!_seeded) {
+    if (!_seeded && !loading) {
       _seeded = true;
       _name.text = info.name;
       _topic.text = info.topic;
@@ -413,6 +419,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             ],
             Expanded(
               child: switch (section) {
+                // Drawn a moment later rather than with "not set" everywhere.
+                _ when loading => const SizedBox.shrink(),
                 RoomManageSection.settings => SingleChildScrollView(
                   child: _settings(context, info),
                 ),

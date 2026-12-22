@@ -135,6 +135,25 @@ class FakeMatrixClient extends Client {
     );
   }
 
+  bool _hasStoredState(String roomId) =>
+      (database as _NoDatabase).storedState.containsKey(roomId);
+
+  /// Puts one state event in the store only: the room does not have it until
+  /// [Room.postLoad], as after a start.
+  void storedState(String roomId, String type, Map<String, Object?> content) =>
+      (database as _NoDatabase).storedState
+          .putIfAbsent(roomId, () => [])
+          .add(
+            MatrixEvent(
+              type: type,
+              content: content,
+              senderId: me,
+              stateKey: '',
+              eventId: '\$stored${++_events}',
+              originServerTs: DateTime(2026),
+            ),
+          );
+
   /// Puts somebody in a room, or changes how they stand in it.
   void member(
     String roomId,
@@ -181,7 +200,12 @@ class FakeMatrixClient extends Client {
 
   /// [event] set in [room] and brought by a sync, as the server would.
   void stateEvent(Room room, MatrixEvent event, {bool limited = false}) {
-    room.setState(Event.fromMatrixEvent(event, room));
+    // The SDK drops what is not important while a room is partly loaded.
+    if (!room.partial ||
+        importantStateEvents.contains(event.type) ||
+        !_hasStoredState(room.id)) {
+      room.setState(Event.fromMatrixEvent(event, room));
+    }
     onSync.add(
       SyncUpdate(
         nextBatch: 's${++_syncs}',
@@ -619,6 +643,18 @@ class _NoDatabase extends Fake implements DatabaseApi {
 
   @override
   Future<List<User>> getUsers(Room room) async => const [];
+
+  /// State in the store that the room does not hold yet, by room.
+  final Map<String, List<MatrixEvent>> storedState = {};
+
+  @override
+  Future<List<Event>> getUnimportantRoomEventStatesForRoom(
+    List<String> events,
+    Room room,
+  ) async => [
+    for (final event in storedState[room.id] ?? const <MatrixEvent>[])
+      Event.fromMatrixEvent(event, room),
+  ];
 
   @override
   Future<User?> getUser(String userId, Room room) async => null;

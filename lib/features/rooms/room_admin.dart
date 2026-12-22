@@ -399,6 +399,17 @@ final roomAdminProvider = Provider<RoomAdmin>(
   (ref) => RoomAdmin(ref.watch(clientProvider)),
 );
 
+/// Loads the rest of a room's state from the store.
+///
+/// At startup the SDK holds only the state a room list needs, and until the
+/// rest is loaded it also ignores changes to it that sync brings. Opening a
+/// timeline loads it; a space has no timeline, so its join rule, topic and
+/// guest access would read as unset here, and changing them would show nothing.
+final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
+  (ref, roomId) async =>
+      ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
+);
+
 /// Whether a room is in the homeserver's public directory.
 ///
 /// A request, and so not part of [roomAdminInfoProvider], which is recomputed

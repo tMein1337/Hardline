@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/features/spaces/widgets/space_home.dart';
@@ -155,6 +156,36 @@ void main() {
       await settle(tester);
 
       expect(client.getRoomById(_room)!.joinRules, JoinRules.public);
+    });
+
+    // A space has no timeline to open, so nothing else loads its state.
+    testWidgets('a space not opened yet shows and changes its settings', (
+      tester,
+    ) async {
+      client.addRoom(_space, name: 'Test', space: true, levels: {_me: 100});
+      client.storedState(_space, EventTypes.RoomJoinRules, {
+        'join_rule': 'invite',
+      });
+      client.storedState(_space, EventTypes.RoomTopic, {'topic': 'Say hello'});
+      await open(tester, roomId: _space);
+
+      expect(find.textContaining('Not set'), findsNothing);
+      expect(find.text('Say hello'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Anyone'));
+      await tester.tap(find.text('Anyone'));
+      await settle(tester);
+
+      expect(client.calls, ['state $_space m.room.join_rules']);
+      expect(client.getRoomById(_space)!.joinRules, JoinRules.public);
+      expect(
+        tester
+            .widget<SettingsChoice<RoomAccess?>>(
+              find.byType(SettingsChoice<RoomAccess?>),
+            )
+            .selected,
+        RoomAccess.public,
+      );
     });
 
     testWidgets('a join rule this app does not set is still named', (
