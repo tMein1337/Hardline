@@ -231,7 +231,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             ? kCardMargin + groupWidth + kCardMargin
             : kDockOpenStripWidth;
         void track(double? x) {
-          if (!dockPinned) _pointerAt(x, openZone: openZone);
+          if (dockPinned) return;
+          // Under the tour's mask the edge does nothing, like the rest.
+          _pointerAt(tourStep == null ? x : null, openZone: openZone);
         }
 
         return MouseRegion(
@@ -248,10 +250,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
               // A handle on the left edge while the dock is away, where the
               // pointer brings it out.
               Positioned(
-                left: 3,
+                left: kDockHandleLeft,
                 top: 0,
                 bottom: 0,
-                width: 4,
+                width: kDockHandleSize.width,
                 child: IgnorePointer(
                   child: Center(
                     child: AnimatedOpacity(
@@ -259,11 +261,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                       opacity: dockOut ? 0 : 1,
                       duration: const Duration(milliseconds: 200),
                       child: Container(
-                        width: 4,
-                        height: 120,
+                        width: kDockHandleSize.width,
+                        height: kDockHandleSize.height,
                         decoration: ShapeDecoration(
                           color: context.colors.textHeader.withValues(
-                            alpha: 0.4,
+                            alpha: tourStep == TourStep.spaces ? 0.85 : 0.4,
                           ),
                           shape: const StadiumBorder(),
                         ),
@@ -281,7 +283,8 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                 bottom: 0,
                 child: KeyedSubtree(
                   key: const Key('floating_chat_area'),
-                  child: chat,
+                  // The keyboard is the tour's while it runs.
+                  child: ExcludeFocus(excluding: tourStep != null, child: chat),
                 ),
               ),
               Positioned(
@@ -407,7 +410,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
               // The call, small, while it is not on screen.
               const PipCard(),
               // The first-start tour, over everything else.
-              const Positioned.fill(child: TourLayer()),
+              Positioned.fill(child: TourLayer(dockHandle: !dockOut)),
             ],
           ),
         );

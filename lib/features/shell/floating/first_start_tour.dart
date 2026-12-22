@@ -4,6 +4,7 @@
 import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,9 +19,9 @@ import 'shell_prefs.dart';
 /// The first-start tour: five cards, each pointing at the thing it explains.
 ///
 /// It runs once, the first time the main window opens after somebody signed
-/// in on this computer, and again from Settings › About. Nothing is dimmed
-/// and nothing is blocked: the card sits beside what it explains, and the
-/// rest of the window keeps working.
+/// in on this computer, and again from Settings › About. Everything but the
+/// explained thing is dimmed and takes no clicks until the tour is over;
+/// Skip or Esc ends it at any step.
 enum TourStep {
   /// The space name in the room card: the dock with the other spaces.
   spaces,
@@ -107,20 +108,8 @@ class TourTargets extends Notifier<int> {
   final _entries = <_TourTargetState>[];
   bool _scheduled = false;
 
-  /// The target the card points at right now, set by [TourLayer]. Only that
-  /// one is ringed: not a stand-in while the main target is there, not the
-  /// second chat's plus beside the first, and nothing while no card is shown
-  /// (the phone layout, which has no tour layer).
-  LayerLink? _pointed;
-
   @override
   int build() => 0;
-
-  void _point(LayerLink? link) {
-    if (link == _pointed) return;
-    _pointed = link;
-    _changed();
-  }
 
   void _add(_TourTargetState target) {
     if (_entries.contains(target)) return;
@@ -147,7 +136,10 @@ class TourTargets extends Notifier<int> {
   /// The target the card points at for [step] in [view]: one that is on
   /// screen there, a main one before a stand-in. Null when none is: the
   /// card then stands on its own.
-  ({LayerLink link, bool standIn})? find(TourStep step, FlutterView view) {
+  ({LayerLink link, bool standIn, RenderBox? box, double radius})? find(
+    TourStep step,
+    FlutterView view,
+  ) {
     _TourTargetState? best;
     for (final target in _entries) {
       if (!target.mounted || target.widget.step != step) continue;
@@ -161,14 +153,20 @@ class TourTargets extends Notifier<int> {
       }
     }
     if (best == null) return null;
-    return (link: best.link, standIn: best.widget.standIn);
+    final box = best.context.findRenderObject();
+    return (
+      link: best.link,
+      standIn: best.widget.standIn,
+      box: box is RenderBox && box.attached && box.hasSize ? box : null,
+      radius: best.widget.radius,
+    );
   }
 }
 
 final tourTargetsProvider = NotifierProvider<TourTargets, int>(TourTargets.new);
 
-/// Marks [child] as what the tour shows for [step], and rings it while that
-/// step is on screen.
+/// Marks [child] as what the tour shows for [step]: [TourLayer] leaves it lit
+/// while that step is on screen.
 ///
 /// A [standIn] is only pointed at when the main target is not there: the
 /// side card's button while the side card, with its tabs, is closed.
@@ -184,7 +182,7 @@ class TourTarget extends ConsumerStatefulWidget {
   final TourStep step;
   final bool standIn;
 
-  /// The ring's corners.
+  /// The corners of [child], which the lit part follows.
   final double radius;
   final Widget child;
 
@@ -223,49 +221,8 @@ class _TourTargetState extends ConsumerState<TourTarget> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final current = ref.watch(tourProvider.select((s) => s == widget.step));
-    final pointed = ref.watch(
-      tourTargetsProvider.select((_) => _targets._pointed == link),
-    );
-    final active = current && pointed;
-    // Always the same two widgets, so the child keeps its state when the
-    // ring comes and goes.
-    return CustomPaint(
-      foregroundPainter: active
-          ? _RingPainter(
-              color: context.colors.textHeader.withValues(alpha: 0.55),
-              radius: widget.radius,
-            )
-          : null,
-      child: CompositedTransformTarget(link: link, child: widget.child),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        (Offset.zero & size).inflate(1),
-        Radius.circular(radius + 1),
-      ),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.color != color || old.radius != radius;
+  Widget build(BuildContext context) =>
+      CompositedTransformTarget(link: link, child: widget.child);
 }
 
 /// Which side of its target the card sits on.
@@ -325,14 +282,31 @@ const _arrowAt = 28.0;
 const _arrowSize = 12.0;
 const kTourCardWidth = 300.0;
 
-/// The tour's card, over the whole shell. It takes no room and catches no
-/// clicks outside the card itself.
+/// How dark the rest of the window is while the tour runs.
+const kTourDim = 0.45;
+
+/// Air between the target and the edge of the lit part.
+const _holeMargin = 4.0;
+
+const _glide = Duration(milliseconds: 280);
+
+/// The handle on the window's left edge that says where the dock comes out.
+const kDockHandleLeft = 3.0;
+const kDockHandleSize = Size(4, 120);
+
+/// The tour's mask and card, over the whole shell. The mask darkens
+/// everything but the step's target and keeps clicks, hover and scrolling
+/// from what is under it.
 ///
 /// Which target is on screen only shows once it has been painted, so after
 /// each frame it looks again, and moves when the answer changed: the side
 /// card opening under the tour, say.
 class TourLayer extends ConsumerStatefulWidget {
-  const TourLayer({super.key});
+  const TourLayer({super.key, this.dockHandle = false});
+
+  /// The dock's handle is on the left edge. The first step speaks of that
+  /// edge, so the handle stays lit with the space name.
+  final bool dockHandle;
 
   @override
   ConsumerState<TourLayer> createState() => _TourLayerState();
@@ -349,12 +323,46 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     _targets = ref.read(tourTargetsProvider.notifier);
   }
 
-  // Gone (the window turned into the phone layout, say): nothing is ringed
-  // without the card that explains it.
   @override
   void dispose() {
-    _targets._point(null);
+    _scope.dispose();
     super.dispose();
+  }
+
+  /// The keyboard is the tour's while it runs: Esc, and Tab between the
+  /// card's buttons.
+  final _scope = FocusScopeNode(debugLabel: 'first-start tour');
+
+  /// What had the focus before, to get it back after.
+  FocusNode? _returnTo;
+
+  void _onStep(TourStep? previous, TourStep? step) {
+    if (previous == null) _returnTo = FocusManager.instance.primaryFocus;
+    // After the frame: the chat gives up or takes back its focus in it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(tourProvider) != null) {
+        if (!_scope.hasFocus) _scope.requestFocus();
+        return;
+      }
+      if (_returnTo case final node? when node.context?.mounted ?? false) {
+        node.requestFocus();
+      }
+      _returnTo = null;
+    });
+  }
+
+  /// The lit part, in this layer. Null while there is nothing to light.
+  RRect? _hole;
+
+  RRect? _holeFor(RenderBox? box, double radius) {
+    final layer = context.findRenderObject();
+    if (box == null || layer is! RenderBox || !layer.hasSize) return null;
+    final at = layer.globalToLocal(box.localToGlobal(Offset.zero));
+    return RRect.fromRectAndRadius(
+      (at & box.size).inflate(_holeMargin),
+      Radius.circular(radius + _holeMargin),
+    );
   }
 
   /// Where the card would stand beside its target, unmoved.
@@ -383,12 +391,11 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     if (!mounted) return;
     final step = ref.read(tourProvider);
     if (step == null) return;
-    final now = ref
-        .read(tourTargetsProvider.notifier)
-        .find(step, View.of(context))
-        ?.link;
-    if (now != _shown) {
-      setState(() {});
+    final found = _targets.find(step, View.of(context));
+    final now = found?.link;
+    final hole = _holeFor(found?.box, found?.radius ?? 0);
+    if (now != _shown || hole != _hole) {
+      setState(() => _hole = hole);
       return;
     }
     if (now != null) {
@@ -425,11 +432,12 @@ class _TourLayerState extends ConsumerState<TourLayer> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<TourStep?>(tourProvider, _onStep);
     final step = ref.watch(tourProvider);
     if (step == null) {
       _shown = null;
+      _hole = null;
       _nudge = Offset.zero;
-      _targets._point(null);
       return const SizedBox.shrink();
     }
     ref.watch(tourTargetsProvider);
@@ -437,17 +445,42 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     ref.watch(sideCardShownProvider);
     final found = _targets.find(step, View.of(context));
     _shown = found?.link;
-    _targets._point(found?.link);
     _scheduleRecheck();
 
-    if (found == null) {
-      // Nothing to point at (no chat open, say): the card on its own.
-      return Center(
-        child: _TourCard(key: Key('tour_card_${step.name}'), step: step),
-      );
-    }
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): ref
+            .read(tourProvider.notifier)
+            .finish,
+      },
+      child: FocusScope(
+        node: _scope,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _TourMask(
+                hole: found == null ? null : _hole,
+                dockHandle: widget.dockHandle && step == TourStep.spaces,
+              ),
+            ),
+            if (found == null)
+              // Nothing to point at (no chat open, say): the card on its own.
+              Center(
+                child: _TourCard(
+                  key: Key('tour_card_${step.name}'),
+                  step: step,
+                ),
+              )
+            else
+              _besideTarget(step, found.link, standIn: found.standIn),
+          ],
+        ),
+      ),
+    );
+  }
 
-    final place = _placement(step, standIn: found.standIn);
+  Widget _besideTarget(TourStep step, LayerLink link, {required bool standIn}) {
+    final place = _placement(step, standIn: standIn);
     // The arrow's middle lines up with the target's middle.
     final along = place.far ? _arrowAt : -_arrowAt;
     final offset = switch (place.side) {
@@ -456,33 +489,125 @@ class _TourLayerState extends ConsumerState<TourLayer> {
       _Side.below => Offset(along, _gap),
       _Side.above => Offset(along, -_gap),
     };
-    return Stack(
-      children: [
-        Positioned(
-          left: 0,
-          top: 0,
-          child: CompositedTransformFollower(
-            link: found.link,
-            showWhenUnlinked: false,
-            targetAnchor: place.target,
-            followerAnchor: place.card,
-            offset: offset,
-            child: Transform.translate(
-              key: _cardKey,
-              offset: _nudge,
-              child: _TourCard(
-                key: Key('tour_card_${step.name}'),
-                step: step,
-                // Moved off its place, the arrow would point past the target.
-                arrow: _nudge == Offset.zero ? place.side : null,
-                arrowFar: place.far,
-              ),
-            ),
+    return Positioned(
+      left: 0,
+      top: 0,
+      child: CompositedTransformFollower(
+        link: link,
+        showWhenUnlinked: false,
+        targetAnchor: place.target,
+        followerAnchor: place.card,
+        offset: offset,
+        child: Transform.translate(
+          key: _cardKey,
+          offset: _nudge,
+          child: _TourCard(
+            key: Key('tour_card_${step.name}'),
+            step: step,
+            // Moved off its place, the arrow would point past the target.
+            arrow: _nudge == Offset.zero ? place.side : null,
+            arrowFar: place.far,
           ),
         ),
-      ],
+      ),
     );
   }
+}
+
+/// The dark over the window, with the lit part cut out and ringed. The lit
+/// part glides from one target to the next.
+class _TourMask extends StatelessWidget {
+  const _TourMask({required this.hole, required this.dockHandle});
+
+  final RRect? hole;
+  final bool dockHandle;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    Widget paint(RRect? hole, double shown) => CustomPaint(
+      key: const Key('tour_mask'),
+      size: Size.infinite,
+      painter: _MaskPainter(hole: hole, dockHandle: dockHandle, shown: shown),
+    );
+    // Screen readers skip what is under the mask, as the pointer does.
+    return BlockSemantics(
+      child: MouseRegion(
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: still ? 1 : 0, end: 1),
+            duration: still ? Duration.zero : _glide,
+            builder: (context, shown, _) => switch (hole) {
+              null => paint(null, shown),
+              final hole => TweenAnimationBuilder<RRect?>(
+                tween: _RRectTween(end: hole),
+                duration: still ? Duration.zero : _glide,
+                curve: Curves.easeOutCubic,
+                builder: (context, hole, _) => paint(hole, shown),
+              ),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RRectTween extends Tween<RRect?> {
+  _RRectTween({super.end});
+
+  @override
+  RRect? lerp(double t) => RRect.lerp(begin, end, t);
+}
+
+class _MaskPainter extends CustomPainter {
+  _MaskPainter({
+    required this.hole,
+    required this.dockHandle,
+    required this.shown,
+  });
+
+  final RRect? hole;
+  final bool dockHandle;
+
+  /// From 0 to 1 as the mask fades in.
+  final double shown;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Black and white whatever the theme: it is light and dark, not a color.
+    final dark = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
+    if (hole case final hole?) dark.addRRect(hole);
+    if (dockHandle) {
+      dark.addRRect(
+        RRect.fromRectAndRadius(
+          Offset(kDockHandleLeft, (size.height - kDockHandleSize.height) / 2) &
+              kDockHandleSize,
+          Radius.circular(kDockHandleSize.width / 2),
+        ),
+      );
+    }
+    canvas.drawPath(
+      dark,
+      Paint()..color = Colors.black.withValues(alpha: kTourDim * shown),
+    );
+    if (hole case final hole?) {
+      canvas.drawRRect(
+        hole.inflate(1),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.75 * shown)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MaskPainter old) =>
+      old.hole != hole || old.dockHandle != dockHandle || old.shown != shown;
 }
 
 class _TourCard extends ConsumerWidget {
@@ -739,6 +864,7 @@ class _TourButton extends StatelessWidget {
     final text = context.text;
     return Hoverable(
       onTap: onTap,
+      focusable: true,
       builder: (context, hovered) {
         final (fill, ink) = switch (kind) {
           _ButtonKind.primary => (

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -244,7 +246,7 @@ void main() {
 
       // The tabs fade in: only once they are painted is there something to
       // point at, frames after the change that opened the card.
-      await tester.tap(find.byKey(const Key('overview_side_card')));
+      await c.read(shellPrefsProvider.notifier).setSideCard(open: true);
       await tester.pumpAndSettle();
       expect(find.text(l10n.tourSideCardBody), findsOneWidget);
       final tabs = tester.getRect(find.byKey(const Key('side_tab_1_members')));
@@ -254,8 +256,7 @@ void main() {
       );
 
       // Fading out, the tabs stop being painted: the card goes back to the
-      // button rather than vanishing with them. (The button is under the
-      // tour's card now, so the card is closed the way its own close does.)
+      // button rather than vanishing with them.
       await c.read(shellPrefsProvider.notifier).setSideCard(open: false);
       await tester.pumpAndSettle();
       expect(c.read(shellPrefsProvider).sideCardOpen, isFalse);
@@ -284,12 +285,130 @@ void main() {
       expect(shown.dx, moreOrLessEquals(720, epsilon: 1));
     });
 
-    testWidgets('the cards around it still work while it runs', (tester) async {
+    testWidgets('the rest of the window takes no clicks while it runs', (
+      tester,
+    ) async {
       final c = await pump(tester, values: {_tourKey: 'pending'});
-      await tester.tap(find.byKey(const Key('overview_side_card')));
+      final button = find.byKey(const Key('overview_side_card'));
+      await tester.tap(button, warnIfMissed: false);
+      // Nor does the lit part.
+      await tester.tap(
+        find.byKey(const Key('room_card_space_name')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(c.read(shellPrefsProvider).sideCardOpen, isFalse);
+      expect(c.read(shellPrefsProvider).dockAutoHide, isTrue);
+      expect(c.read(tourProvider), TourStep.spaces);
+
+      await tester.tap(find.byKey(const Key('tour_skip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tour_mask')), findsNothing);
+      await tester.tap(button);
       await tester.pumpAndSettle();
       expect(c.read(shellPrefsProvider).sideCardOpen, isTrue);
-      expect(c.read(tourProvider), TourStep.spaces);
+    });
+
+    testWidgets('the left edge does not bring the dock out under the mask', (
+      tester,
+    ) async {
+      await pump(tester, values: {_tourKey: 'pending'});
+      double handle() => tester
+          .widget<AnimatedOpacity>(find.byKey(const Key('dock_edge_handle')))
+          .opacity;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 450));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(1, 450));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(handle(), 1);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(2, 450));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(handle(), 0);
+    });
+
+    testWidgets('only what the step explains is lit', (tester) async {
+      await pump(tester, values: {_tourKey: 'pending'});
+      final mask = find.byKey(const Key('tour_mask'));
+      final name = tester.getRect(
+        find.byKey(const Key('room_card_space_name')),
+      );
+      expect(
+        mask,
+        paints
+          ..path(
+            includes: [
+              const Offset(700, 450),
+              name.topLeft - const Offset(9, 9),
+            ],
+            // The space name, and the handle on the left edge.
+            excludes: [name.center, const Offset(5, 450)],
+          )
+          ..rrect(),
+      );
+
+      await tester.tap(find.byKey(const Key('tour_next')));
+      await tester.pumpAndSettle();
+      final search = tester.getCenter(
+        find.byKey(const Key('room_card_search')),
+      );
+      expect(
+        mask,
+        paints
+          ..path(
+            includes: [name.center, const Offset(5, 450)],
+            excludes: [search],
+          )
+          ..rrect(),
+      );
+    });
+
+    testWidgets('Esc ends it at any step, Tab reaches its buttons', (
+      tester,
+    ) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.jump);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
+      expect(c.read(prefsProvider).getString(_tourKey), 'done');
+    });
+
+    testWidgets('the composer loses the keyboard to it and gets it back', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: _space, roomId: _inSpace);
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byKey(const Key('floating_chat_area')),
+        matching: find.byType(EditableText),
+      );
+      FocusNode focus() => tester.widget<EditableText>(field.last).focusNode;
+      focus().requestFocus();
+      await tester.pumpAndSettle();
+      expect(focus().hasFocus, isTrue);
+
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      expect(focus().hasFocus, isFalse);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
+      expect(focus().hasFocus, isTrue);
     });
 
     testWidgets('a portrait window brings the room card out for it', (
