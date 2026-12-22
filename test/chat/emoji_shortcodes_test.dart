@@ -122,6 +122,19 @@ void main() {
       withSentEmoji('**a** :rocket:', '<strong>a</strong> :rocket:'),
       '**a** :rocket:',
     );
+    expect(
+      withSentEmoji(
+        '`:rocket:` gives :rocket:',
+        '<code>:rocket:</code> gives 🚀',
+      ),
+      '`:rocket:` gives 🚀',
+    );
+    expect(withSentEmoji('a:done:tada:', 'a:done🎉'), 'a:done🎉');
+    // How the package spells this flag.
+    expect(
+      withSentEmoji('hi :gb:', 'hi \u{1F1EC}\u{FE0F}\u{200D}\u{1F1E7}'),
+      'hi 🇬🇧',
+    );
   });
 
   group('EmojiShortcodeFormatter', () {
@@ -173,7 +186,8 @@ void main() {
         '> ```\n> a :x',
         '- ```\n  :x',
         'a\n\n    :x',
-        r'$$:x',
+        'https://x.org/?tag=:new',
+        'www.x.org/-:new',
       ]) {
         expect(close(text).text, '$text:', reason: text);
       }
@@ -182,6 +196,8 @@ void main() {
     test('goes on after code', () {
       expect(close('```a```\n:smile').text, '```a```\n😄');
       expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
+      expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
+      expect(close('some \$\$ :smile').text, 'some \$\$ 😄');
       expect(close('- a\n    - :smile').text, '- a\n    - 😄');
     });
 

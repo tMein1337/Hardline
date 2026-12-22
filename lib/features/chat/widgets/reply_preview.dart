@@ -41,13 +41,16 @@ String _bodySnippet(Event event) => event
 /// The text of [shown] as its author would edit it: the plain body with any
 /// reply fallback removed, line breaks kept, and emoji as they were shown.
 String editableText(Event shown) => withSentEmoji(
-  shown.calcLocalizedBodyFallback(
-    _localizations,
-    hideReply: true,
-    hideEdit: true,
-    plaintextBody: true,
-  ),
+  plainText(shown),
   shown.content.tryGet<String>('formatted_body'),
+);
+
+/// The plain body of [shown] with any reply fallback removed.
+String plainText(Event shown) => shown.calcLocalizedBodyFallback(
+  _localizations,
+  hideReply: true,
+  hideEdit: true,
+  plaintextBody: true,
 );
 
 /// The quote above a reply: a small card with a bar in the colour of whoever

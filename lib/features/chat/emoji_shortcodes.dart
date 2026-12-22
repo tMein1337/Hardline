@@ -103,11 +103,19 @@ String? emojiShortcode(String emoji) {
 ({String query, int start})? emojiQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   final match = _open.firstMatch(text.substring(0, cursor));
-  if (match == null || endsInMarkdownCode(text.substring(0, match.start))) {
+  if (match == null || _isText(text, match.start)) {
     return null;
   }
   return (query: match[1]!.toLowerCase(), start: match.start);
 }
+
+/// Whether the colon at [at] is in an address or in code.
+bool _isText(String text, int at) {
+  final before = text.substring(0, at);
+  return _address.hasMatch(before) || endsInMarkdownCode(before);
+}
+
+final _address = RegExp(r'(://|www\.)\S*$', caseSensitive: false);
 
 final _open = RegExp(
   '$_before:([a-z0-9_+-]{2,})\$',
@@ -198,21 +206,44 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
 /// Such a message has `:rocket:` in its body and the emoji only in [html].
 /// Loaded for an edit as it is, it would lose the emoji.
 String withSentEmoji(String body, String? html) {
-  if (html == null || !body.contains(':')) return body;
-  final shown = _bare(html);
-  return body.replaceAllMapped(_sent, (match) {
-    final emoji = emojiNamed(match[1]!);
-    if (emoji == null ||
-        html.contains(match[0]!) ||
-        !shown.contains(_bare(emoji)) ||
-        endsInMarkdownCode(body.substring(0, match.start))) {
-      return match[0]!;
+  if (html == null) return body;
+  final text = html.replaceAll(_codeElement, '');
+  final shown = _letters(text);
+
+  final found = <TextRange>[];
+  for (var at = body.indexOf(':'); at >= 0; at = body.indexOf(':', at)) {
+    final name = _name.matchAsPrefix(body, at + 1)?[0];
+    final end = at + 2 + (name?.length ?? 0);
+    final emoji = name != null && body.startsWith(':', end - 1)
+        ? _emojis[name]
+        : null;
+    if (emoji != null &&
+        shown.contains(_letters(emoji)) &&
+        !text.contains(':$name:')) {
+      found.add(TextRange(start: at, end: end));
+      at = end;
+    } else {
+      at++;
     }
-    return emoji;
-  });
+  }
+
+  final restored = StringBuffer();
+  var cursor = 0;
+  for (final range in outsideMarkdownCode(body, found)) {
+    restored
+      ..write(body.substring(cursor, range.start))
+      ..write(_emojis[body.substring(range.start + 1, range.end - 1)]);
+    cursor = range.end;
+  }
+  return '$restored${body.substring(cursor)}';
 }
 
-final _sent = RegExp(':([a-z0-9_+-]+):');
+final _name = RegExp('[a-z0-9_+-]+');
+final _codeElement = RegExp('<code[^>]*>.*?</code>', dotAll: true);
+
+/// [text] without what joins and dresses emoji, which has been written in more
+/// than one way.
+String _letters(String text) => _bare(text).replaceAll('\u{200D}', '');
 
 /// Turns `:name:` into its emoji as the second colon is typed, and back again
 /// when the very next thing is a Backspace.
@@ -260,14 +291,19 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
         newValue.text == last.text.replaceRange(last.start, last.end, '')) {
       return last.typed;
     }
+    // An undo that puts a colon back is not one typed.
+    if (_shortcutPressed) return newValue;
     return _replace(oldValue, newValue) ?? newValue;
   }
 
-  static bool get _modifierPressed {
+  static bool get _modifierPressed =>
+      _shortcutPressed || HardwareKeyboard.instance.isAltPressed;
+
+  /// Ctrl or Cmd. With Alt it is AltGr, which types.
+  static bool get _shortcutPressed {
     final keyboard = HardwareKeyboard.instance;
-    return keyboard.isControlPressed ||
-        keyboard.isMetaPressed ||
-        keyboard.isAltPressed;
+    return (keyboard.isControlPressed || keyboard.isMetaPressed) &&
+        !keyboard.isAltPressed;
   }
 
   TextEditingValue? _replace(
@@ -287,7 +323,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     if (match == null || match.end != caret) return null;
     final start = match.start;
     final emoji = emojiNamed(match[1]!);
-    if (emoji == null || endsInMarkdownCode(text.substring(0, start))) {
+    if (emoji == null || _isText(text, start)) {
       return null;
     }
 

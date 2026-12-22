@@ -334,6 +334,28 @@ void main() {
         expect(text(tester), isNot(contains(':')));
       });
 
+      testWidgets('Shift+Enter is a new line with the list open', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'say :no');
+        expect(find.byKey(card), findsOneWidget);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(text(tester), startsWith('say :no'));
+      });
+
+      testWidgets('moving the caret away closes the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'see :smi');
+        tester.widget<TextField>(find.byKey(field)).controller!.selection =
+            const TextSelection.collapsed(offset: 0);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+      });
+
       testWidgets('sending closes the list', (tester) async {
         await pump(tester);
         await type(tester, 'hello :smi');

@@ -57,7 +57,7 @@ class _LinkPreviewsState extends ConsumerState<LinkPreviews> {
       return const SizedBox.shrink();
     }
     if (prefs.hidden.contains(event.eventId)) return const SizedBox.shrink();
-    final links = previewableLinks(editableText(event));
+    final links = previewableLinks(plainText(event));
     if (links.isEmpty) return const SizedBox.shrink();
 
     final shown = _all ? links : links.take(1).toList();

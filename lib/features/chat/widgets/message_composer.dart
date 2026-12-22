@@ -152,6 +152,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // The floating card's send button and note depend on whether there is
     // text; rebuild when that flips, not on every keystroke.
     _controller.addListener(() {
+      // The caret can leave what is being completed without a change to the text.
+      if (_mention != null || _emoji != null) _refreshSuggestions();
       final hasText = _controller.text.trim().isNotEmpty;
       if (hasText != _hadText && mounted) setState(() => _hadText = hasText);
     });
@@ -608,7 +610,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (suggestions.isNotEmpty) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.tab:
-        case LogicalKeyboardKey.enter:
+        // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
+        case LogicalKeyboardKey.enter
+            when !keyboard.isShiftPressed &&
+                !keyboard.isControlPressed &&
+                !keyboard.isMetaPressed:
           suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
               .onPick();
           return KeyEventResult.handled;

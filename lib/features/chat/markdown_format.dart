@@ -15,6 +15,8 @@
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
 
+import 'dart:ui' show TextRange;
+
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:markdown/markdown.dart' as md;
@@ -79,21 +81,59 @@ final _extensions = md.ExtensionSet(
 );
 
 /// Whether something written after [before] would be inside code: a code
-/// block, or backticks or maths that are open and may yet be closed.
+/// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  const mark = '\u{E010}';
-  bool marked(md.Node node, {required bool inCode}) => switch (node) {
-    md.Element() => (node.children ?? const []).any(
-      (child) => marked(child, inCode: inCode || node.tag == 'code'),
-    ),
-    _ => inCode && node.textContent.contains(mark),
-  };
-  return ['', '`', '``', '```', r'$$'].any(
-    (closing) => md.Document(
-      extensionSet: _extensions,
-      inlineSyntaxes: [_MathsSyntax()],
-    ).parse('$before$mark$closing').any((node) => marked(node, inCode: false)),
-  );
+  // geht`s: a backtick for an apostrophe, not the start of code.
+  final text = before.replaceAll(_apostrophe, "'");
+  return [
+    '',
+    '`',
+    '``',
+    '```',
+  ].any((closing) => _codeIn('$text$_codeMark$closing').contains(_codeMark));
+}
+
+/// Which of [ranges] of [text], in order and apart, are not inside code.
+///
+/// Reads the text once however many there are.
+List<TextRange> outsideMarkdownCode(String text, List<TextRange> ranges) {
+  if (ranges.isEmpty) return const [];
+  final marked = StringBuffer();
+  var cursor = 0;
+  for (final (index, range) in ranges.indexed) {
+    marked
+      ..write(text.substring(cursor, range.start))
+      ..write('$_codeMark$index$_codeMark');
+    cursor = range.end;
+  }
+  marked.write(text.substring(cursor));
+  final code = _codeIn('$marked');
+  return [
+    for (final (index, range) in ranges.indexed)
+      if (!code.contains('$_codeMark$index$_codeMark')) range,
+  ];
+}
+
+const _codeMark = '\u{E010}';
+final _apostrophe = RegExp(r'(?<=[\p{L}\p{N}])`(?=\p{L})', unicode: true);
+
+/// The text of all the code in [text].
+String _codeIn(String text) {
+  final code = StringBuffer();
+  void read(md.Node node) {
+    if (node is! md.Element) return;
+    if (node.tag == 'code') {
+      code.writeln(node.textContent);
+    } else {
+      node.children?.forEach(read);
+    }
+  }
+
+  md.Document(
+    extensionSet: _extensions,
+    inlineSyntaxes: [_MathsSyntax()],
+  ).parse(text).forEach(read);
+  return code.toString();
 }
 
 /// Private-use characters around a mention's index while Markdown runs, so a
