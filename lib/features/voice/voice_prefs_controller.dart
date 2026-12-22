@@ -166,11 +166,6 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setUserLocallyMuted(String userId, bool muted) =>
       _updateUser(userId, (prefs) => prefs.copyWith(locallyMuted: muted));
 
-  Future<void> resetUser(String userId) {
-    final users = {...state.users}..remove(userId);
-    return _persist(state.copyWith(users: users));
-  }
-
   Future<void> _updateDevice(
     String userId,
     String deviceId,

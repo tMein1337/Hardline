@@ -61,7 +61,8 @@ class VoiceParticipantRow extends ConsumerWidget {
           // Audio on right-click, because that is what somebody in a call reaches
           // for: the slider that turns this person down. Their profile is one
           // click further in, from the menu itself — see `UserAudioMenu`.
-          onSecondaryTap: () => UserAudioMenu.show(context, participant),
+          onSecondaryTap: () =>
+              UserAudioMenu.show(context, participant, roomId: roomId),
           child: Padding(
             // Extra left inset over RoomListTile's 8, so the row sits under the
             // channel name rather than under its icon.

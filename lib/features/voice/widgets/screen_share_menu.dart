@@ -17,9 +17,6 @@ import '../../../l10n/l10n.dart';
 /// *which one* — stopping "the" share is not a question with an answer any
 /// more, and a control that picks for you would eventually pick wrong in front
 /// of an audience.
-///
-/// A dialog rather than a popup menu, to match `UserAudioMenu`: the app has one
-/// idiom for "a small panel about one thing" and this is it.
 class ScreenShareMenu extends ConsumerWidget {
   const ScreenShareMenu({super.key, required this.onAddShare});
 

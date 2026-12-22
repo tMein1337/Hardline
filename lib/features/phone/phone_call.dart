@@ -978,7 +978,11 @@ class _PeopleSheet extends ConsumerWidget {
                         final member? when !person.isLocal =>
                           () => showPhoneSheet<void>(
                             context,
-                            builder: (_) => UserAudioMenu(participant: member),
+                            builder: (_) => UserAudioMenu(
+                              participant: member,
+                              roomId: roomId!,
+                              host: context,
+                            ),
                           ),
                         _ => null,
                       },
