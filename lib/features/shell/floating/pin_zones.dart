@@ -7,11 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import '../../rooms/widgets/avatar_unread_mark.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
-import '../../common/unread_badge.dart';
 import '../../rooms/room_list_item.dart';
 import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
@@ -336,15 +336,12 @@ class PinnedDmButton extends ConsumerWidget {
                       size: size - 4,
                     ),
                   ),
-                  if (room.notificationCount > 0)
-                    Positioned(
-                      top: -5,
-                      right: -7,
-                      child: UnreadBadge(
-                        count: room.notificationCount,
-                        borderColor: colors.cardSurface,
-                      ),
-                    ),
+                  AvatarUnreadMark(
+                    room: room,
+                    badge: const Offset(-7, -5),
+                    dot: const Offset(-1, -2),
+                    surface: colors.cardSurface,
+                  ),
                 ],
               ),
             ),
@@ -568,7 +565,7 @@ class _EmptyTopSlot extends StatelessWidget {
   }
 }
 
-/// One face in the top zone: avatar, name, unread count.
+/// One face in the top zone: avatar, name, what is unread.
 class _PinnedTile extends ConsumerWidget {
   const _PinnedTile({super.key, required this.room, required this.selected});
 
@@ -578,7 +575,7 @@ class _PinnedTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final unread = room.notificationCount > 0;
+    final unread = room.hasUnread;
     return AppTooltip(
       message: room.name,
       child: Hoverable(
@@ -606,15 +603,12 @@ class _PinnedTile extends ConsumerWidget {
                     mxcUri: room.avatarMxc,
                     size: 44,
                   ),
-                  if (unread)
-                    Positioned(
-                      top: -4,
-                      right: -8,
-                      child: UnreadBadge(
-                        count: room.notificationCount,
-                        borderColor: colors.cardSurface,
-                      ),
-                    ),
+                  AvatarUnreadMark(
+                    room: room,
+                    badge: const Offset(-8, -4),
+                    dot: const Offset(-2, -1),
+                    surface: colors.cardSurface,
+                  ),
                 ],
               ),
               const SizedBox(height: 5),
