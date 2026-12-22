@@ -13,6 +13,7 @@ import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -111,18 +112,28 @@ void main() {
       Future<void> Function() interact, {
       Size size = const Size(1000, 800),
       Map<String, Object> prefs = const {},
+      List<String> recent = const [],
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues(prefs);
       final stored = await SharedPreferences.getInstance();
+      final client = FakeMatrixClient();
+      client.accountData['io.element.recent_emoji'] = BasicEvent(
+        type: 'io.element.recent_emoji',
+        content: {
+          'recent_emoji': [
+            for (final emoji in recent) [emoji, 1],
+          ],
+        },
+      );
       String? picked = 'not closed';
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             prefsProvider.overrideWithValue(stored),
-            clientProvider.overrideWithValue(FakeMatrixClient()),
+            clientProvider.overrideWithValue(client),
           ],
           child: MaterialApp(
             theme: theme,
@@ -190,6 +201,21 @@ void main() {
       expect(picked, withSkinTone('👍', 3));
     });
 
+    testWidgets('a recent emoji keeps to one skin tone', (tester) async {
+      final toned = withSkinTone('👍', 3);
+      final picked = await open(
+        tester,
+        () async {
+          final cell = find.byKey(Key('emoji_$toned'));
+          expect(cell, findsOneWidget);
+          await tester.tap(cell);
+        },
+        prefs: {'emoji_skin_tone_v1': 3},
+        recent: ['👍', withSkinTone('👍', 1), toned],
+      );
+      expect(picked, toned);
+    });
+
     testWidgets('Enter in the search takes the first match', (tester) async {
       final picked = await open(tester, () async {
         await search(tester, 'rocket');
@@ -223,6 +249,30 @@ void main() {
         size: const Size(1000, 330),
       );
       expect(picked, '😀');
+    });
+
+    testWidgets('keeps the results in view above a phone keyboard', (
+      tester,
+    ) async {
+      debugPhoneLayoutEverywhere = true;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      final picked = await open(tester, () async {
+        final field = find.byKey(const Key('emoji_picker_search'));
+        await tester.tap(field);
+        await tester.pump();
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        final focus = tester
+            .state<EditableTextState>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .widget
+            .focusNode;
+        expect(focus.hasFocus, isTrue);
+        await search(tester, 'rocket');
+        await tester.tap(find.byKey(const Key('emoji_🚀')));
+      }, size: const Size(375, 553));
+      expect(picked, '🚀');
     });
 
     testWidgets('is a sheet with finger-sized buttons on a phone', (

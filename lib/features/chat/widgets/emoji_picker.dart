@@ -212,70 +212,85 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
 
     return ContextCardSurface(
       padding: const EdgeInsets.all(8),
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              Navigator.of(context).pop(),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // With the keyboard up there is no room left on a phone for more
+          // than the search and what it finds.
+          final tight = _roomy && constraints.maxHeight < 360;
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  Navigator.of(context).pop(),
+            },
+            child: Column(
+              key: Key(widget._reacting ? 'reaction_picker' : 'emoji_picker'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                if (!tight)
+                  if (widget._reacting)
+                    _QuickReactions(
+                      tone: tone,
+                      height: _roomy ? 46 : 34,
+                      onHover: _hoverEmoji,
+                      onPick: _pickEmoji,
+                    )
+                  else
+                    _Segments(
+                      selected: _kind,
+                      onPick: (kind) => setState(() {
+                        _kind = kind;
+                        _hover = null;
+                      }),
+                    ),
+                _SearchField(
+                  // Keeps the focus when the rows around it come and go.
+                  key: const ValueKey('search'),
+                  controller: _search,
+                  height: _roomy ? kPhoneTouchTarget : null,
+                  hint: _kind == _Kind.emoji
+                      ? l10n.searchEmoji
+                      : l10n.searchStickers,
+                  onChanged: (value) => setState(() {
+                    _query = value.trim().toLowerCase();
+                    _hover = null;
+                  }),
+                  onSubmitted: () {
+                    if (_kind == _Kind.emoji) {
+                      final found = searchEmoji(_query);
+                      if (found.isNotEmpty) {
+                        _pickEmoji(withSkinTone(found.first, tone));
+                      } else if (_customReaction case final custom?) {
+                        widget.onEmoji(custom);
+                      }
+                    }
+                  },
+                ),
+                if (_kind == _Kind.emoji)
+                  ..._emojiBody(context, tone, tight: tight)
+                else
+                  ..._stickerBody(context, room),
+                if (!tight)
+                  _Footer(
+                    hover: _hover,
+                    showTone: _kind == _Kind.emoji,
+                    tone: tone,
+                    onTone: () => ref.read(skinToneProvider.notifier).next(),
+                  ),
+              ],
+            ),
+          );
         },
-        child: Column(
-          key: Key(widget._reacting ? 'reaction_picker' : 'emoji_picker'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
-          children: [
-            if (widget._reacting)
-              _QuickReactions(
-                tone: tone,
-                height: _roomy ? 46 : 34,
-                onHover: _hoverEmoji,
-                onPick: _pickEmoji,
-              )
-            else
-              _Segments(
-                selected: _kind,
-                onPick: (kind) => setState(() {
-                  _kind = kind;
-                  _hover = null;
-                }),
-              ),
-            _SearchField(
-              controller: _search,
-              height: _roomy ? kPhoneTouchTarget : null,
-              hint: _kind == _Kind.emoji
-                  ? l10n.searchEmoji
-                  : l10n.searchStickers,
-              onChanged: (value) => setState(() {
-                _query = value.trim().toLowerCase();
-                _hover = null;
-              }),
-              onSubmitted: () {
-                if (_kind == _Kind.emoji) {
-                  final found = searchEmoji(_query);
-                  if (found.isNotEmpty) {
-                    _pickEmoji(withSkinTone(found.first, tone));
-                  } else if (_customReaction case final custom?) {
-                    widget.onEmoji(custom);
-                  }
-                }
-              },
-            ),
-            if (_kind == _Kind.emoji)
-              ..._emojiBody(context, tone)
-            else
-              ..._stickerBody(context, room),
-            _Footer(
-              hover: _hover,
-              showTone: _kind == _Kind.emoji,
-              tone: tone,
-              onTone: () => ref.read(skinToneProvider.notifier).next(),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  List<Widget> _emojiBody(BuildContext context, int tone) {
+  List<Widget> _emojiBody(
+    BuildContext context,
+    int tone, {
+    required bool tight,
+  }) {
     final recent = _recent;
     final searching = _query.isNotEmpty;
     final categoryHeight = _roomy ? kPhoneTouchTarget : 28.0;
@@ -286,7 +301,8 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
       list = searchEmoji(_query);
       section = l10n.resultsQuery(_query);
     } else if (_category < 0) {
-      list = recent;
+      // The same hand in two tones is one entry once the tone is put on.
+      list = {for (final emoji in recent) withSkinTone(emoji, tone)}.toList();
       section = l10n.recent;
     } else {
       list = [for (final e in emojiCategories[_category].emoji) e.emoji];
@@ -294,38 +310,39 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     }
 
     return [
-      Row(
-        children: [
-          if (recent.isNotEmpty)
-            Expanded(
-              child: _CategoryButton(
-                glyph: '🕘',
-                name: l10n.recent,
-                height: categoryHeight,
-                selected: !searching && _category < 0,
-                onTap: () => setState(() {
-                  _category = -1;
-                  _search.clear();
-                  _query = '';
-                }),
+      if (!tight)
+        Row(
+          children: [
+            if (recent.isNotEmpty)
+              Expanded(
+                child: _CategoryButton(
+                  glyph: '🕘',
+                  name: l10n.recent,
+                  height: categoryHeight,
+                  selected: !searching && _category < 0,
+                  onTap: () => setState(() {
+                    _category = -1;
+                    _search.clear();
+                    _query = '';
+                  }),
+                ),
               ),
-            ),
-          for (final (index, category) in emojiCategories.indexed)
-            Expanded(
-              child: _CategoryButton(
-                glyph: category.emoji.first.emoji,
-                name: category.name,
-                height: categoryHeight,
-                selected: !searching && _category == index,
-                onTap: () => setState(() {
-                  _category = index;
-                  _search.clear();
-                  _query = '';
-                }),
+            for (final (index, category) in emojiCategories.indexed)
+              Expanded(
+                child: _CategoryButton(
+                  glyph: category.emoji.first.emoji,
+                  name: category.name,
+                  height: categoryHeight,
+                  selected: !searching && _category == index,
+                  onTap: () => setState(() {
+                    _category = index;
+                    _search.clear();
+                    _query = '';
+                  }),
+                ),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
       _SectionLabel(section),
       _Body(
         height: _roomy ? 264 : 192,
@@ -354,7 +371,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   for (final emoji in list)
                     _Cell(
                       key: Key('emoji_$emoji'),
-                      label: _emojiName(emoji),
+                      label: withSkinTone(emoji, tone),
                       onHover: () => _hoverEmoji(withSkinTone(emoji, tone)),
                       onTap: () => _pickEmoji(withSkinTone(emoji, tone)),
                       child: Text(
@@ -435,12 +452,6 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
   }
 }
 
-/// What a screen reader says for [emoji].
-String _emojiName(String emoji) {
-  final entry = emojiEntry(emoji);
-  return entry == null ? emoji : emojiLabel(entry).name;
-}
-
 /// The scrolling part of the card: [height] tall, or less where the window
 /// has no room for that.
 class _Body extends StatelessWidget {
@@ -486,7 +497,7 @@ class _QuickReactions extends StatelessWidget {
                 height: height,
                 child: _Cell(
                   key: Key('quick_reaction_$emoji'),
-                  label: _emojiName(emoji),
+                  label: withSkinTone(emoji, tone),
                   onHover: () => onHover(withSkinTone(emoji, tone)),
                   onTap: () => onPick(withSkinTone(emoji, tone)),
                   child: Text(
@@ -610,6 +621,7 @@ class _Segments extends StatelessWidget {
 
 class _SearchField extends StatelessWidget {
   const _SearchField({
+    super.key,
     required this.controller,
     this.height,
     required this.hint,
@@ -731,6 +743,8 @@ class _Cell extends StatelessWidget {
     required this.onHover,
   });
 
+  /// What a screen reader says. For an emoji that is the emoji itself: the
+  /// reader knows its name, in the user's language.
   final String label;
   final Widget child;
   final VoidCallback onTap;

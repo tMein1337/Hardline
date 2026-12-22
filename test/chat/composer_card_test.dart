@@ -116,6 +116,15 @@ void main() {
       expect(withSkinTone('✌️', 1), '✌\u{1F3FB}');
       expect(withSkinTone('🎉', 2), '🎉');
     });
+
+    test('replaces a tone the emoji already has', () {
+      expect(withSkinTone('👍\u{1F3FB}', 3), '👍\u{1F3FD}');
+    });
+
+    test('a toned emoji keeps its name', () {
+      expect(emojiEntry(withSkinTone('👍', 3))?.emoji, '👍');
+      expect(emojiEntry(withSkinTone('✌️', 1))?.emoji, '✌️');
+    });
   });
 
   group('the composer card', () {
