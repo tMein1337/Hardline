@@ -16,6 +16,7 @@ import 'package:hardline/features/voice/floating/call_stage.dart';
 import 'package:hardline/features/voice/floating/side_call.dart';
 import 'package:hardline/features/voice/floating/tile_menu.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/voice/floating/stage_layout.dart';
 import 'package:hardline/features/voice/live_participant.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
@@ -61,7 +62,7 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool isInCallFor(String roomId) => roomId == _room;
 
   @override
-  bool get isInCall => true;
+  bool isInCall = true;
 
   @override
   String? get roomId => _room;
@@ -312,6 +313,45 @@ void main() {
         tester.element(find.byType(CallStage)),
       );
     }
+
+    testWidgets('the side card keeps room for the call while it is there', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final sp = await SharedPreferences.getInstance();
+      final call = _Call([person('lena')])..isInCall = false;
+      late double least;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(sp),
+            clientProvider.overrideWithValue(FakeMatrixClient()),
+            callControllerProvider.overrideWithValue(call),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              least = minSideCardHeight(ref, second: false);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Consumer)),
+      );
+      expect(least, kMinSideCardHeight);
+
+      call.isInCall = true;
+      call.notifyListeners();
+      container.read(callInSideCardProvider.notifier).move();
+      await tester.pump();
+      expect(least, kMinSideCardHeightCall);
+
+      call.isInCall = false;
+      call.notifyListeners();
+      await tester.pump();
+      expect(least, kMinSideCardHeight);
+    });
 
     testWidgets('shows everyone with both bars, and the bars act', (
       tester,

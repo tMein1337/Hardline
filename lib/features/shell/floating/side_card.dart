@@ -26,6 +26,7 @@ import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import 'first_start_tour.dart';
 import 'floating_card.dart';
@@ -39,12 +40,18 @@ const kSideCardWidth = kDefaultSideCardWidth;
 
 /// The shortest the side card can be dragged with what it shows now.
 double minSideCardHeight(WidgetRef ref, {required bool second}) {
-  // The upper card gives its tab up to a call, or to the call's chat.
-  if (!second && ref.watch(callControllerProvider).isInCall) {
-    if (ref.watch(callInSideCardProvider)) return kMinSideCardHeightCall;
-    if (ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)) {
-      return kMinSideCardHeightChat;
+  // The upper card gives its tab up to a call, or to the call's chat. All of
+  // it is watched up front: the controller itself does not say when a call
+  // starts or ends.
+  ref.watch(callStatusTickProvider);
+  final callHere = ref.watch(callInSideCardProvider);
+  final chat =
+      ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider);
+  if (!second) {
+    if (callHere && ref.watch(callControllerProvider).isInCall) {
+      return kMinSideCardHeightCall;
     }
+    if (chat) return kMinSideCardHeightChat;
   }
   final tab = ref.watch(
     shellPrefsProvider.select((p) => second ? p.secondTab : p.sideTab),

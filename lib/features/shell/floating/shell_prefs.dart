@@ -278,7 +278,7 @@ const kMinSideCardHeightPins = 360.0;
 
 /// The same for a thread or a call's chat, whose message field grows with a
 /// long draft and the list of people to mention.
-const kMinSideCardHeightChat = 420.0;
+const kMinSideCardHeightChat = 460.0;
 
 /// The narrowest the conversation gets from dragging a card wider.
 const kMinChatWidthWhenDragging = 360.0;
