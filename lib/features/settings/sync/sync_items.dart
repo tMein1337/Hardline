@@ -539,6 +539,11 @@ bool hasEntries(SyncGroup group) => {
     for (final field in value) '$key/$field',
 }.any((id) => _maps.contains(id) && !_creations.contains(id));
 
+/// Whether [group] has something somebody makes, which joining combines.
+bool hasCreations(SyncGroup group) => {
+  ...?_fields[group]?.keys,
+}.any((key) => _creations.any((id) => id.startsWith('$key/')));
+
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 

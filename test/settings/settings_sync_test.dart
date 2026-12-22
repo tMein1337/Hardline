@@ -2098,4 +2098,33 @@ void main() {
     });
     expect(a.chatPrefs.notify, isFalse);
   });
+
+  test('what joining adds elsewhere can be taken back', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'link_previews_v1': jsonEncode({
+          'groups': [
+            {
+              'id': 'mine',
+              'name': 'Mine',
+              'enabled': true,
+              'allow': ['a.org'],
+            },
+          ],
+        }),
+      },
+    );
+    await b.turnOn(useCopy: true);
+    await a.update();
+    expect(a.prefs.getString('link_previews_v1'), contains('a.org'));
+    expect(b.state.canUndo, isTrue);
+    await b.undo();
+    await a.update();
+    expect(
+      a.prefs.getString('link_previews_v1') ?? '',
+      isNot(contains('a.org')),
+    );
+  });
 }

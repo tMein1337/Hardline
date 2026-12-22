@@ -631,6 +631,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           for (final MapEntry(key: id, :value) in joining.copy.entries)
             if (copy[id]?.time != value.time) id,
         };
+        // Nothing changes here, but the other computers get them.
+        if (added[group]!.any(isCreation)) replaces = true;
       }
     }
     final owner = _owner;

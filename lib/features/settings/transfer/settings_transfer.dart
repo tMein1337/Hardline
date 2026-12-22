@@ -309,6 +309,7 @@ class _ImportDialog extends StatelessWidget {
     final colors = context.colors;
     final other = otherAccount;
     return AlertDialog(
+      scrollable: true,
       backgroundColor: colors.floatingSurface,
       title: Text(l10n.importSettingsQuestion, style: context.text.title),
       content: ConstrainedBox(

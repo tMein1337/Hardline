@@ -548,6 +548,7 @@ Future<bool?> _ask(
                   if (both.isNotEmpty)
                     l10n.useSyncedReplacesGroup(_labels(both)),
                   if (removes) l10n.useSyncedRemoves,
+                  if (both.any(hasCreations)) l10n.useSyncedCombines,
                   if (sync.otherAccounts &&
                       both.any((group) => group != SyncGroup.people))
                     l10n.useSyncedAllAccounts,
