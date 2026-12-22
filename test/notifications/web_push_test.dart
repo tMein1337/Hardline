@@ -14,11 +14,13 @@ import 'package:hardline/core/storage/account_values.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_registry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
+import 'package:hardline/features/notifications/push_routes.dart';
 import 'package:hardline/features/notifications/web_push.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/push_ask_card.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -87,17 +89,11 @@ class _Browser implements PushBrowser {
   final accounts = <String>{};
 
   @override
-  Future<void> setAccount(
-    String account, {
-    required bool on,
-    bool abandon = false,
-  }) async {
-    if (on) {
-      accounts.add(account);
-      return;
-    }
-    if (accounts.remove(account) && abandon) p256dh = 'p256dh-new';
-  }
+  Future<bool> setAccount(String account, {required bool on}) async =>
+      on ? !accounts.add(account) : accounts.remove(account);
+
+  @override
+  Future<void> unsubscribe() async => p256dh = 'p256dh-new';
 
   @override
   bool inFront = true;
@@ -106,7 +102,7 @@ class _Browser implements PushBrowser {
   String openAccount = '';
 
   @override
-  void setBadge(int count) => badge = count;
+  void setBadge(String account, int count) => badge = count;
 
   @override
   Future<PushClick?> takeClick(
@@ -129,6 +125,7 @@ class _Client extends FakeMatrixClient {
 
   /// The homeserver does what it is asked, but its answer gets lost.
   bool answerLost = false;
+  int posts = 0;
   bool deleteFails = false;
   bool deleteAnswerLost = false;
 
@@ -139,6 +136,7 @@ class _Client extends FakeMatrixClient {
 
   @override
   Future<void> postPusher(Pusher pusher, {bool? append}) async {
+    posts++;
     if (fails case final error?) throw error;
     await hold?.future;
     pushers[pusher.pushkey] = pusher;
@@ -348,6 +346,20 @@ void main() {
     client.fails = null;
     final (again, _) = await start();
     expect(again.read(webPushProvider).showSender, isFalse);
+  });
+
+  test('a renewal that keeps failing is not repeated with each sync', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    client.fails = Exception('down');
+    client.posts = 0;
+    await start();
+    for (var i = 0; i < 5; i++) {
+      client.synced();
+      await pumpEventQueue();
+    }
+    expect(client.posts, 1);
   });
 
   test('turning off whose answer was lost puts the pusher back', () async {
@@ -591,9 +603,15 @@ void main() {
     await browser.setAccount('other', on: true);
     final abandon = Provider(
       (ref) =>
-          (String key) => abandonPush(ref, key),
+          (String key, Object error) => abandonPush(ref, key, error),
     );
-    await c.read(abandon)('other');
+    await c.read(abandon)(
+      'other',
+      MatrixException.fromJson({'errcode': 'M_UNKNOWN_TOKEN', 'error': ''}),
+    );
+    await c.read(abandon)('never on', Exception('down'));
+    expect(browser.p256dh, 'p256dh-1');
+    await c.read(abandon)('other', Exception('down'));
     await pumpEventQueue();
     expect(client.pushers.keys, ['p256dh-new']);
     expect(c.read(webPushProvider).status, WebPushStatus.on);
@@ -648,7 +666,7 @@ void main() {
     expect(browser.accounts, {'acc'});
   });
 
-  test('turning off clears the badge and the lock screen', () async {
+  test('turning off clears the lock screen', () async {
     client.addRoom('!unread:x').notificationCount = 1;
     final (c, push) = await start();
     c.listen(webPushDriverProvider, (_, _) {});
@@ -659,7 +677,6 @@ void main() {
     browser.shown = [('acc', '!unread:x', DateTime.now())];
     await push.turnOff();
     await pumpEventQueue();
-    expect(browser.badge, 0);
     expect(browser.shown, isEmpty);
   });
 
@@ -720,6 +737,7 @@ void main() {
     expect(find.text('recovery key'), findsOneWidget);
     expect(c.read(selectedRoomIdProvider), isNull);
 
+    browser.click = null;
     navigator.pop();
     final typed = TextEditingController(text: 'half a name');
     addTearDown(typed.dispose);
@@ -733,7 +751,12 @@ void main() {
     await click();
     expect(find.text('half a name'), findsOneWidget);
 
+    // It waits for the dialog, no longer.
     navigator.pop();
+    await tester.pumpAndSettle();
+    expect(c.read(selectedRoomIdProvider), '!room:x');
+    c.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
+    c.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);
     unawaited(
       navigator.push(
         MaterialPageRoute<void>(builder: (_) => const Text('settings')),

@@ -21,6 +21,7 @@ import '../../accounts/browser_session.dart';
 import '../../auth/login_screen.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
 import '../profile_controller.dart';
@@ -133,6 +134,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsLabel(l10n.profile),
+        UnsavedInput(unsaved: dirty),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

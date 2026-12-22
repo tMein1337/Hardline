@@ -252,32 +252,60 @@ class _WebPushBrowser implements PushBrowser {
     }
   }
 
-  /// The accounts that had push on since the page started, and no longer do.
-  final _ended = <String>{};
-
   @override
-  Future<void> setAccount(
-    String account, {
-    required bool on,
-    bool abandon = false,
-  }) async {
+  Future<bool> setAccount(String account, {required bool on}) async {
     final cache = await _caches?.open(_cacheName).toDart;
-    if (cache == null) return;
+    if (cache == null) return false;
     final entry = _accountEntry(account);
     if (on) {
-      _ended.remove(account);
-      await cache.put(entry, _Response('')).toDart;
-      return;
+      final had = await cache.match(entry).toDart != null;
+      if (!had) await cache.put(entry, _Response('0')).toDart;
+      return had;
     }
-    if ((await cache.delete(entry).toDart).toDart) _ended.add(account);
-    if (!(abandon && _ended.contains(account))) {
-      final entries = (await cache.keys().toDart).toDart;
-      if (entries.any((e) => e.url.contains(_accountEntry('')))) return;
-    }
+    final had = (await cache.delete(entry).toDart).toDart;
+    if (await _countUnread(cache) == null) await unsubscribe();
+    return had;
+  }
+
+  @override
+  Future<void> unsubscribe() async {
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;
     await subscription?.unsubscribe().toDart;
+  }
+
+  @override
+  void setBadge(String account, int count) => unawaited(() async {
+    try {
+      final cache = await _caches?.open(_cacheName).toDart;
+      final entry = _accountEntry(account);
+      if (cache == null || await cache.match(entry).toDart == null) return;
+      await cache.put(entry, _Response('$count')).toDart;
+      await _countUnread(cache);
+    } catch (error) {
+      debugPrint('Could not set the badge: $error');
+    }
+  }());
+
+  /// Puts what the accounts have unread on the app's icon, all together, as
+  /// the worker does. Null when none has push on.
+  Future<int?> _countUnread(_Cache cache) async {
+    int? sum;
+    for (final request in (await cache.keys().toDart).toDart) {
+      if (!request.url.contains(_accountEntry(''))) continue;
+      final entry = await cache.match(request.url).toDart;
+      if (entry == null) continue;
+      final count = (await entry.text().toDart).toDart;
+      sum = (sum ?? 0) + (int.tryParse(count) ?? 0);
+    }
+    if (_navigator.has('setAppBadge')) {
+      final count = sum ?? 0;
+      (count > 0 ? _navigator.setAppBadge(count) : _navigator.clearAppBadge())
+          .toDart
+          .ignore();
+    }
+    return sum;
   }
 
   @override
@@ -287,14 +315,6 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   String openAccount = '';
-
-  @override
-  void setBadge(int count) {
-    if (!_navigator.has('setAppBadge')) return;
-    (count > 0 ? _navigator.setAppBadge(count) : _navigator.clearAppBadge())
-        .toDart
-        .ignore();
-  }
 
   @override
   Future<PushClick?> takeClick(

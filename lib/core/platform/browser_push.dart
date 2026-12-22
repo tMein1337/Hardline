@@ -59,13 +59,11 @@ abstract interface class PushBrowser {
 
   /// Notes whether [account] has push on here. What still arrives for one
   /// that has not is shown without its content, and once none has it on, the
-  /// subscription ends. It also ends with [abandon], if [account] had push on:
-  /// nobody can stop that one's pushes any more.
-  Future<void> setAccount(
-    String account, {
-    required bool on,
-    bool abandon = false,
-  });
+  /// subscription ends. Answers whether it had push on before.
+  Future<bool> setAccount(String account, {required bool on});
+
+  /// Ends the subscription, and with it the pushes of every account.
+  Future<void> unsubscribe();
 
   /// Whether the person is looking at the page: in view, and on a computer
   /// the window they work in.
@@ -75,8 +73,8 @@ abstract interface class PushBrowser {
   /// for a click.
   set openAccount(String account);
 
-  /// The number on the app's icon; 0 removes it.
-  void setBadge(int count);
+  /// What [account] adds to the number on the app's icon, if it has push on.
+  void setBadge(String account, int count);
 
   /// The notification clicked last, once: null when there is none new, or
   /// when [mine] leaves it to another page.

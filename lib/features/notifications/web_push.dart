@@ -40,6 +40,8 @@ import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
+import '../voice/direct_calls/direct_calls.dart';
+import 'push_routes.dart';
 
 /// The app id of the pusher, and the name of the gateway's app: the key under
 /// `apps` in Sygnal's configuration (docs/push.md).
@@ -212,6 +214,25 @@ class _Account {
   /// was sent, and no answer came. Sent again once a sync gets through.
   bool unsure = false;
 
+  /// How often that failed in a row, and when to try again.
+  int _failures = 0;
+  DateTime? _again;
+
+  bool get retryDue => unsure && !(_again?.isAfter(DateTime.now()) ?? false);
+
+  void renewed() {
+    unsure = false;
+    _failures = 0;
+    _again = null;
+  }
+
+  /// [again]: whether trying again may help. After the sixth time the next
+  /// start does.
+  void renewalFailed({required bool again}) {
+    unsure = again && ++_failures < 6;
+    _again = DateTime.now().add(Duration(seconds: 15 << _failures));
+  }
+
   Client get client => active.client;
   String get key => active.storageKey;
 
@@ -282,14 +303,14 @@ class WebPushController extends Notifier<WebPushState> {
     );
     final wakes = browser.wakes.listen((_) => _recheck());
     final syncs = active.client.onSync.stream.listen((_) {
-      if (!account.unsure ||
+      if (!account.retryDue ||
           account.on != true ||
           state.busy ||
           _gone(account) ||
           state.status != WebPushStatus.on) {
         return;
       }
-      _renewal = _renew(browser, account);
+      unawaited(_settle(browser, account));
     });
     ref.onDispose(() {
       unawaited(wakes.cancel());
@@ -341,26 +362,38 @@ class WebPushController extends Notifier<WebPushState> {
     // homeserver may have dropped the pusher, and the language or the
     // gateway may be another. Should it fail, the pusher from before most
     // likely still works, so push stays on.
-    if (state.status == WebPushStatus.on) {
-      await (_renewal = _renew(browser, account));
-    } else if (account.pushkey != null &&
-        (account.on != true || state.status == WebPushStatus.blocked)) {
-      // Blocked, nothing could be shown, so nothing is to be sent either; it
-      // stays chosen, and comes back once the person allows it again.
-      // Left behind: it could not be taken back before.
-      await (_renewal = _withdraw(browser, account));
-    }
+    await _settle(browser, account);
   }
 
+  /// Brings the homeserver to what [account] says, after whatever it is being
+  /// told already.
+  Future<void> _settle(PushBrowser browser, _Account account) =>
+      _renewal = _renewal.then((_) async {
+        if (_gone(account)) return;
+        switch (_statusFor(browser, account)) {
+          case WebPushStatus.on:
+            await _renew(browser, account);
+          case WebPushStatus.off when account.on == true:
+            // Not allowed yet, and not refused either.
+            break;
+          default:
+            // Left behind: it could not be taken back before. Or blocked:
+            // nothing could be shown, so nothing is to be sent; it stays
+            // chosen, and comes back once the person allows it again.
+            if (account.pushkey != null) await _withdraw(browser, account);
+        }
+      });
+
   Future<void> _renew(PushBrowser browser, _Account account) async {
-    account.unsure = false;
     try {
       await _register(browser, account);
+      account.renewed();
     } catch (error) {
       debugPrint('Could not renew push notifications: $error');
       // A real refusal would be the same again.
-      account.unsure =
-          error is! MatrixException || !_refusals.contains(error.error);
+      account.renewalFailed(
+        again: error is! MatrixException || !_refusals.contains(error.error),
+      );
     }
   }
 
@@ -381,10 +414,13 @@ class WebPushController extends Notifier<WebPushState> {
     } catch (error) {
       debugPrint('Could not end push in the browser: $error');
     }
+    final leftBehind = ref.read(_leftBehindProvider);
     try {
       await account.removePusher();
+      leftBehind.remove(account.key);
     } catch (error) {
       debugPrint('Could not take back the pusher: $error');
+      leftBehind.add(account.key);
     }
     await account.save();
   }
@@ -584,6 +620,7 @@ class WebPushController extends Notifier<WebPushState> {
     account.pushkey = subscription.p256dh;
     await account.save();
     await browser.setAccount(account.key, on: true);
+    ref.read(_leftBehindProvider).remove(account.key);
     await account.client.postPusher(
       pusherFor(
         config: config,
@@ -668,21 +705,28 @@ final pushAccountsProvider = Provider<void>((ref) {
     if (previous == null) return;
     for (final entry in previous.entries) {
       if (next.byKey(entry.storageKey) != null) continue;
-      unawaited(_forget(browser, entry.storageKey));
+      unawaited(_forget(ref, browser, entry.storageKey));
     }
   });
   // Or stay in the list, their session ended from elsewhere.
   ref.listen(isLoggedInProvider, (previous, signedIn) {
     if (previous != true || signedIn) return;
-    unawaited(_forget(browser, ref.read(activeClientProvider).storageKey));
+    unawaited(_forget(ref, browser, ref.read(activeClientProvider).storageKey));
   });
 });
 
-Future<void> _forget(PushBrowser browser, String storageKey) async {
-  browser.setBadge(0);
+/// The accounts whose pusher the homeserver may still have, though nothing
+/// here has push on for them any more.
+final _leftBehindProvider = Provider<Set<String>>((_) => {});
+
+Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
+  final leftBehind = ref.read(_leftBehindProvider);
   await browser.closeNotifications((account, _, _) => account == storageKey);
   try {
-    await browser.setAccount(storageKey, on: false);
+    // Whether its session was ended at the homeserver, `abandonPush` hears.
+    if (await browser.setAccount(storageKey, on: false)) {
+      leftBehind.add(storageKey);
+    }
   } catch (error) {
     debugPrint('Could not end push for a signed-out account: $error');
   }
@@ -693,71 +737,25 @@ Future<void> _forget(PushBrowser browser, String storageKey) async {
 /// pushes, as "New message" for nobody. So the subscription they are sent to
 /// ends. The open account gets a new one at once; any other one with push on,
 /// when it is next opened.
-Future<void> abandonPush(Ref ref, String storageKey) async {
+///
+/// [error] is why the session could not be ended.
+Future<void> abandonPush(Ref ref, String storageKey, Object error) async {
   final browser = ref.read(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
+  // Over already, and its pushers with it.
+  if (error is MatrixException && error.error == MatrixError.M_UNKNOWN_TOKEN) {
+    return;
+  }
   try {
-    await browser.setAccount(storageKey, on: false, abandon: true);
+    final had = await browser.setAccount(storageKey, on: false);
+    final left = ref.read(_leftBehindProvider).remove(storageKey);
+    if (!had && !left) return;
+    await browser.unsubscribe();
   } catch (error) {
     debugPrint('Could not end the push subscription: $error');
   }
   ref.invalidate(webPushProvider);
 }
-
-/// The name of a route that a click must not close: what was typed or shown
-/// there would be lost.
-const kKeepOpenRoute = 'keep-open';
-
-/// The routes over the chats, for a click that has to get back to them.
-class PushRoutes extends NavigatorObserver {
-  final _open = <Route<Object?>>[];
-
-  @override
-  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _open.add(route);
-
-  @override
-  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _open.remove(route);
-
-  @override
-  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _open.remove(route);
-
-  @override
-  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
-    _open.remove(oldRoute);
-    if (newRoute != null) _open.add(newRoute);
-  }
-
-  /// Whether one of them must stay: marked as such, a dialog that only its
-  /// own buttons close, or one with something typed in it.
-  bool get mustStay => _open.any(
-    (route) =>
-        route.settings.name == kKeepOpenRoute ||
-        route is PopupRoute && (!route.barrierDismissible || _hasText(route)),
-  );
-
-  bool _hasText(PopupRoute<Object?> route) {
-    var found = false;
-    void visit(Element element) {
-      if (element.widget case EditableText(
-        readOnly: false,
-        :final controller,
-      ) when controller.text.isNotEmpty) {
-        found = true;
-      }
-      if (!found) element.visitChildElements(visit);
-    }
-
-    route.subtreeContext?.visitChildElements(visit);
-    return found;
-  }
-
-  void backToChats() => navigator?.popUntil((route) => route.isFirst);
-}
-
-final pushRoutesProvider = Provider<PushRoutes>((_) => PushRoutes());
 
 /// Whether an account outlives its tab. A provider so tests can answer.
 final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
@@ -773,7 +771,8 @@ Future<bool> _maySwitch(
   final prices = [
     if (!container.read(staysLoggedInProvider)(active.storageKey))
       l10n.pushSwitchEndsSession(active.client.userID ?? ''),
-    if (container.read(callControllerProvider).isInCall)
+    if (container.read(callControllerProvider).isInCall ||
+        container.read(directCallsProvider).call != null)
       l10n.pushSwitchLeavesCall,
   ];
   if (prices.isEmpty) return true;
@@ -871,7 +870,7 @@ final webPushDriverProvider = Provider<void>((ref) {
     };
     // As Synapse counts: rooms, not messages. Each time, since the worker
     // sets it as well.
-    browser.setBadge(unread.length);
+    browser.setBadge(active.storageKey, unread.length);
     final now = DateTime.now();
     unawaited(
       browser.closeNotifications(
@@ -891,7 +890,6 @@ final webPushDriverProvider = Provider<void>((ref) {
         next.status == WebPushStatus.unavailable) {
       return;
     }
-    browser.setBadge(0);
     if (previous?.status == WebPushStatus.on) {
       unawaited(
         browser.closeNotifications(
@@ -899,6 +897,19 @@ final webPushDriverProvider = Provider<void>((ref) {
         ),
       );
     }
+  });
+  // What kept a click waiting may be over.
+  final routes = ref.watch(pushRoutesProvider);
+  void retry() => scheduleMicrotask(() {
+    if (ref.mounted) unawaited(openClicked());
+  });
+  routes.addListener(retry);
+  ref.onDispose(() => routes.removeListener(retry));
+  ref.listen(accountActionsProvider.select((state) => state.busy), (_, busy) {
+    if (!busy) retry();
+  });
+  ref.listen(loginControllerProvider.select((state) => state.busy), (_, busy) {
+    if (!busy) retry();
   });
   unawaited(openClicked());
   final syncs = client.onSync.stream.listen((_) => tidy());

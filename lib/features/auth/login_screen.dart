@@ -17,6 +17,7 @@ import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../accounts/browser_session.dart';
 import '../chat/backgrounds/chat_background.dart';
+import '../notifications/push_routes.dart';
 import '../notifications/web_push.dart';
 import '../settings/widgets/hardline_mark.dart';
 import '../shell/floating/floating_card.dart';

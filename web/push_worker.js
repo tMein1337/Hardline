@@ -22,7 +22,8 @@
 // address given to openWindow does not always arrive.
 const PUSH_CACHE = "hardline-push";
 const CLICKED = "clicked";
-// In the same cache, one entry for each account with push on in this browser.
+// In the same cache, one entry for each account with push on in this browser:
+// how much it has unread.
 const ACCOUNT = "push-account/";
 
 // How long the pages may take to say whether they have an account open.
@@ -80,7 +81,9 @@ async function showPush(event) {
     },
   });
   try {
-    if (Number.isInteger(payload.unread)) await setBadge(payload.unread);
+    if (known && Number.isInteger(payload.unread)) {
+      await setUnread(payload.hardline.account, payload.unread);
+    }
   } catch (_) {}
   // A page in view closes it again if it shows that very chat. Not showing it
   // at all is no option: see the top.
@@ -196,7 +199,19 @@ function clean(value, max, hidden) {
   return letters.length > max ? letters.slice(0, max).join("") + "…" : text;
 }
 
-async function setBadge(count) {
+/** Notes what [account] has unread, and shows the sum of all accounts. */
+async function setUnread(account, unread) {
+  const cache = await caches.open(PUSH_CACHE);
+  await cache.put(
+    ACCOUNT + encodeURIComponent(account),
+    new Response(String(unread)),
+  );
+  let count = 0;
+  for (const request of await cache.keys()) {
+    if (!request.url.includes(ACCOUNT)) continue;
+    const entry = await cache.match(request);
+    count += Number(await entry?.text()) || 0;
+  }
   if (count > 0) await self.navigator.setAppBadge?.(count);
   else await self.navigator.clearAppBadge?.();
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bootstrap/app_router.dart';
 import 'features/accounts/account_windows.dart';
 import 'features/accounts/browser_session.dart';
+import 'features/notifications/push_routes.dart';
 import 'features/notifications/web_push.dart';
 import 'features/phone/browser_safe_area.dart';
 import 'features/shell/chat_window_views.dart';
