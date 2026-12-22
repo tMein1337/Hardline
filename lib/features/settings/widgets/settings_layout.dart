@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import '../../phone/phone_layout.dart';
@@ -20,6 +22,7 @@ class SettingsPane extends StatelessWidget {
     this.floatingDescription = true,
     this.aside,
     this.pinAside = false,
+    this.pinnedCard,
     required this.children,
   });
 
@@ -43,6 +46,10 @@ class SettingsPane extends StatelessWidget {
   /// able to shrink. Only applies where the two sit side by side.
   final bool pinAside;
 
+  /// What stands in for [aside] where the two columns do not fit: a card
+  /// under the title that stays at the top while the page scrolls.
+  final Widget? pinnedCard;
+
   final List<Widget> children;
 
   /// Wide enough for a device row, narrow enough that text does not run across
@@ -58,8 +65,13 @@ class SettingsPane extends StatelessWidget {
   /// scrolls along instead.
   static const _minPinHeight = 420.0;
 
-  /// The room a pinned aside keeps to the top and bottom of the pane.
+  /// The room a pinned aside or card keeps to the edges of the pane.
   static const _pinMargin = 12.0;
+
+  /// The room a pinned card leaves for the Esc pill in the corner.
+  static const _escWidth = 100.0;
+
+  static const _headingGap = 22.0;
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +117,11 @@ class SettingsPane extends StatelessWidget {
         );
         if (side && pinAside) {
           return _pinned(heading, main, constraints.maxHeight);
+        }
+        if (!side) {
+          if (pinnedCard case final card?) {
+            return _pinnedCard(context, heading, main, card, constraints);
+          }
         }
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 24, 12, 48),
@@ -152,31 +169,28 @@ class SettingsPane extends StatelessWidget {
     );
   }
 
+  /// Two columns: [aside] stays, [main] scrolls.
   Widget _pinned(Widget heading, Widget main, double height) {
     final pins = height >= _minPinHeight;
-    final aside = Align(
-      alignment: Alignment.topLeft,
-      heightFactor: 1,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: floatingAsideWidth,
-          maxHeight: pins ? height - 2 * _pinMargin : double.infinity,
+    final aside = Padding(
+      padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
+      child: Align(
+        alignment: Alignment.topLeft,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: floatingAsideWidth,
+            maxHeight: pins
+                ? height - _headingGap - _pinMargin
+                : double.infinity,
+          ),
+          child: this.aside,
         ),
-        child: this.aside,
       ),
-    );
-    final padded = Padding(
-      padding: const EdgeInsets.symmetric(vertical: _pinMargin),
-      child: aside,
     );
     return CustomScrollView(
       slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(12, 24, 12, 22 - _pinMargin),
-          sliver: SliverToBoxAdapter(
-            child: Align(alignment: Alignment.topLeft, child: heading),
-          ),
-        ),
+        _headingSliver(heading),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           sliver: SliverCrossAxisGroup(
@@ -187,7 +201,7 @@ class SettingsPane extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       0,
-                      _pinMargin,
+                      _headingGap,
                       floatingColumnGap,
                       48,
                     ),
@@ -195,16 +209,66 @@ class SettingsPane extends StatelessWidget {
                   ),
                 ),
               ),
-              if (pins)
-                PinnedHeaderSliver(child: padded)
-              else
-                SliverToBoxAdapter(child: padded),
+              _pinnedSliver(aside, pins: pins),
             ],
           ),
         ),
       ],
     );
   }
+
+  /// One column: [card] stays at the top, [main] scrolls under it.
+  Widget _pinnedCard(
+    BuildContext context,
+    Widget heading,
+    Widget main,
+    Widget card,
+    BoxConstraints constraints,
+  ) {
+    final room =
+        constraints.maxWidth - 24 - (isPhoneLayout(context) ? 0 : _escWidth);
+    Widget column(Widget child, double width) => Align(
+      alignment: Alignment.topLeft,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width),
+        child: child,
+      ),
+    );
+    return CustomScrollView(
+      slivers: [
+        _headingSliver(heading, gap: _headingGap - _pinMargin),
+        _pinnedSliver(
+          Padding(
+            padding: const EdgeInsets.all(_pinMargin),
+            child: column(card, math.min(room, floatingMainWidth)),
+          ),
+          pins: constraints.maxHeight >= _minPinHeight,
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            12,
+            _headingGap - _pinMargin,
+            12,
+            48,
+          ),
+          sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
+        ),
+      ],
+    );
+  }
+
+  static Widget _headingSliver(Widget heading, {double gap = 0}) =>
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(12, 24, 12, gap),
+        sliver: SliverToBoxAdapter(
+          child: Align(alignment: Alignment.topLeft, child: heading),
+        ),
+      );
+
+  static Widget _pinnedSliver(Widget child, {required bool pins}) => pins
+      ? PinnedHeaderSliver(child: child)
+      : SliverToBoxAdapter(child: child);
 }
 
 /// Small caps label above a run of related settings.

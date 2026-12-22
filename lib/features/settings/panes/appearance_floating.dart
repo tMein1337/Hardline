@@ -62,6 +62,20 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
     final library = ref.watch(themeLibraryProvider);
     final active = library.byId(theme.presetId) ?? library.entries.firstOrNull;
 
+    Widget editor({required bool compact}) => _SlotEditor(
+      entry: active!,
+      slot: _slot,
+      compact: compact,
+      canRevert:
+          !_editsBase &&
+          ColorSlot.isInherited(_slot) &&
+          active.colors.containsKey(_slot),
+      onPick: (color) => _apply(active, color),
+      onCustom: () => _custom(active),
+      onRevert: () =>
+          ref.read(themeLibraryProvider.notifier).inheritSlot(active.id, _slot),
+    );
+
     return SettingsPane(
       title: l10n.appearance,
       floatingDescription: false,
@@ -73,6 +87,8 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsLabel(l10n.livePreview),
+                // Clears the Esc pill once pinned.
+                const SizedBox(height: 6),
                 // Gives way to the editor in a low window.
                 const Flexible(
                   child: Align(
@@ -82,21 +98,10 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                _SlotEditor(
-                  entry: active,
-                  slot: _slot,
-                  canRevert:
-                      !_editsBase &&
-                      ColorSlot.isInherited(_slot) &&
-                      active.colors.containsKey(_slot),
-                  onPick: (color) => _apply(active, color),
-                  onCustom: () => _custom(active),
-                  onRevert: () => ref
-                      .read(themeLibraryProvider.notifier)
-                      .inheritSlot(active.id, _slot),
-                ),
+                editor(compact: false),
               ],
             ),
+      pinnedCard: active == null ? null : editor(compact: true),
       children: [
         ..._webLanguage(),
         SettingsLabel(l10n.layout),
@@ -633,6 +638,7 @@ class _SlotEditor extends StatelessWidget {
   const _SlotEditor({
     required this.entry,
     required this.slot,
+    required this.compact,
     required this.canRevert,
     required this.onPick,
     required this.onCustom,
@@ -641,6 +647,10 @@ class _SlotEditor extends StatelessWidget {
 
   final ThemeEntry entry;
   final String slot;
+
+  /// One card with a small preview in it, for where there is no second
+  /// column.
+  final bool compact;
   final bool canRevert;
   final ValueChanged<Color> onPick;
   final VoidCallback onCustom;
@@ -666,102 +676,183 @@ class _SlotEditor extends StatelessWidget {
     ];
     final hex =
         '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-    final editor = Container(
-      key: const Key('slot_editor'),
-      padding: const EdgeInsets.all(16),
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          simpleColorSlots[slot] ?? ColorSlot.labelOf(slot),
+          maxLines: compact ? 1 : null,
+          overflow: compact ? TextOverflow.ellipsis : null,
+          style: context.text.messageBody.copyWith(
+            color: colors.textHeader,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          hex,
+          style: context.text.timestamp.copyWith(
+            fontFamily: AppTypography.monoFamily,
+            fontFamilyFallback: AppTypography.monoFamilyFallback,
+            fontSize: context.text.sized(12),
+            color: colors.textMuted,
+          ),
+        ),
+      ],
+    );
+    Widget swatch(double size) => Container(
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        color: colors.textHeader.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.textHeader.withValues(alpha: 0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: value,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: colors.textHeader.withValues(alpha: 0.15),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      simpleColorSlots[slot] ?? ColorSlot.labelOf(slot),
-                      style: context.text.messageBody.copyWith(
-                        color: colors.textHeader,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      hex,
-                      style: context.text.timestamp.copyWith(
-                        fontFamily: AppTypography.monoFamily,
-                        fontFamilyFallback: AppTypography.monoFamilyFallback,
-                        fontSize: context.text.sized(12),
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!phone) ...buttons,
-            ],
-          ),
-          // Beside them, the name would have no room left.
-          if (phone) ...[
-            const SizedBox(height: 8),
-            Wrap(alignment: WrapAlignment.end, children: buttons),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, chip) in ColorChips.all.indexed)
-                _Pressable(
-                  key: Key('color_chip_$i'),
-                  onTap: () => onPick(chip),
-                  builder: (hovered) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    width: chipSize,
-                    height: chipSize,
-                    decoration: BoxDecoration(
-                      color: chip,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: colors.textHeader.withValues(
-                          alpha: hovered ? 0.6 : 0.15,
-                        ),
-                        width: hovered ? 2 : 1,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            locked ? l10n.builtThemesCanTChanged : l10n.clickColorSlotLeft,
-            style: context.text.timestamp.copyWith(
-              color: colors.textMuted,
-              height: 1.5,
-            ),
-          ),
-        ],
+        color: value,
+        borderRadius: BorderRadius.circular(size / 4 + 1),
+        border: Border.all(color: colors.textHeader.withValues(alpha: 0.15)),
       ),
     );
-    if (!locked) return editor;
-    return IgnorePointer(child: Opacity(opacity: 0.5, child: editor));
+    final chips = [
+      for (final (i, chip) in ColorChips.all.indexed)
+        _Pressable(
+          key: Key('color_chip_$i'),
+          onTap: () => onPick(chip),
+          builder: (hovered) => AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: chipSize,
+            height: chipSize,
+            decoration: BoxDecoration(
+              color: chip,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: colors.textHeader.withValues(
+                  alpha: hovered ? 0.6 : 0.15,
+                ),
+                width: hovered ? 2 : 1,
+              ),
+            ),
+          ),
+        ),
+    ];
+    final hint = Text(
+      locked ? l10n.builtThemesCanTChanged : l10n.clickColorSlotLeft,
+      style: context.text.timestamp.copyWith(
+        color: colors.textMuted,
+        height: 1.5,
+      ),
+    );
+    Widget inert(Widget child) => locked
+        ? IgnorePointer(child: Opacity(opacity: 0.5, child: child))
+        : child;
+
+    if (compact) {
+      // A built-in theme takes no color, so the card says so instead.
+      final choices = locked
+          ? hint
+          : phone
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(spacing: 8, children: chips),
+            )
+          : Wrap(spacing: 8, runSpacing: 8, children: chips);
+      return Container(
+        key: const Key('slot_editor'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          // Opaque even where the theme's cards are not: the page scrolls by
+          // right under it.
+          color: Color.alphaBlend(
+            colors.cardSurface,
+            colors.timelineBackground.withValues(alpha: 1),
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: colors.cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: colors.scrim.withValues(alpha: 0.28),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: phone
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Row(
+                    spacing: 12,
+                    children: [
+                      const SizedBox(width: 150, child: _LivePreview()),
+                      Expanded(
+                        child: inert(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              name,
+                              const SizedBox(height: 6),
+                              Wrap(children: buttons),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  choices,
+                ],
+              )
+            : Row(
+                spacing: 16,
+                children: [
+                  const SizedBox(width: 230, child: _LivePreview()),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 14,
+                      children: [
+                        inert(
+                          Row(
+                            children: [
+                              swatch(36),
+                              const SizedBox(width: 10),
+                              Expanded(child: name),
+                              ...buttons,
+                            ],
+                          ),
+                        ),
+                        choices,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+      );
+    }
+
+    return inert(
+      Container(
+        key: const Key('slot_editor'),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.textHeader.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.textHeader.withValues(alpha: 0.06)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                swatch(44),
+                const SizedBox(width: 12),
+                Expanded(child: name),
+                ...buttons,
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: chips),
+            const SizedBox(height: 12),
+            hint,
+          ],
+        ),
+      ),
+    );
   }
 }
 

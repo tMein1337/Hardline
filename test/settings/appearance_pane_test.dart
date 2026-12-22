@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/panes/appearance_pane.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/app_layout.dart';
@@ -87,6 +88,44 @@ void main() {
           matching: find.text(ColorSlot.labelOf(ColorSlot.all.last)),
         ),
         findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (name, size, phone) in [
+    ('the smallest window', const Size(692, 560), false),
+    ('a phone', const Size(390, 700), true),
+  ]) {
+    testWidgets('$name keeps preview and editor in a card on top', (
+      tester,
+    ) async {
+      debugPhoneLayoutEverywhere = phone;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      await pump(tester, size: size);
+      final id = container
+          .read(themeLibraryProvider.notifier)
+          .duplicate(container.read(themeControllerProvider).presetId);
+      await container.read(themeControllerProvider.notifier).setPreset(id);
+      await tester.pump();
+      await scrollToFullColors(tester);
+
+      expect(find.text('Appearance').hitTestable(), findsNothing);
+      expect(find.descendant(of: editor, matching: preview), findsOneWidget);
+      final card = tester.getRect(editor);
+      expect(card.top, 12);
+      expect(card.bottom, lessThan(size.height / 2));
+      // Clear of the Esc pill, which a phone does not have.
+      expect(card.right, lessThanOrEqualTo(size.width - (phone ? 12 : 100)));
+
+      final slot = ColorSlot.all.last;
+      await tester.tap(find.byKey(Key('swatch_$slot')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('color_chip_1')));
+      await tester.pump();
+      expect(
+        container.read(themeLibraryProvider).byId(id)!.colors[slot],
+        ColorChips.all[1].toARGB32(),
       );
       expect(tester.takeException(), isNull);
     });
