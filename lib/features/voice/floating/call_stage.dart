@@ -45,8 +45,8 @@ final Map<String, DateTime> _callStarts = {};
 /// room — top first, then bottom. Nothing is drawn over a tile: the tiles
 /// grow into the room instead.
 ///
-/// The stage has no background of its own: the shell's shows around the
-/// tiles, the one chosen for the room.
+/// The stage has no background of its own: around the tiles shows what the
+/// chat has behind it in the same place.
 class CallStage extends ConsumerStatefulWidget {
   const CallStage({super.key, required this.roomId});
 
