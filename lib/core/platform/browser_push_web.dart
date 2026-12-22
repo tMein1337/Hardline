@@ -394,6 +394,12 @@ class _WebPushBrowser implements PushBrowser {
   }();
 
   @override
+  bool get mustEnd => readBrowserValue(_toEnd) != null;
+
+  @override
+  set mustEnd(bool value) => writeBrowserValue(_toEnd, value ? 'true' : null);
+
+  @override
   bool isLeftBehind(String account) =>
       readBrowserValue(_leftKey(account)) != null;
 

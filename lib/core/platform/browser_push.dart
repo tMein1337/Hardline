@@ -73,6 +73,11 @@ abstract interface class PushBrowser {
   /// [subscribe] ends it first, or [finishEnding].
   Future<void> unsubscribe();
 
+  /// Whether the subscription is still to end: noted before anything that
+  /// takes a while, since the page may close meanwhile.
+  bool get mustEnd;
+  set mustEnd(bool value);
+
   /// Tries again what [unsubscribe] could not do, if anything.
   Future<void> finishEnding();
 

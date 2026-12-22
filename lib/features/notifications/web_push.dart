@@ -1019,8 +1019,13 @@ Future<void> abandonPush(
   unawaited(() async {
     // Not a request that failed: the client had been cleared before there
     // was one, most likely since the session was ended from elsewhere.
-    if (error is Error && session != null && await _isOver(session)) {
-      return pushSessionEnded(container, storageKey);
+    if (error is Error && session != null) {
+      final before = browser.mustEnd;
+      browser.mustEnd = true;
+      if (await _isOver(session)) {
+        browser.mustEnd = before;
+        return pushSessionEnded(container, storageKey);
+      }
     }
     try {
       await browser.unsubscribe();
