@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
+import '../settings_screen.dart';
 
 /// A one-field dialog. Returns the trimmed text, or null if cancelled.
 ///
@@ -94,55 +96,133 @@ class _TextPromptState extends State<_TextPrompt> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final text = context.text;
+    final phone = isPhoneLayout(context);
 
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(widget.title, style: context.text.title),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.description case final text?) ...[
-              Text(text, style: context.text.subtitle),
-              const SizedBox(height: 16),
-            ],
-            TextField(
-              controller: _controller,
-              focusNode: _focus,
-              autofocus: true,
-              obscureText: widget.obscure,
-              style: context.text.inputText,
-              decoration: InputDecoration(
-                hintText: widget.hint,
-                hintStyle: context.text.subtitle,
-                errorText: _error,
-                errorMaxLines: 3,
-                filled: true,
-                fillColor: colors.inputBackground,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    context.metrics.rowRadius,
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: phone ? 16 : 40,
+        vertical: 24,
+      ),
+      shape: context.shapes.rounded(22, BorderSide(color: colors.divider)),
+      clipBehavior: Clip.antiAlias,
+      child: FloatingSettingsTheme(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            padding: phone
+                ? const EdgeInsets.all(20)
+                : const EdgeInsets.fromLTRB(28, 26, 28, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.title,
+                  style: text.title.copyWith(
+                    fontSize: text.sized(18),
+                    fontWeight: FontWeight.w700,
+                    color: colors.textHeader,
                   ),
-                  borderSide: BorderSide(color: colors.inputBorder),
                 ),
-              ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              onSubmitted: (_) => _submit(),
+                if (widget.description case final description?) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: text.subtitle.copyWith(
+                      fontSize: text.sized(13),
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                _field(context, phone: phone),
+                if (_error case final error?) ...[
+                  const SizedBox(height: 6),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: text.subtitle.copyWith(
+                        fontSize: text.sized(12.5),
+                        color: colors.danger,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  spacing: 8,
+                  overflowSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(l10n.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: _submit,
+                      child: Text(widget.confirmLabel),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+    );
+  }
+
+  /// The field, with a soft ring while it has the focus. Ring and outline turn
+  /// red while [_error] is showing.
+  Widget _field(BuildContext context, {required bool phone}) {
+    final colors = context.colors;
+    final text = context.text;
+    final focused = _error == null ? colors.inputBorderFocused : colors.danger;
+    final resting = _error == null ? colors.inputBorder : colors.danger;
+    final radius = BorderRadius.circular(10);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: color),
+    );
+
+    return ListenableBuilder(
+      listenable: _focus,
+      builder: (context, field) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            if (_focus.hasFocus)
+              BoxShadow(color: focused.withValues(alpha: 0.3), spreadRadius: 3),
+          ],
         ),
-        FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
-      ],
+        child: field,
+      ),
+      child: TextField(
+        controller: _controller,
+        focusNode: _focus,
+        autofocus: true,
+        obscureText: widget.obscure,
+        style: text.inputText,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          hintStyle: text.inputText.copyWith(color: colors.textMuted),
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: phone ? 13 : 9,
+          ),
+          border: border(resting),
+          enabledBorder: border(resting),
+          focusedBorder: border(focused),
+        ),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _submit(),
+      ),
     );
   }
 }
