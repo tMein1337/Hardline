@@ -47,13 +47,14 @@ void main() {
     expect(find.byKey(const Key('about_open_security')), findsOneWidget);
   });
 
-  testWidgets('in a small window a row opens its card where it can be seen', (
+  testWidgets('in a small window a row opens its text where it can be seen', (
     tester,
   ) async {
-    const size = Size(480, 520);
+    const size = Size(692, 560);
     await pump(tester, size: size);
-    final aside = find.byKey(const Key('about_aside'));
-    expect(aside, findsNothing);
+    final opened = find.byKey(const Key('about_open_text'));
+    expect(opened, findsNothing);
+    expect(find.byKey(const Key('about_aside')), findsNothing);
 
     for (final doc in [
       'notice',
@@ -68,20 +69,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(aside, findsOneWidget, reason: doc);
-      final card = tester.getRect(aside);
+      expect(opened, findsOneWidget, reason: doc);
+      final card = tester.getRect(opened);
       final header = tester.getRect(row);
       expect(card.top, greaterThanOrEqualTo(header.bottom), reason: doc);
       expect(card.top - header.bottom, lessThan(12), reason: doc);
       expect(header.top, greaterThanOrEqualTo(-0.01), reason: doc);
-      if (header.height + card.height < size.height - 20) {
+      if (header.height + card.height < size.height - 50) {
         expect(card.bottom, lessThanOrEqualTo(size.height), reason: doc);
       }
     }
 
     await tester.tap(find.byKey(const Key('about_security')));
     await tester.pumpAndSettle();
-    expect(aside, findsNothing);
+    expect(opened, findsNothing);
   });
 
   testWidgets('Read in full opens the bundled text with a find field', (

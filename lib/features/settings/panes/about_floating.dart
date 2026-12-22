@@ -8,9 +8,9 @@ enum _AboutDoc { notice, license, source, thirdParty, privacy, security }
 
 /// The floating layouts' About page, after the design board: the rows under
 /// Legal select, and the aside shows a short card for the selected one with
-/// a way to read it in full. Without room for an aside the card opens right
-/// under its row instead, where the click that opened it can be seen to have
-/// done something.
+/// a way to read it in full. Without room for an aside the same text opens
+/// right under its row instead, on one surface with it, where the click that
+/// opened it can be seen to have done something.
 ///
 /// The copyright and no-warranty notice are the first Legal row. The AGPL's
 /// "Appropriate Legal Notices" are met by a prominent item in a list of
@@ -27,17 +27,20 @@ class _FloatingAboutState extends State<_FloatingAbout> {
   /// [_AboutDoc.privacy], and without an aside every row is closed.
   _AboutDoc? _picked;
 
-  /// Around each row and the card open under it, to scroll both into view.
+  /// Around each row and the text open under it, to scroll both into view.
   final _rowKeys = {for (final doc in _AboutDoc.values) doc: GlobalKey()};
 
   void _pick(_AboutDoc doc, {required bool side}) {
-    // Next to the page there is always a card; under its row it can be closed.
+    // Next to the page there is always a card; under its row the text can be closed.
     setState(() => _picked = !side && _picked == doc ? null : doc);
     if (side || _picked == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(doc));
   }
 
-  /// Scrolls just far enough to show the open card, but never so far that its
+  /// Kept free above and below what [_reveal] scrolls to.
+  static const _revealMargin = 12.0;
+
+  /// Scrolls just far enough to show the open text, but never so far that its
   /// row leaves the top.
   void _reveal(_AboutDoc doc) {
     final open = _rowKeys[doc]!.currentContext;
@@ -45,8 +48,8 @@ class _FloatingAboutState extends State<_FloatingAbout> {
     if (open == null || box == null) return;
     final position = Scrollable.of(open).position;
     final viewport = RenderAbstractViewport.of(box);
-    final top = viewport.getOffsetToReveal(box, 0).offset;
-    final bottom = viewport.getOffsetToReveal(box, 1).offset;
+    final top = viewport.getOffsetToReveal(box, 0).offset - _revealMargin;
+    final bottom = viewport.getOffsetToReveal(box, 1).offset + _revealMargin;
     final target = math
         .min(math.max(position.pixels, bottom), top)
         .clamp(position.minScrollExtent, position.maxScrollExtent);
@@ -89,25 +92,41 @@ class _FloatingAboutState extends State<_FloatingAbout> {
 
     Widget row(_AboutDoc doc, String badge, String title, String sub) {
       final open = !side && shown == doc;
-      return Column(
+      return Padding(
         key: _rowKeys[doc],
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _LegalRow(
-            key: Key('about_${doc.name}'),
-            badge: badge,
-            title: title,
-            subtitle: sub,
-            selected: shown == doc,
-            expanded: side ? null : open,
-            onTap: () => _pick(doc, side: side),
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: colors.textHeader.withValues(alpha: open ? 0.06 : 0),
+            shape: context.shapes.rounded(open ? 14 : 10),
           ),
-          if (open)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 12),
-              child: _DocCard(doc: doc, underRow: true),
-            ),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LegalRow(
+                key: Key('about_${doc.name}'),
+                badge: badge,
+                title: title,
+                subtitle: sub,
+                selected: side && shown == doc,
+                expanded: side ? null : open,
+                margin: EdgeInsets.zero,
+                onTap: () => _pick(doc, side: side),
+              ),
+              if (open)
+                Padding(
+                  // In line with the row's title; a phone needs the width.
+                  padding: EdgeInsets.fromLTRB(
+                    isPhoneLayout(context) ? 14 : 54,
+                    4,
+                    14,
+                    14,
+                  ),
+                  child: _DocCard(doc: doc, underRow: true),
+                ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -292,6 +311,7 @@ class _LegalRow extends StatefulWidget {
     required this.subtitle,
     required this.selected,
     this.expanded,
+    this.margin = const EdgeInsets.symmetric(vertical: 2),
     required this.onTap,
   });
 
@@ -300,9 +320,10 @@ class _LegalRow extends StatefulWidget {
   final String subtitle;
   final bool selected;
 
-  /// Whether the row's card is open under it, or null for a row whose content
+  /// Whether the row's text is open under it, or null for a row whose content
   /// opens elsewhere.
   final bool? expanded;
+  final EdgeInsets margin;
   final VoidCallback onTap;
 
   @override
@@ -330,7 +351,7 @@ class _LegalRowState extends State<_LegalRow> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(vertical: 2),
+          margin: widget.margin,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: ShapeDecoration(
             color: colors.textHeader.withValues(alpha: fill),
@@ -393,14 +414,14 @@ class _LegalRowState extends State<_LegalRow> {
   }
 }
 
-/// A short card for the selected document, and the way to all of it: the
-/// aside, or what opens under the document's row.
+/// A short text for the selected document, and the way to all of it: a card in
+/// the aside, or what opens under the document's row.
 class _DocCard extends StatelessWidget {
   const _DocCard({required this.doc, this.underRow = false});
 
   final _AboutDoc doc;
 
-  /// Right under the row, which already says the title.
+  /// Right under the row, which already says the title and draws the surface.
   final bool underRow;
 
   @override
@@ -447,9 +468,9 @@ class _DocCard extends StatelessWidget {
         l10n.privacyInformation,
         'PRIVACY.md',
         [
-          l10n.whatStoredComputer,
+          if (!underRow) l10n.whatStoredComputer,
           l10n.everythingHardlineKeepsStays,
-          l10n.whatSentWhere,
+          if (!underRow) l10n.whatSentWhere,
           l10n.homeserverCallServerGitHub,
         ],
       ),
@@ -548,73 +569,86 @@ class _DocCard extends StatelessWidget {
       ],
     };
 
+    final body = [
+      for (final line in lines)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: SelectableText(
+            line,
+            style: line.startsWith('git ')
+                ? text.timestamp.copyWith(
+                    fontFamily: AppTypography.monoFamily,
+                    fontFamilyFallback: AppTypography.monoFamilyFallback,
+                    color: colors.textHeader,
+                  )
+                : text.messageBody.copyWith(color: colors.textPrimary),
+          ),
+        ),
+    ];
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: buttons,
+    );
+    final hint = switch (doc) {
+      _AboutDoc.source => l10n.opensExactCommitGitHub,
+      _AboutDoc.security => l10n.includeVersionBuildBelow,
+      _AboutDoc.notice => l10n.licenceSaysWhatMay,
+      _ => l10n.readFullShowsText,
+    };
+
+    if (underRow) {
+      return Column(
+        key: const Key('about_open_text'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...body,
+          const SizedBox(height: 3),
+          // Set apart by its place here, so without the aside's bullet.
+          Text(hint.replaceFirst('• ', ''), style: note),
+          const SizedBox(height: 12),
+          actions,
+        ],
+      );
+    }
     return Column(
       key: const Key('about_aside'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!underRow) SettingsLabel(title),
+        SettingsLabel(title),
         SettingsAsideCard(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (underRow)
-                Text(
-                  file,
-                  style: text.timestamp.copyWith(color: colors.textMuted),
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: text.messageBody.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colors.textHeader,
-                        ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: text.messageBody.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.textHeader,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      file,
-                      style: text.timestamp.copyWith(color: colors.textMuted),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 6),
-              for (final line in lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: SelectableText(
-                    line,
-                    style: line.startsWith('git ')
-                        ? text.timestamp.copyWith(
-                            fontFamily: AppTypography.monoFamily,
-                            fontFamilyFallback:
-                                AppTypography.monoFamilyFallback,
-                            color: colors.textHeader,
-                          )
-                        : text.messageBody.copyWith(color: colors.textPrimary),
                   ),
-                ),
-              const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: buttons,
+                  const SizedBox(width: 8),
+                  Text(
+                    file,
+                    style: text.timestamp.copyWith(color: colors.textMuted),
+                  ),
+                ],
               ),
+              const SizedBox(height: 6),
+              ...body,
+              const SizedBox(height: 10),
+              actions,
             ],
           ),
         ),
         const SizedBox(height: 10),
-        Text(switch (doc) {
-          _AboutDoc.source => l10n.opensExactCommitGitHub,
-          _AboutDoc.security => l10n.includeVersionBuildBelow,
-          _AboutDoc.notice => l10n.licenceSaysWhatMay,
-          _ => l10n.readFullShowsText,
-        }, style: note),
+        Text(hint, style: note),
       ],
     );
   }
