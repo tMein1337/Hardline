@@ -3295,7 +3295,7 @@
   "profileStatusAccountsComputer": "Your profile, status and the accounts on this computer.",
   "programComesABSOLUTELYNO": "This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law. It is free software, and you are welcome to redistribute it under the conditions of the GNU AGPL version 3 or later.",
   "proxy": "Proxy",
-  "proxy2": "This proxy",
+  "proxy2": "Custom proxy",
   "pttKeyCannotBind": "That key cannot be used for push to talk.",
   "pttKeyCapsLock": "Caps Lock",
   "pttKeyDelete": "Delete",

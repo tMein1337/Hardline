@@ -1689,7 +1689,7 @@
   "profileStatusAccountsComputer": "Dein Profil, dein Status und die Konten auf diesem Computer.",
   "programComesABSOLUTELYNO": "Dieses Programm wird OHNE JEDE GEWÄHRLEISTUNG bereitgestellt, soweit gesetzlich zulässig. Es ist freie Software, und du darfst es unter den Bedingungen der GNU AGPL Version 3 oder neuer weitergeben.",
   "proxy": "Proxy",
-  "proxy2": "Dieser Proxy",
+  "proxy2": "Eigener Proxy",
   "pttKeyCannotBind": "Diese Taste geht nicht für Push-to-Talk.",
   "pttKeyCapsLock": "Feststelltaste",
   "pttKeyDelete": "Entf",
