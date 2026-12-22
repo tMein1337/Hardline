@@ -208,6 +208,60 @@ void main() {
       controller.dispose();
     });
 
+    test('replies loaded with a thread are decrypted as well', () async {
+      const root = r'$root';
+      final outbound = vod.GroupSession();
+      final key = vod.InboundGroupSession(outbound.sessionKey);
+      await receiveLocked(1);
+      final controller = TimelineController(client: client, roomId: _roomId);
+      await controller.start();
+
+      Map<String, Object?> event(String id, Map<String, Object?> content) => {
+        'type': content.containsKey('ciphertext')
+            ? EventTypes.Encrypted
+            : EventTypes.Message,
+        'event_id': id,
+        'sender': '@alice:example.com',
+        'origin_server_ts': 1,
+        'content': content,
+      };
+      final api = FakeMatrixApi.currentApi!.api['GET']!;
+      final rooms = '/client/v3/rooms/${Uri.encodeComponent(_roomId)}';
+      api['$rooms/event/${Uri.encodeComponent(root)}'] = (_) =>
+          event(root, {'msgtype': 'm.text', 'body': 'root'});
+      final relations =
+          '/client/v1/rooms/${Uri.encodeComponent(_roomId)}'
+          '/relations/${Uri.encodeComponent(root)}/m.thread';
+      final reply = event(r'$reply', {
+        'algorithm': AlgorithmTypes.megolmV1AesSha2,
+        'session_id': key.sessionId,
+        'sender_key': client.identityKey,
+        'device_id': 'ALICE',
+        'ciphertext': outbound.encrypt(
+          jsonEncode({
+            'type': EventTypes.Message,
+            'room_id': _roomId,
+            'content': {'msgtype': 'm.text', 'body': 'reply'},
+          }),
+        ),
+        'm.relates_to': {'rel_type': 'm.thread', 'event_id': root},
+      });
+      api['$relations?limit=50'] = (_) => {
+        'chunk': [reply],
+      };
+      await controller.loadThread(root);
+      Iterable<String> bodies() => controller
+          .threadItems(root)
+          .whereType<MessageItem>()
+          .map((item) => item.event.body);
+      expect(bodies(), isNot(contains('reply')));
+
+      await giveKey(key);
+      await pumpEventQueue();
+      expect(bodies(), contains('reply'));
+      controller.dispose();
+    });
+
     test('a backup that cannot be reached is asked again', () async {
       putInBackup(await receiveLocked(30));
       final ssss = client.encryption!.ssss.open();

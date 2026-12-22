@@ -286,6 +286,7 @@ class TimelineController extends ChangeNotifier {
         _keysArrived.add(sessionId);
         final window = _window;
         if (window != null) unawaited(_decryptIn(window, {sessionId}));
+        unawaited(_decryptBeside(timeline, {sessionId}));
       });
       _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
         (_) => unawaited(_onSecretStored()),
@@ -661,6 +662,10 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not load the thread $rootId: $error');
     }
     if (_disposed) return;
+    _requestKeys([
+      ...?timeline.aggregatedEvents[rootId]?[RelationshipTypes.thread],
+    ]);
+    unawaited(_decryptBeside(timeline, _keysArrived));
     // The aggregation only reports a change for a root that is loaded.
     _rebuildItems();
     notifyListeners();
@@ -894,6 +899,8 @@ class TimelineController extends ChangeNotifier {
     bool Function(Event event) wanted,
   ) async {
     await _decryptEvents(window, wanted);
+    if (_disposed) return;
+    _requestKeys(_lockedIn(window).where(wanted));
     final events = window.events.where(wanted).toList();
     await _loadVotes(window, events);
     await _foldIn(window, events);
@@ -1340,6 +1347,22 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Decrypts what [live] holds beside its messages, such as the replies of a
+  /// thread, for the [sessions] whose key came. The SDK does the messages.
+  Future<void> _decryptBeside(Timeline live, Set<String> sessions) async {
+    if (sessions.isEmpty) return;
+    final messages = {for (final event in live.events) event.eventId};
+    final changed = await _decryptEvents(
+      live,
+      (event) =>
+          sessions.contains(event.content['session_id']) &&
+          !messages.contains(event.eventId),
+    );
+    if (!changed || _disposed) return;
+    _rebuildItems();
+    notifyListeners();
+  }
+
   /// Decrypts the locked ones among [events], just loaded into [live]. The
   /// SDK does that for the page a timeline starts with, but takes older ones
   /// from the store as they were when they arrived, even if their key has
@@ -1360,17 +1383,21 @@ class TimelineController extends ChangeNotifier {
       debugPrint('Could not decrypt older messages in $roomId: $error');
     }
     if (_disposed) return;
-    unawaited(
-      requestFromBackup(_lockedIn(live).where(wanted)).then((reached) {
-        if (reached) return;
-        if (_askingBackup) {
-          _askAgain = true;
-        } else if (!_backupPending) {
-          _backupFailed();
-        }
-      }),
-    );
+    _requestKeys(_lockedIn(live).where(wanted));
   }
+
+  /// Asks the key backup for what is locked among [events], just loaded. If
+  /// that fails, [_askBackup] tries again.
+  void _requestKeys(Iterable<Event> events) => unawaited(
+    requestFromBackup(events.toList()).then((reached) {
+      if (reached || _disposed) return;
+      if (_askingBackup) {
+        _askAgain = true;
+      } else if (!_backupPending) {
+        _backupFailed();
+      }
+    }),
+  );
 
   /// Asks for the keys of everything loaded once the key backup can be
   /// opened. Nothing else would before the room is opened again.
