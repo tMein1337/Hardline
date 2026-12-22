@@ -13,6 +13,7 @@ import '../../accounts/account_actions.dart';
 import '../../accounts/active_client.dart';
 import '../sync/settings_sync.dart';
 import '../sync/settings_sync_ui.dart';
+import '../sync/sync_store.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
@@ -236,6 +237,8 @@ class DeactivateAccountRow extends ConsumerWidget {
       builder: (_) => DeactivateDialog(
         alsoLost: [
           if (ref.read(settingsSyncProvider).hasCopy) l10n.syncedCopyGoesToo,
+          if (userId != null && leadsOthers(ref.read(prefsProvider), userId))
+            l10n.leadEnds,
           if (userId != null && resetsBrowser(ref, userId))
             l10n.signOutRemovesSynced,
         ],

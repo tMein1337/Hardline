@@ -362,8 +362,8 @@ class AccountActions extends Notifier<AccountActionState> {
 
     state = AccountActionState(busy: true, message: l10n.signingOut);
     try {
-      await _leaveCall();
       await _sendSettings();
+      // Before the call ends: it goes on when they cannot be kept.
       final settled = await _settleSettings(
         active.client,
         keepSettings: keepSettings,
@@ -372,6 +372,7 @@ class AccountActions extends Notifier<AccountActionState> {
         state = const AccountActionState();
         return false;
       }
+      await _leaveCall();
       try {
         await active.client.logout();
       } catch (error) {

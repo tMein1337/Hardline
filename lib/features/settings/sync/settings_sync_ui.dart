@@ -147,6 +147,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
 
   Future<void> _delete() => _change((sync, messenger) async {
     final colors = context.colors;
+    final state = ref.read(settingsSyncProvider);
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -157,7 +158,8 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           child: Text(
             [
               l10n.deleteSyncedCopyBody,
-              if (sync.browser) l10n.deleteSyncedCopyBrowser,
+              if (state.leadsOthers) l10n.leadEnds,
+              if (state.resets) l10n.deleteSyncedCopyBrowser,
             ].join(' '),
             style: context.text.subtitle,
           ),
@@ -506,6 +508,11 @@ Future<bool?> _ask(
       : {group};
   final newer = asked.intersection(sync.newer);
   final copies = (group == null ? sync.copies : asked).difference(newer);
+  final both = asked.intersection(copies);
+  // Nor is there anything it could replace when only a newer Hardline can.
+  final useOwn =
+      (!afterSignIn || again) &&
+      (newer.isEmpty || asked.difference(newer).isNotEmpty);
   return showDialog<bool>(
     context: context,
     barrierDismissible: !afterSignIn,
@@ -529,10 +536,8 @@ Future<bool?> _ask(
                 ),
                 _ => null,
               },
-            if (asked.intersection(copies) case final both when both.isNotEmpty)
-              l10n.useSyncedReplacesGroup(_labels(both)),
-            if (asked.intersection(copies) case final both
-                when both.isNotEmpty) ...[
+            if (both.isNotEmpty) l10n.useSyncedReplacesGroup(_labels(both)),
+            if (both.isNotEmpty) ...[
               if (both.any(hasEntries)) l10n.useSyncedRemoves,
               l10n.useSyncedUndo,
             ],
@@ -543,7 +548,8 @@ Future<bool?> _ask(
             if (lead)
               if (sync.leader case final other?) _noLongerFollows(sync, other),
             if (afterSignIn) l10n.laterChangesToo,
-            if (!afterSignIn || again) '\n${l10n.useThisComputersHint}',
+            if (both.contains(SyncGroup.hotkeys)) l10n.useSyncedPushToTalk,
+            if (useOwn) '\n${l10n.useThisComputersHint}',
           ].join(' ').replaceAll(' \n', '\n\n'),
           style: context.text.subtitle,
         ),
@@ -558,15 +564,16 @@ Future<bool?> _ask(
               style: TextStyle(color: context.colors.textMuted),
             ),
           ),
-        OutlinedButton(
-          key: const Key('settings_sync_ask_no'),
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(
-            afterSignIn && !again
-                ? l10n.notOnThisComputer
-                : l10n.useThisComputers,
+        if (useOwn || afterSignIn && !again)
+          OutlinedButton(
+            key: const Key('settings_sync_ask_no'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              afterSignIn && !again
+                  ? l10n.notOnThisComputer
+                  : l10n.useThisComputers,
+            ),
           ),
-        ),
         FilledButton(
           key: const Key('settings_sync_ask_yes'),
           onPressed: () => Navigator.of(context).pop(true),
@@ -780,6 +787,7 @@ Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
       context,
       sync.flush,
       resets: resetsBrowser(ref, userId),
+      endsLead: leadsOthers(ref.read(prefsProvider), userId),
     );
   } finally {
     _leaving = false;
@@ -792,6 +800,7 @@ Future<bool> sendBeforeLeaving(
   BuildContext context,
   Future<bool> Function() send, {
   bool resets = false,
+  bool endsLead = false,
 }) async {
   final sending = send();
   if (!resets) {
@@ -804,16 +813,22 @@ Future<bool> sendBeforeLeaving(
   }
   return await showDialog<bool>(
         context: context,
-        builder: (_) => _LeavingDialog(sending, resets: resets),
+        builder: (_) =>
+            _LeavingDialog(sending, resets: resets, endsLead: endsLead),
       ) ??
       false;
 }
 
 class _LeavingDialog extends StatefulWidget {
-  const _LeavingDialog(this.sent, {required this.resets});
+  const _LeavingDialog(
+    this.sent, {
+    required this.resets,
+    required this.endsLead,
+  });
 
   final Future<bool> sent;
   final bool resets;
+  final bool endsLead;
 
   @override
   State<_LeavingDialog> createState() => _LeavingDialogState();
@@ -850,6 +865,7 @@ class _LeavingDialogState extends State<_LeavingDialog> {
       child: Text(
         [
           l10n.leaveEnds,
+          if (widget.endsLead) l10n.leadEnds,
           if (widget.resets) l10n.signOutRemovesSynced,
           if (_sent == null) l10n.syncSending,
           if (_sent == false) l10n.leaveUnsent,

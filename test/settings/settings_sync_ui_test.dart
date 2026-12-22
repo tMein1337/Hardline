@@ -931,4 +931,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_sync_lost_key')), findsOneWidget);
   });
+
+  testWidgets('promises nothing about a copy only a newer one can read', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.hotkeys},
+        copies: {SyncGroup.hotkeys},
+        newer: {SyncGroup.hotkeys},
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('newer Hardline'), findsOneWidget);
+    expect(find.textContaining('replace'), findsNothing);
+    expect(find.textContaining('undo'), findsNothing);
+    expect(find.byKey(const Key('settings_sync_ask_no')), findsNothing);
+  });
+
+  testWidgets('says that hotkeys bring push-to-talk along', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.hotkeys},
+        copies: {SyncGroup.hotkeys},
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('microphone then stays closed'), findsOneWidget);
+  });
 }

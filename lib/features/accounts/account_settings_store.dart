@@ -102,21 +102,23 @@ Future<void> keepAccountSettings(
   Client client,
   String userId,
 ) async {
-  final secret = _random(32);
-  if (accountSettingKeys(prefs, userId).isNotEmpty) {
-    await client.setAccountData(userId, kKeptSettingsType, {
-      'v': 1,
-      'key': base64Encode(secret),
-    });
-  }
-  await forgetSync(prefs, userId);
   final keys = accountSettingKeys(prefs, userId);
-  if (keys.isEmpty) return;
+  if (keys.isEmpty) return forgetSync(prefs, userId);
   final plain = <String, Object?>{
     for (final key in keys) key.substring(0, key.indexOf(':')): prefs.get(key),
   };
+  final secret = _random(32);
   final sealed = sealBytes(secret, utf8.encode(jsonEncode(plain)));
-  await prefs.setString(_keptKey(userId), base64Encode(sealed));
+  await client.setAccountData(userId, kKeptSettingsType, {
+    'v': 1,
+    'key': base64Encode(secret),
+  });
+  if (!await prefs.setString(_keptKey(userId), base64Encode(sealed))) {
+    throw StateError('Could not store the encrypted settings.');
+  }
+  // Only now, with nothing left that can fail, and before they go: their
+  // absence would look like a change to sync.
+  await forgetSync(prefs, userId);
   for (final key in keys) {
     await prefs.remove(key);
   }

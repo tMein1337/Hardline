@@ -6,6 +6,7 @@ import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/settings/sync/sync_store.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../support/fake_matrix.dart';
 
@@ -110,4 +111,24 @@ void main() {
       expect(StoredSync.read(prefs, _me)?.on, isTrue);
     },
   );
+
+  test('settings are not removed when the kept copy was not stored', () async {
+    await const StoredSync(on: true).save(prefs, _me);
+    SharedPreferencesStorePlatform.instance = _Full();
+    await expectLater(
+      keepAccountSettings(prefs, _Server(), _me),
+      throwsStateError,
+    );
+    expect(prefs.getString('voice_prefs_v1:$_me'), '{"volume":0.5}');
+    expect(StoredSync.read(prefs, _me)?.on, isTrue);
+  });
+}
+
+/// A disk that takes nothing.
+class _Full extends InMemorySharedPreferencesStore {
+  _Full() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
 }

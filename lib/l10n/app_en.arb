@@ -4863,7 +4863,7 @@
   "syncChatHint": "Display, notifications, quiet hours",
   "syncPrivacyHint": "Read receipts, typing, online status, message text in notifications, link previews, trusted sites",
   "syncCallsHint": "View, sounds, noise suppression",
-  "syncHotkeysHint": "Off by default, keyboards differ",
+  "syncHotkeysHint": "With push-to-talk. Off by default, keyboards differ",
   "pinnedChatsAndPeople": "Pinned chats and people",
   "syncPeopleHint": "Pins, volumes, who you follow",
   "syncedCopy": "Synced copy",
@@ -4990,6 +4990,7 @@
       "groups": {}
     }
   },
+  "useSyncedPushToTalk": "Push-to-talk may be on in them. Your microphone then stays closed until you hold its key.",
   "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",
