@@ -21,14 +21,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   late ProviderContainer container;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(1400, 2400),
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     container = ProviderContainer(
       overrides: [prefsProvider.overrideWithValue(prefs)],
     );
     addTearDown(container.dispose);
-    tester.view.physicalSize = const Size(1400, 2400);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -44,6 +47,59 @@ void main() {
       ),
     );
   }
+
+  final preview = find.byKey(const Key('live_preview'));
+  final editor = find.byKey(const Key('slot_editor'));
+
+  Future<void> scrollToFullColors(WidgetTester tester) async {
+    final more = find.text('Customize colors');
+    await tester.ensureVisible(more);
+    await tester.pump();
+    await tester.tap(more);
+    await tester.pump();
+    final full = find.text('Full');
+    await tester.ensureVisible(full);
+    await tester.pump();
+    await tester.tap(full);
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(Key('swatch_${ColorSlot.all.last}')));
+    await tester.pump();
+  }
+
+  for (final height in [900.0, 450.0]) {
+    testWidgets('the preview and editor stay in view at $height', (
+      tester,
+    ) async {
+      await pump(tester, size: Size(1240, height));
+      await scrollToFullColors(tester);
+
+      expect(find.text('Appearance').hitTestable(), findsNothing);
+      expect(tester.getTopLeft(preview).dy, greaterThanOrEqualTo(0));
+      expect(tester.getSize(preview).height, greaterThan(100));
+      expect(tester.getBottomLeft(editor).dy, lessThanOrEqualTo(height));
+
+      // Still usable where it is pinned.
+      await tester.tap(find.byKey(Key('swatch_${ColorSlot.all.last}')));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: editor,
+          matching: find.text(ColorSlot.labelOf(ColorSlot.all.last)),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the preview scrolls along where it cannot fit', (tester) async {
+    await pump(tester, size: const Size(1240, 380));
+    final before = tester.getTopLeft(preview).dy;
+    await tester.drag(find.text('Layout'.toUpperCase()), const Offset(0, -200));
+    await tester.pump();
+    expect(tester.getTopLeft(preview).dy, lessThan(before - 100));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('switches the layout', (tester) async {
     await pump(tester);

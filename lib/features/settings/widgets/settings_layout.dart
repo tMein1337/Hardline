@@ -19,6 +19,7 @@ class SettingsPane extends StatelessWidget {
     this.description,
     this.floatingDescription = true,
     this.aside,
+    this.pinAside = false,
     required this.children,
   });
 
@@ -35,6 +36,13 @@ class SettingsPane extends StatelessWidget {
   /// window is too narrow for both.
   final Widget? aside;
 
+  /// Whether [aside] stays in view while the main column scrolls past it. For
+  /// a preview of something set far down the page.
+  ///
+  /// It is then held to the height of the pane, so a part of it has to be
+  /// able to shrink. Only applies where the two sit side by side.
+  final bool pinAside;
+
   final List<Widget> children;
 
   /// Wide enough for a device row, narrow enough that text does not run across
@@ -45,6 +53,13 @@ class SettingsPane extends StatelessWidget {
   static const floatingMainWidth = 632.0;
   static const floatingAsideWidth = 500.0;
   static const floatingColumnGap = 24.0;
+
+  /// Below this height a pinned aside would have to shrink past use, so it
+  /// scrolls along instead.
+  static const _minPinHeight = 420.0;
+
+  /// The room a pinned aside keeps to the top and bottom of the pane.
+  static const _pinMargin = 12.0;
 
   @override
   Widget build(BuildContext context) {
@@ -65,36 +80,38 @@ class SettingsPane extends StatelessWidget {
             aside != null &&
             constraints.maxWidth >=
                 floatingMainWidth + floatingColumnGap + 360 + 24;
+        final heading = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: floatingMainWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: text.title.copyWith(
+                  fontSize: text.sized(26),
+                  fontWeight: FontWeight.w700,
+                  color: colors.textHeader,
+                ),
+              ),
+              if (description case final line?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  line,
+                  style: text.messageBody.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ],
+          ),
+        );
+        if (side && pinAside) {
+          return _pinned(heading, main, constraints.maxHeight);
+        }
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 24, 12, 48),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: floatingMainWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: text.title.copyWith(
-                        fontSize: text.sized(26),
-                        fontWeight: FontWeight.w700,
-                        color: colors.textHeader,
-                      ),
-                    ),
-                    if (description case final line?) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        line,
-                        style: text.messageBody.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              heading,
               const SizedBox(height: 22),
               if (side)
                 Row(
@@ -132,6 +149,60 @@ class SettingsPane extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _pinned(Widget heading, Widget main, double height) {
+    final pins = height >= _minPinHeight;
+    final aside = Align(
+      alignment: Alignment.topLeft,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: floatingAsideWidth,
+          maxHeight: pins ? height - 2 * _pinMargin : double.infinity,
+        ),
+        child: this.aside,
+      ),
+    );
+    final padded = Padding(
+      padding: const EdgeInsets.symmetric(vertical: _pinMargin),
+      child: aside,
+    );
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 24, 12, 22 - _pinMargin),
+          sliver: SliverToBoxAdapter(
+            child: Align(alignment: Alignment.topLeft, child: heading),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverCrossAxisGroup(
+            slivers: [
+              SliverConstrainedCrossAxis(
+                maxExtent: floatingMainWidth + floatingColumnGap,
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      0,
+                      _pinMargin,
+                      floatingColumnGap,
+                      48,
+                    ),
+                    child: main,
+                  ),
+                ),
+              ),
+              if (pins)
+                PinnedHeaderSliver(child: padded)
+              else
+                SliverToBoxAdapter(child: padded),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

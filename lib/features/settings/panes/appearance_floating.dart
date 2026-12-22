@@ -65,13 +65,22 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
     return SettingsPane(
       title: l10n.appearance,
       floatingDescription: false,
+      pinAside: true,
       aside: active == null
           ? null
           : Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsLabel(l10n.livePreview),
-                const _LivePreview(),
+                // Gives way to the editor in a low window.
+                const Flexible(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    heightFactor: 1,
+                    child: _LivePreview(),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 _SlotEditor(
                   entry: active,
