@@ -411,6 +411,7 @@ class SettingsChoice<T> extends StatelessWidget {
     required this.onChanged,
     this.accent = false,
     this.compact = false,
+    this.wrap = true,
     this.dotOf,
   });
 
@@ -428,6 +429,11 @@ class SettingsChoice<T> extends StatelessWidget {
   /// the whole row shared out: for a choice that sits beside a title.
   final bool compact;
 
+  /// Whether labels that do not fit side by side go on further lines on a
+  /// phone. Off where the choice stands above something that needs the
+  /// height more; long labels are cut off there.
+  final bool wrap;
+
   /// In the floating layouts, a coloured dot before each label (a status).
   final Color? Function(T)? dotOf;
 
@@ -435,7 +441,7 @@ class SettingsChoice<T> extends StatelessWidget {
     // In a row that gives no width, each segment takes its label's width.
     builder: (context, constraints) {
       final bounded = constraints.hasBoundedWidth;
-      final columns = bounded && isPhoneLayout(context)
+      final columns = wrap && bounded && isPhoneLayout(context)
           ? _columnsFor(context, constraints.maxWidth - _padding * 2)
           : values.length;
       return _segmentsFor(context, compact || !bounded, columns);

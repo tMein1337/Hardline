@@ -642,7 +642,19 @@ class _SlotEditor extends StatelessWidget {
     final colors = context.colors;
     final value = colors.slot(slot);
     final locked = entry.isSeeded;
-    final chipSize = isPhoneLayout(context) ? kPhoneTouchTarget : 30.0;
+    final phone = isPhoneLayout(context);
+    final chipSize = phone ? kPhoneTouchTarget : 30.0;
+    final buttons = [
+      if (canRevert) ...[
+        TextButton(onPressed: onRevert, child: Text(l10n.revert)),
+        const SizedBox(width: 6),
+      ],
+      TextButton(
+        key: const Key('slot_editor_custom'),
+        onPressed: onCustom,
+        child: Text(l10n.custom),
+      ),
+    ];
     final hex =
         '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
     final editor = Container(
@@ -693,17 +705,14 @@ class _SlotEditor extends StatelessWidget {
                   ],
                 ),
               ),
-              if (canRevert) ...[
-                TextButton(onPressed: onRevert, child: Text(l10n.revert)),
-                const SizedBox(width: 6),
-              ],
-              TextButton(
-                key: const Key('slot_editor_custom'),
-                onPressed: onCustom,
-                child: Text(l10n.custom),
-              ),
+              if (!phone) ...buttons,
             ],
           ),
+          // Beside them, the name would have no room left.
+          if (phone) ...[
+            const SizedBox(height: 8),
+            Wrap(alignment: WrapAlignment.end, children: buttons),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,

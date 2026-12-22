@@ -21,6 +21,7 @@ import 'package:hardline/features/voice/audio_devices_provider.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/noise_gate.dart';
 import 'package:hardline/l10n/l10n.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -245,6 +246,33 @@ void main() {
     // The menu closed, and nothing else with it.
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(order().take(2), [before[1], before[0]]);
+    await close(tester);
+  });
+
+  testWidgets('taking back a color leaves its name readable', (tester) async {
+    await pump(tester, SettingsSection.appearance, width: 320);
+    await openFolds(tester);
+    // Only a theme of one's own can be changed.
+    await tester.tap(find.byKey(const Key('theme_duplicate')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(l10n.full));
+    await tester.pump(const Duration(milliseconds: 400));
+    final inherited = ColorSlot.inherited.keys.first;
+    final swatch = find.byKey(Key('swatch_$inherited'));
+    await tester.tap(swatch);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('color_chip_1')));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(l10n.revert), findsOneWidget);
+    final name = find
+        .descendant(
+          of: find.byKey(const Key('slot_editor')),
+          matching: find.byType(Text),
+        )
+        .first;
+    // On one line, not letter by letter.
+    expect(tester.getSize(name).height, lessThan(20));
     await close(tester);
   });
 }
