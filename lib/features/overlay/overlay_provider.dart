@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/matrix/avatar_uri_provider.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_controller.dart';
 import '../voice/call_controller_provider.dart';
 import 'overlay_channel.dart';
@@ -59,7 +60,11 @@ final overlayControllerProvider = Provider<OverlayController>((ref) {
       final uri = await ref.read(
         avatarUriProvider(AvatarRequest(mxcUri: mxcUri, size: pixels)).future,
       );
-      return fetchAvatarBytes(uri, ref.read(mediaRequestHeaders));
+      return fetchAvatarBytes(
+        uri,
+        ref.read(mediaRequestHeaders),
+        client: ref.read(clientProvider).httpClient,
+      );
     },
     // Only where the overlay exists: the renderer lives on its engine.
     openVideo: OverlayChannel.isSupported ? openOverlayVideo : null,

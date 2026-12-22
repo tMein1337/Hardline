@@ -15,6 +15,7 @@ import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
 import '../viewer/attachment_viewer.dart';
 import '../../common/bounded_image.dart';
+import '../../common/homeserver_image.dart';
 import '../../../core/matrix/media_limit.dart';
 
 /// The inline preview ceiling. Past this an image is scaled down rather than
@@ -237,7 +238,11 @@ Future<ImageProvider?> resolveAttachmentImage(
 
     // Unencrypted: an authenticated URL, the same shape mx_avatar.dart uses.
     if (uri != null) {
-      return BoundedImage(NetworkImage(uri.toString(), headers: headers));
+      return homeserverImage(
+        uri,
+        headers: headers,
+        client: event.room.client.httpClient,
+      );
     }
 
     // Encrypted: getAttachmentUri returns null because the bytes on the

@@ -178,9 +178,15 @@ async function logOut({ homeserver, token }) {
   }
 }
 
-function deleteDatabase(name) {
-  if (!name) return Promise.resolve();
-  return new Promise((resolve) => {
+/** Deletes an account's database, and its media cache of the same name. */
+async function deleteDatabase(name) {
+  if (!name) return;
+  try {
+    await caches.delete(name);
+  } catch (_) {
+    // No Cache API here, so no media in it.
+  }
+  await new Promise((resolve) => {
     const request = indexedDB.deleteDatabase(name);
     request.onsuccess = request.onerror = request.onblocked = resolve;
   });

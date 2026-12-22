@@ -13,6 +13,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'browser_media_cache_web.dart';
 import 'left_session.dart';
 
 @JS('navigator.locks')
@@ -164,7 +165,8 @@ Future<bool> browserLockHeld(String name) async {
 /// pages served over HTTPS (or from this computer).
 bool browserHasLocks() => _locks != null;
 
-/// Deletes the IndexedDB database [name], and everything in it.
+/// Deletes the IndexedDB database [name] with everything in it, and the
+/// account's media cache, which has the same name.
 ///
 /// Waits for the deletion, but not forever: while another tab still has the
 /// database open, the browser holds the request back ("blocked") and deletes
@@ -172,7 +174,9 @@ bool browserHasLocks() => _locks != null;
 ///
 /// Never throws: it runs in the middle of signing out, which has to finish.
 /// What goes wrong is logged.
-Future<void> deleteBrowserDatabase(String name) {
+Future<void> deleteBrowserDatabase(String name) async {
+  // Both start at once: as the page goes away, nothing after a wait runs.
+  final media = deleteBrowserMediaCache(name);
   final done = Completer<void>();
   void finish([String? problem]) {
     if (problem != null) debugPrint('Could not delete $name: $problem');
@@ -192,7 +196,8 @@ Future<void> deleteBrowserDatabase(String name) {
   } catch (error) {
     finish('$error');
   }
-  return done.future;
+  await done.future;
+  await media;
 }
 
 @JS('localStorage')

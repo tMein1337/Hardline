@@ -38,6 +38,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+import '../../core/platform/browser_media_cache.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_media_cache_web.dart';
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
@@ -357,6 +359,20 @@ Future<void> clearLeftAccounts(
         if (key == null || (await now()).byKey(key) != null) continue;
         if (key == tabAccount()) continue;
         await clearAway(key, null, listed: false);
+      }
+      // Media whose database is gone, but which the browser failed to
+      // delete with it. No lock: an account keeps media only once it has a
+      // database, so the names in this order never include one in use.
+      // Only names of ours: another app on the same host may have caches too.
+      final media = [
+        for (final name in await browserMediaCacheNames())
+          if (storageKeyForClientName(name) != null) name,
+      ];
+      final left = media.isEmpty ? null : await browserDatabaseNames();
+      if (left != null) {
+        for (final name in media) {
+          if (!left.contains(name)) await deleteBrowserMediaCache(name);
+        }
       }
     } catch (error) {
       debugPrint('Clearing away closed tabs\' accounts failed: $error');

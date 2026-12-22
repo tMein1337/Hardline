@@ -9,6 +9,7 @@ import '../../phone/phone_layout.dart';
 import 'package:html/dom.dart' as dom;
 
 import '../../../core/matrix/avatar_uri_provider.dart';
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
@@ -20,7 +21,7 @@ import 'link_menu.dart';
 import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
-import '../../common/bounded_image.dart';
+import '../../common/homeserver_image.dart';
 
 /// A message's `formatted_body`, drawn.
 ///
@@ -698,11 +699,10 @@ class _MxcImage extends ConsumerWidget {
         data: (resolved) => resolved == null
             ? fallback
             : Image(
-                image: BoundedImage(
-                  NetworkImage(
-                    resolved.toString(),
-                    headers: ref.watch(mediaRequestHeaders),
-                  ),
+                image: homeserverImage(
+                  resolved,
+                  headers: ref.watch(mediaRequestHeaders),
+                  client: ref.watch(clientProvider).httpClient,
                 ),
                 height: size,
                 errorBuilder: (_, _, _) => fallback,

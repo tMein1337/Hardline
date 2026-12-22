@@ -70,6 +70,13 @@ your own account or preferences. A new suite goes in
 explains why it is one file and why it is driven rather than run with
 `flutter test`.
 
+What only a browser can run is in `test/web/`, which a plain `flutter test`
+skips. It needs Chrome, and `web.yml` runs it too:
+
+```sh
+flutter test --platform chrome test/web
+```
+
 If you changed dependencies, also run the advisory check, which needs network
 access:
 

@@ -18,6 +18,7 @@ on:
     paths:
       - 'lib/**'
       - 'web/**'
+      - 'test/web/**'
       - 'tool/web/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
@@ -55,6 +56,11 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      # What only a browser can run (test/web is skipped by a plain
+      # `flutter test`).
+      - name: Browser tests
+        run: flutter test --platform chrome test/web
 
       # The codegen builds with nightly (-Z build-std), as flutter_rust_bridge
       # requires for the web. The runner image ships rustup.
