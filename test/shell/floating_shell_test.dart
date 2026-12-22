@@ -883,6 +883,14 @@ void main() {
         }
         expect(nameWeight(tester), FontWeight.w700);
 
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(within(pinned.first, dot)));
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Marked as unread'), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+
         mark(unread: false);
         client.synced();
         await tester.pumpAndSettle();

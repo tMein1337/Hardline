@@ -150,13 +150,18 @@ void main() {
       final cell = find.byKey(const Key('phone_pinned_dm_$dm'));
       expect(cell, findsOneWidget);
       // Marked unread by hand: a dot, there is nothing to count.
-      expect(
-        find.descendant(
-          of: cell,
-          matching: find.byKey(const Key('avatar_marked_unread_$dm')),
-        ),
-        findsOneWidget,
+      final dot = find.descendant(
+        of: cell,
+        matching: find.byKey(const Key('avatar_marked_unread_$dm')),
       );
+      expect(dot, findsOneWidget);
+      // Holding it opens the person, as on the rest of the avatar.
+      await tester.longPress(dot);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person_menu_profile')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person_menu_profile')), findsNothing);
       await tester.tap(cell);
       await tester.pumpAndSettle();
       expect(c.read(selectedRoomIdProvider), dm);

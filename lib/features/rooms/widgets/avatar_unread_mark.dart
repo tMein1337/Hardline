@@ -52,6 +52,8 @@ class AvatarUnreadMark extends StatelessWidget {
       top: dot.dy,
       child: AppTooltip(
         message: l10n.markedUnread,
+        // Holding the avatar opens the person, also on the dot.
+        triggerMode: TooltipTriggerMode.manual,
         child: Container(
           key: Key('avatar_marked_unread_${room.id}'),
           width: 12,
