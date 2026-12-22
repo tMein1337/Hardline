@@ -22,8 +22,11 @@ class QuietHoursSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hours = ref.watch(quietHoursProvider);
-    Future<void> update(QuietHours next) =>
-        ref.read(quietHoursProvider.notifier).set(next);
+    // From the hours as they are now, not as last built: one click can both
+    // take over a typed time and change something else.
+    Future<void> update(QuietHours Function(QuietHours) change) => ref
+        .read(quietHoursProvider.notifier)
+        .set(change(ref.read(quietHoursProvider)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -34,7 +37,7 @@ class QuietHoursSettings extends ConsumerWidget {
           title: l10n.quietHours,
           subtitle: l10n.quietHoursSubtitle,
           details: l10n.quietHoursDetails,
-          onChanged: (value) => update(hours.copyWith(enabled: value)),
+          onChanged: (value) => update((h) => h.copyWith(enabled: value)),
         ),
         if (hours.enabled)
           Padding(
@@ -51,13 +54,14 @@ class QuietHoursSettings extends ConsumerWidget {
                     _TimeField(
                       key: const Key('quiet_hours_start'),
                       value: hours.start,
-                      onChanged: (time) => update(hours.copyWith(start: time)),
+                      onChanged: (time) =>
+                          update((h) => h.copyWith(start: time)),
                     ),
                     _Caption(l10n.quietHoursTo),
                     _TimeField(
                       key: const Key('quiet_hours_end'),
                       value: hours.end,
-                      onChanged: (time) => update(hours.copyWith(end: time)),
+                      onChanged: (time) => update((h) => h.copyWith(end: time)),
                     ),
                   ],
                 ),
@@ -72,10 +76,10 @@ class QuietHoursSettings extends ConsumerWidget {
                         label: _dayLabel(day),
                         on: hours.days.contains(day),
                         onTap: () => update(
-                          hours.copyWith(
-                            days: hours.days.contains(day)
-                                ? ({...hours.days}..remove(day))
-                                : {...hours.days, day},
+                          (h) => h.copyWith(
+                            days: h.days.contains(day)
+                                ? ({...h.days}..remove(day))
+                                : {...h.days, day},
                           ),
                         ),
                       ),
@@ -140,14 +144,32 @@ class _TimeFieldState extends State<_TimeField> {
   late final _focus = FocusNode()..addListener(_focusChanged);
   bool _hovered = false;
 
+  /// The focus went because the whole window lost it; it comes back with it.
+  bool _away = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Back in the window, but at something else in it.
+        if (!mounted || !_away || _focus.hasFocus) return;
+        _away = false;
+        _commit();
+      }),
+    );
+  }
+
   @override
   void didUpdateWidget(_TimeField old) {
     super.didUpdateWidget(old);
-    if (!_focus.hasFocus) _reset();
+    if (!_focus.hasFocus && !_away) _reset();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _focus.dispose();
     _text.dispose();
     super.dispose();
@@ -158,12 +180,24 @@ class _TimeFieldState extends State<_TimeField> {
   void _focusChanged() {
     setState(() {});
     if (_focus.hasFocus) {
+      if (_away) {
+        _away = false;
+        return;
+      }
       _text.selection = TextSelection(
         baseOffset: 0,
         extentOffset: _text.text.length,
       );
       return;
     }
+    // Another window in front is not the end of typing: "1" on the way to
+    // "15:30" is not a time to save.
+    final state = WidgetsBinding.instance.lifecycleState;
+    _away = state != null && state != AppLifecycleState.resumed;
+    if (!_away) _commit();
+  }
+
+  void _commit() {
     final typed = parseClockTime(_text.text, current: widget.value);
     if (typed == null || typed == widget.value) {
       _reset();
@@ -203,7 +237,8 @@ class _TimeFieldState extends State<_TimeField> {
     selected: widget.value,
     labelOf: _timeLabel,
     onChanged: widget.onChanged,
-    width: 120,
+    // Room for the padding, the tick and the longest time, "10:00 PM".
+    width: 48 + context.text.sized(80),
   );
 
   @override
@@ -211,11 +246,12 @@ class _TimeFieldState extends State<_TimeField> {
     final colors = context.colors;
     final phone = isPhoneLayout(context);
     final focused = _focus.hasFocus;
+    final arrow = phone ? kPhoneTouchTarget : 34.0;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Container(
-        width: 120,
+        width: 12 + context.text.sized(76) + arrow,
         height: phone ? kPhoneTouchTarget : 30,
         // The look of the settings' neutral buttons, see
         // FloatingSettingsTheme.
@@ -269,7 +305,7 @@ class _TimeFieldState extends State<_TimeField> {
               builder: (context, hovered) => Semantics(
                 button: true,
                 child: SizedBox(
-                  width: phone ? kPhoneTouchTarget : 34,
+                  width: arrow,
                   height: double.infinity,
                   child: Icon(
                     Icons.expand_more,

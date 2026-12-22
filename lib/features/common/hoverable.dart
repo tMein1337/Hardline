@@ -110,6 +110,14 @@ class _HoverableState extends State<Hoverable> {
                 return null;
               },
             ),
+          // What Enter means in a browser.
+          if (onTap != null)
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                onTap();
+                return null;
+              },
+            ),
         },
         child: region,
       ),
@@ -119,10 +127,10 @@ class _HoverableState extends State<Hoverable> {
   Widget _region(Widget child) {
     return MouseRegion(
       cursor: widget.cursor,
-      onEnter: (_) {
-        _setHovered(true);
-        if (widget.hoverFocuses) _node.requestFocus();
-      },
+      onEnter: (_) => _setHovered(true),
+      // Not on entering: that also happens when the arrow keys scroll a row
+      // under a mouse that lies still.
+      onHover: widget.hoverFocuses ? (_) => _node.requestFocus() : null,
       onExit: (_) => _setHovered(false),
       child: _hasGesture
           ? GestureDetector(

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -194,6 +195,69 @@ void main() {
     expect(closed, 1);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     expect(closed, 2);
+  });
+
+  testWidgets('half a typed time is not saved when the window loses focus', (
+    tester,
+  ) async {
+    await pump(tester, const NotificationsPane());
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('quiet_hours_start')),
+      matching: find.byType(TextField),
+    );
+    QuietHours hours() => ProviderScope.containerOf(
+      tester.element(field),
+    ).read(quietHoursProvider);
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, '1');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(hours().start, const Duration(hours: 22));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    final box = tester.widget<TextField>(field);
+    expect(box.controller!.text, '1');
+    expect(box.focusNode!.hasFocus, isTrue);
+
+    // One click on a weekday saves the time and changes the day.
+    await tester.enterText(field, '15:30');
+    await tester.tap(find.byKey(const Key('quiet_hours_day_6')));
+    await tester.pumpAndSettle();
+    expect(hours().start, const Duration(hours: 15, minutes: 30));
+    expect(hours().days, isNot(contains(6)));
+  });
+
+  testWidgets('arrow keys scroll a menu past a mouse that lies still', (
+    tester,
+  ) async {
+    await pump(tester, const NotificationsPane());
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('quiet_hours_end'));
+    await tester.ensureVisible(button);
+    await tester.tap(
+      find.descendant(of: button, matching: find.byIcon(Icons.expand_more)),
+    );
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('08:00').last));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 12; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: button, matching: find.text('14:00')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Chat keeps what few people change behind "more" rows', (

@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
@@ -136,16 +137,27 @@ class _ChoiceMenuState<T> extends State<_ChoiceMenu<T>> {
   @override
   Widget build(BuildContext context) {
     final current = widget.values.indexOf(widget.selected);
-    final menu = ContextMenuCard(
-      actions: [
-        for (final (index, value) in widget.values.indexed)
-          CardAction(
-            key: index == current ? _current : null,
-            label: widget.labelOf(value),
-            checked: index == current,
-            onTap: () => widget.onChanged(value),
-          ),
-      ],
+    final menu = Shortcuts(
+      // In a browser the arrow keys would only scroll.
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
+          TraversalDirection.up,
+        ),
+        SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(
+          TraversalDirection.down,
+        ),
+      },
+      child: ContextMenuCard(
+        actions: [
+          for (final (index, value) in widget.values.indexed)
+            CardAction(
+              key: index == current ? _current : null,
+              label: widget.labelOf(value),
+              checked: index == current,
+              onTap: () => widget.onChanged(value),
+            ),
+        ],
+      ),
     );
     // A phone's sheet has a height of its own.
     if (isPhoneLayout(context)) return menu;
