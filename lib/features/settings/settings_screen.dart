@@ -200,6 +200,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// [removesSynced] says that a browser forgets the settings that came here
 /// with the account, which the other accounts in it use too.
 ///
+/// [endsLead] says that the other accounts here sync less without it.
+///
 /// [send] runs before the answer counts and says whether the last changes
 /// arrived; if not, the dialog says so and asks once more. [unsent] is what
 /// it says about changes that are known to be missing.
@@ -207,6 +209,7 @@ Future<SignOutChoice?> confirmSignOut(
   BuildContext context, {
   String? account,
   bool removesSynced = false,
+  bool endsLead = false,
   Future<bool> Function()? send,
   String? unsent,
 }) async {
@@ -232,6 +235,10 @@ Future<SignOutChoice?> confirmSignOut(
             if (removesSynced) ...[
               const SizedBox(height: 12),
               Text(l10n.signOutRemovesSynced, style: context.text.subtitle),
+            ],
+            if (endsLead) ...[
+              const SizedBox(height: 12),
+              Text(l10n.leadEnds, style: context.text.subtitle),
             ],
             if (sending || unsent != null) ...[
               const SizedBox(height: 12),
@@ -269,14 +276,15 @@ Future<SignOutChoice?> confirmSignOut(
                       setState(() => sending = true);
                       final sent = await send();
                       // Cancelled meanwhile, it is there a moment longer.
-                      if (!context.mounted ||
-                          !(ModalRoute.of(context)?.isCurrent ?? false)) {
-                        return;
-                      }
-                      if (!sent) {
+                      if (!context.mounted) return;
+                      final route = ModalRoute.of(context);
+                      if (route == null || !route.isActive) return;
+                      // Not when another dialog lies on top: that one would
+                      // go. Pressed again, it is sent already.
+                      if (!sent || !route.isCurrent) {
                         setState(() {
                           sending = false;
-                          unsent = l10n.signOutUnsent;
+                          if (!sent) unsent = l10n.signOutUnsent;
                         });
                         return;
                       }

@@ -31,7 +31,7 @@ class StoredSync {
     this.deletedElsewhere = false,
     this.pending = const {},
     this.key,
-    this.askAfter,
+    this.askAgain = false,
   });
 
   /// False also stands for "asked, and answered no".
@@ -64,8 +64,8 @@ class StoredSync {
 
   /// Off although nobody here said so: the copy was deleted elsewhere, or the
   /// account's keys were made anew and another computer was first with them.
-  /// Whether to use a copy newer than this is a question again.
-  final int? askAfter;
+  /// Whether to use a copy made since is a question again.
+  final bool askAgain;
 
   StoredSync copyWith({
     bool? on,
@@ -86,7 +86,7 @@ class StoredSync {
     deletedElsewhere: deletedElsewhere,
     pending: pending ?? this.pending,
     key: key ?? this.key,
-    askAfter: asked ? null : askAfter,
+    askAgain: !asked && askAgain,
   );
 
   /// As it is with [group] switched off. What is known about it is forgotten:
@@ -131,7 +131,7 @@ class StoredSync {
         deletedElsewhere: json['deletedElsewhere'] == true,
         pending: groups(json['pending']),
         key: json['key'] as String?,
-        askAfter: json['askAfter'] as int?,
+        askAgain: json['askAgain'] == true,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -153,7 +153,7 @@ class StoredSync {
       },
       'deletion': ?seenDeletion,
       'key': ?key,
-      'askAfter': ?askAfter,
+      if (askAgain) 'askAgain': true,
       if (leads) 'leads': true,
       if (deletedElsewhere) 'deletedElsewhere': true,
       if (pending.isNotEmpty)
@@ -197,6 +197,16 @@ Future<Set<SyncGroup>> takeSyncLead(
   }
   return taken;
 }
+
+/// Whether other accounts that sync here would be left with
+/// [SyncGroup.people] if [userId] stopped: the shared settings follow it.
+bool leadsOthers(SharedPreferences prefs, String userId) =>
+    readSyncOwner(prefs) == userId &&
+    (StoredSync.read(prefs, userId)?.on ?? false) &&
+    _stateKeys(prefs).any((key) {
+      final other = key.substring(_statePrefix.length + 1);
+      return other != userId && (StoredSync.read(prefs, other)?.on ?? false);
+    });
 
 Set<SyncGroup> _followed(SharedPreferences prefs) => {
   for (final key in _stateKeys(prefs))

@@ -4976,6 +4976,20 @@
       "account": {}
     }
   },
+  "leadEnds": "The other accounts here then sync only pinned chats and people.",
+  "syncIsOff": "{name} is off here.",
+  "@syncIsOff": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "keyLost": "Lost it?",
+  "useSyncedNewer": "Made by a newer Hardline, so used here once this one is updated: {groups}.",
+  "@useSyncedNewer": {
+    "placeholders": {
+      "groups": {}
+    }
+  },
   "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",

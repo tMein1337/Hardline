@@ -99,6 +99,17 @@ SyncMerge mergeSettings({
       _ => max(now, before.time + 1),
     };
     final theirs = copy[id];
+    if (joining &&
+        value != null &&
+        theirs != null &&
+        theirs.value == null &&
+        isCreation(id)) {
+      // Deleted on another computer. What is still here is not lost to that.
+      nextKnown[id] = KnownItem(print, max(now, theirs.time + 1));
+      next[id] = SyncEntry(value, max(now, theirs.time + 1));
+      upload = true;
+      continue;
+    }
     if (joining && theirs == null && isMapEntry(id) && !isCreation(id)) {
       nextKnown[id] = KnownItem(fingerprint(null), _found);
       apply[id] = null;

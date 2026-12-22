@@ -2039,4 +2039,31 @@ void main() {
     await a.run(a.sync.refresh);
     expect(a.prefs.getString('quiet_hours_claim_v1'), 'online');
   });
+
+  test('hearing of a deletion and the next copy at once asks', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(a.sync.deleteCopy);
+    await a.turnOn(useCopy: true);
+    await b.update();
+    expect(b.state.on, isFalse);
+    expect(b.state.ask, isTrue);
+  });
+
+  test('joining again keeps what somebody made and deleted elsewhere', () {
+    const id = 'theme_library_v1/entries/mine';
+    final theme = {'id': 'mine', 'name': 'Mine'};
+    final merge = mergeSettings(
+      group: SyncGroup.appearance,
+      local: {id: theme},
+      known: const {},
+      copy: const {id: SyncEntry(null, 5)},
+      now: 9,
+    );
+    expect(merge.apply, isEmpty);
+    expect(merge.copy[id]?.value, theme);
+    expect(merge.copy[id]?.time, 9);
+  });
 }

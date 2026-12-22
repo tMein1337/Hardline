@@ -859,5 +859,76 @@ void main() {
     sync.flushes!.complete(false);
     await tester.pumpAndSettle();
     expect(sync.calls, ['off']);
+    expect(find.textContaining('Settings sync is off here.'), findsOneWidget);
+    expect(find.textContaining('will not get them'), findsOneWidget);
+  });
+
+  testWidgets('says who syncs less without this account', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        leadsOthers: true,
+        groups: {SyncGroup.chat},
+      ),
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('other accounts here'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+  });
+
+  testWidgets('a dialog over the one that sends does not go instead', (
+    tester,
+  ) async {
+    final sent = Completer<bool>();
+    late BuildContext here;
+    final answers = <bool>[];
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) {
+          here = context;
+          return const SizedBox();
+        },
+      ),
+    );
+    unawaited(sendBeforeLeaving(here, () => sent.future).then(answers.add));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    unawaited(
+      showDialog<void>(context: here, builder: (_) => const Text('over')),
+    );
+    await tester.pumpAndSettle();
+    sent.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('over'), findsOneWidget);
+    Navigator.of(here, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+  });
+
+  testWidgets('without the recovery key there is another way', (tester) async {
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState(ready: true)),
+      status: const EncryptionStatus(
+        available: true,
+        crossSigningEnabled: true,
+        secretsCached: false,
+        ownDeviceSigned: true,
+        keyBackupEnabled: true,
+        hasRecoveryKey: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_sync_lost_key')), findsOneWidget);
   });
 }

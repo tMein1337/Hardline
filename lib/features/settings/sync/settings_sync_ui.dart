@@ -57,31 +57,46 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   Future<void> _toggle(bool on) => on
       ? _turnOn(lead: false)
       : _change((sync, messenger) async {
-          if (await _sentOrAsked(sync)) await sync.turnOff();
+          if (await _sentOrAsked(sync, messenger)) await sync.turnOff();
         });
 
   /// Switching off ends what is on its way too: the last changes go first.
-  /// False: they did not arrive, and sync stays on for them.
-  Future<bool> _sentOrAsked(SettingsSync sync, [SyncGroup? group]) async {
+  /// False: it stays on, as answered.
+  Future<bool> _sentOrAsked(
+    SettingsSync sync,
+    ScaffoldMessengerState messenger, [
+    SyncGroup? group,
+  ]) async {
+    // Read now: the settings may be closed before the homeserver answers.
+    final state = ref.read(settingsSyncProvider);
     final sent = await sync.flush(group: group);
-    // The settings were closed meanwhile. It was switched off all the same.
-    if (!mounted) return true;
-    // Off, a browser still does not keep them for good.
-    final resets = group == null && ref.read(settingsSyncProvider).resets;
-    if (sent && !resets) return true;
+    final text = [
+      if (!sent) l10n.signOutUnsent,
+      if (group == null && state.leadsOthers) l10n.leadEnds,
+      // Off, a browser still does not keep them for good.
+      if (group == null && state.resets) l10n.deleteSyncedCopyBrowser,
+    ].join(' ');
+    if (text.isEmpty) return true;
+    if (!mounted) {
+      // Nobody is there to ask. It was switched off all the same.
+      messenger.showSnackBar(
+        SnackBar(content: Text('${l10n.syncIsOff(_offLabel(group))} $text')),
+      );
+      return true;
+    }
     return _confirm(
       context,
       title: group == null
           ? l10n.syncOffQuestion
           : l10n.syncGroupOffQuestion(_label(group)),
-      text: [
-        if (!sent) l10n.signOutUnsent,
-        if (resets) l10n.deleteSyncedCopyBrowser,
-      ].join(' '),
+      text: text,
       action: sent ? l10n.turnOff : l10n.switchOffAnyway,
       key: const Key('settings_sync_off_anyway'),
     );
   }
+
+  String _offLabel(SyncGroup? group) =>
+      group == null ? l10n.settingsSync : _label(group);
 
   /// With [lead] the settings all accounts here share follow this account.
   Future<void> _turnOn({required bool lead}) => _change((
@@ -108,25 +123,27 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     _offerUndo(messenger, sync, undo, _inUse(use));
   });
 
-  Future<void> _setGroup(SyncGroup group, bool on) =>
-      _change((sync, messenger) async {
-        final synced = ref.read(settingsSyncProvider).on;
-        if (synced && !on && !await _sentOrAsked(sync, group)) return;
-        if (!synced || !on || !await sync.differs(group: group)) {
-          await sync.setGroup(group, on);
-          return;
-        }
-        if (!mounted) return;
-        final use = await _ask(
-          context,
-          ref.read(settingsSyncProvider),
-          group: group,
-        );
-        if (use == null) return;
-        final undo = await sync.setGroup(group, on, useCopy: use);
-        if (!use) await _arrived(sync);
-        _offerUndo(messenger, sync, undo, _inUse(use));
-      });
+  Future<void> _setGroup(SyncGroup group, bool on) => _change((
+    sync,
+    messenger,
+  ) async {
+    final synced = ref.read(settingsSyncProvider).on;
+    if (synced && !on && !await _sentOrAsked(sync, messenger, group)) return;
+    if (!synced || !on || !await sync.differs(group: group)) {
+      await sync.setGroup(group, on);
+      return;
+    }
+    if (!mounted) return;
+    final use = await _ask(
+      context,
+      ref.read(settingsSyncProvider),
+      group: group,
+    );
+    if (use == null) return;
+    final undo = await sync.setGroup(group, on, useCopy: use);
+    if (!use) await _arrived(sync);
+    _offerUndo(messenger, sync, undo, _inUse(use));
+  });
 
   Future<void> _delete() => _change((sync, messenger) async {
     final colors = context.colors;
@@ -203,26 +220,39 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         l10n.useRecoveryKey,
         () => unawaited(unlockWithRecoveryKey(context, ref)),
       ),
-      _ => (
-        l10n.syncVerifyFirst,
-        l10n.verify,
-        () => unawaited(
-          SettingsScreen.open(context, section: SettingsSection.sessions),
-        ),
-      ),
+      _ => (l10n.syncVerifyFirst, l10n.verify, _openSessions),
     };
+    // Without the recovery key, the page of the sessions has other ways.
+    final lost = action == l10n.useRecoveryKey;
     return SettingsRow(
       title: l10n.syncSettings,
       subtitle: hint,
       trailing: action == null
           ? null
-          : OutlinedButton(
-              key: const Key('settings_sync_verify'),
-              onPressed: onPressed,
-              child: Text(action),
+          : Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                if (lost)
+                  TextButton(
+                    key: const Key('settings_sync_lost_key'),
+                    onPressed: _openSessions,
+                    child: Text(l10n.keyLost),
+                  ),
+                OutlinedButton(
+                  key: const Key('settings_sync_verify'),
+                  onPressed: onPressed,
+                  child: Text(action),
+                ),
+              ],
             ),
     );
   }
+
+  void _openSessions() => unawaited(
+    SettingsScreen.open(context, section: SettingsSection.sessions),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -474,7 +504,8 @@ Future<bool?> _ask(
   final asked = group == null
       ? sync.groups.intersection(_mayFollow(sync, lead: lead))
       : {group};
-  final copies = group == null ? sync.copies : asked;
+  final newer = asked.intersection(sync.newer);
+  final copies = (group == null ? sync.copies : asked).difference(newer);
   return showDialog<bool>(
     context: context,
     barrierDismissible: !afterSignIn,
@@ -505,7 +536,9 @@ Future<bool?> _ask(
               if (both.any(hasEntries)) l10n.useSyncedRemoves,
               l10n.useSyncedUndo,
             ],
-            if (asked.difference(copies) case final rest when rest.isNotEmpty)
+            if (newer.isNotEmpty) l10n.useSyncedNewer(_labels(newer)),
+            if (asked.difference(copies).difference(newer) case final rest
+                when rest.isNotEmpty)
               l10n.useSyncedAdds(_labels(rest)),
             if (lead)
               if (sync.leader case final other?) _noLongerFollows(sync, other),
@@ -715,6 +748,7 @@ Future<SignOutChoice?> askSignOut(
     context,
     account: account,
     removesSynced: resetsBrowser(ref, userId),
+    endsLead: leadsOthers(ref.read(prefsProvider), userId),
     // The last changes go first: afterwards they may be nowhere else. Those
     // of an account that is not open can only be sent by opening it.
     send: synced && account == null
@@ -795,8 +829,13 @@ class _LeavingDialogState extends State<_LeavingDialog> {
     unawaited(
       widget.sent.then((sent) {
         // Cancelled meanwhile, it is on screen a moment longer.
-        if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
-        if (sent && !widget.resets) return Navigator.of(context).pop(true);
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route == null || !route.isActive) return;
+        // Not when another dialog lies on top: that one would go.
+        if (sent && !widget.resets && route.isCurrent) {
+          return Navigator.of(context).pop(true);
+        }
         setState(() => _sent = sent);
       }),
     );
