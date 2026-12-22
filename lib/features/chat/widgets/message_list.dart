@@ -323,11 +323,14 @@ class _MessageListState extends ConsumerState<MessageList> {
       scrolling.addListener(atRest);
       return false;
     }
+    final window = _controller.window;
     // Not from here: this can be the middle of a layout.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Another jump may have begun since.
+      // Another jump may have begun since, or a sync have left a gap.
       if (mounted &&
           !_revealing &&
+          identical(window, _controller.window) &&
+          _controller.reachesNewest &&
           !_controller.othersReading(this) &&
           _scroll.hasClients &&
           isAtNewestEnd(_scroll.position)) {

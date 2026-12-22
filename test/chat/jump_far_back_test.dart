@@ -310,10 +310,16 @@ void main() {
   Event sync(Map<String, Object?> json) =>
       Event.fromJson({'room_id': _roomId, ...json}, client.rooms.single);
 
-  /// A sync that brings only the newest of [count] messages.
-  void syncWithGap(int count) {
+  /// A sync that brings only the newest of [count] messages, or those from
+  /// [first] on.
+  void syncWithGap(int count, {int? first}) {
     server.count = count;
-    client.onTimelineEvent.add(sync(server.event(count - 1)));
+    final arrived = [
+      for (var n = first ?? count - 1; n < count; n++) server.event(n),
+    ];
+    for (final event in arrived) {
+      client.onTimelineEvent.add(sync(event));
+    }
     client.onSync.add(
       SyncUpdate(
         nextBatch: 'x',
@@ -322,7 +328,9 @@ void main() {
             _roomId: JoinedRoomUpdate(
               timeline: TimelineUpdate(
                 limited: true,
-                events: [MatrixEvent.fromJson(server.event(count - 1))],
+                events: [
+                  for (final event in arrived) MatrixEvent.fromJson(event),
+                ],
               ),
             ),
           },
@@ -773,6 +781,9 @@ void main() {
       );
       await tester.pump();
       expect(numbers(controller), isNot(contains(700)));
+      // A quote of it does not show the text either.
+      expect(controller.knownEvent(r'$700'), isNull);
+      expect(controller.knownOriginal(r'$700'), isNull);
     });
   });
 
@@ -976,6 +987,56 @@ void main() {
     expect(controller.window, same(window));
     expect(numbers(controller).first, 1019);
     expectUnbroken(controller);
+  });
+
+  testWidgets('a gap keeps what history had already', (tester) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    server.count = 1025;
+    await jump(tester, 1010);
+    final window = controller.window;
+    expect(window, isNotNull);
+    expect(controller.reachesNewest, isTrue);
+    controller.setReading(Object(), reading: true);
+    syncWithGap(1030, first: 1020);
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(controller.loadNewer);
+      await settle(tester, 2);
+    }
+
+    expect(controller.window, same(window));
+    expect(controller.reachesNewest, isTrue);
+    expect(numbers(controller).first, 1029);
+    expectUnbroken(controller);
+  });
+
+  testWidgets('a gap just before history is left keeps it open', (
+    tester,
+  ) async {
+    server.count = 1000;
+    final controller = await pump(tester);
+    await jump(tester, 600);
+    final other = Object();
+    controller.setReading(other, reading: true);
+    while (!controller.reachesNewest) {
+      await tester.runAsync(controller.loadNewer);
+      await tester.pump();
+    }
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 40; i++) {
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+    }
+    final window = controller.window;
+    controller.setReading(other, reading: false);
+    position.jumpTo(position.minScrollExtent + 1);
+    syncWithGap(1200);
+    await tester.pump();
+
+    expect(window, isNotNull);
+    expect(controller.window, same(window));
   });
 
   testWidgets('going back in one list ends the jump in all', (tester) async {

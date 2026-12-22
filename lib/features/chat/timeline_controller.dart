@@ -369,7 +369,10 @@ class TimelineController extends ChangeNotifier {
     final arrived = sync.rooms?.join?[roomId]?.timeline;
     if (_window case final window?
         when reachesNewest && (arrived?.limited ?? false)) {
-      final after = {...?arrived?.events?.map((event) => event.eventId)};
+      // What came in pages has no gap before it, and [loadNewer] goes on
+      // after it.
+      final after = {...?arrived?.events?.map((event) => event.eventId)}
+        ..removeAll(_paged[window] ?? const {});
       window.events.removeWhere(
         (event) => after.contains(event.eventId) || !event.status.isSynced,
       );
@@ -502,11 +505,18 @@ class TimelineController extends ChangeNotifier {
   Event? loadedDisplayEvent(String eventId) {
     for (final timeline in {?_window, ?_live}) {
       for (final event in timeline.events) {
-        if (event.eventId == eventId) return event.getDisplayEvent(timeline);
+        if (event.eventId == eventId && !_outdated(event)) {
+          return event.getDisplayEvent(timeline);
+        }
       }
     }
     return null;
   }
+
+  /// Whether [event] still has the text it had before it was deleted; see
+  /// [_deleteIn].
+  bool _outdated(Event event) =>
+      !event.redacted && _deletions.containsKey(event.eventId);
 
   /// Futures rather than events, so that a quote rebuilt while its request is
   /// still in flight waits on the same request instead of starting another.
@@ -529,7 +539,7 @@ class TimelineController extends ChangeNotifier {
   Event? knownOriginal(String eventId) {
     for (final timeline in {?_window, ?_live}) {
       for (final event in timeline.events) {
-        if (event.eventId == eventId) return event;
+        if (event.eventId == eventId && !_outdated(event)) return event;
       }
     }
     return _foundOriginals[eventId];
@@ -765,6 +775,9 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The messages of a window that the server sent as history, not by sync.
+  final _paged = Expando<Set<String>>();
+
   /// Adds the page before or after what [window] holds. True if the server
   /// has nothing further in that [direction].
   ///
@@ -782,6 +795,7 @@ class TimelineController extends ChangeNotifier {
       filter: _pageFilter,
     );
     final known = {for (final event in window.events) event.eventId};
+    _paged[window]?.addAll(page.chunk.map((event) => event.eventId));
     // A sync with a gap may have left these out.
     for (final event in page.chunk) {
       if (event.type == EventTypes.Redaction) {
@@ -1011,6 +1025,7 @@ class TimelineController extends ChangeNotifier {
 
     _closeWindow();
     _window = opened;
+    _paged[opened] = {for (final event in opened.events) event.eventId};
     _windowAnchor = opened.events.first.eventId;
     _watchWindow(opened);
     _joinNewest(opened);
