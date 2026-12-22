@@ -16,6 +16,8 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../theme/palettes.dart';
+import '../../../theme/theme_entry.dart';
 import '../../activity/activity_prefs_state.dart';
 import '../../chat/attachments/media_prefs.dart';
 import '../../chat/backgrounds/chat_background.dart';
@@ -57,13 +59,11 @@ enum SyncGroup {
 const _whole = <SyncGroup, List<String>>{
   SyncGroup.appearance: [
     'app_theme_v1',
-    'theme_library_v1',
     'app_layout_v1',
     'home_cards_v1',
     'space_cards_v1',
   ],
   SyncGroup.chat: [
-    'preview_templates_v1',
     'emoji_skin_tone_v1',
     'room_directory_v1',
     'quiet_hours_v1',
@@ -91,6 +91,7 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'ultrawideAbove',
       'maxChatWidth',
     ],
+    'theme_library_v1': ['entries'],
     'chat_backgrounds_v1': ['global', 'overrides'],
     'system_prefs_v1': ['language'],
   },
@@ -123,6 +124,7 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'groups',
       'hidden',
     ],
+    'preview_templates_v1': ['order', 'disabled', 'imported'],
     'security_prefs_v1': ['confirmLinks', 'trustedSites'],
   },
   SyncGroup.calls: {
@@ -175,6 +177,16 @@ const _maps = {
   'chat_backgrounds_v1/overrides',
   'security_prefs_v1/trustedSites',
   'voice_prefs_v1/users',
+  ..._creations,
+};
+
+/// Lists of things somebody made or imported, each with an `id`, synced one
+/// by one like the entries of a map. Joining in adds them to those of the
+/// other computers instead of replacing them: a theme is work, and one more
+/// in the list is in nobody's way.
+const _creations = {
+  'theme_library_v1/entries',
+  'preview_templates_v1/imported',
 };
 
 /// Preferences and fields that stay on the computer although a settings file
@@ -199,6 +211,7 @@ const kNotSynced = <String, String>{
   'system_prefs_v1/rememberWindow': 'how the app sits on this computer',
   'system_prefs_v1/reopenChatWindows': 'how the app sits on this computer',
   'media_prefs_v1/keepOpenedIn': 'a folder on this computer',
+  'theme_library_v1/version': 'not a setting',
   'activity_prefs_v1/version': 'not a setting',
   'voice_prefs_v1/version': 'not a setting',
   'voice_prefs_v1/meterScale': 'not a setting',
@@ -219,6 +232,12 @@ const kNotSynced = <String, String>{
 /// other field in it would look changed too.
 final Map<String, Map<String, Object?>> kSyncDefaults = {
   'shell_prefs_v1': const ShellPrefs().toJson(),
+  'theme_library_v1': const ThemeLibraryState().toJson(),
+  'preview_templates_v1': const {
+    'order': <Object?>[],
+    'disabled': <Object?>[],
+    'imported': <Object?>[],
+  },
   'chat_backgrounds_v1': const ChatBackgrounds().toJson(),
   'system_prefs_v1': {...const SystemPrefs().toJson(), 'language': null},
   'chat_prefs_v1': const ChatPrefsState().toJson(),
@@ -290,15 +309,29 @@ Map<String, Object?> readSyncItems(
       for (final other in alsoEntries) {
         if (other.startsWith('$id/')) items[other] = null;
       }
-      if (value is Map) {
-        for (final entry in value.entries) {
-          items['$id/${entry.key}'] = _orStays(entry.value);
-        }
+      for (final MapEntry(key: entry, :value) in _entries(value).entries) {
+        items['$id/$entry'] = _orStays(value);
       }
     }
   }
   return items;
 }
+
+/// The entries of a map setting, or of one of the [_creations]. The built-in
+/// themes are left out: every version brings its own.
+Map<String, Object?> _entries(Object? value) => switch (value) {
+  final Map<Object?, Object?> map => {
+    for (final e in map.entries) '${e.key}': e.value,
+  },
+  final List<Object?> list => {
+    for (final e in list)
+      if (e case {
+        'id': final String id,
+      } when !AppPalettes.byIdMap.containsKey(id))
+        id: e,
+  },
+  _ => const {},
+};
 
 /// A picture as chat background stays. Any other background travels, without
 /// the path of a picture chosen before it.
@@ -311,6 +344,9 @@ Object? _orStays(Object? value) {
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 
+/// Whether [id] is something somebody made, a theme or a preview template.
+bool isCreation(String id) => _creations.any((c) => id.startsWith('$c/'));
+
 /// Whether [value] is of a type this item can hold.
 bool fitsItem(String id, Object? value) {
   if (value == null) return true;
@@ -321,6 +357,9 @@ bool fitsItem(String id, Object? value) {
   final (key, field, entry) = parts;
   // A picture is a path on the computer that sent it.
   if (_orStays(value) == kStaysHere) return false;
+  if (_creations.contains('$key/$field')) {
+    return value is Map && value['id'] == entry;
+  }
   if (entry != null) return true;
   final normal = kSyncDefaults[key]?[field];
   return switch (normal) {
@@ -361,11 +400,14 @@ Set<String> writeSyncItems(
       } else {
         json[field] = value;
       }
+    } else if (_creations.contains('$key/$field')) {
+      final list = [...?json[field] as List<Object?>?];
+      final at = list.indexWhere((e) => e is Map && e['id'] == entry);
+      if (at >= 0) list.removeAt(at);
+      if (value != null) list.insert(at < 0 ? list.length : at, value);
+      json[field] = list;
     } else {
-      final map = {
-        if (json[field] case final Map<Object?, Object?> old)
-          for (final e in old.entries) '${e.key}': e.value,
-      };
+      final map = _entries(json[field]);
       if (value == null) {
         map.remove(entry);
       } else {
@@ -406,11 +448,16 @@ String fingerprint(Object? value) {
   return base64Encode(digest.bytes.sublist(0, 12));
 }
 
-/// Forgets every setting that can have come from another computer. For a
-/// browser that is not to keep anything.
-Future<void> removeSyncedSettings(SharedPreferences prefs) async {
-  for (final key in kSyncedKeys) {
-    if (kTransferableSettings.containsKey(key)) await prefs.remove(key);
+/// Forgets the settings of [groups], but for the accounts' own ones, which
+/// go with the account.
+Future<void> removeSyncedSettings(
+  SharedPreferences prefs,
+  Set<SyncGroup> groups,
+) async {
+  for (final group in groups) {
+    for (final key in [...?_whole[group], ...?_fields[group]?.keys]) {
+      if (kTransferableSettings.containsKey(key)) await prefs.remove(key);
+    }
   }
 }
 

@@ -24,6 +24,7 @@ class StoredSync {
     this.known = const {},
     this.seenDeletion,
     this.leads = false,
+    this.taken = const {},
   });
 
   /// False also stands for "asked, and answered no".
@@ -37,21 +38,26 @@ class StoredSync {
   /// does not know switches its sync off.
   final String? seenDeletion;
 
-  /// Whether the settings all accounts here share follow this account, or
-  /// did until its sync was switched off.
+  /// Whether the settings all accounts here share follow this account.
   final bool leads;
+
+  /// The groups that followed it so far, sync still on or not: what a
+  /// browser has to forget with the account.
+  final Set<SyncGroup> taken;
 
   StoredSync copyWith({
     bool? on,
     Set<SyncGroup>? groups,
     Map<SyncGroup, Map<String, KnownItem>>? known,
     bool? leads,
+    Set<SyncGroup>? taken,
   }) => StoredSync(
     on: on ?? this.on,
     groups: groups ?? this.groups,
     known: known ?? this.known,
     seenDeletion: seenDeletion,
     leads: leads ?? this.leads,
+    taken: taken ?? this.taken,
   );
 
   /// Null when nothing was ever chosen for [userId] here.
@@ -60,14 +66,14 @@ class StoredSync {
     if (raw == null) return null;
     try {
       final json = jsonDecode(raw) as Map<String, Object?>;
-      final names = json['groups'];
+      Set<SyncGroup> groups(Object? names) => {
+        for (final group in SyncGroup.values)
+          if (names is List && names.contains(group.name)) group,
+      };
       final known = json['known'];
       return StoredSync(
         on: json['on'] == true,
-        groups: {
-          for (final group in SyncGroup.values)
-            if (names is List && names.contains(group.name)) group,
-        },
+        groups: groups(json['groups']),
         known: {
           for (final group in SyncGroup.values)
             if (known is Map)
@@ -84,6 +90,7 @@ class StoredSync {
         },
         seenDeletion: json['deletion'] as String?,
         leads: json['leads'] == true,
+        taken: groups(json['taken']),
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -105,6 +112,7 @@ class StoredSync {
       },
       'deletion': ?seenDeletion,
       if (leads) 'leads': true,
+      if (taken.isNotEmpty) 'taken': [for (final group in taken) group.name],
     }),
   );
 }
@@ -124,10 +132,11 @@ Future<void> takeSyncLead(SharedPreferences prefs, String userId) async {
   for (final key in _stateKeys(prefs).toList()) {
     final other = key.substring(_statePrefix.length + 1);
     final stored = StoredSync.read(prefs, other);
-    if (other == userId || stored == null || !stored.leads) continue;
+    if (other == userId || stored == null) continue;
     await stored
         .copyWith(
           leads: false,
+          taken: const {},
           known: {SyncGroup.people: ?stored.known[SyncGroup.people]},
         )
         .save(prefs, other);
@@ -164,10 +173,18 @@ Future<void> forgetSync(
   String userId, {
   bool browser = kIsWeb,
 }) async {
-  final leads =
-      readSyncOwner(prefs) == userId ||
-      (StoredSync.read(prefs, userId)?.leads ?? false);
+  final taken = browser ? syncedSettingsHere(prefs, userId) : <SyncGroup>{};
   await prefs.remove('$_statePrefix:$userId');
   if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
-  if (browser && leads) await removeSyncedSettings(prefs);
+  if (taken.isEmpty) return;
+  await removeSyncedSettings(prefs, taken);
+  syncedSettingsRemoved.value++;
 }
+
+/// The groups of shared settings that came here with [userId].
+Set<SyncGroup> syncedSettingsHere(SharedPreferences prefs, String userId) =>
+    StoredSync.read(prefs, userId)?.taken ?? const {};
+
+/// Counts how often a sign-out removed shared settings. The controllers still
+/// hold them, and would write them back.
+final syncedSettingsRemoved = ValueNotifier<int>(0);

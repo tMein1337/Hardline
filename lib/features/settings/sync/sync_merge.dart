@@ -65,7 +65,8 @@ class SyncMerge {
 /// A setting nobody has compared yet ([known] lacks it) gives way to the
 /// copy: this computer has only just joined in, or has just learned of it.
 /// On joining that goes for entries the copy does not have, too: they are
-/// removed here, not handed to the other computers.
+/// removed here, not handed to the other computers. Only what somebody made
+/// ([isCreation]) is kept, and shared.
 ///
 /// Two values with the same time, both found when sync was switched on in
 /// two places at once, are settled by their fingerprints, so that every
@@ -98,7 +99,7 @@ SyncMerge mergeSettings({
       _ => max(now, before.time + 1),
     };
     final theirs = copy[id];
-    if (joining && theirs == null && isMapEntry(id)) {
+    if (joining && theirs == null && isMapEntry(id) && !isCreation(id)) {
       nextKnown[id] = KnownItem(fingerprint(null), _found);
       apply[id] = null;
       continue;
@@ -127,7 +128,8 @@ SyncMerge mergeSettings({
 }
 
 /// What this computer has to remember for [local] to win over whatever is in
-/// the synced [copy] at the next [mergeSettings].
+/// the synced [copy] at the next [mergeSettings]. What somebody made on
+/// another computer is not cleared away by that.
 Map<String, KnownItem> claimSettings({
   required Map<String, Object?> local,
   required Map<String, SyncEntry> copy,
@@ -136,9 +138,33 @@ Map<String, KnownItem> claimSettings({
   final time = _after(copy, now);
   return {
     for (final MapEntry(key: id, :value) in local.entries)
-      id: KnownItem(fingerprint(value), time),
+      if (value != null || !isCreation(id))
+        id: KnownItem(fingerprint(value), time),
   };
 }
+
+/// [known] with the time of every change made to [local] since. Comparing
+/// can come much later, without a connection for one, and by then the change
+/// must not look newer than one made elsewhere in between.
+Map<String, KnownItem> noteChanges({
+  required Map<String, Object?> local,
+  required Map<String, KnownItem> known,
+  required int now,
+}) => {
+  for (final MapEntry(key: id, value: item) in known.entries)
+    id: switch (local[id]) {
+      _ when !local.containsKey(id) => item,
+      kStaysHere => item,
+      final value when fingerprint(value) == item.print => item,
+      final value => KnownItem(fingerprint(value), max(now, item.time + 1)),
+    },
+};
+
+/// Whether nothing was written to one of the copies [a] and [b] since the
+/// other.
+bool sameCopy(Map<String, SyncEntry> a, Map<String, SyncEntry> b) =>
+    a.length == b.length &&
+    a.entries.every((e) => b[e.key]?.time == e.value.time);
 
 /// [old] once more, as a change to [current] that the other computers take
 /// over. Settings [old] did not have go back to their default.

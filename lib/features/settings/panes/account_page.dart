@@ -27,6 +27,7 @@ import '../../people/person_actions.dart';
 import '../profile_controller.dart';
 import '../settings_screen.dart';
 import '../sync/settings_sync_ui.dart';
+import '../sync/sync_store.dart';
 import '../widgets/settings_layout.dart';
 import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
@@ -425,18 +426,28 @@ class _AccountRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final removesSynced =
+        kIsWeb &&
+        syncedSettingsHere(ref.read(prefsProvider), entry.userId).isNotEmpty;
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
         if (current) {
-          final choice = await confirmSignOut(context);
+          final choice = await confirmSignOut(
+            context,
+            removesSynced: removesSynced,
+          );
           if (choice == null || !context.mounted) return;
           Navigator.of(context).pop();
           await ref
               .read(accountActionsProvider.notifier)
               .signOutActive(keepSettings: choice.keepSettings);
         } else {
-          final choice = await confirmSignOut(context, account: entry.label);
+          final choice = await confirmSignOut(
+            context,
+            account: entry.label,
+            removesSynced: removesSynced,
+          );
           if (choice == null) return;
           await ref
               .read(accountActionsProvider.notifier)

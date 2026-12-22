@@ -190,9 +190,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// Shared by the sidebar and the account pane, so the warning is worded once.
 /// Asks before signing out. Null: cancelled. Otherwise whether to keep the
 /// account's settings here, encrypted, rather than delete them.
+///
+/// [removesSynced] says that a browser forgets the settings that came here
+/// with the account, which the other accounts in it use too.
 Future<SignOutChoice?> confirmSignOut(
   BuildContext context, {
   String? account,
+  bool removesSynced = false,
 }) async {
   final colors = context.colors;
   var keep = false;
@@ -212,6 +216,10 @@ Future<SignOutChoice?> confirmSignOut(
                   : l10n.signsAccountOutDevice(account),
               style: context.text.subtitle,
             ),
+            if (removesSynced) ...[
+              const SizedBox(height: 12),
+              Text(l10n.signOutRemovesSynced, style: context.text.subtitle),
+            ],
             const SizedBox(height: 12),
             CheckboxListTile(
               key: const Key('sign_out_keep_settings'),

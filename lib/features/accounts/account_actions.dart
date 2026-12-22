@@ -8,8 +8,6 @@ import 'package:matrix/matrix.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
-import '../settings/sync/sync_items.dart';
-import '../settings/transfer/settings_transfer.dart';
 import '../shell/selection_providers.dart';
 import '../voice/call_controller_provider.dart';
 import '../../core/platform/browser.dart'
@@ -439,7 +437,6 @@ class AccountActions extends Notifier<AccountActionState> {
       // Whatever happened above, nothing plain is left behind.
       if (!keepSettings) {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
-        _forgetSyncedSettings();
       }
 
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
@@ -463,21 +460,12 @@ class AccountActions extends Notifier<AccountActionState> {
     if (keepSettings) {
       try {
         await keepAccountSettings(prefs, client, userId);
-        _forgetSyncedSettings();
         return;
       } catch (error) {
         debugPrint('Could not keep the settings of $userId: $error');
       }
     }
     await deleteAccountSettings(prefs, userId);
-    _forgetSyncedSettings();
-  }
-
-  /// In a browser the settings that came with the account were removed with
-  /// it (see `forgetSync`). The controllers still hold them, and the next
-  /// person may sign in without loading the page anew.
-  void _forgetSyncedSettings() {
-    if (kIsWeb) reloadSettings(kSyncedKeys, ref.invalidate);
   }
 
   void dismissError() => state = state.copyWith(clearError: true);

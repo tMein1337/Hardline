@@ -29,51 +29,57 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   bool _what = false;
   bool _busy = false;
 
-  Future<void> _toggle(bool on) async {
-    final sync = ref.read(settingsSyncProvider.notifier);
+  /// One change at a time. The offer to undo the one before goes with it: it
+  /// would no longer take back what is on screen.
+  Future<void> _change(
+    Future<void> Function(SettingsSync sync, ScaffoldMessengerState messenger)
+    work,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     setState(() => _busy = true);
     try {
-      if (!on) {
-        await sync.turnOff();
-      } else if (!await sync.differs()) {
-        await sync.turnOn(useCopy: true);
-      } else if (mounted) {
-        await _askAndTurnOn(context, sync, ref.read(settingsSyncProvider));
-      }
+      await work(ref.read(settingsSyncProvider.notifier), messenger);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Lets the settings all accounts here share follow this account.
-  Future<void> _lead() async {
-    final sync = ref.read(settingsSyncProvider.notifier);
-    setState(() => _busy = true);
-    try {
-      if (!await sync.differs(lead: true)) {
-        await sync.turnOn(useCopy: true, lead: true);
-      } else if (mounted) {
-        await _askAndTurnOn(
+  Future<void> _toggle(bool on) =>
+      on ? _turnOn(lead: false) : _change((sync, messenger) => sync.turnOff());
+
+  /// With [lead] the settings all accounts here share follow this account.
+  Future<void> _turnOn({required bool lead}) => _change((
+    sync,
+    messenger,
+  ) async {
+    if (!await sync.differs(lead: lead)) {
+      return sync.turnOn(useCopy: true, lead: lead);
+    }
+    if (!mounted) return;
+    final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
+    if (use == null) return;
+    await sync.turnOn(useCopy: use, lead: lead);
+    _offerUndo(messenger, sync, useCopy: use);
+  });
+
+  Future<void> _setGroup(SyncGroup group, bool on) =>
+      _change((sync, messenger) async {
+        if (!on || !await sync.differs(group: group)) {
+          return sync.setGroup(group, on);
+        }
+        if (!mounted) return;
+        final use = await _ask(
           context,
-          sync,
           ref.read(settingsSyncProvider),
-          lead: true,
+          group: group,
         );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setGroup(SyncGroup group, bool on) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final sync = ref.read(settingsSyncProvider.notifier);
-    await sync.setGroup(group, on);
-    if (on) _offerUndo(messenger, sync);
-  }
+        if (use == null) return;
+        await sync.setGroup(group, on, useCopy: use);
+        _offerUndo(messenger, sync, useCopy: use);
+      });
 
   Future<void> _delete() async {
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     final sync = ref.read(settingsSyncProvider.notifier);
     final colors = context.colors;
     final go = await showDialog<bool>(
@@ -135,7 +141,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           value: sync.on,
           title: l10n.syncSettings,
           subtitle: _status(sync),
-          onChanged: _busy ? null : _toggle,
+          onChanged: _busy || (!sync.ready && !sync.on) ? null : _toggle,
         ),
         if (sync.on) ...[
           if (sync.peopleOnly)
@@ -147,7 +153,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
               },
               trailing: OutlinedButton(
                 key: const Key('settings_sync_lead'),
-                onPressed: _busy ? null : _lead,
+                onPressed: _busy || !sync.ready
+                    ? null
+                    : () => _turnOn(lead: true),
                 child: Text(l10n.useThisAccount),
               ),
             ),
@@ -165,7 +173,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
                   value: sync.groups.contains(group),
                   title: _label(group),
                   subtitle: _hint(group),
-                  onChanged: (on) => _setGroup(group, on),
+                  onChanged: _busy || !sync.ready
+                      ? null
+                      : (on) => _setGroup(group, on),
                 ),
         ],
         // Also with sync off here: the copy is there for the other computers,
@@ -191,7 +201,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
 }
 
 String _status(SettingsSyncState sync) {
-  if (!sync.on) return l10n.syncSettingsHint;
+  if (!sync.on) {
+    return sync.ready ? l10n.syncSettingsHint : l10n.syncWaiting;
+  }
   if (!sync.verified) return l10n.syncVerifyFirst;
   return switch ((sync.problem, sync.changedAt, sync.changedBy)) {
     (SyncProblem.waiting, _, _) => l10n.syncWaiting,
@@ -222,17 +234,20 @@ String _hint(SyncGroup group) => switch (group) {
   SyncGroup.people => l10n.syncPeopleHint,
 };
 
-/// True: use the synced settings. False: the other button, [otherwise].
-/// Null: closed without an answer.
+/// True: use the synced settings. False: the other button. Null: closed
+/// without an answer.
+///
+/// In the settings the other button is "Use this computer's". The question
+/// after signing in ([afterSignIn]) has "Not on this computer" instead.
 Future<bool?> _ask(
   BuildContext context,
   SettingsSyncState sync, {
-  required String otherwise,
-  String? otherwiseHint,
-  bool dismissible = true,
+  SyncGroup? group,
+  bool lead = false,
+  bool afterSignIn = false,
 }) => showDialog<bool>(
   context: context,
-  barrierDismissible: dismissible,
+  barrierDismissible: !afterSignIn,
   builder: (context) => AlertDialog(
     backgroundColor: context.colors.floatingSurface,
     title: Text(l10n.useSyncedQuestion, style: context.text.title),
@@ -240,23 +255,33 @@ Future<bool?> _ask(
       constraints: const BoxConstraints(maxWidth: 420),
       child: Text(
         [
-          switch ((sync.changedAt, sync.changedBy)) {
-            (final at?, final by?) => l10n.useSyncedBodyFrom(
-              formatMessageTimestamp(at),
-              by,
+          if (group == null)
+            ?switch ((sync.changedAt, sync.changedBy)) {
+              (final at?, final by?) => l10n.syncedLastChangedOn(
+                formatMessageTimestamp(at),
+                by,
+              ),
+              (final at?, _) => l10n.syncedLastChanged(
+                formatMessageTimestamp(at),
+              ),
+              _ => null,
+            },
+          switch (group) {
+            final group? => l10n.useSyncedReplacesGroup(_label(group)),
+            _ when !lead && sync.leader != null => l10n.useSyncedReplacesGroup(
+              _label(SyncGroup.people),
             ),
-            (final at?, _) => l10n.useSyncedBodyWhen(
-              formatMessageTimestamp(at),
-            ),
-            _ => l10n.useSyncedBody,
+            _ => l10n.useSyncedReplaces,
           },
-          ?otherwiseHint,
-        ].join('\n\n'),
+          if (lead)
+            if (sync.leader case final other?) l10n.noLongerFollows(other),
+          if (!afterSignIn) '\n${l10n.useThisComputersHint}',
+        ].join(' ').replaceAll(' \n', '\n\n'),
         style: context.text.subtitle,
       ),
     ),
     actions: [
-      if (dismissible)
+      if (!afterSignIn)
         TextButton(
           key: const Key('settings_sync_ask_cancel'),
           onPressed: () => Navigator.of(context).pop(),
@@ -268,7 +293,9 @@ Future<bool?> _ask(
       OutlinedButton(
         key: const Key('settings_sync_ask_no'),
         onPressed: () => Navigator.of(context).pop(false),
-        child: Text(otherwise),
+        child: Text(
+          afterSignIn ? l10n.notOnThisComputer : l10n.useThisComputers,
+        ),
       ),
       FilledButton(
         key: const Key('settings_sync_ask_yes'),
@@ -279,29 +306,6 @@ Future<bool?> _ask(
   ),
 );
 
-/// Switching sync on in the settings while there is a copy already.
-Future<void> _askAndTurnOn(
-  BuildContext context,
-  SettingsSync sync,
-  SettingsSyncState state, {
-  bool lead = false,
-}) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final use = await _ask(
-    context,
-    state,
-    otherwise: l10n.useThisComputers,
-    otherwiseHint: l10n.useThisComputersHint,
-  );
-  if (use == null) return;
-  await sync.turnOn(useCopy: use, lead: lead);
-  _offerUndo(
-    messenger,
-    sync,
-    use ? l10n.syncedSettingsInUse : l10n.thisComputersInUse,
-  );
-}
-
 /// The question on a computer that found synced settings after signing in.
 /// Asked once; the switch in the settings stays for later.
 Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
@@ -310,61 +314,63 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final use = await _ask(
     context,
     ref.read(settingsSyncProvider),
-    otherwise: l10n.notOnThisComputer,
-    dismissible: false,
+    afterSignIn: true,
   );
   // Closed without an answer: asked again at the next start.
   if (use == null) return;
   if (use) {
     await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync);
+    _offerUndo(messenger, sync, useCopy: true);
     return;
   }
   await sync.turnOff();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(l10n.syncStaysOff),
-      action: SnackBarAction(
-        label: l10n.turnOnSync,
-        onPressed: () async {
-          await sync.turnOn(useCopy: true);
-          _offerUndo(messenger, sync);
-        },
-      ),
-      duration: _toastTime,
-      persist: false,
-    ),
-  );
+  _offer(messenger, l10n.syncStaysOff, l10n.turnOnSync, () async {
+    await sync.turnOn(useCopy: true);
+    _offerUndo(messenger, sync, useCopy: true);
+  });
 }
-
-/// Long enough to see what the other settings look like.
-const _toastTime = Duration(seconds: 10);
 
 void _offerUndo(
   ScaffoldMessengerState messenger,
-  SettingsSync sync, [
-  String? message,
-]) {
+  SettingsSync sync, {
+  required bool useCopy,
+}) {
   if (!sync.canUndo) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        duration: _toastTime,
-        persist: false,
-        content: Text(message ?? l10n.syncedSettingsInUse),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () async {
-            try {
-              await sync.undo();
-            } catch (error) {
-              messenger.showSnackBar(
-                SnackBar(content: Text(l10n.couldNotUndoSync('$error'))),
-              );
-            }
-          },
-        ),
-      ),
-    );
+  final text = switch (sync.problem) {
+    SyncProblem.waiting => l10n.syncWaiting,
+    SyncProblem.refused => l10n.syncRefused,
+    _ when useCopy => l10n.syncedSettingsInUse,
+    _ => l10n.thisComputersInUse,
+  };
+  _offer(messenger, text, l10n.undo, () => _undo(messenger, sync));
 }
+
+Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
+  try {
+    await sync.undo();
+  } catch (error) {
+    _offer(
+      messenger,
+      l10n.couldNotUndoSync('$error'),
+      l10n.tryAgain,
+      () => _undo(messenger, sync),
+    );
+  }
+}
+
+/// Up long enough to see what the other settings look like.
+void _offer(
+  ScaffoldMessengerState messenger,
+  String text,
+  String action,
+  VoidCallback onPressed,
+) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      duration: const Duration(seconds: 10),
+      persist: false,
+      content: Text(text),
+      action: SnackBarAction(label: action, onPressed: onPressed),
+    ),
+  );

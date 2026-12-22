@@ -90,6 +90,7 @@ enum SyncProblem {
 class SettingsSyncState {
   const SettingsSyncState({
     this.verified = false,
+    this.ready = false,
     this.on = false,
     this.groups = const {},
     this.peopleOnly = false,
@@ -103,6 +104,10 @@ class SettingsSyncState {
 
   /// Whether this session has the key at all.
   final bool verified;
+
+  /// Whether the homeserver was heard from since the start. Before that
+  /// nobody knows whether there is a copy, or what is in it.
+  final bool ready;
   final bool on;
   final Set<SyncGroup> groups;
 
@@ -129,6 +134,7 @@ class SettingsSyncState {
   bool operator ==(Object other) =>
       other is SettingsSyncState &&
       other.verified == verified &&
+      other.ready == ready &&
       other.on == on &&
       setEquals(other.groups, groups) &&
       other.peopleOnly == peopleOnly &&
@@ -142,6 +148,7 @@ class SettingsSyncState {
   @override
   int get hashCode => Object.hash(
     verified,
+    ready,
     on,
     Object.hashAllUnordered(groups),
     peopleOnly,
@@ -255,14 +262,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Whether switching sync on needs an answer first: there is a copy, and
   /// it is not what this computer has. [lead] as for [turnOn].
-  Future<bool> differs({bool lead = false}) async {
+  /// Only the one [group] if given.
+  Future<bool> differs({bool lead = false, SyncGroup? group}) async {
     final key = await ref.read(settingsSyncKeyProvider)(_client);
     if (key == null) return false;
-    return _allowed(
-      _groups,
-      lead: lead,
-    ).any((group) => _joining(group, key).apply.isNotEmpty);
+    final groups = group == null ? _allowed(_groups, lead: lead) : {group};
+    return groups.any((group) => _joining(group, key).apply.isNotEmpty);
   }
+
+  SyncProblem? get problem => state.problem;
 
   /// What starting to sync [group] with its copy comes to.
   SyncMerge _joining(SyncGroup group, SyncKey key) {
@@ -279,39 +287,58 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Switches sync on here. With [useCopy] the synced settings replace this
   /// computer's, otherwise the other way round. With [lead] the settings all
   /// accounts here share follow this account even if they followed another.
-  Future<void> turnOn({required bool useCopy, bool lead = false}) => _run((
-    key,
-  ) async {
-    if (key == null) return;
-    await _reload();
-    final memory = readSyncMemory(_prefs);
-    final settings = _snapshot();
-    final groups = _groups;
+  Future<void> turnOn({required bool useCopy, bool lead = false}) =>
+      _run((key) async {
+        if (key == null) return;
+        await _reload();
+        final memory = readSyncMemory(_prefs);
+        final settings = _snapshot();
+        final groups = _groups;
+        final replaced = useCopy
+            ? const <SyncGroup>{}
+            : _allowed(groups, lead: lead);
+        _undo = _undoTo(settings, memory, replaced, key);
+        final leads = lead || readSyncOwner(_prefs) == null;
+        if (leads) await takeSyncLead(_prefs, _userId);
+        await StoredSync(
+          on: true,
+          groups: groups,
+          leads: leads,
+          seenDeletion: _deletion,
+          known: {
+            for (final group in replaced)
+              if (!_tooNew(group)) group: _claim(group, key),
+          },
+        ).save(_prefs, _userId);
+        _show(verified: true, key: key);
+        await _compare(key);
+      });
+
+  Map<String, KnownItem> _claim(SyncGroup group, SyncKey key) {
+    final copy = _readCopy(group, key)?.items ?? const <String, SyncEntry>{};
+    return claimSettings(
+      local: _local(group, copy.keys),
+      copy: copy,
+      now: _now(),
+    );
+  }
+
+  /// Back to [settings] and [memory], and to the synced copy as it is now
+  /// for the groups that are about to be [replaced] in it.
+  Future<void> Function(SyncKey) _undoTo(
+    Map<String, Object?> settings,
+    Map<String, Object?> memory,
+    Set<SyncGroup> replaced,
+    SyncKey key,
+  ) {
     final copies = {
-      if (!useCopy)
-        for (final group in _allowed(groups, lead: lead))
-          if (!_tooNew(group)) group: _readCopy(group, key)?.items ?? const {},
+      for (final group in replaced)
+        if (!_tooNew(group)) group: ?_readCopy(group, key)?.items,
     };
-    final leads = lead || readSyncOwner(_prefs) == null;
-    if (leads) await takeSyncLead(_prefs, _userId);
-    await StoredSync(
-      on: true,
-      groups: groups,
-      leads: leads,
-      seenDeletion: _deletion,
-      known: {
-        for (final MapEntry(key: group, value: copy) in copies.entries)
-          group: claimSettings(
-            local: _local(group, copy.keys),
-            copy: copy,
-            now: _now(),
-          ),
-      },
-    ).save(_prefs, _userId);
-    _undo = (key) async {
+    return (key) async {
       for (final MapEntry(key: group, value: old) in copies.entries) {
         final current = _readCopy(group, key)?.items ?? const {};
-        if (old.isEmpty || current.isEmpty) continue;
+        if (current.isEmpty || sameCopy(old, current)) continue;
         await _upload(
           group,
           restoreCopy(old: old, current: current, now: _now()),
@@ -320,9 +347,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       }
       _putBack(settings, memory);
     };
-    _show(verified: true, key: key);
-    await _compare(key);
-  });
+  }
 
   /// Stops here; the copy and the other computers go on.
   Future<void> turnOff() => _run((key) async {
@@ -365,30 +390,36 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     reloadSettings(changed, ref.invalidate);
   }
 
-  /// Switches one group on or off here. Joining in starts from the copy, so
-  /// that can be undone.
-  Future<void> setGroup(SyncGroup group, bool on) => _run((key) async {
-    _undo = null;
-    await _reload();
-    final stored = StoredSync.read(_prefs, _userId);
-    if (stored == null || !stored.on) return;
-    if (on && key != null && _joining(group, key).apply.isNotEmpty) {
-      final memory = readSyncMemory(_prefs);
-      final settings = _snapshot();
-      _undo = (_) async => _putBack(settings, memory);
-    }
-    await stored
-        .copyWith(
-          groups: on
-              ? {...stored.groups, group}
-              : stored.groups.difference({group}),
-          // Forgotten either way: joining in again starts from the copy.
-          known: {...stored.known}..remove(group),
-        )
-        .save(_prefs, _userId);
-    _show(verified: key != null, key: key);
-    await _compare(key);
-  });
+  /// Switches one group on or off here. When switching on, [useCopy] is as
+  /// for [turnOn].
+  Future<void> setGroup(SyncGroup group, bool on, {bool useCopy = true}) =>
+      _run((key) async {
+        _undo = null;
+        await _reload();
+        final stored = StoredSync.read(_prefs, _userId);
+        if (stored == null || !stored.on) return;
+        final replace = on && !useCopy && key != null && !_tooNew(group);
+        if (on && key != null && _joining(group, key).apply.isNotEmpty) {
+          _undo = _undoTo(_snapshot(), readSyncMemory(_prefs), {
+            if (replace) group,
+          }, key);
+        }
+        await stored
+            .copyWith(
+              groups: on
+                  ? {...stored.groups, group}
+                  : stored.groups.difference({group}),
+              // Forgotten either way: joining in again starts from the copy.
+              known: {
+                for (final MapEntry(key: other, :value) in stored.known.entries)
+                  if (other != group) other: value,
+                if (replace) group: _claim(group, key),
+              },
+            )
+            .save(_prefs, _userId);
+        _show(verified: key != null, key: key);
+        await _compare(key);
+      });
 
   /// Deletes the copy from the homeserver and switches sync off on every
   /// computer. Throws when the homeserver does not take it.
@@ -473,9 +504,39 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     ], ref.invalidate);
   }
 
+  /// Stores when settings were changed here, for this account and for the
+  /// one the shared settings follow while another is open.
+  Future<void> _noteChanges() async {
+    final owner = readSyncOwner(_prefs);
+    for (final userId in {
+      _userId,
+      // In a window of its own, the main one does that.
+      if (owner != null && !ref.read(isAccountWindowProvider)) owner,
+    }) {
+      final stored = StoredSync.read(_prefs, userId);
+      if (stored == null || !stored.on) continue;
+      var changed = false;
+      final known = {...stored.known};
+      for (final MapEntry(key: group, value: items) in stored.known.entries) {
+        if (userId != _userId && group == SyncGroup.people) continue;
+        final noted = noteChanges(
+          local: readSyncItems(_prefs, group, userId, alsoEntries: items.keys),
+          known: items,
+          now: _now(),
+        );
+        if (noted.keys.every((id) => noted[id] == items[id])) continue;
+        known[group] = noted;
+        changed = true;
+      }
+      if (changed) await stored.copyWith(known: known).save(_prefs, userId);
+    }
+  }
+
   Future<void> _compare(SyncKey? key) async {
     final generation = _generation;
     await _reload();
+    if (generation != _generation) return;
+    await _noteChanges();
     if (generation != _generation) return;
     // Read again every time: signing out removes it, and with it any say
     // over what the other computers show.
@@ -488,7 +549,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       stored = StoredSync.read(_prefs, _userId);
     }
     if (stored == null || !stored.on || key == null) {
-      _stopListening();
+      // Changes count for the account the settings follow, open or not.
+      readSyncOwner(_prefs) == null ? _stopListening() : _listenToSettings();
       _show(verified: key != null, key: key);
       return;
     }
@@ -500,10 +562,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _show(verified: true, key: key, problem: SyncProblem.waiting);
       return;
     }
-    var current = stored;
+    final groups = _allowed(stored.groups);
+    var current = readSyncOwner(_prefs) == _userId
+        ? stored.copyWith(taken: {...stored.taken, ...groups})
+        : stored;
     var outdated = false;
     Object? failure;
-    for (final group in _allowed(stored.groups)) {
+    for (final group in groups) {
       if (_tooNew(group)) {
         outdated = true;
         continue;
@@ -589,6 +654,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     final device = latest?.device;
     state = SettingsSyncState(
       verified: verified,
+      ready: _isFresh,
       on: on,
       groups: stored?.groups ?? const {},
       peopleOnly: on && owner != _userId,
@@ -620,7 +686,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await StoredSync(
       on: false,
       groups: _groups,
-      leads: StoredSync.read(_prefs, _userId)?.leads ?? false,
+      taken: syncedSettingsHere(_prefs, _userId),
       seenDeletion: _deletion,
     ).save(_prefs, _userId);
     if (readSyncOwner(_prefs) == _userId) await writeSyncOwner(_prefs, null);
@@ -727,6 +793,14 @@ final settingsSyncOnResumeProvider = Provider<void>((ref) {
     },
   );
   ref.onDispose(listener.dispose);
+});
+
+/// Has the controllers read again when a sign-out removed settings under
+/// them. Only a browser does that; see [forgetSync].
+final removedSettingsReloadProvider = Provider<void>((ref) {
+  void reload() => reloadSettings(kSyncedKeys, ref.invalidate);
+  syncedSettingsRemoved.addListener(reload);
+  ref.onDispose(() => syncedSettingsRemoved.removeListener(reload));
 });
 
 final settingsSyncProvider = NotifierProvider<SettingsSync, SettingsSyncState>(

@@ -4875,20 +4875,6 @@
     }
   },
   "useSyncedQuestion": "Use your synced settings?",
-  "useSyncedBody": "They replace the settings on this computer.",
-  "useSyncedBodyWhen": "Last changed {when}. They replace the settings on this computer.",
-  "@useSyncedBodyWhen": {
-    "placeholders": {
-      "when": {}
-    }
-  },
-  "useSyncedBodyFrom": "Last changed {when}, on {device}. They replace the settings on this computer.",
-  "@useSyncedBodyFrom": {
-    "placeholders": {
-      "when": {},
-      "device": {}
-    }
-  },
   "notOnThisComputer": "Not on this computer",
   "useThisComputers": "Use this computer's",
   "useSynced": "Use synced",
@@ -4900,11 +4886,38 @@
   "useThisAccount": "Use this account",
   "syncOutdated": "Some settings need a newer Hardline.",
   "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
-  "thisComputersInUse": "This computer's settings in use everywhere.",
+  "thisComputersInUse": "Your other computers now follow this one.",
   "couldNotUndoSync": "Could not undo: {error}",
   "@couldNotUndoSync": {
     "placeholders": {
       "error": {}
     }
-  }
+  },
+  "syncedLastChanged": "Last changed {when}.",
+  "@syncedLastChanged": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "syncedLastChangedOn": "Last changed {when}, on {device}.",
+  "@syncedLastChangedOn": {
+    "placeholders": {
+      "when": {},
+      "device": {}
+    }
+  },
+  "useSyncedReplaces": "They replace the settings on this computer.",
+  "useSyncedReplacesGroup": "On this computer they replace: {group}.",
+  "@useSyncedReplacesGroup": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "noLongerFollows": "It stops following {account}.",
+  "@noLongerFollows": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "signOutRemovesSynced": "The synced settings are removed from this browser."
 }

@@ -24,7 +24,8 @@ class _FakeSync extends SettingsSync {
   SettingsSyncState build() => initial;
 
   @override
-  Future<bool> differs({bool lead = false}) async => different;
+  Future<bool> differs({bool lead = false, SyncGroup? group}) async =>
+      different;
 
   @override
   bool get canUndo => true;
@@ -34,6 +35,7 @@ class _FakeSync extends SettingsSync {
     calls.add('on $useCopy${lead ? ' lead' : ''}');
     state = SettingsSyncState(
       verified: true,
+      ready: true,
       on: true,
       groups: {
         for (final group in SyncGroup.values)
@@ -47,15 +49,23 @@ class _FakeSync extends SettingsSync {
   @override
   Future<void> turnOff() async {
     calls.add('off');
-    state = const SettingsSyncState(verified: true);
+    state = const SettingsSyncState(verified: true, ready: true);
+  }
+
+  Object? undoFails;
+
+  @override
+  Future<void> undo() async {
+    calls.add('undo');
+    if (undoFails case final error?) throw error;
   }
 
   @override
-  Future<void> undo() async => calls.add('undo');
-
-  @override
-  Future<void> setGroup(SyncGroup group, bool on) async =>
-      calls.add('${group.name} $on');
+  Future<void> setGroup(
+    SyncGroup group,
+    bool on, {
+    bool useCopy = true,
+  }) async => calls.add('${group.name} $on $useCopy');
 
   @override
   Future<void> deleteCopy() async => calls.add('delete');
@@ -98,7 +108,9 @@ void main() {
   testWidgets('switches on without a question when nothing differs', (
     tester,
   ) async {
-    final sync = _FakeSync(const SettingsSyncState(verified: true));
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true),
+    );
     await show(tester, sync);
     expect(find.byKey(const Key('settings_sync_what')), findsNothing);
 
@@ -110,7 +122,7 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_sync_what')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_sync_hotkeys')));
-    expect(sync.calls.last, 'hotkeys true');
+    expect(sync.calls.last, 'hotkeys true true');
 
     await tester.tap(find.byKey(const Key('settings_sync_delete')));
     await tester.pumpAndSettle();
@@ -121,7 +133,7 @@ void main() {
 
   testWidgets('asks whose settings to keep when they differ', (tester) async {
     final sync = _FakeSync(
-      const SettingsSyncState(verified: true),
+      const SettingsSyncState(verified: true, ready: true),
       different: true,
     );
     await show(tester, sync);
@@ -146,6 +158,7 @@ void main() {
     final sync = _FakeSync(
       const SettingsSyncState(
         verified: true,
+        ready: true,
         on: true,
         groups: {SyncGroup.people},
         peopleOnly: true,
@@ -164,13 +177,17 @@ void main() {
   ) async {
     await show(
       tester,
-      _FakeSync(const SettingsSyncState(verified: true, hasCopy: true)),
+      _FakeSync(
+        const SettingsSyncState(verified: true, ready: true, hasCopy: true),
+      ),
     );
     expect(find.byKey(const Key('settings_sync_delete')), findsOneWidget);
   });
 
   testWidgets('the question after signing in: both answers', (tester) async {
-    final sync = _FakeSync(const SettingsSyncState(verified: true, ask: true));
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true, ask: true),
+    );
     await show(
       tester,
       sync,
@@ -195,5 +212,76 @@ void main() {
     await tester.tap(find.text('Not on this computer'));
     await tester.pumpAndSettle();
     expect(sync.calls.last, 'off');
+  });
+
+  testWidgets('waits for the homeserver before it can be switched on', (
+    tester,
+  ) async {
+    final sync = _FakeSync(const SettingsSyncState(verified: true));
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+    expect(find.text('Waiting for your homeserver.'), findsOneWidget);
+  });
+
+  testWidgets('one group asks too, and names what is replaced', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true, on: true),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_hotkeys')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('they replace: Hotkeys.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_sync_ask_no')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['hotkeys true false']);
+
+    // The next change takes the offer to undo this one away.
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('an undo that failed can be tried again', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true, ready: true),
+      different: true,
+    )..undoFails = Exception('offline');
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    sync.undoFails = null;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on true', 'undo', 'undo']);
+  });
+
+  testWidgets('a second account is told that only its part is replaced', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        leader: '@a:example.org',
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('they replace: Pinned chats and people.'),
+      findsOneWidget,
+    );
   });
 }

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
@@ -11,6 +13,7 @@ import '../accounts/account_entry.dart';
 import '../common/mx_avatar.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_section.dart';
+import '../settings/sync/sync_store.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/user_card.dart';
 import '../../l10n/l10n.dart';
@@ -91,7 +94,15 @@ class PhoneYouTab extends ConsumerWidget {
             label: l10n.logOut,
             color: colors.danger,
             onTap: () async {
-              final choice = await confirmSignOut(context);
+              final choice = await confirmSignOut(
+                context,
+                removesSynced:
+                    kIsWeb &&
+                    syncedSettingsHere(
+                      ref.read(prefsProvider),
+                      userId,
+                    ).isNotEmpty,
+              );
               if (choice == null) return;
               await ref
                   .read(accountActionsProvider.notifier)

@@ -25,7 +25,8 @@ longer be accurate for it.
   developer for this application to talk to; the update check reads GitHub's
   public release list, and GitHub does not pass on who asked.
 - Everything Hardline stores, it stores **locally on your computer**, in your
-  own user profile.
+  own user profile. If you switch on settings sync, an encrypted copy of your
+  settings is also kept in your account on your homeserver.
 - Hardline is not a hosted service. Whoever runs your homeserver — which may be
   you — is the party that actually processes your messages, and their privacy
   policy is the one that governs your account.
@@ -208,6 +209,8 @@ is a JSON file inside the same application data directory:
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text; what the timeline shows (joins and leaves, profile changes, hidden events, 12- or 24-hour clock), how Enter sends, the formatting bar, the privacy switches (typing notices, public read receipts, online status), and whether deleted messages leave a placeholder |
 | `system_prefs_v1` | Whether closing the window keeps Hardline in the tray, and whether autostart starts it minimised |
 | `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
+| `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined: what it syncs, and for each setting a fingerprint and the time of its last change |
+| `settings_sync_owner_v1` | Which account the settings shared by all accounts here are synced with |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 **The preference store is not encrypted**, even with on-device encryption
@@ -224,7 +227,8 @@ out from the database files themselves, so there is nothing in the preference
 store that could disagree with what is actually on disk.
 
 Per-person volume settings name the other person's user id and device id. They
-never leave your computer.
+leave your computer only with settings sync, encrypted (see
+[Settings sync](#settings-sync)).
 
 The account list is what lets the account switcher show a row for an account
 whose session is not currently running, which is why it holds a display name and
@@ -327,6 +331,30 @@ visible to the room's members and the homeserver.
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include
 metadata — who is in a room, when you are active, message sizes and timing.
+
+### Settings sync
+
+Off until you switch it on in `Settings → Account → Settings sync`. Hardline
+then keeps your settings in your account's data on your homeserver, so that
+your other computers use the same ones. There is one entry for each group under
+`What to sync`, of type `org.hardline.settings_sync.<group>`.
+
+- **Included:** themes and layout, chat and call settings, sites you trust, link
+  preview lists, chat backgrounds other than your own pictures, pinned chats,
+  people you follow, per-person volumes and local mutes. Hotkeys only if you
+  switch them on.
+- **Never included:** microphone and speakers, overlay settings, the proxy,
+  update settings, and pictures, files or folder paths.
+- **Encryption:** AES-256-GCM, with keys derived from your account's
+  self-signing key. Only your verified sessions have it. The homeserver sees
+  which groups you sync, when they change and how large they are, but not what
+  is in them.
+- **Deleting:** `Synced copy → Delete…` empties the entries and switches sync off
+  on all your computers. An entry with a random id
+  (`org.hardline.settings_sync.deleted`) stays behind and tells them so. Each
+  computer keeps the settings it has.
+
+Signing out in a browser also removes the synced settings from that browser.
 
 ### Call servers (MatrixRTC / LiveKit)
 

@@ -17,6 +17,7 @@ import 'package:hardline/features/settings/sync/sync_merge.dart';
 import 'package:hardline/features/settings/sync/sync_store.dart';
 import 'package:hardline/features/settings/transfer/settings_file.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
+import 'package:hardline/theme/theme_entry.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -793,5 +794,158 @@ void main() {
     await a.turnOn(useCopy: false);
     expect(server.data[SyncGroup.chat.type], newer);
     expect(a.state.problem, SyncProblem.outdated);
+  });
+
+  Map<String, Object?> theme(String id, String name) => {
+    'id': id,
+    'name': name,
+    'colors': <String, Object?>{},
+  };
+  List<Object?> themes(_Computer c) => [
+    for (final entry
+        in (jsonDecode(c.prefs.getString('theme_library_v1')!)
+                as Map)['entries']
+            as List)
+      if (entry case {'id': final String id} when id.startsWith('mine')) id,
+  ];
+  String library(List<Object?> entries) =>
+      jsonEncode({'version': 2, 'entries': entries});
+
+  test('themes made on two computers are all kept', () async {
+    final a = await computer(
+      settings: {
+        'theme_library_v1': library([theme('mine-a', 'A')]),
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'theme_library_v1': library([theme('mine-b', 'B')]),
+      },
+    );
+    await b.turnOn(useCopy: true);
+    await a.update();
+    expect(themes(a), unorderedEquals(['mine-a', 'mine-b']));
+    expect(themes(b), unorderedEquals(['mine-a', 'mine-b']));
+
+    // "Use this computer's" keeps them as well.
+    final c = await computer(
+      settings: {
+        'theme_library_v1': library([theme('mine-c', 'C')]),
+      },
+    );
+    await c.turnOn(useCopy: false);
+    await a.update();
+    for (final one in [a, c]) {
+      expect(themes(one), unorderedEquals(['mine-a', 'mine-b', 'mine-c']));
+    }
+
+    // Deleting one deletes it everywhere.
+    final json = jsonDecode(a.prefs.getString('theme_library_v1')!) as Map;
+    (json['entries'] as List).removeWhere((e) => (e as Map)['id'] == 'mine-b');
+    await a.run(() => a.prefs.setString('theme_library_v1', jsonEncode(json)));
+    await a.update();
+    await c.update();
+    expect(themes(c), unorderedEquals(['mine-a', 'mine-c']));
+  });
+
+  test('the built-in themes are not sent', () async {
+    final a = await computer(
+      settings: {
+        'theme_library_v1': jsonEncode(ThemeLibraryState.seeded().toJson()),
+      },
+    );
+    expect(
+      readSyncItems(
+        a.prefs,
+        SyncGroup.appearance,
+        _me,
+      ).keys.where((id) => id.startsWith('theme_library_v1')),
+      isEmpty,
+    );
+  });
+
+  test(
+    'a change made before the first sync has the time it was made',
+    () async {
+      final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+      await a.turnOn(useCopy: true);
+      final settings = {for (final k in a.prefs.getKeys()) k: a.prefs.get(k)!};
+      final b = await computer();
+      await b.turnOn(useCopy: true);
+      a.stop();
+      running.remove(a);
+
+      final again = await computer(
+        settings: {...settings, 'emoji_skin_tone_v1': 2},
+        synced: false,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await b.run(() => b.prefs.setInt('emoji_skin_tone_v1', 3));
+      await b.update();
+      again.client.synced();
+      await again.update();
+      await b.update();
+      expect(again.prefs.getInt('emoji_skin_tone_v1'), 3);
+      expect(b.prefs.getInt('emoji_skin_tone_v1'), 3);
+    },
+  );
+
+  test('a change made with another account open is noted at once', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final before = StoredSync.read(a.prefs, _me)!;
+    server = _Server();
+    final work = await computer(me: _work, sharing: a);
+    await work.run(() => work.prefs.setInt('emoji_skin_tone_v1', 2));
+    await work.update();
+    final after = StoredSync.read(a.prefs, _me)!;
+    KnownItem tone(StoredSync s) =>
+        s.known[SyncGroup.chat]!['emoji_skin_tone_v1']!;
+    expect(tone(after).time, greaterThan(tone(before).time));
+    expect(tone(after).print, fingerprint(2));
+  });
+
+  test('undo needs no homeserver when it never got the change', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    server.refuse = Exception('offline');
+    await b.turnOn(useCopy: false);
+    expect(b.sync.problem, SyncProblem.waiting);
+    await b.run(b.sync.undo);
+    expect(b.state.on, isFalse);
+    server.refuse = null;
+    await b.update();
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+  });
+
+  test('one group can take over the settings from here', () async {
+    final a = await computer(settings: {'app_hotkeys_v1': '{"a":1}'});
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    final b = await computer(settings: {'app_hotkeys_v1': '{"b":1}'});
+    await b.turnOn(useCopy: true);
+    expect(await b.run(() => b.sync.differs(group: SyncGroup.hotkeys)), isTrue);
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true, useCopy: false));
+    await a.update();
+    expect(a.prefs.getString('app_hotkeys_v1'), '{"b":1}');
+    await b.run(b.sync.undo);
+    await a.update();
+    expect(a.prefs.getString('app_hotkeys_v1'), '{"a":1}');
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
+  });
+
+  test('a browser forgets only what was synced', () async {
+    final a = await computer(
+      settings: {'app_hotkeys_v1': '{"a":1}', 'emoji_skin_tone_v1': 1},
+    );
+    await a.turnOn(useCopy: true);
+    final before = syncedSettingsRemoved.value;
+    await a.run(() => forgetSync(a.prefs, _me, browser: true));
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), isNull);
+    expect(a.prefs.getString('app_hotkeys_v1'), '{"a":1}');
+    expect(syncedSettingsRemoved.value, before + 1);
   });
 }
