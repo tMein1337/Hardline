@@ -107,8 +107,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// the info provider recomputes on every sync tick.
   bool _seeded = false;
 
-  /// What the fields were filled with, or last saved as. Only a field that
-  /// differs from it was edited; the room itself may have changed meanwhile.
+  /// What the room last said, which is what a field is compared with to tell
+  /// whether somebody edited it.
   String _savedName = '';
   String _savedTopic = '';
 
@@ -153,21 +153,46 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       return;
     }
 
+    // Decided before anything is sent: sync may move the saved values on
+    // while the first request is on its way.
+    final topic = _topic.text.trim();
+    final renamed = _nameEdited;
+    final described = _topicEdited;
     await _run(() async {
       final admin = ref.read(roomAdminProvider);
       // Only what changed. Each is a state event and a round trip, and
       // rewriting a topic nobody touched would put a pointless entry in
       // everybody's timeline.
-      if (name != _savedName.trim()) {
+      if (renamed) {
         await admin.rename(widget.roomId, name);
         _savedName = name;
       }
-      final topic = _topic.text.trim();
-      if (topic != _savedTopic.trim()) {
+      if (described) {
         await admin.setTopic(widget.roomId, topic);
         _savedTopic = topic;
       }
     }, done: l10n.saved);
+  }
+
+  // Trimmed on both sides: a topic from another client may end in a newline.
+  bool get _nameEdited => _name.text.trim() != _savedName.trim();
+  bool get _topicEdited => _topic.text.trim() != _savedTopic.trim();
+
+  /// Keeps up with a change made elsewhere. A field somebody is typing in
+  /// keeps their text, and only what it is compared with moves on.
+  void _follow(RoomAdminInfo? before, RoomAdminInfo? now) {
+    if (!_seeded || before == null || now == null) return;
+    if (before.name == now.name && before.topic == now.topic) return;
+    setState(() {
+      if (before.name != now.name) {
+        if (!_nameEdited) _name.text = now.name;
+        _savedName = now.name;
+      }
+      if (before.topic != now.topic) {
+        if (!_topicEdited) _topic.text = now.topic;
+        _savedTopic = now.topic;
+      }
+    });
   }
 
   Future<void> _changePicture() async {
@@ -322,6 +347,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     ref.listen(roomStateLoadProvider(widget.roomId), (_, load) {
       if (!load.isLoading) ref.invalidate(roomAdminInfoProvider(widget.roomId));
     });
+    ref.listen<RoomAdminInfo?>(roomAdminInfoProvider(widget.roomId), _follow);
     final loading = ref.watch(roomStateLoadProvider(widget.roomId)).isLoading;
     final info = ref.watch(roomAdminInfoProvider(widget.roomId));
 

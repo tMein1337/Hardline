@@ -207,6 +207,8 @@ void main() {
       client.state(_room, EventTypes.RoomTopic, {'topic': 'New'});
       client.synced();
       await settle(tester);
+      // And the field shows it, since nobody is typing there.
+      expect(find.text('New'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('room_manage_name')),
         'Foyer',
