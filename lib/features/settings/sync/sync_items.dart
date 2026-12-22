@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../theme/app_theme_state.dart';
 import '../../../theme/palettes.dart';
 import '../../../theme/theme_entry.dart';
 import '../../activity/activity_prefs_state.dart';
@@ -57,12 +58,7 @@ enum SyncGroup {
 
 /// Preferences compared as a whole.
 const _whole = <SyncGroup, List<String>>{
-  SyncGroup.appearance: [
-    'app_theme_v1',
-    'app_layout_v1',
-    'home_cards_v1',
-    'space_cards_v1',
-  ],
+  SyncGroup.appearance: ['app_layout_v1', 'home_cards_v1', 'space_cards_v1'],
   SyncGroup.chat: [
     'emoji_skin_tone_v1',
     'room_directory_v1',
@@ -74,7 +70,6 @@ const _whole = <SyncGroup, List<String>>{
     'app_hotkeys_v1',
     'share_hotkey_target_v1',
   ],
-  SyncGroup.people: ['pinned_dms_v1', 'pinned_dms_top_v1'],
 };
 
 /// The fields of preferences compared one by one.
@@ -91,6 +86,7 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'ultrawideAbove',
       'maxChatWidth',
     ],
+    'app_theme_v1': ['presetId', 'overrides', 'tooltipDelayMs'],
     'theme_library_v1': ['entries'],
     'chat_backgrounds_v1': ['global', 'overrides'],
     'system_prefs_v1': ['language'],
@@ -159,6 +155,8 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
     'voice_prefs_v1': ['pushToTalk', 'pushToTalkKey', 'pushToTalkReleaseMs'],
   },
   SyncGroup.people: {
+    'pinned_dms_v1': ['entries', 'order'],
+    'pinned_dms_top_v1': ['entries', 'order'],
     'activity_prefs_v1': [
       'following',
       'recentWindowMs',
@@ -178,6 +176,7 @@ const _maps = {
   'security_prefs_v1/trustedSites',
   'voice_prefs_v1/users',
   ..._creations,
+  ..._sets,
 };
 
 /// Lists of things somebody made or imported, each with an `id`, synced one
@@ -188,6 +187,18 @@ const _creations = {
   'theme_library_v1/entries',
   'preview_templates_v1/imported',
 };
+
+/// Lists of ids, synced one by one: what is pinned on one computer while the
+/// other is offline must not go missing.
+const _sets = {
+  'pinned_dms_v1/entries',
+  'pinned_dms_top_v1/entries',
+  'activity_prefs_v1/following',
+};
+
+/// Preferences stored as a plain list of ids. Here they are read as an
+/// object, with the ids as `entries` and their `order` apart from them.
+const _idLists = {'pinned_dms_v1', 'pinned_dms_top_v1'};
 
 /// Preferences and fields that stay on the computer although a settings file
 /// can carry them, and why. A test holds every setting to being either here
@@ -211,6 +222,7 @@ const kNotSynced = <String, String>{
   'system_prefs_v1/rememberWindow': 'how the app sits on this computer',
   'system_prefs_v1/reopenChatWindows': 'how the app sits on this computer',
   'media_prefs_v1/keepOpenedIn': 'a folder on this computer',
+  'app_theme_v1/textScale': "this computer's screen",
   'theme_library_v1/version': 'not a setting',
   'activity_prefs_v1/version': 'not a setting',
   'voice_prefs_v1/version': 'not a setting',
@@ -232,6 +244,9 @@ const kNotSynced = <String, String>{
 /// other field in it would look changed too.
 final Map<String, Map<String, Object?>> kSyncDefaults = {
   'shell_prefs_v1': const ShellPrefs().toJson(),
+  'app_theme_v1': const AppThemeState().toJson(),
+  for (final key in _idLists)
+    key: const {'entries': <String>[], 'order': <String>[]},
   'theme_library_v1': const ThemeLibraryState().toJson(),
   'preview_templates_v1': const {
     'order': <Object?>[],
@@ -317,8 +332,8 @@ Map<String, Object?> readSyncItems(
   return items;
 }
 
-/// The entries of a map setting, or of one of the [_creations]. The built-in
-/// themes are left out: every version brings its own.
+/// The entries of a map setting, of one of the [_creations] or of one of the
+/// [_sets]. The built-in themes are left out: every version brings its own.
 Map<String, Object?> _entries(Object? value) => switch (value) {
   final Map<Object?, Object?> map => {
     for (final e in map.entries) '${e.key}': e.value,
@@ -328,7 +343,9 @@ Map<String, Object?> _entries(Object? value) => switch (value) {
       if (e case {
         'id': final String id,
       } when !AppPalettes.byIdMap.containsKey(id))
-        id: e,
+        id: e
+      else if (e is String)
+        e: true,
   },
   _ => const {},
 };
@@ -360,6 +377,7 @@ bool fitsItem(String id, Object? value) {
   if (_creations.contains('$key/$field')) {
     return value is Map && value['id'] == entry;
   }
+  if (_sets.contains('$key/$field')) return value == true;
   if (entry != null) return true;
   final normal = kSyncDefaults[key]?[field];
   return switch (normal) {
@@ -406,6 +424,10 @@ Set<String> writeSyncItems(
       if (at >= 0) list.removeAt(at);
       if (value != null) list.insert(at < 0 ? list.length : at, value);
       json[field] = list;
+    } else if (_sets.contains('$key/$field')) {
+      final ids = [...?json[field] as List<Object?>?]..remove(entry);
+      if (value != null) ids.add(entry);
+      json[field] = ids;
     } else {
       final map = _entries(json[field]);
       if (value == null) {
@@ -417,10 +439,28 @@ Set<String> writeSyncItems(
     }
   }
   for (final MapEntry(:key, :value) in objects.entries) {
-    writePref(prefs, storedKey(key, userId), jsonEncode(value));
+    writePref(
+      prefs,
+      storedKey(key, userId),
+      _idLists.contains(key) ? _ordered(value) : jsonEncode(value),
+    );
     written.add(storedKey(key, userId));
   }
   return written;
+}
+
+/// The ids of one of the [_idLists] in their order. One the order lacks was
+/// added elsewhere at the same time and goes to the end.
+List<String>? _ordered(Map<String, Object?> json) {
+  final ids = {...json['entries']! as List<Object?>}.cast<String>();
+  final order = json['order'];
+  final list = {
+    if (order is List)
+      for (final id in order)
+        if (ids.contains(id)) id as String,
+    ...ids,
+  };
+  return list.isEmpty ? null : list.toList();
 }
 
 /// A short stand-in for [value], equal for equal settings however they were
@@ -488,6 +528,9 @@ Map<String, Object?>? _readObject(
 ) {
   final raw = prefs.get(storedKey(key, userId));
   if (raw == null) return const {};
+  if (_idLists.contains(key)) {
+    return raw is List ? {'entries': raw, 'order': raw} : null;
+  }
   if (raw is! String) return null;
   try {
     final json = jsonDecode(raw);

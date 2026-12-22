@@ -169,7 +169,12 @@ void main() {
     expect(find.textContaining('@a:example.org'), findsOneWidget);
     await tester.tap(find.byKey(const Key('settings_sync_lead')));
     await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+    expect(find.textContaining('stop following @a:example.org'), findsOne);
+    await tester.tap(find.byKey(const Key('settings_sync_lead_confirm')));
+    await tester.pumpAndSettle();
     expect(sync.calls, ['on true lead']);
+    expect(find.text('Undo'), findsOneWidget);
   });
 
   testWidgets('a copy left behind can be deleted with sync off', (
@@ -283,5 +288,14 @@ void main() {
       find.textContaining('they replace: Pinned chats and people.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('sync that lost its key offers to verify', (tester) async {
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState(ready: true, on: true)),
+    );
+    expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
+    expect(find.byKey(const Key('settings_sync')), findsOneWidget);
   });
 }

@@ -2496,12 +2496,18 @@
   "useThisAccount": "Dieses Konto verwenden",
   "syncOutdated": "Einige Einstellungen brauchen ein neueres Hardline.",
   "useThisComputersHint": "„Die von diesem Computer“ ersetzt sie stattdessen auf deinen anderen Computern.",
-  "thisComputersInUse": "Deine anderen Computer übernehmen jetzt die Einstellungen von hier.",
+  "thisComputersInUse": "Deine anderen Computer übernehmen die Einstellungen von hier.",
   "couldNotUndoSync": "Rückgängig nicht möglich: {error}",
   "syncedLastChanged": "Letzte Änderung: {when}.",
   "syncedLastChangedOn": "Letzte Änderung: {when}, auf {device}.",
   "useSyncedReplaces": "Sie ersetzen die Einstellungen auf diesem Computer.",
   "useSyncedReplacesGroup": "Auf diesem Computer ersetzen sie: {group}.",
-  "noLongerFollows": "Er folgt dann nicht mehr {account}.",
-  "signOutRemovesSynced": "Die abgeglichenen Einstellungen werden aus diesem Browser entfernt."
+  "noLongerFollows": "Themes, Chat und Anrufe folgen hier nicht mehr {account}.",
+  "signOutRemovesSynced": "Die abgeglichenen Einstellungen werden aus diesem Browser entfernt.",
+  "useThisAccountQuestion": "Dieses Konto für die Einstellungen verwenden?",
+  "followsThisAccount": "Die Einstellungen hier folgen jetzt diesem Konto.",
+  "syncSending": "Wird auf deinem Homeserver gespeichert …",
+  "syncPaused": "Pausiert.",
+  "syncDeletedElsewhere": "Aus, seit die abgeglichene Kopie auf einem anderen Computer gelöscht wurde.",
+  "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch."
 }

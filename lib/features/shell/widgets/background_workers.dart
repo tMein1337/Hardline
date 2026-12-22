@@ -31,13 +31,36 @@ import '../../settings/sync/settings_sync_ui.dart';
 import '../chat_windows.dart';
 import '../floating/first_start_tour.dart';
 
-/// Whether to ask about synced settings now: not over the first-start tour,
-/// which often runs just then.
-final _askAboutSyncProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(settingsSyncProvider.select((s) => s.ask)) &&
-      ref.watch(tourProvider) == null,
-);
+/// Asks about synced settings when nothing else is going on: not over the
+/// first-start tour, and not over another dialog. The key that makes them
+/// readable arrives while the one that verifies the session is still open.
+class _SyncQuestion extends ConsumerStatefulWidget {
+  const _SyncQuestion();
+
+  @override
+  ConsumerState<_SyncQuestion> createState() => _SyncQuestionState();
+}
+
+class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
+  bool _asked = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ask = ref.watch(settingsSyncProvider.select((s) => s.ask));
+    final free =
+        ref.watch(tourProvider) == null &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    if (!ask) {
+      _asked = false;
+    } else if (free && !_asked) {
+      _asked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(askAboutSyncedSettings(context, ref));
+      });
+    }
+    return const SizedBox.shrink();
+  }
+}
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -103,12 +126,9 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(openCopiesProvider);
     // Puts back settings an account kept, encrypted, when it signed out.
     ref.watch(keptSettingsRestorerProvider);
-    // Keeps the settings the same on this account's computers, and asks once
-    // when it finds some that this computer does not use.
+    // Keeps the settings the same on this account's computers.
     ref.watch(settingsSyncOnResumeProvider);
-    ref.listen(_askAboutSyncProvider, (_, ask) {
-      if (ask) unawaited(askAboutSyncedSettings(context, ref));
-    });
+    ref.listen(settingsSyncProvider, (_, _) {});
     // The share hotkey could not tell what to share: ask here.
     ref.listen(sharePickerRequestsProvider, (_, _) async {
       final source = await ScreenSourcePicker.show(context);
@@ -121,6 +141,6 @@ class BackgroundWorkers extends ConsumerWidget {
             name: source.name,
           );
     });
-    return const SizedBox.shrink();
+    return const _SyncQuestion();
   }
 }

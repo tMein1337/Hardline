@@ -25,6 +25,7 @@ class StoredSync {
     this.seenDeletion,
     this.leads = false,
     this.taken = const {},
+    this.deletedElsewhere = false,
   });
 
   /// False also stands for "asked, and answered no".
@@ -45,6 +46,10 @@ class StoredSync {
   /// browser has to forget with the account.
   final Set<SyncGroup> taken;
 
+  /// Off because the copy was deleted on another computer, not by a choice
+  /// made here.
+  final bool deletedElsewhere;
+
   StoredSync copyWith({
     bool? on,
     Set<SyncGroup>? groups,
@@ -58,6 +63,7 @@ class StoredSync {
     seenDeletion: seenDeletion,
     leads: leads ?? this.leads,
     taken: taken ?? this.taken,
+    deletedElsewhere: deletedElsewhere,
   );
 
   /// Null when nothing was ever chosen for [userId] here.
@@ -91,6 +97,7 @@ class StoredSync {
         seenDeletion: json['deletion'] as String?,
         leads: json['leads'] == true,
         taken: groups(json['taken']),
+        deletedElsewhere: json['deletedElsewhere'] == true,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -112,6 +119,7 @@ class StoredSync {
       },
       'deletion': ?seenDeletion,
       if (leads) 'leads': true,
+      if (deletedElsewhere) 'deletedElsewhere': true,
       if (taken.isNotEmpty) 'taken': [for (final group in taken) group.name],
     }),
   );

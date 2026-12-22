@@ -49,6 +49,7 @@ class _Server {
   final data = <String, Map<String, Object?>>{};
   int writes = 0;
   Object? refuse;
+  Completer<void>? slow;
 
   /// The type of account data it does not take, if any.
   String? refuseType;
@@ -70,6 +71,7 @@ class _Client extends FakeMatrixClient {
     Map<String, Object?> body,
   ) async {
     await Future<void>.delayed(Duration.zero);
+    await server.slow?.future;
     if (server.refuse case final error?) throw error;
     if (server.refuseType == type) {
       throw MatrixException.fromJson({'errcode': 'M_TOO_LARGE', 'error': ''});
@@ -145,7 +147,14 @@ class _Computer {
   SettingsSync get sync => container.read(settingsSyncProvider.notifier);
   SettingsSyncState get state => container.read(settingsSyncProvider);
 
-  Future<T> run<T>(Future<T> Function() work) => _zone.run(work);
+  /// Runs [work], and waits for what it sends.
+  Future<T> run<T>(Future<T> Function() work) => _zone.run(() async {
+    try {
+      return await work();
+    } finally {
+      await sync.sent;
+    }
+  });
 
   Future<void> turnOn({required bool useCopy}) =>
       run(() => sync.turnOn(useCopy: useCopy));
@@ -947,5 +956,134 @@ void main() {
     expect(a.prefs.getInt('emoji_skin_tone_v1'), isNull);
     expect(a.prefs.getString('app_hotkeys_v1'), '{"a":1}');
     expect(syncedSettingsRemoved.value, before + 1);
+  });
+
+  test('undo takes back what was added for the other computers', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'theme_library_v1': library([theme('mine-b', 'B')]),
+      },
+    );
+    await b.turnOn(useCopy: true);
+    await a.update();
+    expect(themes(a), ['mine-b']);
+    await b.run(b.sync.undo);
+    await a.update();
+    expect(themes(a), isEmpty);
+    expect(themes(b), ['mine-b']);
+  });
+
+  test('undo leaves alone what sync did not change', () async {
+    final a = await computer(
+      settings: {'voice_prefs_v1:$_me': '{"callSounds":false}'},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {'voice_prefs_v1:$_me': '{"selfMuted":false}'},
+    );
+    await b.turnOn(useCopy: true);
+    Map<String, Object?> voice() =>
+        jsonDecode(b.prefs.getString('voice_prefs_v1:$_me')!)
+            as Map<String, Object?>;
+    expect(voice()['callSounds'], isFalse);
+    await b.run(
+      () => b.prefs.setString(
+        'voice_prefs_v1:$_me',
+        jsonEncode({...voice(), 'selfMuted': true}),
+      ),
+    );
+    await b.run(b.sync.undo);
+    expect(voice()['callSounds'], isTrue);
+    expect(voice()['selfMuted'], isTrue);
+  });
+
+  test('chats pinned on two computers at once are both kept', () async {
+    const key = 'pinned_dms_v1:$_me';
+    final a = await computer(
+      settings: {
+        key: ['!x:o'],
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(() => a.prefs.setStringList(key, ['!x:o', '!anna:o']));
+    await b.run(() => b.prefs.setStringList(key, ['!bob:o', '!x:o']));
+    await a.run(a.sync.refresh);
+    await b.run(b.sync.refresh);
+    for (var i = 0; i < 2; i++) {
+      await a.update();
+      await b.update();
+    }
+    expect(
+      a.prefs.getStringList(key),
+      unorderedEquals(['!x:o', '!anna:o', '!bob:o']),
+    );
+    expect(a.prefs.getStringList(key), b.prefs.getStringList(key));
+    final writes = server.writes;
+    await a.update();
+    await b.update();
+    expect(server.writes, writes);
+
+    // Sorting alone travels as well, and so does unpinning.
+    await a.run(() => a.prefs.setStringList(key, ['!anna:o', '!x:o']));
+    await a.update();
+    await b.update();
+    expect(b.prefs.getStringList(key), ['!anna:o', '!x:o']);
+  });
+
+  test('the text size stays, the theme travels', () async {
+    final a = await computer(
+      settings: {'app_theme_v1': '{"presetId":"light","textScale":1.4}'},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {'app_theme_v1': '{"presetId":"dark","textScale":1.1}'},
+    );
+    await b.turnOn(useCopy: true);
+    final json = jsonDecode(b.prefs.getString('app_theme_v1')!) as Map;
+    expect(json['presetId'], 'light');
+    expect(json['textScale'], 1.1);
+  });
+
+  test('a new entry has the time it was made', () {
+    final noted = noteChanges(
+      local: const {
+        'voice_prefs_v1/users/@bob:o': {'volume': 2},
+      },
+      known: const {'activity_prefs_v1/showVoice': KnownItem('x', 1)},
+      now: 100,
+    );
+    expect(noted['voice_prefs_v1/users/@bob:o']?.time, 100);
+    expect(noted['activity_prefs_v1/showVoice']?.time, 1);
+  });
+
+  test('says when another computer deleted the copy', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(a.sync.deleteCopy);
+    await b.update();
+    expect(a.state.deletedElsewhere, isFalse);
+    expect(b.state.deletedElsewhere, isTrue);
+    await b.turnOn(useCopy: true);
+    expect(b.state.deletedElsewhere, isFalse);
+  });
+
+  test('a slow homeserver holds nobody up', () async {
+    final a = await computer();
+    final answer = server.slow = Completer<void>();
+    await a._zone.run(() => a.sync.turnOn(useCopy: true));
+    expect(a.state.on, isTrue);
+    expect(a.state.sending, isTrue);
+    await a._zone.run(a.sync.turnOff);
+    expect(a.state.on, isFalse);
+    answer.complete();
+    await a.sync.sent;
+    expect(a.state.on, isFalse);
+    expect(a.state.sending, isFalse);
   });
 }

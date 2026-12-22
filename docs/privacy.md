@@ -343,7 +343,7 @@ your other computers use the same ones. There is one entry for each group under
   preview lists, chat backgrounds other than your own pictures, pinned chats,
   people you follow, per-person volumes and local mutes. Hotkeys only if you
   switch them on.
-- **Never included:** microphone and speakers, overlay settings, the proxy,
+- **Never included:** microphone and speakers, text size, overlay settings, proxy,
   update settings, and pictures, files or folder paths.
 - **Encryption:** AES-256-GCM, with keys derived from your account's
   self-signing key. Only your verified sessions have it. The homeserver sees

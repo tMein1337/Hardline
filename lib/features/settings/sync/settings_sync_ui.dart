@@ -52,14 +52,21 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     sync,
     messenger,
   ) async {
+    final leader = ref.read(settingsSyncProvider).leader;
     if (!await sync.differs(lead: lead)) {
-      return sync.turnOn(useCopy: true, lead: lead);
+      if (!mounted) return;
+      if (lead && leader != null && !await _confirmLead(context, leader)) {
+        return;
+      }
+      await sync.turnOn(useCopy: true, lead: lead);
+      if (lead) _offerUndo(messenger, sync, l10n.followsThisAccount);
+      return;
     }
     if (!mounted) return;
     final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
     if (use == null) return;
     await sync.turnOn(useCopy: use, lead: lead);
-    _offerUndo(messenger, sync, useCopy: use);
+    _offerUndo(messenger, sync, _inUse(use));
   });
 
   Future<void> _setGroup(SyncGroup group, bool on) =>
@@ -75,7 +82,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         );
         if (use == null) return;
         await sync.setGroup(group, on, useCopy: use);
-        _offerUndo(messenger, sync, useCopy: use);
+        _offerUndo(messenger, sync, _inUse(use));
       });
 
   Future<void> _delete() async {
@@ -122,16 +129,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   Widget build(BuildContext context) {
     final sync = ref.watch(settingsSyncProvider);
     if (!sync.verified && !sync.on) {
-      return SettingsRow(
-        title: l10n.syncSettings,
-        subtitle: l10n.syncVerifyFirst,
-        trailing: OutlinedButton(
-          key: const Key('settings_sync_verify'),
-          onPressed: () =>
-              SettingsScreen.open(context, section: SettingsSection.sessions),
-          child: Text(l10n.verify),
-        ),
-      );
+      return _verifyRow(context);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,6 +142,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           onChanged: _busy || (!sync.ready && !sync.on) ? null : _toggle,
         ),
         if (sync.on) ...[
+          if (!sync.verified) _verifyRow(context),
           if (sync.peopleOnly)
             SettingsRow(
               title: l10n.syncAllSettings,
@@ -200,11 +199,26 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   }
 }
 
+Widget _verifyRow(BuildContext context) => SettingsRow(
+  title: l10n.syncSettings,
+  subtitle: l10n.syncVerifyFirst,
+  trailing: OutlinedButton(
+    key: const Key('settings_sync_verify'),
+    onPressed: () =>
+        SettingsScreen.open(context, section: SettingsSection.sessions),
+    child: Text(l10n.verify),
+  ),
+);
+
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
-    return sync.ready ? l10n.syncSettingsHint : l10n.syncWaiting;
+    if (!sync.ready) return l10n.syncWaiting;
+    return sync.deletedElsewhere
+        ? l10n.syncDeletedElsewhere
+        : l10n.syncSettingsHint;
   }
-  if (!sync.verified) return l10n.syncVerifyFirst;
+  if (!sync.verified) return l10n.syncPaused;
+  if (sync.sending) return l10n.syncSending;
   return switch ((sync.problem, sync.changedAt, sync.changedBy)) {
     (SyncProblem.waiting, _, _) => l10n.syncWaiting,
     (SyncProblem.refused, _, _) => l10n.syncRefused,
@@ -233,6 +247,38 @@ String _hint(SyncGroup group) => switch (group) {
   SyncGroup.hotkeys => l10n.syncHotkeysHint,
   SyncGroup.people => l10n.syncPeopleHint,
 };
+
+/// Asks before the shared settings stop following [leader].
+Future<bool> _confirmLead(BuildContext context, String leader) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: context.colors.floatingSurface,
+        title: Text(l10n.useThisAccountQuestion, style: context.text.title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            l10n.noLongerFollows(leader),
+            style: context.text.subtitle,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              l10n.cancel,
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+          ),
+          FilledButton(
+            key: const Key('settings_sync_lead_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.useThisAccount),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// True: use the synced settings. False: the other button. Null: closed
 /// without an answer.
@@ -320,27 +366,29 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   if (use == null) return;
   if (use) {
     await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync, useCopy: true);
+    _offerUndo(messenger, sync, l10n.syncedSettingsInUse);
     return;
   }
   await sync.turnOff();
   _offer(messenger, l10n.syncStaysOff, l10n.turnOnSync, () async {
     await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync, useCopy: true);
+    _offerUndo(messenger, sync, l10n.syncedSettingsInUse);
   });
 }
 
+String _inUse(bool synced) =>
+    synced ? l10n.syncedSettingsInUse : l10n.thisComputersInUse;
+
 void _offerUndo(
   ScaffoldMessengerState messenger,
-  SettingsSync sync, {
-  required bool useCopy,
-}) {
+  SettingsSync sync,
+  String done,
+) {
   if (!sync.canUndo) return;
   final text = switch (sync.problem) {
     SyncProblem.waiting => l10n.syncWaiting,
     SyncProblem.refused => l10n.syncRefused,
-    _ when useCopy => l10n.syncedSettingsInUse,
-    _ => l10n.thisComputersInUse,
+    _ => done,
   };
   _offer(messenger, text, l10n.undo, () => _undo(messenger, sync));
 }

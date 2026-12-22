@@ -426,12 +426,15 @@ class _AccountRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final removesSynced =
-        kIsWeb &&
-        syncedSettingsHere(ref.read(prefsProvider), entry.userId).isNotEmpty;
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
+        final removesSynced =
+            kIsWeb &&
+            syncedSettingsHere(
+              ref.read(prefsProvider),
+              entry.userId,
+            ).isNotEmpty;
         if (current) {
           final choice = await confirmSignOut(
             context,

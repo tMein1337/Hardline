@@ -145,12 +145,21 @@ Map<String, KnownItem> claimSettings({
 
 /// [known] with the time of every change made to [local] since. Comparing
 /// can come much later, without a connection for one, and by then the change
-/// must not look newer than one made elsewhere in between.
+/// must not look newer than one made elsewhere in between. The same goes for
+/// an entry that is new, a volume for somebody or a pin.
 Map<String, KnownItem> noteChanges({
   required Map<String, Object?> local,
   required Map<String, KnownItem> known,
   required int now,
 }) => {
+  // Without any, this computer has yet to join in.
+  if (known.isNotEmpty)
+    for (final MapEntry(key: id, :value) in local.entries)
+      if (!known.containsKey(id) &&
+          isMapEntry(id) &&
+          value != null &&
+          value != kStaysHere)
+        id: KnownItem(fingerprint(value), now),
   for (final MapEntry(key: id, value: item) in known.entries)
     id: switch (local[id]) {
       _ when !local.containsKey(id) => item,
@@ -167,16 +176,23 @@ bool sameCopy(Map<String, SyncEntry> a, Map<String, SyncEntry> b) =>
     a.entries.every((e) => b[e.key]?.time == e.value.time);
 
 /// [old] once more, as a change to [current] that the other computers take
-/// over. Settings [old] did not have go back to their default.
+/// over. Settings [old] did not have go back to their default; with
+/// [onlyAdded] nothing else is touched.
 Map<String, SyncEntry> restoreCopy({
   required Map<String, SyncEntry> old,
   required Map<String, SyncEntry> current,
   required int now,
+  bool onlyAdded = false,
 }) {
   final time = _after(current, now);
   return {
     for (final id in {...old.keys, ...current.keys})
-      id: SyncEntry(old[id]?.value, time),
+      id: switch ((current[id], old[id])) {
+        (final entry?, final before?)
+            when onlyAdded || entry.time == before.time =>
+          entry,
+        (_, final before) => SyncEntry(before?.value, time),
+      },
   };
 }
 

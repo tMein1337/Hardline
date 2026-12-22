@@ -4886,7 +4886,7 @@
   "useThisAccount": "Use this account",
   "syncOutdated": "Some settings need a newer Hardline.",
   "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
-  "thisComputersInUse": "Your other computers now follow this one.",
+  "thisComputersInUse": "Your other computers will follow this one.",
   "couldNotUndoSync": "Could not undo: {error}",
   "@couldNotUndoSync": {
     "placeholders": {
@@ -4913,11 +4913,17 @@
       "group": {}
     }
   },
-  "noLongerFollows": "It stops following {account}.",
+  "noLongerFollows": "Themes, chat and calls stop following {account} here.",
   "@noLongerFollows": {
     "placeholders": {
       "account": {}
     }
   },
-  "signOutRemovesSynced": "The synced settings are removed from this browser."
+  "signOutRemovesSynced": "The synced settings are removed from this browser.",
+  "useThisAccountQuestion": "Use this account for the settings?",
+  "followsThisAccount": "The settings here now follow this account.",
+  "syncSending": "Saving to your homeserver…",
+  "syncPaused": "Paused.",
+  "syncDeletedElsewhere": "Off since the synced copy was deleted on another computer.",
+  "importSettingsSynced": "Settings sync is on: your other computers take them over too."
 }
