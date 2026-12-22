@@ -229,7 +229,8 @@ Widgets never name a colour or size. They read roles through `context.colors`,
 `context.metrics` and `context.text` (`theme/theme_context.dart`). Palettes are
 in `theme/palettes.dart`, the only file with hex values. A theme is a file that
 can be edited, exported and imported (`theme/theme_file.dart`); changing it
-recolours the whole app on the next frame.
+recolours the whole app on the next frame. Theme names are unique: naming a
+theme refuses a taken name, importing and duplicating add a number.
 
 ## Updates
 
