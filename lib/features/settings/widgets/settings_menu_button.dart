@@ -45,7 +45,14 @@ class SettingsMenuButton<T> extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
+    final focusRing = BorderSide(color: context.colors.inputBorderFocused);
     return OutlinedButton(
+      // Only the keyboard brings the focus here, so a click leaves no ring.
+      style: ButtonStyle(
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused) ? focusRing : null,
+        ),
+      ),
       onPressed: () => showSettingsMenu<T>(
         context,
         values: values,

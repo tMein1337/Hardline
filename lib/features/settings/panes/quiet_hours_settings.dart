@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -144,6 +145,12 @@ class _TimeFieldState extends State<_TimeField> {
   late final _focus = FocusNode()..addListener(_focusChanged);
   bool _hovered = false;
 
+  /// Something was typed that is neither saved nor taken back yet.
+  bool _dirty = false;
+
+  /// Where a finger went down beside the field.
+  Offset? _outside;
+
   /// The focus left the whole page, for another program or another window of
   /// Hardline. Not the end of typing: "1" on the way to "15:30" is not a time
   /// to save. It is kept until the focus is back.
@@ -176,7 +183,10 @@ class _TimeFieldState extends State<_TimeField> {
     super.dispose();
   }
 
-  void _reset() => _text.text = _timeLabel(widget.value);
+  void _reset() {
+    _dirty = false;
+    _text.text = _timeLabel(widget.value);
+  }
 
   void _focusChanged() {
     setState(() {});
@@ -194,7 +204,7 @@ class _TimeFieldState extends State<_TimeField> {
     // A page being closed loses the focus as well, but nobody comes back to
     // finish: that is leaving the field.
     final closing = !(_route?.isActive ?? true);
-    _away = !closing && !_pageHasFocus;
+    _away = _dirty && !closing && !_pageHasFocus;
     if (!_away) _commit();
   }
 
@@ -207,14 +217,19 @@ class _TimeFieldState extends State<_TimeField> {
     _commit();
   }
 
-  void _commit() {
-    final typed = parseClockTime(_text.text, current: widget.value);
+  /// Saves what was typed, and returns the time that now holds.
+  Duration _commit() {
+    final typed = _dirty
+        ? parseClockTime(_text.text, current: widget.value)
+        : null;
     if (typed == null || typed == widget.value) {
       _reset();
-    } else {
-      _text.text = _timeLabel(typed);
-      widget.onChanged(typed);
+      return widget.value;
     }
+    _dirty = false;
+    _text.text = _timeLabel(typed);
+    widget.onChanged(typed);
+    return typed;
   }
 
   void _cancel() {
@@ -237,20 +252,25 @@ class _TimeFieldState extends State<_TimeField> {
     }
   }
 
-  void _openMenu() => showSettingsMenu<Duration>(
-    context,
-    values: {
-      for (var minutes = 0; minutes < 24 * 60; minutes += 30)
-        Duration(minutes: minutes),
-      // A time off the grid is an entry of its own.
-      widget.value,
-    }.toList()..sort(),
-    selected: widget.value,
-    labelOf: _timeLabel,
-    onChanged: widget.onChanged,
-    // Room for the padding, the tick and the longest time, "10:00 PM".
-    width: 48 + context.text.sized(80),
-  );
+  void _openMenu() {
+    // Before the menu takes the focus, so that nothing typed is left over to
+    // be saved after the pick.
+    final value = _commit();
+    showSettingsMenu<Duration>(
+      context,
+      values: {
+        for (var minutes = 0; minutes < 24 * 60; minutes += 30)
+          Duration(minutes: minutes),
+        // A time off the grid is an entry of its own.
+        value,
+      }.toList()..sort(),
+      selected: value,
+      labelOf: _timeLabel,
+      onChanged: widget.onChanged,
+      // Room for the padding, the tick and the longest time, "10:00 PM".
+      width: 48 + context.text.sized(80),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -290,9 +310,24 @@ class _TimeFieldState extends State<_TimeField> {
                 child: TextField(
                   controller: _text,
                   focusNode: _focus,
-                  // By default a finger beside the field leaves it focused,
-                  // and the typed time unused.
-                  onTapOutside: (_) => _leave(),
+                  onChanged: (_) => _dirty = true,
+                  // A click beside the field ends the typing. A finger may be
+                  // scrolling: that shows only once it is lifted.
+                  onTapOutside: (event) {
+                    if (event.kind == PointerDeviceKind.touch) {
+                      _outside = event.position;
+                    } else {
+                      _leave();
+                    }
+                  },
+                  onTapUpOutside: (event) {
+                    final down = _outside;
+                    _outside = null;
+                    if (down != null &&
+                        (event.position - down).distance < kTouchSlop) {
+                      _leave();
+                    }
+                  },
                   onEditingComplete: _leave,
                   // Fills the box and centres the text; still one line.
                   expands: true,

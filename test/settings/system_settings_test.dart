@@ -210,6 +210,18 @@ void main() {
     Finder inButton(String text) =>
         find.descendant(of: button, matching: find.text(text));
     expect(inButton('Same as the system'), findsOneWidget);
+    // Tab shows where it is, with a ring in the button's own shape.
+    BorderSide? ring() {
+      final material = tester.widget<Material>(
+        find.descendant(of: button, matching: find.byType(Material)).first,
+      );
+      return (material.shape as OutlinedBorder?)?.side;
+    }
+
+    final unfocused = ring();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(ring(), isNot(unfocused));
 
     await tester.tap(button);
     await tester.pumpAndSettle();

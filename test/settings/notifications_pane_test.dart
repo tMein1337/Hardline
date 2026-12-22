@@ -317,6 +317,38 @@ void main() {
     );
   });
 
+  testWidgets('scrolling keeps the typing, the menu replaces it', (
+    tester,
+  ) async {
+    await pump(tester, const NotificationsPane());
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('quiet_hours_start'));
+    final field = find.descendant(of: button, matching: find.byType(TextField));
+    Duration start() => ProviderScope.containerOf(
+      tester.element(field),
+    ).read(quietHoursProvider).start;
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, '1');
+    await tester.dragFrom(const Offset(300, 300), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 22));
+    expect(tester.widget<TextField>(field).controller!.text, '1');
+
+    // The arrow saves what was typed, then the pick replaces it for good.
+    await tester.enterText(field, '15:30');
+    await tester.tap(
+      find.descendant(of: button, matching: find.byIcon(Icons.expand_more)),
+    );
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 15, minutes: 30));
+    await tester.tap(find.text('16:00'));
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 16));
+    expect(tester.widget<TextField>(field).controller!.text, '16:00');
+  });
+
   testWidgets('arrow keys scroll a menu past a mouse that lies still', (
     tester,
   ) async {
