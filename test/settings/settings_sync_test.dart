@@ -2281,4 +2281,17 @@ void main() {
     expect(readSyncOwner(prefs), isNull);
     expect(StoredSync.read(prefs, other)?.on, isFalse);
   });
+
+  test('entries arrive where the field was left out for being empty', () async {
+    final a = await computer(
+      settings: {'security_prefs_v1': '{"trustedSites":{"a.org":1}}'},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {'security_prefs_v1': '{"confirmLinks":true}'},
+    );
+    await b.turnOn(useCopy: true);
+    expect(b.state.problem, isNull);
+    expect(b.prefs.getString('security_prefs_v1'), contains('a.org'));
+  });
 }

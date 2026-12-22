@@ -644,7 +644,7 @@ Set<String> writeSyncItems(
       if (value != null) ids.add(entry);
       json[field] = ids;
     } else {
-      final map = _entries(json[field]);
+      final map = {..._entries(json[field])};
       if (value == null) {
         map.remove(entry);
       } else {

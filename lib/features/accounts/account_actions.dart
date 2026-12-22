@@ -285,11 +285,16 @@ class AccountActions extends Notifier<AccountActionState> {
 
   /// Before [client], stored under [storageKey], is signed out: hands it the
   /// room keys of the sessions it replaced, so that they are asked about too.
-  /// Null when there are none.
-  Future<void>? gatherKeys(Client client, String storageKey) {
+  /// False when some did not get there. Null when there are none.
+  Future<bool>? gatherKeys(Client client, String storageKey) {
     final userId = ref.read(accountRegistryProvider).byKey(storageKey)?.userId;
     if (userId == null || !_replaced.containsValue(userId)) return null;
-    return _gather(client, storageKey, userId, again: true);
+    return _gather(
+      client,
+      storageKey,
+      userId,
+      again: true,
+    ).then((_) => !_replaced.containsValue(userId));
   }
 
   Future<void> _gather(
@@ -471,14 +476,19 @@ class AccountActions extends Notifier<AccountActionState> {
         if (entry.storageKey != active.storageKey) entry,
     ];
 
-    state = AccountActionState(busy: true, message: l10n.signingOut);
+    state = AccountActionState(
+      busy: true,
+      keepsClient: true,
+      message: l10n.signingOut,
+    );
     try {
       await _sendSettings();
-      // Before the call ends: it goes on when they cannot be kept.
+      // Before anything is closed: all goes on when they cannot be kept.
       if (keepSettings && !await _sealSettings(active.client, userId)) {
         state = const AccountActionState();
         return false;
       }
+      state = state.copyWith(keepsClient: false);
       try {
         await _leaveCall();
       } catch (error) {

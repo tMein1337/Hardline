@@ -21,15 +21,18 @@ typedef ConfirmKeys = Future<bool> Function(Client client);
 /// A [ConfirmKeys] that asks in the window of [context], also when what was
 /// open there is closed by then.
 ///
-/// [gather] brings in keys kept elsewhere first; null when there are none.
+/// [gather] brings in keys kept elsewhere first: false when some could not be
+/// had, null when there are none.
 ConfirmKeys confirmKeysFrom(
   BuildContext context, {
-  Future<void>? Function(Client client)? gather,
+  Future<bool>? Function(Client client)? gather,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return (client) async {
     if (gather?.call(client) case final gathering?) {
-      if (!await _whileWaiting(navigator, gathering)) return false;
+      final all = await _whileWaiting(navigator, gathering);
+      if (all == null || !navigator.mounted) return false;
+      if (!all && !await _goOnWithout(navigator.context)) return false;
     }
     try {
       final waiting = await client.database.getInboundGroupSessionsToUpload();
@@ -50,9 +53,12 @@ ConfirmKeys confirmKeysFrom(
 }
 
 /// Shows that [work] is going on, so that nothing else is pressed meanwhile.
-/// False: cancelled.
-Future<bool> _whileWaiting(NavigatorState navigator, Future<void> work) async {
-  if (!navigator.mounted) return false;
+/// Null: cancelled.
+Future<T?> _whileWaiting<T extends Object>(
+  NavigatorState navigator,
+  Future<T> work,
+) async {
+  if (!navigator.mounted) return null;
   final route = DialogRoute<void>(
     context: navigator.context,
     barrierDismissible: false,
@@ -61,13 +67,42 @@ Future<bool> _whileWaiting(NavigatorState navigator, Future<void> work) async {
       onCancel: () => Navigator.of(context).pop(),
     ),
   );
-  final done = await Future.any([
-    navigator.push(route).then((_) => false),
-    work.then((_) => true),
+  final result = await Future.any<T?>([
+    navigator.push(route).then((_) => null),
+    work,
   ]);
-  if (done && route.isActive) navigator.removeRoute(route);
-  return done;
+  if (result != null && route.isActive) navigator.removeRoute(route);
+  return result;
 }
+
+/// Asks about keys that are only in a store that does not give them up.
+Future<bool> _goOnWithout(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(l10n.notAllKeysBackedUp),
+        content: Text(l10n.logOutLosesMessages),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              l10n.cancel,
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+          ),
+          TextButton(
+            key: const Key('sign_out_keys_without'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              l10n.logOutAnyway,
+              style: TextStyle(color: context.colors.danger),
+            ),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 class _Waiting extends StatelessWidget {
   const _Waiting(this.message, {required this.onCancel});

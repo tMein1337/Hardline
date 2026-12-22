@@ -121,7 +121,7 @@ void main() {
   Future<void> ask(
     WidgetTester tester,
     Client client, {
-    Future<void>? gathering,
+    Future<bool>? gathering,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -154,19 +154,28 @@ void main() {
   testWidgets('waits for keys from elsewhere, and can be cancelled', (
     tester,
   ) async {
-    final gathering = Completer<void>();
+    final gathering = Completer<bool>();
     await ask(tester, _Client(), gathering: gathering.future);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(answers, isEmpty);
-    gathering.complete();
+    gathering.complete(true);
     await tester.pumpAndSettle();
     expect(answers, [true]);
     expect(find.byType(AlertDialog), findsNothing);
 
-    await ask(tester, _Client(), gathering: Completer<void>().future);
+    await ask(tester, _Client(), gathering: Completer<bool>().future);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(answers, [true, false]);
+  });
+
+  testWidgets('asks when keys from elsewhere could not be had', (tester) async {
+    await ask(tester, _Client(), gathering: Future.value(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Not all keys are backed up'), findsOneWidget);
+    await tester.tap(find.text('Log out anyway'));
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
   });
 
   testWidgets('nothing to back up asks nothing', (tester) async {

@@ -645,7 +645,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       id: ++_undoCount,
       group: only,
       turnsOff: only == null && !_isOn,
-      elsewhere: !useCopy,
+      elsewhere: !useCopy || added.values.any((ids) => ids.any(isCreation)),
       groups: groups,
     )..added.addAll(added);
     var isBack = false;
