@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/platform/browser_push.dart';
+import 'package:hardline/core/providers/bootstrap_provider.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/core/storage/account_values.dart';
@@ -122,6 +123,11 @@ class _Browser implements PushBrowser {
   void setLeftBehind(String account, bool value) =>
       value ? leftBehind.add(account) : leftBehind.remove(account);
 
+  final expired = <String>{};
+
+  @override
+  Future<bool> takeExpired(String database) async => expired.remove(database);
+
   @override
   bool inFront = true;
 
@@ -193,8 +199,10 @@ void main() {
   late _Client client;
   late MemoryAccountValues values;
   var stays = true;
+  Completer<void>? starting;
 
   setUp(() {
+    starting = null;
     browser = _Browser();
     client = _Client();
     values = MemoryAccountValues();
@@ -210,6 +218,7 @@ void main() {
         clientProvider.overrideWithValue(client),
         activeClientProvider.overrideWith(() => _Active(client)),
         isLoggedInProvider.overrideWithValue(true),
+        bootstrapProvider.overrideWith((_) => starting?.future),
         accountValuesProvider.overrideWithValue(values),
         pushBrowserProvider.overrideWithValue(browser),
         staysLoggedInProvider.overrideWithValue((_) => stays),
@@ -940,6 +949,35 @@ void main() {
     client.synced();
     await pumpEventQueue();
     expect(c.read(selectedRoomIdProvider), isNull);
+  });
+
+  test('a click waits until the app has started', () async {
+    client.addRoom('!room:x');
+    final starts = starting = Completer<void>();
+    final (c, _) = await start();
+    browser.click = (account: 'acc', room: '!room:x', at: DateTime.now());
+    c.listen(webPushDriverProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(browser.click, isNotNull);
+    expect(c.read(selectedRoomIdProvider), isNull);
+    starts.complete();
+    await pumpEventQueue();
+    expect(c.read(selectedRoomIdProvider), '!room:x');
+  });
+
+  test('what the session worker ended keeps the subscription, unless only '
+      'the token ran out', () async {
+    final (c, _) = await start();
+    for (final key in ['a', 'b']) {
+      browser.leftBehind.add(key);
+    }
+    browser.expired.add('db_b');
+    await pushSessionCleared(c, 'a', 'db_a');
+    expect(browser.leftBehind, {'b'});
+    expect(browser.p256dh, isNot('p256dh-new'));
+    await pushSessionCleared(c, 'b', 'db_b');
+    expect(browser.leftBehind, isEmpty);
+    expect(browser.p256dh, 'p256dh-new');
   });
 
   testWidgets('a click closes pages over the chats, but not every one', (

@@ -43,7 +43,8 @@ import '../../core/platform/browser_media_cache.dart'
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
-import '../notifications/web_push.dart' show abandonPush, pushSessionEnded;
+import '../notifications/web_push.dart'
+    show abandonPush, pushBrowserProvider, pushSessionCleared, pushSessionEnded;
 import 'account_actions.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
@@ -199,7 +200,7 @@ void startBrowserSession() {
         (null, final own?) => [accountClientName(own)],
         (null, null) => _noAccount ? const [] : null,
       },
-      gone: (database) => _gone?.call(database),
+      gone: (database, {required expired}) => _gone?.call(database, expired),
     ),
   );
 }
@@ -210,7 +211,7 @@ void startBrowserSession() {
 String? _startingOn;
 
 /// What to do when the session worker has ended an account this tab lists.
-void Function(String database)? _gone;
+void Function(String database, bool expired)? _gone;
 
 /// Removes everything a tab that closed earlier was to take with it.
 ///
@@ -275,6 +276,7 @@ Future<void> clearLeftAccounts(
       if (databases == null || databases.contains(clientName)) return;
       if (!listed || !await accountLocks.tryAcquire(key)) return;
       try {
+        await pushSessionCleared(await _appContainer.future, key, clientName);
         removeBrowserValues(browserValuesPrefix(clientName));
         if (userId != null) await deleteAccountSettings(prefs, userId);
         await (await _appRegistry.future).remove(key);
@@ -521,19 +523,26 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
     _appContainer.complete(ref.container);
   }
   final prefs = ref.read(prefsProvider);
-  _gone = (database) {
+  _gone = (database, expired) {
     final key = storageKeyForClientName(database);
     if (key == null) return;
     // On screen here: a reload that came back after the worker had given up
     // on it. Its session is over: signed out of as by hand, so that nothing
     // of it is left for whoever signs in next.
     if (key == _onScreen?.storageKey) {
+      unawaited(ref.read(pushBrowserProvider)?.takeExpired(database));
       unawaited(ref.read(accountActionsProvider.notifier).signOutActive());
       return;
     }
-    pushSessionEnded(ref.container, key);
     removeBrowserValues(browserValuesPrefix(database));
-    unawaited(_forget(key, registry, prefs));
+    unawaited(
+      pushSessionCleared(
+        ref.container,
+        key,
+        database,
+        expired: expired,
+      ).whenComplete(() => _forget(key, registry, prefs)),
+    );
   };
 });
 
@@ -565,15 +574,17 @@ Future<void> _endAccount(
     // account stays, out of reach of this tab (`canSwitchTo`): closing the
     // tab hands it to the session worker ([_toEnd]), and the next start
     // tries again too, for a while ([_keepForRetries]).
-    if (session != null) {
-      final end = await _endSession((
-        homeserver: session.homeserver,
-        token: session.token,
-      ));
-      if (end == _End.failed && _keepForAnotherTry(storageKey)) return;
-      if (end != _End.over) {
-        await abandonPush(await _appContainer.future, storageKey);
-      }
+    final end = session == null
+        ? _End.over
+        : await _endSession((
+            homeserver: session.homeserver,
+            token: session.token,
+          ));
+    if (end == _End.failed && _keepForAnotherTry(storageKey)) return;
+    if (end == _End.over) {
+      pushSessionEnded(await _appContainer.future, storageKey);
+    } else {
+      await abandonPush(await _appContainer.future, storageKey);
     }
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);

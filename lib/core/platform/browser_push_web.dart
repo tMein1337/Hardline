@@ -27,6 +27,8 @@ const _cacheName = 'hardline-push';
 const _clicked = 'clicked';
 String _accountEntry(String account) =>
     'push-account/${Uri.encodeComponent(account)}';
+String _expiredEntry(String database) =>
+    'expired/${Uri.encodeComponent(database)}';
 
 /// In localStorage while the subscription is to end: should that fail, the
 /// next account to subscribe does it first.
@@ -398,6 +400,18 @@ class _WebPushBrowser implements PushBrowser {
   @override
   void setLeftBehind(String account, bool value) =>
       writeBrowserValue(_leftKey(account), value ? 'true' : null);
+
+  @override
+  Future<bool> takeExpired(String database) async {
+    try {
+      final cache = await _caches?.open(_cacheName).toDart;
+      if (cache == null) return false;
+      return (await cache.delete(_expiredEntry(database)).toDart).toDart;
+    } catch (error) {
+      debugPrint('Could not read what the session worker left: $error');
+      return false;
+    }
+  }
 
   @override
   void setBadge(String account, int count) => unawaited(() async {

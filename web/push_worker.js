@@ -25,6 +25,9 @@ const CLICKED = "clicked";
 // In the same cache, one entry for each account with push on in this browser:
 // how much it has unread.
 const ACCOUNT = "push-account/";
+// And one for each database session_worker.js deleted though its session goes
+// on: only the token had run out. The app then ends the pushes.
+const EXPIRED = "expired/";
 
 // How long the pages may take to say whether they have an account open.
 const ANSWER_MS = 500;
@@ -97,6 +100,16 @@ async function showPush(event) {
     ) {
       await setUnread(account, payload.unread);
     }
+  } catch (_) {}
+}
+
+/** Leaves word for the app that the session of a deleted database goes on. */
+async function noteExpired(database) {
+  try {
+    // Without the cache no account here has ever had push on.
+    if (!(await caches.has(PUSH_CACHE))) return;
+    const cache = await caches.open(PUSH_CACHE);
+    await cache.put(EXPIRED + encodeURIComponent(database), new Response(""));
   } catch (_) {}
 }
 

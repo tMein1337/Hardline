@@ -85,6 +85,10 @@ abstract interface class PushBrowser {
   bool isLeftBehind(String account);
   void setLeftBehind(String account, bool value);
 
+  /// Whether the session worker deleted [database] though its session goes
+  /// on at the homeserver, its token having run out. Answers so once.
+  Future<bool> takeExpired(String database);
+
   /// Whether the person is looking at the page: in view, and on a computer
   /// the window they work in.
   bool get inFront;

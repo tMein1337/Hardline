@@ -26,6 +26,7 @@ import '../../core/matrix/transfers.dart';
 import '../../core/platform/browser_push.dart'
     if (dart.library.js_interop) '../../core/platform/browser_push_web.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
+import '../../core/providers/bootstrap_provider.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../../core/storage/account_values.dart';
 import '../../l10n/l10n.dart';
@@ -868,6 +869,20 @@ void pushSessionEnded(ProviderContainer container, String storageKey) {
   container.read(pushBrowserProvider)?.setLeftBehind(storageKey, false);
 }
 
+/// For an account the session worker has ended after its tab closed, and
+/// whose [database] it deleted. [expired] when its token had only run out.
+Future<void> pushSessionCleared(
+  ProviderContainer container,
+  String storageKey,
+  String database, {
+  bool expired = false,
+}) async {
+  final browser = container.read(pushBrowserProvider);
+  final noted = await browser?.takeExpired(database) ?? false;
+  if (expired || noted) return abandonPush(container, storageKey);
+  pushSessionEnded(container, storageKey);
+}
+
 /// For an account that leaves without its homeserver having been reached: its
 /// session goes on there, with nothing left here to end it, and so would its
 /// pushes, as "New message" for nobody. So the subscription they are sent to
@@ -964,9 +979,11 @@ final webPushDriverProvider = Provider<void>((ref) {
     var late = false;
     final click = await browser.takeClick((click) async {
       final account = click.account;
-      // An account is being added or switched: that comes first. What it
-      // changes builds this anew, which asks for the click again.
+      // The start comes first, which a switch would pull the client from
+      // under, and an account being added or switched. Each asks for the
+      // click again.
       if (!ref.mounted ||
+          !ref.read(bootstrapProvider).hasValue ||
           ref.read(loginControllerProvider).busy ||
           ref.read(accountActionsProvider).busy) {
         return false;
@@ -1134,6 +1151,9 @@ final webPushDriverProvider = Provider<void>((ref) {
   });
   routes.addListener(retry);
   ref.onDispose(() => routes.removeListener(retry));
+  ref.listen(bootstrapProvider.select((state) => state.hasValue), (_, ready) {
+    if (ready) retry();
+  });
   ref.listen(accountActionsProvider.select((state) => state.busy), (_, busy) {
     if (!busy) retry();
   });

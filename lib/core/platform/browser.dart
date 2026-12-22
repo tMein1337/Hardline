@@ -50,7 +50,7 @@ void dropStashedValues(String prefix) {}
 
 Future<void> startSessionWorker(
   List<String>? Function() openDatabases, {
-  required void Function(String database) gone,
+  required void Function(String database, {required bool expired}) gone,
 }) async {}
 
 void announceOpenDatabases() {}
