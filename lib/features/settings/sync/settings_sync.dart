@@ -116,6 +116,7 @@ class SettingsSyncState {
     this.newKeys = false,
     this.again = false,
     this.stopped = false,
+    this.voiceChanges = 0,
     this.resets = false,
     this.leadsOthers = false,
     this.otherAccounts = false,
@@ -184,6 +185,9 @@ class SettingsSyncState {
   /// Whether sync ended for one of them since the account was opened.
   final bool stopped;
 
+  /// How often sync switched push-to-talk on or off during a call.
+  final int voiceChanges;
+
   /// Whether this browser goes back to its settings from before sync when the
   /// account goes, sync still on or not.
   final bool resets;
@@ -225,6 +229,7 @@ class SettingsSyncState {
       other.newKeys == newKeys &&
       other.again == again &&
       other.stopped == stopped &&
+      other.voiceChanges == voiceChanges &&
       other.resets == resets &&
       other.leadsOthers == leadsOthers &&
       other.otherAccounts == otherAccounts &&
@@ -374,6 +379,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   int _undoCount = 0;
   bool _undoing = false;
   bool _stopped = false;
+  int _voiceChanges = 0;
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -514,10 +520,23 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await refresh();
     final key = await ref.read(settingsSyncKeyProvider)(_client);
     if (key == null) return false;
-    final groups = group == null ? _allowed(_groups, lead: lead) : {group};
+    final groups = group == null
+        ? _allowed(_groups, lead: lead).difference(_joined)
+        : {group};
     return groups.any(
       (group) => _tooNew(group) || _joining(group, key).apply.isNotEmpty,
     );
+  }
+
+  /// The groups that are compared already, and go on as they are when this
+  /// account takes the lead.
+  Set<SyncGroup> get _joined {
+    final stored = StoredSync.read(_prefs, _userId);
+    return {
+      if (stored != null && stored.on)
+        for (final group in _allowed(stored.groups))
+          if (stored.known.containsKey(group)) group,
+    };
   }
 
   SyncProblem? get problem => state.problem;
@@ -556,7 +575,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _stopped = false;
       await _reload();
       final groups = _groups;
-      final allowed = _allowed(groups, lead: lead);
+      final before = StoredSync.read(_prefs, _userId);
+      final joined = _joined;
+      final allowed = _allowed(groups, lead: lead).difference(joined);
       gone =
           asked &&
           useCopy &&
@@ -577,9 +598,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         seenDeletion: _deletion,
         key: key.id,
         known: {
+          for (final group in joined) group: before!.known[group]!,
           if (!useCopy)
             for (final group in allowed) group: _claim(group, key),
         },
+        pending: before?.pending.intersection(joined) ?? const {},
       ).save(_prefs, _userId);
       _show(verified: true, key: key);
       await _compare(key);
@@ -774,15 +797,18 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Has the app read the [written] preferences. Push-to-talk that goes off
   /// with them must not open the microphone in the middle of a call: it is
-  /// muted then, for whoever sits here to open.
+  /// muted then, for whoever sits here to open. Either way they are told:
+  /// nobody hears them any more.
   void _useWritten(Iterable<String> written) {
     bool waitsForKey() => ref.read(voicePrefsProvider).pushToTalkActive;
     final voice = written.any((key) => key.startsWith('voice_prefs_v1'));
     final waited = voice && waitsForKey();
     reloadSettings(written, ref.invalidate);
-    if (!waited || waitsForKey()) return;
+    if (!voice || waited == waitsForKey()) return;
     final call = ref.read(callControllerProvider);
-    if (call.isInCall && !call.micMuted) {
+    if (!call.isInCall) return;
+    _voiceChanges++;
+    if (waited && !call.micMuted) {
       unawaited(call.setMicMuted(true, persist: false));
     }
   }
@@ -1409,6 +1435,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       newer: SyncGroup.values.where(_tooNew).toSet(),
       again: again,
       stopped: _stopped && !on,
+      voiceChanges: _voiceChanges,
       resets: browser && syncedSettingsHere(_prefs, _userId).isNotEmpty,
       ask:
           verified &&

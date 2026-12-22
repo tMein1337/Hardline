@@ -4973,6 +4973,8 @@
     }
   },
   "syncNewKeys": "Off since your encryption keys were renewed and another computer synced first.",
+  "syncPushToTalkOn": "Settings sync switched push-to-talk on. Hold its key to be heard.",
+  "syncPushToTalkOff": "Settings sync switched push-to-talk off. You are muted until you unmute.",
   "syncNothing": "Nothing is selected below.",
   "sharedSettings": "Themes, chat, privacy and calls",
   "askAgainDeleted": "The synced copy was deleted, and there is a new one now.",

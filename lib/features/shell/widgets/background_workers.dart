@@ -19,7 +19,6 @@ import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/push_to_talk_provider.dart';
 import '../../voice/stale_ring_sweeper.dart';
-import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
 import '../../home/for_you.dart';
@@ -27,7 +26,9 @@ import '../../chat/viewer/open_copies.dart';
 import '../../accounts/account_settings_store.dart';
 import '../../accounts/account_windows.dart';
 import '../../settings/sync/settings_sync.dart';
+import '../../phone/phone_layout.dart';
 import '../../settings/sync/settings_sync_ui.dart';
+import '../../voice/voice_prefs_controller.dart';
 import '../chat_windows.dart';
 import '../floating/first_start_tour.dart';
 
@@ -50,11 +51,18 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
   Widget build(BuildContext context) {
     final ask = ref.watch(settingsSyncProvider.select((s) => s.ask));
     final free =
-        ref.watch(tourProvider) == null &&
+        // On a phone the tour is not on screen, not even one that has begun.
+        (ref.watch(tourProvider) == null || isPhoneLayout(context)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
     final session = ref.read(settingsSyncProvider.notifier).session;
     // It ends without anybody here having done something.
     ref.listen(settingsSyncProvider, (before, now) {
+      if (now.voiceChanges != (before?.voiceChanges ?? now.voiceChanges)) {
+        sayThatPushToTalkChanged(
+          context,
+          on: ref.read(voicePrefsProvider).pushToTalkActive,
+        );
+      }
       if (!now.stopped || (before?.stopped ?? false)) return;
       // What was answered before does not count any more.
       _asked = null;

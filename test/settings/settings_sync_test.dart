@@ -12,6 +12,7 @@ import 'package:hardline/core/storage/reload_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/features/accounts/account_registry.dart';
+import 'package:hardline/features/activity/activity_prefs_controller.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
@@ -627,6 +628,27 @@ void main() {
     await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
     expect(work.state.peopleOnly, isFalse);
     expect(server.data.keys, contains(SyncGroup.chat.type));
+  });
+
+  test('taking the lead leaves what was synced already as it is', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    server = _Server();
+    final work = await computer(me: _work, sharing: a);
+    await work.turnOn(useCopy: true);
+    server.refuseType = SyncGroup.people.type;
+    await work.run(
+      () => work.container.read(activityPrefsProvider.notifier).follow('@x:o'),
+    );
+    await work.run(work.sync.refresh);
+    bool follows() => work._zone.run(
+      () =>
+          work.container.read(activityPrefsProvider).following.contains('@x:o'),
+    );
+    expect(follows(), isTrue);
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    expect(work.state.peopleOnly, isFalse);
+    expect(follows(), isTrue);
   });
 
   test('an account that lost the lead does not take it back', () async {
@@ -1745,6 +1767,7 @@ void main() {
     );
     expect(active(b), isTrue);
     expect(call.micMuted, isFalse);
+    expect(b.state.voiceChanges, 1);
     await a.run(
       () => a.container.read(voicePrefsProvider.notifier).setPushToTalk(false),
     );
@@ -1752,6 +1775,14 @@ void main() {
     await b.update();
     expect(active(b), isFalse);
     expect(call.micMuted, isTrue);
+    final told = b.state.voiceChanges;
+    // Switched on again: without the key nobody hears them either.
+    await a.run(
+      () => a.container.read(voicePrefsProvider.notifier).setPushToTalk(true),
+    );
+    await a.run(a.sync.refresh);
+    await b.update();
+    expect(b.state.voiceChanges, told + 1);
   });
 
   test('what only a newer Hardline knows is not replaced', () {

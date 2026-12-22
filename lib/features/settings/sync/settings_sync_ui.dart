@@ -530,6 +530,8 @@ Future<_Answer?> _ask(
   final again = afterSignIn && sync.again;
   final asked = group == null
       ? sync.groups.intersection(_mayFollow(sync, lead: lead))
+        // In sync already, and stays as it is.
+        .difference({if (lead && sync.on) SyncGroup.people})
       : {group};
   final newer = asked.intersection(sync.newer);
   final copies = (group == null ? sync.copies : asked).difference(newer);
@@ -681,6 +683,16 @@ void sayThatSyncStopped(BuildContext context, SettingsSyncState sync) =>
           '${l10n.settingsSync}: '
           '${sync.newKeys ? l10n.syncNewKeys : l10n.syncDeletedElsewhere}',
         ),
+      ),
+    );
+
+/// Says that push-to-talk went [on] or off with the synced settings, in a
+/// call.
+void sayThatPushToTalkChanged(BuildContext context, {required bool on}) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(on ? l10n.syncPushToTalkOn : l10n.syncPushToTalkOff),
       ),
     );
 
