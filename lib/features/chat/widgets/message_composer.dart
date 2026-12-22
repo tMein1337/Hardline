@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
@@ -172,9 +173,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 
   /// Whether leaving the room would lose something: a draft is kept, unless
-  /// the settings say otherwise, but neither an edit nor a recording.
+  /// the settings say otherwise, but neither an edit nor a recording, nor
+  /// what is being got ready to send.
   bool get _unsaved {
-    if (_recordingVoice) return true;
+    if (_recordingVoice || _sending) return true;
     var draft = _controller.text;
     if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
       if (_controller.text != text) return true;
@@ -400,7 +402,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     List<PendingAttachment> attachments,
     String caption,
     Event? inReplyTo,
-  ) async {
+  ) => Transfers.instance.sending(() async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -433,7 +435,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         threadRootId: widget.threadRootId,
       ),
     );
-  }
+  });
 
   Future<void> _pickFiles({bool media = false}) async {
     final picked = await pickAttachments(media: media);

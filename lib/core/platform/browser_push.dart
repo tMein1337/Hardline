@@ -107,7 +107,7 @@ abstract interface class PushBrowser {
   Future<PushClick?> takeClick(Future<bool> Function(String account) mine);
 
   /// Fires when a notification was shown or clicked while the page is open,
-  /// and when the page comes back into view.
+  /// when the page comes back into view and when the permission changes.
   Stream<void> get wakes;
 }
 

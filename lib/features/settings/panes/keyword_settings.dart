@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/push_routes.dart';
 import '../../../l10n/l10n.dart';
 
 /// Settings › Notifications › Keywords: words that notify like a
@@ -100,21 +101,24 @@ class _KeywordSettingsState extends ConsumerState<KeywordSettings> {
               Expanded(
                 child: SizedBox(
                   height: 34,
-                  child: TextField(
-                    key: const Key('keyword_field'),
-                    controller: _field,
-                    focusNode: _focus,
-                    enabled: !_adding,
-                    style: context.text.messageBody,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: l10n.addKeyword,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                  child: UnsavedInput(
+                    unsaved: () => _field.text.trim().isNotEmpty,
+                    child: TextField(
+                      key: const Key('keyword_field'),
+                      controller: _field,
+                      focusNode: _focus,
+                      enabled: !_adding,
+                      style: context.text.messageBody,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: l10n.addKeyword,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                       ),
+                      onSubmitted: (_) => _add(),
                     ),
-                    onSubmitted: (_) => _add(),
                   ),
                 ),
               ),

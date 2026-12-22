@@ -395,6 +395,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
             if (sections.length > 1) ...[
               SettingsChoice<RoomManageSection>(
                 values: sections,

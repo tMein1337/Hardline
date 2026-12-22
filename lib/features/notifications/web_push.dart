@@ -989,8 +989,11 @@ final webPushDriverProvider = Provider<void>((ref) {
             .firstWhere((_) => opened.client.getRoomById(click.room) != null)
             .timeout(const Duration(seconds: 10));
       } catch (_) {}
-      // The person has gone somewhere else meanwhile.
-      if (place() != before) return;
+      // The person has gone somewhere else meanwhile, or begun something.
+      if (place() != before ||
+          container.read(pushRoutesProvider).mustStay(switching: false)) {
+        return;
+      }
     }
     if (container.read(activeClientProvider) != opened) return;
     final room = opened.client.getRoomById(click.room);

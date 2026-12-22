@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/matrix/space_children.dart';
+import '../../core/matrix/transfers.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
@@ -136,7 +137,10 @@ class RoomAdmin {
     required Uint8List bytes,
     required String filename,
   }) async {
-    await _require(roomId).setAvatar(MatrixFile(bytes: bytes, name: filename));
+    final room = _require(roomId);
+    await Transfers.instance.sending(
+      () => room.setAvatar(MatrixFile(bytes: bytes, name: filename)),
+    );
   }
 
   /// The same, from a file the user picked.

@@ -54,8 +54,21 @@ extension type _Navigator._(JSObject _) implements JSObject {
   /// Only in Safari: whether this is a web app from the Home Screen.
   external bool? get standalone;
   external _Workers? get serviceWorker;
+  external _Permissions? get permissions;
   external JSPromise<JSAny?> setAppBadge(int count);
   external JSPromise<JSAny?> clearAppBadge();
+}
+
+extension type _Permissions._(JSObject _) implements JSObject {
+  external JSPromise<_PermissionStatus> query(_PermissionName name);
+}
+
+extension type _PermissionName._(JSObject _) implements JSObject {
+  external factory _PermissionName({String name});
+}
+
+extension type _PermissionStatus._(JSObject _) implements JSObject {
+  external void addEventListener(String type, JSFunction listener);
 }
 
 extension type _Workers._(JSObject _) implements JSObject {
@@ -498,6 +511,20 @@ class _WebPushBrowser implements PushBrowser {
         if (_document.visibilityState == 'visible') controller.add(null);
       }).toJS,
     );
+    unawaited(_watchPermission(() => controller.add(null)));
     return controller.stream;
   }();
+
+  /// On a computer the permission is changed beside the page, which stays in
+  /// view.
+  Future<void> _watchPermission(void Function() changed) async {
+    try {
+      final status = await _navigator.permissions
+          ?.query(_PermissionName(name: 'notifications'))
+          .toDart;
+      status?.addEventListener('change', ((JSAny? _) => changed()).toJS);
+    } catch (error) {
+      debugPrint('Could not watch the notification permission: $error');
+    }
+  }
 }

@@ -82,7 +82,7 @@ class Transfers extends ChangeNotifier {
 
   var _sending = 0;
 
-  /// Runs [body], which sends files: they count as being uploaded from the
+  /// Runs [body], which sends files or a picture: they count as being uploaded from the
   /// first one's preparation to the last one's end.
   Future<void> sending(Future<void> Function() body) async {
     _sending++;

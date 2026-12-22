@@ -2487,5 +2487,5 @@
   "pushSwitchTitle": "Diesen Chat in einem anderen Konto öffnen?",
   "pushSwitchEndsSession": "{account} wird hier abgemeldet, denn es bleibt nicht angemeldet.",
   "pushSwitchLeavesCall": "Du verlässt den Anruf.",
-  "pushSwitchStopsUpload": "Die Datei, die gerade hochgeladen wird, wird nicht gesendet."
+  "pushSwitchStopsUpload": "Was gerade hochgeladen wird, wird nicht gesendet."
 }

@@ -4933,5 +4933,5 @@
     }
   },
   "pushSwitchLeavesCall": "You leave the call.",
-  "pushSwitchStopsUpload": "The file being uploaded will not be sent."
+  "pushSwitchStopsUpload": "What is being uploaded will not be sent."
 }
