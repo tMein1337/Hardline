@@ -30,11 +30,8 @@ class _Requests {
   /// Shared by everyone who wants the same key.
   final running = <(String, String), Future<bool>>{};
 
-  bool isAnswered((String, String) key) {
-    final last = answered[key];
-    return last != null &&
-        DateTime.now().difference(last) < const Duration(minutes: 5);
-  }
+  bool isAnswered((String, String) key, {required DateTime since}) =>
+      answered[key]?.isBefore(since) == false;
 }
 
 /// Fetches the keys of the [locked] messages from the key backup, each key
@@ -44,16 +41,29 @@ class _Requests {
 /// Asks even when the SDK has asked for the same key before: it does so only
 /// once per start, also when this session could not open the backup yet, and
 /// not at all before it knows that this session is verified.
-Future<bool> requestFromBackup(Iterable<Event> locked) async {
+///
+/// [newKey]: the backup was opened just now, maybe a new one, so what it
+/// answered before does not count.
+Future<bool> requestFromBackup(
+  Iterable<Event> locked, {
+  bool newKey = false,
+}) async {
+  final now = DateTime.now();
   try {
-    return await _requestFromBackup(locked);
+    return await _requestFromBackup(
+      locked,
+      since: newKey ? now : now.subtract(const Duration(minutes: 5)),
+    );
   } catch (error) {
     debugPrint('Could not ask the key backup: $error');
     return false;
   }
 }
 
-Future<bool> _requestFromBackup(Iterable<Event> locked) async {
+Future<bool> _requestFromBackup(
+  Iterable<Event> locked, {
+  required DateTime since,
+}) async {
   final wanted = <(String, String)>{};
   Client? client;
   for (final event in locked) {
@@ -67,13 +77,14 @@ Future<bool> _requestFromBackup(Iterable<Event> locked) async {
   final keyManager = client.encryption?.keyManager;
   if (keyManager == null) return false;
   final requests = _requests[keyManager] ??= _Requests();
-  wanted.removeWhere(requests.isAnswered);
+  wanted.removeWhere((key) => requests.isAnswered(key, since: since));
   if (wanted.isEmpty) return true;
 
   if (!await keyManager.isCached()) return false;
   try {
-    // Every request needs this, and each would fetch it for itself.
-    await keyManager.getRoomKeysBackupInfo();
+    // Every request needs this. Not the SDK's copy: another session can have
+    // replaced the backup.
+    await keyManager.getRoomKeysBackupInfo(false);
   } on MatrixException catch (error) {
     // The account has no backup (any more).
     if (error.error == MatrixError.M_NOT_FOUND) return true;
@@ -84,6 +95,11 @@ Future<bool> _requestFromBackup(Iterable<Event> locked) async {
   Future<bool> load((String, String) key) async {
     try {
       await keyManager.loadSingleKey(key.$1, key.$2);
+      // The SDK drops what it cannot read, e.g. with an old backup's key.
+      // Asking again does not help then, but a new key does.
+      if (keyManager.getInboundGroupSession(key.$1, key.$2) == null) {
+        return true;
+      }
     } catch (error) {
       if (error is! MatrixException || error.error != MatrixError.M_NOT_FOUND) {
         debugPrint('Could not get a key from the backup: $error');
@@ -96,15 +112,22 @@ Future<bool> _requestFromBackup(Iterable<Event> locked) async {
     return true;
   }
 
+  // One key that fails must not hold back the others, but when nothing of a
+  // batch gets through, the rest would not either.
+  var complete = true;
   final keys = wanted.toList();
   for (var i = 0; i < keys.length; i += _parallelRequests) {
     final answered = await Future.wait([
       for (final key in keys.skip(i).take(_parallelRequests))
-        if (!requests.isAnswered(key)) requests.running[key] ??= load(key),
+        if (!requests.isAnswered(key, since: since))
+          requests.running[key] ??= load(key),
     ]);
-    if (answered.contains(false)) return false;
+    if (answered.contains(false)) {
+      complete = false;
+      if (!answered.contains(true)) break;
+    }
   }
-  return true;
+  return complete;
 }
 
 /// Sends the keys that are not in the key backup yet, all of them.
@@ -129,7 +152,8 @@ Future<bool> backUpRemainingKeys(Client client) async {
       if (left.any(waiting.contains)) return false;
       waiting = left;
     }
-    return true;
+    // Once the server ended the session, the SDK empties the store.
+    return client.isLogged();
   } catch (error) {
     debugPrint('Could not back up the remaining room keys: $error');
     return false;

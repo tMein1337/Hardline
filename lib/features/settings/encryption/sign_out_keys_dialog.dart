@@ -41,9 +41,6 @@ ConfirmKeys confirmKeysFrom(BuildContext context) {
   };
 }
 
-/// Like the card on the Sessions page: a browser cannot encrypt the file.
-const _canExport = !kIsWeb;
-
 enum _Step { saving, failed, exported }
 
 /// Pops true to go on signing out.
@@ -139,6 +136,9 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
         encryption != null &&
         encryption.keyManager.enabled &&
         encryption.crossSigning.enabled;
+    // Like the card on the Sessions page: a browser cannot encrypt the file.
+    // And once the server ended the session, the SDK has deleted the keys.
+    final canExport = !kIsWeb && widget.client.isLogged();
     final running = _step == _Step.saving ? l10n.backingUpKeys : _busy;
     final cancel = TextButton(
       onPressed: () => Navigator.of(context).pop(false),
@@ -218,7 +218,7 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
                   children: [
                     cancel,
                     if (_backupOpen || canUnlock) ...[
-                      if (_canExport)
+                      if (canExport)
                         OutlinedButton(
                           key: const Key('sign_out_keys_export'),
                           onPressed: _export,
@@ -233,7 +233,7 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
                               : l10n.tryAgain,
                         ),
                       ),
-                    ] else if (_canExport)
+                    ] else if (canExport)
                       FilledButton(
                         key: const Key('sign_out_keys_export'),
                         onPressed: _export,

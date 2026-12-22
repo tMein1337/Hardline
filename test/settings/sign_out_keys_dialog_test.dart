@@ -29,6 +29,12 @@ class _Client extends FakeMatrixClient {
 
   final queue = <String>{};
 
+  /// Whether the server still knows the session.
+  bool logged = true;
+
+  @override
+  bool isLogged() => logged;
+
   /// Whether the server takes the keys.
   bool online = false;
 
@@ -79,7 +85,7 @@ class _Keys extends Fake implements KeyManager {
   Future<void> uploadInboundGroupSessions({
     bool skipIfInProgress = false,
   }) async {
-    if (client.online && client.open) client.queue.clear();
+    if (client.online && client.open || !client.logged) client.queue.clear();
   }
 }
 
@@ -192,6 +198,13 @@ void main() {
     await ask(tester, _Client(waiting: 3, open: false, crossSigning: false));
     expect(find.text('Export keys'), findsOneWidget);
     expect(find.text('Recovery key'), findsNothing);
+  });
+
+  testWidgets('does not take deleted keys for saved ones', (tester) async {
+    await ask(tester, _Client(waiting: 3)..logged = false);
+    expect(answers, isEmpty);
+    expect(find.text('Log out anyway'), findsOneWidget);
+    expect(find.text('Export keys'), findsNothing);
   });
 
   testWidgets('fits a phone', (tester) async {
