@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/util/time_format.dart';
@@ -47,13 +48,13 @@ class QuietHoursSettings extends ConsumerWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _Caption(l10n.quietHoursFrom),
-                    _TimeDropdown(
+                    _TimeField(
                       key: const Key('quiet_hours_start'),
                       value: hours.start,
                       onChanged: (time) => update(hours.copyWith(start: time)),
                     ),
                     _Caption(l10n.quietHoursTo),
-                    _TimeDropdown(
+                    _TimeField(
                       key: const Key('quiet_hours_end'),
                       value: hours.end,
                       onChanged: (time) => update(hours.copyWith(end: time)),
@@ -116,37 +117,155 @@ class _Caption extends StatelessWidget {
   );
 }
 
-/// A time of day in half-hour steps. A time saved off the grid (by an older
-/// or newer version) is kept as an extra entry rather than changed.
-class _TimeDropdown extends StatelessWidget {
-  const _TimeDropdown({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
+String _timeLabel(Duration time) =>
+    formatClockTime(DateTime(2000, 1, 1, time.inHours, time.inMinutes % 60));
+
+/// A time of day: typed to the minute, or picked in half-hour steps from the
+/// menu behind the arrow.
+///
+/// Typing takes effect with Enter or on leaving the field; what does not read
+/// as a time, or Escape, puts the old one back.
+class _TimeField extends StatefulWidget {
+  const _TimeField({super.key, required this.value, required this.onChanged});
 
   final Duration value;
   final ValueChanged<Duration> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final times = {
+  State<_TimeField> createState() => _TimeFieldState();
+}
+
+class _TimeFieldState extends State<_TimeField> {
+  late final _text = TextEditingController(text: _timeLabel(widget.value));
+  late final _focus = FocusNode()..addListener(_focusChanged);
+  bool _hovered = false;
+
+  @override
+  void didUpdateWidget(_TimeField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus) _reset();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _reset() => _text.text = _timeLabel(widget.value);
+
+  void _focusChanged() {
+    setState(() {});
+    if (_focus.hasFocus) {
+      _text.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _text.text.length,
+      );
+      return;
+    }
+    final typed = parseClockTime(_text.text);
+    if (typed == null || typed == widget.value) {
+      _reset();
+    } else {
+      _text.text = _timeLabel(typed);
+      widget.onChanged(typed);
+    }
+  }
+
+  void _cancel() {
+    _reset();
+    _focus.unfocus();
+  }
+
+  void _openMenu() => showSettingsMenu<Duration>(
+    context,
+    values: {
       for (var minutes = 0; minutes < 24 * 60; minutes += 30)
         Duration(minutes: minutes),
-      value,
-    }.toList()..sort();
-    String label(Duration time) => formatClockTime(
-      DateTime(2000, 1, 1, time.inHours, time.inMinutes % 60),
-    );
-    return SizedBox(
-      width: 120,
-      child: SettingsMenuButton<Duration>(
-        expanded: true,
-        menuWidth: 120,
-        values: times,
-        selected: value,
-        labelOf: label,
-        onChanged: onChanged,
+      // A time off the grid is an entry of its own.
+      widget.value,
+    }.toList()..sort(),
+    selected: widget.value,
+    labelOf: _timeLabel,
+    onChanged: widget.onChanged,
+    width: 120,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final phone = isPhoneLayout(context);
+    final focused = _focus.hasFocus;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Container(
+        width: 120,
+        height: phone ? kPhoneTouchTarget : 30,
+        // The look of the settings' neutral buttons, see
+        // FloatingSettingsTheme.
+        decoration: BoxDecoration(
+          color: colors.textHeader.withValues(
+            alpha: _hovered || focused ? 0.14 : 0.08,
+          ),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: focused ? colors.inputBorderFocused : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+                },
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  // By default a finger beside the field leaves it focused,
+                  // and the typed time unused.
+                  onTapOutside: (_) => _focus.unfocus(),
+                  maxLines: 1,
+                  keyboardType: TextInputType.datetime,
+                  style: context.text.buttonLabel.copyWith(
+                    fontSize: context.text.sized(12.5),
+                    fontWeight: FontWeight.w600,
+                    color: colors.textHeader,
+                  ),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    contentPadding: EdgeInsets.only(left: 12),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+            ),
+            Hoverable(
+              focusable: true,
+              onTap: _openMenu,
+              builder: (context, hovered) => Semantics(
+                button: true,
+                child: SizedBox(
+                  width: phone ? kPhoneTouchTarget : 34,
+                  height: double.infinity,
+                  child: Icon(
+                    Icons.expand_more,
+                    size: 16,
+                    color: hovered ? colors.textHeader : colors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

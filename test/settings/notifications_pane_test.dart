@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/features/notifications/quiet_hours.dart';
 import 'package:hardline/features/settings/panes/chat_pane.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
 import 'package:hardline/features/settings/settings_section.dart';
@@ -84,7 +86,9 @@ void main() {
     await tester.pumpAndSettle();
     final button = find.byKey(const Key('quiet_hours_start'));
     await tester.ensureVisible(button);
-    await tester.tap(button);
+    await tester.tap(
+      find.descendant(of: button, matching: find.byIcon(Icons.expand_more)),
+    );
     await tester.pumpAndSettle();
 
     // The whole day does not fit: the menu is scrolled to the current time.
@@ -106,6 +110,50 @@ void main() {
       find.descendant(of: button, matching: find.text(before)),
       findsNothing,
     );
+  });
+
+  testWidgets('a quiet hours time can be typed', (tester) async {
+    await pump(tester, const NotificationsPane());
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('quiet_hours_start')),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(field);
+    String shown() => tester.widget<TextField>(field).controller!.text;
+    Duration start() => ProviderScope.containerOf(
+      tester.element(field),
+    ).read(quietHoursProvider).start;
+    expect(shown(), '22:00');
+
+    // Any minute, not only the menu's half hours.
+    await tester.tap(field);
+    await tester.enterText(field, '2215');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(shown(), '22:15');
+    expect(start(), const Duration(hours: 22, minutes: 15));
+
+    // Leaving the field counts too; what is no time is dropped.
+    await tester.tap(field);
+    await tester.enterText(field, '23.40');
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(start(), const Duration(hours: 23, minutes: 40));
+
+    await tester.tap(field);
+    await tester.enterText(field, '25:00');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(shown(), '23:40');
+
+    await tester.tap(field);
+    await tester.enterText(field, '10:00');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(shown(), '23:40');
+    expect(start(), const Duration(hours: 23, minutes: 40));
   });
 
   testWidgets('Chat keeps what few people change behind "more" rows', (

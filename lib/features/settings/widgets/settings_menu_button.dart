@@ -37,9 +37,6 @@ class SettingsMenuButton<T> extends StatelessWidget {
   /// The menu's width, unless the button is wider.
   final double menuWidth;
 
-  static const _gap = 6.0;
-  static const _maxMenuHeight = 320.0;
-
   @override
   Widget build(BuildContext context) {
     final label = Text(
@@ -48,7 +45,14 @@ class SettingsMenuButton<T> extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     );
     return OutlinedButton(
-      onPressed: () => _open(context),
+      onPressed: () => showSettingsMenu<T>(
+        context,
+        values: values,
+        selected: selected,
+        labelOf: labelOf,
+        onChanged: onChanged,
+        width: menuWidth,
+      ),
       child: Row(
         mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
         children: [
@@ -59,31 +63,42 @@ class SettingsMenuButton<T> extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _open(BuildContext context) {
-    final box = context.findRenderObject()! as RenderBox;
-    final button = box.localToGlobal(Offset.zero) & box.size;
-    final width = math.max(menuWidth, button.width);
-    // 32 a row and the card's own padding.
-    final height = math.min(_maxMenuHeight, values.length * 32.0 + 12);
-    // Under the button with their right edges in line, or over it where the
-    // window ends too soon.
-    final below = button.bottom + _gap;
-    final fits = below + height <= MediaQuery.sizeOf(context).height - 8;
-    final above = button.top - _gap - height;
-    showContextCard<void>(
-      context,
-      at: Offset(button.right - width, fits || above < 8 ? below : above),
-      width: width,
-      builder: (_) => _ChoiceMenu<T>(
-        values: values,
-        selected: selected,
-        labelOf: labelOf,
-        onChanged: onChanged,
-        maxHeight: _maxMenuHeight,
-      ),
-    );
-  }
+/// Opens the menu of a [SettingsMenuButton] for the control [context] belongs
+/// to, [width] wide or as wide as the control if that is wider.
+void showSettingsMenu<T>(
+  BuildContext context, {
+  required List<T> values,
+  required T selected,
+  required String Function(T) labelOf,
+  required ValueChanged<T> onChanged,
+  double width = 220,
+}) {
+  const gap = 6.0;
+  const maxHeight = 320.0;
+  final box = context.findRenderObject()! as RenderBox;
+  final control = box.localToGlobal(Offset.zero) & box.size;
+  final menuWidth = math.max(width, control.width);
+  // 32 a row and the card's own padding.
+  final height = math.min(maxHeight, values.length * 32.0 + 12);
+  // Under the control with their right edges in line, or over it where the
+  // window ends too soon.
+  final below = control.bottom + gap;
+  final fits = below + height <= MediaQuery.sizeOf(context).height - 8;
+  final above = control.top - gap - height;
+  showContextCard<void>(
+    context,
+    at: Offset(control.right - menuWidth, fits || above < 8 ? below : above),
+    width: menuWidth,
+    builder: (_) => _ChoiceMenu<T>(
+      values: values,
+      selected: selected,
+      labelOf: labelOf,
+      onChanged: onChanged,
+      maxHeight: maxHeight,
+    ),
+  );
 }
 
 /// The options, scrolled to the current one when there are many.
