@@ -171,11 +171,22 @@ AppHotkey? appHotkeyFor(
           pressed.contains(LogicalKeyboardKey.metaRight))) {
     modifiers |= HotkeyModifier.control;
   }
-  for (final entry in bindings.entries) {
-    final chord = entry.value;
-    if (chord.isBound && chord.key == key && chord.modifiers == modifiers) {
-      return entry.key;
+  AppHotkey? boundTo(int key, int modifiers) {
+    for (final entry in bindings.entries) {
+      final chord = entry.value;
+      if (chord.isBound && chord.key == key && chord.modifiers == modifiers) {
+        return entry.key;
+      }
     }
+    return null;
   }
-  return null;
+
+  return boundTo(key, modifiers) ??
+      // Many layouts, the German one among them, have the slash on Shift+7.
+      // Shift is then how it is typed rather than part of the chord. The
+      // desktop reports the 7, a browser the slash. Only when nothing is
+      // bound to the keys as pressed.
+      (modifiers & HotkeyModifier.shift != 0 && (key == 0x37 || key == kVkSlash)
+          ? boundTo(kVkSlash, modifiers & ~HotkeyModifier.shift)
+          : null);
 }
