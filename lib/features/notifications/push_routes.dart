@@ -84,6 +84,8 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
     final filledIn = _open[route]!;
     var found = false;
     _visit(route, (widget) {
+      // Those beside the one that was found come by as well.
+      if (found) return false;
       switch (widget) {
         case UnsavedInput(:final unsaved):
           found = unsaved();

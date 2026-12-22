@@ -962,6 +962,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.read(selectedRoomIdProvider), '!room:x');
 
+    // One field with something unsaved is enough, whatever the others say.
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => Column(
+          children: [
+            for (final unsaved in [true, false])
+              UnsavedInput(
+                unsaved: () => unsaved,
+                child: const SizedBox.shrink(),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(routes.mustStay, isTrue);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(routes.mustStay, isFalse);
+
     // Neither a search is worth keeping, nor what was filled in already.
     unawaited(
       showDialog<void>(
