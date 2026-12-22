@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/matrix/space_children.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -204,9 +205,15 @@ class RemovedImage {
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   static const _key = 'chat_backgrounds_v1';
 
+  /// Changes shown already but not yet written.
+  final _pending = <ChatBackgrounds Function(ChatBackgrounds)>[];
+  bool _writing = false;
+
   @override
-  ChatBackgrounds build() {
-    final raw = ref.watch(prefsProvider).getString(_key);
+  ChatBackgrounds build() => _read(ref.watch(prefsProvider));
+
+  static ChatBackgrounds _read(SharedPreferences prefs) {
+    final raw = prefs.getString(_key);
     if (raw == null) return const ChatBackgrounds();
     try {
       return ChatBackgrounds.fromJson(jsonDecode(raw));
@@ -215,21 +222,58 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     }
   }
 
-  void _save(ChatBackgrounds next) {
-    state = next;
-    unawaited(
-      ref.read(prefsProvider).setString(_key, jsonEncode(next.toJson())),
-    );
+  /// Shows [change] at once and writes it to the setting as it is on disk:
+  /// another Hardline window may have added pictures since this one read it,
+  /// and writing this window's copy back would lose them.
+  void _change(ChatBackgrounds Function(ChatBackgrounds current) change) {
+    state = change(state);
+    _pending.add(change);
+    if (!_writing) unawaited(_write(ref.read(prefsProvider)));
+  }
+
+  Future<void> _write(SharedPreferences prefs) async {
+    _writing = true;
+    try {
+      while (_pending.isNotEmpty) {
+        try {
+          await prefs.reload();
+        } catch (_) {
+          // What this window knows is better than not saving at all.
+        }
+        var next = _read(prefs);
+        for (final change in _pending) {
+          next = change(next);
+        }
+        _pending.clear();
+        if (ref.mounted) state = next;
+        await prefs.setString(_key, jsonEncode(next.toJson()));
+      }
+    } finally {
+      _writing = false;
+    }
   }
 
   void setGlobal(ChatBackground background) =>
-      _save(state.copyWith(global: background));
+      _change((current) => current.copyWith(global: background));
+
+  /// Gives [id], a room or a space, its own background; null goes back to
+  /// the one it would otherwise have.
+  void setFor(String id, ChatBackground? background) => _change((current) {
+    final overrides = {...current.overrides};
+    if (background == null) {
+      overrides.remove(id);
+    } else {
+      overrides[id] = background;
+    }
+    return current.copyWith(overrides: overrides);
+  });
 
   /// Offers the picture at [path] from now on, everywhere.
-  void addImage(String path) {
-    if (state.images.contains(path)) return;
-    _save(state.copyWith(images: [path, ...state.images]));
-  }
+  void addImage(String path) => _change(
+    (current) => current.images.contains(path)
+        ? current
+        : current.copyWith(images: [path, ...current.images]),
+  );
 
   /// Takes the picture at [path] off the list; the file stays where it is.
   /// What showed it goes back to its default. For [restoreImage], gives what
@@ -238,23 +282,27 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     final before = state;
     final index = before.images.indexOf(path);
     if (index < 0) return null;
-    final global = before.global.showsImage(path);
-    _save(
-      ChatBackgrounds(
-        global: global
-            ? before.global.copyWith(kind: const ChatBackground().kind)
-            : before.global,
+    _change(
+      (current) => ChatBackgrounds(
+        global: current.global.showsImage(path)
+            ? current.global.copyWith(kind: const ChatBackground().kind)
+            : current.global,
         overrides: {
-          for (final MapEntry(:key, :value) in before.overrides.entries)
+          for (final MapEntry(:key, :value) in current.overrides.entries)
             if (!value.showsImage(path)) key: value,
         },
-        images: [...before.images]..removeAt(index),
+        images: [
+          for (final image in current.images)
+            if (image != path) image,
+        ],
       ),
     );
     return RemovedImage._(
       path: path,
       index: index,
-      global: global ? (before.global, state.global) : null,
+      global: before.global.showsImage(path)
+          ? (before.global, state.global)
+          : null,
       overrides: {
         for (final MapEntry(:key, :value) in before.overrides.entries)
           if (value.showsImage(path)) key: value,
@@ -264,34 +312,20 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
 
   /// Takes a [removeImage] back, except where another background has been
   /// chosen since.
-  void restoreImage(RemovedImage removed) {
-    final images = [...state.images];
+  void restoreImage(RemovedImage removed) => _change((current) {
+    final images = [...current.images];
     if (!images.contains(removed.path)) {
       images.insert(removed.index.clamp(0, images.length), removed.path);
     }
     final global = removed.global;
-    _save(
-      ChatBackgrounds(
-        global: global != null && state.global == global.$2
-            ? global.$1
-            : state.global,
-        overrides: {...removed.overrides, ...state.overrides},
-        images: images,
-      ),
+    return ChatBackgrounds(
+      global: global != null && current.global == global.$2
+          ? global.$1
+          : current.global,
+      overrides: {...removed.overrides, ...current.overrides},
+      images: images,
     );
-  }
-
-  /// Gives [id], a room or a space, its own background; null goes back to
-  /// the one it would otherwise have.
-  void setFor(String id, ChatBackground? background) {
-    final overrides = {...state.overrides};
-    if (background == null) {
-      overrides.remove(id);
-    } else {
-      overrides[id] = background;
-    }
-    _save(state.copyWith(overrides: overrides));
-  }
+  });
 }
 
 final chatBackgroundsProvider =

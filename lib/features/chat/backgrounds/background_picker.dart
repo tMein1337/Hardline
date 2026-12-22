@@ -263,8 +263,8 @@ class _YourImagesState extends ConsumerState<_YourImages> {
 
   ScrollController? _scroll;
 
-  /// The last one removed, until this closes or something else is added.
-  RemovedImage? _removed;
+  /// The ones removed since this opened, for Undo: the last one first back.
+  final _removed = <RemovedImage>[];
 
   @override
   void dispose() {
@@ -286,13 +286,9 @@ class _YourImagesState extends ConsumerState<_YourImages> {
   Widget build(BuildContext context) {
     final images = ref.watch(chatBackgroundsProvider.select((b) => b.images));
     final controller = ref.read(chatBackgroundsProvider.notifier);
-    ref.listen(chatBackgroundsProvider.select((b) => b.images), (old, now) {
-      if (old != null && now.length > old.length && _removed != null) {
-        setState(() => _removed = null);
-      }
-    });
-    final removed = _removed;
-    if (images.isEmpty && removed == null) return const SizedBox.shrink();
+    // One that has been added again needs no Undo.
+    _removed.removeWhere((removed) => images.contains(removed.path));
+    if (images.isEmpty && _removed.isEmpty) return const SizedBox.shrink();
     final muted = context.text.timestamp.copyWith(
       color: context.colors.textMuted,
     );
@@ -318,7 +314,7 @@ class _YourImagesState extends ConsumerState<_YourImages> {
                   ),
                 ),
               ),
-              if (removed == null)
+              if (_removed.isEmpty)
                 Text('${images.length}', style: muted)
               else ...[
                 Text(l10n.imageRemoved, style: muted),
@@ -330,10 +326,8 @@ class _YourImagesState extends ConsumerState<_YourImages> {
                     minimumSize: const Size(0, 28),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  onPressed: () {
-                    controller.restoreImage(removed);
-                    setState(() => _removed = null);
-                  },
+                  onPressed: () =>
+                      controller.restoreImage(_removed.removeLast()),
                   child: Text(l10n.undo),
                 ),
               ],
@@ -374,8 +368,9 @@ class _YourImagesState extends ConsumerState<_YourImages> {
                         selected: path == widget.selected,
                         onTap: () => widget.onSelected(path),
                         onRemove: () {
-                          final gone = controller.removeImage(path);
-                          setState(() => _removed = gone);
+                          if (controller.removeImage(path) case final gone?) {
+                            _removed.add(gone);
+                          }
                         },
                       );
                     },
@@ -509,12 +504,14 @@ final backgroundCardRoomProvider =
 
 /// A card to give one room or space its own background.
 ///
-/// It opens beside the card that [context], the room's row, is in: not at the
-/// mouse, which is on the menu entry by now, away from the room.
+/// It opens beside the card that [row], the room's entry, is in: not at the
+/// mouse, which is on the menu entry by now, away from the room. Without a
+/// [row] on screen it does open at the mouse.
 Future<void> showRoomBackgroundCard(
   BuildContext context, {
   required String id,
   required String name,
+  BuildContext? row,
 }) async {
   final open = ProviderScope.containerOf(
     context,
@@ -528,7 +525,7 @@ Future<void> showRoomBackgroundCard(
         context,
         // Three tiles in a row.
         width: 3 * _kTileWidth + 2 * _kTileGap + 2 * _kCardPadding,
-        beside: rowInFloatingCard(context),
+        beside: row != null && row.mounted ? rowInFloatingCard(row) : null,
         builder: (_) => _RoomBackgroundCard(id: id, name: name),
       ),
     );

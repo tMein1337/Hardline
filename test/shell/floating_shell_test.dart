@@ -993,6 +993,30 @@ void main() {
       );
     });
 
+    testWidgets('a room menu still works when its room has scrolled away', (
+      tester,
+    ) async {
+      final others = [
+        for (var i = 0; i < 60; i++)
+          client.addRoom('!other$i:example.org', name: 'Other $i'),
+      ];
+      await pump(tester);
+      final row = find.byKey(const Key('room_tile_$_loose'));
+      expect(row, findsOneWidget);
+      await tester.tap(row, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      for (final room in others) {
+        await room.addTag('m.favourite');
+      }
+      client.synced();
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+
+      await tester.tap(find.byKey(const Key('room_menu_background')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('room_background_card')), findsOneWidget);
+    });
+
     testWidgets('pinned direct chats sit in the dock', (tester) async {
       await pump(
         tester,

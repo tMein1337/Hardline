@@ -14,6 +14,7 @@ import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../support/fake_matrix.dart';
 
@@ -110,6 +111,7 @@ void main() {
     expect(now().global.kind, ChatBackdrop.aurora);
     expect(now().overrides, {'!three:x': b});
     // It is gone after a restart too.
+    await pumpEventQueue();
     expect(open().read(chatBackgroundsProvider).images, ['/b.png']);
 
     // What was chosen in between stays.
@@ -118,6 +120,35 @@ void main() {
     expect(now().images, ['/b.png', '/a.png']);
     expect(now().global, a);
     expect(now().overrides, {'!one:x': a, '!two:x': b, '!three:x': b});
+  });
+
+  test('another window\'s pictures are kept', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    controller.addImage('/a.png');
+    await pumpEventQueue();
+
+    // Written by the other process, below this one's cache.
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode({
+        'images': ['/b.png', '/a.png'],
+      }),
+    );
+    const dots = ChatBackground(kind: ChatBackdrop.dots);
+    controller.setFor('!r:x', dots);
+    expect(container.read(chatBackgroundsProvider).overrides['!r:x'], dots);
+    await pumpEventQueue();
+    final now = container.read(chatBackgroundsProvider);
+    expect(now.images, ['/b.png', '/a.png']);
+    expect(now.overrides['!r:x'], dots);
+    expect(prefs.getString('chat_backgrounds_v1'), jsonEncode(now.toJson()));
   });
 
   testWidgets('a room gets its own background and can go back', (tester) async {
@@ -241,8 +272,18 @@ void main() {
     expect(tile(1), findsNothing);
     expect(own(), isNull);
 
+    // The next one slid under the pointer, and a double click takes it too.
+    await tester.tapAt(
+      tester.getCenter(find.byKey(Key('remove_image_${paths[2]}'))),
+    );
+    await tester.pumpAndSettle();
+    expect(tile(2), findsNothing);
     await tester.tap(find.byKey(const Key('your_images_undo')));
     await tester.pumpAndSettle();
+    expect(tile(2), findsOneWidget);
+    await tester.tap(find.byKey(const Key('your_images_undo')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('your_images_undo')), findsNothing);
     expect(tile(1), findsOneWidget);
     expect(own()!.imagePath, paths[1]);
 
