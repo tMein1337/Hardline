@@ -115,8 +115,29 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     });
   }
 
+  /// Takes over what changed elsewhere (quiet hours set the status, say)
+  /// where nothing was changed here.
+  void _follow(OwnStatus? before, OwnStatus now) {
+    if (!_loaded || before == null) return;
+    if (_kind == before.kind) setState(() => _kind = now.kind);
+    if (_message.text.trim() == before.message.trim() &&
+        before.message != now.message) {
+      _message.text = now.message;
+    }
+  }
+
+  void _followName(String? before, String? now) {
+    if (!_loaded || before == now) return;
+    if (_name.text.trim() == (before ?? '').trim()) _name.text = now ?? '';
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(ownStatusProvider, _follow);
+    ref.listen<String?>(
+      ownProfileProvider.select((profile) => profile.value?.displayName),
+      _followName,
+    );
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final status = ref.watch(ownStatusProvider);

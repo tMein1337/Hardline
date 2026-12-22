@@ -106,6 +106,17 @@ void main() {
     expect(find.byKey(const Key('account_password')), findsOneWidget);
   });
 
+  testWidgets('a status set elsewhere is no unsaved change', (tester) async {
+    final container = await _pumpPane(tester);
+    await tester.pumpAndSettle();
+    await container
+        .read(ownStatusProvider.notifier)
+        .set(const OwnStatus(kind: StatusKind.doNotDisturb, message: 'Asleep'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('account_unsaved')), findsNothing);
+    expect(find.text('Asleep'), findsWidgets);
+  });
+
   testWidgets('Save waits while a picture is still uploading', (tester) async {
     // The controller drops a request that arrives while another runs, so a
     // name saved now would be lost yet reported as saved.

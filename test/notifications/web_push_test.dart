@@ -959,6 +959,23 @@ void main() {
     expect(browser.accounts, isEmpty);
   });
 
+  test('while push.json cannot be had, what was known goes on', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    browser.configFails = true;
+    push.configRead = DateTime.now().subtract(const Duration(hours: 2));
+    browser.waking.add(null);
+    await pumpEventQueue();
+    browser.p256dh = 'p256dh-2';
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.pushers.keys, ['p256dh-2']);
+    browser.shown = [('acc', '!a:x', DateTime.now())];
+    await push.stop();
+    expect(browser.shown, isEmpty);
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+  });
+
   test('coming back asks the server again that did not answer', () async {
     browser.configFails = true;
     final (c, _) = await start();

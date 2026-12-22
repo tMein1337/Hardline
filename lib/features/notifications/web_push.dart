@@ -407,9 +407,9 @@ class WebPushController extends Notifier<WebPushState> {
       if (server.givenUp || _gone(account) || _config != null) return;
       // The homeserver goes on sending to the gateway it knows, so push that
       // is on is still there, to be tidied up after and turned off.
-      if (!state.busy && _statusFor(browser, account) == WebPushStatus.on) {
+      if (!state.busy) {
         state = state.copyWith(
-          status: WebPushStatus.on,
+          status: _shownFor(browser, account),
           showSender: account.sender,
           showText: account.text,
         );
@@ -502,6 +502,7 @@ class WebPushController extends Notifier<WebPushState> {
   Future<void> _withdraw(PushBrowser browser, _Account account) async {
     try {
       await browser.setAccount(account.key, on: false);
+      await browser.closeNotifications((key, _, _) => key == account.key);
     } catch (error) {
       debugPrint('Could not end push in the browser: $error');
     }
@@ -532,6 +533,13 @@ class WebPushController extends Notifier<WebPushState> {
   WebPushStatus get _off =>
       _config == null ? WebPushStatus.unavailable : WebPushStatus.off;
 
+  /// Without a gateway there is only push that is on already.
+  WebPushStatus _shownFor(PushBrowser browser, _Account account) =>
+      switch (_statusFor(browser, account)) {
+        != WebPushStatus.on when _config == null => WebPushStatus.unavailable,
+        final status => status,
+      };
+
   WebPushStatus _statusFor(PushBrowser browser, _Account account) =>
       switch (browser.permission) {
         PushPermission.denied => WebPushStatus.blocked,
@@ -546,15 +554,15 @@ class WebPushController extends Notifier<WebPushState> {
     final account = _account;
     if (browser == null || account == null || state.busy) return;
     if (ref.read(pushConfigProvider).hasError) {
-      return ref.invalidate(pushConfigProvider);
+      // What was known before goes on meanwhile.
+      ref.invalidate(pushConfigProvider);
     }
     // The gateway or its key may be new, and the homeserver may have dropped
     // the pusher: a web app can stay open for weeks.
-    if (DateTime.now().difference(configRead) > const Duration(hours: 1)) {
+    else if (DateTime.now().difference(configRead) > const Duration(hours: 1)) {
       return ref.invalidate(pushConfigProvider);
     }
-    if (_config == null) return;
-    if (_statusFor(browser, account) == state.status) {
+    if (_shownFor(browser, account) == state.status) {
       if (state.status == WebPushStatus.on) {
         unawaited(_checkSubscription(browser, account));
       }
@@ -663,11 +671,6 @@ class WebPushController extends Notifier<WebPushState> {
     }
     await _withdraw(browser, account);
     if (_gone(account)) return;
-    // Without a gateway there is no turning it on again.
-    if (_config == null) {
-      await browser.closeNotifications((key, _, _) => key == account.key);
-      if (_gone(account)) return;
-    }
     state = state.copyWith(busy: false, status: _off);
   }
 
