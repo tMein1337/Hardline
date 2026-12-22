@@ -14,6 +14,7 @@ import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
 import '../emoji_data.dart';
+import '../emoji_shortcodes.dart';
 import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 
@@ -161,14 +162,14 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     );
   }
 
-  void _hoverEmoji(String emoji) {
+  void _hoverEmoji(String emoji, int tone) {
     final entry = emojiEntry(emoji);
-    final label = entry == null ? null : emojiLabel(entry);
     setState(
       () => _hover = (
-        preview: emoji,
-        name: label?.name ?? emoji,
-        detail: label?.shortcode ?? '',
+        preview: withSkinTone(emoji, tone),
+        name: entry == null ? emoji : emojiLabel(entry),
+        // What to type for it in the composer.
+        detail: emojiShortcode(emoji) ?? '',
         mxc: null,
       ),
     );
@@ -299,7 +300,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   for (final emoji in list)
                     _Cell(
                       key: Key('emoji_$emoji'),
-                      onHover: () => _hoverEmoji(withSkinTone(emoji, tone)),
+                      onHover: () => _hoverEmoji(emoji, tone),
                       onTap: () => _pickEmoji(withSkinTone(emoji, tone)),
                       child: Text(
                         withSkinTone(emoji, tone),

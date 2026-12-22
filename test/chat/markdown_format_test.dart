@@ -101,12 +101,15 @@ void main() {
       );
     });
 
-    test('rules, footnotes, spoilers and emoji shortcodes', () {
+    test('rules, footnotes and spoilers', () {
       expect(md('---'), '<hr>');
       expect(md('a[^1]\n\n[^1]: note'), contains('<sup>1</sup>'));
       expect(md('a[^1]\n\n[^1]: note'), isNot(contains('#fn')));
       expect(md('||secret||'), '<span data-mx-spoiler="">secret</span>');
-      expect(md(':rocket:'), '🚀');
+    });
+
+    test('emoji names are left as typed: the composer has replaced them', () {
+      expect(markdownToMatrixHtml(':rocket:'), isNull);
     });
 
     test('inline HTML is allowed, but only the Matrix subset', () {

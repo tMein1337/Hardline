@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -10,6 +11,7 @@ import 'package:hardline/features/chat/message_grouping.dart';
 import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
+import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -232,6 +234,85 @@ void main() {
       await tester.tap(find.byKey(const Key('emoji_picker_stickers')));
       await tester.pump();
       expect(find.textContaining('No sticker packs here'), findsOneWidget);
+    });
+
+    group('writing :name:', () {
+      const field = Key('composer_field');
+      const card = Key('composer_suggestions');
+
+      String text(WidgetTester tester) =>
+          tester.widget<TextField>(find.byKey(field)).controller!.text;
+
+      Future<void> type(WidgetTester tester, String text) async {
+        await tester.enterText(find.byKey(field), text);
+        await tester.pump();
+      }
+
+      testWidgets('offers emoji, moved through and picked by keyboard', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'nice :s');
+        expect(find.byKey(card), findsNothing);
+
+        await type(tester, 'nice :smi');
+        expect(find.byKey(card), findsOneWidget);
+        expect(find.text(':smile:', findRichText: true), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(text(tester), 'nice 😄 ');
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('picks by click and keeps the focus', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        await tester.tap(find.byKey(const Key('emoji_suggestion_smiley')));
+        await tester.pump();
+        expect(text(tester), '😃 ');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+          isTrue,
+        );
+      });
+
+      testWidgets('Escape closes the list and leaves the text', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+        expect(text(tester), ':smi');
+      });
+
+      testWidgets('the second colon replaces it, Backspace brings it back', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'hey :smile');
+        await type(tester, 'hey :smile:');
+        expect(text(tester), 'hey 😄');
+        expect(find.byKey(card), findsNothing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+        expect(text(tester), 'hey :smile:');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+        expect(text(tester), 'hey :smile');
+      });
+
+      testWidgets('uses the skin tone of the picker', (tester) async {
+        await pump(tester);
+        container.read(skinToneProvider.notifier).next();
+        await type(tester, ':+1');
+        await type(tester, ':+1:');
+        expect(text(tester), '👍\u{1F3FB}');
+      });
     });
   });
 }

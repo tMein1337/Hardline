@@ -12,7 +12,6 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
-import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../attachments/attachment_draft_controller.dart';
 import '../attachments/attachment_picker_source.dart';
@@ -33,6 +32,8 @@ import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
 import '../composer_target.dart';
+import '../emoji_data.dart';
+import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
 import '../message_drafts.dart';
@@ -42,11 +43,13 @@ import '../timeline_provider.dart';
 import 'attachment_tray.dart';
 import 'paste_attachment_action.dart';
 import 'reply_preview.dart';
+import 'suggestion_card.dart';
 import '../voice_messages/voice_backends.dart';
 import '../voice_messages/voice_playback.dart';
 import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
 import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 
 /// The message input.
@@ -108,8 +111,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Null whenever the popup is closed, which is most of the time.
   ({String query, int start})? _mention;
 
+  /// The same for the `:…` of an emoji. Never open together with [_mention].
+  ({String query, int start})? _emoji;
+
   /// Which suggestion the arrow keys are on.
-  int _mentionIndex = 0;
+  int _suggestionIndex = 0;
+
+  late final _shortcodes = EmojiShortcodeFormatter(
+    decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
+  );
 
   /// What was in the box before an edit replaced it, given back when the edit
   /// is sent or abandoned. Starting an edit must not cost a half-written
@@ -191,7 +201,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         ref.read(messageDraftsProvider.notifier).set(_scope, draft);
       }
     }
-    _refreshMention();
+    _refreshSuggestions();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
     if (next != null && next != previous) _focus.requestFocus();
@@ -221,7 +231,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// user would describe as leaving the room.
   void _onChanged(String text) {
     _typing?.onChanged(text);
-    _refreshMention();
+    _refreshSuggestions();
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
     if (!ref.read(chatPrefsProvider).keepDrafts) return;
@@ -435,49 +445,115 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     return stageIncoming(ref, roomId: _scope, incoming: found);
   }
 
-  /// Recomputes the completion from the caret, and closes it when there is no
-  /// `@` run under it.
-  void _refreshMention() {
+  /// Recomputes the completion from the caret, and closes it when there is
+  /// neither an `@` nor a `:` run under it.
+  void _refreshSuggestions() {
     final selection = _controller.selection;
     // A range selection is not a caret, and completing into one would replace
     // text somebody had deliberately highlighted.
-    final query = selection.isCollapsed
-        ? mentionQuery(_controller.text, selection.baseOffset)
-        : null;
+    final caret = selection.isCollapsed ? selection.baseOffset : -1;
+    final mention = mentionQuery(_controller.text, caret);
+    final emoji = mention == null ? emojiQuery(_controller.text, caret) : null;
 
-    if (query == _mention) return;
+    if (mention == _mention && emoji == _emoji) return;
     setState(() {
-      _mention = query;
-      _mentionIndex = 0;
+      _mention = mention;
+      _emoji = emoji;
+      _suggestionIndex = 0;
     });
   }
 
-  List<MentionCandidate> get _suggestions {
+  void _closeSuggestions() => setState(() {
+    _mention = null;
+    _emoji = null;
+  });
+
+  List<Suggestion> get _suggestions {
+    if (_mention case final mention?) {
+      return [
+        for (final person in rankMentions(
+          ref.read(mentionCandidatesProvider(widget.roomId)),
+          mention.query,
+        ))
+          Suggestion(
+            leading: MxAvatar(
+              name: person.displayName,
+              seed: person.userId,
+              mxcUri: person.avatarMxc,
+              size: Suggestion.leadingWidth,
+            ),
+            title: TextSpan(text: person.displayName),
+            // The id as well as the name, for the same reason the profile
+            // dialog shows it: two people can share a display name, and
+            // picking the wrong one is silent.
+            detail: person.userId,
+            onPick: () => _acceptMention(person),
+          ),
+      ];
+    }
+    if (_emoji case final emoji?) {
+      final tone = ref.read(skinToneProvider);
+      return [
+        for (final found in suggestEmoji(
+          emoji.query,
+          limit: isPhoneLayout(context) ? 4 : 8,
+        ))
+          Suggestion(
+            key: Key('emoji_suggestion_${found.name}'),
+            leading: Text(
+              withSkinTone(found.emoji, tone),
+              style: const TextStyle(fontSize: 18, height: 1.2),
+              textScaler: TextScaler.noScaling,
+            ),
+            title: highlightMatch(
+              ':${found.name}:',
+              start: found.name.indexOf(emoji.query) + 1,
+              length: emoji.query.length,
+            ),
+            detail: found.others.isEmpty
+                ? null
+                : found.others.map((name) => ':$name:').join(' '),
+            onPick: () => _acceptEmoji(withSkinTone(found.emoji, tone)),
+          ),
+      ];
+    }
+    return const [];
+  }
+
+  void _acceptMention(MentionCandidate candidate) {
     final mention = _mention;
-    if (mention == null) return const [];
-    return rankMentions(
-      ref.read(mentionCandidatesProvider(widget.roomId)),
-      mention.query,
+    if (mention == null) return;
+    _complete(
+      applyMention(
+        text: _controller.text,
+        start: mention.start,
+        cursor: mention.start + 1 + mention.query.length,
+        candidate: candidate,
+      ),
     );
   }
 
-  void _accept(MentionCandidate candidate) {
-    final mention = _mention;
-    if (mention == null) return;
-
-    final result = applyMention(
-      text: _controller.text,
-      start: mention.start,
-      cursor: _controller.selection.baseOffset,
-      candidate: candidate,
+  void _acceptEmoji(String emoji) {
+    final query = _emoji;
+    if (query == null) return;
+    _complete(
+      applyEmoji(
+        text: _controller.text,
+        start: query.start,
+        cursor: query.start + 1 + query.query.length,
+        emoji: emoji,
+      ),
     );
+  }
 
+  void _complete(({String text, int cursor}) result) {
     _controller.value = TextEditingValue(
       text: result.text,
       selection: TextSelection.collapsed(offset: result.cursor),
     );
-    setState(() => _mention = null);
+    _closeSuggestions();
     _onChanged(result.text);
+    _focus.requestFocus();
   }
 
   /// A line break at the cursor, replacing any selection.
@@ -526,28 +602,29 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
-    final suggestions = _mention == null
-        ? const <MentionCandidate>[]
-        : _suggestions;
+    final suggestions = _suggestions;
     if (suggestions.isNotEmpty) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.tab:
         case LogicalKeyboardKey.enter:
-          _accept(suggestions[_mentionIndex.clamp(0, suggestions.length - 1)]);
+          suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
+              .onPick();
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowDown:
           setState(
-            () => _mentionIndex = (_mentionIndex + 1) % suggestions.length,
+            () =>
+                _suggestionIndex = (_suggestionIndex + 1) % suggestions.length,
           );
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowUp:
           setState(
-            () => _mentionIndex =
-                (_mentionIndex - 1 + suggestions.length) % suggestions.length,
+            () => _suggestionIndex =
+                (_suggestionIndex - 1 + suggestions.length) %
+                suggestions.length,
           );
           return KeyEventResult.handled;
         case LogicalKeyboardKey.escape:
-          setState(() => _mention = null);
+          _closeSuggestions();
           return KeyEventResult.handled;
       }
     }
@@ -586,9 +663,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final attachments = ref.watch(roomAttachmentsProvider(_scope));
     final blocked = attachments.any((attachment) => !attachment.isValid);
 
-    final suggestions = _mention == null
-        ? const <MentionCandidate>[]
-        : _suggestions;
+    final suggestions = _suggestions;
 
     final target = ref.watch(composerTargetProvider(_scope));
     ref.listen<ComposerTarget?>(
@@ -628,6 +703,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           focusNode: _focus,
           autofocus: widget.autofocus,
           onChanged: _onChanged,
+          inputFormatters: [_shortcodes],
           style: context.text.inputText,
           maxLines: 8,
           minLines: 1,
@@ -663,7 +739,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   Widget _floatingCard(
     BuildContext context,
     ComposerTarget? target,
-    List<MentionCandidate> suggestions,
+    List<Suggestion> suggestions,
     List<PendingAttachment> attachments,
     bool blocked,
   ) {
@@ -711,10 +787,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (suggestions.isNotEmpty)
-          _MentionList(
+          SuggestionCard(
+            key: const Key('composer_suggestions'),
+            header: _emoji == null ? null : l10n.emoji,
             suggestions: suggestions,
-            selected: _mentionIndex.clamp(0, suggestions.length - 1),
-            onPick: _accept,
+            selected: _suggestionIndex.clamp(0, suggestions.length - 1),
           ),
         FloatingCard(
           key: const Key('composer_card'),
@@ -965,90 +1042,5 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final text = data?.text;
     if (!mounted || text == null || text.isEmpty) return;
     _insert(text);
-  }
-}
-
-/// The `@` completion, drawn above the composer.
-///
-/// Keyboard-first: the arrow keys move the highlight and Tab or Enter accepts,
-/// which is what people type without being told. Clicking works too, for the
-/// people who look.
-class _MentionList extends StatelessWidget {
-  const _MentionList({
-    required this.suggestions,
-    required this.selected,
-    required this.onPick,
-  });
-
-  final List<MentionCandidate> suggestions;
-  final int selected;
-  final ValueChanged<MentionCandidate> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
-        color: colors.floatingSurface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.divider),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, candidate) in suggestions.indexed)
-            Hoverable(
-              onTap: () => onPick(candidate),
-              builder: (context, hovered) => Container(
-                color: index == selected
-                    ? colors.cardSelected
-                    : hovered
-                    ? colors.listItemHover
-                    : Colors.transparent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  children: [
-                    MxAvatar(
-                      name: candidate.displayName,
-                      seed: candidate.userId,
-                      mxcUri: candidate.avatarMxc,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        candidate.displayName,
-                        style: context.text.messageBody,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // The id as well as the name, for the same reason the
-                    // profile dialog shows it: two people can share a display
-                    // name, and picking the wrong one is silent.
-                    Flexible(
-                      child: Text(
-                        candidate.userId,
-                        style: context.text.timestamp,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
   }
 }

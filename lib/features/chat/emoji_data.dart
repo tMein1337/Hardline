@@ -427,17 +427,12 @@ List<String> searchEmoji(String query) {
   ];
 }
 
-/// What the picker shows for [entry] on hover: a name and a shortcode, both
-/// from its first keywords.
-({String name, String shortcode}) emojiLabel(EmojiEntry entry) {
-  final words = entry.keywords.split(' ');
-  final first = words.first;
-  return (
-    name: first.isEmpty
-        ? entry.emoji
-        : first[0].toUpperCase() + first.substring(1),
-    shortcode: ':${first.replaceAll(' ', '_')}:',
-  );
+/// The name the picker shows for [entry] on hover: its first keyword.
+String emojiLabel(EmojiEntry entry) {
+  final first = entry.keywords.split(' ').first;
+  return first.isEmpty
+      ? entry.emoji
+      : first[0].toUpperCase() + first.substring(1);
 }
 
 /// The keyword entry for [emoji], if the picker knows it.

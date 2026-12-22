@@ -6,9 +6,11 @@
 // The whole of GitHub-flavoured Markdown — headings, emphasis, strikethrough,
 // inline code and fenced blocks with a language, quotes, ordered, unordered
 // and task lists, tables, links, autolinks, images, rules, footnotes and
-// GitHub's alert blocks — plus inline HTML, `:shortcode:` emoji and
-// `||spoilers||`, which Element and most other clients send too, and
-// `$$LaTeX$$`.
+// GitHub's alert blocks — plus inline HTML and `||spoilers||`, which Element
+// and most other clients send too, and `$$LaTeX$$`.
+//
+// Not `:shortcode:` emoji: the composer turns those into emoji as they are
+// typed, and one still there is meant as text.
 //
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
@@ -72,7 +74,6 @@ final _extensions = md.ExtensionSet(
   [
     md.InlineHtmlSyntax(),
     md.StrikethroughSyntax(),
-    md.EmojiSyntax(),
     md.AutolinkExtensionSyntax(),
   ],
 );
