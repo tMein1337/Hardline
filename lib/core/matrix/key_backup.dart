@@ -17,28 +17,50 @@ bool isLocked(Event event) =>
     event.type == EventTypes.Encrypted &&
     event.content['can_request_session'] == true;
 
+/// When each key was last asked for, so that opening a room again and again
+/// does not ask for keys the backup does not have every time.
+final _asked = Expando<Map<(String, String), DateTime>>();
+const _askAgainAfter = Duration(minutes: 5);
+
 /// Fetches the keys of the [locked] messages from the key backup, each key
-/// once. What arrives is announced by `Room.onSessionKeyReceived`.
+/// once. What arrives is announced by `Room.onSessionKeyReceived`. False when
+/// the backup could not be opened or reached, so that nothing was asked for.
 ///
 /// Asks even when the SDK has asked for the same key before: it does so only
 /// once per start, also when this session could not open the backup yet, and
 /// not at all before it knows that this session is verified.
-Future<void> requestFromBackup(Iterable<Event> locked) async {
+Future<bool> requestFromBackup(Iterable<Event> locked) async {
+  try {
+    return await _requestFromBackup(locked);
+  } catch (error) {
+    debugPrint('Could not ask the key backup: $error');
+    return false;
+  }
+}
+
+Future<bool> _requestFromBackup(Iterable<Event> locked) async {
   final wanted = <(String, String), Event>{
     for (final event in locked)
       if (isLocked(event))
         if (event.content.tryGet<String>('session_id') case final session?)
           (event.room.id, session): event,
   };
-  if (wanted.isEmpty) return;
-  final keyManager = wanted.values.first.room.client.encryption?.keyManager;
-  if (keyManager == null || !await keyManager.isCached()) return;
-  try {
-    // Every request needs this, and each would fetch it for itself.
-    await keyManager.getRoomKeysBackupInfo();
-  } catch (error) {
-    debugPrint('Could not reach the key backup: $error');
-    return;
+  if (wanted.isEmpty) return true;
+  final client = wanted.values.first.room.client;
+  final asked = _asked[client] ??= {};
+  final now = DateTime.now();
+  wanted.removeWhere((key, _) {
+    final last = asked[key];
+    return last != null && now.difference(last) < _askAgainAfter;
+  });
+  if (wanted.isEmpty) return true;
+
+  final keyManager = client.encryption?.keyManager;
+  if (keyManager == null || !await keyManager.isCached()) return false;
+  // Every request needs this, and each would fetch it for itself.
+  await keyManager.getRoomKeysBackupInfo();
+  for (final key in wanted.keys) {
+    asked[key] = now;
   }
 
   final entries = wanted.entries.toList();
@@ -54,6 +76,7 @@ Future<void> requestFromBackup(Iterable<Event> locked) async {
         ),
     ]);
   }
+  return true;
 }
 
 /// Sends the keys that are not in the key backup yet, all of them.
@@ -62,7 +85,6 @@ Future<void> requestFromBackup(Iterable<Event> locked) async {
 /// Returns false when some could not be sent.
 Future<bool> backUpRemainingKeys(Client client) async {
   final keyManager = client.encryption?.keyManager;
-  if (keyManager == null) return true;
 
   Future<Set<String>> next() async => {
     for (final key in await client.database.getInboundGroupSessionsToUpload())
@@ -72,6 +94,7 @@ Future<bool> backUpRemainingKeys(Client client) async {
   try {
     var waiting = await next();
     while (waiting.isNotEmpty) {
+      if (keyManager == null) return false;
       // Reports no errors: a batch that is still there was not sent.
       await keyManager.uploadInboundGroupSessions();
       final left = await next();

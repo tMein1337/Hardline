@@ -349,12 +349,16 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
 
 /// Joins this session to cross-signing that already exists elsewhere.
 ///
-/// Returns true when the session ends up signed. [client]: another account's
-/// than the one that is open.
+/// Returns true when the session ends up signed.
+///
+/// [signingOut]: the account this is for when it is about to be signed out,
+/// which need not be the one that is open. [onUnlocking] is called once a key
+/// was entered.
 Future<bool> unlockWithRecoveryKey(
   BuildContext context,
   WidgetRef ref, {
-  Client? client,
+  Client? signingOut,
+  VoidCallback? onUnlocking,
 }) async {
   // Captured before the prompt: everything after it is across an async gap.
   final messenger = ScaffoldMessenger.of(context);
@@ -368,15 +372,16 @@ Future<bool> unlockWithRecoveryKey(
   if (key == null || key.isEmpty) return false;
 
   final setup = EncryptionSetup(
-    client: client ?? ref.read(clientProvider),
+    client: signingOut ?? ref.read(clientProvider),
     // Neither is reachable from `selfSign`; it reads secret storage and signs,
     // touching no endpoint that re-authenticates.
     askPassword: () async => null,
     askRecoveryKey: () async => null,
   );
 
+  onUnlocking?.call();
   try {
-    await setup.signInWithRecoveryKey(key);
+    await setup.signInWithRecoveryKey(key, fetchKeys: signingOut == null);
     ref.invalidate(encryptionStatusProvider);
     messenger.showSnackBar(SnackBar(content: Text(l10n.sessionNowVerified)));
     return true;

@@ -115,7 +115,10 @@ class TimelineController extends ChangeNotifier {
   /// Fires when this session can open the key backup, e.g. after the recovery
   /// key was entered; see [_onSecretStored].
   StreamSubscription<String>? _secretSub;
-  bool _askedBackup = false;
+
+  /// The backup can be opened, but was not reached yet: [_onSync] tries again.
+  bool _backupPending = false;
+  bool _askingBackup = false;
 
   /// Threads that were opened, whose roots must outlive [_window].
   final _openedThreads = <String>{};
@@ -375,6 +378,7 @@ class TimelineController extends ChangeNotifier {
   /// reading that here sees the new state.
   void _onSync(SyncUpdate sync) {
     if (_disposed) return;
+    if (_backupPending) unawaited(_askBackup());
     // The SDK drops what it has loaded when a sync leaves a gap. The window
     // keeps its messages up to the gap, which [loadNewer] then fills.
     final arrived = sync.rooms?.join?[roomId]?.timeline;
@@ -1336,24 +1340,40 @@ class TimelineController extends ChangeNotifier {
     };
     if (locked.isEmpty) return;
     bool wanted(Event event) => locked.contains(event.eventId);
-    await client.database.transaction(
-      () => _decryptEvents(live, wanted, store: true),
-    );
-    // Until the SDK knows that this session is verified, it asks for nothing.
-    if (_disposed || !client.isUnknownSession) return;
+    try {
+      await client.database.transaction(
+        () => _decryptEvents(live, wanted, store: true),
+      );
+    } catch (error) {
+      // The messages are loaded; they only stay locked.
+      debugPrint('Could not decrypt older messages in $roomId: $error');
+    }
+    if (_disposed) return;
     unawaited(requestFromBackup(_lockedIn(live).where(wanted)));
   }
 
   /// Asks for the keys of everything loaded once the key backup can be
   /// opened. Nothing else would before the room is opened again.
   Future<void> _onSecretStored() async {
-    if (_askedBackup) return;
-    final cached = await client.encryption?.keyManager.isCached() ?? false;
-    if (!cached || _askedBackup || _disposed) return;
-    _askedBackup = true;
-    await requestFromBackup([
+    try {
+      final open = await client.encryption?.keyManager.isCached() ?? false;
+      if (!open || _disposed) return;
+    } catch (error) {
+      debugPrint('Could not look for the backup key: $error');
+      return;
+    }
+    _backupPending = true;
+    await _askBackup();
+  }
+
+  Future<void> _askBackup() async {
+    if (_askingBackup || _disposed) return;
+    _askingBackup = true;
+    final reached = await requestFromBackup([
       for (final timeline in {?_window, ?_live}) ..._lockedIn(timeline),
     ]);
+    _askingBackup = false;
+    if (reached) _backupPending = false;
   }
 
   /// What [timeline] holds undecrypted, edits of its messages included.

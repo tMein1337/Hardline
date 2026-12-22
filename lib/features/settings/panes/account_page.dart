@@ -425,28 +425,23 @@ class _AccountRow extends ConsumerWidget {
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
+        // Before any wait: this row can be gone after it.
+        final actions = ref.read(accountActionsProvider.notifier);
+        final confirmKeys = confirmKeysFrom(context);
         if (current) {
           final choice = await confirmSignOut(context);
           if (choice == null || !context.mounted) return;
-          final client = ref.read(clientProvider);
-          if (!await confirmKeysBackedUp(context, client)) return;
-          if (!context.mounted) return;
-          Navigator.of(context).pop();
-          await ref
-              .read(accountActionsProvider.notifier)
-              .signOutActive(keepSettings: choice.keepSettings);
+          if (!await confirmKeys(ref.read(clientProvider))) return;
+          if (context.mounted) Navigator.of(context).pop();
+          await actions.signOutActive(keepSettings: choice.keepSettings);
         } else {
           final choice = await confirmSignOut(context, account: entry.label);
           if (choice == null) return;
-          await ref
-              .read(accountActionsProvider.notifier)
-              .signOutOther(
-                entry.storageKey,
-                keepSettings: choice.keepSettings,
-                confirmKeys: (client) async =>
-                    context.mounted &&
-                    await confirmKeysBackedUp(context, client),
-              );
+          await actions.signOutOther(
+            entry.storageKey,
+            keepSettings: choice.keepSettings,
+            confirmKeys: confirmKeys,
+          );
         }
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),

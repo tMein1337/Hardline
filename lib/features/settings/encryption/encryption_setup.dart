@@ -420,7 +420,13 @@ class EncryptionSetup {
   /// `selfSign` unlocks secret storage, caches the cross-signing private keys,
   /// marks the master key verified and signs **this device** with the
   /// self-signing key. That last signature is the one other clients read.
-  Future<void> signInWithRecoveryKey(String recoveryKey) async {
+  ///
+  /// [fetchKeys]: also get the keys of the room list's last messages, in the
+  /// background. Not for a session that is about to end.
+  Future<void> signInWithRecoveryKey(
+    String recoveryKey, {
+    bool fetchKeys = true,
+  }) async {
     final key = recoveryKey.trim();
     if (key.isEmpty) {
       throw EncryptionSetupException(l10n.enterRecoveryKey);
@@ -432,9 +438,11 @@ class EncryptionSetup {
       await handle.unlock(keyOrPassphrase: key, postUnlock: false);
       await handle.maybeCacheAll();
       // For the room list; an open chat asks for its own.
-      unawaited(
-        requestFromBackup([for (final room in client.rooms) ?room.lastEvent]),
-      );
+      if (fetchKeys) {
+        unawaited(
+          requestFromBackup([for (final room in client.rooms) ?room.lastEvent]),
+        );
+      }
       await encryption.crossSigning.selfSign(openSsss: handle);
       await _cacheMasterKeyFrom(handle);
     } on InvalidPassphraseException {

@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -13,26 +14,35 @@ import '../../../theme/theme_context.dart';
 import 'encryption_setup_dialog.dart';
 import 'room_keys_card.dart';
 
-/// Backs up the room keys of [client] that signing out would delete, and asks
-/// when that fails. False: stay signed in.
-Future<bool> confirmKeysBackedUp(BuildContext context, Client client) async {
-  try {
-    if (client.encryption == null) return true;
-    final waiting = await client.database.getInboundGroupSessionsToUpload();
-    if (waiting.isEmpty) return true;
-  } catch (error) {
-    // A store that cannot be read has no keys to save, and must not keep
-    // anyone signed in.
-    debugPrint('Could not look for keys to back up: $error');
-    return true;
-  }
-  if (!context.mounted) return false;
-  return await showDialog<bool>(
-        context: context,
-        builder: (_) => SignOutKeysDialog(client: client),
-      ) ??
-      false;
+/// Backs up the room keys of an account that signing out would delete, and
+/// asks when that fails. False: stay signed in.
+typedef ConfirmKeys = Future<bool> Function(Client client);
+
+/// A [ConfirmKeys] that asks in the window of [context], also when what was
+/// open there is closed by then.
+ConfirmKeys confirmKeysFrom(BuildContext context) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return (client) async {
+    try {
+      final waiting = await client.database.getInboundGroupSessionsToUpload();
+      if (waiting.isEmpty) return true;
+    } catch (error) {
+      // A store that cannot be read has no keys to save, and must not keep
+      // anyone signed in.
+      debugPrint('Could not look for keys to back up: $error');
+      return true;
+    }
+    if (!navigator.mounted) return false;
+    return await showDialog<bool>(
+          context: navigator.context,
+          builder: (_) => SignOutKeysDialog(client: client),
+        ) ??
+        false;
+  };
 }
+
+/// Like the card on the Sessions page: a browser cannot encrypt the file.
+const _canExport = !kIsWeb;
 
 enum _Step { saving, failed, exported }
 
@@ -62,26 +72,49 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
     unawaited(_save());
   }
 
+  /// Whether this dialog is still open, and not on its way out after Cancel.
+  bool get _open => mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  Future<bool> _canOpenBackup() async {
+    try {
+      return await widget.client.encryption?.keyManager.isCached() ?? false;
+    } catch (error) {
+      debugPrint('Could not look for the backup key: $error');
+      return false;
+    }
+  }
+
   Future<void> _save() async {
     setState(() => _step = _Step.saving);
     final saved = await backUpRemainingKeys(widget.client);
-    final open = await widget.client.encryption?.keyManager.isCached() ?? false;
-    if (!mounted) return;
+    final backupOpen = await _canOpenBackup();
+    if (!mounted || !_open) return;
     if (saved) {
-      Navigator.of(context).pop(true);
+      // Not a pop: something else can have opened above.
+      Navigator.of(context).removeRoute(ModalRoute.of(context)!, true);
       return;
     }
     setState(() {
-      _backupOpen = open;
+      _backupOpen = backupOpen;
       _step = _Step.failed;
     });
   }
 
   Future<void> _unlock() async {
-    if (await unlockWithRecoveryKey(context, ref, client: widget.client) &&
-        mounted) {
-      await _save();
-    }
+    await unlockWithRecoveryKey(
+      context,
+      ref,
+      signingOut: widget.client,
+      onUnlocking: () {
+        if (mounted) setState(() => _busy = l10n.backingUpKeys);
+      },
+    );
+    // Also after a failure: the backup can be open although signing the
+    // session did not work.
+    final backupOpen = await _canOpenBackup();
+    if (!_open) return;
+    setState(() => _busy = null);
+    if (backupOpen) await _save();
   }
 
   Future<void> _export() async {
@@ -180,11 +213,12 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
                   children: [
                     cancel,
                     if (_backupOpen || canUnlock) ...[
-                      OutlinedButton(
-                        key: const Key('sign_out_keys_export'),
-                        onPressed: _export,
-                        child: Text(l10n.exportKeys),
-                      ),
+                      if (_canExport)
+                        OutlinedButton(
+                          key: const Key('sign_out_keys_export'),
+                          onPressed: _export,
+                          child: Text(l10n.exportKeys),
+                        ),
                       FilledButton(
                         key: const Key('sign_out_keys_retry'),
                         onPressed: canUnlock ? _unlock : _save,
@@ -194,7 +228,7 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
                               : l10n.tryAgain,
                         ),
                       ),
-                    ] else
+                    ] else if (_canExport)
                       FilledButton(
                         key: const Key('sign_out_keys_export'),
                         onPressed: _export,

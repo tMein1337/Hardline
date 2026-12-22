@@ -432,12 +432,16 @@ class AccountActions extends Notifier<AccountActionState> {
         storageKey: storageKey,
         storePassphrase: ref.read(devicePassphraseProvider),
       );
+      // Until the answer is in, nothing may be deleted.
+      var stay = confirmKeys != null;
       try {
-        await client.init(waitForFirstSync: false);
-        if (confirmKeys != null && !await confirmKeys(client)) {
-          state = const AccountActionState();
-          return;
+        try {
+          await client.init(waitForFirstSync: false);
+        } finally {
+          // Also for an account that does not start: its keys can be there.
+          stay = confirmKeys != null && !await confirmKeys(client);
         }
+        if (stay) return;
         await _settleSettings(client, keepSettings: keepSettings);
         await _backUpKeys(client);
         await client.logout();
@@ -445,7 +449,10 @@ class AccountActions extends Notifier<AccountActionState> {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
       } finally {
         await disposeAccountClient(client, storageKey);
+        // Only now can the account be opened again.
+        if (stay) state = const AccountActionState();
       }
+      if (stay) return;
       // Whatever happened above, nothing plain is left behind.
       if (!keepSettings) {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);

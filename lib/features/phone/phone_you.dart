@@ -93,13 +93,13 @@ class PhoneYouTab extends ConsumerWidget {
             label: l10n.logOut,
             color: colors.danger,
             onTap: () async {
-              final choice = await confirmSignOut(context);
-              if (choice == null || !context.mounted) return;
+              // Before any wait: a wider window replaces this page.
+              final actions = ref.read(accountActionsProvider.notifier);
               final client = ref.read(clientProvider);
-              if (!await confirmKeysBackedUp(context, client)) return;
-              await ref
-                  .read(accountActionsProvider.notifier)
-                  .signOutActive(keepSettings: choice.keepSettings);
+              final confirmKeys = confirmKeysFrom(context);
+              final choice = await confirmSignOut(context);
+              if (choice == null || !await confirmKeys(client)) return;
+              await actions.signOutActive(keepSettings: choice.keepSettings);
             },
           ),
         ),

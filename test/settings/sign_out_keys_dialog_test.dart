@@ -100,7 +100,7 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async =>
-                    answers.add(await confirmKeysBackedUp(context, client)),
+                    answers.add(await confirmKeysFrom(context)(client)),
                 child: const Text('ask'),
               ),
             ),

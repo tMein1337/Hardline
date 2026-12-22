@@ -162,11 +162,10 @@ Future<bool> exportRoomKeysToFile(
   );
   if (passphrase == null) return false;
 
-  final path = await chooseSaveLocation(suggestedName: 'hardline-keys.txt');
-  if (path == null) return false;
-
-  onBusy(l10n.encryptingKeys);
   try {
+    final path = await chooseSaveLocation(suggestedName: 'hardline-keys.txt');
+    if (path == null) return false;
+    onBusy(l10n.encryptingKeys);
     final export = await exportRoomKeys(client, passphrase);
     await writeChosenText(path, export.file);
     messenger.showSnackBar(

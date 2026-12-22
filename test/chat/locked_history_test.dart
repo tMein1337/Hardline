@@ -208,6 +208,31 @@ void main() {
       controller.dispose();
     });
 
+    test('a backup that cannot be reached is asked again', () async {
+      putInBackup(await receiveLocked(30));
+      final ssss = client.encryption!.ssss.open();
+      await ssss.unlock(keyOrPassphrase: _recoveryKey, postUnlock: false);
+      await ssss.maybeCacheAll();
+      final events = (await client.database.getEventList(
+        client.getRoomById(_roomId)!,
+      )).where(isLocked).toList();
+      expect(events, hasLength(30));
+
+      final api = FakeMatrixApi.currentApi!.api['GET']!;
+      const version = '/client/v3/room_keys/version';
+      final info = api[version];
+      api[version] = (_) => throw const SocketException('offline');
+      expect(await requestFromBackup(events), isFalse);
+
+      api[version] = info!;
+      expect(await requestFromBackup(events), isTrue);
+      final key = client.encryption!.keyManager.getInboundGroupSession(
+        _roomId,
+        events.first.content['session_id']! as String,
+      );
+      expect(key?.isValid, isTrue);
+    });
+
     group('keys that are not backed up yet', () {
       Future<Set<String>> receiveKeys() async {
         final ids = <String>{};
