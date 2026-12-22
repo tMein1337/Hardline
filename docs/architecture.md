@@ -223,6 +223,18 @@ runner, which remembers how much it added and leaves that out of the saved
 frame. Which rooms had a window is kept in the same store, for the setting
 that reopens them at the next start.
 
+## First-start tour
+
+`features/shell/floating/first_start_tour.dart` holds the whole tour.
+
+- **Targets:** a widget a step explains is wrapped in `TourTarget`. The
+  `TourLayer` over the shell finds it, puts the card beside it and leaves it
+  lit in a mask over everything else.
+- **Nothing under the mask reacts** while the tour runs: clicks and hover stop
+  at the mask, `ExcludeFocus` keeps the cards and the chat from taking the
+  keyboard, and `AppShortcuts` swallows the app's hotkeys. Skip or Esc ends it.
+  Incoming calls and dialogs are above the mask and keep working.
+
 ## Theme
 
 Widgets never name a colour or size. They read roles through `context.colors`,
