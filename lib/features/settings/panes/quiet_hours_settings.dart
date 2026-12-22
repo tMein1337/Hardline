@@ -11,6 +11,7 @@ import '../../common/hoverable.dart';
 import '../../notifications/quiet_hours.dart';
 import '../../phone/phone_layout.dart';
 import '../widgets/settings_layout.dart';
+import '../widgets/settings_menu_button.dart';
 
 /// Settings › Notifications › Quiet hours: a weekly span that switches to "Do not
 /// disturb" by itself.
@@ -129,7 +130,6 @@ class _TimeDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final times = {
       for (var minutes = 0; minutes < 24 * 60; minutes += 30)
         Duration(minutes: minutes),
@@ -139,30 +139,14 @@ class _TimeDropdown extends StatelessWidget {
       DateTime(2000, 1, 1, time.inHours, time.inMinutes % 60),
     );
     return SizedBox(
-      width: 110,
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<Duration>(
-          isExpanded: true,
-          isDense: !isPhoneLayout(context),
-          dropdownColor: colors.floatingSurface,
-          menuMaxHeight: 320,
-          value: value,
-          items: [
-            for (final time in times)
-              DropdownMenuItem(
-                value: time,
-                child: Text(
-                  label(time),
-                  style: context.text.messageBody.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-          ],
-          onChanged: (time) {
-            if (time != null) onChanged(time);
-          },
-        ),
+      width: 120,
+      child: SettingsMenuButton<Duration>(
+        expanded: true,
+        menuWidth: 120,
+        values: times,
+        selected: value,
+        labelOf: label,
+        onChanged: onChanged,
       ),
     );
   }

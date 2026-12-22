@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/settings/panes/chat_pane.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
 import 'package:hardline/features/settings/settings_section.dart';
@@ -72,6 +73,38 @@ void main() {
     expect(
       find.byKey(const Key('notifications_preview_quiet')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('a quiet hours time is picked from a menu opened at it', (
+    tester,
+  ) async {
+    await pump(tester, const NotificationsPane());
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('quiet_hours_start'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    // The whole day does not fit: the menu is scrolled to the current time.
+    final menu = find.byType(ContextMenuCard);
+    expect(tester.getSize(menu).height, lessThanOrEqualTo(320));
+    final tick = tester.getCenter(find.byIcon(Icons.check));
+    expect(tester.getRect(menu).contains(tick), isTrue);
+
+    final row = find.ancestor(
+      of: find.byIcon(Icons.check),
+      matching: find.byType(ContextMenuRow),
+    );
+    final before = tester.widget<ContextMenuRow>(row).action.label;
+    // The next half hour, one row down.
+    await tester.tapAt(tick + const Offset(0, 32));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(
+      find.descendant(of: button, matching: find.text(before)),
+      findsNothing,
     );
   });
 
