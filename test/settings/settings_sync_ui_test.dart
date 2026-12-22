@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/settings/sync/settings_sync.dart';
+import 'package:hardline/features/settings/sync/settings_sync_ui.dart';
+import 'package:hardline/features/settings/sync/sync_items.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeSync extends SettingsSync {
+  _FakeSync(this.initial, {this.different = false});
+
+  final SettingsSyncState initial;
+  final bool different;
+  final calls = <String>[];
+
+  @override
+  SettingsSyncState build() => initial;
+
+  @override
+  Future<bool> differs() async => different;
+
+  @override
+  bool get canUndo => true;
+
+  @override
+  Future<void> turnOn({required bool useCopy}) async {
+    calls.add('on $useCopy');
+    state = SettingsSyncState(
+      verified: true,
+      on: true,
+      groups: {
+        for (final group in SyncGroup.values)
+          if (group.onByDefault) group,
+      },
+      changedAt: DateTime(2026, 12, 1, 14, 2),
+      changedBy: 'Hardline (NixOS)',
+    );
+  }
+
+  @override
+  Future<void> turnOff() async {
+    calls.add('off');
+    state = const SettingsSyncState(verified: true);
+  }
+
+  @override
+  Future<void> undo() async => calls.add('undo');
+
+  @override
+  Future<void> setGroup(SyncGroup group, bool on) async =>
+      calls.add('${group.name} $on');
+
+  @override
+  Future<void> deleteCopy() async => calls.add('delete');
+}
+
+void main() {
+  Future<void> show(
+    WidgetTester tester,
+    _FakeSync sync, [
+    Widget? child,
+  ]) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          settingsSyncProvider.overrideWith(() => sync),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: child ?? const SettingsSyncSection(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('an unverified session offers to verify, not to sync', (
+    tester,
+  ) async {
+    await show(tester, _FakeSync(const SettingsSyncState()));
+    expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
+    expect(find.byKey(const Key('settings_sync')), findsNothing);
+  });
+
+  testWidgets('switches on without a question when nothing differs', (
+    tester,
+  ) async {
+    final sync = _FakeSync(const SettingsSyncState(verified: true));
+    await show(tester, sync);
+    expect(find.byKey(const Key('settings_sync_what')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on true']);
+    expect(find.textContaining('Hardline (NixOS)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_hotkeys')));
+    expect(sync.calls.last, 'hotkeys true');
+
+    await tester.tap(find.byKey(const Key('settings_sync_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_delete_confirm')));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'delete');
+  });
+
+  testWidgets('asks whose settings to keep when they differ', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(verified: true),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+    expect(find.text("Use this computer's"), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_sync_ask_no')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on false']);
+  });
+
+  testWidgets('the question after signing in: both answers', (tester) async {
+    final sync = _FakeSync(const SettingsSyncState(verified: true, ask: true));
+    await show(
+      tester,
+      sync,
+      Consumer(
+        builder: (context, ref, _) => TextButton(
+          onPressed: () => askAboutSyncedSettings(context, ref),
+          child: const Text('ask'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on true']);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'undo');
+
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not on this computer'));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'off');
+  });
+}

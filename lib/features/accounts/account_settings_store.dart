@@ -16,6 +16,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../activity/activity_prefs_controller.dart';
 import '../people/own_status.dart';
+import '../settings/sync/sync_store.dart';
 import '../shell/floating/pinned_dms.dart';
 import '../voice/voice_prefs_controller.dart';
 import 'account_registry.dart';
@@ -50,6 +51,7 @@ Future<void> deleteAccountSettings(
   SharedPreferences prefs,
   String userId,
 ) async {
+  await forgetSync(prefs, userId);
   for (final key in [...accountSettingKeys(prefs, userId), _keptKey(userId)]) {
     await prefs.remove(key);
   }
@@ -99,13 +101,14 @@ Future<void> keepAccountSettings(
   Client client,
   String userId,
 ) async {
+  await forgetSync(prefs, userId);
   final keys = accountSettingKeys(prefs, userId);
   if (keys.isEmpty) return;
   final plain = <String, Object?>{
     for (final key in keys) key.substring(0, key.indexOf(':')): prefs.get(key),
   };
   final secret = _random(32);
-  final sealed = _seal(secret, utf8.encode(jsonEncode(plain)));
+  final sealed = sealBytes(secret, utf8.encode(jsonEncode(plain)));
   await client.setAccountData(userId, kKeptSettingsType, {
     'v': 1,
     'key': base64Encode(secret),
@@ -139,7 +142,9 @@ Future<bool> restoreAccountSettings(
     return false;
   }
   final plain =
-      jsonDecode(utf8.decode(_open(base64Decode(key), base64Decode(stored))))
+      jsonDecode(
+            utf8.decode(openBytes(base64Decode(key), base64Decode(stored))),
+          )
           as Map<String, Object?>;
   for (final MapEntry(key: prefix, :value) in plain.entries) {
     if (!kPerAccountPrefixes.contains(prefix)) continue;
@@ -171,7 +176,7 @@ Uint8List _random(int length) {
 const _nonceLength = 12;
 
 /// AES-256-GCM; the nonce goes in front.
-Uint8List _seal(Uint8List key, List<int> plain) {
+Uint8List sealBytes(Uint8List key, List<int> plain) {
   final nonce = _random(_nonceLength);
   final cipher = GCMBlockCipher(AESEngine())
     ..init(true, AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)));
@@ -181,7 +186,8 @@ Uint8List _seal(Uint8List key, List<int> plain) {
   ]);
 }
 
-Uint8List _open(Uint8List key, Uint8List sealed) {
+/// Opens what [sealBytes] made; throws if it was changed or [key] is another.
+Uint8List openBytes(Uint8List key, Uint8List sealed) {
   final cipher = GCMBlockCipher(AESEngine())
     ..init(
       false,

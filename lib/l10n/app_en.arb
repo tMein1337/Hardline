@@ -4829,5 +4829,70 @@
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "settingsSync": "Settings sync",
+  "syncSettings": "Sync settings",
+  "syncSettingsHint": "The same settings wherever you use Hardline.",
+  "syncVerifyFirst": "Verify this session first.",
+  "syncUpToDate": "Up to date. Last change {when}.",
+  "@syncUpToDate": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "syncUpToDateFrom": "Up to date. Last change {when}, on {device}.",
+  "@syncUpToDateFrom": {
+    "placeholders": {
+      "when": {},
+      "device": {}
+    }
+  },
+  "syncStarting": "Up to date.",
+  "syncWaiting": "Waiting for your homeserver.",
+  "syncRefused": "Your homeserver did not accept the settings.",
+  "syncFollowsOther": "Only pinned chats and people. The rest follows {account} here.",
+  "@syncFollowsOther": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "whatToSync": "What to sync",
+  "syncAppearanceHint": "Themes, layout, backgrounds, language",
+  "chatAndNotifications": "Chat and notifications",
+  "syncChatHint": "With quiet hours and link previews",
+  "syncCallsHint": "View, sounds, noise suppression",
+  "syncHotkeysHint": "Off by default, keyboards differ",
+  "pinnedChatsAndPeople": "Pinned chats and people",
+  "syncPeopleHint": "Pins, volumes, who you follow",
+  "syncedCopy": "Synced copy",
+  "syncedCopyHint": "Encrypted on your homeserver.",
+  "deleteSyncedCopyQuestion": "Delete the synced copy?",
+  "deleteSyncedCopyBody": "Sync turns off on all your computers. Each keeps the settings it has now.",
+  "couldNotDeleteSyncedCopy": "Could not delete the synced copy: {error}",
+  "@couldNotDeleteSyncedCopy": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "useSyncedQuestion": "Use your synced settings?",
+  "useSyncedBody": "They replace the settings on this computer.",
+  "useSyncedBodyWhen": "Last changed {when}. They replace the settings on this computer.",
+  "@useSyncedBodyWhen": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "useSyncedBodyFrom": "Last changed {when}, on {device}. They replace the settings on this computer.",
+  "@useSyncedBodyFrom": {
+    "placeholders": {
+      "when": {},
+      "device": {}
+    }
+  },
+  "notOnThisComputer": "Not on this computer",
+  "useThisComputers": "Use this computer's",
+  "useSynced": "Use synced",
+  "syncedSettingsInUse": "Synced settings in use.",
+  "syncStaysOff": "Sync stays off here.",
+  "turnOnSync": "Turn on"
 }

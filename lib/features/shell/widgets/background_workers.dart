@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,6 +26,8 @@ import '../../home/for_you.dart';
 import '../../chat/viewer/open_copies.dart';
 import '../../accounts/account_settings_store.dart';
 import '../../accounts/account_windows.dart';
+import '../../settings/sync/settings_sync.dart';
+import '../../settings/sync/settings_sync_ui.dart';
 import '../chat_windows.dart';
 
 /// The work that has to happen whether or not anyone is looking at it.
@@ -90,6 +94,11 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(openCopiesProvider);
     // Puts back settings an account kept, encrypted, when it signed out.
     ref.watch(keptSettingsRestorerProvider);
+    // Keeps the settings the same on this account's computers, and asks once
+    // when it finds some that this computer does not use.
+    ref.listen(settingsSyncProvider.select((s) => s.ask), (_, ask) {
+      if (ask) unawaited(askAboutSyncedSettings(context, ref));
+    });
     // The share hotkey could not tell what to share: ask here.
     ref.listen(sharePickerRequestsProvider, (_, _) async {
       final source = await ScreenSourcePicker.show(context);

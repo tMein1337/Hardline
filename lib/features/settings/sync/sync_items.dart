@@ -1,0 +1,467 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// Which settings follow the account to its other computers, cut into the
+/// single items that are compared one by one.
+///
+/// Most preferences are one JSON object with many settings in it. Those are
+/// compared by field, so that changing the clock on one computer and the
+/// drafts on another keeps both, and so that a field that belongs to the
+/// computer (a microphone, a card's width) can stay out.
+library;
+
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../activity/activity_prefs_state.dart';
+import '../../chat/attachments/media_prefs.dart';
+import '../../chat/backgrounds/chat_background.dart';
+import '../../chat/chat_prefs.dart';
+import '../../chat/link_previews/link_preview_prefs.dart';
+import '../../shell/floating/shell_prefs.dart';
+import '../../voice/call_view_prefs.dart';
+import '../../voice/voice_prefs_state.dart';
+import '../security_prefs.dart';
+import '../system/system_prefs.dart';
+import '../transfer/settings_file.dart';
+
+/// What can be switched on and off under "What to sync". Each travels as its
+/// own piece of account data, which also keeps the pieces small.
+enum SyncGroup {
+  appearance,
+  chat,
+  calls,
+
+  /// Off until asked for: keyboards differ.
+  hotkeys(onByDefault: false),
+  people;
+
+  const SyncGroup({this.onByDefault = true});
+
+  final bool onByDefault;
+
+  /// The account data type the group is stored under. The name is part of
+  /// the encryption, so one group cannot be passed off as another.
+  String get type => 'org.hardline.settings_sync.$name';
+}
+
+/// Preferences compared as a whole.
+const _whole = <SyncGroup, List<String>>{
+  SyncGroup.appearance: [
+    'app_theme_v1',
+    'theme_library_v1',
+    'app_layout_v1',
+    'home_cards_v1',
+    'space_cards_v1',
+  ],
+  SyncGroup.chat: [
+    'preview_templates_v1',
+    'emoji_skin_tone_v1',
+    'room_directory_v1',
+    'quiet_hours_v1',
+    'sas_display_v1',
+  ],
+  SyncGroup.hotkeys: [
+    'call_hotkeys_v1',
+    'app_hotkeys_v1',
+    'share_hotkey_target_v1',
+  ],
+  SyncGroup.people: ['pinned_dms_v1', 'pinned_dms_top_v1'],
+};
+
+/// The fields of preferences compared one by one.
+const _fields = <SyncGroup, Map<String, List<String>>>{
+  SyncGroup.appearance: {
+    'shell_prefs_v1': [
+      'dockAutoHide',
+      'dockAutoHideWide',
+      'dragFillEdge',
+      'showLiveNow',
+      'showForYou',
+      'showSecondSideCard',
+      'portraitBelow',
+      'ultrawideAbove',
+      'maxChatWidth',
+    ],
+    'chat_backgrounds_v1': ['global', 'overrides'],
+    'system_prefs_v1': ['language'],
+  },
+  SyncGroup.chat: {
+    'chat_prefs_v1': [
+      'keepDrafts',
+      'notify',
+      'notificationPreview',
+      'showDeleted',
+      'showJoinLeave',
+      'showProfileChanges',
+      'showHiddenEvents',
+      'use24HourClock',
+      'ctrlEnterSends',
+      'sendTyping',
+      'publicReceipts',
+      'sharePresence',
+      'showFormattingBar',
+      'spellCheck',
+      'spellCheckLanguage',
+      'showReadReceipts',
+      'pinnedBanner',
+    ],
+    'media_prefs_v1': ['filePreviews', 'autoLoadMb'],
+    'link_previews_v1': [
+      'normal',
+      'encrypted',
+      'fallback',
+      'allowUnlisted',
+      'groups',
+      'hidden',
+    ],
+    'security_prefs_v1': ['confirmLinks', 'trustedSites'],
+  },
+  SyncGroup.calls: {
+    'call_view_v1': [
+      'layout',
+      'hideBars',
+      'alwaysShowTop',
+      'alwaysShowControls',
+      'pinButtons',
+      'pip',
+      'doubleClickMs',
+      'receiveLimit',
+      'showCameras',
+      'showScreens',
+      'hiddenDisplay',
+      'sendScreenLayers',
+    ],
+    'voice_prefs_v1': [
+      'askAudioWhenSharing',
+      'micBitrateKbps',
+      'echoCancellation',
+      'noiseSuppression',
+      'autoGainControl',
+      'highPassFilter',
+      'doubleClickToJoin',
+      'callSounds',
+      'participantSounds',
+      'controlSounds',
+    ],
+  },
+  SyncGroup.hotkeys: {
+    'voice_prefs_v1': ['pushToTalk', 'pushToTalkKey', 'pushToTalkReleaseMs'],
+  },
+  SyncGroup.people: {
+    'activity_prefs_v1': [
+      'following',
+      'recentWindowMs',
+      'showVoice',
+      'showActive',
+      'showMessages',
+      'backfillOnLaunch',
+    ],
+    'voice_prefs_v1': ['users'],
+  },
+};
+
+/// Fields that are a map with one entry per person, site or room, each of
+/// which is a setting of its own.
+const _maps = {
+  'chat_backgrounds_v1/overrides',
+  'security_prefs_v1/trustedSites',
+  'voice_prefs_v1/users',
+};
+
+/// Preferences and fields that stay on the computer although a settings file
+/// can carry them, and why. A test holds every setting to being either here
+/// or above.
+const kNotSynced = <String, String>{
+  'search_index_v1': 'whether messages are indexed on this computer',
+  'overlay_prefs_v1': "this computer's screens and games",
+  'update_prefs_v1': 'how this installation updates',
+  'own_status_v1': 'your status reaches the homeserver by itself',
+  'quiet_hours_claim_v1': 'what quiet hours switched on this computer',
+  'shell_prefs_v1/fillHeight': 'card sizes depend on the window',
+  'shell_prefs_v1/roomCardWidth': 'card sizes depend on the window',
+  'shell_prefs_v1/sideCardWidth': 'card sizes depend on the window',
+  'shell_prefs_v1/splitFraction': 'card sizes depend on the window',
+  'shell_prefs_v1/sideCardOpen': 'what is open right now',
+  'shell_prefs_v1/sideCardOpenWide': 'what is open right now',
+  'shell_prefs_v1/sideTab': 'what is open right now',
+  'shell_prefs_v1/secondTab': 'what is open right now',
+  'system_prefs_v1/closeToTray': 'how the app sits on this computer',
+  'system_prefs_v1/startMinimized': 'how the app sits on this computer',
+  'system_prefs_v1/rememberWindow': 'how the app sits on this computer',
+  'system_prefs_v1/reopenChatWindows': 'how the app sits on this computer',
+  'media_prefs_v1/keepOpenedIn': 'a folder on this computer',
+  'activity_prefs_v1/version': 'not a setting',
+  'voice_prefs_v1/version': 'not a setting',
+  'voice_prefs_v1/meterScale': 'not a setting',
+  'voice_prefs_v1/selfMuted': 'what is on right now',
+  'voice_prefs_v1/deafened': 'what is on right now',
+  'voice_prefs_v1/shareSystemAudio': "this computer's sound",
+  'voice_prefs_v1/shareAllProgramsAudio': "this computer's sound",
+  'voice_prefs_v1/verboseCallLog': 'for finding a fault on this computer',
+  'voice_prefs_v1/micThresholdDb': "this computer's microphone",
+  'voice_prefs_v1/micGainDb': "this computer's microphone",
+  'voice_prefs_v1/noiseGate': "this computer's microphone",
+  'voice_prefs_v1/inputDevice': "this computer's microphone",
+  'voice_prefs_v1/outputDevice': "this computer's speakers",
+};
+
+/// What each preference holds before anything in it was changed. A
+/// preference is written whole on its first change, so without these every
+/// other field in it would look changed too.
+final Map<String, Map<String, Object?>> kSyncDefaults = {
+  'shell_prefs_v1': const ShellPrefs().toJson(),
+  'chat_backgrounds_v1': const ChatBackgrounds().toJson(),
+  'system_prefs_v1': {...const SystemPrefs().toJson(), 'language': null},
+  'chat_prefs_v1': const ChatPrefsState().toJson(),
+  'media_prefs_v1': const MediaPrefs().toJson(),
+  'link_previews_v1': const LinkPreviewPrefs().toJson(),
+  'security_prefs_v1': {
+    ...const SecurityPrefsState().toJson(),
+    'trustedSites': const <String, Object?>{},
+  },
+  'call_view_v1': const CallViewPrefs().toJson(),
+  'voice_prefs_v1': const VoicePrefsState.empty().toJson(),
+  'activity_prefs_v1': const ActivityPrefsState.empty().toJson(),
+};
+
+/// The preferences any group reads, for noticing changes.
+final Set<String> kSyncedKeys = {
+  for (final keys in _whole.values) ...keys,
+  for (final fields in _fields.values) ...fields.keys,
+};
+
+/// Every item id of [group] but the entries of maps, which are named by
+/// their map; for the test that nothing is left unsorted.
+@visibleForTesting
+Set<String> itemNames(SyncGroup group) => {
+  ...?_whole[group],
+  for (final MapEntry(:key, :value)
+      in (_fields[group] ?? const <String, List<String>>{}).entries)
+    for (final field in value) '$key/$field',
+};
+
+/// The value of an item that stays on this computer for now: a background
+/// that is a picture on its disk.
+const Object kStaysHere = _StaysHere();
+
+class _StaysHere {
+  const _StaysHere();
+}
+
+/// The settings of one group as this computer has them, by item id:
+/// `<preference>`, `<preference>/<field>`, or `<preference>/<map>/<entry>`.
+///
+/// Null is a setting at its default, or an entry that is not there.
+/// Preferences that cannot be read are left out: their defaults are not
+/// something anybody chose. [alsoEntries] names map entries to report even
+/// when they are gone, so that a removal is seen.
+Map<String, Object?> readSyncItems(
+  SharedPreferences prefs,
+  SyncGroup group,
+  String userId, {
+  Iterable<String> alsoEntries = const [],
+}) {
+  final items = <String, Object?>{
+    for (final key in _whole[group] ?? const <String>[])
+      key: prefs.get(storedKey(key, userId)),
+  };
+  for (final MapEntry(:key, value: fields)
+      in (_fields[group] ?? const <String, List<String>>{}).entries) {
+    final json = _readObject(prefs, key, userId);
+    if (json == null) continue;
+    for (final field in fields) {
+      final id = '$key/$field';
+      final value = json.containsKey(field)
+          ? json[field]
+          : kSyncDefaults[key]![field];
+      if (!_maps.contains(id)) {
+        items[id] = _orStays(value);
+        continue;
+      }
+      for (final other in alsoEntries) {
+        if (other.startsWith('$id/')) items[other] = null;
+      }
+      if (value is Map) {
+        for (final entry in value.entries) {
+          items['$id/${entry.key}'] = _orStays(entry.value);
+        }
+      }
+    }
+  }
+  return items;
+}
+
+Object? _orStays(Object? value) =>
+    value is Map && value['image'] is String ? kStaysHere : value;
+
+/// Whether [id] is an item of [group] that this version knows. Anything else
+/// came from a newer Hardline and is passed on untouched.
+bool knowsItem(SyncGroup group, String id) {
+  if (_whole[group]?.contains(id) ?? false) return true;
+  final parts = _split(id);
+  if (parts == null) return false;
+  final (key, field, entry) = parts;
+  if (!(_fields[group]?[key]?.contains(field) ?? false)) return false;
+  return _maps.contains('$key/$field') == (entry != null);
+}
+
+/// Whether [value] is of a type this item can hold.
+bool fitsItem(String id, Object? value) {
+  if (value == null) return true;
+  final type = kTransferableSettings[id] ?? kAccountSettings[id];
+  if (type != null) return settingFits(value, type);
+  final parts = _split(id);
+  if (parts == null) return false;
+  final (key, field, entry) = parts;
+  // A picture is a path on the computer that sent it.
+  if (_orStays(value) == kStaysHere) return false;
+  if (entry != null) return true;
+  final normal = kSyncDefaults[key]?[field];
+  return switch (normal) {
+    null => value is String,
+    num() => value is num,
+    bool() => value is bool,
+    String() => value is String,
+    List() => value is List,
+    Map() => value is Map,
+    _ => false,
+  };
+}
+
+/// Writes [items] into [prefs], leaving every other field as it is. Returns
+/// the preference keys written, with the account for those that have one.
+Set<String> writeSyncItems(
+  SharedPreferences prefs,
+  Map<String, Object?> items,
+  String userId,
+) {
+  final written = <String>{};
+  final objects = <String, Map<String, Object?>>{};
+  for (final MapEntry(key: id, :value) in items.entries) {
+    final parts = _split(id);
+    if (parts == null) {
+      writePref(prefs, storedKey(id, userId), value);
+      written.add(storedKey(id, userId));
+      continue;
+    }
+    final (key, field, entry) = parts;
+    final json = objects[key] ??= {
+      ...kSyncDefaults[key]!,
+      ...?_readObject(prefs, key, userId),
+    };
+    if (entry == null) {
+      if (value == null) {
+        json.remove(field);
+      } else {
+        json[field] = value;
+      }
+    } else {
+      final map = {
+        if (json[field] case final Map<Object?, Object?> old)
+          for (final e in old.entries) '${e.key}': e.value,
+      };
+      if (value == null) {
+        map.remove(entry);
+      } else {
+        map[entry] = value;
+      }
+      json[field] = map;
+    }
+  }
+  for (final MapEntry(:key, :value) in objects.entries) {
+    writePref(prefs, storedKey(key, userId), jsonEncode(value));
+    written.add(storedKey(key, userId));
+  }
+  return written;
+}
+
+/// A short stand-in for [value], equal for equal settings however they were
+/// written: field order and `3` against `3.0` do not count.
+String fingerprint(Object? value) {
+  Object? plain(Object? v) => switch (v) {
+    final double d when d.isFinite && d == d.truncateToDouble() => d.toInt(),
+    final Map<Object?, Object?> map => {
+      for (final key in map.keys.map((k) => '$k').toList()..sort())
+        key: plain(map[key]),
+    },
+    final List<Object?> list => [for (final e in list) plain(e)],
+    _ => v,
+  };
+  if (value == kStaysHere) return 'here';
+  Object? parsed = value;
+  if (value is String && value.startsWith('{')) {
+    try {
+      parsed = jsonDecode(value);
+    } on FormatException {
+      // Compared as the text it is.
+    }
+  }
+  final digest = sha256.convert(utf8.encode(jsonEncode(plain(parsed))));
+  return base64Encode(digest.bytes.sublist(0, 12));
+}
+
+/// Forgets every setting that can have come from another computer. For a
+/// browser that is not to keep anything.
+Future<void> removeSyncedSettings(SharedPreferences prefs) async {
+  for (final key in kSyncedKeys) {
+    if (kTransferableSettings.containsKey(key)) await prefs.remove(key);
+  }
+}
+
+/// Where preference [key] is stored for [userId].
+String storedKey(String key, String userId) =>
+    kAccountSettings.containsKey(key) ? '$key:$userId' : key;
+
+/// Preference, field and map entry of [id]; null for a whole preference. The
+/// entry may hold slashes itself: user ids can.
+(String, String, String?)? _split(String id) {
+  final first = id.indexOf('/');
+  if (first < 0) return null;
+  final second = id.indexOf('/', first + 1);
+  return second < 0
+      ? (id.substring(0, first), id.substring(first + 1), null)
+      : (
+          id.substring(0, first),
+          id.substring(first + 1, second),
+          id.substring(second + 1),
+        );
+}
+
+/// Null when something is stored that is not a JSON object.
+Map<String, Object?>? _readObject(
+  SharedPreferences prefs,
+  String key,
+  String userId,
+) {
+  final raw = prefs.get(storedKey(key, userId));
+  if (raw == null) return const {};
+  if (raw is! String) return null;
+  try {
+    final json = jsonDecode(raw);
+    return json is Map<String, Object?> ? json : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Stores [value] under [key]; null removes it.
+///
+/// The value is readable from [prefs] at once; only the disk comes later.
+void writePref(SharedPreferences prefs, String key, Object? value) {
+  final Future<bool> done = switch (value) {
+    null => prefs.remove(key),
+    final String s => prefs.setString(key, s),
+    final bool b => prefs.setBool(key, b),
+    final num n => prefs.setInt(key, n.toInt()),
+    final List<Object?> list => prefs.setStringList(key, list.cast<String>()),
+    _ => Future.value(false),
+  };
+  done.catchError((Object error) {
+    debugPrint('Could not store $key: $error');
+    return false;
+  });
+}

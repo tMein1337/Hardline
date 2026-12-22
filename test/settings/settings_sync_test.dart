@@ -1,0 +1,529 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/login_state_provider.dart';
+import 'package:hardline/features/accounts/account_settings_store.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
+import 'package:hardline/features/settings/sync/settings_sync.dart';
+import 'package:hardline/features/settings/sync/sync_items.dart';
+import 'package:hardline/features/settings/sync/sync_merge.dart';
+import 'package:hardline/features/settings/sync/sync_store.dart';
+import 'package:hardline/features/settings/transfer/settings_file.dart';
+import 'package:hardline/features/voice/voice_prefs_controller.dart';
+import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+import '../support/fake_matrix.dart';
+
+const _me = '@me:example.org';
+const _work = '@work:example.org';
+
+/// Gives each computer in a test its own preference store: the code under
+/// test runs in the computer's zone, its timers included.
+class _StorePerComputer extends SharedPreferencesStorePlatform {
+  SharedPreferencesStorePlatform get _here =>
+      Zone.current[#store] as SharedPreferencesStorePlatform;
+
+  @override
+  Future<bool> clear() => _here.clear();
+  @override
+  Future<Map<String, Object>> getAll() => _here.getAll();
+  @override
+  Future<bool> remove(String key) => _here.remove(key);
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) =>
+      _here.setValue(valueType, key, value);
+}
+
+/// One account's data on its homeserver, shared by its computers.
+class _Server {
+  final data = <String, Map<String, Object?>>{};
+  int writes = 0;
+  Object? refuse;
+}
+
+class _Client extends FakeMatrixClient {
+  _Client(this.server, {super.me = _me});
+
+  final _Server server;
+
+  @override
+  Future<void> setAccountData(
+    String userId,
+    String type,
+    Map<String, Object?> body,
+  ) async {
+    await Future<void>.delayed(Duration.zero);
+    if (server.refuse case final error?) throw error;
+    server.writes++;
+    server.data[type] = jsonDecode(jsonEncode(body)) as Map<String, Object?>;
+  }
+
+  /// What the homeserver has comes down.
+  void syncDown() {
+    for (final MapEntry(:key, :value) in server.data.entries) {
+      accountData[key] = BasicEvent(type: key, content: value);
+    }
+  }
+}
+
+class _Computer {
+  _Computer._(this._zone, this.client, this.prefs, this.container);
+
+  static Future<_Computer> start(
+    _Server server, {
+    Map<String, Object> settings = const {},
+    String me = _me,
+    bool verified = true,
+    int key = 7,
+    Zone? sharing,
+    SharedPreferences? sharedPrefs,
+  }) {
+    final zone =
+        sharing ??
+        Zone.current.fork(
+          zoneValues: {
+            #store: InMemorySharedPreferencesStore.withData({
+              for (final e in settings.entries) 'flutter.${e.key}': e.value,
+            }),
+          },
+        );
+    return zone.run(() async {
+      final SharedPreferences prefs;
+      if (sharedPrefs == null) {
+        SharedPreferences.resetStatic();
+        prefs = await SharedPreferences.getInstance();
+      } else {
+        prefs = sharedPrefs;
+      }
+      final client = _Client(server, me: me)..syncDown();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+          isLoggedInProvider.overrideWithValue(true),
+          settingsSyncKeyProvider.overrideWithValue(
+            (_) async => verified
+                ? SyncKey('key$key', Uint8List(32)..fillRange(0, 32, key))
+                : null,
+          ),
+        ],
+      );
+      final computer = _Computer._(zone, client, prefs, container);
+      container.listen(settingsSyncProvider, (_, _) {});
+      await computer.sync.refresh();
+      return computer;
+    });
+  }
+
+  final Zone _zone;
+  final _Client client;
+  final SharedPreferences prefs;
+  final ProviderContainer container;
+
+  SettingsSync get sync => container.read(settingsSyncProvider.notifier);
+  SettingsSyncState get state => container.read(settingsSyncProvider);
+
+  Future<T> run<T>(Future<T> Function() work) => _zone.run(work);
+
+  Future<void> turnOn({required bool useCopy}) =>
+      run(() => sync.turnOn(useCopy: useCopy));
+
+  /// Fetches from the homeserver and compares, as after a sync.
+  Future<void> update() => run(() async {
+    client.syncDown();
+    await sync.refresh();
+  });
+
+  Future<void> chat(ChatPrefsState Function(ChatPrefsState) change) => run(
+    () => prefs
+        .setString(
+          'chat_prefs_v1',
+          jsonEncode(change(container.read(chatPrefsProvider)).toJson()),
+        )
+        .then((_) => container.invalidate(chatPrefsProvider)),
+  );
+
+  ChatPrefsState get chatPrefs =>
+      _zone.run(() => container.read(chatPrefsProvider));
+
+  void stop() => container.dispose();
+}
+
+void main() {
+  late _Server server;
+  final running = <_Computer>[];
+
+  Future<_Computer> computer({
+    Map<String, Object> settings = const {},
+    String me = _me,
+    bool verified = true,
+    int key = 7,
+    _Computer? sharing,
+  }) async {
+    final c = await _Computer.start(
+      server,
+      settings: settings,
+      me: me,
+      verified: verified,
+      key: key,
+      sharing: sharing?._zone,
+      sharedPrefs: sharing?.prefs,
+    );
+    running.add(c);
+    return c;
+  }
+
+  setUp(() {
+    SharedPreferencesStorePlatform.instance = _StorePerComputer();
+    server = _Server();
+  });
+  tearDown(() {
+    for (final c in running) {
+      c.stop();
+    }
+    running.clear();
+  });
+
+  test('is off, and sends nothing, until it is switched on', () async {
+    final a = await computer(settings: {'chat_prefs_v1': '{"notify":false}'});
+    expect(a.state.on, isFalse);
+    expect(a.state.verified, isTrue);
+    expect(a.state.ask, isFalse);
+    expect(server.writes, 0);
+  });
+
+  test('a second computer is asked, then takes the settings over', () async {
+    final a = await computer(
+      settings: {
+        'chat_prefs_v1': '{"notify":false}',
+        'emoji_skin_tone_v1': 3,
+        'pinned_dms_v1:$_me': ['!dm:example.org'],
+        'voice_prefs_v1:$_me':
+            '{"micGainDb":9.0,"callSounds":false,'
+            '"users":{"@a/b:example.org":{"muted":true,"devices":{}}}}',
+      },
+    );
+    await a.turnOn(useCopy: true);
+    expect(a.state.on, isTrue);
+
+    final b = await computer(
+      settings: {'chat_prefs_v1': '{"spellCheck":false}'},
+    );
+    expect(b.state.ask, isTrue);
+    expect(b.chatPrefs.notify, isTrue, reason: 'nothing before the answer');
+
+    await b.turnOn(useCopy: true);
+    expect(b.state.ask, isFalse);
+    expect(b.chatPrefs.notify, isFalse);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 3);
+    expect(b.prefs.getStringList('pinned_dms_v1:$_me'), ['!dm:example.org']);
+    final voice = b._zone.run(() => b.container.read(voicePrefsProvider));
+    expect(voice.callSounds, isFalse);
+    expect(voice.users['@a/b:example.org']?.locallyMuted, isTrue);
+    expect(voice.micGainDb, 0, reason: "the other computer's microphone");
+  });
+
+  test('changes go both ways, and settle', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.update();
+    await b.chat((p) => p.copyWith(use24HourClock: false));
+    await b.update();
+    await a.update();
+
+    for (final c in [a, b]) {
+      expect(c.chatPrefs.notify, isFalse);
+      expect(c.chatPrefs.use24HourClock, isFalse);
+    }
+    final writes = server.writes;
+    await b.update();
+    await a.update();
+    expect(server.writes, writes, reason: 'nothing left to say');
+  });
+
+  test('a write that was overwritten by another is written again', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+
+    // Neither sees the other's before writing its own.
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.run(a.sync.refresh);
+    await b.chat((p) => p.copyWith(showDeleted: false));
+    await b.run(b.sync.refresh);
+
+    await a.update();
+    await b.update();
+    expect(a.chatPrefs.showDeleted, isFalse);
+    expect(b.chatPrefs.notify, isFalse);
+  });
+
+  test('a removed entry is removed on the other computer', () async {
+    final a = await computer(
+      settings: {'security_prefs_v1': '{"trustedSites":{"a.org":1,"b.org":2}}'},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+
+    await b.run(
+      () => b.prefs.setString(
+        'security_prefs_v1',
+        '{"trustedSites":{"a.org":1}}',
+      ),
+    );
+    await b.update();
+    await a.update();
+    final json = jsonDecode(a.prefs.getString('security_prefs_v1')!) as Map;
+    expect(json['trustedSites'], {'a.org': 1});
+  });
+
+  test('"Use this computer\'s" wins over the copy', () async {
+    final a = await computer(settings: {'chat_prefs_v1': '{"notify":false}'});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    expect(await b.run(b.sync.differs), isTrue);
+
+    await b.turnOn(useCopy: false);
+    await a.update();
+    expect(b.chatPrefs.notify, isTrue);
+    expect(a.chatPrefs.notify, isTrue);
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('undo brings back what was here, and leaves the copy alone', () async {
+    final a = await computer(settings: {'chat_prefs_v1': '{"notify":false}'});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: true);
+    await b.run(b.sync.undo);
+
+    expect(b.state.on, isFalse);
+    expect(b.state.ask, isFalse);
+    expect(b.chatPrefs.notify, isTrue);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+    await a.update();
+    expect(a.chatPrefs.notify, isFalse);
+  });
+
+  test('hotkeys stay here until they are switched on', () async {
+    final a = await computer(settings: {'app_hotkeys_v1': '{"a":1}'});
+    await a.turnOn(useCopy: true);
+    expect(server.data.keys, isNot(contains(SyncGroup.hotkeys.type)));
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    expect(server.data.keys, contains(SyncGroup.hotkeys.type));
+
+    final b = await computer(settings: {'app_hotkeys_v1': '{"b":1}'});
+    await b.turnOn(useCopy: true);
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"a":1}');
+  });
+
+  test('a picture as background neither leaves nor is replaced', () async {
+    const picture =
+        '{"global":{"kind":"image","image":"/home/me/a.png","dim":0.3},'
+        '"overrides":{}}';
+    final a = await computer(settings: {'chat_backgrounds_v1': picture});
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {'chat_backgrounds_v1': '{"global":{"kind":"dots","dim":0.1}}'},
+    );
+    await b.turnOn(useCopy: true);
+    await a.update();
+    expect(
+      jsonDecode(a.prefs.getString('chat_backgrounds_v1')!),
+      jsonDecode(picture),
+    );
+    expect(b.prefs.getString('chat_backgrounds_v1'), contains('dots'));
+  });
+
+  test('deleting the copy switches every computer off for good', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+
+    await a.run(a.sync.deleteCopy);
+    expect(a.state.on, isFalse);
+    for (final group in SyncGroup.values) {
+      expect(server.data[group.type] ?? const {}, isEmpty);
+    }
+    final writes = server.writes;
+    await b.chat((p) => p.copyWith(notify: false));
+    await b.update();
+    expect(b.state.on, isFalse);
+    expect(b.state.ask, isFalse);
+    expect(server.writes, writes);
+    // And it can be switched on again.
+    await b.turnOn(useCopy: true);
+    await b.update();
+    expect(b.state.on, isTrue);
+  });
+
+  test('the homeserver sees no setting', () async {
+    final a = await computer(
+      settings: {'security_prefs_v1': '{"trustedSites":{"secret.org":1}}'},
+    );
+    await a.turnOn(useCopy: true);
+    expect(jsonEncode(server.data), isNot(contains('secret')));
+    expect(jsonEncode(server.data), isNot(contains('trustedSites')));
+    expect(server.data[SyncGroup.chat.type]!.keys, {'v', 'key', 'data'});
+  });
+
+  test('a session nobody verified can neither ask nor switch on', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(verified: false);
+    expect(b.state.verified, isFalse);
+    expect(b.state.ask, isFalse);
+    await b.turnOn(useCopy: true);
+    expect(b.state.on, isFalse);
+  });
+
+  test('new account keys make a new copy of the old one', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer(key: 8, settings: {'emoji_skin_tone_v1': 4});
+    expect(b.state.ask, isFalse, reason: 'nobody can read it any more');
+    await b.turnOn(useCopy: true);
+    expect(server.data[SyncGroup.chat.type]!['key'], 'key8');
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 4);
+  });
+
+  test('one group cannot be passed off as another', () async {
+    final a = await computer(settings: {'chat_prefs_v1': '{"notify":false}'});
+    await a.turnOn(useCopy: true);
+    server.data[SyncGroup.appearance.type] = server.data[SyncGroup.chat.type]!;
+    server.data.remove(SyncGroup.chat.type);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    expect(b.chatPrefs.notify, isTrue);
+  });
+
+  test('without the homeserver it waits, and keeps the change', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    server.refuse = Exception('offline');
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.update();
+    expect(a.state.on, isTrue);
+    expect(a.state.problem, SyncProblem.waiting);
+
+    server.refuse = null;
+    await a.update();
+    expect(a.state.problem, isNull);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    expect(b.chatPrefs.notify, isFalse);
+  });
+
+  test('a second account here syncs its chats and people alone', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    server = _Server();
+    final work = await computer(me: _work, sharing: a);
+    await work.turnOn(useCopy: true);
+    expect(work.state.peopleOnly, _me);
+    expect(server.data.keys, [SyncGroup.people.type]);
+  });
+
+  test('signing out does not reset the other computers', () async {
+    final a = await computer(
+      settings: {
+        'pinned_dms_v1:$_me': ['!dm:example.org'],
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+
+    final writes = server.writes;
+    await a.run(() => deleteAccountSettings(a.prefs, _me));
+    await a.update();
+    expect(server.writes, writes);
+    expect(a.state.on, isFalse);
+    expect(a.prefs.getString('settings_sync_owner_v1'), isNull);
+    await b.update();
+    expect(b.prefs.getStringList('pinned_dms_v1:$_me'), ['!dm:example.org']);
+  });
+
+  test('settings of a newer Hardline pass through untouched', () {
+    final merge = mergeSettings(
+      group: SyncGroup.chat,
+      local: const {'emoji_skin_tone_v1': 2},
+      known: const {},
+      copy: const {
+        'chat_prefs_v1/fromTheFuture': SyncEntry(true, 50),
+        'emoji_skin_tone_v1': SyncEntry('three', 50),
+      },
+      now: 100,
+    );
+    expect(merge.copy['chat_prefs_v1/fromTheFuture']?.value, true);
+    expect(merge.apply, isEmpty, reason: 'not a skin tone');
+    expect(merge.upload, isFalse);
+  });
+
+  test('a clock that is behind still wins over what it has seen', () {
+    final merge = mergeSettings(
+      group: SyncGroup.chat,
+      local: const {'emoji_skin_tone_v1': 2},
+      known: {'emoji_skin_tone_v1': KnownItem(fingerprint(1), 5000)},
+      copy: const {'emoji_skin_tone_v1': SyncEntry(1, 5000)},
+      now: 100,
+    );
+    expect(merge.copy['emoji_skin_tone_v1']?.time, 5001);
+  });
+
+  test('every setting is synced or left here on purpose', () {
+    final named = {for (final g in SyncGroup.values) ...itemNames(g)};
+    for (final key in [
+      ...kTransferableSettings.keys,
+      ...kAccountSettings.keys,
+    ]) {
+      final fields = kSyncDefaults[key];
+      if (fields == null) {
+        expect(
+          named.contains(key) != kNotSynced.containsKey(key),
+          isTrue,
+          reason: '$key: add it to sync_items.dart',
+        );
+        continue;
+      }
+      for (final field in fields.keys) {
+        expect(
+          named.contains('$key/$field') !=
+              kNotSynced.containsKey('$key/$field'),
+          isTrue,
+          reason: '$key/$field: add it to sync_items.dart',
+        );
+      }
+    }
+    // No field is listed that the setting does not have.
+    for (final name in named.where((n) => n.contains('/'))) {
+      final [key, field] = name.split('/');
+      expect(kSyncDefaults[key]!.keys, contains(field));
+    }
+  });
+
+  test('forgetting an account that did not lead keeps the leader', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.run(() => forgetSync(a.prefs, _work));
+    expect(a.prefs.getString('settings_sync_owner_v1'), _me);
+  });
+}

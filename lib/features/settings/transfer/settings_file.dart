@@ -91,6 +91,8 @@ const kNotTransferred = <String, String>{
   'network_prefs_v1': "this computer's network; may hold a proxy password",
   'window_geometry_v1': "this computer's screens",
   'first_start_tour_v1': 'whether the tour has run on this computer',
+  'settings_sync_v1': 'whether and since when this computer syncs',
+  'settings_sync_owner_v1': 'whose settings this computer syncs',
   'last_homeserver': 'the last address typed on the sign-in screen',
 };
 
@@ -203,10 +205,11 @@ Map<String, Object?> _checked(Object? raw, Map<String, PrefType> known) => {
   if (raw is Map)
     for (final MapEntry(:key, :value) in raw.entries)
       if (known[key] case final type?)
-        if (value == null || _fits(value, type)) key as String: value,
+        if (value == null || settingFits(value, type)) key as String: value,
 };
 
-bool _fits(Object value, PrefType type) => switch (type) {
+/// Whether [value] is what a setting of [type] holds.
+bool settingFits(Object value, PrefType type) => switch (type) {
   PrefType.string => value is String,
   PrefType.boolean => value is bool,
   PrefType.integer => value is int,

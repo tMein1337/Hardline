@@ -81,6 +81,12 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'voice_prefs_v1': [voicePrefsProvider],
 };
 
+/// The controllers that read preference [key], account keys by prefix.
+List<ProviderOrFamily> settingReaders(String key) {
+  final colon = key.indexOf(':');
+  return _readersOf[colon < 0 ? key : key.substring(0, colon)] ?? const [];
+}
+
 /// Every key a settings file can hold has a reader above; a test checks.
 @visibleForTesting
 Set<String> get settingsWithReaders => _readersOf.keys.toSet();
@@ -92,11 +98,7 @@ void reloadSettings(
   void Function(ProviderOrFamily provider) invalidate,
 ) {
   for (final key in changedKeys) {
-    final colon = key.indexOf(':');
-    final base = colon < 0 ? key : key.substring(0, colon);
-    for (final provider in _readersOf[base] ?? const <ProviderOrFamily>[]) {
-      invalidate(provider);
-    }
+    settingReaders(key).forEach(invalidate);
   }
 }
 

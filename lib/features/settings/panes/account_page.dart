@@ -26,6 +26,7 @@ import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
 import '../profile_controller.dart';
 import '../settings_screen.dart';
+import '../sync/settings_sync_ui.dart';
 import '../widgets/settings_layout.dart';
 import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
@@ -294,6 +295,9 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
         const SizedBox(height: 24),
         SettingsLabel(l10n.accountsComputer),
         const _Accounts(),
+        const SizedBox(height: 24),
+        SettingsLabel(l10n.settingsSync),
+        const SettingsSyncSection(),
         const SizedBox(height: 24),
         SettingsLabel(l10n.more),
         SettingsMoreHeader(
