@@ -178,6 +178,13 @@ class WebPushController extends Notifier<WebPushState> {
   /// otherwise reach the homeserver in the wrong order.
   Future<void> _renewal = Future.value();
 
+  /// The change in progress, or the last one.
+  Future<void> _change = Future.value();
+
+  /// Whether the homeserver may have something else than this says: a pusher
+  /// was sent, and no answer came. Sent again once a sync gets through.
+  bool _unsure = false;
+
   /// Counts the accounts this was built for: work begun for an earlier one
   /// stops where it is.
   int _generation = 0;
@@ -187,12 +194,21 @@ class WebPushController extends Notifier<WebPushState> {
     final generation = ++_generation;
     _config = null;
     _pushkey = null;
+    _unsure = false;
     final browser = ref.watch(pushBrowserProvider);
     if (browser == null || !browser.supported) return const WebPushState();
-    ref.watch(activeClientProvider);
+    final client = ref.watch(activeClientProvider).client;
     if (!ref.watch(isLoggedInProvider)) return const WebPushState();
     final wakes = browser.wakes.listen((_) => _recheck());
-    ref.onDispose(wakes.cancel);
+    final syncs = client.onSync.stream.listen((_) {
+      if (!_unsure || state.busy || state.status != WebPushStatus.on) return;
+      _unsure = false;
+      _renewal = _renew(browser, generation);
+    });
+    ref.onDispose(() {
+      unawaited(wakes.cancel());
+      unawaited(syncs.cancel());
+    });
     // Asked again by itself while the server does not answer.
     ref.listen(pushConfigProvider, (_, config) {
       if (config case AsyncData(:final value)) {
@@ -249,6 +265,8 @@ class WebPushController extends Notifier<WebPushState> {
       await _register(browser, generation);
     } catch (error) {
       debugPrint('Could not renew push notifications: $error');
+      // A refusal would be the same again.
+      if (!_stale(generation)) _unsure = error is! MatrixException;
     }
   }
 
@@ -305,7 +323,9 @@ class WebPushController extends Notifier<WebPushState> {
   ///
   /// The account must stay logged in (`browser_session.dart`): one that does
   /// not is signed out as Hardline closes, and its pusher goes with it.
-  Future<void> turnOn() async {
+  Future<void> turnOn() => _change = _turnOn();
+
+  Future<void> _turnOn() async {
     final browser = ref.read(pushBrowserProvider);
     if (browser == null || _config == null || state.busy) return;
     final generation = _generation;
@@ -338,7 +358,27 @@ class WebPushController extends Notifier<WebPushState> {
 
   /// Off only once the homeserver has taken the pusher back: with another
   /// account still on here, its pushes would go on arriving.
-  Future<void> turnOff() async {
+  Future<void> turnOff() => _change = _turnOff();
+
+  /// Off in any case, for an account that is to be logged out as Hardline
+  /// closes: what the homeserver may still send is shown without its content,
+  /// and the next start takes the pusher back.
+  Future<void> stop() async {
+    final generation = _generation;
+    bool gone() => _stale(generation) || state.status != WebPushStatus.on;
+    await _change;
+    if (gone()) return;
+    await turnOff();
+    if (gone()) return;
+    final browser = ref.read(pushBrowserProvider);
+    if (browser == null) return;
+    await _withdraw(browser);
+    if (gone()) return;
+    state = state.copyWith(status: WebPushStatus.off, failed: false);
+    await _save();
+  }
+
+  Future<void> _turnOff() async {
     if (state.busy || state.status != WebPushStatus.on) return;
     final browser = ref.read(pushBrowserProvider)!;
     final generation = _generation;
@@ -363,12 +403,12 @@ class WebPushController extends Notifier<WebPushState> {
   }
 
   Future<void> setShowSender(bool value) =>
-      _change(state.copyWith(showSender: value));
+      _change = _set(state.copyWith(showSender: value));
 
   Future<void> setShowText(bool value) =>
-      _change(state.copyWith(showText: value));
+      _change = _set(state.copyWith(showText: value));
 
-  Future<void> _change(WebPushState next) async {
+  Future<void> _set(WebPushState next) async {
     final browser = ref.read(pushBrowserProvider);
     if (browser == null || state.busy || state.status != WebPushStatus.on) {
       return;
@@ -386,6 +426,7 @@ class WebPushController extends Notifier<WebPushState> {
     } catch (error) {
       if (_stale(generation)) return;
       state = before;
+      _unsure = true;
       await _save();
       _fail(error, generation);
     }
@@ -633,7 +674,7 @@ final webPushDriverProvider = Provider<void>((ref) {
   }
 
   void closeInFront() {
-    if (!browser.visible) return;
+    if (!browser.inFront) return;
     final inFront = ref.read(roomsInFrontProvider);
     unawaited(
       browser.closeNotifications(

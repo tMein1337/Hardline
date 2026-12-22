@@ -91,7 +91,7 @@ class _Browser implements PushBrowser {
       on ? accounts.add(account) : accounts.remove(account);
 
   @override
-  bool visible = true;
+  bool inFront = true;
 
   @override
   String openAccount = '';
@@ -457,6 +457,33 @@ void main() {
     await start();
     expect(client.pushers, hasLength(1));
     expect(browser.accounts, {'acc'});
+  });
+
+  test('a change whose answer was lost is put right with a sync', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    await push.setShowSender(false);
+    client.answerLost = true;
+    await push.setShowSender(true);
+    Object? format() =>
+        (client.pushers['p256dh-1']!.toJson()['data']! as Map)['format'];
+    expect(format(), isNull);
+    client.answerLost = false;
+    client.synced();
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).showSender, isFalse);
+    expect(format(), 'event_id_only');
+  });
+
+  test('an account that no longer stays has no push, come what may', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.fails = Exception('down');
+    final changing = push.setShowText(false);
+    await push.stop();
+    await changing;
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(browser.accounts, isEmpty);
   });
 
   test('coming back asks the server again that did not answer', () async {

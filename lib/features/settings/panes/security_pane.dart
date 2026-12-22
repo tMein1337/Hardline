@@ -109,7 +109,7 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
           onChanged: (value) {
             setState(() => setStaysLoggedIn(storageKey, value));
             // Signed out as Hardline closes, there is nothing left to push.
-            if (!value) ref.read(webPushProvider.notifier).turnOff();
+            if (!value) ref.read(webPushProvider.notifier).stop();
           },
         ),
         SettingsDetails(l10n.stayLoggedInDetails, label: l10n.whatThisProtects),

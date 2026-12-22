@@ -62,8 +62,9 @@ abstract interface class PushBrowser {
   /// subscription ends.
   Future<void> setAccount(String account, {required bool on});
 
-  /// Whether the page is in view.
-  bool get visible;
+  /// Whether the person is looking at the page: in view, and on a computer
+  /// the window they work in.
+  bool get inFront;
 
   /// The account this page has open, for the worker to find the right page
   /// for a click.

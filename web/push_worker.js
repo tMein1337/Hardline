@@ -44,6 +44,12 @@ async function showPush(event) {
   } catch (_) {}
   let shown;
   let known = false;
+  // The same event delivered twice shows once, but once for each account in
+  // the room: a tap leads to the one it is for.
+  const tag =
+    typeof payload.event_id === "string"
+      ? `${payload.hardline?.account}/${payload.event_id}`
+      : undefined;
   try {
     known = await hasAccount(payload.hardline?.account);
     // An account that is signed out here, or has push off: its homeserver
@@ -56,8 +62,7 @@ async function showPush(event) {
   await self.registration.showNotification(shown.title, {
     body: shown.body,
     icon: "icons/Icon-192.png",
-    // The same event delivered twice shows once.
-    tag: typeof payload.event_id === "string" ? payload.event_id : undefined,
+    tag,
     data: {
       account: payload.hardline?.account,
       room: payload.room_id,
@@ -154,23 +159,26 @@ function messageText(content) {
     const end = text.indexOf("\n\n");
     if (end >= 0) text = text.slice(end + 2);
   }
-  return clean(text, MAX_BODY);
+  return clean(text, MAX_BODY, HIDDEN_IN_TEXT);
 }
 
 function name(value) {
-  return typeof value === "string" ? clean(value, MAX_NAME) : "";
+  return typeof value === "string" ? clean(value, MAX_NAME, HIDDEN) : "";
 }
 
-/**
- * Without characters that hide or reorder text (as display_name.dart does
- * for the names the app itself shows), on one line, and not too long.
- */
-function clean(value, max) {
+// Control characters, and those that hide or reorder text (as
+// display_name.dart has them for the names the app itself shows).
+const HIDDEN =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+// The same without the joiners U+200C and U+200D: emoji are put together
+// with them, and Persian is spelled with them.
+const HIDDEN_IN_TEXT =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+/** Without the characters in [hidden], on one line, and not too long. */
+function clean(value, max, hidden) {
   const text = value
-    .replace(
-      /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]/g,
-      "",
-    )
+    .replace(hidden, "")
     .replace(/\s+/g, " ")
     .trim();
   const letters = [...text];

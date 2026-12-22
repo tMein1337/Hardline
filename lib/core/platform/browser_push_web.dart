@@ -130,6 +130,7 @@ external _Document get _document;
 
 extension type _Document._(JSObject _) implements JSObject {
   external String get visibilityState;
+  external bool hasFocus();
   external void addEventListener(String type, JSFunction listener);
 }
 
@@ -261,7 +262,9 @@ class _WebPushBrowser implements PushBrowser {
   }
 
   @override
-  bool get visible => _document.visibilityState == 'visible';
+  bool get inFront =>
+      _document.visibilityState == 'visible' &&
+      (device != PushDevice.other || _document.hasFocus());
 
   @override
   String openAccount = '';
@@ -322,7 +325,7 @@ class _WebPushBrowser implements PushBrowser {
     _document.addEventListener(
       'visibilitychange',
       ((JSAny? _) {
-        if (visible) controller.add(null);
+        if (_document.visibilityState == 'visible') controller.add(null);
       }).toJS,
     );
     return controller.stream;
