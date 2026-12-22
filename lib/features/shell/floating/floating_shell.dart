@@ -16,6 +16,7 @@ import '../../voice/floating/pip_card.dart';
 import 'fill_cards.dart';
 import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
+import '../../rooms/room_cards_open.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'room_card.dart';
@@ -115,7 +116,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
       } else if (!_clickOpen) {
         _closeTimer ??= Timer(kDockCloseDelay, () {
           _closeTimer = null;
-          if (mounted) setState(() => _peek = false);
+          // The pointer is on a card of a room's in here; build picks this
+          // up again once that has closed.
+          if (!mounted || ref.read(roomCardsOpenProvider) > 0) return;
+          setState(() => _peek = false);
         });
       }
       return;
@@ -162,6 +166,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(shellPrefsProvider);
     final rich = widget.layout == AppLayout.informationRich;
+    // As if the pointer had just left; if it is still on the dock, the shell
+    // hears of it again now that nothing covers it.
+    ref.listen(roomCardsOpenProvider, (_, open) {
+      if (open == 0 && _peek) _pointerAt(null, openZone: 0);
+    });
 
     return LayoutBuilder(
       builder: (context, constraints) {

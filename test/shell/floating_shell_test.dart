@@ -913,6 +913,86 @@ void main() {
       },
     );
 
+    testWidgets('a dock that came out on hover stays for a space\'s cards', (
+      tester,
+    ) async {
+      await pump(tester);
+      final mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(6, 300));
+      await tester.pump(kDockOpenDelay);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      final button = find.byKey(const Key('dock_$_space'));
+      await mouse.moveTo(tester.getCenter(button));
+      await tester.pump();
+      await mouse.down(tester.getCenter(button));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const Key('room_menu_background'));
+      await mouse.moveTo(tester.getCenter(entry));
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 1);
+      final card = tester.getRect(
+        find.ancestor(
+          of: find.byKey(const Key('room_background_card')),
+          matching: find.byType(ContextCardSurface),
+        ),
+      );
+      expect(card.left, cardOf(tester, button).right + kCardMargin);
+
+      await mouse.moveTo(const Offset(1300, 800));
+      await tester.tapAt(const Offset(1300, 800));
+      await tester.pumpAndSettle();
+      await tester.pump(kDockCloseDelay * 2);
+      await tester.pumpAndSettle();
+      expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('the background card finds a room that moved meanwhile', (
+      tester,
+    ) async {
+      const other = '!other:example.org';
+      final otherRoom = client.addRoom(other, name: 'Other');
+      await pump(tester);
+      final row = find.byKey(const Key('room_tile_$_loose'));
+      final before = tester.getRect(row).top;
+      await tester.tap(row, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+
+      // Now a favourite, the other room gets a section above this one.
+      await otherRoom.addTag('m.favourite');
+      client.synced();
+      await tester.pumpAndSettle();
+      final after = tester.getRect(row).top;
+      expect(after, isNot(before));
+
+      await tester.tap(find.byKey(const Key('room_menu_background')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getRect(
+              find.ancestor(
+                of: find.byKey(const Key('room_background_card')),
+                matching: find.byType(ContextCardSurface),
+              ),
+            )
+            .top,
+        after,
+      );
+    });
+
     testWidgets('pinned direct chats sit in the dock', (tester) async {
       await pump(
         tester,

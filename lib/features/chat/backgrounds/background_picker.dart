@@ -11,6 +11,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
+import '../../rooms/room_cards_open.dart';
 import '../../shell/floating/floating_card.dart';
 import '../attachments/attachment_picker_source.dart';
 import 'chat_background.dart';
@@ -230,7 +231,9 @@ class BackgroundCardRoom extends Notifier<String?> {
   @override
   String? build() => null;
 
-  void set(String? id) => state = id;
+  void set(String? id) {
+    if (ref.mounted) state = id;
+  }
 }
 
 final backgroundCardRoomProvider =
@@ -251,12 +254,15 @@ Future<void> showRoomBackgroundCard(
   ).read(backgroundCardRoomProvider.notifier);
   open.set(id);
   try {
-    await showContextCard<void>(
+    await whileRoomCardOpen(
       context,
-      // Three tiles in a row.
-      width: 3 * _kTileWidth + 2 * _kTileGap + 2 * _kCardPadding,
-      beside: rowInFloatingCard(context),
-      builder: (_) => _RoomBackgroundCard(id: id, name: name),
+      () => showContextCard<void>(
+        context,
+        // Three tiles in a row.
+        width: 3 * _kTileWidth + 2 * _kTileGap + 2 * _kCardPadding,
+        beside: rowInFloatingCard(context),
+        builder: (_) => _RoomBackgroundCard(id: id, name: name),
+      ),
     );
   } finally {
     open.set(null);

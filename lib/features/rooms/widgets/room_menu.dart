@@ -24,6 +24,7 @@ import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
+import '../room_cards_open.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -33,10 +34,13 @@ import '../../../l10n/l10n.dart';
 /// A card at the mouse with the everyday actions and a way into the full
 /// settings.
 Future<void> openRoomMenu(BuildContext context, String roomId) {
-  return showContextCard(
+  return whileRoomCardOpen(
     context,
-    width: 232,
-    builder: (_) => _RoomMenu(roomId: roomId, host: context),
+    () => showContextCard(
+      context,
+      width: 232,
+      builder: (_) => _RoomMenu(roomId: roomId, host: context),
+    ),
   );
 }
 
