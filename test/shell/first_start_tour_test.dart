@@ -456,6 +456,112 @@ void main() {
       expect(c.read(tourProvider), isNull);
     });
 
+    testWidgets('leaves the keyboard to a page on top until it closes', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      shellShown.value = false;
+      await tester.pumpAndSettle();
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final page = FocusNode();
+      addTearDown(page.dispose);
+      navigator.push(
+        DialogRoute<void>(
+          context: navigator.context,
+          builder: (_) =>
+              Material(child: TextField(focusNode: page, autofocus: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(page.hasFocus, isTrue);
+      shellShown.value = true;
+      await tester.pumpAndSettle();
+      expect(page.hasFocus, isTrue);
+
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
+    });
+
+    testWidgets('the app hotkeys do nothing while it runs', (tester) async {
+      final c = await pump(tester);
+      Future<void> nextRoom() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.pumpAndSettle();
+      }
+
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      await nextRoom();
+      expect(c.read(selectedRoomIdProvider), isNull);
+
+      c.read(tourProvider.notifier).finish();
+      await tester.pumpAndSettle();
+      await nextRoom();
+      expect(c.read(selectedRoomIdProvider), _inSpace);
+    });
+
+    testWidgets('in portrait, cards over the plus make way for its step', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        values: {
+          'shell_prefs_v1': jsonEncode({'sideCardOpen': true}),
+        },
+      );
+      tester.view.physicalSize = const Size(800, 900);
+      await tester.pumpAndSettle();
+      double opacity(String key) => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byKey(Key(key)),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      expect(opacity('room_card_space_name'), 1);
+      expect(opacity('side_tab_1_members'), 0);
+      c.read(tourProvider.notifier).finish();
+      await tester.pumpAndSettle();
+
+      // Opened by a click, the room card stays out, over the chat.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 450));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(1, 450));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('room_card_space_name')));
+      await mouse.moveTo(const Offset(790, 890));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(opacity('room_card_space_name'), 1);
+
+      final tour = c.read(tourProvider.notifier)..start();
+      while (c.read(tourProvider) != TourStep.attach) {
+        tour.next();
+      }
+      await tester.pumpAndSettle();
+      expect(opacity('room_card_space_name'), 0);
+      expect(opacity('side_tab_1_members'), 0);
+
+      tour.finish();
+      await tester.pumpAndSettle();
+      expect(opacity('room_card_space_name'), 1);
+      expect(opacity('side_tab_1_members'), 1);
+    });
+
     testWidgets('a portrait window brings the room card out for it', (
       tester,
     ) async {

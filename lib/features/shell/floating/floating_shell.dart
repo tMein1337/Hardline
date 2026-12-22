@@ -173,7 +173,6 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             !portrait && !(wide ? prefs.dockAutoHideWide : prefs.dockAutoHide);
         // A direct chat on its way to a pin zone brings the dock out too.
         final dragging = ref.watch(dmDragProvider.select((d) => d != null));
-        final dockOut = dockPinned || _peek || _clickOpen || dragging;
         // In portrait the room card comes and goes with the dock. The tour
         // brings it out while it points at something on it.
         final tourStep = ref.watch(tourProvider);
@@ -181,9 +180,15 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             tourStep != null &&
             tourStep != TourStep.sideCard &&
             tourStep != TourStep.attach;
-        final roomOut =
-            !portrait || _peek || _clickOpen || dragging || tourOnLeft;
-        final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
+        // In portrait the cards lie over the chat, and under the tour's mask
+        // nobody can put them away: one the step is not about goes.
+        final tourElsewhere = portrait && tourStep != null && !tourOnLeft;
+        final leftOut = (_peek || _clickOpen) && !tourElsewhere;
+        final dockOut = dockPinned || leftOut || dragging;
+        final roomOut = !portrait || leftOut || dragging || tourOnLeft;
+        final sideOpen =
+            (wide ? prefs.sideCardOpenWide : prefs.sideCardOpen) &&
+            !(portrait && tourStep != null && tourStep != TourStep.sideCard);
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.
           WidgetsBinding.instance.addPostFrameCallback(

@@ -321,9 +321,21 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   void initState() {
     super.initState();
     _targets = ref.read(tourTargetsProvider.notifier);
-    // Built again with the tour running (the window was the phone layout for
-    // a while, say): no step changes, but the keyboard is the tour's again.
-    if (ref.read(tourProvider) != null) _moveFocus();
+  }
+
+  /// Whether nothing is open on top of the shell. A dialog or page there has
+  /// the keyboard, not the tour under it.
+  bool _onTop = true;
+
+  // Runs when the layer is built, which may be with the tour running (the
+  // window was the phone layout for a while, say), and when a page on top of
+  // the shell opens or closes. No step changes then, but the keyboard is the
+  // tour's again.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onTop = ModalRoute.isCurrentOf(context) ?? true;
+    if (_onTop && ref.read(tourProvider) != null) _moveFocus();
   }
 
   @override
@@ -353,7 +365,7 @@ class _TourLayerState extends ConsumerState<TourLayer> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (ref.read(tourProvider) != null) {
-        if (!_scope.hasFocus) _scope.requestFocus();
+        if (_onTop && !_scope.hasFocus) _scope.requestFocus();
         return;
       }
       if (_returnTo case final node? when node.context?.mounted ?? false) {
