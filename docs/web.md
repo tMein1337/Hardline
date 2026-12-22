@@ -177,6 +177,8 @@ controls the app: the signature check of the desktop updater has no
 counterpart here. Run it on a server you trust, as you would the homeserver.
 
 What the app keeps (the session, the encryption keys, the message cache) is in
-the browser's IndexedDB, not encrypted by Hardline itself. On an iPhone it is
+the browser's IndexedDB, not encrypted by Hardline itself. Pictures and files
+up to 10 MB are kept for a day in a cache of the account's own, never in the
+browser's HTTP cache, so logging out deletes them too. On an iPhone it is
 protected by the phone's own encryption, as every app's data is. Unless
 [Stay logged in](#stay-logged-in) is on, it goes when the tab closes.

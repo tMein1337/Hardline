@@ -29,6 +29,7 @@ import 'open_copies.dart';
 import 'viewer_items.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
+import '../../common/homeserver_image.dart';
 import '../../../core/matrix/media_limit.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
@@ -398,8 +399,10 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
       final uri = await event.getAttachmentUri(getThumbnail: false);
       if (uri != null) {
         if (!mounted) return null;
-        return BoundedImage(
-          NetworkImage(uri.toString(), headers: ref.read(mediaRequestHeaders)),
+        return homeserverImage(
+          uri,
+          headers: ref.read(mediaRequestHeaders),
+          client: event.room.client.httpClient,
         );
       }
       final size = event.infoMap.tryGet<int>('size');

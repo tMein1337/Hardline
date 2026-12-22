@@ -15,10 +15,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/media_cache.dart';
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
 import '../core/platform/browser.dart'
     if (dart.library.js_interop) '../core/platform/browser_web.dart';
+import '../core/platform/browser_media_cache.dart'
+    if (dart.library.js_interop) '../core/platform/browser_media_cache_web.dart';
 import '../core/storage/account_values.dart';
 import '../core/storage/browser_store.dart';
 import '../core/storage/hardline_store.dart';
@@ -167,14 +170,19 @@ Future<Client> buildMatrixClient({
 ///
 /// No isolate either: a browser has none, and `compute` there would only run
 /// the same work on the same thread with extra copying.
+///
+/// Media is kept beside the database, in a cache the app can delete with it
+/// (`media_cache.dart`).
 Future<Client> _buildWebClient(String storageKey) async {
   final clientName = _clientNameFor(storageKey);
   // Another tab of the site may have this account open.
   await accountLocks.acquire(storageKey);
+  final media = browserMediaCache(clientName);
   final BrowserStore database;
   try {
     database = await BrowserStore.init(
       clientName,
+      media: media,
       maxFileSize: _maxCachedFileSize,
     );
   } catch (_) {
@@ -185,6 +193,11 @@ Future<Client> _buildWebClient(String storageKey) async {
     clientName,
     database: database,
     nativeImplementations: NativeImplementations.dummy,
+    httpClient: MediaCacheHttpClient(
+      noStoreMediaClient(http.Client()),
+      media,
+      maxBytes: _maxCachedFileSize,
+    ),
   );
 }
 
@@ -194,6 +207,7 @@ Client _client(
   String clientName, {
   required DatabaseApi database,
   required NativeImplementations nativeImplementations,
+  http.Client? httpClient,
 }) {
   return Client(
     clientName,
@@ -210,7 +224,7 @@ Client _client(
     // (media_limit.dart); adds the sticky duration (MSC4354) to the sends
     // registered for it: call rings and declines. See sticky_events.dart.
     httpClient: ProgressHttpClient(
-      MediaLimitHttpClient(StickySendHttpClient(http.Client())),
+      MediaLimitHttpClient(StickySendHttpClient(httpClient ?? http.Client())),
     ),
     logLevel: kDebugMode ? Level.warning : Level.error,
     // Rooms start out `partial` and stay that way until their timeline is
@@ -314,9 +328,10 @@ Future<void> _retireFileCache(Directory root, String storageKey) async {
 /// broken, and this always runs during a teardown that has to complete.
 Future<void> deleteAccountStorage(String storageKey) async {
   if (kIsWeb) {
-    // The account's IndexedDB database, which holds all of it. Deleted even
-    // when `Client.logout()` has emptied it: a sign-out that could not reach
-    // the server, or an account that was never signed in, leaves it full.
+    // The account's IndexedDB database and its media cache, which hold all of
+    // it. Deleted even when `Client.logout()` has emptied them: a sign-out
+    // that could not reach the server, or an account that was never signed
+    // in, leaves them full.
     if (await accountLocks.isOpenElsewhere(storageKey)) return;
     final clientName = _clientNameFor(storageKey);
     await deleteBrowserDatabase(clientName);

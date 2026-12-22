@@ -81,6 +81,8 @@ support directory (`matrix/`).
   Linux (`core/storage/system_key.dart`).
 - **Attachments** are cached inside the same database, not as files
   (`core/storage/hardline_store.dart`), so they are protected the same way.
+  The web build keeps media in a Cache API cache per account instead
+  (`core/matrix/media_cache.dart`), deleted together with its database.
 - **Search index:** an FTS5 table in the same file
   (`features/search/search_index.dart`). The Media tab reads from it and, at
   the end of its list, has `SearchIndexer.loadOlder` page older history from

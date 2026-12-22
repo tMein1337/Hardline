@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/matrix/avatar_uri_provider.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../core/util/initials.dart';
 import '../../theme/theme_context.dart';
-import 'bounded_image.dart';
+import 'homeserver_image.dart';
 
 /// An avatar for a room, space or user.
 ///
@@ -66,11 +67,10 @@ class MxAvatar extends ConsumerWidget {
         return ClipPath(
           clipper: ShapeBorderClipper(shape: shape),
           child: Image(
-            image: BoundedImage(
-              NetworkImage(
-                uri.toString(),
-                headers: ref.watch(mediaRequestHeaders),
-              ),
+            image: homeserverImage(
+              uri,
+              headers: ref.watch(mediaRequestHeaders),
+              client: ref.watch(clientProvider).httpClient,
             ),
             width: size,
             height: size,

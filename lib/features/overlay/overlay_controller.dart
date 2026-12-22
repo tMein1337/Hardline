@@ -1025,15 +1025,16 @@ OverlayPalette overlayPaletteFrom({
 /// initials — exactly what `MxAvatar` does with an unreachable avatar.
 Future<Uint8List?> fetchAvatarBytes(
   Uri? uri,
-  Map<String, String> headers,
-) async {
+  Map<String, String> headers, {
+  required http.Client client,
+}) async {
   if (uri == null) return null;
   try {
     // Bounded, because this runs in the middle of a roster update and an
-    // unbounded `http.get` against a media endpoint that has gone away holds
+    // unbounded `get` against a media endpoint that has gone away holds
     // the rest of that update behind it. Initials are a perfectly good answer
     // and arrive instantly; a picture is not worth waiting on.
-    final response = await http
+    final response = await client
         .get(uri, headers: headers)
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200) return null;
