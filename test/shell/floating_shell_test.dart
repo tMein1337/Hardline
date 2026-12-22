@@ -350,9 +350,25 @@ void main() {
         expect(top(tester), before);
       });
 
-      test('halve a height too short for both', () {
-        expect(sideCardTopHeight(space: 200, split: 0.9), 100);
-        expect(sideCardTopHeight(space: 0, split: 0.6), 0);
+      testWidgets('leave room for a message field', (tester) async {
+        await open(tester);
+        await dragBy(tester, -900);
+        expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        await tester.tap(find.byKey(const Key('side_tab_1_threads')));
+        await tester.pumpAndSettle();
+        expect(top(tester), closeTo(kMinSideCardHeightWithInput, 0.5));
+      });
+
+      test('share a height too short for both', () {
+        double top(double space, double minBottom) => sideCardTopHeight(
+          space: space,
+          split: 0.9,
+          minTop: 160,
+          minBottom: minBottom,
+        );
+        expect(top(200, 160), 100);
+        expect(top(0, 160), 0);
+        expect(top(1000, 280), 720);
       });
     });
 

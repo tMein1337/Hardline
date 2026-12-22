@@ -264,10 +264,13 @@ const kSideCardRange = (240.0, 600.0);
 const kDefaultSplitFraction = 0.5;
 const kSplitRange = (0.2, 0.8);
 
-/// With two side cards: the upper one takes three fifths of the height, and
-/// neither is dragged shorter than its tabs and a few rows.
+/// With two side cards, the upper one takes three fifths of the height.
 const kDefaultSideSplit = 0.6;
+
+/// The shortest a side card is dragged: its tabs and a few rows, or enough
+/// for a message field or a question below the list where it has one.
 const kMinSideCardHeight = 160.0;
+const kMinSideCardHeightWithInput = 280.0;
 
 /// The narrowest the conversation gets from dragging a card wider.
 const kMinChatWidthWhenDragging = 360.0;

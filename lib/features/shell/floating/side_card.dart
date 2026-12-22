@@ -36,6 +36,20 @@ import '../../../l10n/l10n.dart';
 /// The side card's default width; it can be dragged wider or narrower.
 const kSideCardWidth = kDefaultSideCardWidth;
 
+/// The shortest the side card can be dragged with what it shows now.
+double minSideCardHeight(WidgetRef ref, {required bool second}) {
+  final tab = ref.watch(
+    shellPrefsProvider.select((p) => second ? p.secondTab : p.sideTab),
+  );
+  final input =
+      tab == SideTab.threads ||
+      tab == SideTab.pinned ||
+      (!second &&
+          ref.watch(callOnStageProvider) &&
+          ref.watch(sideChatShownProvider));
+  return input ? kMinSideCardHeightWithInput : kMinSideCardHeight;
+}
+
 /// The card on the right: one tab at a time, chosen in its own tab row.
 ///
 /// [second] is the card below it in Information-rich, which shows the other
@@ -594,9 +608,10 @@ class _FollowingPanel extends ConsumerWidget {
         ),
         Expanded(
           child: people.isEmpty
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [_TabHint(l10n.followPeopleSeeHereWhere)],
+              ? Center(
+                  child: SingleChildScrollView(
+                    child: _TabHint(l10n.followPeopleSeeHereWhere),
+                  ),
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),

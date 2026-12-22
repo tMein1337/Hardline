@@ -637,15 +637,25 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
     final first = SideCard(onClose: widget.onClose);
     final prefs = ref.watch(shellPrefsProvider);
     final notifier = ref.read(shellPrefsProvider.notifier);
+    // Larger text needs more height.
+    double least({required bool second}) =>
+        context.text.sized(minSideCardHeight(ref, second: second));
+    final minTop = least(second: false);
+    final minBottom = least(second: true);
     return LayoutBuilder(
       builder: (context, constraints) {
         final space = (constraints.maxHeight - kCardMargin).clamp(
           0.0,
           double.infinity,
         );
-        final top = sideCardTopHeight(
+        double topFor(double split) => sideCardTopHeight(
           space: space,
-          split: prefs.dragFillEdge ? prefs.sideSplit : kDefaultSideSplit,
+          split: split,
+          minTop: minTop,
+          minBottom: minBottom,
+        );
+        final top = topFor(
+          prefs.dragFillEdge ? prefs.sideSplit : kDefaultSideSplit,
         );
         return Column(
           children: [
@@ -661,9 +671,7 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
                 onDrag: (dy) {
                   if (space <= 0) return;
                   _dragTop += dy;
-                  final split =
-                      sideCardTopHeight(space: space, split: _dragTop / space) /
-                      space;
+                  final split = topFor(_dragTop / space) / space;
                   notifier.update(
                     (p) => p.copyWith(sideSplit: split),
                     commit: false,
@@ -684,12 +692,18 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
 }
 
 /// How tall the upper of two side cards is when they share [space] and it
-/// takes [split] of it: each keeps [kMinSideCardHeight], or half of what
-/// there is when both do not fit.
+/// takes [split] of it: each keeps its minimum, or its part of what there is
+/// when both do not fit.
 @visibleForTesting
-double sideCardTopHeight({required double space, required double split}) {
-  final least = kMinSideCardHeight.clamp(0.0, space / 2);
-  return (space * split).clamp(least, space - least).toDouble();
+double sideCardTopHeight({
+  required double space,
+  required double split,
+  required double minTop,
+  required double minBottom,
+}) {
+  final both = minTop + minBottom;
+  if (space <= both) return space * minTop / both;
+  return (space * split).clamp(minTop, space - minBottom).toDouble();
 }
 
 /// The gap between two cards above each other, which can be dragged to share
