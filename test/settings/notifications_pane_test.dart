@@ -274,6 +274,35 @@ void main() {
     expect(start(), const Duration(hours: 1));
   });
 
+  testWidgets('a typed time is saved when the page closes', (tester) async {
+    await pump(tester, const SizedBox());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final container = ProviderScope.containerOf(navigator.context);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: NotificationsPane()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_quiet_hours')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byKey(const Key('quiet_hours_start')),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.enterText(field, '2215');
+    // Like a phone's back button: no tap beside the field first.
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationsPane), findsNothing);
+    expect(
+      container.read(quietHoursProvider).start,
+      const Duration(hours: 22, minutes: 15),
+    );
+  });
+
   testWidgets('arrow keys scroll a menu past a mouse that lies still', (
     tester,
   ) async {

@@ -148,11 +148,18 @@ class _TimeFieldState extends State<_TimeField> {
   /// Hardline. Not the end of typing: "1" on the way to "15:30" is not a time
   /// to save. It is kept until the focus is back.
   bool _away = false;
+  ModalRoute<Object?>? _route;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusMoved);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   @override
@@ -184,7 +191,10 @@ class _TimeFieldState extends State<_TimeField> {
       );
       return;
     }
-    _away = !_pageHasFocus;
+    // A page being closed loses the focus as well, but nobody comes back to
+    // finish: that is leaving the field.
+    final closing = !(_route?.isActive ?? true);
+    _away = !closing && !_pageHasFocus;
     if (!_away) _commit();
   }
 
