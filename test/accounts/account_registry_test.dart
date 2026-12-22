@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
+import 'package:hardline/features/accounts/account_registry.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   const alice = AccountEntry(
@@ -95,6 +99,25 @@ void main() {
         expect(state.byKey('nope'), isNull);
       },
     );
+  });
+
+  test('a person signing in over another session is listed once', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final registry = container.read(accountRegistryProvider.notifier);
+    await registry.upsert(bob);
+    await registry.upsert(alice);
+    final entry = AccountEntry(
+      storageKey: alice.storageKey,
+      userId: bob.userId,
+      homeserver: bob.homeserver,
+    );
+    await registry.upsert(entry);
+    expect(container.read(accountRegistryProvider).entries, [entry]);
   });
 
   group('generateStorageKey', () {

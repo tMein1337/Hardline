@@ -268,7 +268,11 @@ Future<SignOutChoice?> confirmSignOut(
                     if (send != null && unsent == null) {
                       setState(() => sending = true);
                       final sent = await send();
-                      if (!context.mounted) return;
+                      // Cancelled meanwhile, it is there a moment longer.
+                      if (!context.mounted ||
+                          !(ModalRoute.of(context)?.isCurrent ?? false)) {
+                        return;
+                      }
                       if (!sent) {
                         setState(() {
                           sending = false;

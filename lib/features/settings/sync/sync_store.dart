@@ -29,7 +29,7 @@ class StoredSync {
     this.leads = false,
     this.taken = const {},
     this.deletedElsewhere = false,
-    this.pending = false,
+    this.pending = const {},
   });
 
   /// False also stands for "asked, and answered no".
@@ -54,8 +54,8 @@ class StoredSync {
   /// made here.
   final bool deletedElsewhere;
 
-  /// Whether something was changed here that the copy does not have yet.
-  final bool pending;
+  /// Where something was changed here that the copy does not have yet.
+  final Set<SyncGroup> pending;
 
   StoredSync copyWith({
     bool? on,
@@ -63,7 +63,7 @@ class StoredSync {
     Map<SyncGroup, Map<String, KnownItem>>? known,
     bool? leads,
     Set<SyncGroup>? taken,
-    bool? pending,
+    Set<SyncGroup>? pending,
   }) => StoredSync(
     on: on ?? this.on,
     groups: groups ?? this.groups,
@@ -80,6 +80,7 @@ class StoredSync {
   StoredSync without(SyncGroup group) => copyWith(
     groups: groups.difference({group}),
     known: {...known}..remove(group),
+    pending: pending.difference({group}),
   );
 
   /// Null when nothing was ever chosen for [userId] here.
@@ -114,7 +115,7 @@ class StoredSync {
         leads: json['leads'] == true,
         taken: groups(json['taken']),
         deletedElsewhere: json['deletedElsewhere'] == true,
-        pending: json['pending'] == true,
+        pending: groups(json['pending']),
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
@@ -137,7 +138,8 @@ class StoredSync {
       'deletion': ?seenDeletion,
       if (leads) 'leads': true,
       if (deletedElsewhere) 'deletedElsewhere': true,
-      if (pending) 'pending': true,
+      if (pending.isNotEmpty)
+        'pending': [for (final group in pending) group.name],
       if (taken.isNotEmpty) 'taken': [for (final group in taken) group.name],
     }),
   );
@@ -171,6 +173,7 @@ Future<Set<SyncGroup>> takeSyncLead(
           leads: false,
           taken: const {},
           known: {SyncGroup.people: ?stored.known[SyncGroup.people]},
+          pending: stored.pending.intersection({SyncGroup.people}),
         )
         .save(prefs, other);
   }

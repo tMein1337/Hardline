@@ -491,7 +491,10 @@ class _AccountRow extends ConsumerWidget {
               OutlinedButton(
                 onPressed: () async {
                   if (!await askBeforeLeaving(context, ref)) return;
-                  if (!context.mounted) return;
+                  if (!context.mounted ||
+                      !(ModalRoute.of(context)?.isCurrent ?? false)) {
+                    return;
+                  }
                   // Pop first: switching tears down every provider this
                   // screen reads.
                   Navigator.of(context).pop();

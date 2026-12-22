@@ -47,7 +47,8 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     setState(() => _busy = true);
     try {
-      await work(ref.read(settingsSyncProvider.notifier), messenger);
+      final sync = ref.read(settingsSyncProvider.notifier);
+      await _orSay(messenger, () => work(sync, messenger));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -257,10 +258,10 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         if (sync.undo case final undo?)
           SettingsRow(
             title: l10n.settingsFromBefore,
-            subtitle: _undoHint(undo),
+            subtitle: sync.undoing ? l10n.syncSending : _undoHint(undo),
             trailing: OutlinedButton(
               key: const Key('settings_sync_undo'),
-              onPressed: _busy
+              onPressed: _busy || sync.undoing
                   ? null
                   : () => _change(
                       (sync, messenger) => _undo(messenger, sync, undo.id),
@@ -359,6 +360,11 @@ String _hint(SyncGroup group) => switch (group) {
   SyncGroup.people => l10n.syncPeopleHint,
 };
 
+String _noLongerFollows(SettingsSyncState sync, String leader) => [
+  l10n.noLongerFollows(leader, _labels(sync.leaderGroups)),
+  if (sync.leaderUnsent) l10n.leaderUnsent,
+].join(' ');
+
 /// Asks before the shared settings stop following another account.
 Future<bool> _confirmLead(BuildContext context, SettingsSyncState sync) async =>
     await showDialog<bool>(
@@ -369,7 +375,7 @@ Future<bool> _confirmLead(BuildContext context, SettingsSyncState sync) async =>
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Text(
-            l10n.noLongerFollows(sync.leader ?? '', _labels(sync.leaderGroups)),
+            _noLongerFollows(sync, sync.leader ?? ''),
             style: context.text.subtitle,
           ),
         ),
@@ -428,12 +434,12 @@ Future<bool?> _ask(
                 ),
                 _ => null,
               },
-            l10n.useSyncedReplacesGroup(_labels(asked.intersection(copies))),
+            if (asked.intersection(copies) case final both when both.isNotEmpty)
+              l10n.useSyncedReplacesGroup(_labels(both)),
             if (asked.difference(copies) case final rest when rest.isNotEmpty)
               l10n.useSyncedAdds(_labels(rest)),
             if (lead)
-              if (sync.leader case final other?)
-                l10n.noLongerFollows(other, _labels(sync.leaderGroups)),
+              if (sync.leader case final other?) _noLongerFollows(sync, other),
             if (afterSignIn) l10n.laterChangesToo,
             if (!afterSignIn) '\n${l10n.useThisComputersHint}',
           ].join(' ').replaceAll(' \n', '\n\n'),
@@ -477,22 +483,46 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final use = await _ask(context, copy, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
   if (use == null) return;
-  if (use) {
-    final undo = await sync.turnOn(useCopy: true);
-    _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
-    return;
-  }
-  await sync.turnOff();
-  _offer(messenger, sync, l10n.syncStaysOff, l10n.turnOnSync, () async {
-    // The synced settings were not wanted a moment ago.
-    final use = await sync.differs() && navigator.mounted
-        ? await _ask(navigator.context, copy)
-        : true;
-    if (use == null) return;
-    final undo = await sync.turnOn(useCopy: use);
-    if (!use) await _arrived(sync);
-    _offerUndo(messenger, sync, undo, _inUse(use));
+  await _orSay(messenger, () async {
+    if (use) {
+      final undo = await sync.turnOn(useCopy: true);
+      _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
+      return;
+    }
+    await sync.turnOff();
+    _offer(
+      messenger,
+      sync,
+      l10n.syncStaysOff,
+      l10n.turnOnSync,
+      () => _orSay(messenger, () async {
+        // The synced settings were not wanted a moment ago.
+        final use = await sync.differs() && navigator.mounted
+            ? await _ask(navigator.context, copy)
+            : true;
+        if (use == null) return;
+        final undo = await sync.turnOn(useCopy: use);
+        if (!use) await _arrived(sync);
+        _offerUndo(messenger, sync, undo, _inUse(use));
+      }),
+    );
   });
+}
+
+/// Says why, when [work] came to nothing.
+Future<void> _orSay(
+  ScaffoldMessengerState messenger,
+  Future<void> Function() work,
+) async {
+  try {
+    await work();
+  } on SyncNeedsKey {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
+  } catch (error) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(l10n.syncNotChanged('$error'))),
+    );
+  }
 }
 
 String _inUse(bool synced) =>
@@ -528,6 +558,7 @@ Future<void> _undo(
   SettingsSync sync,
   int undo,
 ) async {
+  messenger.hideCurrentSnackBar();
   try {
     final done = await sync.undo(undo);
     messenger
@@ -599,64 +630,84 @@ Future<SignOutChoice?> askSignOut(
     send: synced && account == null
         ? ref.read(settingsSyncProvider.notifier).flush
         : null,
-    unsent: synced && account != null && stored!.pending
+    unsent: synced && account != null && stored!.pending.isNotEmpty
         ? l10n.signOutUnsentOther
         : null,
   );
 }
 
+bool _leaving = false;
+
 /// Before another account is opened or added. In a browser that ends one that
-/// does not stay logged in, and with it the changes that were not sent. False:
-/// stay.
+/// does not stay logged in, and with it the settings that came with it and
+/// the changes that were not sent. False: stay, or asked already.
 Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
   final sync = ref.read(settingsSyncProvider.notifier);
+  final userId = ref.read(clientProvider).userID;
   if (!sync.browser ||
-      !ref.read(settingsSyncProvider).on ||
+      userId == null ||
       staysLoggedIn(ref.read(activeClientProvider).storageKey)) {
     return true;
   }
-  return sendBeforeLeaving(context, sync.flush);
+  if (_leaving) return false;
+  _leaving = true;
+  try {
+    return await sendBeforeLeaving(
+      context,
+      sync.flush,
+      resets: resetsBrowser(ref, userId),
+    );
+  } finally {
+    _leaving = false;
+  }
 }
 
 /// Waits for [send], in sight when it takes a moment, and asks when it did
-/// not work.
+/// not work. Asks in any case when the browser [resets] its settings.
 Future<bool> sendBeforeLeaving(
   BuildContext context,
-  Future<bool> Function() send,
-) async {
+  Future<bool> Function() send, {
+  bool resets = false,
+}) async {
   final sending = send();
-  final soon = await Future.any<bool?>([
-    sending,
-    Future.delayed(const Duration(milliseconds: 200)),
-  ]);
-  if (soon ?? false) return true;
-  if (!context.mounted) return false;
+  if (!resets) {
+    final soon = await Future.any<bool?>([
+      sending,
+      Future.delayed(const Duration(milliseconds: 200)),
+    ]);
+    if (soon ?? false) return true;
+    if (!context.mounted) return false;
+  }
   return await showDialog<bool>(
         context: context,
-        builder: (_) => _SendingDialog(sending),
+        builder: (_) => _LeavingDialog(sending, resets: resets),
       ) ??
       false;
 }
 
-class _SendingDialog extends StatefulWidget {
-  const _SendingDialog(this.sent);
+class _LeavingDialog extends StatefulWidget {
+  const _LeavingDialog(this.sent, {required this.resets});
 
   final Future<bool> sent;
+  final bool resets;
 
   @override
-  State<_SendingDialog> createState() => _SendingDialogState();
+  State<_LeavingDialog> createState() => _LeavingDialogState();
 }
 
-class _SendingDialogState extends State<_SendingDialog> {
-  bool _failed = false;
+class _LeavingDialogState extends State<_LeavingDialog> {
+  /// Null: still sending.
+  bool? _sent;
 
   @override
   void initState() {
     super.initState();
     unawaited(
       widget.sent.then((sent) {
-        if (!mounted) return;
-        sent ? Navigator.of(context).pop(true) : setState(() => _failed = true);
+        // Cancelled meanwhile, it is on screen a moment longer.
+        if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+        if (sent && !widget.resets) return Navigator.of(context).pop(true);
+        setState(() => _sent = sent);
       }),
     );
   }
@@ -668,7 +719,12 @@ class _SendingDialogState extends State<_SendingDialog> {
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
       child: Text(
-        _failed ? l10n.leaveUnsent : l10n.syncSending,
+        [
+          l10n.leaveEnds,
+          if (widget.resets) l10n.signOutRemovesSynced,
+          if (_sent == null) l10n.syncSending,
+          if (_sent == false) l10n.leaveUnsent,
+        ].join(' '),
         style: context.text.subtitle,
       ),
     ),
@@ -680,12 +736,12 @@ class _SendingDialogState extends State<_SendingDialog> {
           style: TextStyle(color: context.colors.textMuted),
         ),
       ),
-      if (_failed)
+      if (_sent case final sent?)
         TextButton(
           key: const Key('leave_unsent'),
           style: TextButton.styleFrom(foregroundColor: context.colors.danger),
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n.continueAnyway),
+          child: Text(sent ? l10n.continueLabel : l10n.continueAnyway),
         ),
     ],
   );

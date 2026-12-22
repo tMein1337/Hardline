@@ -98,6 +98,7 @@ class SettingsSyncState {
     this.peopleOnly = false,
     this.leader,
     this.leaderGroups = const {},
+    this.leaderUnsent = false,
     this.copies = const {},
     this.hasCopy = false,
     this.changedAt,
@@ -105,6 +106,7 @@ class SettingsSyncState {
     this.problem,
     this.problemWith,
     this.undo,
+    this.undoing = false,
     this.sending = false,
     this.deletedElsewhere = false,
     this.ask = false,
@@ -129,6 +131,9 @@ class SettingsSyncState {
   /// The groups of shared settings that follow [leader].
   final Set<SyncGroup> leaderGroups;
 
+  /// Whether the copy of [leader] lacks some of them as they are now.
+  final bool leaderUnsent;
+
   /// The groups there is a synced copy of. The others start with what the
   /// first computer to sync them has.
   final Set<SyncGroup> copies;
@@ -149,6 +154,9 @@ class SettingsSyncState {
 
   bool get canUndo => undo != null;
 
+  /// Whether that is happening right now.
+  final bool undoing;
+
   /// Whether the homeserver is being told something right now.
   final bool sending;
 
@@ -168,11 +176,13 @@ class SettingsSyncState {
       other.peopleOnly == peopleOnly &&
       other.leader == leader &&
       setEquals(other.leaderGroups, leaderGroups) &&
+      other.leaderUnsent == leaderUnsent &&
       setEquals(other.copies, copies) &&
       other.hasCopy == hasCopy &&
       other.changedAt == changedAt &&
       other.changedBy == changedBy &&
       other.problem == problem &&
+      other.undoing == undoing &&
       other.problemWith == problemWith &&
       other.undo == undo &&
       other.sending == sending &&
@@ -314,6 +324,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// The key as last read, for what is shown without reading it again.
   SyncKey? _key;
   int _undoCount = 0;
+  bool _undoing = false;
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -337,7 +348,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _generation++;
     _key = null;
     _undos.clear();
-    _sending = _again = false;
+    _sending = _again = _undoing = false;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
     ref.onDispose(() {
@@ -466,9 +477,12 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// accounts here share follow this account even if they followed another.
   ///
   /// Returns what [undo] takes to bring back what this replaced, if anything.
+  /// Throws when sync is not on afterwards.
   Future<int?> turnOn({required bool useCopy, bool lead = false}) async {
     int? undo;
-    await _run((key) async {
+    var hasKey = true;
+    await _changeTo(() => _isOn, (key) async {
+      hasKey = key != null;
       if (key == null) return;
       await _reload();
       final groups = _groups;
@@ -494,6 +508,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _show(verified: true, key: key);
       await _compare(key);
     });
+    if (!hasKey) throw const SyncNeedsKey();
     return undo;
   }
 
@@ -630,7 +645,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Stops here; the copy and the other computers go on. The settings that
   /// were replaced can still be brought back.
-  Future<void> turnOff() => _run((key) async {
+  Future<void> turnOff() => _changeTo(() => !_isOn, (key) async {
     await _stop();
     await _compare(key);
   });
@@ -642,14 +657,33 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// another came after it. Throws when the homeserver has to know and cannot
   /// be told; here it is done by then.
   Future<bool> undo(int id) async {
+    final generation = _generation;
+    void show({bool sending = false}) {
+      if (generation != _generation || _client.userID == null) return;
+      _undoing = sending;
+      _show(
+        verified: state.verified,
+        key: _key,
+        problem: state.problem,
+        problemWith: state.problemWith,
+        sending: sending,
+      );
+    }
+
     var done = false;
-    await _orThrow((key) async {
-      final undo = _undos.lastOrNull;
-      if (undo?.id != id) return;
-      await undo!.run(key);
-      _undos.remove(undo);
-      done = true;
-    });
+    // It may have to wait for its turn, and then for the homeserver.
+    show(sending: true);
+    try {
+      await _orThrow((key) async {
+        final undo = _undos.lastOrNull;
+        if (undo?.id != id) return;
+        await undo!.run(key);
+        _undos.remove(undo);
+        done = true;
+      });
+    } finally {
+      show();
+    }
     return done;
   }
 
@@ -682,7 +716,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// for [turnOn], and so is what it returns.
   Future<int?> setGroup(SyncGroup group, bool on, {bool useCopy = true}) async {
     int? undo;
-    await _run((key) async {
+    await _changeTo(() => _groups.contains(group) == on, (key) async {
       await _reload();
       final stored = StoredSync.read(_prefs, _userId);
       if (stored == null || !stored.on) {
@@ -712,6 +746,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
                 if (other != group) other: value,
               if (replace) group: _claim(group, key),
             },
+            pending: stored.pending.difference({group}),
           )
           .save(_prefs, _userId);
       _show(verified: key != null, key: key);
@@ -770,6 +805,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       onError: (error) {
         // Not even begun; a failure after it is not this one's.
         if (failure is SyncInterrupted) failure = error;
+      },
+    );
+    if (failure case final error?) throw error;
+  }
+
+  /// [_run] for a switch somebody pressed. Throws when it did not come to
+  /// what [isSo] checks; what fails after that is shown and tried again.
+  Future<void> _changeTo(
+    bool Function() isSo,
+    Future<void> Function(SyncKey? key) work,
+  ) async {
+    Object? failure;
+    await _run(
+      work,
+      onError: (error) {
+        if (_client.userID != null && !isSo()) failure = error;
       },
     );
     if (failure case final error?) throw error;
@@ -858,8 +909,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         _failed(error, group);
       } else {
         final stored = StoredSync.read(_prefs, _userId);
-        if (!again && stored != null && stored.pending) {
-          await stored.copyWith(pending: false).save(_prefs, _userId);
+        if (!again && stored != null && stored.pending.isNotEmpty) {
+          await stored
+              .copyWith(pending: stored.pending.difference(copies.keys.toSet()))
+              .save(_prefs, _userId);
           if (generation != _generation) return;
         }
         _done(key, problem);
@@ -881,7 +934,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// false when the homeserver does not answer soon, or refuses.
   Future<bool> flush() async {
     final generation = _generation;
-    bool pending() => StoredSync.read(_prefs, _userId)?.pending ?? false;
+    bool pending() =>
+        StoredSync.read(_prefs, _userId)?.pending.isNotEmpty ?? false;
     if (!_isOn) return true;
     final until = DateTime.now().add(const Duration(seconds: 3));
     do {
@@ -930,7 +984,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     }) {
       final stored = StoredSync.read(_prefs, userId);
       if (stored == null || !stored.on) continue;
-      var changed = false;
+      final pending = <SyncGroup>{};
       final known = {...stored.known};
       for (final MapEntry(key: group, value: items) in stored.known.entries) {
         if (userId != _userId && group == SyncGroup.people) continue;
@@ -941,10 +995,12 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         );
         if (noted.keys.every((id) => noted[id] == items[id])) continue;
         known[group] = noted;
-        changed = true;
+        pending.add(group);
       }
-      if (changed) {
-        await stored.copyWith(known: known, pending: true).save(_prefs, userId);
+      if (pending.isNotEmpty) {
+        await stored
+            .copyWith(known: known, pending: {...stored.pending, ...pending})
+            .save(_prefs, userId);
       }
     }
   }
@@ -999,13 +1055,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     var current = _owner == _userId
         ? stored.copyWith(taken: {...stored.taken, ...groups})
         : stored;
-    var outdated = false;
+    // What is waiting in one only a newer Hardline can read stays so.
+    final outdated = groups.where(_tooNew).toSet();
     final uploads = <SyncGroup, Map<String, SyncEntry>>{};
     for (final group in groups) {
-      if (_tooNew(group)) {
-        outdated = true;
-        continue;
-      }
+      if (outdated.contains(group)) continue;
       final copy = _readCopy(group, key)?.items ?? const {};
       final known = current.known[group] ?? const {};
       final local = _local(group, [...copy.keys, ...known.keys]);
@@ -1060,12 +1114,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       }
     }
     if (!_isOn) return;
-    if (current.pending != uploads.isNotEmpty) {
-      current = current.copyWith(pending: uploads.isNotEmpty);
+    final pending = {
+      ...uploads.keys,
+      ...current.pending.intersection(outdated),
+    };
+    if (!setEquals(current.pending, pending)) {
+      current = current.copyWith(pending: pending);
       await current.save(_prefs, _userId);
       if (generation != _generation) return;
     }
-    final problem = outdated ? SyncProblem.outdated : null;
+    final problem = outdated.isEmpty ? null : SyncProblem.outdated;
     if (_sending) {
       // Compared again once that has arrived.
       _again = true;
@@ -1139,6 +1197,12 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       }
     }
     final device = latest?.device;
+    final leader = others ? StoredSync.read(_prefs, owner) : null;
+    final copies = {
+      for (final group in SyncGroup.values)
+        if (key != null)
+          if (_tooNew(group) || _readCopy(group, key) != null) group,
+    };
     state = SettingsSyncState(
       verified: verified,
       ready: _isFresh,
@@ -1146,15 +1210,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       groups: _groups,
       peopleOnly: on && owner != _userId,
       leader: others ? owner : null,
-      leaderGroups: others
-          ? (StoredSync.read(_prefs, owner)?.groups ?? const <SyncGroup>{})
-                .difference({SyncGroup.people})
-          : const {},
-      copies: {
-        for (final group in SyncGroup.values)
-          if (key != null)
-            if (_tooNew(group) || _readCopy(group, key) != null) group,
-      },
+      leaderGroups: leader?.groups.difference({SyncGroup.people}) ?? const {},
+      leaderUnsent:
+          leader?.pending.difference({SyncGroup.people}).isNotEmpty ?? false,
+      copies: copies,
       hasCopy: SyncGroup.values.any(_hasCopy),
       changedAt: latest == null
           ? (problem == null ? null : state.changedAt)
@@ -1177,6 +1236,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
               off: on && _undos.last.turnsOff,
               elsewhere: _undos.last.elsewhere,
             ),
+      undoing: _undoing,
       sending: sending || _sending,
       deletedElsewhere: stored?.deletedElsewhere ?? false,
       ask:
@@ -1184,7 +1244,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           _mayAsk &&
           _isFresh &&
           stored == null &&
-          latest != null &&
+          _groups.any(copies.contains) &&
           !others &&
           !ref.read(isAccountWindowProvider),
     );

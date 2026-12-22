@@ -36,6 +36,7 @@ class _FakeSync extends SettingsSync {
   @override
   Future<int?> turnOn({required bool useCopy, bool lead = false}) async {
     calls.add('on $useCopy${lead ? ' lead' : ''}');
+    if (onFails case final error?) throw error;
     state = SettingsSyncState(
       verified: true,
       ready: true,
@@ -58,6 +59,7 @@ class _FakeSync extends SettingsSync {
   }
 
   Object? undoFails;
+  Object? onFails;
   SyncProblem? problemAfter;
 
   @override
@@ -616,9 +618,77 @@ void main() {
     await tester.tap(find.text('go'));
     sent.complete(false);
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
-    expect(find.textContaining('they would be lost'), findsOneWidget);
+    expect(find.textContaining('and would be lost'), findsOneWidget);
     await tester.tap(find.byKey(const Key('leave_unsent')));
     await tester.pumpAndSettle();
     expect(answers, [true, true]);
+  });
+
+  testWidgets('leaving settings that go with the account is asked about', (
+    tester,
+  ) async {
+    late Completer<bool> sent;
+    final answers = <bool>[];
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            sent = Completer();
+            answers.add(
+              await sendBeforeLeaving(context, () => sent.future, resets: true),
+            );
+          },
+          child: const Text('go'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    sent.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('from before sync'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+
+    // Cancelled just before it arrives: only the dialog goes.
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    sent.complete(true);
+    await tester.pumpAndSettle();
+    expect(answers, [true, false]);
+    expect(find.text('go'), findsOneWidget);
+  });
+
+  testWidgets('says why sync did not go on', (tester) async {
+    final sync = _FakeSync(const SettingsSyncState(verified: true, ready: true))
+      ..onFails = Exception('disk full');
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('disk full'), findsOneWidget);
+  });
+
+  testWidgets('a running undo cannot be pressed again', (tester) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          on: true,
+          undo: (id: 1, group: null, off: false, elsewhere: true),
+          undoing: true,
+        ),
+      ),
+    );
+    final button = tester.widget<OutlinedButton>(
+      find.byKey(const Key('settings_sync_undo')),
+    );
+    expect(button.onPressed, isNull);
   });
 }

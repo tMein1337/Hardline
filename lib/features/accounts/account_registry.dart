@@ -73,7 +73,14 @@ class AccountRegistry extends Notifier<AccountsState> {
     if (existing == -1) {
       entries.add(entry);
     } else {
-      entries[existing] = entry;
+      // The session can be listed under one row and the person under another.
+      entries
+        ..[existing] = entry
+        ..removeWhere(
+          (e) =>
+              !identical(e, entry) &&
+              (e.storageKey == entry.storageKey || e.userId == entry.userId),
+        );
     }
     return current.copyWith(entries: entries);
   });

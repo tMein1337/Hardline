@@ -442,7 +442,7 @@ void main() {
     final b = await computer(verified: false);
     expect(b.state.verified, isFalse);
     expect(b.state.ask, isFalse);
-    await b.turnOn(useCopy: true);
+    await expectLater(b.turnOn(useCopy: true), throwsA(isA<SyncNeedsKey>()));
     expect(b.state.on, isFalse);
   });
 
@@ -1749,7 +1749,7 @@ void main() {
 
   test('knows what the copy does not have yet', () async {
     bool pending(_Computer c, String user) =>
-        StoredSync.read(c.prefs, user)!.pending;
+        StoredSync.read(c.prefs, user)!.pending.isNotEmpty;
     final a = await computer();
     await a.turnOn(useCopy: true);
     await a.run(a.sync.refresh);
@@ -1771,6 +1771,11 @@ void main() {
     expect(pending(work, _me), isTrue);
     expect(work.state.leaderGroups, contains(SyncGroup.privacy));
     expect(work.state.leaderGroups, isNot(contains(SyncGroup.people)));
+    expect(work.state.leaderUnsent, isTrue);
+
+    // They are the other account's to send from now on.
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    expect(pending(work, _me), isFalse);
   });
 
   test('a template switched off stays off when a computer joins', () async {
@@ -1871,5 +1876,32 @@ void main() {
     }
     expect(asRead('link_previews_v1/normal', 'telepathy'), 'homeserver');
     expect(asRead('link_previews_v1/mySites/a.org', 'block'), 'block');
+  });
+
+  test('a copy of nothing that is synced here is not asked about', () async {
+    final a = await computer();
+    for (final group in SyncGroup.values) {
+      await a.run(() => a.sync.setGroup(group, group == SyncGroup.hotkeys));
+    }
+    await a.turnOn(useCopy: true);
+    expect(server.data.keys, [SyncGroup.hotkeys.type]);
+    final b = await computer();
+    await b.update();
+    expect(b.state.hasCopy, isTrue);
+    expect(b.state.ask, isFalse);
+  });
+
+  test('an undo waiting for the homeserver is in sight', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: false);
+    await b._zone.run(() async {
+      final undo = b.sync.undo(b.state.undo!.id);
+      expect(b.state.undoing, isTrue);
+      expect(await undo, isTrue);
+    });
+    expect(b.state.undoing, isFalse);
+    expect(b.state.canUndo, isFalse);
   });
 }
