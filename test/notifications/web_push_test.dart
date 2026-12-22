@@ -759,6 +759,21 @@ void main() {
     expect(browser.leftBehind, isEmpty);
   });
 
+  test('turning on again that fails stays off', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    browser.permission = PushPermission.ask;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    client.fails = Exception('down');
+    await push.turnOn();
+    client.fails = null;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+  });
+
   test('turning on that cannot start takes back what was changed', () async {
     browser.config = null;
     final (_, push) = await start();

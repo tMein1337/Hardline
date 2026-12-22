@@ -196,10 +196,11 @@ const _choiceKey = 'web_push';
 /// the homeserver has. Work that outlives a switch to another account goes on
 /// with the one it was begun for.
 class _Account {
-  _Account(this.active, this._values);
+  _Account(this.active, this._values) : _user = active.client.userID;
 
   final ActiveClient active;
   final AccountValues _values;
+  final String? _user;
 
   /// Null while it was never turned on or off.
   bool? on;
@@ -264,17 +265,21 @@ class _Account {
     pushkey = json['pushkey'] as String?;
   }
 
-  Future<void> save() => _values.write(
-    _choiceKey,
-    jsonEncode({
-      'user': client.userID,
-      'on': ?on,
-      if (asked) 'asked': true,
-      'sender': sender,
-      'text': text,
-      'pushkey': ?pushkey,
-    }),
-  );
+  Future<void> save() async {
+    // Signed out meanwhile: nothing of the account is to stay.
+    if (client.userID == null || client.userID != _user) return;
+    await _values.write(
+      _choiceKey,
+      jsonEncode({
+        'user': _user,
+        'on': ?on,
+        if (asked) 'asked': true,
+        'sender': sender,
+        'text': text,
+        'pushkey': ?pushkey,
+      }),
+    );
+  }
 
   /// Takes the pusher back from the homeserver.
   Future<void> removePusher() async {
@@ -578,6 +583,8 @@ class WebPushController extends Notifier<WebPushState> {
       if (_gone(account)) return;
       state = state.copyWith(busy: false, status: WebPushStatus.on, ask: false);
     } catch (error) {
+      // It may still have been on, with the permission taken back meanwhile.
+      if (account.on == true) account.on = false;
       // The homeserver may have the pusher all the same.
       await _withdraw(browser, account);
       if (!_gone(account)) onFailed?.call();

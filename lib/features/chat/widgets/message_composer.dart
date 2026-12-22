@@ -32,6 +32,7 @@ import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
+import '../../notifications/push_routes.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -169,6 +170,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
+
+  /// Whether leaving the room would lose something: a draft is kept, unless
+  /// the settings say otherwise, but neither an edit nor a recording.
+  bool get _unsaved {
+    if (_recordingVoice) return true;
+    if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
+      return _controller.text != text;
+    }
+    return _controller.text.trim().isNotEmpty &&
+        !ref.read(chatPrefsProvider).keepDrafts;
+  }
 
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
@@ -599,7 +611,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    return _floatingCard(context, target, suggestions, attachments, blocked);
+    return UnsavedInput(
+      unsaved: () => _unsaved,
+      child: _floatingCard(context, target, suggestions, attachments, blocked),
+    );
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {
