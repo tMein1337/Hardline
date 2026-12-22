@@ -131,9 +131,14 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // Without a backup on the account there is nothing to unlock.
+    // Without a backup on the account there is nothing to unlock, and the
+    // recovery key is checked by way of cross-signing.
+    final encryption = widget.client.encryption;
     final canUnlock =
-        !_backupOpen && (widget.client.encryption?.keyManager.enabled ?? false);
+        !_backupOpen &&
+        encryption != null &&
+        encryption.keyManager.enabled &&
+        encryption.crossSigning.enabled;
     final running = _step == _Step.saving ? l10n.backingUpKeys : _busy;
     final cancel = TextButton(
       onPressed: () => Navigator.of(context).pop(false),

@@ -9,13 +9,19 @@ import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/encryption.dart';
+import 'package:matrix/encryption/cross_signing.dart';
 import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
 
 class _Client extends FakeMatrixClient {
-  _Client({int waiting = 0, this.open = true, this.backup = true}) {
+  _Client({
+    int waiting = 0,
+    this.open = true,
+    this.backup = true,
+    this.crossSigning = true,
+  }) {
     for (var i = 0; i < waiting; i++) {
       queue.add('$i');
     }
@@ -29,6 +35,7 @@ class _Client extends FakeMatrixClient {
   /// Whether this session can open the backup, and whether there is one.
   final bool open;
   final bool backup;
+  final bool crossSigning;
 
   @override
   late final Encryption encryption = _Encryption(_Keys(this));
@@ -41,7 +48,19 @@ class _Encryption extends Fake implements Encryption {
   _Encryption(this.keyManager);
 
   @override
-  final KeyManager keyManager;
+  final _Keys keyManager;
+
+  @override
+  late final CrossSigning crossSigning = _CrossSigning(keyManager.client);
+}
+
+class _CrossSigning extends Fake implements CrossSigning {
+  _CrossSigning(this._client);
+
+  final _Client _client;
+
+  @override
+  bool get enabled => _client.crossSigning;
 }
 
 class _Keys extends Fake implements KeyManager {
@@ -167,6 +186,12 @@ void main() {
     expect(find.text('Export keys'), findsOneWidget);
     expect(find.text('Recovery key'), findsNothing);
     expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('asks for no recovery key without cross-signing', (tester) async {
+    await ask(tester, _Client(waiting: 3, open: false, crossSigning: false));
+    expect(find.text('Export keys'), findsOneWidget);
+    expect(find.text('Recovery key'), findsNothing);
   });
 
   testWidgets('fits a phone', (tester) async {

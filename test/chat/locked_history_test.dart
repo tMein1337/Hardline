@@ -232,7 +232,14 @@ void main() {
       );
       final stored = api[path]!;
       api[path] = (_) => throw const SocketException('offline');
-      expect(await requestFromBackup(events), isFalse);
+      // Whoever asks meanwhile learns of the failure as well.
+      expect(
+        await Future.wait([
+          requestFromBackup(events),
+          requestFromBackup(events),
+        ]),
+        [false, false],
+      );
 
       api[path] = stored;
       expect(await requestFromBackup(events), isTrue);

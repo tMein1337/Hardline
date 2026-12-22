@@ -6,7 +6,7 @@
 /// last ones before signing out.
 library;
 
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -19,10 +19,23 @@ bool isLocked(Event event) =>
     event.type == EventTypes.Encrypted &&
     event.content['can_request_session'] == true;
 
-/// When each key was last asked for, so that opening a room again and again
-/// does not ask for keys the backup does not have every time.
-final _asked = Expando<Map<(String, String), DateTime>>();
-const _askAgainAfter = Duration(minutes: 5);
+/// The requests of one login: signing in again makes a new [KeyManager].
+final _requests = Expando<_Requests>();
+
+class _Requests {
+  /// When the backup last answered for a key, so that opening a room again
+  /// and again does not ask every time for keys the backup does not have.
+  final answered = <(String, String), DateTime>{};
+
+  /// Shared by everyone who wants the same key.
+  final running = <(String, String), Future<bool>>{};
+
+  bool isAnswered((String, String) key) {
+    final last = answered[key];
+    return last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 5);
+  }
+}
 
 /// Fetches the keys of the [locked] messages from the key backup, each key
 /// once. What arrives is announced by `Room.onSessionKeyReceived`. False when
@@ -41,24 +54,23 @@ Future<bool> requestFromBackup(Iterable<Event> locked) async {
 }
 
 Future<bool> _requestFromBackup(Iterable<Event> locked) async {
-  final wanted = <(String, String), Event>{
-    for (final event in locked)
-      if (isLocked(event))
-        if (event.content.tryGet<String>('session_id') case final session?)
-          (event.room.id, session): event,
-  };
-  if (wanted.isEmpty) return true;
-  final client = wanted.values.first.room.client;
-  final asked = _asked[client] ??= {};
-  final now = DateTime.now();
-  wanted.removeWhere((key, _) {
-    final last = asked[key];
-    return last != null && now.difference(last) < _askAgainAfter;
-  });
+  final wanted = <(String, String)>{};
+  Client? client;
+  for (final event in locked) {
+    if (!isLocked(event)) continue;
+    if (event.content.tryGet<String>('session_id') case final session?) {
+      wanted.add((event.room.id, session));
+      client = event.room.client;
+    }
+  }
+  if (client == null) return true;
+  final keyManager = client.encryption?.keyManager;
+  if (keyManager == null) return false;
+  final requests = _requests[keyManager] ??= _Requests();
+  wanted.removeWhere(requests.isAnswered);
   if (wanted.isEmpty) return true;
 
-  final keyManager = client.encryption?.keyManager;
-  if (keyManager == null || !await keyManager.isCached()) return false;
+  if (!await keyManager.isCached()) return false;
   try {
     // Every request needs this, and each would fetch it for itself.
     await keyManager.getRoomKeysBackupInfo();
@@ -67,34 +79,30 @@ Future<bool> _requestFromBackup(Iterable<Event> locked) async {
     if (error.error == MatrixError.M_NOT_FOUND) return true;
     rethrow;
   }
-  for (final key in wanted.keys) {
-    asked[key] = now;
-  }
 
   /// Whether the backup answered. `KeyManager.request` would hide a failure.
   Future<bool> load((String, String) key) async {
     try {
       await keyManager.loadSingleKey(key.$1, key.$2);
-      return true;
-    } on MatrixException catch (error) {
-      if (error.error == MatrixError.M_NOT_FOUND) return true;
-      debugPrint('Could not get a key from the backup: $error');
     } catch (error) {
-      debugPrint('Could not get a key from the backup: $error');
+      if (error is! MatrixException || error.error != MatrixError.M_NOT_FOUND) {
+        debugPrint('Could not get a key from the backup: $error');
+        return false;
+      }
+    } finally {
+      unawaited(requests.running.remove(key));
     }
-    return false;
+    requests.answered[key] = DateTime.now();
+    return true;
   }
 
-  final keys = wanted.keys.toList();
+  final keys = wanted.toList();
   for (var i = 0; i < keys.length; i += _parallelRequests) {
-    final batch = keys.sublist(i, min(i + _parallelRequests, keys.length));
-    final answered = await Future.wait(batch.map(load));
-    if (!answered.contains(false)) continue;
-    for (final (n, key) in batch.indexed) {
-      if (!answered[n]) asked.remove(key);
-    }
-    keys.skip(i + batch.length).forEach(asked.remove);
-    return false;
+    final answered = await Future.wait([
+      for (final key in keys.skip(i).take(_parallelRequests))
+        if (!requests.isAnswered(key)) requests.running[key] ??= load(key),
+    ]);
+    if (answered.contains(false)) return false;
   }
   return true;
 }
