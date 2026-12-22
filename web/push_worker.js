@@ -174,7 +174,8 @@ function messageText(content) {
   }
   // Spoilers, as Hardline writes them into the plain text; the gateway
   // leaves out the formatted one that would mark them.
-  text = text.replace(/\|\|[^]+?\|\|/g, "▇▇▇");
+  // The marks touch what they hide, unlike an "or" in code.
+  text = text.replace(/\|\|(?=\S)[^]*?\S\|\|/g, "▇▇▇");
   // The gateway cuts long texts off, and with them where a spoiler ends.
   if (text.endsWith("…")) text = text.replace(/\|\|[^]*$/, "▇▇▇");
   return clean(text, MAX_BODY, HIDDEN_IN_TEXT);

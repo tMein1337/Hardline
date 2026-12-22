@@ -376,6 +376,54 @@ void main() {
     expect(client.posts, 1);
   });
 
+  test('syncs do not repeat a renewal that is on its way', () async {
+    final (_, push) = await start();
+    await push.turnOn();
+    client.answerLost = true;
+    await push.setShowText(false);
+    client
+      ..answerLost = false
+      ..posts = 0
+      ..hold = Completer();
+    for (var i = 0; i < 5; i++) {
+      client.synced();
+      await pumpEventQueue();
+    }
+    client.hold!.complete();
+    await pumpEventQueue();
+    expect(client.posts, 1);
+  });
+
+  test('a renewal the homeserver refuses is said', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    client.fails = MatrixException.fromJson({
+      'errcode': 'M_MISSING_PARAM',
+      'error': '',
+    });
+    final (second, _) = await start();
+    expect(second.read(webPushProvider).status, WebPushStatus.on);
+    expect(second.read(webPushProvider).failed, isTrue);
+  });
+
+  test('stopping is remembered while a renewal still waits', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    client.hold = Completer();
+    final (second, waiting) = await start();
+    final stopping = waiting.stop();
+    await pumpEventQueue();
+    second.dispose();
+    client.hold!.complete();
+    client.hold = null;
+    await stopping.catchError((Object _) {});
+    final (third, _) = await start();
+    expect(third.read(webPushProvider).status, WebPushStatus.off);
+    expect(client.pushers, isEmpty);
+  });
+
   test('turning off whose answer was lost puts the pusher back', () async {
     final (c, push) = await start();
     await push.turnOn();
@@ -635,9 +683,19 @@ void main() {
     final (c, push) = await start();
     await push.turnOn();
     await browser.unsubscribe();
+    // The other one found a new key.
+    browser.config = jsonEncode({
+      'gateway': 'https://new.example.org',
+      'key': _key,
+    });
+    final posts = client.posts;
     browser.ending.add(null);
     await pumpEventQueue();
-    expect(client.pushers.keys, contains('p256dh-new'));
+    expect(client.posts, posts + 1);
+    expect(
+      '${client.pushers['p256dh-new']!.data.url}',
+      startsWith('https://new.example.org/'),
+    );
     expect(c.read(webPushProvider).status, WebPushStatus.on);
   });
 
@@ -651,6 +709,14 @@ void main() {
     await abandonPush(c, 'acc');
     expect(browser.p256dh, 'p256dh-new');
     expect(browser.leftBehind, isEmpty);
+  });
+
+  test('turning on that cannot start takes back what was changed', () async {
+    browser.config = null;
+    final (_, push) = await start();
+    var failed = false;
+    await push.turnOn(onFailed: () => failed = true);
+    expect(failed, isTrue);
   });
 
   test('push turned off as the page closes stays off', () async {

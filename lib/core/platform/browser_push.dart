@@ -48,7 +48,8 @@ abstract interface class PushBrowser {
   Future<PushPermission> askPermission();
 
   /// The page's subscription for the gateway's public [key], a new one if it
-  /// has none yet or has one for another key.
+  /// has none yet or has one for another key. Other pages hear of the latter
+  /// ([ended]).
   Future<PushSubscription> subscribe(String key);
 
   /// Closes the notifications [when] picks, by account, room and the time
@@ -66,7 +67,7 @@ abstract interface class PushBrowser {
   /// pages of the app hear of it ([ended]).
   Future<void> unsubscribe();
 
-  /// Fires when another page has ended the subscription.
+  /// Fires when another page has ended or replaced the subscription.
   Stream<void> get ended;
 
   /// Whether the homeserver may still have a pusher for [account], though it

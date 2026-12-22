@@ -237,12 +237,14 @@ class _WebPushBrowser implements PushBrowser {
     final manager = (await _registration).pushManager;
     final bytes = base64Url.decode(base64Url.normalize(key));
     var subscription = await manager.getSubscription().toDart;
+    var replaced = false;
     final current = subscription?.options?.applicationServerKey?.toDart;
     if (subscription != null &&
         current != null &&
         !listEquals(current.asUint8List(), bytes)) {
       await subscription.unsubscribe().toDart;
       subscription = null;
+      replaced = true;
     }
     subscription ??= await manager
         .subscribe(
@@ -252,6 +254,7 @@ class _WebPushBrowser implements PushBrowser {
           ),
         )
         .toDart;
+    if (replaced) _channel.postMessage(null);
     String keyNamed(String name) => base64Url
         .encode(subscription!.getKey(name)!.toDart.asUint8List())
         .replaceAll('=', '');

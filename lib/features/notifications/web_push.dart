@@ -220,8 +220,7 @@ class _Account {
 
   bool get retryDue => unsure && !(_again?.isAfter(DateTime.now()) ?? false);
 
-  void renewalDue() {
-    unsure = true;
+  void retryAnew() {
     _failures = 0;
     _again = null;
   }
@@ -316,16 +315,16 @@ class WebPushController extends Notifier<WebPushState> {
           state.status != WebPushStatus.on) {
         return;
       }
+      // Once: the syncs go on while this is on its way.
+      account.unsure = false;
       unawaited(_settle(browser, account));
     });
     // Another page signed out of an account its homeserver was not reached
-    // for (`abandonPush`): this one needs a new subscription.
+    // for (`abandonPush`), or found a new key in push.json: this one needs a
+    // new subscription, for the key as it is now.
     final ends = browser.ended.listen((_) {
-      if (account.on != true) return;
-      account.renewalDue();
-      if (!state.busy && state.status == WebPushStatus.on) {
-        unawaited(_settle(browser, account));
-      }
+      account.retryAnew();
+      ref.invalidate(pushConfigProvider);
     });
     ref.onDispose(() {
       unawaited(wakes.cancel());
@@ -334,7 +333,8 @@ class WebPushController extends Notifier<WebPushState> {
     });
     // Asked again by itself while the server does not answer.
     ref.listen(pushConfigProvider, (_, answer) {
-      if (answer case AsyncData(:final value)) {
+      // Not the answer from before, while asking again.
+      if (answer case AsyncData(:final value, isLoading: false)) {
         unawaited(_start(browser, account, value));
       }
     }, fireImmediately: true);
@@ -364,6 +364,10 @@ class WebPushController extends Notifier<WebPushState> {
         account.on = null;
         await _withdraw(browser, account);
       }
+      if (server.givenUp && !_gone(account)) {
+        _config = null;
+        state = WebPushState(device: browser.device);
+      }
       return;
     }
     if (_gone(account)) return;
@@ -386,6 +390,11 @@ class WebPushController extends Notifier<WebPushState> {
   Future<void> _settle(PushBrowser browser, _Account account) =>
       _renewal = _renewal.then((_) async {
         if (_gone(account)) return;
+        // A change by hand is waiting for this one, and does it itself.
+        if (state.busy) {
+          account.unsure = true;
+          return;
+        }
         switch (_statusFor(browser, account)) {
           case WebPushStatus.on:
             await _renew(browser, account);
@@ -416,6 +425,10 @@ class WebPushController extends Notifier<WebPushState> {
       account.renewalFailed(
         again: error is! MatrixException || !_refusals.contains(error.error),
       );
+      // The pusher from before may be for a subscription that is gone.
+      if (!account.unsure && !_gone(account)) {
+        state = state.copyWith(failed: true);
+      }
     }
   }
 
@@ -482,6 +495,7 @@ class WebPushController extends Notifier<WebPushState> {
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
     if (browser == null || account == null || _config == null || state.busy) {
+      onFailed?.call();
       return;
     }
     final asked = browser.askPermission();
@@ -555,11 +569,17 @@ class WebPushController extends Notifier<WebPushState> {
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
     if (browser == null || account == null) return;
+    // At once: the page may close while the rest is still waiting.
+    final wasOn = account.on == true;
+    if (wasOn) {
+      account.on = false;
+      await account.save();
+    }
     await _change;
     await _renewal;
     // Not read yet while the server has not said whether it has push.
     if (account.on == null) await account.load();
-    if (account.on != true) return;
+    if (!wasOn && account.on != true) return;
     account
       ..on = false
       ..unsure = false;
@@ -638,7 +658,10 @@ class WebPushController extends Notifier<WebPushState> {
   }) async {
     final config = _config!;
     final previous = account.pushkey;
-    final subscription = await browser.subscribe(config.key);
+    final subscription = await browser
+        .subscribe(config.key)
+        // The browser waits for its push service for as long as it takes.
+        .timeout(const Duration(seconds: 30));
     if (_gone(account)) throw StateError('another account is open');
     // Known before the homeserver has it: should its answer get lost, the
     // pusher can still be taken back.
