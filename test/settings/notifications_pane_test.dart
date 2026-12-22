@@ -131,6 +131,20 @@ void main() {
     ).read(quietHoursProvider).start;
     expect(shown(), '22:00');
 
+    // The whole box takes a click, up to its edge, with the text centred.
+    final box = tester.getRect(find.byKey(const Key('quiet_hours_start')));
+    await tester.tapAt(box.topLeft + const Offset(20, 2));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    expect(
+      tester
+          .getCenter(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          )
+          .dy,
+      moreOrLessEquals(box.center.dy, epsilon: 1),
+    );
+
     // Any minute, not only the menu's half hours.
     await tester.tap(field);
     await tester.enterText(field, '2215');

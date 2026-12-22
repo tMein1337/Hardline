@@ -279,6 +279,8 @@ class _TimeFieldState extends State<_TimeField> {
           ),
         ),
         child: Row(
+          // The field takes clicks over the whole height, not just its line.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: CallbackShortcuts(
@@ -292,7 +294,14 @@ class _TimeFieldState extends State<_TimeField> {
                   // and the typed time unused.
                   onTapOutside: (_) => _leave(),
                   onEditingComplete: _leave,
-                  maxLines: 1,
+                  // Fills the box and centres the text; still one line.
+                  expands: true,
+                  maxLines: null,
+                  textAlignVertical: TextAlignVertical.center,
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.singleLineFormatter,
+                  ],
                   // A phone's keys for a time have no letters for "pm".
                   keyboardType: use24HourClock
                       ? TextInputType.datetime
