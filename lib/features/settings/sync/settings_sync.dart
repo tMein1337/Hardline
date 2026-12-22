@@ -1026,7 +1026,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   Future<bool> flush({SyncGroup? group}) async {
     final generation = _generation;
     bool pending() {
-      final pending = StoredSync.read(_prefs, _userId)?.pending ?? const {};
+      final stored = StoredSync.read(_prefs, _userId);
+      if (stored == null) return false;
+      // What was changed may still wait for its turn to be noted.
+      final pending = {...stored.pending, ..._changed(stored, _userId).keys};
       return group == null ? pending.isNotEmpty : pending.contains(group);
     }
 
@@ -1085,25 +1088,36 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     }) {
       final stored = StoredSync.read(_prefs, userId);
       if (stored == null || !stored.on) continue;
-      final pending = <SyncGroup>{};
-      final known = {...stored.known};
-      for (final MapEntry(key: group, value: items) in stored.known.entries) {
-        if (userId != _userId && group == SyncGroup.people) continue;
-        final noted = noteChanges(
-          local: readSyncItems(_prefs, group, userId, alsoEntries: items.keys),
-          known: items,
-          now: _now(),
-        );
-        if (noted.keys.every((id) => noted[id] == items[id])) continue;
-        known[group] = noted;
-        pending.add(group);
-      }
-      if (pending.isNotEmpty) {
+      final changed = _changed(stored, userId);
+      if (changed.isNotEmpty) {
         await stored
-            .copyWith(known: known, pending: {...stored.pending, ...pending})
+            .copyWith(
+              known: {...stored.known, ...changed},
+              pending: {...stored.pending, ...changed.keys},
+            )
             .save(_prefs, userId);
       }
     }
+  }
+
+  /// The groups with settings that are not as [stored] for [userId] knows
+  /// them, with the changes noted.
+  Map<SyncGroup, Map<String, KnownItem>> _changed(
+    StoredSync stored,
+    String userId,
+  ) {
+    final changed = <SyncGroup, Map<String, KnownItem>>{};
+    for (final MapEntry(key: group, value: items) in stored.known.entries) {
+      if (userId != _userId && group == SyncGroup.people) continue;
+      final noted = noteChanges(
+        local: readSyncItems(_prefs, group, userId, alsoEntries: items.keys),
+        known: items,
+        now: _now(),
+      );
+      if (noted.keys.every((id) => noted[id] == items[id])) continue;
+      changed[group] = noted;
+    }
+    return changed;
   }
 
   Future<void> _noteNow() {

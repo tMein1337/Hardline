@@ -99,29 +99,36 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       group == null ? l10n.settingsSync : _label(group);
 
   /// With [lead] the settings all accounts here share follow this account.
-  Future<void> _turnOn({required bool lead}) => _change((
-    sync,
-    messenger,
-  ) async {
-    final leader = ref.read(settingsSyncProvider).leader;
-    if (!await sync.differs(lead: lead)) {
-      if (!mounted) return;
-      if (lead &&
-          leader != null &&
-          !await _confirmLead(context, ref.read(settingsSyncProvider))) {
-        return;
-      }
-      final undo = await sync.turnOn(useCopy: true, lead: lead);
-      _offerUndo(messenger, sync, undo, l10n.followsThisAccount);
-      return;
-    }
-    if (!mounted) return;
-    final use = await _ask(context, ref.read(settingsSyncProvider), lead: lead);
-    if (use == null) return;
-    final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
-    if (!use) await _arrived(sync);
-    _offerUndo(messenger, sync, undo, _inUse(use));
-  });
+  Future<void> _turnOn({required bool lead}) =>
+      _change((sync, messenger) async {
+        final leader = ref.read(settingsSyncProvider).leader;
+        if (!await sync.differs(lead: lead)) {
+          if (lead && leader != null) {
+            if (!mounted) return _notAsked(messenger);
+            if (!await _confirmLead(context, ref.read(settingsSyncProvider))) {
+              return;
+            }
+          }
+          final undo = await sync.turnOn(useCopy: true, lead: lead);
+          _offerUndo(messenger, sync, undo, l10n.followsThisAccount);
+          return;
+        }
+        if (!mounted) return _notAsked(messenger);
+        final answer = await _ask(
+          context,
+          ref.read(settingsSyncProvider),
+          lead: lead,
+        );
+        if (answer == null) return;
+        final use = answer == _Answer.synced;
+        final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
+        if (!use) await _arrived(sync);
+        _offerUndo(messenger, sync, undo, _inUse(use));
+      });
+
+  /// There was something to ask, and the settings were closed before.
+  void _notAsked(ScaffoldMessengerState messenger) =>
+      messenger.showSnackBar(SnackBar(content: Text(l10n.syncNotAsked)));
 
   Future<void> _setGroup(SyncGroup group, bool on) => _change((
     sync,
@@ -133,13 +140,14 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       await sync.setGroup(group, on);
       return;
     }
-    if (!mounted) return;
-    final use = await _ask(
+    if (!mounted) return _notAsked(messenger);
+    final answer = await _ask(
       context,
       ref.read(settingsSyncProvider),
       group: group,
     );
-    if (use == null) return;
+    if (answer == null) return;
+    final use = answer == _Answer.synced;
     final undo = await sync.setGroup(group, on, useCopy: use);
     if (!use) await _arrived(sync);
     _offerUndo(messenger, sync, undo, _inUse(use));
@@ -490,13 +498,23 @@ Future<bool> _confirm(
     ) ??
     false;
 
-/// True: use the synced settings. False: the other button. Null: closed
-/// without an answer.
+enum _Answer {
+  /// The synced settings, here too.
+  synced,
+
+  /// The ones of this computer, everywhere.
+  own,
+
+  /// No sync on this computer.
+  off,
+}
+
+/// Null: closed without an answer.
 ///
-/// In the settings the other button is "Use this computer's". The question
-/// after signing in ([afterSignIn]) has "Not on this computer" instead, or,
-/// where sync was on before, as well: null then.
-Future<bool?> _ask(
+/// In the settings there is no [_Answer.off]. The question after signing in
+/// ([afterSignIn]) has it in the place of [_Answer.own], or, where sync was on
+/// before, both.
+Future<_Answer?> _ask(
   BuildContext context,
   SettingsSyncState sync, {
   SyncGroup? group,
@@ -516,7 +534,7 @@ Future<bool?> _ask(
   final useOwn =
       (!afterSignIn || again) &&
       (newer.isEmpty || asked.difference(newer).isNotEmpty);
-  return showDialog<bool>(
+  return showDialog<_Answer>(
     context: context,
     barrierDismissible: !afterSignIn,
     builder: (context) => AlertDialog(
@@ -548,7 +566,10 @@ Future<bool?> _ask(
                   if (both.isNotEmpty)
                     l10n.useSyncedReplacesGroup(_labels(both)),
                   if (removes) l10n.useSyncedRemoves,
-                  if (both.any(hasCreations)) l10n.useSyncedCombines,
+                  if (both.any(hasCreations))
+                    useOwn
+                        ? l10n.useSyncedCombines
+                        : l10n.useSyncedCombinesOnly,
                   if (sync.otherAccounts &&
                       both.any((group) => group != SyncGroup.people))
                     l10n.useSyncedAllAccounts,
@@ -581,7 +602,8 @@ Future<bool?> _ask(
         if (!afterSignIn || again)
           TextButton(
             key: const Key('settings_sync_ask_cancel'),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () =>
+                Navigator.of(context).pop(again ? _Answer.off : null),
             child: Text(
               again ? l10n.notOnThisComputer : l10n.cancel,
               style: TextStyle(color: context.colors.textMuted),
@@ -590,7 +612,9 @@ Future<bool?> _ask(
         if (useOwn || afterSignIn && !again)
           OutlinedButton(
             key: const Key('settings_sync_ask_no'),
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(afterSignIn && !again ? _Answer.off : _Answer.own),
             child: Text(
               afterSignIn && !again
                   ? l10n.notOnThisComputer
@@ -599,7 +623,7 @@ Future<bool?> _ask(
           ),
         FilledButton(
           key: const Key('settings_sync_ask_yes'),
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context).pop(_Answer.synced),
           child: Text(l10n.useSynced),
         ),
       ],
@@ -614,21 +638,18 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
   final sync = ref.read(settingsSyncProvider.notifier);
   final copy = ref.read(settingsSyncProvider);
-  final use = await _ask(context, copy, afterSignIn: true);
+  final answer = await _ask(context, copy, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
-  if (use == null && !copy.again) return;
+  if (answer == null) return;
+  Future<void> turnOn(bool useCopy, {bool asked = true}) async {
+    final undo = await sync.turnOn(useCopy: useCopy, asked: asked);
+    if (!useCopy) await _arrived(sync);
+    // No switch in sight that would say it.
+    _offerUndo(messenger, sync, undo, _inUse(useCopy), always: true);
+  }
+
   await _orSay(messenger, () async {
-    if (use == false && copy.again) {
-      final undo = await sync.turnOn(useCopy: false);
-      await _arrived(sync);
-      _offerUndo(messenger, sync, undo, l10n.thisComputersInUse);
-      return;
-    }
-    if (use ?? false) {
-      final undo = await sync.turnOn(useCopy: true, asked: true);
-      _offerUndo(messenger, sync, undo, l10n.syncedSettingsInUse);
-      return;
-    }
+    if (answer != _Answer.off) return turnOn(answer == _Answer.synced);
     await sync.turnOff();
     _offer(
       messenger,
@@ -637,14 +658,11 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
       l10n.turnOnSync,
       () => _orSay(messenger, () async {
         // The synced settings were not wanted a moment ago.
-        final ask = await sync.differs() && navigator.mounted;
-        final use = !ask || !navigator.mounted
-            ? true
-            : await _ask(navigator.context, copy);
-        if (use == null) return;
-        final undo = await sync.turnOn(useCopy: use, asked: ask);
-        if (!use) await _arrived(sync);
-        _offerUndo(messenger, sync, undo, _inUse(use));
+        if (!await sync.differs() || !navigator.mounted) {
+          return turnOn(true, asked: false);
+        }
+        final answer = await _ask(navigator.context, copy);
+        if (answer != null) await turnOn(answer == _Answer.synced);
       }),
     );
   });
@@ -688,14 +706,16 @@ Future<void> _arrived(SettingsSync sync) =>
     sync.sent.timeout(const Duration(seconds: 4), onTimeout: () {});
 
 /// Says that it is [done], and offers to take it back with [undo]. Null:
-/// nothing was replaced, and the switch says enough.
+/// nothing was replaced, and the switch says enough, unless it is to be said
+/// [always].
 void _offerUndo(
   ScaffoldMessengerState messenger,
   SettingsSync sync,
   int? undo,
-  String done,
-) {
-  if (undo == null) return;
+  String done, {
+  bool always = false,
+}) {
+  if (undo == null && !always) return;
   final text = switch (sync.problem) {
     _ when sync.isSending && done == l10n.thisComputersInUse =>
       l10n.syncSending,
@@ -704,6 +724,10 @@ void _offerUndo(
     SyncProblem.outdated => l10n.syncOutdated,
     _ => done,
   };
+  if (undo == null) {
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+    return;
+  }
   _offer(messenger, sync, text, l10n.undo, () => _undo(messenger, sync, undo));
 }
 
@@ -792,6 +816,57 @@ Future<SignOutChoice?> askSignOut(
 }
 
 bool _leaving = false;
+
+/// Signs [account] out with [signOut], and asks how to go on when its settings
+/// could not be kept. [context] has to outlive the settings.
+Future<void> signOutKeeping(
+  BuildContext context, {
+  required String account,
+  required bool keep,
+  required Future<bool> Function({required bool keepSettings}) signOut,
+}) async {
+  var keepSettings = keep;
+  while (!await signOut(keepSettings: keepSettings)) {
+    if (!context.mounted) return;
+    final again = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        backgroundColor: context.colors.floatingSurface,
+        title: Text(l10n.stillSignedIn, style: context.text.title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            l10n.couldNotKeepSettings(account),
+            style: context.text.subtitle,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              l10n.cancel,
+              style: TextStyle(color: context.colors.textMuted),
+            ),
+          ),
+          TextButton(
+            key: const Key('sign_out_without'),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.logOutWithoutSettings),
+          ),
+          FilledButton(
+            key: const Key('sign_out_again'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.tryAgain),
+          ),
+        ],
+      ),
+    );
+    if (again == null) return;
+    keepSettings = again;
+  }
+}
 
 /// Before another account is opened or added. In a browser that ends one that
 /// does not stay logged in, and with it the settings that came with it and

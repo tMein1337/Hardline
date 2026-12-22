@@ -431,33 +431,26 @@ class _AccountRow extends ConsumerWidget {
     final logOut = TextButton(
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
-        final messenger = ScaffoldMessenger.of(context);
-        final bool done;
-        if (current) {
-          final choice = await askSignOut(context, ref, userId: entry.userId);
-          if (choice == null || !context.mounted) return;
-          Navigator.of(context).pop();
-          done = await ref
-              .read(accountActionsProvider.notifier)
-              .signOutActive(keepSettings: choice.keepSettings);
-        } else {
-          final choice = await askSignOut(
-            context,
-            ref,
-            userId: entry.userId,
-            account: entry.label,
-          );
-          if (choice == null || !context.mounted) return;
-          done = await ref
-              .read(accountActionsProvider.notifier)
-              .signOutOther(
-                entry.storageKey,
-                keepSettings: choice.keepSettings,
-              );
-        }
-        if (done) return;
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.couldNotKeepSettings(entry.label))),
+        final navigator = Navigator.of(context);
+        final choice = await askSignOut(
+          context,
+          ref,
+          userId: entry.userId,
+          account: current ? null : entry.label,
+        );
+        if (choice == null || !context.mounted || !navigator.mounted) return;
+        final actions = ref.read(accountActionsProvider.notifier);
+        if (current) navigator.pop();
+        await signOutKeeping(
+          navigator.context,
+          account: entry.label,
+          keep: choice.keepSettings,
+          signOut: ({required keepSettings}) => current
+              ? actions.signOutActive(keepSettings: keepSettings)
+              : actions.signOutOther(
+                  entry.storageKey,
+                  keepSettings: keepSettings,
+                ),
         );
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),

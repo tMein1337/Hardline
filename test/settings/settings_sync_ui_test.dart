@@ -1002,4 +1002,77 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('settings that could not be kept are asked about', (
+    tester,
+  ) async {
+    late BuildContext here;
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) {
+          here = context;
+          return const SizedBox();
+        },
+      ),
+    );
+    final tries = <bool>[];
+    unawaited(
+      signOutKeeping(
+        here,
+        account: 'Me',
+        keep: true,
+        signOut: ({required keepSettings}) async {
+          tries.add(keepSettings);
+          return !keepSettings;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sign_out_again')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sign_out_without')));
+    await tester.pumpAndSettle();
+    expect(tries, [true, true, false]);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('going back from the question is no answer', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.chat},
+        copies: {SyncGroup.chat},
+        again: true,
+      ),
+    );
+    late NavigatorState navigator;
+    await show(
+      tester,
+      sync,
+      child: Consumer(
+        builder: (context, ref, _) => TextButton(
+          onPressed: () {
+            navigator = Navigator.of(context);
+            unawaited(askAboutSyncedSettings(context, ref));
+          },
+          child: const Text('go'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await navigator.maybePop();
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+
+    // And without anything to undo it still says that it worked.
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Synced settings in use.'), findsOneWidget);
+  });
 }

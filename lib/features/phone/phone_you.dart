@@ -92,15 +92,16 @@ class PhoneYouTab extends ConsumerWidget {
             label: l10n.logOut,
             color: colors.danger,
             onTap: () async {
+              final navigator = Navigator.of(context);
               final choice = await askSignOut(context, ref, userId: userId);
-              if (choice == null || !context.mounted) return;
-              final messenger = ScaffoldMessenger.of(context);
-              final done = await ref
-                  .read(accountActionsProvider.notifier)
-                  .signOutActive(keepSettings: choice.keepSettings);
-              if (done) return;
-              messenger.showSnackBar(
-                SnackBar(content: Text(l10n.couldNotKeepSettings(userId))),
+              if (choice == null || !navigator.mounted) return;
+              await signOutKeeping(
+                navigator.context,
+                account: userId,
+                keep: choice.keepSettings,
+                signOut: ref
+                    .read(accountActionsProvider.notifier)
+                    .signOutActive,
               );
             },
           ),

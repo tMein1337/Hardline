@@ -4970,7 +4970,7 @@
   "useSyncedRemoves": "Entries the copy does not have, such as pins, chat backgrounds or trusted sites, are removed here.",
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
-  "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. It is still signed in, so you can try again. Without the box, its settings are deleted.",
+  "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. Try again, or log out and delete them.",
   "@couldNotKeepSettings": {
     "placeholders": {
       "account": {}
@@ -4995,6 +4995,10 @@
   "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
   "useThisComputersRemoves": "Entries this computer does not have are removed there.",
   "useSyncedCombines": "Themes, templates and link preview sites of your own are combined on all computers, whichever you choose.",
+  "useSyncedCombinesOnly": "\"Use synced\" also combines themes, templates and link preview sites of your own on all computers.",
+  "syncNotAsked": "Nothing was changed: there was a question, and the settings were closed.",
+  "stillSignedIn": "Still signed in",
+  "logOutWithoutSettings": "Delete and log out",
   "switchOffAnyway": "Turn off anyway",
   "leaveEnds": "This browser does not keep this account when you open another.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",

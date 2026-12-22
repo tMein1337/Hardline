@@ -2127,4 +2127,31 @@ void main() {
       isNot(contains('a.org')),
     );
   });
+
+  test('a change nobody got round to noting counts as not sent', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.sync.setGroup(SyncGroup.chat, false));
+    await b.run(
+      () => b.container.read(chatPrefsProvider.notifier).setNotify(false),
+    );
+    final undo = await b.run(
+      () => b.sync.setGroup(SyncGroup.chat, true, useCopy: false),
+    );
+    await b._zone.run(() async {
+      final answer = server.slow = Completer();
+      // Holds up everything after it.
+      final undoing = b.sync.undo(undo!);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await b.container.read(voicePrefsProvider.notifier).setCallSounds(false);
+      final sent = await b.sync.flush();
+      answer.complete();
+      server.slow = null;
+      await undoing;
+      expect(sent, isFalse);
+      expect(await b.sync.flush(), isTrue);
+    });
+  });
 }
