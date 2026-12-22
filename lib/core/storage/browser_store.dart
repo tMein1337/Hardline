@@ -26,24 +26,25 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
     return store;
   }
 
-  // The media first: should the store fail to empty, the media is gone all
-  // the same.
   @override
-  Future<void> clear() async {
-    await media.clear();
-    await super.clear();
-  }
+  Future<void> clear() => _withMedia(super.clear);
 
   @override
-  Future<void> clearCache() async {
-    await media.clear();
-    await super.clearCache();
-  }
+  Future<void> clearCache() => _withMedia(super.clearCache);
 
   @override
-  Future<void> delete() async {
+  Future<void> delete() => _withMedia(super.delete);
+
+  /// Empties [media] before [empty], so that it is gone should the store
+  /// fail, and again after it: signing out keeps the session until the store
+  /// is empty, and a picture may have been loaded meanwhile.
+  Future<void> _withMedia(Future<void> Function() empty) async {
     await media.clear();
-    await super.delete();
+    try {
+      await empty();
+    } finally {
+      await media.clear();
+    }
   }
 
   @override

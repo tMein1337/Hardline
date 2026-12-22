@@ -89,12 +89,22 @@ external JSPromise<_Response> _fetch(String url, _FetchInit init);
 /// When an entry was kept, in milliseconds since the epoch.
 const _keptAtHeader = 'x-hardline-kept-at';
 
+/// How many bytes an entry has, so that adding them up reads no body.
+const _sizeHeader = 'x-hardline-size';
+
+/// The most a cache holds. It shares the site's storage quota with the
+/// messages and keys in IndexedDB, which must never run out for pictures.
+const _maxTotalBytes = 100 * 1024 * 1024;
+
 /// As long as Synapse lets a browser keep media.
 const _keepFor = Duration(days: 1);
 
 /// The media cache [name], which is the account's database name:
 /// `web/session_worker.js` deletes both by it.
-MediaCache browserMediaCache(String name) => _BrowserMediaCache(name);
+MediaCache browserMediaCache(
+  String name, {
+  @visibleForTesting int maxTotalBytes = _maxTotalBytes,
+}) => _BrowserMediaCache(name, maxTotalBytes);
 
 /// Deletes the media cache [name]. Never throws, as `deleteBrowserDatabase`.
 Future<void> deleteBrowserMediaCache(String name) async {
@@ -106,14 +116,19 @@ Future<void> deleteBrowserMediaCache(String name) async {
 }
 
 class _BrowserMediaCache implements MediaCache {
-  _BrowserMediaCache(this._name) {
-    unawaited(_dropOld());
+  _BrowserMediaCache(this._name, this._maxTotal) {
+    unawaited(_tidyOnce());
   }
 
   final String _name;
+  final int _maxTotal;
   var _closed = false;
   Future<_Cache?>? _opened;
-  DateTime? _swept;
+  DateTime _tidied = DateTime.now();
+  Future<void>? _tidying;
+
+  /// Bytes held: at least, until the first [_tidy] is through.
+  var _total = 0;
 
   @override
   int generation = 0;
@@ -157,7 +172,8 @@ class _BrowserMediaCache implements MediaCache {
       // is deleted under it goes with that cache.
       if (cache == null || _closed || generation != this.generation) return;
       final headers = _Headers()
-        ..set(_keptAtHeader, '${DateTime.now().millisecondsSinceEpoch}');
+        ..set(_keptAtHeader, '${DateTime.now().millisecondsSinceEpoch}')
+        ..set(_sizeHeader, '${media.bytes.length}');
       if (media.contentType case final type?) headers.set('content-type', type);
       await cache
           .put(
@@ -165,15 +181,17 @@ class _BrowserMediaCache implements MediaCache {
             _Response(media.bytes.toJS, _ResponseInit(headers: headers)),
           )
           .toDart;
+      _total += media.bytes.length;
     } catch (error) {
-      // The site's storage is full, mostly.
       debugPrint('Could not keep media: $error');
+      // The site's storage is full, mostly: make room for the database.
+      if (!_closed) await clear();
+      return;
     }
-    // For a tab that stays open for days.
-    final swept = _swept;
-    if (swept != null &&
-        DateTime.now().difference(swept) > const Duration(hours: 1)) {
-      unawaited(_dropOld());
+    // By the hour too, for a tab that stays open for days.
+    if (_total > _maxTotal ||
+        DateTime.now().difference(_tidied) > const Duration(hours: 1)) {
+      await _tidyOnce();
     }
   }
 
@@ -182,6 +200,7 @@ class _BrowserMediaCache implements MediaCache {
     generation++;
     // The handle belongs to the deleted cache; the next use opens a new one.
     _opened = null;
+    _total = 0;
     await deleteBrowserMediaCache(_name);
   }
 
@@ -198,18 +217,42 @@ class _BrowserMediaCache implements MediaCache {
     return age < 0 || age > _keepFor.inMilliseconds;
   }
 
-  Future<void> _dropOld() async {
-    _swept = DateTime.now();
+  Future<void> _tidyOnce() =>
+      _tidying ??= _tidy().whenComplete(() => _tidying = null);
+
+  /// Drops what is old, and then the oldest until a fifth of the room is
+  /// free again.
+  Future<void> _tidy() async {
+    _tidied = DateTime.now();
+    // Counted anew. What is written meanwhile may count twice, which only
+    // brings the next round forward.
+    _total = 0;
     try {
       final cache = await _open();
       if (cache == null) return;
+      final kept = <(_Request, int)>[];
+      var total = 0;
+      // In the order they were written.
       for (final request in (await cache.keys().toDart).toDart) {
         if (_closed) return;
         final response = await cache.matchRequest(request).toDart;
-        if (response != null && _isOld(response)) {
+        if (response == null) continue;
+        if (_isOld(response)) {
           await cache.delete(request).toDart;
+          continue;
+        }
+        final size = int.tryParse(response.headers.get(_sizeHeader) ?? '') ?? 0;
+        kept.add((request, size));
+        total += size;
+      }
+      if (total > _maxTotal) {
+        for (final (request, size) in kept) {
+          if (_closed || total <= _maxTotal * 4 ~/ 5) break;
+          await cache.delete(request).toDart;
+          total -= size;
         }
       }
+      _total += total;
     } catch (error) {
       debugPrint('Could not clear out old media: $error');
     }
