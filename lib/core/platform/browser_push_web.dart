@@ -24,6 +24,8 @@ final _push = _WebPushBrowser();
 /// (`web/push_worker.js`).
 const _cacheName = 'hardline-push';
 const _clicked = 'clicked';
+String _accountEntry(String account) =>
+    'push-account/${Uri.encodeComponent(account)}';
 
 /// A click older than this is not acted on: the page it was meant to open
 /// never started, and the person has long moved on.
@@ -93,8 +95,11 @@ external JSPromise<JSString> _requestPermission();
 @JS('fetch')
 external JSPromise<_Response> _fetch(String url);
 
+@JS('Response')
 extension type _Response._(JSObject _) implements JSObject {
+  external factory _Response(String body);
   external bool get ok;
+  external int get status;
   external JSPromise<JSString> text();
 }
 
@@ -108,6 +113,16 @@ extension type _Caches._(JSObject _) implements JSObject {
 extension type _Cache._(JSObject _) implements JSObject {
   external JSPromise<_Response?> match(String key);
   external JSPromise<JSBoolean> delete(String key);
+  external JSPromise<JSAny?> put(String key, _Response response);
+  external JSPromise<JSArray<_Request>> keys();
+}
+
+extension type _Request._(JSObject _) implements JSObject {
+  external String get url;
+}
+
+extension type _Port._(JSObject _) implements JSObject {
+  external void postMessage(JSAny? message);
 }
 
 @JS('document')
@@ -120,6 +135,7 @@ extension type _Document._(JSObject _) implements JSObject {
 
 extension type _MessageEvent._(JSObject _) implements JSObject {
   external JSAny? get data;
+  external JSArray<_Port> get ports;
 }
 
 class _WebPushBrowser implements PushBrowser {
@@ -156,13 +172,12 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   Future<String?> loadConfig() async {
-    try {
-      final response = await _fetch('push.json').toDart;
-      if (!response.ok) return null;
-      return (await response.text().toDart).toDart;
-    } catch (_) {
-      return null;
+    final response = await _fetch('push.json').toDart;
+    if (!response.ok) {
+      if (response.status == 404) return null;
+      throw StateError('push.json: ${response.status}');
     }
+    return (await response.text().toDart).toDart;
   }
 
   @override
@@ -212,17 +227,12 @@ class _WebPushBrowser implements PushBrowser {
       final shown = await (await _registration).getNotifications().toDart;
       for (final notification in shown.toDart) {
         final data = notification.data.dartify();
-        if (data
-            case {
-              'account': final String account,
-              'room': final String room,
-              'at': final num at,
-            }
-            when when(
-              account,
-              room,
-              DateTime.fromMillisecondsSinceEpoch(at.toInt()),
-            )) {
+        if (data is! Map) continue;
+        if (when(
+          data['account'] as String? ?? '',
+          data['room'] as String? ?? '',
+          DateTime.fromMillisecondsSinceEpoch((data['at'] as num).toInt()),
+        )) {
           notification.close();
         }
       }
@@ -230,6 +240,30 @@ class _WebPushBrowser implements PushBrowser {
       debugPrint('Could not close notifications: $error');
     }
   }
+
+  @override
+  Future<void> setAccount(String account, {required bool on}) async {
+    final cache = await _caches?.open(_cacheName).toDart;
+    if (cache == null) return;
+    final entry = _accountEntry(account);
+    if (on) {
+      await cache.put(entry, _Response('')).toDart;
+      return;
+    }
+    await cache.delete(entry).toDart;
+    final entries = (await cache.keys().toDart).toDart;
+    if (entries.any((e) => e.url.contains(_accountEntry('')))) return;
+    final subscription = await (await _registration).pushManager
+        .getSubscription()
+        .toDart;
+    await subscription?.unsubscribe().toDart;
+  }
+
+  @override
+  bool get visible => _document.visibilityState == 'visible';
+
+  @override
+  String openAccount = '';
 
   @override
   void setBadge(int count) {
@@ -240,15 +274,21 @@ class _WebPushBrowser implements PushBrowser {
   }
 
   @override
-  Future<PushClick?> takeClick() async {
+  Future<PushClick?> takeClick(
+    Future<bool> Function(String account) mine,
+  ) async {
     try {
       final cache = await _caches?.open(_cacheName).toDart;
       final entry = await cache?.match(_clicked).toDart;
       if (cache == null || entry == null) return null;
       final text = (await entry.text().toDart).toDart;
+      final click = jsonDecode(text);
+      if (click case {'account': final String account}) {
+        if (!await mine(account)) return null;
+      }
       // Two takers at once: only the one that removes it has it.
       if (!(await cache.delete(_clicked).toDart).toDart) return null;
-      if (jsonDecode(text) case {
+      if (click case {
         'account': final String account,
         'room': final String room,
         'at': final num at,
@@ -270,13 +310,18 @@ class _WebPushBrowser implements PushBrowser {
     _navigator.serviceWorker?.addEventListener(
       'message',
       ((_MessageEvent event) {
-        if (event.data.dartify() case {'type': 'clicked'}) controller.add(null);
+        switch (event.data.dartify()) {
+          case {'type': 'clicked' || 'shown'}:
+            controller.add(null);
+          case {'type': 'has', 'account': final String account}:
+            event.ports.toDart.first.postMessage((account == openAccount).toJS);
+        }
       }).toJS,
     );
     _document.addEventListener(
       'visibilitychange',
       ((JSAny? _) {
-        if (_document.visibilityState == 'visible') controller.add(null);
+        if (visible) controller.add(null);
       }).toJS,
     );
     return controller.stream;

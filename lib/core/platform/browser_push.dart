@@ -40,7 +40,7 @@ abstract interface class PushBrowser {
   PushPermission get permission;
 
   /// The text of `push.json`, which names the server's push gateway, or null
-  /// where there is none.
+  /// where there is none. Throws when the server did not answer.
   Future<String?> loadConfig();
 
   /// Asks for the permission. Must be called straight from a tap: iOS
@@ -52,19 +52,32 @@ abstract interface class PushBrowser {
   Future<PushSubscription> subscribe(String key);
 
   /// Closes the notifications [when] picks, by account, room and the time
-  /// they were shown.
+  /// they were shown. Account and room are empty for one that says neither.
   Future<void> closeNotifications(
     bool Function(String account, String room, DateTime shown) when,
   );
 
+  /// Notes whether [account] has push on here. What still arrives for one
+  /// that has not is shown without its content, and once none has it on, the
+  /// subscription ends.
+  Future<void> setAccount(String account, {required bool on});
+
+  /// Whether the page is in view.
+  bool get visible;
+
+  /// The account this page has open, for the worker to find the right page
+  /// for a click.
+  set openAccount(String account);
+
   /// The number on the app's icon; 0 removes it.
   void setBadge(int count);
 
-  /// The notification clicked last, once: null when there is none new.
-  Future<PushClick?> takeClick();
+  /// The notification clicked last, once: null when there is none new, or
+  /// when [mine] leaves it to another page.
+  Future<PushClick?> takeClick(Future<bool> Function(String account) mine);
 
-  /// Fires when a notification was clicked while the page is open, and when
-  /// the page comes back into view.
+  /// Fires when a notification was shown or clicked while the page is open,
+  /// and when the page comes back into view.
   Stream<void> get wakes;
 }
 

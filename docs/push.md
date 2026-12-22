@@ -25,8 +25,8 @@ Apple developer account is needed.
    ```
 
    It writes `private_key.pem` and prints the public key as
-   `Application Server Key`. Keep both: with a new pair, every device has to
-   open Hardline once before it is notified again.
+   `Application Server Key`. Keep both: with a new pair, every account has to
+   be opened once on each device before it is notified again.
 
 2. Next to the key, write `sygnal.yaml`. The name of the app must be exactly
    this one:
@@ -115,8 +115,8 @@ every client.
   room and the sender and says "New message". Mentions, keywords and calls are
   not recognised, so a room set to mentions and keywords sends nothing.
 - **Other rooms:** with the text, unless you turn that off.
-- Quiet hours and "Do not disturb" work only while Hardline is open. Use the
-  device's own, such as a Focus.
+- Quiet hours and "Do not disturb" do not hold pushes back. Use the device's
+  own, such as a Focus.
 - A very long message in a script outside Latin can exceed what push services
   take, and is then not announced.
 
@@ -132,6 +132,6 @@ gateway gets only the ids of the room and the message.
 - `docker compose logs sygnal` shows each request from the homeserver, and
   a warning when a push service refuses one. No request: the homeserver does not reach the gateway; its own log
   says why.
-- Opening Hardline signs the device up again, for example after iOS dropped
-  the subscription.
+- Opening an account signs it up again, for example after iOS dropped the
+  subscription. With several accounts on a device, open each one once.
 - "Stay logged in" must be on. Without it, closing Hardline logs you out.

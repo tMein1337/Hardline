@@ -22,6 +22,11 @@
 // address given to openWindow does not always arrive.
 const PUSH_CACHE = "hardline-push";
 const CLICKED = "clicked";
+// In the same cache, one entry for each account with push on in this browser.
+const ACCOUNT = "push-account/";
+
+// How long the pages may take to say whether they have an account open.
+const ANSWER_MS = 500;
 
 const MAX_NAME = 100;
 const MAX_BODY = 300;
@@ -38,7 +43,12 @@ async function showPush(event) {
     payload = event.data?.json() || {};
   } catch (_) {}
   let shown;
+  let known = false;
   try {
+    known = await hasAccount(payload.hardline?.account);
+    // An account that is signed out here, or has push off: its homeserver
+    // was not reached to say so. Nothing of what it still sends is shown.
+    if (!known) payload = { hardline: { words: payload.hardline?.words } };
     shown = describePush(payload);
   } catch (_) {
     shown = { title: "Hardline", body: "New message" };
@@ -57,6 +67,44 @@ async function showPush(event) {
   try {
     if (Number.isInteger(payload.unread)) await setBadge(payload.unread);
   } catch (_) {}
+  // A page in view closes it again if it shows that very chat. Not showing it
+  // at all is no option: see the top.
+  try {
+    for (const page of await hardlinePages()) {
+      if (page.visibilityState === "visible") {
+        page.postMessage({ type: "shown" });
+      }
+    }
+  } catch (_) {}
+}
+
+async function hasAccount(account) {
+  if (!account) return false;
+  const cache = await caches.open(PUSH_CACHE);
+  return !!(await cache.match(ACCOUNT + encodeURIComponent(account)));
+}
+
+/** This app's pages: the site may hold others beside it. */
+async function hardlinePages() {
+  const pages = await self.clients.matchAll({
+    type: "window",
+    includeUncontrolled: true,
+  });
+  return pages.filter((p) => p.url.startsWith(self.registration.scope));
+}
+
+/** The one of [pages] that has [account] open, if any says so in time. */
+function pageWith(account, pages) {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(null), ANSWER_MS);
+    for (const page of pages) {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => {
+        if (event.data === true) resolve(page);
+      };
+      page.postMessage({ type: "has", account }, [channel.port2]);
+    }
+  });
 }
 
 /** What the notification for [payload] says. */
@@ -144,11 +192,12 @@ async function openClicked({ account, room }) {
       );
     } catch (_) {}
   }
-  const pages = await self.clients.matchAll({
-    type: "window",
-    includeUncontrolled: true,
-  });
-  const page = pages.find((p) => p.focused) || pages[0];
+  const pages = await hardlinePages();
+  // An account is open in one tab only, and that one can show the chat.
+  const page =
+    (pages.length > 1 && account && (await pageWith(account, pages))) ||
+    pages.find((p) => p.focused) ||
+    pages[0];
   if (!page) {
     await self.clients.openWindow("./");
     return;

@@ -22,8 +22,9 @@ import 'quiet_hours_settings.dart';
 /// room's own menu.
 ///
 /// In a browser push notifications take the place of the desktop ones, where
-/// the server offers them. A phone has no quiet hours here: Hardline keeps
-/// them only while it is open, and the phone has its own.
+/// the server offers them. Quiet hours do not hold pushes back, so there, as on
+/// a phone, the device's own are named instead. Ones that are on stay, to be
+/// turned off.
 class NotificationsPane extends ConsumerWidget {
   const NotificationsPane({super.key});
 
@@ -34,6 +35,9 @@ class NotificationsPane extends ConsumerWidget {
     final push = ref.watch(webPushProvider);
     final hasPush = push.status != WebPushStatus.unavailable;
     final phone = isPhoneLayout(context);
+    final quietHours =
+        !(hasPush || phone) ||
+        ref.watch(quietHoursProvider.select((quiet) => quiet.enabled));
     final note = context.text.timestamp.copyWith(
       color: context.colors.textMuted,
       height: 1.6,
@@ -93,7 +97,7 @@ class NotificationsPane extends ConsumerWidget {
             ),
           ),
         ],
-        if (!phone) ...[
+        if (quietHours) ...[
           const SizedBox(height: 22),
           SettingsLabel(l10n.quietHours),
           const SettingsCard(
@@ -107,7 +111,7 @@ class NotificationsPane extends ConsumerWidget {
           phone ? l10n.notificationsPerRoomPhone : l10n.notificationsPerRoom,
           style: note,
         ),
-        if (hasPush && phone) ...[
+        if (hasPush) ...[
           const SizedBox(height: 6),
           Text(l10n.pushQuietTimes(push.device.name), style: note),
         ],

@@ -11,12 +11,15 @@ import 'package:hardline/core/platform/browser_push.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/core/storage/account_values.dart';
+import 'package:hardline/features/accounts/account_entry.dart';
+import 'package:hardline/features/accounts/account_registry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/notifications/web_push.dart';
 import 'package:hardline/features/notifications/widgets/push_switches.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/push_ask_card.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -46,6 +49,7 @@ class _Browser implements PushBrowser {
     'gateway': 'https://push.example.org',
     'key': _key,
   });
+  bool configFails = false;
   String p256dh = 'p256dh-1';
   Object? subscribeFails;
   int? badge;
@@ -56,7 +60,8 @@ class _Browser implements PushBrowser {
   List<(String, String, DateTime)> shown = [];
 
   @override
-  Future<String?> loadConfig() async => config;
+  Future<String?> loadConfig() async =>
+      configFails ? throw Exception('offline') : config;
 
   @override
   Future<PushPermission> askPermission() async {
@@ -79,12 +84,28 @@ class _Browser implements PushBrowser {
     bool Function(String account, String room, DateTime shown) when,
   ) async => shown.removeWhere((n) => when(n.$1, n.$2, n.$3));
 
+  /// The accounts with push on; the subscription ends with the last one.
+  final accounts = <String>{};
+
+  @override
+  Future<void> setAccount(String account, {required bool on}) async =>
+      on ? accounts.add(account) : accounts.remove(account);
+
+  @override
+  bool visible = true;
+
+  @override
+  String openAccount = '';
+
   @override
   void setBadge(int count) => badge = count;
 
   @override
-  Future<PushClick?> takeClick() async {
+  Future<PushClick?> takeClick(
+    Future<bool> Function(String account) mine,
+  ) async {
     final taken = click;
+    if (taken == null || !await mine(taken.account)) return null;
     click = null;
     return taken;
   }
@@ -95,19 +116,29 @@ class _Browser implements PushBrowser {
 
 class _Client extends FakeMatrixClient {
   Object? fails;
+
+  /// The homeserver does what it is asked, but its answer gets lost.
+  bool answerLost = false;
+  bool deleteFails = false;
+
+  /// Holds a pusher back until completed.
+  Completer<void>? hold;
   final pushers = <String, Pusher>{};
   final appended = <bool?>[];
 
   @override
   Future<void> postPusher(Pusher pusher, {bool? append}) async {
     if (fails case final error?) throw error;
+    await hold?.future;
     pushers[pusher.pushkey] = pusher;
     appended.add(append);
+    if (answerLost) throw Exception('no answer');
   }
 
   @override
   Future<void> deletePusher(PusherId pusher) async {
     if (fails case final error?) throw error;
+    if (deleteFails) throw Exception('down');
     expect(pusher.appId, kWebPushAppId);
     pushers.remove(pusher.pushkey);
   }
@@ -353,6 +384,115 @@ void main() {
       ('acc', '!unread:x'),
       ('other', '!read:x'),
     ]);
+  });
+
+  test('a lost answer leaves no pusher behind', () async {
+    client.answerLost = true;
+    final (c, push) = await start();
+    await push.turnOn();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(c.read(webPushProvider).failed, isTrue);
+    expect(client.pushers, isEmpty);
+    expect(browser.accounts, isEmpty);
+  });
+
+  test('what cannot be taken back then goes at the next start', () async {
+    final (first, push) = await start();
+    client.answerLost = true;
+    client.deleteFails = true;
+    await push.turnOn();
+    expect(client.pushers, hasLength(1));
+    first.dispose();
+    client.deleteFails = false;
+    final (c, _) = await start();
+    expect(client.pushers, isEmpty);
+    expect(c.read(webPushProvider).ask, isTrue);
+  });
+
+  test('turning off waits for the renewal of the start', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    client.hold = Completer();
+    final (c, again) = await start();
+    final off = again.turnOff();
+    await pumpEventQueue();
+    client.hold!.complete();
+    await off;
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+    expect(client.pushers, isEmpty);
+    expect(browser.accounts, isEmpty);
+  });
+
+  test('a server without a gateway any more ends push', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.config = '{"gateway":"","key":""}';
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+    expect(client.pushers, isEmpty);
+  });
+
+  test('a server that does not answer changes nothing', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    browser.configFails = true;
+    await start();
+    expect(client.pushers, hasLength(1));
+    expect(browser.accounts, {'acc'});
+  });
+
+  test('an account that leaves takes its notifications along', () async {
+    final c = await container();
+    addTearDown(c.dispose);
+    c.listen(pushAccountsProvider, (_, _) {});
+    final registry = c.read(accountRegistryProvider.notifier);
+    for (final key in ['acc', 'other']) {
+      await registry.upsert(
+        AccountEntry(storageKey: key, userId: '@$key:x', homeserver: 'x'),
+      );
+      await browser.setAccount(key, on: true);
+    }
+    browser.shown = [
+      ('acc', '!a:x', DateTime.now()),
+      ('other', '!a:x', DateTime.now()),
+    ];
+    await registry.remove('other');
+    await pumpEventQueue();
+    expect(browser.shown.map((n) => n.$1), ['acc']);
+    expect(browser.accounts, {'acc'});
+  });
+
+  test('turning off clears the badge and the lock screen', () async {
+    client.addRoom('!unread:x').notificationCount = 1;
+    final (c, push) = await start();
+    c.listen(webPushDriverProvider, (_, _) {});
+    await push.turnOn();
+    await pumpEventQueue();
+    expect(browser.badge, 1);
+    browser.shown = [('acc', '!unread:x', DateTime.now())];
+    await push.turnOff();
+    await pumpEventQueue();
+    expect(browser.badge, 0);
+    expect(browser.shown, isEmpty);
+  });
+
+  test('a click opens the chat, one on an invite the list', () async {
+    client.addRoom('!room:x');
+    client.addRoom('!invite:x', membership: Membership.invite);
+    final (c, _) = await start();
+    c.listen(webPushDriverProvider, (_, _) {});
+    browser.click = (account: 'acc', room: '!room:x');
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(selectedRoomIdProvider), '!room:x');
+
+    browser.click = (account: 'acc', room: '!invite:x');
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(selectedRoomIdProvider), isNull);
   });
 
   group('widgets', () {
