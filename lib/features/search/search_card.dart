@@ -1287,20 +1287,19 @@ class _Footer extends ConsumerWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.cardBorder)),
       ),
-      child: Row(
-        children: [
-          Text(l10n.chooseOpenTabScope, style: style),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              note,
-              key: const Key('search_index_note'),
-              style: style,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+      // The note is never cut off: it moves below the keys when both do not
+      // fit on one line, and wraps when it is too long for a line of its own.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 24,
+          runSpacing: 4,
+          children: [
+            Text(l10n.chooseOpenTabScope, style: style),
+            Text(note, key: const Key('search_index_note'), style: style),
+          ],
+        ),
       ),
     );
   }
