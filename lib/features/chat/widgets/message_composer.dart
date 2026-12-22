@@ -14,6 +14,7 @@ import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/short_space.dart';
 import '../attachments/attachment_draft_controller.dart';
 import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
@@ -711,10 +712,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (suggestions.isNotEmpty)
-          _MentionList(
-            suggestions: suggestions,
+          ComposerSuggestions(
+            count: suggestions.length,
             selected: _mentionIndex.clamp(0, suggestions.length - 1),
-            onPick: _accept,
+            child: _MentionList(
+              suggestions: suggestions,
+              selected: _mentionIndex.clamp(0, suggestions.length - 1),
+              onPick: _accept,
+            ),
           ),
         FloatingCard(
           key: const Key('composer_card'),

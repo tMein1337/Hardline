@@ -49,10 +49,92 @@ class MessagesAndComposer extends StatelessWidget {
           child: SingleChildScrollView(
             primary: false,
             reverse: true,
-            child: composer,
+            child: _ComposerRoom(
+              height: constraints.maxHeight,
+              child: composer,
+            ),
           ),
         ),
       ],
     ),
   );
+}
+
+/// How much height the composer's [MessagesAndComposer] has.
+class _ComposerRoom extends InheritedWidget {
+  const _ComposerRoom({required this.height, required super.child});
+
+  final double height;
+
+  @override
+  bool updateShouldNotify(_ComposerRoom old) => old.height != height;
+}
+
+/// The rows a composer offers above its field. In a [MessagesAndComposer] too
+/// short for all of them they scroll by themselves, along with the selected
+/// one, and leave the field in view.
+class ComposerSuggestions extends StatefulWidget {
+  const ComposerSuggestions({
+    super.key,
+    required this.count,
+    required this.selected,
+    required this.child,
+  });
+
+  final int count;
+  final int selected;
+
+  /// The rows, all of the same height.
+  final Widget child;
+
+  /// The field below with one line in it, and the least left for the rows.
+  static const _field = 64.0;
+  static const _least = 44.0;
+
+  @override
+  State<ComposerSuggestions> createState() => _ComposerSuggestionsState();
+}
+
+class _ComposerSuggestionsState extends State<ComposerSuggestions> {
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(ComposerSuggestions old) {
+    super.didUpdateWidget(old);
+    if (old.selected == widget.selected && old.count == widget.count) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      // As far down the scrolling as the row is down the list, which keeps
+      // every row in view when it is the selected one.
+      final last = math.max(1, widget.count - 1);
+      _scroll.jumpTo(_scroll.position.maxScrollExtent * widget.selected / last);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = context
+        .dependOnInheritedWidgetOfExactType<_ComposerRoom>()
+        ?.height;
+    if (room == null) return widget.child;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: math.max(
+          ComposerSuggestions._least,
+          room - ComposerSuggestions._field,
+        ),
+      ),
+      child: SingleChildScrollView(
+        controller: _scroll,
+        primary: false,
+        child: widget.child,
+      ),
+    );
+  }
 }

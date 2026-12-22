@@ -42,4 +42,33 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getBottomLeft(find.byKey(composer)).dy, 200);
   });
+
+  testWidgets('the selected suggestion stays in view', (tester) async {
+    Widget chat(int selected) => MessagesAndComposer(
+      messages: const SizedBox.expand(),
+      composer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ComposerSuggestions(
+            count: 8,
+            selected: selected,
+            child: Column(
+              children: [
+                for (var i = 0; i < 8; i++)
+                  SizedBox(key: ValueKey(i), height: 36, width: 200),
+              ],
+            ),
+          ),
+          const SizedBox(height: 60),
+        ],
+      ),
+    );
+    for (final selected in [0, 1, 4, 7, 0]) {
+      await pump(tester, 116, chat(selected));
+      await tester.pump();
+      final row = tester.getRect(find.byKey(ValueKey(selected)));
+      expect(row.top, greaterThanOrEqualTo(0), reason: '$selected');
+      expect(row.bottom, lessThanOrEqualTo(56.01), reason: '$selected');
+    }
+  });
 }

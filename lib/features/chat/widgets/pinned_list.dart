@@ -456,6 +456,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         if (_confirmAll && count > 0)
           _Footer(
             key: const Key('pinned_confirm_all'),
+            reveal: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -495,6 +496,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         if (_undo case final undo?)
           _Footer(
             key: const Key('pinned_undo'),
+            reveal: undo,
             child: Semantics(
               liveRegion: true,
               child: Row(
@@ -1024,10 +1026,37 @@ class _Empty extends StatelessWidget {
 }
 
 /// The strip at the bottom of the list: a question, a note, or Undo.
-class _Footer extends StatelessWidget {
-  const _Footer({super.key, required this.child});
+class _Footer extends StatefulWidget {
+  const _Footer({super.key, this.reveal, required this.child});
 
+  /// Scrolls the footer into view, where the list sits in a card too short
+  /// for it, whenever this changes to something new.
+  final Object? reveal;
   final Widget child;
+
+  @override
+  State<_Footer> createState() => _FooterState();
+}
+
+class _FooterState extends State<_Footer> {
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_Footer old) {
+    super.didUpdateWidget(old);
+    if (widget.reveal != old.reveal) _reveal();
+  }
+
+  void _reveal() {
+    if (widget.reveal == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context, alignment: 1));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1039,7 +1068,7 @@ class _Footer extends StatelessWidget {
         color: colors.listItemHover,
         shape: context.shapes.row(),
       ),
-      child: child,
+      child: widget.child,
     );
   }
 }

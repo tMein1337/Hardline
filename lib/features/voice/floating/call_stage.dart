@@ -648,7 +648,9 @@ class _HiddenBody extends ConsumerWidget {
     return ColoredBox(
       color: colors.videoTilePlaceholder,
       child: Center(
-        child: Padding(
+        // Scrolls in a tile too small for it, as in a short side card.
+        child: SingleChildScrollView(
+          primary: false,
           padding: const EdgeInsets.all(8),
           child: Column(
             mainAxisSize: MainAxisSize.min,

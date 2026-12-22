@@ -13,6 +13,7 @@ import 'package:hardline/features/chat/pinned_messages.dart';
 import 'package:hardline/features/chat/widgets/message_actions.dart';
 import 'package:hardline/features/chat/widgets/pinned_banner.dart';
 import 'package:hardline/features/chat/widgets/pinned_list.dart';
+import 'package:hardline/features/common/short_space.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -300,18 +301,38 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
 
-    testWidgets('unpin all fits a short side card', (tester) async {
+    testWidgets('a short side card brings its questions into view', (
+      tester,
+    ) async {
       client.addRoom(_room, levels: {client.me: 50});
       pin([for (var i = 0; i < kPinnedSearchFrom; i++) '\$$i']);
-      // What the side card gives its pins when it is dragged shorter.
-      await list(tester, height: 320);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: AtLeastHeight(
+            height: 320,
+            child: PinnedMessagesList(roomId: _room),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pinned_list_more')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pinned_unpin_all')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const Key('pinned_confirm_unpin_all')), findsOneWidget);
+      final confirm = find.byKey(const Key('pinned_confirm_unpin_all'));
+      expect(confirm.hitTestable(), findsOneWidget);
+
+      await tester.tap(confirm);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pump(kUnpinUndoTime);
     });
 
     testWidgets('without the right to pin, nothing can be unpinned', (
