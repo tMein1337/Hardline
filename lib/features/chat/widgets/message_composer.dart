@@ -181,13 +181,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
-        if (ref.read(composerFocusProvider)?.scope != _scope) return;
-        if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+        final request = ref.read(composerFocusProvider);
+        if (request == null || request.scope != _scope || !_onTop) return;
         ref.read(composerFocusProvider.notifier).clear();
+        if (request.expired) return;
+        if (!_focus.hasFocus && typingSince(request.focusBefore)) return;
         _focus.requestFocus();
       })
       ..ensureVisualUpdate();
   }
+
+  /// Whether nothing, such as a dialog, lies over the page this is on.
+  bool get _onTop => ModalRoute.isCurrentOf(context) ?? true;
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 
@@ -215,7 +220,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _refreshMention();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
-    if (next != null && next != previous) _focus.requestFocus();
+    if (next != null && next != previous && _onTop) _focus.requestFocus();
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild

@@ -14,6 +14,7 @@ import '../activity/activity_navigation.dart';
 import '../chat/composer_focus.dart';
 import '../chat/composer_target.dart';
 import '../chat/threads/thread_summary.dart';
+import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../people/person_actions.dart';
@@ -40,6 +41,8 @@ Future<void> showSearchCard(
   WidgetRef hostRef, {
   SearchScope scope = SearchScope.everywhere,
 }) {
+  // A jump still under way must not take the focus from this search.
+  hostRef.read(composerFocusProvider.notifier).begin();
   final roomId = hostRef.read(activeRoomIdProvider);
   final effective = scope == SearchScope.room && roomId == null
       ? SearchScope.everywhere
@@ -167,44 +170,61 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
 
 /// Sets the composer up to answer the message just jumped to, with the caret
 /// in it. An edit in progress there stays: only the caret moves.
+///
+/// The server may take a while to hand out an old message. Whoever has gone
+/// on to another chat, search or text field by then is left alone.
 Future<void> _answer(
   ProviderContainer providers,
   String roomId,
   String eventId,
 ) async {
-  final before = providers.read(composerTargetsProvider);
-  Event? event;
-  try {
-    final room = providers.read(clientProvider).getRoomById(roomId);
-    event = await room?.getEventById(eventId);
-  } catch (error) {
-    debugPrint('search: could not fetch $eventId to answer it: $error');
+  final focus = providers.read(composerFocusProvider.notifier);
+  final turn = focus.begin();
+  final active = providers.read(activeRoomIdProvider);
+  final targets = providers.read(composerTargetsProvider);
+
+  Future<Event?> fetch() async {
+    try {
+      final room = providers.read(clientProvider).getRoomById(roomId);
+      return await room?.getEventById(eventId);
+    } catch (error) {
+      debugPrint('search: could not fetch $eventId to answer it: $error');
+      return null;
+    }
   }
 
-  // The server may have taken a while: no reply in a room that has been left.
-  final inWindow =
-      providers.read(chatWindowsProvider.notifier).entryFor(roomId) != null;
-  if (!inWindow && !providers.read(visibleRoomIdsProvider).contains(roomId)) {
-    return;
-  }
+  final fetching = fetch();
+  // Where the focus is once the closed card has handed it back.
+  await WidgetsBinding.instance.endOfFrame;
+  final focusBefore = FocusManager.instance.primaryFocus;
+  final event = await fetching;
+
+  if (!focus.isLatest(turn)) return;
+  if (providers.read(activeRoomIdProvider) != active) return;
 
   // A message in a thread is shown there, and answered there.
-  final scope = composerScopeKey(
-    roomId,
-    threadRootId: event == null ? null : threadRootIdOf(event),
-  );
+  final threadRootId = event == null ? null : threadRootIdOf(event);
+  final scope = composerScopeKey(roomId, threadRootId: threadRootId);
+  final typingIn = FocusManager.instance.primaryFocus?.context
+      ?.findAncestorWidgetOfExactType<MessageComposer>();
+  final typingHere =
+      typingIn != null &&
+      typingIn.roomId == roomId &&
+      typingIn.threadRootId == threadRootId;
+  if (!typingHere && typingSince(focusBefore)) return;
+
   final target = providers.read(composerTargetsProvider)[scope];
   // Nor over a reply or an edit started in the meantime.
   if (event != null &&
       event.status.isSent &&
       !event.redacted &&
       target is! EditTarget &&
-      target == before[scope]) {
+      target == targets[scope]) {
     providers
         .read(composerTargetsProvider.notifier)
         .replyTo(event, scope: scope);
   }
-  providers.read(composerFocusProvider.notifier).request(scope);
+  focus.request(ComposerFocusRequest(scope, focusBefore: focusBefore));
 }
 
 /// The search card: one field for rooms, calls, people and messages, a

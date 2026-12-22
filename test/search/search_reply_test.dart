@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/search/search_card.dart';
@@ -32,10 +33,11 @@ const _lena = '@lena:example.org';
 class _Client extends FakeMatrixClient {
   final Map<String, MatrixEvent> served = {};
   Future<void> gate = Future.value();
+  final Map<String, Future<void>> gates = {};
 
   @override
   Future<MatrixEvent> getOneRoomEvent(String roomId, String eventId) async {
-    await gate;
+    await (gates[eventId] ?? gate);
     return served[eventId] ?? (throw Exception('no such event'));
   }
 }
@@ -79,6 +81,13 @@ void main() {
         senderId: _lena,
         timestamp: DateTime(2026, 12, 22).millisecondsSinceEpoch,
         body: 'The deploy finished',
+      ),
+      IndexedMessage(
+        eventId: r'$second',
+        roomId: _builds,
+        senderId: _lena,
+        timestamp: DateTime(2026, 12, 23).millisecondsSinceEpoch,
+        body: 'rollback',
       ),
     ]);
     client.served[r'$hit'] = message(r'$hit');
@@ -254,6 +263,81 @@ void main() {
     await jump(tester);
     expect(container.read(composerTargetsProvider), isEmpty);
     expect(focused(tester, room), isTrue);
+  });
+
+  testWidgets('of two quick jumps the second one counts', (tester) async {
+    client.served[r'$second'] = message(r'$second');
+    final first = Completer<void>();
+    final second = Completer<void>();
+    client.gates[r'$hit'] = first.future;
+    client.gates[r'$second'] = second.future;
+    await pump(tester);
+    await jump(tester);
+    await tester.tap(find.text('open search'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('search_input')), 'rollback');
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    first.complete();
+    await settle(tester);
+    expect(container.read(composerTargetsProvider), isEmpty);
+    second.complete();
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]!.event.eventId,
+      r'$second',
+    );
+    expect(focused(tester, room), isTrue);
+  });
+
+  testWidgets('leaves the caret with whoever types elsewhere by then', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    client.gate = gate.future;
+    await pump(tester);
+    await jump(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('thread')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    await tester.pump();
+    gate.complete();
+    await settle(tester);
+    expect(container.read(composerTargetsProvider), isEmpty);
+    expect(focused(tester, const Key('thread')), isTrue);
+  });
+
+  testWidgets('leaves a search opened again in the meantime alone', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    client.gate = gate.future;
+    await pump(tester);
+    await jump(tester);
+    await search(tester);
+    gate.complete();
+    await settle(tester);
+    expect(container.read(composerTargetsProvider), isEmpty);
+    expect(focused(tester, const Key('search_input')), isTrue);
+  });
+
+  testWidgets('a request nobody took is gone when the next search opens', (
+    tester,
+  ) async {
+    await pump(tester);
+    openRoomIn(container, _builds);
+    await tester.pump();
+    // As left behind by a jump into a room whose chat a call covers.
+    container
+        .read(composerFocusProvider.notifier)
+        .request(ComposerFocusRequest('elsewhere'));
+    await search(tester);
+    expect(container.read(composerFocusProvider), isNull);
+    expect(focused(tester, const Key('search_input')), isTrue);
   });
 
   testWidgets('no reply once the room has been left', (tester) async {
