@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../../phone/phone_layout.dart';
 
 import '../../../theme/theme_context.dart';
@@ -61,8 +62,8 @@ class SettingsPane extends StatelessWidget {
   static const floatingAsideWidth = 500.0;
   static const floatingColumnGap = 24.0;
 
-  /// Below this height a pinned aside would have to shrink past use, so it
-  /// scrolls along instead.
+  /// Below this height a pinned aside would have to shrink past use, and a
+  /// pinned card would cover too much, so they scroll along instead.
   static const _minPinHeight = 420.0;
 
   /// The room a pinned aside or card keeps to the edges of the pane.
@@ -116,7 +117,7 @@ class SettingsPane extends StatelessWidget {
           ),
         );
         if (side && pinAside) {
-          return _pinned(heading, main, constraints.maxHeight);
+          return _pinned(context, heading, main, constraints.maxHeight);
         }
         if (!side) {
           if (pinnedCard case final card?) {
@@ -170,8 +171,14 @@ class SettingsPane extends StatelessWidget {
   }
 
   /// Two columns: [aside] stays, [main] scrolls.
-  Widget _pinned(Widget heading, Widget main, double height) {
-    final pins = height >= _minPinHeight;
+  Widget _pinned(
+    BuildContext context,
+    Widget heading,
+    Widget main,
+    double height,
+  ) {
+    // The editor in it grows with the text.
+    final pins = height >= _minPinHeight * settingsTextScale(context);
     final aside = Padding(
       padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
       child: Align(
@@ -209,7 +216,10 @@ class SettingsPane extends StatelessWidget {
                   ),
                 ),
               ),
-              _pinnedSliver(aside, pins: pins),
+              _pinnedSliver(
+                pins ? _AlwaysRevealed(child: aside) : aside,
+                pins: pins,
+              ),
             ],
           ),
         ),
@@ -269,6 +279,58 @@ class SettingsPane extends StatelessWidget {
   static Widget _pinnedSliver(Widget child, {required bool pins}) => pins
       ? PinnedHeaderSliver(child: child)
       : SliverToBoxAdapter(child: child);
+}
+
+/// How much larger than designed text is drawn here.
+double settingsTextScale(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(context.text.sized(100)) / 100;
+
+/// Keeps the page still when focus moves into [child], which is pinned and so
+/// in view already.
+///
+/// Inside a [SliverCrossAxisGroup] the page's viewport cannot tell, and would
+/// scroll to where the child sits when nothing is pinned.
+class _AlwaysRevealed extends SingleChildRenderObjectWidget {
+  const _AlwaysRevealed({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAlwaysRevealed(Scrollable.of(context).position);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlwaysRevealed renderObject,
+  ) => renderObject.position = Scrollable.of(context).position;
+}
+
+class _RenderAlwaysRevealed extends RenderProxyBox
+    implements RenderAbstractViewport {
+  _RenderAlwaysRevealed(this.position);
+
+  ScrollPosition position;
+
+  @override
+  RevealedOffset getOffsetToReveal(
+    RenderObject target,
+    double alignment, {
+    Rect? rect,
+    Axis? axis,
+  }) => RevealedOffset(
+    offset: position.pixels,
+    rect: MatrixUtils.transformRect(
+      target.getTransformTo(this),
+      rect ?? target.paintBounds,
+    ),
+  );
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {}
 }
 
 /// Small caps label above a run of related settings.

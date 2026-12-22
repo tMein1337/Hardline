@@ -3,6 +3,7 @@
 
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/panes/appearance_pane.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_derivation.dart';
 import 'package:hardline/theme/color_slots.dart';
@@ -25,6 +27,8 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     Size size = const Size(1400, 2400),
+    Locale locale = const Locale('en'),
+    double textScaler = 1,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -42,6 +46,15 @@ void main() {
         child: Consumer(
           builder: (context, ref, _) => MaterialApp(
             theme: ref.watch(themeDataProvider),
+            locale: locale,
+            localizationsDelegates: kLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScaler)),
+              child: L10nScope(child: child),
+            ),
             home: const Scaffold(body: AppearancePane()),
           ),
         ),
@@ -52,13 +65,22 @@ void main() {
   final preview = find.byKey(const Key('live_preview'));
   final editor = find.byKey(const Key('slot_editor'));
 
+  Future<String> ownTheme(WidgetTester tester) async {
+    final id = container
+        .read(themeLibraryProvider.notifier)
+        .duplicate(container.read(themeControllerProvider).presetId);
+    await container.read(themeControllerProvider.notifier).setPreset(id);
+    await tester.pump();
+    return id;
+  }
+
   Future<void> scrollToFullColors(WidgetTester tester) async {
-    final more = find.text('Customize colors');
+    final more = find.text(l10n.customizeColors);
     await tester.ensureVisible(more);
     await tester.pump();
     await tester.tap(more);
     await tester.pump();
-    final full = find.text('Full');
+    final full = find.text(l10n.full);
     await tester.ensureVisible(full);
     await tester.pump();
     await tester.tap(full);
@@ -103,11 +125,7 @@ void main() {
       debugPhoneLayoutEverywhere = phone;
       addTearDown(() => debugPhoneLayoutEverywhere = false);
       await pump(tester, size: size);
-      final id = container
-          .read(themeLibraryProvider.notifier)
-          .duplicate(container.read(themeControllerProvider).presetId);
-      await container.read(themeControllerProvider.notifier).setPreset(id);
-      await tester.pump();
+      final id = await ownTheme(tester);
       await scrollToFullColors(tester);
 
       expect(find.text('Appearance').hitTestable(), findsNothing);
@@ -129,6 +147,102 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  }
+
+  testWidgets('focus in the pinned editor leaves the page where it is', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1240, 900));
+    await scrollToFullColors(tester);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    final before = position.pixels;
+    expect(before, greaterThan(0));
+
+    for (final policy in ScrollPositionAlignmentPolicy.values) {
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(const Key('slot_editor_custom'))),
+        alignmentPolicy: policy,
+      );
+      await tester.pump();
+      expect(position.pixels, before);
+    }
+  });
+
+  testWidgets('a mouse can drag to the last color on a phone', (tester) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    await pump(tester, size: const Size(390, 700));
+    await ownTheme(tester);
+    final last = find.byKey(Key('color_chip_${ColorChips.all.length - 1}'));
+    expect(last.hitTestable(), findsNothing);
+    await tester.drag(
+      find.byKey(const Key('color_chip_strip')),
+      const Offset(-400, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(last.hitTestable(), findsOneWidget);
+  });
+
+  // An overflow fails the test on its own.
+  for (final locale in ['en', 'de']) {
+    for (final scale in [1.0, 1.5]) {
+      for (final size in const [
+        Size(352, 700), // a browser window 600 px wide
+        Size(520, 700), // and 768
+        Size(692, 560),
+        Size(1042, 700),
+      ]) {
+        // Other rows of the page run out of room there.
+        if (scale > 1 && size.width < 400) continue;
+        testWidgets('the editor fits $size, $locale, text at $scale', (
+          tester,
+        ) async {
+          // The test font is about twice as wide as the real one.
+          await pump(
+            tester,
+            size: size,
+            locale: Locale(locale),
+            textScaler: 0.6,
+          );
+          final id = await ownTheme(tester);
+          container.read(themeControllerProvider.notifier).setTextScale(scale);
+          await tester.pumpAndSettle();
+          await scrollToFullColors(tester);
+          // A long name, and one that can be reverted once it has a color.
+          final swatch = find.byKey(
+            const Key('swatch_${ColorSlot.mentionHoverBackground}'),
+          );
+          await tester.ensureVisible(swatch);
+          await tester.pump();
+          await tester.tap(swatch);
+          await tester.pump();
+          final height = tester.getSize(editor).height;
+          final chip = find.byKey(
+            Key('color_chip_${ColorChips.all.length - 1}'),
+          );
+          await tester.tap(chip);
+          await tester.pump();
+          expect(
+            container
+                .read(themeLibraryProvider)
+                .byId(id)!
+                .colors[ColorSlot.mentionHoverBackground],
+            ColorChips.all.last.toARGB32(),
+          );
+          // Nothing moves under the pointer when Revert becomes available.
+          expect(tester.getSize(editor).height, height);
+          expect(tester.getBottomLeft(chip).dx, greaterThan(0));
+          expect(
+            tester.getBottomRight(chip).dx,
+            lessThanOrEqualTo(tester.getTopRight(editor).dx),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   }
 
   testWidgets('the preview scrolls along where it cannot fit', (tester) async {

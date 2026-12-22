@@ -268,15 +268,21 @@ void main() {
     await tester.tap(find.byKey(const Key('color_chip_1')));
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text(l10n.revert), findsOneWidget);
-    final name = find
-        .descendant(
-          of: find.byKey(const Key('slot_editor')),
-          matching: find.byType(Text),
-        )
-        .first;
+    final revert = tester.widget<IconButton>(
+      find.byKey(const Key('slot_editor_revert')),
+    );
+    expect(revert.onPressed, isNotNull);
+    final name = find.byKey(const Key('slot_editor_name'));
     // On one line, not letter by letter.
     expect(tester.getSize(name).height, lessThan(20));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: name, matching: find.byType(RichText)),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
     await close(tester);
   });
 
