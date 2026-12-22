@@ -51,6 +51,7 @@ class HardlineApp extends ConsumerWidget {
     ref.watch(windowGeometryEffectsProvider);
     if (kIsWeb) ref.watch(browserSessionEffectsProvider);
     ref.watch(pushAccountsProvider);
+    ref.watch(webPushDriverProvider);
     // The chat windows draw beside the main window, under the same
     // ProviderScope (features/shell/chat_windows.dart).
     return ViewAnchor(

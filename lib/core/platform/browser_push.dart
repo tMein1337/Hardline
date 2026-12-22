@@ -20,8 +20,9 @@ enum PushDevice { iphone, ipad, other }
 /// to encrypt for it.
 typedef PushSubscription = ({String endpoint, String p256dh, String auth});
 
-/// A notification that was clicked: the account and the room it was for.
-typedef PushClick = ({String account, String room});
+/// A notification that was clicked: the account and the room it was for, and
+/// when.
+typedef PushClick = ({String account, String room, DateTime at});
 
 /// What push notifications need from the browser. The web build's is
 /// `browserPush()` in `browser_push_web.dart`; the desktop has none, and
@@ -104,7 +105,7 @@ abstract interface class PushBrowser {
 
   /// The notification clicked last, once: null when there is none new, or
   /// when [mine] leaves it to another page.
-  Future<PushClick?> takeClick(Future<bool> Function(String account) mine);
+  Future<PushClick?> takeClick(Future<bool> Function(PushClick click) mine);
 
   /// Fires when a notification was shown or clicked while the page is open,
   /// when the page comes back into view and when the permission changes.

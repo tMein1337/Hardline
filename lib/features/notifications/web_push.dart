@@ -382,9 +382,8 @@ class WebPushController extends Notifier<WebPushState> {
     final config = server.config;
     if (config == null) {
       // Given up for good, not just missing for a while: nothing is to reach
-      // the old gateway.
+      // the old gateway. The choice stays, should there be one again.
       if (server.givenUp && account.pushkey != null) {
-        account.on = null;
         await _withdraw(browser, account);
       }
       if (server.givenUp && !_gone(account)) {
@@ -612,17 +611,21 @@ class WebPushController extends Notifier<WebPushState> {
       return;
     }
     state = state.copyWith(busy: true, failed: false);
+    // Before anything else: the page may close before the rest is done, which
+    // the next start then does.
+    account.on = false;
+    await account.save();
     try {
       await _renewal;
       await account.removePusher();
     } catch (error) {
-      // It may be gone all the same: put back with the next sync.
-      account.unsure = true;
+      account
+        ..on = true
+        // It may be gone all the same: put back with the next sync.
+        ..unsure = true;
+      await account.save();
       return _fail(error, account);
     }
-    account.on = false;
-    // At once: the page may close before the rest is done.
-    await account.save();
     await _withdraw(browser, account);
     if (_gone(account)) return;
     state = state.copyWith(busy: false, status: WebPushStatus.off);
@@ -680,19 +683,25 @@ class WebPushController extends Notifier<WebPushState> {
       busy: true,
       failed: false,
     );
+    final before = (account.sender, account.text);
+    // Before anything else, as in [_turnOff].
+    account
+      ..sender = sender
+      ..text = text;
+    await account.save();
     try {
       await _renewal;
       if (_gone(account)) return;
-      await _register(browser, account, sender: sender, text: text);
-      account
-        ..sender = sender
-        ..text = text;
-      await account.save();
+      await _register(browser, account);
       if (_gone(account)) return;
       state = state.copyWith(busy: false, showSender: sender, showText: text);
     } catch (error) {
-      account.unsure = true;
       if (_gone(account)) return;
+      account
+        ..sender = before.$1
+        ..text = before.$2;
+      account.unsure = true;
+      await account.save();
       state = state.copyWith(
         showSender: account.sender,
         showText: account.text,
@@ -717,12 +726,7 @@ class WebPushController extends Notifier<WebPushState> {
   }
 
   /// Subscribes with the browser's push service, and tells the homeserver.
-  Future<void> _register(
-    PushBrowser browser,
-    _Account account, {
-    bool? sender,
-    bool? text,
-  }) async {
+  Future<void> _register(PushBrowser browser, _Account account) async {
     final config = _config!;
     final previous = account.pushkey;
     final subscription = await browser.subscribe(config.key);
@@ -739,8 +743,8 @@ class WebPushController extends Notifier<WebPushState> {
         config: config,
         subscription: subscription,
         account: account.key,
-        showSender: sender ?? account.sender,
-        showText: text ?? account.text,
+        showSender: account.sender,
+        showText: account.text,
       ),
       // One browser has one subscription for all its accounts; without this
       // the homeserver drops the other accounts' pushers.
@@ -909,7 +913,8 @@ Future<bool> _maySwitch(
 ) async {
   final call = container.read(callControllerProvider).status;
   final prices = [
-    if (!container.read(staysLoggedInProvider)(active.storageKey))
+    if (container.read(isLoggedInProvider) &&
+        !container.read(staysLoggedInProvider)(active.storageKey))
       l10n.pushSwitchEndsSession(active.client.userID ?? ''),
     if (call == CallStatus.connected ||
         call == CallStatus.joining ||
@@ -930,7 +935,7 @@ Future<bool> _maySwitch(
 
 /// Opens the room of a clicked notification, takes back the notifications of
 /// rooms that have been read, and keeps the number on the app's icon.
-/// Kept alive by `BackgroundWorkers`.
+/// Kept alive by the app itself: a click may find the sign-in page.
 final webPushDriverProvider = Provider<void>((ref) {
   final browser = ref.watch(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
@@ -939,12 +944,16 @@ final webPushDriverProvider = Provider<void>((ref) {
   browser.openAccount = active.storageKey;
   ref.onDispose(() => browser.openAccount = '');
 
-  // Whether a click waits for something unsaved.
-  var held = false;
+  // What the person has in front.
+  (String?, PhoneTab) place() =>
+      (ref.read(selectedRoomIdProvider), ref.read(phoneTabProvider));
+  // The click that waits for something unsaved, and where that was.
+  ({DateTime at, (String?, PhoneTab) place})? held;
 
   Future<void> openClicked() async {
-    held = false;
-    final click = await browser.takeClick((account) async {
+    var late = false;
+    final click = await browser.takeClick((click) async {
+      final account = click.account;
       // An account is being added or switched: that comes first. What it
       // changes builds this anew, which asks for the click again.
       if (!ref.mounted ||
@@ -952,15 +961,23 @@ final webPushDriverProvider = Provider<void>((ref) {
           ref.read(accountActionsProvider).busy) {
         return false;
       }
-      held = ref
+      final waited = held;
+      held = null;
+      // The person has gone somewhere else meanwhile.
+      if (waited != null && waited.at == click.at && waited.place != place()) {
+        return late = true;
+      }
+      if (ref
           .read(pushRoutesProvider)
-          .mustStay(switching: account != active.storageKey);
-      if (held) return false;
+          .mustStay(switching: account != active.storageKey)) {
+        held = (at: click.at, place: place());
+        return false;
+      }
       // Open in another tab: only that one can show the chat.
       return account == active.storageKey ||
           !await accountLocks.isOpenElsewhere(account);
     });
-    if (click == null || !ref.mounted) return;
+    if (click == null || late || !ref.mounted) return;
     final container = ref.container;
     if (click.account != active.storageKey &&
         !await _maySwitch(container, active)) {
@@ -979,18 +996,18 @@ final webPushDriverProvider = Provider<void>((ref) {
     await opened.client.roomsLoading;
     if (opened.client.getRoomById(click.room) == null) {
       // The push was faster than the sync.
-      (String?, PhoneTab) place() => (
+      (String?, PhoneTab) placeNow() => (
         container.read(selectedRoomIdProvider),
         container.read(phoneTabProvider),
       );
-      final before = place();
+      final before = placeNow();
       try {
         await opened.client.onSync.stream
             .firstWhere((_) => opened.client.getRoomById(click.room) != null)
             .timeout(const Duration(seconds: 10));
       } catch (_) {}
       // The person has gone somewhere else meanwhile, or begun something.
-      if (place() != before ||
+      if (placeNow() != before ||
           container.read(pushRoutesProvider).mustStay(switching: false)) {
         return;
       }
@@ -1107,7 +1124,7 @@ final webPushDriverProvider = Provider<void>((ref) {
   final syncs = _serverSyncs(client).listen((_) {
     unawaited(tidy());
     // What is sent, say, comes back with a sync.
-    if (held) unawaited(openClicked());
+    if (held != null) unawaited(openClicked());
   });
   final wakes = browser.wakes.listen((_) {
     closeInFront();

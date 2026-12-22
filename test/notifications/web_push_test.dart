@@ -133,10 +133,10 @@ class _Browser implements PushBrowser {
 
   @override
   Future<PushClick?> takeClick(
-    Future<bool> Function(String account) mine,
+    Future<bool> Function(PushClick click) mine,
   ) async {
     final taken = click;
-    if (taken == null || !await mine(taken.account)) return null;
+    if (taken == null || !await mine(taken)) return null;
     click = null;
     return taken;
   }
@@ -576,10 +576,17 @@ void main() {
     final (first, push) = await start();
     await push.turnOn();
     first.dispose();
+    final config = browser.config;
     browser.config = '{"gateway":"","key":""}';
     final (c, _) = await start();
     expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
     expect(client.pushers, isEmpty);
+    // Until there is one again.
+    c.dispose();
+    browser.config = config;
+    final (again, _) = await start();
+    expect(again.read(webPushProvider).status, WebPushStatus.on);
+    expect(client.pushers, hasLength(1));
   });
 
   test('a push.json missing for a while keeps the choice', () async {
@@ -814,6 +821,25 @@ void main() {
     );
   });
 
+  test('a change is stored before the homeserver answers', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.hold = Completer();
+    final changing = push.setShowSender(false);
+    await pumpEventQueue();
+    expect(
+      jsonDecode((await values.read('web_push'))!),
+      containsPair('sender', false),
+    );
+    client.hold!.completeError(Exception('down'));
+    await changing;
+    expect(c.read(webPushProvider).showSender, isTrue);
+    expect(
+      jsonDecode((await values.read('web_push'))!),
+      containsPair('sender', true),
+    );
+  });
+
   test('push turned off as the page closes stays off', () async {
     final (first, push) = await start();
     await push.turnOn();
@@ -894,19 +920,19 @@ void main() {
     client.addRoom('!invite:x', membership: Membership.invite);
     final (c, _) = await start();
     c.listen(webPushDriverProvider, (_, _) {});
-    browser.click = (account: 'acc', room: '!room:x');
+    browser.click = (account: 'acc', room: '!room:x', at: DateTime.now());
     browser.waking.add(null);
     await pumpEventQueue();
     expect(c.read(selectedRoomIdProvider), '!room:x');
 
-    browser.click = (account: 'acc', room: '!invite:x');
+    browser.click = (account: 'acc', room: '!invite:x', at: DateTime.now());
     browser.waking.add(null);
     await pumpEventQueue();
     expect(c.read(selectedRoomIdProvider), isNull);
     expect(c.read(phoneTabProvider), PhoneTab.home);
 
     // One that comes late does not take the person away from where they went.
-    browser.click = (account: 'acc', room: '!late:x');
+    browser.click = (account: 'acc', room: '!late:x', at: DateTime.now());
     browser.waking.add(null);
     await pumpEventQueue();
     c.read(phoneTabProvider.notifier).show(PhoneTab.you);
@@ -945,7 +971,7 @@ void main() {
     final navigator = routes.navigator!;
     final context = navigator.context;
     Future<void> click() async {
-      browser.click = (account: 'acc', room: '!room:x');
+      browser.click = (account: 'acc', room: '!room:x', at: DateTime.now());
       browser.waking.add(null);
       await tester.pumpAndSettle();
     }
@@ -1009,6 +1035,14 @@ void main() {
     draft.value = true;
     await click();
     expect(c.read(selectedRoomIdProvider), isNull);
+    // Unless the person has gone somewhere else by then.
+    c.read(phoneTabProvider.notifier).show(PhoneTab.you);
+    draft.value = false;
+    client.synced();
+    await tester.pumpAndSettle();
+    expect(c.read(selectedRoomIdProvider), isNull);
+    draft.value = true;
+    await click();
     draft.value = false;
     client.synced();
     await tester.pumpAndSettle();

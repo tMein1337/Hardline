@@ -490,6 +490,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    UnsavedInput(
+                      unsaved: () =>
+                          _username.text.isNotEmpty ||
+                          _password.text.isNotEmpty,
+                      child: const SizedBox.shrink(),
+                    ),
                     if (!adding && ref.watch(pushNeedsHomeScreenProvider)) ...[
                       const _HomeScreenHint(),
                       const SizedBox(height: 12),

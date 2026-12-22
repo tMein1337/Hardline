@@ -458,29 +458,32 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   Future<PushClick?> takeClick(
-    Future<bool> Function(String account) mine,
+    Future<bool> Function(PushClick click) mine,
   ) async {
     try {
       final cache = await _caches?.open(_cacheName).toDart;
       final entry = await cache?.match(_clicked).toDart;
       if (cache == null || entry == null) return null;
       final text = (await entry.text().toDart).toDart;
-      final click = jsonDecode(text);
-      if (click case {'account': final String account}) {
-        if (!await mine(account)) return null;
-      }
+      final click = switch (jsonDecode(text)) {
+        {
+          'account': final String account,
+          'room': final String room,
+          'at': final num at,
+        } =>
+          (
+            account: account,
+            room: room,
+            at: DateTime.fromMillisecondsSinceEpoch(at.toInt()),
+          ),
+        _ => null,
+      };
+      final late =
+          click == null || DateTime.now().difference(click.at) > _clickFor;
+      if (!late && !await mine(click)) return null;
       // Two takers at once: only the one that removes it has it.
       if (!(await cache.delete(_clicked).toDart).toDart) return null;
-      if (click case {
-        'account': final String account,
-        'room': final String room,
-        'at': final num at,
-      }) {
-        final age = DateTime.now().millisecondsSinceEpoch - at;
-        if (age <= _clickFor.inMilliseconds) {
-          return (account: account, room: room);
-        }
-      }
+      return late ? null : click;
     } catch (error) {
       debugPrint('Could not read the clicked notification: $error');
     }
