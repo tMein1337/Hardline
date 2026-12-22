@@ -993,7 +993,10 @@ void main() {
     await show(tester, sync);
     await tester.tap(find.byKey(const Key('settings_sync')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('microphone then stays closed'), findsOneWidget);
+    expect(
+      find.textContaining('waits for a key or always sends'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the question fits a phone, and says what goes on both sides', (

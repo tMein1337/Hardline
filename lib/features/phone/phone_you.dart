@@ -9,6 +9,7 @@ import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_entry.dart';
+import '../accounts/active_client.dart';
 import '../common/mx_avatar.dart';
 import '../settings/encryption/sign_out_keys_dialog.dart';
 import '../settings/settings_screen.dart';
@@ -98,9 +99,12 @@ class PhoneYouTab extends ConsumerWidget {
               final navigator = Navigator.of(context);
               final actions = ref.read(accountActionsProvider.notifier);
               final client = ref.read(clientProvider);
+              final storageKey = ref.read(activeClientProvider).storageKey;
               final confirmKeys = confirmKeysFrom(context);
               final choice = await askSignOut(context, ref, userId: userId);
-              if (choice == null || !await confirmKeys(client)) return;
+              if (choice == null) return;
+              await actions.gatherKeys(client, storageKey);
+              if (!await confirmKeys(client)) return;
               if (!navigator.mounted) return;
               await signOutKeeping(
                 navigator.context,

@@ -23,6 +23,8 @@ import 'package:hardline/features/settings/sync/sync_items.dart';
 import 'package:hardline/features/settings/sync/sync_merge.dart';
 import 'package:hardline/features/settings/sync/sync_store.dart';
 import 'package:hardline/features/settings/transfer/settings_file.dart';
+import 'package:hardline/features/voice/call_controller_provider.dart';
+import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
 import 'package:hardline/theme/theme_entry.dart';
 import 'package:matrix/matrix.dart';
@@ -114,6 +116,17 @@ class _Client extends FakeMatrixClient {
   }
 }
 
+class _FakeCall extends Fake implements LiveKitCallController {
+  @override
+  bool get isInCall => true;
+  @override
+  bool micMuted = false;
+
+  @override
+  Future<void> setMicMuted(bool muted, {bool persist = true}) async =>
+      micMuted = muted;
+}
+
 class _Computer {
   _Computer._(this._zone, this.client, this.prefs, this.container);
 
@@ -127,6 +140,7 @@ class _Computer {
     SharedPreferences? sharedPrefs,
     bool synced = true,
     bool Function()? hasKey,
+    LiveKitCallController? call,
   }) {
     final zone =
         sharing ??
@@ -152,6 +166,7 @@ class _Computer {
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
           isLoggedInProvider.overrideWithValue(true),
+          if (call != null) callControllerProvider.overrideWithValue(call),
           settingsSyncKeyProvider.overrideWithValue(
             (_) async => hasKey?.call() ?? verified
                 ? SyncKey('key$key', Uint8List(32)..fillRange(0, 32, key))
@@ -221,6 +236,7 @@ void main() {
     _Computer? sharing,
     bool synced = true,
     bool Function()? hasKey,
+    LiveKitCallController? call,
   }) async {
     final c = await _Computer.start(
       server,
@@ -232,6 +248,7 @@ void main() {
       sharedPrefs: sharing?.prefs,
       synced: synced,
       hasKey: hasKey,
+      call: call,
     );
     running.add(c);
     return c;
@@ -1692,6 +1709,49 @@ void main() {
     expect(a.chatPrefs.notify, isFalse);
     expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
     expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+  });
+
+  test('that goes for undoing the settings of this computer, too', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: false);
+    await b.chat((p) => p.copyWith(notify: false));
+    await b.run(b.sync.refresh);
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(a.chatPrefs.notify, isFalse);
+    await b.undo();
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+    expect(a.chatPrefs.notify, isFalse);
+  });
+
+  test('push-to-talk that goes off elsewhere mutes a call here', () async {
+    final a = await computer(
+      settings: {
+        'voice_prefs_v1:$_me': '{"pushToTalk":true,"pushToTalkKey":65}',
+      },
+    );
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    final call = _FakeCall();
+    final b = await computer(call: call);
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true, useCopy: true));
+    await b.update();
+    bool active(_Computer c) => c._zone.run(
+      () => c.container.read(voicePrefsProvider).pushToTalkActive,
+    );
+    expect(active(b), isTrue);
+    expect(call.micMuted, isFalse);
+    await a.run(
+      () => a.container.read(voicePrefsProvider.notifier).setPushToTalk(false),
+    );
+    await a.run(a.sync.refresh);
+    await b.update();
+    expect(active(b), isFalse);
+    expect(call.micMuted, isTrue);
   });
 
   test('what only a newer Hardline knows is not replaced', () {

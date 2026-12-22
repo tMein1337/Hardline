@@ -93,10 +93,6 @@ class AccountActionState {
 /// operations have to touch things the client layer must not know about — the
 /// live call, the room selection, the registry. Keeping the controller ignorant
 /// of them is what stops it from becoming the place every feature reaches into.
-/// Sessions that a new sign-in to the same account replaced and that could
-/// not be ended yet.
-const kReplacedSessionsKey = 'replaced_sessions_v1';
-
 class AccountActions extends Notifier<AccountActionState> {
   @override
   AccountActionState build() => const AccountActionState();
@@ -266,24 +262,14 @@ class AccountActions extends Notifier<AccountActionState> {
     await _endReplaced(replaced.userId);
   }
 
-  /// Sessions that were replaced and not ended yet: storage key and user id.
-  Map<String, String> get _replaced => {
-    for (final entry
-        in ref.read(prefsProvider).getStringList(kReplacedSessionsKey) ??
-            const <String>[])
-      if (entry.split(' ') case [final storageKey, final userId])
-        storageKey: userId,
-  };
+  Map<String, String> get _replaced =>
+      readReplacedSessions(ref.read(prefsProvider));
 
-  Future<void> _setReplaced(Map<String, String> sessions) async {
-    final prefs = ref.read(prefsProvider);
-    await (sessions.isEmpty
-        ? prefs.remove(kReplacedSessionsKey)
-        : prefs.setStringList(kReplacedSessionsKey, [
-            for (final MapEntry(:key, :value) in sessions.entries)
-              '$key $value',
-          ]));
-  }
+  Future<void> _setReplaced(Map<String, String> sessions) =>
+      writeReplacedSessions(ref.read(prefsProvider), sessions);
+
+  /// The last round of [_endReplaced], so that no two open the same store.
+  Future<void> _ending = Future.value();
 
   /// Ends the replaced sessions of [userId], the live account, on the
   /// homeserver, and deletes what is stored of them.
@@ -291,30 +277,54 @@ class AccountActions extends Notifier<AccountActionState> {
   /// The room keys that are not backed up go to the live session. Should that
   /// fail, the old one stays until the next start: nobody was asked about
   /// losing them.
-  Future<void> _endReplaced(String userId) async {
+  Future<void> _endReplaced(String userId) {
     // Another account may be opened meanwhile.
     final live = ref.read(activeClientProvider);
-    for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
-      if (owner != userId || storageKey == live.storageKey) continue;
-      if (!_tried.add(storageKey)) continue;
-      final ended = await _endSession(
-        storageKey,
-        userId,
-        saveKeys: (client) async =>
-            await backUpRemainingKeys(client) ||
-            await moveRoomKeys(
-              from: client.database,
-              to: live.client,
-              userId: userId,
-            ),
-      );
-      if (ended) await _forgetReplaced(storageKey);
-    }
+    return _gather(live.client, live.storageKey, userId);
   }
 
+  /// Before [client], stored under [storageKey], is signed out: hands it the
+  /// room keys of the sessions it replaced, so that they are asked about too.
+  Future<void> gatherKeys(Client client, String storageKey) async {
+    final userId = ref.read(accountRegistryProvider).byKey(storageKey)?.userId;
+    if (userId == null) return;
+    await _gather(client, storageKey, userId, again: true);
+  }
+
+  Future<void> _gather(
+    Client live,
+    String liveKey,
+    String userId, {
+    bool again = false,
+  }) => _ending = _ending
+      .then((_) async {
+        for (final MapEntry(key: storageKey, value: owner)
+            in _replaced.entries) {
+          if (owner != userId || storageKey == liveKey) continue;
+          if (!_tried.add(storageKey) && !again) continue;
+          final ended = await _endSession(
+            storageKey,
+            userId,
+            saveKeys: (client) async =>
+                await backUpRemainingKeys(client) ||
+                await moveRoomKeys(
+                  from: client.database,
+                  to: live,
+                  userId: userId,
+                ),
+          );
+          if (ended) await _forgetReplaced(storageKey);
+        }
+      })
+      .catchError((Object error) {
+        debugPrint('Could not end the replaced sessions of $userId: $error');
+      });
+
   /// Signing [userId] out ends the replaced sessions with it, whatever is
-  /// left in them: nothing that can still sign in may stay behind.
+  /// left in them after [gatherKeys]: nothing that can still sign in may stay
+  /// behind.
   Future<void> _dropReplaced(String? userId) async {
+    await _ending;
     for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
       if (owner != userId) continue;
       await _endSession(storageKey, owner, saveKeys: (_) async => true);

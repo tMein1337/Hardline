@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/matrix_bootstrap.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
 import '../../core/storage/store_cipher.dart';
 import '../../core/storage/system_key.dart';
@@ -184,6 +185,7 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     final keys = <String>{
       active.storageKey,
       ...ref.read(accountRegistryProvider).entries.map((e) => e.storageKey),
+      ...readReplacedSessions(ref.read(prefsProvider)).keys,
     };
 
     state = DeviceEncryptionState(

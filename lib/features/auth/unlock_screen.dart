@@ -191,6 +191,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
     final keys = <String>{
       kDefaultStorageKey,
       ...readAccounts(prefs).entries.map((e) => e.storageKey),
+      ...readReplacedSessions(prefs).keys,
     };
     for (final key in keys) {
       await deleteAccountStorage(key);

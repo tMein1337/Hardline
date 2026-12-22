@@ -5000,7 +5000,7 @@
       "groups": {}
     }
   },
-  "useSyncedPushToTalk": "Push-to-talk may be on in them. Your microphone then stays closed until you hold its key.",
+  "useSyncedPushToTalk": "They also decide on push-to-talk: whether your microphone waits for a key or always sends.",
   "signOutUnsentLost": "Your last settings changes are not in the synced copy yet. Your other computers will not get them, and without the box below those of this account are deleted here too.",
   "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
   "useThisComputersRemoves": "Entries this computer does not have are removed there.",

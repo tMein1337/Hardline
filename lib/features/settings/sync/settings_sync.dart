@@ -34,6 +34,8 @@ import '../../../core/providers/login_state_provider.dart';
 import '../../accounts/account_registry.dart';
 import '../../accounts/account_settings_store.dart' show openBytes, sealBytes;
 import '../../accounts/account_windows.dart';
+import '../../voice/call_controller_provider.dart';
+import '../../voice/voice_prefs_controller.dart';
 import '../encryption/encryption_status.dart';
 import '../transfer/settings_transfer.dart';
 import 'sync_items.dart';
@@ -325,7 +327,7 @@ class _Undo {
   /// fingerprint of what came, as the app stored it.
   final came = <String, ({Object? before, String print})>{};
 
-  /// By group, what joining in added to a copy that was taken over otherwise.
+  /// By group, what joining in wrote to a copy that was there.
   /// Only that is taken back there: what somebody changes later, on purpose,
   /// stays with the other computers.
   final added = <SyncGroup, Set<String>>{};
@@ -626,7 +628,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (copy == null) continue;
       final joining = _joining(group, key);
       if (!useCopy || joining.apply.isNotEmpty) replaces = true;
-      if (useCopy) {
+      if (!useCopy) {
+        added[group] = _claim(group, key).keys.toSet();
+      } else {
         added[group] = {
           for (final MapEntry(key: id, :value) in joining.copy.entries)
             if (copy[id]?.time != value.time) id,
@@ -768,9 +772,24 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     return done;
   }
 
+  /// Has the app read the [written] preferences. Push-to-talk that goes off
+  /// with them must not open the microphone in the middle of a call: it is
+  /// muted then, for whoever sits here to open.
+  void _useWritten(Iterable<String> written) {
+    bool waitsForKey() => ref.read(voicePrefsProvider).pushToTalkActive;
+    final voice = written.any((key) => key.startsWith('voice_prefs_v1'));
+    final waited = voice && waitsForKey();
+    reloadSettings(written, ref.invalidate);
+    if (!waited || waitsForKey()) return;
+    final call = ref.read(callControllerProvider);
+    if (call.isInCall && !call.micMuted) {
+      unawaited(call.setMicMuted(true, persist: false));
+    }
+  }
+
   void _putBack(Map<String, Object?> settings) {
     _stopListening();
-    reloadSettings(writeSyncItems(_prefs, settings, _userId), ref.invalidate);
+    _useWritten(writeSyncItems(_prefs, settings, _userId));
   }
 
   /// Back to [memory], but for having been asked: the answer was no after
@@ -1208,7 +1227,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       var nextKnown = merge.known;
       if (merge.apply.isNotEmpty) {
         final written = writeSyncItems(_prefs, merge.apply, _userId);
-        reloadSettings(written, ref.invalidate);
+        _useWritten(written);
         nextKnown = await _settle(group, merge, written);
         if (generation != _generation || !_isOn) return;
         for (final undo in _undos) {

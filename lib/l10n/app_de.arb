@@ -2551,7 +2551,7 @@
   "syncIsOff": "{name} ist hier aus.",
   "keyLost": "Verloren?",
   "useSyncedNewer": "Von einem neueren Hardline, gilt hier erst nach dem Update: {groups}.",
-  "useSyncedPushToTalk": "Darin kann Push-to-Talk an sein. Dann bleibt dein Mikrofon zu, bis du die Taste hältst.",
+  "useSyncedPushToTalk": "Sie bestimmen auch über Push-to-Talk: ob dein Mikrofon auf eine Taste wartet oder immer sendet.",
   "signOutUnsentLost": "Deine letzten Änderungen an den Einstellungen sind noch nicht in der abgeglichenen Kopie. Deine anderen Computer bekommen sie nicht, und ohne das Kästchen unten werden die dieses Kontos auch hier gelöscht.",
   "useSyncedAllAccounts": "Die anderen Konten hier verwenden sie ebenfalls, bis auf angepinnte Chats und Personen.",
   "useThisComputersRemoves": "Einträge, die dieser Computer nicht hat, werden dort entfernt.",

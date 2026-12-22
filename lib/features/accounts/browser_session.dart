@@ -359,6 +359,9 @@ Future<void> clearLeftAccounts(
         final key = storageKeyForClientName(name);
         if (key == null || (await now()).byKey(key) != null) continue;
         if (key == tabAccount()) continue;
+        // Its room keys still have to go to the session that replaced it.
+        final owner = readReplacedSessions(prefs)[key];
+        if (owner != null && (await now()).byUserId(owner) != null) continue;
         await clearAway(key, null, listed: false);
       }
       // Media whose database is gone, but which the browser failed to

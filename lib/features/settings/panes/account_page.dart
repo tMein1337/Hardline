@@ -440,8 +440,12 @@ class _AccountRow extends ConsumerWidget {
         final ask = confirmKeysFrom(context);
         // Asked once, also when keeping the settings takes another try.
         var confirmed = false;
-        Future<bool> confirmKeys(Client client) async =>
-            confirmed = confirmed || await ask(client);
+        Future<bool> confirmKeys(Client client) async {
+          if (confirmed) return true;
+          await actions.gatherKeys(client, entry.storageKey);
+          return confirmed = await ask(client);
+        }
+
         final choice = await askSignOut(
           context,
           ref,

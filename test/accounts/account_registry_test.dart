@@ -120,6 +120,15 @@ void main() {
     expect(container.read(accountRegistryProvider).entries, [entry]);
   });
 
+  test('remembers replaced sessions until all accounts are erased', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await writeReplacedSessions(prefs, {'abc': '@me:x', 'def': '@you:x'});
+    expect(readReplacedSessions(prefs), {'abc': '@me:x', 'def': '@you:x'});
+    await forgetAllAccounts(prefs);
+    expect(readReplacedSessions(prefs), isEmpty);
+  });
+
   group('generateStorageKey', () {
     test('produces filename-safe, non-empty, distinct keys', () {
       final keys = {for (var i = 0; i < 200; i++) generateStorageKey()};

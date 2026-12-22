@@ -13,6 +13,27 @@ import 'account_entry.dart';
 
 const _prefsKey = 'accounts_v1';
 
+/// Sessions that a new sign-in to the same account replaced and that could
+/// not be ended yet, because their room keys are nowhere else. In no list of
+/// accounts, but still a store with a session in it.
+const _replacedKey = 'replaced_sessions_v1';
+
+/// The replaced sessions: storage key and user id.
+Map<String, String> readReplacedSessions(SharedPreferences prefs) => {
+  for (final entry in prefs.getStringList(_replacedKey) ?? const <String>[])
+    if (entry.split(' ') case [final storageKey, final userId])
+      storageKey: userId,
+};
+
+Future<void> writeReplacedSessions(
+  SharedPreferences prefs,
+  Map<String, String> sessions,
+) => sessions.isEmpty
+    ? prefs.remove(_replacedKey)
+    : prefs.setStringList(_replacedKey, [
+        for (final MapEntry(:key, :value) in sessions.entries) '$key $value',
+      ]);
+
 /// Reads the registry straight from preferences, without a provider container.
 ///
 /// `main()` needs this: choosing which database to open is the very first
@@ -38,6 +59,7 @@ AccountsState readAccounts(SharedPreferences prefs) {
 /// databases have just been deleted.
 Future<void> forgetAllAccounts(SharedPreferences prefs) async {
   await prefs.remove(_prefsKey);
+  await prefs.remove(_replacedKey);
 }
 
 /// Which account to open on launch.
