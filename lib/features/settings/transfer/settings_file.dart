@@ -83,6 +83,7 @@ const kAccountSettings = <String, PrefType>{
 /// store is either here or above; a test holds the code to that.
 const kNotTransferred = <String, String>{
   'accounts_v1': 'which accounts are signed in here',
+  'replaced_sessions_v1': 'old sessions of accounts signed in here',
   'chat_window_frames_v1': "this computer's screens, kept with the account",
   'chat_windows_open_v1':
       'room ids of the chats open in windows, kept with the account',

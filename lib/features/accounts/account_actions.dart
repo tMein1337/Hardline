@@ -93,6 +93,10 @@ class AccountActionState {
 /// operations have to touch things the client layer must not know about — the
 /// live call, the room selection, the registry. Keeping the controller ignorant
 /// of them is what stops it from becoming the place every feature reaches into.
+/// Sessions that a new sign-in to the same account replaced and that could
+/// not be ended yet.
+const kReplacedSessionsKey = 'replaced_sessions_v1';
+
 class AccountActions extends Notifier<AccountActionState> {
   @override
   AccountActionState build() => const AccountActionState();
@@ -252,13 +256,83 @@ class AccountActions extends Notifier<AccountActionState> {
     }
   }
 
-  /// Ends the session of [replaced], whose account the live one has now, and
-  /// deletes what is stored of it.
+  /// The sessions tried in this run of the app, see [_endReplaced].
+  final _tried = <String>{};
+
+  /// Ends the session of [replaced], whose account the live one has now.
+  Future<void> _replaceSession(AccountEntry replaced) async {
+    // No row points to it any more, so this has to remember it.
+    await _setReplaced({..._replaced, replaced.storageKey: replaced.userId});
+    await _endReplaced(replaced.userId);
+  }
+
+  /// Sessions that were replaced and not ended yet: storage key and user id.
+  Map<String, String> get _replaced => {
+    for (final entry
+        in ref.read(prefsProvider).getStringList(kReplacedSessionsKey) ??
+            const <String>[])
+      if (entry.split(' ') case [final storageKey, final userId])
+        storageKey: userId,
+  };
+
+  Future<void> _setReplaced(Map<String, String> sessions) async {
+    final prefs = ref.read(prefsProvider);
+    await (sessions.isEmpty
+        ? prefs.remove(kReplacedSessionsKey)
+        : prefs.setStringList(kReplacedSessionsKey, [
+            for (final MapEntry(:key, :value) in sessions.entries)
+              '$key $value',
+          ]));
+  }
+
+  /// Ends the replaced sessions of [userId], the live account, on the
+  /// homeserver, and deletes what is stored of them.
   ///
   /// The room keys that are not backed up go to the live session. Should that
-  /// fail, the old one stays as it is: nobody was asked about losing them.
-  Future<void> _replaceSession(AccountEntry replaced) async {
-    final AccountEntry(:storageKey, :userId) = replaced;
+  /// fail, the old one stays until the next start: nobody was asked about
+  /// losing them.
+  Future<void> _endReplaced(String userId) async {
+    // Another account may be opened meanwhile.
+    final live = ref.read(activeClientProvider);
+    for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
+      if (owner != userId || storageKey == live.storageKey) continue;
+      if (!_tried.add(storageKey)) continue;
+      final ended = await _endSession(
+        storageKey,
+        userId,
+        saveKeys: (client) async =>
+            await backUpRemainingKeys(client) ||
+            await moveRoomKeys(
+              from: client.database,
+              to: live.client,
+              userId: userId,
+            ),
+      );
+      if (ended) await _forgetReplaced(storageKey);
+    }
+  }
+
+  /// Signing [userId] out ends the replaced sessions with it, whatever is
+  /// left in them: nothing that can still sign in may stay behind.
+  Future<void> _dropReplaced(String? userId) async {
+    for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
+      if (owner != userId) continue;
+      await _endSession(storageKey, owner, saveKeys: (_) async => true);
+      await _forgetReplaced(storageKey);
+    }
+  }
+
+  Future<void> _forgetReplaced(String storageKey) async {
+    await deleteAccountStorage(storageKey);
+    await _setReplaced(_replaced..remove(storageKey));
+  }
+
+  /// Signs the session under [storageKey] out, unless [saveKeys] fails.
+  Future<bool> _endSession(
+    String storageKey,
+    String userId, {
+    required Future<bool> Function(Client client) saveKeys,
+  }) async {
     final Client client;
     try {
       client = await buildMatrixClient(
@@ -268,28 +342,23 @@ class AccountActions extends Notifier<AccountActionState> {
       );
     } catch (error) {
       debugPrint('Could not open the old session of $userId: $error');
-      return;
+      return false;
     }
-    var moved = false;
+    var saved = false;
     try {
       try {
         await client.init(waitForFirstSync: false);
       } catch (error) {
         debugPrint('Could not start the old session of $userId: $error');
       }
-      moved =
-          await backUpRemainingKeys(client) ||
-          await moveRoomKeys(
-            from: client.database,
-            to: ref.read(activeClientProvider).client,
-          );
-      if (moved) await client.logout();
+      saved = await saveKeys(client);
+      if (saved) await client.logout();
     } catch (error) {
       debugPrint('Could not end the old session of $userId: $error');
     } finally {
       await disposeAccountClient(client, storageKey);
     }
-    if (moved) await deleteAccountStorage(storageKey);
+    return saved;
   }
 
   /// Registers the session the app booted with.
@@ -355,6 +424,8 @@ class AccountActions extends Notifier<AccountActionState> {
           displayName: displayName,
           avatarUrl: avatarUrl,
         );
+    // Those that could not be ended before.
+    await _endReplaced(userId);
   }
 
   /// Signs out of the account currently open.
@@ -364,7 +435,7 @@ class AccountActions extends Notifier<AccountActionState> {
   /// look like being signed out altogether.
   ///
   /// [keepSettings]: the account's settings on this computer stay, encrypted
-  /// (see `keepAccountSettings`); otherwise they are deleted. False when that
+  /// (see `sealAccountSettings`); otherwise they are deleted. False when that
   /// did not work: the account is still signed in then, with all of them.
   ///
   /// [keysConfirmed]: the room keys are backed up, or the user goes on without
@@ -388,16 +459,17 @@ class AccountActions extends Notifier<AccountActionState> {
     try {
       await _sendSettings();
       // Before the call ends: it goes on when they cannot be kept.
-      final settled = await _settleSettings(
-        active.client,
-        userId,
-        keepSettings: keepSettings,
-      );
-      if (keepSettings && !settled) {
+      if (keepSettings && !await _sealSettings(active.client, userId)) {
         state = const AccountActionState();
         return false;
       }
-      await _leaveCall();
+      try {
+        await _leaveCall();
+      } catch (error) {
+        debugPrint('Could not leave the call: $error');
+      }
+      // Only now: until then push-to-talk and who is muted come from them.
+      await _removeSettings(userId, keepSettings: keepSettings);
       try {
         if (!keysConfirmed) await _backUpKeys(active.client);
         await active.client.logout();
@@ -406,6 +478,7 @@ class AccountActions extends Notifier<AccountActionState> {
         // call fails, so the session is gone either way.
         debugPrint('Logout request failed, session cleared locally: $error');
       }
+      await _dropReplaced(userId);
       // In a browser the account's own values are beside its database, not
       // in it, so `logout()` leaves them; and the client that stays for the
       // login screen keeps the same name, which the next account would read
@@ -513,12 +586,9 @@ class AccountActions extends Notifier<AccountActionState> {
         }
         stay = confirmKeys != null && !await confirmKeys(client);
         if (stay) return true;
-        settled = await _settleSettings(
-          client,
-          entry.userId,
-          keepSettings: keepSettings,
-        );
-        if (settled || !keepSettings) {
+        settled = !keepSettings || await _sealSettings(client, entry.userId);
+        if (settled) {
+          await _removeSettings(entry.userId, keepSettings: keepSettings);
           if (confirmKeys == null) await _backUpKeys(client);
           await client.logout();
         }
@@ -540,6 +610,7 @@ class AccountActions extends Notifier<AccountActionState> {
         await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
       }
 
+      await _dropReplaced(entry.userId);
       await ref.read(accountRegistryProvider.notifier).remove(storageKey);
       await deleteAccountStorage(storageKey);
       state = const AccountActionState();
@@ -555,27 +626,29 @@ class AccountActions extends Notifier<AccountActionState> {
     debugPrint('Signing ${client.userID} out with room keys not backed up');
   }
 
-  /// Keeps the signing-out account's settings encrypted, or deletes them.
-  /// False when that did not work, because there is no session or the
-  /// homeserver did not take the key: they are as they were then.
-  Future<bool> _settleSettings(
-    Client client,
+  /// Encrypts the signing-out account's settings. False when that did not
+  /// work, because there is no session or the homeserver did not take the key.
+  Future<bool> _sealSettings(Client client, String? userId) async {
+    if (userId == null) return false;
+    try {
+      await sealAccountSettings(ref.read(prefsProvider), client, userId);
+      return true;
+    } catch (error) {
+      debugPrint('Could not keep the settings of $userId: $error');
+      return false;
+    }
+  }
+
+  /// Removes the plain settings of the signing-out account.
+  Future<void> _removeSettings(
     String? userId, {
     required bool keepSettings,
   }) async {
-    if (userId == null) return false;
+    if (userId == null) return;
     final prefs = ref.read(prefsProvider);
-    if (keepSettings) {
-      try {
-        await keepAccountSettings(prefs, client, userId);
-        return true;
-      } catch (error) {
-        debugPrint('Could not keep the settings of $userId: $error');
-        return false;
-      }
-    }
-    await deleteAccountSettings(prefs, userId);
-    return true;
+    await (keepSettings
+        ? clearAccountSettings(prefs, userId)
+        : deleteAccountSettings(prefs, userId));
   }
 
   /// Sends the last changes to the synced copy while the account is still

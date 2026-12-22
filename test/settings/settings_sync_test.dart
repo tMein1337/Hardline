@@ -17,6 +17,7 @@ import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/link_previews/builtin_templates.dart';
 import 'package:hardline/features/chat/link_previews/link_preview_prefs.dart';
+import 'package:hardline/features/chat/link_previews/site_groups.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
 import 'package:hardline/features/settings/sync/sync_merge.dart';
@@ -2153,5 +2154,39 @@ void main() {
       expect(sent, isFalse);
       expect(await b.sync.flush(), isTrue);
     });
+  });
+
+  test('a site group that comes with an update is nobody\'s change', () {
+    final id = 'link_previews_v1/builtInGroups/${builtInSiteGroups.first.id}';
+    final known = {'x': KnownItem(fingerprint(1), 5)};
+    Map<String, KnownItem> note(bool on) =>
+        noteChanges(local: {'x': 1, id: on}, known: known, now: 100);
+    expect(note(builtInSiteGroups.first.enabled), known);
+    // Switched since.
+    expect(note(!builtInSiteGroups.first.enabled)[id]?.time, 100);
+  });
+
+  test('the order of site groups leaves out what is in its place', () async {
+    Future<Object?> order(List<SiteGroup> groups) async {
+      SharedPreferences.setMockInitialValues({
+        'link_previews_v1': jsonEncode(
+          LinkPreviewPrefs(groups: groups).toJson(),
+        ),
+      });
+      SharedPreferences.resetStatic();
+      return readSyncItems(
+        await SharedPreferences.getInstance(),
+        SyncGroup.privacy,
+        _me,
+      )['link_previews_v1/groupOrder'];
+    }
+
+    const mine = SiteGroup(id: 'mine', name: 'Mine');
+    final [first, second, ...rest] = builtInSiteGroups;
+    expect(await order(builtInSiteGroups), isEmpty);
+    expect(await order([mine, ...builtInSiteGroups]), ['mine']);
+    // One that is not stored yet goes last: the same as before the update.
+    expect(await order([mine, first, second]), ['mine']);
+    expect(await order([second, first, ...rest]), [second.id]);
   });
 }

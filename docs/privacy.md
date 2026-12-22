@@ -177,6 +177,7 @@ is a JSON file inside the same application data directory:
 | Key | Contents |
 |---|---|
 | `accounts_v1` | Every account signed in on this machine: user id, homeserver, cached display name and avatar, and which one is active |
+| `replaced_sessions_v1` | Only when signing in again replaced a session whose room keys could not be saved: which database it is in and its user id, to try again at the next start |
 | `last_homeserver` | The homeserver address last typed at the sign-in screen |
 | `app_theme_v1` | Selected theme, tooltip delay |
 | `theme_library_v1` | Your themes, including any you imported |

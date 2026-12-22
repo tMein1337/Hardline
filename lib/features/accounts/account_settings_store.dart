@@ -91,19 +91,20 @@ List<Leftover> leftovers(SharedPreferences prefs, Set<String> signedIn) {
   ]..sort((a, b) => a.userId.compareTo(b.userId));
 }
 
-/// Encrypts [userId]'s settings in [prefs] under a new random key, hands the
-/// key to the homeserver as account data, and removes the plain values.
+/// Encrypts [userId]'s settings in [prefs] under a new random key, and hands
+/// the key to the homeserver as account data. The plain values stay until
+/// [clearAccountSettings].
 ///
 /// Whoever finds the preference file has only ciphertext; the key comes back
 /// only by signing in to that account. Throws if the homeserver did not take
 /// the key, and leaves everything as it was then.
-Future<void> keepAccountSettings(
+Future<void> sealAccountSettings(
   SharedPreferences prefs,
   Client client,
   String userId,
 ) async {
   final keys = accountSettingKeys(prefs, userId);
-  if (keys.isEmpty) return forgetSync(prefs, userId);
+  if (keys.isEmpty) return;
   final plain = <String, Object?>{
     for (final key in keys) key.substring(0, key.indexOf(':')): prefs.get(key),
   };
@@ -116,12 +117,29 @@ Future<void> keepAccountSettings(
   if (!await prefs.setString(_keptKey(userId), base64Encode(sealed))) {
     throw StateError('Could not store the encrypted settings.');
   }
-  // Only now, with nothing left that can fail, and before they go: their
-  // absence would look like a change to sync.
+}
+
+/// Removes the plain values that [sealAccountSettings] encrypted.
+Future<void> clearAccountSettings(
+  SharedPreferences prefs,
+  String userId,
+) async {
+  // Before they go: their absence would look like a change to sync.
   await forgetSync(prefs, userId);
-  for (final key in keys) {
+  for (final key in accountSettingKeys(prefs, userId)) {
     await prefs.remove(key);
   }
+}
+
+/// [sealAccountSettings] and [clearAccountSettings] in one.
+@visibleForTesting
+Future<void> keepAccountSettings(
+  SharedPreferences prefs,
+  Client client,
+  String userId,
+) async {
+  await sealAccountSettings(prefs, client, userId);
+  await clearAccountSettings(prefs, userId);
 }
 
 /// Puts [userId]'s kept settings back, if there are any and the homeserver

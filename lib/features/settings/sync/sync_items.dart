@@ -258,9 +258,31 @@ Map<String, Object?> _splitGroups(Map<String, Object?> json) {
       for (final site in sites('block')) '$site': 'block',
     },
     'builtInGroups': builtIn,
-    'groupOrder': {for (final g in all) g['id'], ...builtIn.keys}.toList(),
+    'groupOrder': _order({for (final g in all) g['id'], ...builtIn.keys}),
   };
 }
+
+/// [ids] without the end that is as [_joinGroups] puts it anyway. A group
+/// that an update brings goes last, which must not look like somebody had
+/// sorted them.
+List<Object?> _order(Set<Object?> ids) {
+  final order = ids.toList();
+  final builtIn = [for (final g in builtInSiteGroups) g.id];
+  var length = order.length;
+  while (length > 0) {
+    final kept = order.take(length - 1).toSet();
+    final rest = builtIn.where((id) => !kept.contains(id));
+    if (!listEquals(order.sublist(length - 1), rest.toList())) break;
+    length--;
+  }
+  return order.sublist(0, length);
+}
+
+/// Whether [value] is that of a built-in site group nobody has switched yet:
+/// an update brought it, and what another computer has for it counts.
+bool cameWithUpdate(String id, Object? value) => builtInSiteGroups.any(
+  (g) => id == '$_builtInGroups/${g.id}' && value == g.enabled,
+);
 
 /// Puts together what [_splitGroups] took apart. A group the order lacks was
 /// added elsewhere at the same time and goes first, as it does when added.

@@ -175,7 +175,8 @@ Map<String, KnownItem> noteChanges({
       if (!known.containsKey(id) &&
           isMapEntry(id) &&
           value != null &&
-          value != kStaysHere)
+          value != kStaysHere &&
+          !cameWithUpdate(id, value))
         id: KnownItem(fingerprint(value), now),
   for (final MapEntry(key: id, value: item) in known.entries)
     id: switch (local[id]) {

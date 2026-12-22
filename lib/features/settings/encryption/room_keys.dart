@@ -169,24 +169,39 @@ ExportedRoomKey? _exported(StoredInboundGroupSession entry, String userId) {
 }
 
 /// Hands the keys that [from] has not backed up to [to], a newer session of
-/// the same account. False when one did not get there.
+/// the same account, [userId]. False when one did not get there; those that
+/// did are not tried again.
 Future<bool> moveRoomKeys({
   required DatabaseApi from,
   required Client to,
+  required String userId,
 }) async {
-  final waiting = await from.getInboundGroupSessionsToUpload();
-  if (waiting.isEmpty) return true;
-  final userId = to.userID;
-  final keyManager = to.encryption?.keyManager;
-  if (userId == null || keyManager == null) return false;
-  var all = true;
-  for (final entry in waiting) {
-    final key = _exported(entry, userId);
-    // Not readable here, nor anywhere else.
-    if (key == null) continue;
-    if (!await _takeIn(keyManager, key)) all = false;
+  while (true) {
+    // The SDK hands out 50 at a time.
+    final waiting = await from.getInboundGroupSessionsToUpload();
+    if (waiting.isEmpty) return true;
+    final keyManager = to.encryption?.keyManager;
+    if (to.userID != userId || keyManager == null) return false;
+    for (final entry in waiting) {
+      final key = _exported(entry, userId);
+      // One that cannot be read here cannot be read anywhere.
+      if (key != null) {
+        await _takeIn(keyManager, key);
+        // Memory alone would not do.
+        if (await to.database.getInboundGroupSession(
+              key.roomId,
+              key.sessionId,
+            ) ==
+            null) {
+          return false;
+        }
+      }
+      await from.markInboundGroupSessionAsUploaded(
+        entry.roomId,
+        entry.sessionId,
+      );
+    }
   }
-  return all;
 }
 
 /// Whether the session has [key] now.

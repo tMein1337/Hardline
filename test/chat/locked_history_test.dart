@@ -147,28 +147,38 @@ void main() {
     }
 
     test('keys not backed up move to a newer session', () async {
-      final key = vod.InboundGroupSession(vod.GroupSession().sessionKey);
+      final userId = client.userID!;
       final keys = client.encryption!.keyManager;
-      final old = _OldSession([
-        StoredInboundGroupSession(
-          roomId: _roomId,
-          sessionId: key.sessionId,
-          pickle: key.toPickleEncrypted(client.userID!.toPickleKey()),
-          content: jsonEncode(keyContent(key)),
-          indexes: '{}',
-          allowedAtIndex: '{}',
-          senderKey: client.identityKey,
-          senderClaimedKeys: '{}',
-        ),
+      final all = [
+        // More than the SDK hands out at once.
+        for (var i = 0; i < 60; i++)
+          vod.InboundGroupSession(vod.GroupSession().sessionKey),
+      ];
+      _OldSession old() => _OldSession([
+        for (final key in all)
+          StoredInboundGroupSession(
+            roomId: _roomId,
+            sessionId: key.sessionId,
+            pickle: key.toPickleEncrypted(userId.toPickleKey()),
+            content: jsonEncode(keyContent(key)),
+            indexes: '{}',
+            allowedAtIndex: '{}',
+            senderKey: client.identityKey,
+            senderClaimedKeys: '{}',
+          ),
       ]);
-      expect(keys.getInboundGroupSession(_roomId, key.sessionId), isNull);
-      expect(await moveRoomKeys(from: old, to: client), isTrue);
-      expect(keys.getInboundGroupSession(_roomId, key.sessionId), isNotNull);
-      final stored = await client.database.getInboundGroupSession(
-        _roomId,
-        key.sessionId,
+      bool has(vod.InboundGroupSession key) =>
+          keys.getInboundGroupSession(_roomId, key.sessionId) != null;
+      expect(
+        await moveRoomKeys(from: old(), to: client, userId: '@other:x'),
+        isFalse,
       );
-      expect(stored, isNotNull);
+      expect(all.any(has), isFalse);
+      expect(
+        await moveRoomKeys(from: old(), to: client, userId: userId),
+        isTrue,
+      );
+      expect(all.every(has), isTrue);
     });
 
     void putInBackup(vod.InboundGroupSession key) {
@@ -377,5 +387,11 @@ class _OldSession extends Fake implements DatabaseApi {
 
   @override
   Future<List<StoredInboundGroupSession>>
-  getInboundGroupSessionsToUpload() async => waiting;
+  getInboundGroupSessionsToUpload() async => waiting.take(50).toList();
+
+  @override
+  Future<void> markInboundGroupSessionAsUploaded(
+    String roomId,
+    String sessionId,
+  ) async => waiting.removeWhere((entry) => entry.sessionId == sessionId);
 }
