@@ -15,7 +15,6 @@ import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_registry.dart';
 import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/notifications/web_push.dart';
-import 'package:hardline/features/notifications/widgets/push_switches.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/push_ask_card.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
@@ -317,10 +316,26 @@ void main() {
   test('a failed change goes back to what the homeserver has', () async {
     final (c, push) = await start();
     await push.turnOn();
-    client.fails = Exception('down');
     await push.setShowSender(false);
-    expect(c.read(webPushProvider).showSender, isTrue);
+    client.fails = Exception('down');
+    await push.setShowSender(true);
+    expect(c.read(webPushProvider).showSender, isFalse);
     expect(c.read(webPushProvider).failed, isTrue);
+    c.dispose();
+
+    client.fails = null;
+    final (again, _) = await start();
+    expect(again.read(webPushProvider).showSender, isFalse);
+  });
+
+  test('turning off without the homeserver leaves push on', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    client.fails = Exception('down');
+    await push.turnOff();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+    expect(c.read(webPushProvider).failed, isTrue);
+    expect(browser.accounts, {'acc'});
   });
 
   test('a restart renews the pusher and drops one left behind', () async {
@@ -444,6 +459,34 @@ void main() {
     expect(browser.accounts, {'acc'});
   });
 
+  test('coming back asks the server again that did not answer', () async {
+    browser.configFails = true;
+    final (c, _) = await start();
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+    browser.configFails = false;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.off);
+  });
+
+  test('before a sync only the chat in front loses its notification', () async {
+    client.addRoom('!a:x');
+    client.addRoom('!b:x');
+    final (c, push) = await start();
+    c.listen(webPushDriverProvider, (_, _) {});
+    await push.turnOn();
+    browser.badge = 7;
+    final before = DateTime.now().subtract(const Duration(minutes: 1));
+    browser.shown = [('acc', '!a:x', before), ('acc', '!b:x', before)];
+    c
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: c.read(selectedSpaceIdProvider), roomId: '!a:x');
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(browser.shown.map((n) => n.$2), ['!b:x']);
+    expect(browser.badge, 7);
+  });
+
   test('an account that leaves takes its notifications along', () async {
     final c = await container();
     addTearDown(c.dispose);
@@ -470,6 +513,7 @@ void main() {
     final (c, push) = await start();
     c.listen(webPushDriverProvider, (_, _) {});
     await push.turnOn();
+    client.synced();
     await pumpEventQueue();
     expect(browser.badge, 1);
     browser.shown = [('acc', '!unread:x', DateTime.now())];

@@ -52,11 +52,6 @@ void turnPushOn(BuildContext context, WidgetRef ref) {
   }
 }
 
-/// Whether an account outlives its tab. A provider so tests can answer.
-final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
-  (_) => staysLoggedIn,
-);
-
 class _StaySheet extends StatelessWidget {
   const _StaySheet({required this.device, required this.onStay});
 

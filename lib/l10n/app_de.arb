@@ -2483,5 +2483,8 @@
   "homeScreenWhy": "Nur dort kann es dich benachrichtigen. Du meldest dich dort an, nicht hier.",
   "homeScreenShare": "Tippe in Safari auf Teilen",
   "homeScreenAdd": "Tippe auf Zum Home-Bildschirm",
-  "pushNotSaved": "Speichern fehlgeschlagen. Versuch es noch einmal."
+  "pushNotSaved": "Speichern fehlgeschlagen. Versuch es noch einmal.",
+  "pushSwitchTitle": "Diesen Chat in einem anderen Konto öffnen?",
+  "pushSwitchEndsSession": "{account} wird hier abgemeldet, denn es bleibt nicht angemeldet.",
+  "pushSwitchLeavesCall": "Du verlässt den Anruf."
 }

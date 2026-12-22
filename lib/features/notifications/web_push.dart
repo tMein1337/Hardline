@@ -31,12 +31,15 @@ import '../../l10n/l10n.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
+import '../accounts/browser_session.dart';
 import '../activity/activity_navigation.dart';
 import '../auth/login_controller.dart';
 import '../phone/phone_shell.dart';
+import '../rooms/widgets/room_manage_dialog.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_summary.dart';
+import '../voice/call_controller_provider.dart';
 
 /// The app id of the pusher, and the name of the gateway's app: the key under
 /// `apps` in Sygnal's configuration (docs/push.md).
@@ -190,9 +193,12 @@ class WebPushController extends Notifier<WebPushState> {
     if (!ref.watch(isLoggedInProvider)) return const WebPushState();
     final wakes = browser.wakes.listen((_) => _recheck());
     ref.onDispose(wakes.cancel);
-    // Kept while this waits for it.
-    ref.listen(pushConfigProvider, (_, _) {});
-    unawaited(_start(browser, generation));
+    // Asked again by itself while the server does not answer.
+    ref.listen(pushConfigProvider, (_, config) {
+      if (config case AsyncData(:final value)) {
+        unawaited(_start(browser, generation, value));
+      }
+    }, fireImmediately: true);
     return WebPushState(device: browser.device);
   }
 
@@ -200,15 +206,11 @@ class WebPushController extends Notifier<WebPushState> {
 
   AccountValues get _values => ref.read(accountValuesProvider);
 
-  Future<void> _start(PushBrowser browser, int generation) async {
-    final PushConfig? config;
-    try {
-      config = await ref.read(pushConfigProvider.future);
-    } catch (error) {
-      debugPrint('Could not ask for the push gateway: $error');
-      return;
-    }
-    if (_stale(generation)) return;
+  Future<void> _start(
+    PushBrowser browser,
+    int generation,
+    PushConfig? config,
+  ) async {
     final choice = _decode(await _values.read(_choiceKey));
     if (_stale(generation)) return;
     _pushkey = choice['pushkey'] as String?;
@@ -285,13 +287,17 @@ class WebPushController extends Notifier<WebPushState> {
   /// page was away.
   void _recheck() {
     final browser = ref.read(pushBrowserProvider);
-    if (browser == null || _config == null || state.busy) return;
+    if (browser == null || state.busy) return;
+    if (ref.read(pushConfigProvider).hasError) {
+      return ref.invalidate(pushConfigProvider);
+    }
+    if (_config == null) return;
     final same = switch (state.status) {
       WebPushStatus.on => browser.permission == PushPermission.granted,
       WebPushStatus.blocked => browser.permission == PushPermission.denied,
       _ => browser.permission != PushPermission.denied,
     };
-    if (!same) unawaited(_start(browser, _generation));
+    if (!same) unawaited(_start(browser, _generation, _config));
   }
 
   /// Turns push on. Must be called straight from a tap, with nothing awaited
@@ -330,17 +336,30 @@ class WebPushController extends Notifier<WebPushState> {
   /// push is not turned on.
   void couldNotStay() => state = state.copyWith(failed: true);
 
+  /// Off only once the homeserver has taken the pusher back: with another
+  /// account still on here, its pushes would go on arriving.
   Future<void> turnOff() async {
     if (state.busy || state.status != WebPushStatus.on) return;
     final browser = ref.read(pushBrowserProvider)!;
     final generation = _generation;
     state = state.copyWith(busy: true, failed: false);
-    await _renewal;
-    if (_stale(generation)) return;
-    await _withdraw(browser);
-    if (_stale(generation)) return;
-    state = state.copyWith(busy: false, status: WebPushStatus.off);
-    await _save();
+    try {
+      await _renewal;
+      if (_stale(generation)) return;
+      final active = ref.read(activeClientProvider);
+      if (_pushkey case final pushkey?) {
+        await active.client.deletePusher(
+          PusherId(appId: kWebPushAppId, pushkey: pushkey),
+        );
+      }
+      if (_stale(generation)) return;
+      _pushkey = null;
+      state = state.copyWith(busy: false, status: WebPushStatus.off);
+      await _save();
+      await browser.setAccount(active.storageKey, on: false);
+    } catch (error) {
+      _fail(error, generation);
+    }
   }
 
   Future<void> setShowSender(bool value) =>
@@ -367,6 +386,7 @@ class WebPushController extends Notifier<WebPushState> {
     } catch (error) {
       if (_stale(generation)) return;
       state = before;
+      await _save();
       _fail(error, generation);
     }
   }
@@ -518,6 +538,34 @@ Future<void> _forget(PushBrowser browser, String storageKey) async {
   }
 }
 
+/// Whether an account outlives its tab. A provider so tests can answer.
+final staysLoggedInProvider = Provider<bool Function(String storageKey)>(
+  (_) => staysLoggedIn,
+);
+
+/// Asks before a click switches away from [active] at a price: an account
+/// that does not stay is logged out by that, and a call ends.
+Future<bool> _maySwitch(
+  ProviderContainer container,
+  ActiveClient active,
+) async {
+  final prices = [
+    if (!container.read(staysLoggedInProvider)(active.storageKey))
+      l10n.pushSwitchEndsSession(active.client.userID ?? ''),
+    if (container.read(callControllerProvider).isInCall)
+      l10n.pushSwitchLeavesCall,
+  ];
+  if (prices.isEmpty) return true;
+  final context = container.read(appNavigatorKeyProvider).currentContext;
+  if (context == null) return false;
+  return confirmRoomChange(
+    context,
+    title: l10n.pushSwitchTitle,
+    body: prices.join('\n'),
+    action: l10n.switchLabel,
+  );
+}
+
 /// The app's own navigator, for a click that comes while a page or a dialog
 /// is over the chats.
 final appNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
@@ -535,13 +583,18 @@ final webPushDriverProvider = Provider<void>((ref) {
   browser.openAccount = active.storageKey;
 
   Future<void> openClicked() async {
-    final click = await browser.takeClick(
+    final click = await browser.takeClick((account) async {
+      // An account is being added or switched: that comes first. What it
+      // changes builds this anew, which asks for the click again.
+      if (!ref.mounted ||
+          ref.read(loginControllerProvider).busy ||
+          ref.read(accountActionsProvider).busy) {
+        return false;
+      }
       // Open in another tab: only that one can show the chat.
-      (account) async =>
-          ref.mounted &&
-          (account == active.storageKey ||
-              !await accountLocks.isOpenElsewhere(account)),
-    );
+      return account == active.storageKey ||
+          !await accountLocks.isOpenElsewhere(account);
+    });
     if (click == null || !ref.mounted) return;
     final container = ref.container;
     // Settings and the like lie over the chats, and read providers that an
@@ -551,6 +604,7 @@ final webPushDriverProvider = Provider<void>((ref) {
         .currentState
         ?.popUntil((route) => route.isFirst);
     if (click.account != active.storageKey) {
+      if (!await _maySwitch(container, active)) return;
       await container
           .read(accountActionsProvider.notifier)
           .switchTo(click.account);
@@ -578,8 +632,22 @@ final webPushDriverProvider = Provider<void>((ref) {
     openRoomIn(container, click.room);
   }
 
+  void closeInFront() {
+    if (!browser.visible) return;
+    final inFront = ref.read(roomsInFrontProvider);
+    unawaited(
+      browser.closeNotifications(
+        (account, room, _) =>
+            account == active.storageKey && inFront.contains(room),
+      ),
+    );
+  }
+
+  // Only after a sync: until then a page that starts or comes back does not
+  // know yet what arrived while it was away.
   void tidy() {
     if (ref.read(webPushProvider).status != WebPushStatus.on) return;
+    closeInFront();
     final unread = {
       for (final room in client.rooms)
         if (room.notificationCount > 0 || room.membership == Membership.invite)
@@ -588,26 +656,25 @@ final webPushDriverProvider = Provider<void>((ref) {
     // As Synapse counts: rooms, not messages. Each time, since the worker
     // sets it as well.
     browser.setBadge(unread.length);
-    final inFront = browser.visible
-        ? ref.read(roomsInFrontProvider)
-        : const <String>{};
     final now = DateTime.now();
     unawaited(
       browser.closeNotifications(
         (account, room, shown) =>
             // One without an account only said that something had arrived.
             (account == active.storageKey || account.isEmpty) &&
-            (inFront.contains(room) ||
-                !unread.contains(room) && now.difference(shown) > _settle),
+            !unread.contains(room) &&
+            now.difference(shown) > _settle,
       ),
     );
   }
 
   ref.listen(webPushProvider, (previous, next) {
     if (previous?.status == next.status) return;
-    if (next.status == WebPushStatus.on) return tidy();
     // Unavailable is also what it is while an account is being opened.
-    if (next.status == WebPushStatus.unavailable) return;
+    if (next.status == WebPushStatus.on ||
+        next.status == WebPushStatus.unavailable) {
+      return;
+    }
     browser.setBadge(0);
     if (previous?.status == WebPushStatus.on) {
       unawaited(
@@ -620,7 +687,7 @@ final webPushDriverProvider = Provider<void>((ref) {
   unawaited(openClicked());
   final syncs = client.onSync.stream.listen((_) => tidy());
   final wakes = browser.wakes.listen((_) {
-    tidy();
+    closeInFront();
     unawaited(openClicked());
   });
   ref.onDispose(() {

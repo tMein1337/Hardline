@@ -175,7 +175,8 @@ class _WebPushBrowser implements PushBrowser {
     final response = await _fetch('push.json').toDart;
     if (!response.ok) {
       if (response.status == 404) return null;
-      throw StateError('push.json: ${response.status}');
+      // An Exception, not an Error: Riverpod asks again only after those.
+      throw Exception('push.json: ${response.status}');
     }
     return (await response.text().toDart).toDart;
   }

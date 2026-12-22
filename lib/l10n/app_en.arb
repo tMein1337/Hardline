@@ -4922,5 +4922,15 @@
   "homeScreenWhy": "Only there can it notify you. You sign in there, not here.",
   "homeScreenShare": "Tap Share in Safari",
   "homeScreenAdd": "Tap Add to Home Screen",
-  "pushNotSaved": "Could not save. Try again."
+  "pushNotSaved": "Could not save. Try again.",
+  "pushSwitchTitle": "Open this chat in another account?",
+  "pushSwitchEndsSession": "{account} is logged out here, since it does not stay logged in.",
+  "@pushSwitchEndsSession": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "pushSwitchLeavesCall": "You leave the call."
 }
