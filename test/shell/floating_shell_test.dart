@@ -350,13 +350,22 @@ void main() {
         expect(top(tester), before);
       });
 
-      testWidgets('leave room for a message field', (tester) async {
+      testWidgets('leave room for what a tab needs', (tester) async {
         await open(tester);
         await dragBy(tester, -900);
         expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
-        await tester.tap(find.byKey(const Key('side_tab_1_threads')));
+        await tester.tap(find.byKey(const Key('side_tab_1_pinned')));
         await tester.pumpAndSettle();
-        expect(top(tester), closeTo(kMinSideCardHeightWithInput, 0.5));
+        expect(top(tester), closeTo(kMinSideCardHeightPins, 0.5));
+      });
+
+      testWidgets('keep what was dragged where nothing can be', (tester) async {
+        await open(tester, size: const Size(1440, 340));
+        await dragBy(tester, -60);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        expect(container.read(shellPrefsProvider).sideSplit, kDefaultSideSplit);
       });
 
       test('share a height too short for both', () {

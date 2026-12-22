@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -637,11 +638,10 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
     final first = SideCard(onClose: widget.onClose);
     final prefs = ref.watch(shellPrefsProvider);
     final notifier = ref.read(shellPrefsProvider.notifier);
-    // Larger text needs more height.
-    double least({required bool second}) =>
-        context.text.sized(minSideCardHeight(ref, second: second));
-    final minTop = least(second: false);
-    final minBottom = least(second: true);
+    // Larger text needs more height; the rows around smaller text stay.
+    final scale = math.max(1.0, context.text.scale);
+    final minTop = minSideCardHeight(ref, second: false) * scale;
+    final minBottom = minSideCardHeight(ref, second: true) * scale;
     return LayoutBuilder(
       builder: (context, constraints) {
         final space = (constraints.maxHeight - kCardMargin).clamp(
@@ -669,7 +669,8 @@ class _SideColumnState extends ConsumerState<_SideColumn> {
                 enabled: prefs.dragFillEdge,
                 onStart: () => _dragTop = top,
                 onDrag: (dy) {
-                  if (space <= 0) return;
+                  // Nothing to share: what was dragged before stays.
+                  if (space <= minTop + minBottom) return;
                   _dragTop += dy;
                   final split = topFor(_dragTop / space) / space;
                   notifier.update(

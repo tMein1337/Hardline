@@ -10,6 +10,7 @@ import '../../activity/widgets/following_manager.dart';
 import '../../activity/widgets/message_activity_row.dart';
 import '../../people/person_cards.dart';
 import '../../activity/widgets/voice_activity_row.dart';
+import '../../chat/threads/open_thread.dart';
 import '../../chat/threads/threads_tab.dart';
 import '../../chat/pinned_messages.dart';
 import '../../chat/widgets/pinned_list.dart';
@@ -38,16 +39,26 @@ const kSideCardWidth = kDefaultSideCardWidth;
 
 /// The shortest the side card can be dragged with what it shows now.
 double minSideCardHeight(WidgetRef ref, {required bool second}) {
+  // The upper card gives its tab up to a call, or to the call's chat.
+  if (!second && ref.watch(callControllerProvider).isInCall) {
+    if (ref.watch(callInSideCardProvider)) return kMinSideCardHeightCall;
+    if (ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)) {
+      return kMinSideCardHeightChat;
+    }
+  }
   final tab = ref.watch(
     shellPrefsProvider.select((p) => second ? p.secondTab : p.sideTab),
   );
-  final input =
-      tab == SideTab.threads ||
-      tab == SideTab.pinned ||
-      (!second &&
-          ref.watch(callOnStageProvider) &&
-          ref.watch(sideChatShownProvider));
-  return input ? kMinSideCardHeightWithInput : kMinSideCardHeight;
+  final roomId = ref.watch(activeRoomIdProvider);
+  return switch (tab) {
+    SideTab.pinned => kMinSideCardHeightPins,
+    SideTab.threads
+        when ref.watch(
+          openThreadsProvider.select((open) => open[roomId] != null),
+        ) =>
+      kMinSideCardHeightChat,
+    _ => kMinSideCardHeight,
+  };
 }
 
 /// The card on the right: one tab at a time, chosen in its own tab row.

@@ -211,12 +211,15 @@ void main() {
   });
 
   group('the overview', () {
-    Future<ProviderContainer> list(WidgetTester tester) => pump(
+    Future<ProviderContainer> list(
+      WidgetTester tester, {
+      double height = 700,
+    }) => pump(
       tester,
-      const SizedBox(
+      SizedBox(
         width: 340,
-        height: 700,
-        child: PinnedMessagesList(roomId: _room),
+        height: height,
+        child: const PinnedMessagesList(roomId: _room),
       ),
     );
 
@@ -295,6 +298,20 @@ void main() {
       await tester.tap(find.byKey(const Key('pinned_undo_button')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$1', r'$2']);
+    });
+
+    testWidgets('unpin all fits the shortest side card', (tester) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      pin([for (var i = 0; i < kPinnedSearchFrom; i++) '\$$i']);
+      // Without the card's tab row.
+      await list(tester, height: kMinSideCardHeightPins - 46);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_list_more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_unpin_all')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('pinned_confirm_unpin_all')), findsOneWidget);
     });
 
     testWidgets('without the right to pin, nothing can be unpinned', (
