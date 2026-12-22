@@ -97,6 +97,16 @@ class _Server {
         'event': event(n),
         'events_before': [for (var i = n - 1; i >= first; i--) event(i)],
         'events_after': [for (var i = n + 1; i < end; i++) event(i)],
+        'state': [
+          {
+            'type': 'm.room.member',
+            'event_id': r'$member',
+            'sender': '@bob:example.org',
+            'state_key': '@bob:example.org',
+            'origin_server_ts': 0,
+            'content': {'membership': 'join', 'displayname': 'Bobby'},
+          },
+        ],
       });
     }
     if (path.contains('/relations/') && path.contains('m.annotation')) {
@@ -782,5 +792,28 @@ void main() {
       await tester.runAsync(controller.loadNewer);
     }
     expect(itemOf(controller, 700).original.redacted, isTrue);
+  });
+
+  testWidgets('people come with the history they wrote in', (tester) async {
+    final controller = await pump(tester);
+    await jump(tester, 700);
+    expect(
+      itemOf(controller, 700).event.senderFromMemoryOrFallback.displayName,
+      'Bobby',
+    );
+  });
+
+  testWidgets('two lists asking for one message share the request', (
+    tester,
+  ) async {
+    final controller = await pump(tester);
+    final results = await tester.runAsync(
+      () => Future.wait([
+        controller.openAround(r'$700'),
+        controller.openAround(r'$700'),
+      ]),
+    );
+    expect(results, [AroundResult.opened, AroundResult.opened]);
+    expect(server.requests.where((r) => r == 'context'), hasLength(1));
   });
 }

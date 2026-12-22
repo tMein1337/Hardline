@@ -367,6 +367,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     Future<bool> openedThread(String? rootId) async {
       if (rootId == null) return false;
       ref.read(highlightedEventProvider.notifier).clear();
+      // The jump ends here: what follows can be a dialog, and lasts until
+      // that is closed.
+      _revealing = false;
+      _markReadIfLooking();
       await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
       return true;
     }

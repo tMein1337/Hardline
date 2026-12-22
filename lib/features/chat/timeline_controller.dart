@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/models/timeline_chunk.dart';
 
 import '../../core/matrix/transfers.dart';
 
@@ -315,6 +317,10 @@ class TimelineController extends ChangeNotifier {
       _shareThreadRoots(window);
     }
     if (_openedThreads.isNotEmpty) _deleteRelationsIn(_live);
+    for (final MapEntry(key: id, value: root) in _roots.entries) {
+      final deletion = _deletions[id];
+      if (deletion != null && !root.redacted) root.setRedactionEvent(deletion);
+    }
     final timeline = _timeline;
     _items = timeline == null
         ? const []
@@ -744,8 +750,9 @@ class TimelineController extends ChangeNotifier {
       direction,
       from: back ? chunk.prevBatch : chunk.nextBatch,
       limit: _pageSize,
-      filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
+      filter: _pageFilter,
     );
+    _addMembers(window.room, page.state);
     final known = {for (final event in window.events) event.eventId};
     // A sync with a gap may have left these out.
     for (final event in page.chunk) {
@@ -768,6 +775,24 @@ class TimelineController extends ChangeNotifier {
     final added = {for (final event in events) event.eventId};
     await _completeEvents(window, (event) => added.contains(event.eventId));
     return atEnd;
+  }
+
+  static final _pageFilter = jsonEncode(
+    StateFilter(lazyLoadMembers: true).toJson(),
+  );
+
+  /// Takes the names and pictures of people from [state], as the server sent
+  /// it with a page. Only of people not known yet: it is as old as the page.
+  static void _addMembers(Room room, List<MatrixEvent>? state) {
+    for (final event in state ?? const <MatrixEvent>[]) {
+      final userId = event.stateKey;
+      if (event.type != EventTypes.RoomMember ||
+          userId == null ||
+          room.getState(EventTypes.RoomMember, userId) != null) {
+        continue;
+      }
+      room.setState(Event.fromMatrixEvent(event, room));
+    }
   }
 
   /// Decrypts the [wanted] messages of [window], and adds what belongs to
@@ -821,7 +846,22 @@ class TimelineController extends ChangeNotifier {
   /// For a message too far back to page to: what lies in between is neither
   /// fetched nor stored. [loadMore] and [loadNewer] go on from there in both
   /// directions, [showNewest] goes back.
-  Future<AroundResult> openAround(String eventId) async {
+  ///
+  /// The room can be in two lists at once, which both follow a jump: asking
+  /// for the same message again joins the request under way.
+  Future<AroundResult> openAround(String eventId) {
+    if (_opening case (:final id, :final request, :final result)?
+        when id == eventId && request == _showRequest) {
+      return result;
+    }
+    final result = _openAround(eventId);
+    _opening = (id: eventId, request: _showRequest, result: result);
+    return result;
+  }
+
+  ({String id, int request, Future<AroundResult> result})? _opening;
+
+  Future<AroundResult> _openAround(String eventId) async {
     final room = client.getRoomById(roomId);
     if (room == null || _live == null) return AroundResult.unreachable;
     final request = ++_showRequest;
@@ -833,11 +873,28 @@ class TimelineController extends ChangeNotifier {
       // Not by [Room.getTimeline]: a key that arrives while that is still at
       // work stores the message it reads. The store holds the newest stretch
       // of the room only, and a message from far back does not belong there.
-      final chunk = await room.getEventContext(eventId);
+      final around = await client.getEventContext(
+        roomId,
+        eventId,
+        limit: _pageSize,
+        filter: _pageFilter,
+      );
       if (superseded()) return AroundResult.superseded;
-      if (chunk == null ||
-          // The server gave no way on from here.
-          chunk.nextBatch.isEmpty ||
+      _addMembers(room, around.state);
+      final chunk = TimelineChunk(
+        prevBatch: around.start ?? '',
+        nextBatch: around.end ?? '',
+        events: [
+          for (final event in [
+            ...?around.eventsAfter?.reversed,
+            ?around.event,
+            ...?around.eventsBefore,
+          ])
+            Event.fromMatrixEvent(event, room),
+        ],
+      );
+      // The server gave no way on from here.
+      if (chunk.nextBatch.isEmpty ||
           !chunk.events.any((event) => event.eventId == eventId)) {
         return AroundResult.unreachable;
       }
@@ -1301,7 +1358,11 @@ class TimelineController extends ChangeNotifier {
     try {
       if (timeline != null) {
         if (identical(timeline, _window)) {
-          await _loadReactions(timeline, original.eventId);
+          // Not for long: the click has nothing to show until then.
+          await _loadReactions(
+            timeline,
+            original.eventId,
+          ).timeout(const Duration(seconds: 1), onTimeout: () {});
         }
         final known = reactionsOf(original, timeline);
         if (known.any((reaction) => reaction.key == key && reaction.mine)) {
