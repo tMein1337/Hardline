@@ -1164,6 +1164,24 @@ void main() {
       expect(tile.height, lessThanOrEqualTo(kCallTileHeight));
       expect(tester.getRect(find.byType(RoomCard)).bottom, tile.bottom);
     });
+
+    testWidgets('a call leaves the account card whole in a very low window', (
+      tester,
+    ) async {
+      const size = Size(1440, 340);
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        call: _Call(),
+        live: [client.getRoomById(_loose)!],
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byKey(const Key('user_card'))).bottom,
+        lessThanOrEqualTo(size.height - kCardMargin),
+      );
+    });
   });
 
   group('card widths', () {

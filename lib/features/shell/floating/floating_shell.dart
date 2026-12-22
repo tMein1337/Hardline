@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,9 @@ const kMinRoomCardHeight = 180.0;
 
 /// What the call tile adds to that while a call runs.
 const kCallTileHeight = 90.0;
+
+/// The account card and the gaps above it. The call tile never takes this.
+const kMinFillHeight = 90.0;
 
 /// How long the pointer rests on the left edge before the dock comes out.
 const kDockOpenDelay = Duration(milliseconds: 300);
@@ -520,12 +524,16 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     var fillHeight = 0.0;
     if (hasChild(_Slot.fill)) {
       final width = wideFill ? fullWidth : roomWidth;
+      final minRoom = math.min(
+        minRoomHeight,
+        math.max(kMinRoomCardHeight, size.height - kMinFillHeight),
+      );
       final fill = layoutChild(
         _Slot.fill,
         BoxConstraints(
           minWidth: width,
           maxWidth: width,
-          maxHeight: (size.height - minRoomHeight).clamp(0, size.height),
+          maxHeight: (size.height - minRoom).clamp(0, size.height),
         ),
       );
       fillHeight = fill.height;
