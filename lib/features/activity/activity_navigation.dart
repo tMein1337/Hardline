@@ -79,16 +79,9 @@ Future<void> joinFromActivity(
 ///
 /// The request outlives this call: selecting the room rebuilds the chat panel,
 /// so the list that has to act on it does not exist yet.
-///
-/// [deep] lets the list page much further back; see [HighlightRequest.deep].
-void jumpToMessage(
-  WidgetRef ref,
-  String roomId,
-  String eventId, {
-  bool deep = false,
-}) {
+void jumpToMessage(WidgetRef ref, String roomId, String eventId) {
   openRoom(ref, roomId);
   ref
       .read(highlightedEventProvider.notifier)
-      .request(roomId: roomId, eventId: eventId, deep: deep);
+      .request(roomId: roomId, eventId: eventId);
 }

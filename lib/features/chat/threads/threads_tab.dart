@@ -85,14 +85,14 @@ class _ThreadList extends ConsumerWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final timeline = controller.timeline;
+        final timeline = controller.liveTimeline;
         final entries = <String, (Event, ThreadSummary)>{};
         // What the server lists, then what this client has seen since.
         for (final root in server.value ?? const <Event>[]) {
           final summary = threadSummaryOf(root, timeline);
           if (summary != null) entries[root.eventId] = (root, summary);
         }
-        for (final item in controller.items) {
+        for (final item in controller.liveItems) {
           if (item is! MessageItem) continue;
           final summary = item.thread;
           if (summary == null) continue;

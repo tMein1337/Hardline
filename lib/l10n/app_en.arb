@@ -2010,6 +2010,7 @@
   },
   "loading": "Loading…",
   "loadingReply": "Loading reply…",
+  "loadNewerMessages": "Load newer messages",
   "loadOlderMessages": "Load older messages",
   "location": "Location",
   "lockfile": "Lockfile",

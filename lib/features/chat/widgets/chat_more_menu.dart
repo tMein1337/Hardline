@@ -155,7 +155,7 @@ void jumpToFirstUnread(BuildContext host, WidgetRef ref, Room room) {
     )?.showSnackBar(SnackBar(content: Text(l10n.nothingUnreadHere)));
     return;
   }
-  jumpToMessage(ref, room.id, marker, deep: true);
+  jumpToMessage(ref, room.id, marker);
 }
 
 /// Asks for a day and scrolls to the first message of it, found by the
@@ -183,7 +183,7 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
       DateTime(day.year, day.month, day.day).millisecondsSinceEpoch,
       Direction.f,
     );
-    jumpToMessage(ref, room.id, found.eventId, deep: true);
+    jumpToMessage(ref, room.id, found.eventId);
   } catch (error) {
     messenger?.showSnackBar(
       SnackBar(content: Text(l10n.couldNotFindDay(error))),
