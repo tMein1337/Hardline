@@ -226,15 +226,48 @@ void main() {
   testWidgets('the action runs once and closes it', (tester) async {
     final context = await pumpChats(tester);
     var undone = 0;
-    Notices.of(context).done(
-      'Unpinned Jonas',
-      action: NoticeAction(label: 'Undo', onPressed: () => undone++),
+    var gone = 0;
+    NoticeAction undo() => NoticeAction(
+      label: 'Undo',
+      onPressed: () => undone++,
+      onGone: () => gone++,
     );
+    final notices = Notices.of(context);
+    notices.done('Unpinned', action: undo());
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 3));
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(undone, 1);
+    expect((undone, gone), (1, 1));
+    expect(notice, findsNothing);
+
+    // Withdrawn, but only while it is the one on screen.
+    final offer = undo();
+    notices.done('Unpinned', action: offer);
+    await tester.pumpAndSettle();
+    notices.withdraw(undo());
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+    notices.withdraw(offer);
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    expect((undone, gone), (1, 2));
+  });
+
+  testWidgets('one with an action goes on its own, for a screen reader too', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final context = await pumpChats(tester);
+    Notices.of(context).done(
+      'Unpinned',
+      action: NoticeAction(label: 'Undo', onPressed: () {}),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(notice, findsNothing);
   });
 

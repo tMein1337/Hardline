@@ -13,6 +13,7 @@ import '../../../core/util/app_log.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// "Report a problem": what happened, the version and system, and the app's
 /// recent log, turned into a GitHub issue.
@@ -76,6 +77,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
   String get _log => '${systemSummary()}\n\n${AppLog.text}\n';
 
   Future<void> _saveLog() async {
+    final notices = Notices.maybeOf(context);
     final stamp = DateTime.now()
         .toIso8601String()
         .substring(0, 19)
@@ -93,13 +95,14 @@ class _BugReportDialogState extends State<_BugReportDialog> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _note = l10n.couldNotSaveError(error));
+      notices?.failed(l10n.couldNotSaveError(error));
     }
   }
 
   Future<void> _copyLog() async {
+    final notices = Notices.maybeOf(context);
     await Clipboard.setData(ClipboardData(text: _log));
-    if (mounted) setState(() => _note = l10n.logCopied);
+    notices?.done(l10n.logCopied);
   }
 
   Future<void> _openIssue() async {

@@ -42,9 +42,6 @@ import '../../common/notice.dart';
 /// whole list fits on screen and a field would only push it down.
 const kPinnedSearchFrom = 6;
 
-/// How long an unpinned message can be put back.
-const kUnpinUndoTime = Duration(seconds: 5);
-
 /// Every message pinned in [roomId], last pinned first.
 ///
 /// The side card's "Pinned" tab, and the card at the pointer where there is no
@@ -79,8 +76,12 @@ class _Undo {
 class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   final _search = TextEditingController();
   final Set<String> _expanded = {};
+
+  /// What the notice on screen offers to put back, and that offer.
   _Undo? _undo;
-  Timer? _undoTimer;
+  NoticeAction? _offer;
+  Notices? _notices;
+
   bool _confirmAll = false;
 
   /// While "Unpin all" is on its way: a second press would find nothing left
@@ -95,8 +96,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       _search.clear();
       _expanded.clear();
       _prefetched.clear();
-      _undoTimer?.cancel();
-      _undo = null;
+      _withdrawOffer();
       _confirmAll = false;
     }
   }
@@ -104,7 +104,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   @override
   void dispose() {
     _listened?.removeListener(_onTimeline);
-    _undoTimer?.cancel();
+    _withdrawOffer();
     _search.dispose();
     super.dispose();
   }
@@ -115,44 +115,64 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   List<String> _current(Room room) =>
       ref.read(sentPinsProvider.notifier).current(room);
 
-  /// Changes the room's pins by [apply]. Says so when that fails.
-  Future<bool> _send(
+  /// Changes the room's pins by [apply]. Null when done, else what went wrong.
+  Future<String?> _send(
     Room room,
     List<String> Function(List<String> pins) apply, {
     required bool pin,
   }) async {
-    final notices = Notices.maybeOf(context);
     try {
       await ref.read(sentPinsProvider.notifier).change(room, apply);
-      return true;
+      return null;
     } catch (error) {
-      notices?.failed(
-        pin ? l10n.couldNotPinMessage(error) : l10n.couldNotUnpinMessage(error),
-      );
-      return false;
+      return pin
+          ? l10n.couldNotPinMessage(error)
+          : l10n.couldNotUnpinMessage(error);
     }
   }
 
+  /// Says what was unpinned, or with [error] why it could not be put back,
+  /// and offers to put it back.
   void _offerUndo(
     List<String> before,
     Set<String> removed, {
     required bool all,
+    String? error,
   }) {
-    _undoTimer?.cancel();
     // Unpinned one after another: Undo takes back all of them.
     final earlier = _undo;
     final merge = earlier != null && !earlier.all && !all;
-    setState(() {
-      _undo = _Undo(
-        before: merge ? earlier.before : before,
-        removed: merge ? {...earlier.removed, ...removed} : removed,
-        all: all,
+    final undo = _Undo(
+      before: merge ? earlier.before : before,
+      removed: merge ? {...earlier.removed, ...removed} : removed,
+      all: all,
+    );
+    final offer = NoticeAction(
+      label: l10n.undo,
+      onPressed: _takeBack,
+      onGone: () {
+        if (identical(_undo, undo)) _undo = null;
+      },
+    );
+    setState(() => _confirmAll = false);
+    _undo = undo;
+    _offer = offer;
+    final notices = _notices = Notices.maybeOf(context);
+    if (error != null) {
+      notices?.failed(error, action: offer);
+    } else {
+      notices?.done(
+        all ? l10n.allPinsRemovedForEveryone : l10n.unpinnedForEveryone,
+        action: offer,
       );
-      _confirmAll = false;
-    });
-    _undoTimer = Timer(kUnpinUndoTime, () {
-      if (mounted) setState(() => _undo = null);
-    });
+    }
+  }
+
+  /// The offer is about this list: it goes when the list does.
+  void _withdrawOffer() {
+    _undo = null;
+    if (_offer case final offer?) _notices?.withdraw(offer);
+    _offer = null;
   }
 
   Future<void> _unpin(String eventId) async {
@@ -161,12 +181,14 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final before = List<String>.of(_current(room));
     final next = withoutPin(before, eventId);
     if (listEquals(next, before)) return;
-    final done = await _send(
+    final notices = Notices.maybeOf(context);
+    final error = await _send(
       room,
       (pins) => withoutPin(pins, eventId),
       pin: false,
     );
-    if (!mounted || !done) return;
+    if (error != null) notices?.failed(error);
+    if (!mounted || error != null) return;
     _offerUndo(before, {eventId}, all: false);
   }
 
@@ -179,7 +201,8 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     // What was shown goes; a pin somebody makes meanwhile stays.
     final gone = before.toSet();
     setState(() => _unpinningAll = true);
-    final done = await _send(
+    final notices = Notices.maybeOf(context);
+    final error = await _send(
       room,
       (pins) => [
         for (final id in pins)
@@ -187,9 +210,10 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
       ],
       pin: false,
     );
+    if (error != null) notices?.failed(error);
     if (!mounted) return;
     setState(() => _unpinningAll = false);
-    if (!done) {
+    if (error != null) {
       setState(() => _confirmAll = false);
       return;
     }
@@ -203,25 +227,29 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
     final undo = _undo;
     final room = _room;
     if (undo == null || room == null) return;
-    _undoTimer?.cancel();
-    setState(() => _undo = null);
-    final done = await _send(
+    _undo = null;
+    final notices = _notices;
+    final error = await _send(
       room,
       (pins) =>
           restoredPins(before: undo.before, removed: undo.removed, now: pins),
       pin: true,
     );
-    // Failed: the offer comes back, so that what was unpinned is not lost
-    // with it.
-    // Anything unpinned meanwhile joins it.
-    if (!done && mounted) {
-      final meanwhile = _undo;
-      _undo = null;
-      _offerUndo(undo.before, {
-        ...undo.removed,
-        ...?meanwhile?.removed,
-      }, all: undo.all || (meanwhile?.all ?? false));
+    if (error == null) return;
+    if (!mounted) {
+      notices?.failed(error);
+      return;
     }
+    // The offer comes back with the error, so that what was unpinned is not
+    // lost with it. Anything unpinned meanwhile joins it.
+    final meanwhile = _undo;
+    _undo = null;
+    _offerUndo(
+      undo.before,
+      {...undo.removed, ...?meanwhile?.removed},
+      all: undo.all || (meanwhile?.all ?? false),
+      error: error,
+    );
   }
 
   Future<void> _jump(String eventId, Event? event) async {
@@ -485,32 +513,6 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
                   ],
                 ),
               ],
-            ),
-          ),
-        if (_undo case final undo?)
-          _Footer(
-            key: const Key('pinned_undo'),
-            child: Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      undo.all
-                          ? l10n.allPinsRemovedForEveryone
-                          : l10n.unpinnedForEveryone,
-                      style: context.text.subtitle.copyWith(
-                        color: colors.textHeader,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    key: const Key('pinned_undo_button'),
-                    onPressed: _takeBack,
-                    child: Text(l10n.undo),
-                  ),
-                ],
-              ),
             ),
           ),
       ],
@@ -1018,7 +1020,7 @@ class _Empty extends StatelessWidget {
   }
 }
 
-/// The strip at the bottom of the list: a question, a note, or Undo.
+/// The strip at the bottom of the list: a question or a note.
 class _Footer extends StatelessWidget {
   const _Footer({super.key, required this.child});
 

@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
@@ -152,7 +151,7 @@ final dmDragProvider = NotifierProvider<DmDragController, DmDragState?>(
 ///
 /// From a room list the row stays where it is, dimmed. From a pin zone it is
 /// lifted out of it; let go anywhere but a zone, and it is unpinned from
-/// that zone, with Undo.
+/// that zone.
 class DmDraggable extends ConsumerWidget {
   const DmDraggable({super.key, required this.data, required this.child});
 
@@ -204,30 +203,16 @@ class DmDraggable extends ConsumerWidget {
       onDraggableCanceled: (_, _) {
         if (!context.mounted) return;
         if (ref.read(dmDragProvider.notifier).pointerCancelled) return;
-        if (data.from case final zone?) unpinWithUndo(context, ref, zone);
+        if (data.from case final zone?) _unpin(context, ref, zone);
       },
       child: child,
     );
   }
 
-  void unpinWithUndo(BuildContext context, WidgetRef ref, PinZone zone) {
-    final index = ref.read(pinsOf(zone)).indexOf(data.roomId);
-    if (index < 0) return;
-    // The entry is gone from its zone once unpinned, and this widget with
-    // it: Undo goes through the container, for the account it was done in.
-    final container = ProviderScope.containerOf(context, listen: false);
-    final userId = container.read(clientProvider).userID;
-    container.read(pinsOf(zone).notifier).unpin(data.roomId);
-    Notices.maybeOf(context)?.done(
-      l10n.unpinnedName(data.name),
-      action: NoticeAction(
-        label: l10n.undo,
-        onPressed: () {
-          if (container.read(clientProvider).userID != userId) return;
-          container.read(pinsOf(zone).notifier).place(data.roomId, index);
-        },
-      ),
-    );
+  void _unpin(BuildContext context, WidgetRef ref, PinZone zone) {
+    if (!ref.read(pinsOf(zone)).contains(data.roomId)) return;
+    ref.read(pinsOf(zone).notifier).unpin(data.roomId);
+    Notices.maybeOf(context)?.done(l10n.unpinnedName(data.name));
   }
 }
 

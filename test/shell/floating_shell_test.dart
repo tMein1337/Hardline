@@ -886,7 +886,7 @@ void main() {
       expect(find.byKey(const Key('room_pinned_dock_$_dm')), findsOneWidget);
     });
 
-    testWidgets('dragging a chat out of a zone unpins it, with Undo', (
+    testWidgets('dragging a chat out of a zone unpins it and says so', (
       tester,
     ) async {
       await pump(
@@ -916,9 +916,11 @@ void main() {
       expect(c.read(pinnedTopDmsProvider), isEmpty);
       expect(find.byKey(const Key('room_tile_$_dm')), findsOneWidget);
 
-      await tester.tap(find.text('Undo'));
+      expect(find.textContaining('Unpinned '), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(c.read(pinnedTopDmsProvider), [_dm]);
+      expect(find.textContaining('Unpinned '), findsNothing);
     });
 
     testWidgets('a drag whose row is rebuilt away still ends', (tester) async {

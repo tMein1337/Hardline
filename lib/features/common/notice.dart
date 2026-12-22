@@ -47,6 +47,7 @@ class Notices {
 
   /// The notice each window shows. A window never shows two.
   static final _current = Expando<OverlayEntry>();
+  static final _actions = Expando<NoticeAction>();
 
   /// The notices of the window [context] is in.
   static Notices of(BuildContext context) => maybeOf(context)!;
@@ -74,7 +75,15 @@ class Notices {
 
   void info(String text) => _show(text, NoticeKind.info, null);
 
-  void failed(String text) => _show(text, NoticeKind.failed, null);
+  /// [action] offers to try again.
+  void failed(String text, {NoticeAction? action}) =>
+      _show(text, NoticeKind.failed, action);
+
+  /// Takes the notice that offers [action] away, if it is still there.
+  void withdraw(NoticeAction action) {
+    final entry = _current[_overlay];
+    if (entry != null && identical(_actions[entry], action)) _remove(entry);
+  }
 
   void _show(String text, NoticeKind kind, NoticeAction? action) {
     if (!_overlay.mounted) return;
@@ -94,6 +103,7 @@ class Notices {
       ),
     );
     _current[_overlay] = entry;
+    _actions[entry] = action;
     _overlay.insert(entry);
   }
 
@@ -103,16 +113,24 @@ class Notices {
     entry
       ..remove()
       ..dispose();
+    _actions[entry]?.onGone?.call();
   }
 }
 
 /// The button of a notice, such as "Undo".
 @immutable
 class NoticeAction {
-  const NoticeAction({required this.label, required this.onPressed});
+  const NoticeAction({
+    required this.label,
+    required this.onPressed,
+    this.onGone,
+  });
 
   final String label;
   final VoidCallback onPressed;
+
+  /// Called once the notice has gone, pressed or not.
+  final VoidCallback? onGone;
 }
 
 /// How long a notice stays. Long confirmations (a path, a warning about the
@@ -315,8 +333,6 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
   void _wait() {
     _timer?.cancel();
     final hasAction = widget.action != null;
-    // A screen reader needs the time to get to the button.
-    if (hasAction && MediaQuery.accessibleNavigationOf(context)) return;
     _timer = Timer(
       noticeDuration(widget.text, widget.kind, hasAction: hasAction),
       _leave,
