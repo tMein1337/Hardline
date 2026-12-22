@@ -14,6 +14,8 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/time_format.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
+import '../../accounts/active_client.dart';
+import '../../accounts/browser_session.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
 import '../settings_screen.dart';
@@ -600,6 +602,92 @@ Future<SignOutChoice?> askSignOut(
     unsent: synced && account != null && stored!.pending
         ? l10n.signOutUnsentOther
         : null,
+  );
+}
+
+/// Before another account is opened or added. In a browser that ends one that
+/// does not stay logged in, and with it the changes that were not sent. False:
+/// stay.
+Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
+  final sync = ref.read(settingsSyncProvider.notifier);
+  if (!sync.browser ||
+      !ref.read(settingsSyncProvider).on ||
+      staysLoggedIn(ref.read(activeClientProvider).storageKey)) {
+    return true;
+  }
+  return sendBeforeLeaving(context, sync.flush);
+}
+
+/// Waits for [send], in sight when it takes a moment, and asks when it did
+/// not work.
+Future<bool> sendBeforeLeaving(
+  BuildContext context,
+  Future<bool> Function() send,
+) async {
+  final sending = send();
+  final soon = await Future.any<bool?>([
+    sending,
+    Future.delayed(const Duration(milliseconds: 200)),
+  ]);
+  if (soon ?? false) return true;
+  if (!context.mounted) return false;
+  return await showDialog<bool>(
+        context: context,
+        builder: (_) => _SendingDialog(sending),
+      ) ??
+      false;
+}
+
+class _SendingDialog extends StatefulWidget {
+  const _SendingDialog(this.sent);
+
+  final Future<bool> sent;
+
+  @override
+  State<_SendingDialog> createState() => _SendingDialogState();
+}
+
+class _SendingDialogState extends State<_SendingDialog> {
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.sent.then((sent) {
+        if (!mounted) return;
+        sent ? Navigator.of(context).pop(true) : setState(() => _failed = true);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: context.colors.floatingSurface,
+    title: Text(l10n.settingsSync, style: context.text.title),
+    content: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Text(
+        _failed ? l10n.leaveUnsent : l10n.syncSending,
+        style: context.text.subtitle,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(false),
+        child: Text(
+          l10n.cancel,
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+      if (_failed)
+        TextButton(
+          key: const Key('leave_unsent'),
+          style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l10n.continueAnyway),
+        ),
+    ],
   );
 }
 

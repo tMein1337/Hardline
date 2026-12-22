@@ -1778,7 +1778,7 @@ void main() {
       'order': [id],
       'disabled': disabled,
       'imported': [
-        {'id': id, 'text': '{}'},
+        {'id': id, 'text': builtInTemplateSources.values.first},
       ],
     });
     final a = await computer(
@@ -1800,5 +1800,76 @@ void main() {
       expect((json as Map)['disabled'], ['imported-2']);
       expect(json['imported'], hasLength(2));
     }
+  });
+
+  test('a problem keeps what there is a copy of', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    server.refuse = Exception('offline');
+    await a.chat((p) => p.copyWith(notify: false));
+    await a.run(a.sync.refresh);
+    expect(a.state.problem, SyncProblem.waiting);
+    expect(a.state.copies, contains(SyncGroup.chat));
+  });
+
+  test('a message on its way out is no answer from the homeserver', () async {
+    final a = await computer(synced: false);
+    a._zone.run(() => a.client.onSync.add(SyncUpdate(nextBatch: '')));
+    await a.run(a.sync.refresh);
+    expect(a.state.ready, isFalse);
+    a._zone.run(a.client.synced);
+    await a.run(a.sync.refresh);
+    expect(a.state.ready, isTrue);
+  });
+
+  test('warns of unsent changes only when there are some', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.run(a.sync.flush);
+    server.refuse = Exception('offline');
+    expect(await a.run(a.sync.flush), isTrue);
+    server.refuse = null;
+
+    // One more change while the one before is still on its way.
+    server.slow = Completer();
+    await a._zone.run(() async {
+      final chat = a.container.read(chatPrefsProvider.notifier);
+      await chat.setNotify(false);
+      await a.sync.refresh();
+      await chat.setShowDeleted(false);
+      final all = a.sync.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      server.slow!.complete();
+      server.slow = null;
+      expect(await all, isTrue);
+    });
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    expect(b.chatPrefs.showDeleted, isFalse);
+  });
+
+  test('undo keeps what was chosen to sync since', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.sync.setGroup(SyncGroup.privacy, false));
+    await b.undo();
+    expect(b.state.on, isFalse);
+    expect(b.state.groups, isNot(contains(SyncGroup.privacy)));
+  });
+
+  test('a template or preview source nobody here can read is left alone', () {
+    for (final (id, value) in [
+      (
+        'preview_templates_v1/imported/x',
+        {'id': 'x', 'text': '{"hardline_preview":9}'},
+      ),
+      ('link_previews_v1/builtInGroups/future', true),
+    ]) {
+      expect(asRead(id, value), isNull, reason: id);
+    }
+    expect(asRead('link_previews_v1/normal', 'telepathy'), 'homeserver');
+    expect(asRead('link_previews_v1/mySites/a.org', 'block'), 'block');
   });
 }

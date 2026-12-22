@@ -26,6 +26,7 @@ import '../../chat/backgrounds/chat_background.dart';
 import '../../chat/chat_prefs.dart';
 import '../../chat/link_previews/builtin_templates.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
+import '../../chat/link_previews/preview_template_prefs.dart';
 import '../../chat/link_previews/site_groups.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_view_prefs.dart';
@@ -385,6 +386,15 @@ _rewritten = {
   'chat_backgrounds_v1': (json) => ChatBackgrounds.fromJson(json).toJson(),
   'chat_prefs_v1': (json) => ChatPrefsState.fromJson(json).toJson(),
   'media_prefs_v1': (json) => MediaPrefs.fromJson(json).toJson(),
+  'link_previews_v1': (json) =>
+      _splitGroups(LinkPreviewPrefs.fromJson(_joinGroups(json)).toJson()),
+  'preview_templates_v1': (json) => {
+    ...json,
+    'imported': [
+      for (final entry in json['imported']! as List<Object?>)
+        if (isPreviewTemplate(entry)) entry,
+    ],
+  },
   'security_prefs_v1': (json) => SecurityPrefsState.fromJson(json).toJson(),
   'call_view_v1': (json) => CallViewPrefs.fromJson(json).toJson(),
   'voice_prefs_v1': (json) => VoicePrefsState.fromJson(json).toJson(),
@@ -400,8 +410,9 @@ Object? asRead(String id, Object? value) {
   if (value == null || parts == null) return value;
   final (key, field, entry) = parts;
   final rewrite = _rewritten[key];
-  if (rewrite == null) return value;
   final path = '$key/$field';
+  // The order alone names groups that are not there.
+  if (rewrite == null || path == 'link_previews_v1/groupOrder') return value;
   try {
     final json = rewrite({
       ...kSyncDefaults[key]!,

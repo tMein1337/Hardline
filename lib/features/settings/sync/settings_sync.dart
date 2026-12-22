@@ -310,6 +310,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// What takes back each [turnOn] and [setGroup] that replaced settings, the
   /// last one last.
   final _undos = <_Undo>[];
+
+  /// The key as last read, for what is shown without reading it again.
+  SyncKey? _key;
   int _undoCount = 0;
 
   /// Whether nothing had been chosen here when the account was opened. Not
@@ -332,6 +335,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   @override
   SettingsSyncState build() {
     _generation++;
+    _key = null;
     _undos.clear();
     _sending = _again = false;
     _client = ref.watch(clientProvider);
@@ -349,14 +353,14 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     }
     _mayAsk = StoredSync.read(_prefs, _userId) == null;
     _heardAt = null;
-    if (_client.onSync.value != null) _heard();
+    if (_client.onSync.value case final last?) _heard(last);
     final syncs = _client.onSync.stream.listen((update) {
       final data = update.accountData ?? const <BasicEvent>[];
       if (!_isFresh ||
           data.any((e) => e.type.startsWith('org.hardline.settings_sync.'))) {
         _schedule();
       }
-      _heard();
+      _heard(update);
     });
     ref.onDispose(syncs.cancel);
     // The key arrives when the session is verified, long after the login.
@@ -381,7 +385,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         DateTime.now().difference(heardAt).abs() < _freshFor;
   }
 
-  void _heard() {
+  void _heard(SyncUpdate update) {
+    // Made up by the SDK, for a message on its way out for one.
+    if (update.nextBatch.isEmpty) return;
     _heardAt = DateTime.now();
     _silence?.cancel();
     _silence = Timer(_freshFor, () => _schedule(Duration.zero));
@@ -656,12 +662,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// all. Sync that was switched off since stays off.
   Future<void> _forgetAnswer(Map<String, Object?> memory) async {
     final wasOn = _isOn;
+    // Chosen since, and not a part of what is taken back.
+    final groups = _groups;
     restoreSyncMemory(_prefs, memory, _userId);
     final stored = StoredSync.read(_prefs, _userId);
-    if (stored != null && (wasOn || !stored.on)) return;
+    if (stored != null && (wasOn || !stored.on)) {
+      return stored.copyWith(groups: groups).save(_prefs, _userId);
+    }
     await StoredSync(
       on: false,
-      groups: stored?.groups ?? SyncGroup.defaults,
+      groups: groups,
       taken: stored?.taken ?? const {},
       seenDeletion: _deletion,
     ).save(_prefs, _userId);
@@ -776,6 +786,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       try {
         final key = await ref.read(settingsSyncKeyProvider)(_client);
         if (generation != _generation) return;
+        _key = key;
         await work(key);
       } catch (error) {
         if (generation != _generation) return;
@@ -794,6 +805,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       problem: refused ? SyncProblem.refused : SyncProblem.waiting,
       problemWith: group,
       verified: state.verified,
+      key: _key,
     );
     _retry?.cancel();
     _retry = Timer(_retryIn, () => unawaited(refresh()));
@@ -868,13 +880,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Sends what is still to be sent. Whether the copy has everything then:
   /// false when the homeserver does not answer soon, or refuses.
   Future<bool> flush() async {
+    final generation = _generation;
+    bool pending() => StoredSync.read(_prefs, _userId)?.pending ?? false;
     if (!_isOn) return true;
-    try {
-      await refresh().then((_) => _sent).timeout(const Duration(seconds: 3));
-    } on TimeoutException {
-      return false;
-    }
-    return state.verified && state.problem == null && !_sending;
+    final until = DateTime.now().add(const Duration(seconds: 3));
+    do {
+      final left = until.difference(DateTime.now());
+      if (left.isNegative) return false;
+      try {
+        await refresh().then((_) => _sent).timeout(left);
+      } on TimeoutException {
+        return generation == _generation && !pending();
+      }
+      if (generation != _generation) return false;
+      // Without a problem, something was changed while the rest was sent.
+    } while (pending() && state.verified && state.problem == null);
+    return !pending();
   }
 
   /// Takes in what another window stored. The controllers here have to read

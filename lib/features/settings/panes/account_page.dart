@@ -404,7 +404,11 @@ class _Accounts extends ConsumerWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
-                onPressed: () => LoginScreen.addAccount(context, ref),
+                onPressed: () async {
+                  if (!await askBeforeLeaving(context, ref)) return;
+                  if (!context.mounted) return;
+                  await LoginScreen.addAccount(context, ref);
+                },
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(l10n.addAccount),
               ),
@@ -486,6 +490,8 @@ class _AccountRow extends ConsumerWidget {
                 (!kIsWeb || canSwitchTo(entry.storageKey)))
               OutlinedButton(
                 onPressed: () async {
+                  if (!await askBeforeLeaving(context, ref)) return;
+                  if (!context.mounted) return;
                   // Pop first: switching tears down every provider this
                   // screen reads.
                   Navigator.of(context).pop();

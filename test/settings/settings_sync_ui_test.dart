@@ -585,4 +585,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(choice, isNotNull);
   });
+
+  testWidgets('leaving an account the browser forgets waits, then asks', (
+    tester,
+  ) async {
+    late Completer<bool> sent;
+    final answers = <bool>[];
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            sent = Completer();
+            answers.add(await sendBeforeLeaving(context, () => sent.future));
+          },
+          child: const Text('go'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saving to your homeserver'), findsOneWidget);
+    sent.complete(true);
+    await tester.pumpAndSettle();
+    expect(answers, [true]);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.tap(find.text('go'));
+    sent.complete(false);
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.textContaining('they would be lost'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('leave_unsent')));
+    await tester.pumpAndSettle();
+    expect(answers, [true, true]);
+  });
 }
