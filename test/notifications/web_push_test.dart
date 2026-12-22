@@ -95,6 +95,12 @@ class _Browser implements PushBrowser {
   @override
   Future<void> unsubscribe() async => p256dh = 'p256dh-new';
 
+  @override
+  Future<String?> currentKey() async => p256dh;
+
+  @override
+  Future<void> finishEnding() async {}
+
   final ending = StreamController<void>.broadcast(sync: true);
 
   @override
@@ -742,6 +748,18 @@ void main() {
     expect(failed, isTrue);
   });
 
+  test('a subscription the browser replaced is renewed on return', () async {
+    final (_, push) = await start();
+    await push.turnOn();
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.posts, 1);
+    browser.p256dh = 'p256dh-2';
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.pushers.keys, ['p256dh-2']);
+  });
+
   test('push turned off as the page closes stays off', () async {
     final (first, push) = await start();
     await push.turnOn();
@@ -888,9 +906,22 @@ void main() {
     await click();
     expect(find.text('half a name'), findsOneWidget);
 
-    // It waits for the dialog, no longer.
+    // It waits for the dialog, no longer. A search is nothing to keep.
     navigator.pop();
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          child: TextField(
+            controller: typed,
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search)),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
+    await click();
+    expect(find.text('half a name'), findsNothing);
     expect(c.read(selectedRoomIdProvider), '!room:x');
     c.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
     c.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);

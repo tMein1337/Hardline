@@ -139,13 +139,17 @@ extension type _Locks._(JSObject _) implements JSObject {
   external JSPromise<JSAny?> request(String name, JSFunction callback);
 }
 
-/// Runs [action] while neither the worker nor another page changes the
-/// accounts' entries.
-Future<T> _locked<T>(Future<T> Function() action) async {
+/// The lock under which the worker and the pages change the accounts'
+/// entries, and the one under which pages change the subscription.
+const _entries = _cacheName;
+const _subscription = 'hardline-push-subscription';
+
+/// Runs [action] while nobody else holds the lock [name].
+Future<T> _locked<T>(String name, Future<T> Function() action) async {
   late T result;
   await _locks
       .request(
-        _cacheName,
+        name,
         ((JSAny? _) => action().then((value) {
           result = value;
         }).toJS).toJS,
@@ -237,7 +241,10 @@ class _WebPushBrowser implements PushBrowser {
       .timeout(const Duration(seconds: 15));
 
   @override
-  Future<PushSubscription> subscribe(String key) async {
+  Future<PushSubscription> subscribe(String key) =>
+      _locked(_subscription, () => _subscribe(key));
+
+  Future<PushSubscription> _subscribe(String key) async {
     final manager = (await _registration).pushManager;
     final bytes = base64Url.decode(base64Url.normalize(key));
     var subscription = await manager.getSubscription().toDart;
@@ -257,14 +264,23 @@ class _WebPushBrowser implements PushBrowser {
           ),
         )
         .toDart;
-    String keyNamed(String name) => base64Url
-        .encode(subscription!.getKey(name)!.toDart.asUint8List())
-        .replaceAll('=', '');
     return (
       endpoint: subscription.endpoint,
-      p256dh: keyNamed('p256dh'),
-      auth: keyNamed('auth'),
+      p256dh: _keyNamed('p256dh', subscription),
+      auth: _keyNamed('auth', subscription),
     );
+  }
+
+  String _keyNamed(String name, _Subscription subscription) => base64Url
+      .encode(subscription.getKey(name)!.toDart.asUint8List())
+      .replaceAll('=', '');
+
+  @override
+  Future<String?> currentKey() async {
+    final subscription = await (await _registration).pushManager
+        .getSubscription()
+        .toDart;
+    return subscription == null ? null : _keyNamed('p256dh', subscription);
   }
 
   @override
@@ -294,28 +310,38 @@ class _WebPushBrowser implements PushBrowser {
     final cache = await _caches?.open(_cacheName).toDart;
     if (cache == null) return false;
     final entry = _accountEntry(account);
-    final (had, last) = await _locked(() async {
+    final (had, last) = await _locked(_entries, () async {
       if (on) {
         final had = await cache.match(entry).toDart != null;
         if (!had) await cache.put(entry, _Response('0')).toDart;
         return (had, false);
       }
       final had = (await cache.delete(entry).toDart).toDart;
-      return (had, had && await _countUnread(cache) == null);
+      final last = had && await _countUnread(cache) == null;
+      // At once: the page may close before it is done.
+      if (last) writeBrowserValue(_toEnd, 'true');
+      return (had, last);
     });
-    if (last) await unsubscribe();
+    if (last) await finishEnding();
     return had;
   }
 
   @override
   Future<void> unsubscribe() async {
     writeBrowserValue(_toEnd, 'true');
+    await finishEnding();
+  }
+
+  @override
+  Future<void> finishEnding() => _locked(_subscription, () async {
+    // Another page may have done it.
+    if (readBrowserValue(_toEnd) == null) return;
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;
     if (subscription == null) return writeBrowserValue(_toEnd, null);
     await _end(subscription);
-  }
+  });
 
   Future<void> _end(_Subscription subscription) async {
     await subscription.unsubscribe().toDart;
@@ -350,7 +376,7 @@ class _WebPushBrowser implements PushBrowser {
       final cache = await _caches?.open(_cacheName).toDart;
       final entry = _accountEntry(account);
       if (cache == null) return;
-      await _locked(() async {
+      await _locked(_entries, () async {
         if (await cache.match(entry).toDart == null) return;
         await cache.put(entry, _Response('$count')).toDart;
         await _countUnread(cache);

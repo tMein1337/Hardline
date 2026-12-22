@@ -488,10 +488,29 @@ class WebPushController extends Notifier<WebPushState> {
     if (ref.read(pushConfigProvider).hasError) {
       return ref.invalidate(pushConfigProvider);
     }
-    if (_config == null || _statusFor(browser, account) == state.status) {
+    if (_config == null) return;
+    if (_statusFor(browser, account) == state.status) {
+      if (state.status == WebPushStatus.on) {
+        unawaited(_checkSubscription(browser, account));
+      }
       return;
     }
     unawaited(_start(browser, account, (config: _config, givenUp: false)));
+  }
+
+  /// Renews push if the browser has dropped or replaced the subscription, as
+  /// some do now and then, while the page stayed open.
+  Future<void> _checkSubscription(PushBrowser browser, _Account account) async {
+    try {
+      if (await browser.currentKey() == account.pushkey) return;
+    } catch (error) {
+      debugPrint('Could not check the push subscription: $error');
+      return;
+    }
+    if (_gone(account) || state.busy || state.status != WebPushStatus.on) {
+      return;
+    }
+    await _settle(browser, account);
   }
 
   /// Turns push on. Must be called straight from a tap, with nothing awaited
@@ -634,7 +653,8 @@ class WebPushController extends Notifier<WebPushState> {
         ..sender = sender
         ..text = text;
       await account.save();
-      if (!_gone(account)) state = state.copyWith(busy: false);
+      if (_gone(account)) return;
+      state = state.copyWith(busy: false, showSender: sender, showText: text);
     } catch (error) {
       account.unsure = true;
       if (_gone(account)) return;
@@ -762,6 +782,11 @@ const _settle = Duration(seconds: 10);
 final pushAccountsProvider = Provider<void>((ref) {
   final browser = ref.watch(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
+  unawaited(
+    browser.finishEnding().catchError((Object error) {
+      debugPrint('Could not end the push subscription: $error');
+    }),
+  );
   ref.listen(accountRegistryProvider, (previous, next) {
     if (previous == null) return;
     for (final entry in previous.entries) {
@@ -790,6 +815,8 @@ Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
       forgotten.add(storageKey);
     }
   } catch (error) {
+    // Its entry may have been there.
+    forgotten.add(storageKey);
     debugPrint('Could not end push for a signed-out account: $error');
   }
 }

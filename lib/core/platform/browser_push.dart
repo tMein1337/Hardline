@@ -63,10 +63,17 @@ abstract interface class PushBrowser {
   /// subscription ends. Answers whether it had push on before.
   Future<bool> setAccount(String account, {required bool on});
 
+  /// The public key of the subscription there is now, which is also its
+  /// pushkey. Null when the browser has dropped it.
+  Future<String?> currentKey();
+
   /// Ends the subscription, and with it the pushes of every account. Other
   /// pages of the app hear of it ([ended]). Should it fail, the next
-  /// [subscribe] ends it first.
+  /// [subscribe] ends it first, or [finishEnding].
   Future<void> unsubscribe();
+
+  /// Tries again what [unsubscribe] could not do, if anything.
+  Future<void> finishEnding();
 
   /// Fires when another page has ended or replaced the subscription.
   Stream<void> get ended;

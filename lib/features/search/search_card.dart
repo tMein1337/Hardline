@@ -12,6 +12,7 @@ import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../notifications/push_routes.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/chat_windows.dart';
@@ -583,28 +584,30 @@ class _SearchField extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: TextField(
-              key: const Key('search_input'),
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: true,
-              onChanged: onChanged,
-              style: context.text.messageBody.copyWith(
-                fontSize: context.text.sized(16),
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                hintText: filters.isEmpty
-                    ? l10n.searchRoomsPeopleMessages
-                    : l10n.search,
-                hintStyle: context.text.messageBody.copyWith(
+            child: SearchInput(
+              child: TextField(
+                key: const Key('search_input'),
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: true,
+                onChanged: onChanged,
+                style: context.text.messageBody.copyWith(
                   fontSize: context.text.sized(16),
-                  color: colors.textFaint,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: filters.isEmpty
+                      ? l10n.searchRoomsPeopleMessages
+                      : l10n.search,
+                  hintStyle: context.text.messageBody.copyWith(
+                    fontSize: context.text.sized(16),
+                    color: colors.textFaint,
+                  ),
                 ),
               ),
             ),

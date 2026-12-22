@@ -19,6 +19,17 @@ class UnsavedInput extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
+/// Around a search field that does not show the usual icon in it: what was
+/// typed there is nothing to keep.
+class SearchInput extends StatelessWidget {
+  const SearchInput({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// The routes over the chats, for a clicked notification that has to get back
 /// to them. Tells its listeners when one has closed.
 class PushRoutes extends NavigatorObserver with ChangeNotifier {
@@ -63,6 +74,11 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
       switch (element.widget) {
         case UnsavedInput(unsaved: true):
           found = true;
+        case SearchInput() ||
+            TextField(
+              decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),
+            ):
+          return;
         // A page may hold text that is saved already, a dialog's is not.
         case EditableText(readOnly: false, :final controller)
             when route is PopupRoute && controller.text.isNotEmpty:

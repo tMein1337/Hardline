@@ -14,6 +14,7 @@ import '../../activity/activity_navigation.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/widgets/join_space_dialog.dart';
@@ -496,25 +497,27 @@ class _SearchField extends StatelessWidget {
               : Icon(Icons.travel_explore, size: 20, color: colors.textMuted),
           const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              key: const Key('explore_input'),
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: true,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-              style: context.text.messageBody.copyWith(fontSize: size),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                hintText: l10n.searchPublicRoomsServer(server),
-                hintStyle: context.text.messageBody.copyWith(
-                  fontSize: size,
-                  color: colors.textFaint,
+            child: SearchInput(
+              child: TextField(
+                key: const Key('explore_input'),
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: true,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                style: context.text.messageBody.copyWith(fontSize: size),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: l10n.searchPublicRoomsServer(server),
+                  hintStyle: context.text.messageBody.copyWith(
+                    fontSize: size,
+                    color: colors.textFaint,
+                  ),
                 ),
               ),
             ),
