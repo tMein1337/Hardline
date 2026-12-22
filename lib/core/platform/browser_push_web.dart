@@ -32,6 +32,9 @@ String _accountEntry(String account) =>
 /// next account to subscribe does it first.
 const _toEnd = 'hardline.push_end';
 
+/// How long to wait for the push service.
+const _patience = Duration(seconds: 20);
+
 String _leftKey(String account) => 'hardline.push_left.$account';
 
 /// A click older than this is not acted on: the page it was meant to open
@@ -256,6 +259,7 @@ class _WebPushBrowser implements PushBrowser {
       await _end(subscription);
       subscription = null;
     }
+    if (subscription == null) writeBrowserValue(_toEnd, null);
     subscription ??= await manager
         .subscribe(
           _SubscribeOptions(
@@ -263,7 +267,9 @@ class _WebPushBrowser implements PushBrowser {
             applicationServerKey: bytes.toJS,
           ),
         )
-        .toDart;
+        .toDart
+        // The browser waits for its push service for as long as it takes.
+        .timeout(_patience);
     return (
       endpoint: subscription.endpoint,
       p256dh: _keyNamed('p256dh', subscription),
@@ -341,10 +347,11 @@ class _WebPushBrowser implements PushBrowser {
         .toDart;
     if (subscription == null) return writeBrowserValue(_toEnd, null);
     await _end(subscription);
-  });
+    // Should another page hold the lock: what waits here is still done then.
+  }).timeout(_patience);
 
   Future<void> _end(_Subscription subscription) async {
-    await subscription.unsubscribe().toDart;
+    await subscription.unsubscribe().toDart.timeout(_patience);
     writeBrowserValue(_toEnd, null);
     _channel.postMessage(null);
   }

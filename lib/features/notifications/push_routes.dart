@@ -33,15 +33,29 @@ class SearchInput extends StatelessWidget {
 /// The routes over the chats, for a clicked notification that has to get back
 /// to them. Tells its listeners when one has closed.
 class PushRoutes extends NavigatorObserver with ChangeNotifier {
-  final _open = <Route<Object?>>[];
+  /// Each with what its fields held as it opened.
+  final _open = <Route<Object?>, Map<TextEditingController, String>>{};
+
+  void _add(Route<Object?> route) {
+    final filledIn = _open[route] = {};
+    if (route is! PopupRoute<Object?>) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visit(route, (widget) {
+        if (widget case EditableText(:final controller)) {
+          filledIn[controller] = controller.text;
+        }
+        return true;
+      });
+    });
+  }
 
   void _close(Route<Object?>? route) {
-    if (_open.remove(route)) notifyListeners();
+    if (_open.remove(route) != null) notifyListeners();
   }
 
   @override
   void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _open.add(route);
+      _add(route);
 
   @override
   void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
@@ -53,14 +67,19 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
 
   @override
   void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
-    if (newRoute != null) _open.add(newRoute);
+    if (newRoute != null) _add(newRoute);
     _close(oldRoute);
   }
+
+  /// Whether a page lies over all of the chats.
+  bool get coversChats => _open.keys.any(
+    (route) => !route.isFirst && route is ModalRoute && route.opaque,
+  );
 
   /// Whether one of them must stay: marked as such, a dialog that only its
   /// own buttons close or with something typed in it, or a page with
   /// something unsaved.
-  bool get mustStay => _open.any(
+  bool get mustStay => _open.keys.any(
     (route) =>
         !route.isFirst &&
         (route.settings.name == kKeepOpenRoute ||
@@ -69,27 +88,36 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
   );
 
   bool _hasInput(ModalRoute<Object?> route) {
+    final filledIn = _open[route]!;
     var found = false;
-    void visit(Element element) {
-      switch (element.widget) {
+    _visit(route, (widget) {
+      switch (widget) {
         case UnsavedInput(unsaved: true):
           found = true;
         case SearchInput() ||
             TextField(
               decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),
             ):
-          return;
+          return false;
         // A page may hold text that is saved already, a dialog's is not.
         case EditableText(readOnly: false, :final controller)
-            when route is PopupRoute && controller.text.isNotEmpty:
+            when route is PopupRoute &&
+                controller.text != (filledIn[controller] ?? ''):
           found = true;
         default:
       }
-      if (!found) element.visitChildElements(visit);
+      return !found;
+    });
+    return found;
+  }
+
+  /// Shows [look] the widgets of [route], those below one only if it says so.
+  void _visit(ModalRoute<Object?> route, bool Function(Widget widget) look) {
+    void visit(Element element) {
+      if (look(element.widget)) element.visitChildElements(visit);
     }
 
     route.subtreeContext?.visitChildElements(visit);
-    return found;
   }
 
   void backToChats() => navigator?.popUntil((route) => route.isFirst);

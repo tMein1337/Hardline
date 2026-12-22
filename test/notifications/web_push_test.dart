@@ -894,7 +894,7 @@ void main() {
 
     browser.click = null;
     navigator.pop();
-    final typed = TextEditingController(text: 'half a name');
+    final typed = TextEditingController(text: 'filled in');
     addTearDown(typed.dispose);
     unawaited(
       showDialog<void>(
@@ -903,11 +903,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'half a name');
     await click();
     expect(find.text('half a name'), findsOneWidget);
 
-    // It waits for the dialog, no longer. A search is nothing to keep.
+    // It waits for the dialog, no longer.
     navigator.pop();
+    await tester.pumpAndSettle();
+    expect(c.read(selectedRoomIdProvider), '!room:x');
+
+    // Neither a search is worth keeping, nor what was filled in already.
     unawaited(
       showDialog<void>(
         context: context,
@@ -920,8 +925,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'invoice');
     await click();
-    expect(find.text('half a name'), findsNothing);
+    expect(find.text('invoice'), findsNothing);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(child: TextField(controller: typed)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await click();
+    expect(find.byType(TextField), findsNothing);
     expect(c.read(selectedRoomIdProvider), '!room:x');
     c.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
     c.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);
@@ -931,7 +946,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Over the chat, its notifications stay.
+    expect(routes.coversChats, isTrue);
     await click();
+    expect(routes.coversChats, isFalse);
     expect(find.text('settings'), findsNothing);
     expect(c.read(selectedRoomIdProvider), '!room:x');
   });

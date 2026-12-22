@@ -690,10 +690,7 @@ class WebPushController extends Notifier<WebPushState> {
   }) async {
     final config = _config!;
     final previous = account.pushkey;
-    final subscription = await browser
-        .subscribe(config.key)
-        // The browser waits for its push service for as long as it takes.
-        .timeout(const Duration(seconds: 30));
+    final subscription = await browser.subscribe(config.key);
     if (_gone(account)) throw StateError('another account is open');
     // Known before the homeserver has it: should its answer get lost, the
     // pusher can still be taken back.
@@ -945,7 +942,7 @@ final webPushDriverProvider = Provider<void>((ref) {
   }
 
   void closeInFront() {
-    if (!browser.inFront) return;
+    if (!browser.inFront || ref.read(pushRoutesProvider).coversChats) return;
     final inFront = ref.read(roomsInFrontProvider);
     unawaited(
       browser.closeNotifications(
@@ -998,7 +995,9 @@ final webPushDriverProvider = Provider<void>((ref) {
   // What kept a click waiting may be over.
   final routes = ref.watch(pushRoutesProvider);
   void retry() => scheduleMicrotask(() {
-    if (ref.mounted) unawaited(openClicked());
+    if (!ref.mounted) return;
+    closeInFront();
+    unawaited(openClicked());
   });
   routes.addListener(retry);
   ref.onDispose(() => routes.removeListener(retry));
