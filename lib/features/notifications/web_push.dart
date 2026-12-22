@@ -364,14 +364,15 @@ class WebPushController extends Notifier<WebPushState> {
       unawaited(ends.cancel());
     });
     // Asked again by itself while the server does not answer.
+    var started = false;
     ref.listen(pushConfigProvider, (_, answer) {
       // Not the answer from before, while asking again.
       if (answer case AsyncData(:final value, isLoading: false)) {
+        started = true;
         configRead = DateTime.now();
         unawaited(_start(browser, account, value));
-      } else if (answer.hasError &&
-          _config == null &&
-          state.status == WebPushStatus.unavailable) {
+      } else if (answer.hasError && !started) {
+        started = true;
         unawaited(_start(browser, account, (config: null, givenUp: false)));
       }
     }, fireImmediately: true);

@@ -976,6 +976,23 @@ void main() {
     expect(c.read(webPushProvider).status, WebPushStatus.off);
   });
 
+  test('an account opened while push.json cannot be had shows its '
+      'push', () async {
+    final (c, push) = await start();
+    await push.turnOn();
+    browser.configFails = true;
+    push.configRead = DateTime.now().subtract(const Duration(hours: 2));
+    browser.waking.add(null);
+    await pumpEventQueue();
+    final active = c.read(activeClientProvider.notifier) as _Active;
+    active.open(_Client(me: '@other:x'), 'other');
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.unavailable);
+    active.open(client, 'acc');
+    await pumpEventQueue();
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
   test('coming back asks the server again that did not answer', () async {
     browser.configFails = true;
     final (c, _) = await start();

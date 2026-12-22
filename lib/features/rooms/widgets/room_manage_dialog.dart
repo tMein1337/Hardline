@@ -102,6 +102,9 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   final _name = TextEditingController();
   final _topic = TextEditingController();
 
+  /// What the two were filled with.
+  (String, String) _filledIn = ('', '');
+
   late RoomManageSection _section = widget.initialSection;
 
   /// Seeded once. Re-seeding on every rebuild would fight the cursor, since
@@ -305,6 +308,12 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     return text;
   }
 
+  /// Whether a name or topic was typed that is not saved yet.
+  bool _described(RoomAdminInfo info) =>
+      (_name.text, _topic.text) != _filledIn &&
+      (_name.text.trim() != info.name.trim() ||
+          _topic.text.trim() != info.topic.trim());
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -327,6 +336,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       _seeded = true;
       _name.text = info.name;
       _topic.text = info.topic;
+      _filledIn = (_name.text, _topic.text);
     }
 
     // A direct chat has two people in it and nothing to configure: no member
@@ -395,7 +405,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
+            // Not only around the fields, which go with their page.
+            UnsavedInput(
+              unsaved: () => _busy || _described(info),
+              child: const SizedBox.shrink(),
+            ),
             if (sections.length > 1) ...[
               SettingsChoice<RoomManageSection>(
                 // With the keyboard open, the page below needs every line.
@@ -548,9 +562,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           if (info.canDescribe) ...[
             const SizedBox(height: 12),
             UnsavedInput(
-              unsaved: () =>
-                  _name.text.trim() != info.name.trim() ||
-                  _topic.text.trim() != info.topic.trim(),
+              unsaved: () => _described(info),
               child: Column(
                 children: [
                   TextField(
