@@ -1024,6 +1024,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// false when the homeserver does not answer soon, or refuses. With [group]
   /// only that one counts.
   Future<bool> flush({SyncGroup? group}) async {
+    // The homeserver has ended the session: nothing can be sent any more.
+    if (_client.userID == null) return false;
     final generation = _generation;
     bool pending() {
       final stored = StoredSync.read(_prefs, _userId);

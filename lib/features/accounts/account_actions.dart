@@ -9,6 +9,7 @@ import '../../core/storage/reload_prefs.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
 import '../settings/device_encryption.dart';
+import '../settings/encryption/room_keys.dart';
 import '../settings/sync/settings_sync.dart';
 import '../settings/sync/sync_store.dart';
 import '../shell/selection_providers.dart';
@@ -212,8 +213,7 @@ class AccountActions extends Notifier<AccountActionState> {
           .setActive(pending.storageKey);
       _resetSelection();
       if (replaced != null && replaced.storageKey != pending.storageKey) {
-        await _endSession(replaced.storageKey, replaced.userId);
-        await deleteAccountStorage(replaced.storageKey);
+        await _replaceSession(replaced);
       }
       state = const AccountActionState();
       return true;
@@ -252,12 +252,13 @@ class AccountActions extends Notifier<AccountActionState> {
     }
   }
 
-  /// Ends the session stored under [storageKey], which is not the live one,
-  /// on the homeserver and closes its database again.
+  /// Ends the session of [replaced], whose account the live one has now, and
+  /// deletes what is stored of it.
   ///
-  /// Best effort: a session that cannot be reached is still removed locally
-  /// by the caller.
-  Future<void> _endSession(String storageKey, String userId) async {
+  /// The room keys that are not backed up go to the live session. Should that
+  /// fail, the old one stays as it is: nobody was asked about losing them.
+  Future<void> _replaceSession(AccountEntry replaced) async {
+    final AccountEntry(:storageKey, :userId) = replaced;
     final Client client;
     try {
       client = await buildMatrixClient(
@@ -269,15 +270,26 @@ class AccountActions extends Notifier<AccountActionState> {
       debugPrint('Could not open the old session of $userId: $error');
       return;
     }
+    var moved = false;
     try {
-      await client.init(waitForFirstSync: false);
-      await _backUpKeys(client);
-      await client.logout();
+      try {
+        await client.init(waitForFirstSync: false);
+      } catch (error) {
+        debugPrint('Could not start the old session of $userId: $error');
+      }
+      moved =
+          await backUpRemainingKeys(client) ||
+          await moveRoomKeys(
+            from: client.database,
+            to: ref.read(activeClientProvider).client,
+          );
+      if (moved) await client.logout();
     } catch (error) {
-      debugPrint('Remote sign-out of $userId failed: $error');
+      debugPrint('Could not end the old session of $userId: $error');
     } finally {
       await disposeAccountClient(client, storageKey);
     }
+    if (moved) await deleteAccountStorage(storageKey);
   }
 
   /// Registers the session the app booted with.
@@ -331,8 +343,7 @@ class AccountActions extends Notifier<AccountActionState> {
           .read(accountRegistryProvider.notifier)
           .setActive(active.storageKey);
       if (replaces) {
-        await _endSession(replaced.storageKey, replaced.userId);
-        await deleteAccountStorage(replaced.storageKey);
+        await _replaceSession(replaced);
       }
       return;
     }

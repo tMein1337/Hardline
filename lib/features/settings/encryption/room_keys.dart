@@ -16,7 +16,9 @@ library;
 import 'dart:convert';
 import 'dart:isolate';
 
+import 'package:matrix/encryption/key_manager.dart';
 import 'package:matrix/encryption/utils/session_key.dart';
+import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
 import 'package:matrix/matrix.dart';
 
 import 'room_key_file.dart';
@@ -143,27 +145,71 @@ Future<({String file, int count})> exportRoomKeys(
   }
 
   final stored = await client.database.getAllInboundGroupSessions();
-  final keys = <ExportedRoomKey>[];
-  for (final entry in stored) {
-    final session = SessionKey.fromDb(entry, userId);
-    final inbound = session.inboundGroupSession;
-    if (!session.isValid || inbound == null) continue;
-    keys.add(
-      ExportedRoomKey(
-        roomId: session.roomId,
-        sessionId: session.sessionId,
-        senderKey: session.senderKey,
-        sessionKey: inbound.exportAtFirstKnownIndex(),
-        senderClaimedKeys: session.senderClaimedKeys,
-        forwardingChain: session.forwardingCurve25519KeyChain,
-      ),
-    );
-  }
+  final keys = [for (final entry in stored) ?_exported(entry, userId)];
 
   final plaintext = encodeRoomKeyList(keys);
   // PBKDF2 is seconds of CPU; off the UI isolate so the window keeps drawing.
   final file = await _encryptOffThread(plaintext, passphrase);
   return (file: file, count: keys.length);
+}
+
+/// Null for one that cannot be read.
+ExportedRoomKey? _exported(StoredInboundGroupSession entry, String userId) {
+  final session = SessionKey.fromDb(entry, userId);
+  final inbound = session.inboundGroupSession;
+  if (!session.isValid || inbound == null) return null;
+  return ExportedRoomKey(
+    roomId: session.roomId,
+    sessionId: session.sessionId,
+    senderKey: session.senderKey,
+    sessionKey: inbound.exportAtFirstKnownIndex(),
+    senderClaimedKeys: session.senderClaimedKeys,
+    forwardingChain: session.forwardingCurve25519KeyChain,
+  );
+}
+
+/// Hands the keys that [from] has not backed up to [to], a newer session of
+/// the same account. False when one did not get there.
+Future<bool> moveRoomKeys({
+  required DatabaseApi from,
+  required Client to,
+}) async {
+  final waiting = await from.getInboundGroupSessionsToUpload();
+  if (waiting.isEmpty) return true;
+  final userId = to.userID;
+  final keyManager = to.encryption?.keyManager;
+  if (userId == null || keyManager == null) return false;
+  var all = true;
+  for (final entry in waiting) {
+    final key = _exported(entry, userId);
+    // Not readable here, nor anywhere else.
+    if (key == null) continue;
+    if (!await _takeIn(keyManager, key)) all = false;
+  }
+  return all;
+}
+
+/// Whether the session has [key] now.
+Future<bool> _takeIn(KeyManager keyManager, ExportedRoomKey key) async {
+  await keyManager.setInboundGroupSession(
+    key.roomId,
+    key.sessionId,
+    key.senderKey,
+    {
+      'algorithm': AlgorithmTypes.megolmV1AesSha2,
+      'room_id': key.roomId,
+      'session_id': key.sessionId,
+      'session_key': key.sessionKey,
+      'forwarding_curve25519_key_chain': key.forwardingChain,
+    },
+    // An export holds sessions in export format, the same as a forwarded
+    // key — not the signed format of a fresh m.room_key.
+    forwarded: true,
+    senderClaimedKeys: Map.of(key.senderClaimedKeys),
+  );
+  // The SDK returns nothing either way; a key it could not read is simply
+  // not there afterwards.
+  return keyManager.getInboundGroupSession(key.roomId, key.sessionId) != null;
 }
 
 /// Opens [file] with [passphrase] and hands every key in it to the SDK.
@@ -192,27 +238,7 @@ Future<RoomKeyImportResult> importRoomKeys(
   var imported = 0;
   var done = 0;
   for (final key in list.keys) {
-    await keyManager.setInboundGroupSession(
-      key.roomId,
-      key.sessionId,
-      key.senderKey,
-      {
-        'algorithm': AlgorithmTypes.megolmV1AesSha2,
-        'room_id': key.roomId,
-        'session_id': key.sessionId,
-        'session_key': key.sessionKey,
-        'forwarding_curve25519_key_chain': key.forwardingChain,
-      },
-      // An export holds sessions in export format, the same as a forwarded
-      // key — not the signed format of a fresh m.room_key.
-      forwarded: true,
-      senderClaimedKeys: Map.of(key.senderClaimedKeys),
-    );
-    // The SDK returns nothing either way; a key it could not read is simply
-    // not there afterwards.
-    if (keyManager.getInboundGroupSession(key.roomId, key.sessionId) != null) {
-      imported++;
-    }
+    if (await _takeIn(keyManager, key)) imported++;
     onProgress?.call(++done, list.keys.length);
   }
   return (imported: imported, total: list.total);

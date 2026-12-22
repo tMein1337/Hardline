@@ -599,6 +599,32 @@ void main() {
     expect(choice, isNotNull);
   });
 
+  testWidgets('signing out goes on when the changes cannot even be sent', (
+    tester,
+  ) async {
+    SignOutChoice? choice;
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState()),
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => choice = await confirmSignOut(
+            context,
+            send: () async => throw StateError('no session'),
+          ),
+          child: const Text('out'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sign_out_confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log out anyway'));
+    await tester.pumpAndSettle();
+    expect(choice, isNotNull);
+  });
+
   testWidgets('leaving an account the browser forgets waits, then asks', (
     tester,
   ) async {

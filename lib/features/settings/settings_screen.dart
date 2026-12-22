@@ -275,7 +275,12 @@ Future<SignOutChoice?> confirmSignOut(
                 : () async {
                     if (send != null && unsent == null) {
                       setState(() => sending = true);
-                      final sent = await send();
+                      var sent = false;
+                      try {
+                        sent = await send();
+                      } catch (error) {
+                        debugPrint('Could not send the settings: $error');
+                      }
                       // Cancelled meanwhile, it is there a moment longer.
                       if (!context.mounted) return;
                       final route = ModalRoute.of(context);

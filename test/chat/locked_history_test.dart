@@ -13,6 +13,9 @@ import 'package:hardline/core/matrix/key_backup.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/settings/encryption/encryption_setup.dart';
+import 'package:hardline/features/settings/encryption/room_keys.dart';
+import 'package:matrix/encryption/utils/pickle_key.dart';
+import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
@@ -142,6 +145,31 @@ void main() {
       );
       return key;
     }
+
+    test('keys not backed up move to a newer session', () async {
+      final key = vod.InboundGroupSession(vod.GroupSession().sessionKey);
+      final keys = client.encryption!.keyManager;
+      final old = _OldSession([
+        StoredInboundGroupSession(
+          roomId: _roomId,
+          sessionId: key.sessionId,
+          pickle: key.toPickleEncrypted(client.userID!.toPickleKey()),
+          content: jsonEncode(keyContent(key)),
+          indexes: '{}',
+          allowedAtIndex: '{}',
+          senderKey: client.identityKey,
+          senderClaimedKeys: '{}',
+        ),
+      ]);
+      expect(keys.getInboundGroupSession(_roomId, key.sessionId), isNull);
+      expect(await moveRoomKeys(from: old, to: client), isTrue);
+      expect(keys.getInboundGroupSession(_roomId, key.sessionId), isNotNull);
+      final stored = await client.database.getInboundGroupSession(
+        _roomId,
+        key.sessionId,
+      );
+      expect(stored, isNotNull);
+    });
 
     void putInBackup(vod.InboundGroupSession key) {
       final (ciphertext, mac, ephemeral) = vod.PkEncryption.fromPublicKey(
@@ -339,4 +367,15 @@ void main() {
       });
     });
   });
+}
+
+/// What an earlier session of the account left on this computer.
+class _OldSession extends Fake implements DatabaseApi {
+  _OldSession(this.waiting);
+
+  final List<StoredInboundGroupSession> waiting;
+
+  @override
+  Future<List<StoredInboundGroupSession>>
+  getInboundGroupSessionsToUpload() async => waiting;
 }
