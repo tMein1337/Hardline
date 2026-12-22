@@ -327,9 +327,10 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
                     ),
                     if (widget.externalUrl case final url?) ...[
                       const SizedBox(width: 8),
-                      TextButton(
+                      TextButton.icon(
                         onPressed: () => _openExternal(url),
-                        child: Text(
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: Text(
                           url.contains('github.com')
                               ? l10n.openGitHub
                               : l10n.openBrowser,

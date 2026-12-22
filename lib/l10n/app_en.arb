@@ -1988,7 +1988,7 @@
   "listedHomeserverSDirectory": "Listed in this homeserver's directory",
   "listening": "Listening",
   "listenOnly": "Listen only",
-  "listsComeQuickPatch": "• Lists come from each release's “Quick patch notes”\n• Release notes ↗ opens the full text on GitHub",
+  "listsComeQuickPatch": "• Lists come from each release's “Quick patch notes”\n• “Release notes” opens the full text on GitHub",
   "liveCAMShownPeople": "LIVE and CAM are shown for people using Hardline. “?” means another app: its call entry does not say what it sends.",
   "liveNow": "Live now",
   "livePreview": "Live preview",
@@ -2994,11 +2994,11 @@
   "open": "Open",
   "open2": "Open ↵",
   "openBeside": "Open beside",
-  "openBrowser": "Open in browser ↗",
+  "openBrowser": "Open in browser",
   "openCanonicalCopyBrowser": "Open the canonical copy in a browser",
   "openDefaultApp": "Open with default app",
-  "openGitHub": "Open on GitHub ↗",
-  "openGnuOrg": "Open on gnu.org ↗",
+  "openGitHub": "Open on GitHub",
+  "openGnuOrg": "Open on gnu.org",
   "openInAnotherWindow": "Open in another window",
   "openInNewWindow": "Open in new window",
   "alwaysOnTop": "Always on top",
@@ -3411,7 +3411,7 @@
       }
     }
   },
-  "releaseNotes": "Release notes ↗",
+  "releaseNotes": "Release notes",
   "releaseTagHasNo": "Release {tag} has no {assetName}.",
   "@releaseTagHasNo": {
     "placeholders": {
