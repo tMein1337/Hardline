@@ -85,6 +85,20 @@ void main() {
     expect(opened, findsNothing);
   });
 
+  testWidgets('a row scrolled to the top stays clear of the Esc pill', (
+    tester,
+  ) async {
+    // Too short for the row and its text together.
+    await pump(tester, size: const Size(564, 200));
+    final row = find.byKey(const Key('about_source'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row).top, greaterThanOrEqualTo(48));
+    expect(tester.getRect(row).bottom, lessThan(200));
+  });
+
   testWidgets('Read in full opens the bundled text with a find field', (
     tester,
   ) async {

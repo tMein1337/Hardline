@@ -37,8 +37,11 @@ class _FloatingAboutState extends State<_FloatingAbout> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(doc));
   }
 
-  /// Kept free above and below what [_reveal] scrolls to.
+  /// Kept free above and below what [_reveal] scrolls to. Above, the settings
+  /// screen's Esc pill reaches 48 px down over the pane, and in a narrow window
+  /// over the row's arrow; a phone has no pill.
   static const _revealMargin = 12.0;
+  static const _revealBelowEsc = 56.0;
 
   /// Scrolls just far enough to show the open text, but never so far that its
   /// row leaves the top.
@@ -48,7 +51,9 @@ class _FloatingAboutState extends State<_FloatingAbout> {
     if (open == null || box == null) return;
     final position = Scrollable.of(open).position;
     final viewport = RenderAbstractViewport.of(box);
-    final top = viewport.getOffsetToReveal(box, 0).offset - _revealMargin;
+    final top =
+        viewport.getOffsetToReveal(box, 0).offset -
+        (isPhoneLayout(context) ? _revealMargin : _revealBelowEsc);
     final bottom = viewport.getOffsetToReveal(box, 1).offset + _revealMargin;
     final target = math
         .min(math.max(position.pixels, bottom), top)
