@@ -147,24 +147,25 @@ Future<bool> restoreAccountSettings(
             utf8.decode(openBytes(base64Decode(key), base64Decode(stored))),
           )
           as Map<String, Object?>;
-  final synced = StoredSync.read(prefs, userId)?.on ?? false;
+  // What is synced by now is newer than what was kept, and the kept values
+  // would be taken for a change made just now. All of this in one go, so that
+  // no comparison sees half of it.
+  final sync = StoredSync.read(prefs, userId);
+  final synced = {
+    if (sync != null && sync.on)
+      for (final group in sync.known.keys)
+        group: readSyncItems(prefs, group, userId),
+  };
   for (final MapEntry(key: prefix, :value) in plain.entries) {
     if (!kPerAccountPrefixes.contains(prefix)) continue;
-    // The synced ones are newer, and these would be taken for a change.
-    if (synced && kSyncedKeys.contains(prefix)) continue;
-    final name = '$prefix:$userId';
-    switch (value) {
-      case final String s:
-        await prefs.setString(name, s);
-      case final List<Object?> list:
-        await prefs.setStringList(name, list.cast<String>());
-      case final bool b:
-        await prefs.setBool(name, b);
-      case final int i:
-        await prefs.setInt(name, i);
-      case final double d:
-        await prefs.setDouble(name, d);
-    }
+    writePref(prefs, '$prefix:$userId', value);
+  }
+  for (final MapEntry(key: group, value: items) in synced.entries) {
+    final now = readSyncItems(prefs, group, userId, alsoEntries: items.keys);
+    writeSyncItems(prefs, {
+      for (final id in now.keys)
+        if (fingerprint(now[id]) != fingerprint(items[id])) id: items[id],
+    }, userId);
   }
   await prefs.remove(_keptKey(userId));
   // Used up: the next sign-out makes a new one if asked to.

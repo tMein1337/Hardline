@@ -66,6 +66,13 @@ class StoredSync {
     deletedElsewhere: deletedElsewhere,
   );
 
+  /// As it is with [group] switched off. What is known about it is forgotten:
+  /// joining in again starts from the copy.
+  StoredSync without(SyncGroup group) => copyWith(
+    groups: groups.difference({group}),
+    known: {...known}..remove(group),
+  );
+
   /// Null when nothing was ever chosen for [userId] here.
   static StoredSync? read(SharedPreferences prefs, String userId) {
     final raw = prefs.getString('$_statePrefix:$userId');
@@ -160,13 +167,26 @@ Map<String, Object?> readSyncMemory(SharedPreferences prefs) => {
   for (final key in _stateKeys(prefs)) key: prefs.get(key),
 };
 
-void restoreSyncMemory(SharedPreferences prefs, Map<String, Object?> memory) {
-  for (final key in _stateKeys(prefs).toList()) {
-    if (!memory.containsKey(key)) writePref(prefs, key, null);
-  }
+/// Puts [memory] back, but for other accounts than [userId] that have signed
+/// out since. With their settings gone, what was known about them would make
+/// it look as if somebody had removed every one.
+void restoreSyncMemory(
+  SharedPreferences prefs,
+  Map<String, Object?> memory,
+  String userId,
+) {
+  final mine = '$_statePrefix:$userId';
+  bool stays(String key) => key == mine || prefs.containsKey(key);
+  if (!memory.containsKey(mine)) writePref(prefs, mine, null);
   for (final MapEntry(:key, :value) in memory.entries) {
-    writePref(prefs, key, value);
+    if (key != _ownerKey && stays(key)) writePref(prefs, key, value);
   }
+  final owner = memory[_ownerKey];
+  writePref(
+    prefs,
+    _ownerKey,
+    owner != null && stays('$_statePrefix:$owner') ? owner : null,
+  );
 }
 
 /// Forgets that [userId] synced here. Has to happen before the account's
@@ -186,7 +206,7 @@ Future<void> forgetSync(
   await prefs.remove('$_statePrefix:$userId');
   if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
   if (taken.isEmpty) return;
-  await removeSyncedSettings(prefs, taken);
+  removeSyncedSettings(prefs, taken, userId);
   syncedSettingsRemoved.value++;
 }
 

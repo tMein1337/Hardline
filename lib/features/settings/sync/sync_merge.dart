@@ -175,24 +175,19 @@ bool sameCopy(Map<String, SyncEntry> a, Map<String, SyncEntry> b) =>
     a.length == b.length &&
     a.entries.every((e) => b[e.key]?.time == e.value.time);
 
-/// [old] once more, as a change to [current] that the other computers take
-/// over. Settings [old] did not have go back to their default; with
-/// [onlyAdded] nothing else is touched.
+/// [current] with what this computer [wrote] taken back to [old], as a change
+/// that the other computers take over. What one of them changed since then
+/// stays; settings [old] did not have go back to their default.
 Map<String, SyncEntry> restoreCopy({
   required Map<String, SyncEntry> old,
   required Map<String, SyncEntry> current,
+  required Map<String, int> wrote,
   required int now,
-  bool onlyAdded = false,
 }) {
   final time = _after(current, now);
   return {
-    for (final id in {...old.keys, ...current.keys})
-      id: switch ((current[id], old[id])) {
-        (final entry?, final before?)
-            when onlyAdded || entry.time == before.time =>
-          entry,
-        (_, final before) => SyncEntry(before?.value, time),
-      },
+    for (final MapEntry(key: id, value: entry) in current.entries)
+      id: entry.time == wrote[id] ? SyncEntry(old[id]?.value, time) : entry,
   };
 }
 

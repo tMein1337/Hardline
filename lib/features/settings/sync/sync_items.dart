@@ -488,18 +488,26 @@ String fingerprint(Object? value) {
   return base64Encode(digest.bytes.sublist(0, 12));
 }
 
-/// Forgets the settings of [groups], but for the accounts' own ones, which
-/// go with the account.
-Future<void> removeSyncedSettings(
+/// Resets the settings of [groups], but for the accounts' own ones, which go
+/// with the account, and for what stays on the computer in the same
+/// preferences.
+void removeSyncedSettings(
   SharedPreferences prefs,
   Set<SyncGroup> groups,
-) async {
-  for (final group in groups) {
-    for (final key in [...?_whole[group], ...?_fields[group]?.keys]) {
-      if (kTransferableSettings.containsKey(key)) await prefs.remove(key);
-    }
-  }
-}
+  String userId,
+) => writeSyncItems(prefs, {
+  for (final group in groups)
+    for (final MapEntry(key: id, :value) in readSyncItems(
+      prefs,
+      group,
+      userId,
+    ).entries)
+      if (id.split('/').first case final key
+          when value != kStaysHere &&
+              kTransferableSettings.containsKey(key) &&
+              prefs.containsKey(key))
+        id: null,
+}, userId);
 
 /// Where preference [key] is stored for [userId].
 String storedKey(String key, String userId) =>

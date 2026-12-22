@@ -2503,12 +2503,16 @@
   "useSyncedReplaces": "Sie ersetzen die Einstellungen auf diesem Computer.",
   "useSyncedReplacesGroup": "Auf diesem Computer ersetzen sie: {group}.",
   "noLongerFollows": "Themes, Chat und Anrufe folgen hier nicht mehr {account}.",
-  "signOutRemovesSynced": "Die abgeglichenen Einstellungen werden aus diesem Browser entfernt.",
+  "signOutRemovesSynced": "Die abgeglichenen Einstellungen werden aus diesem Browser entfernt, auch für die anderen Konten darin.",
   "useThisAccountQuestion": "Dieses Konto für die Einstellungen verwenden?",
   "followsThisAccount": "Die Einstellungen hier folgen jetzt diesem Konto.",
   "syncSending": "Wird auf deinem Homeserver gespeichert …",
   "syncPaused": "Pausiert.",
   "syncDeletedElsewhere": "Aus, seit die abgeglichene Kopie auf einem anderen Computer gelöscht wurde.",
   "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch.",
-  "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern."
+  "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern.",
+  "settingsFromBefore": "Einstellungen von vorher",
+  "settingsFromBeforeHint": "Zurück geht es, solange Hardline offen ist.",
+  "undoGone": "Das lässt sich nicht mehr rückgängig machen.",
+  "syncRefusedGroup": "Dein Homeserver nimmt „{group}“ nicht an, vielleicht wegen der Größe. Du kannst es unten ausschalten."
 }

@@ -177,6 +177,18 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
                       : (on) => _setGroup(group, on),
                 ),
         ],
+        if (sync.canUndo)
+          SettingsRow(
+            title: l10n.settingsFromBefore,
+            subtitle: l10n.settingsFromBeforeHint,
+            trailing: OutlinedButton(
+              key: const Key('settings_sync_undo'),
+              onPressed: _busy
+                  ? null
+                  : () => _change((sync, messenger) => _undo(messenger, sync)),
+              child: Text(l10n.undo),
+            ),
+          ),
         // Also with sync off here: the copy is there for the other computers,
         // or was left behind when deleting it failed halfway.
         if (sync.on || sync.hasCopy) ...[
@@ -223,7 +235,10 @@ String _status(SettingsSyncState sync) {
   if (sync.sending) return l10n.syncSending;
   return switch ((sync.problem, sync.changedAt, sync.changedBy)) {
     (SyncProblem.waiting, _, _) => l10n.syncWaiting,
-    (SyncProblem.refused, _, _) => l10n.syncRefused,
+    (SyncProblem.refused, _, _) => switch (sync.problemWith) {
+      final group? => l10n.syncRefusedGroup(_label(group)),
+      null => l10n.syncRefused,
+    },
     (SyncProblem.outdated, _, _) => l10n.syncOutdated,
     (_, final at?, final by?) => l10n.syncUpToDateFrom(
       formatMessageTimestamp(at),
@@ -397,6 +412,11 @@ void _offerUndo(
 }
 
 Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
+  if (!sync.canUndo) {
+    // Another account is open by now, or something else was changed.
+    messenger.showSnackBar(SnackBar(content: Text(l10n.undoGone)));
+    return;
+  }
   try {
     await sync.undo();
   } catch (error) {
@@ -405,7 +425,6 @@ Future<void> _undo(ScaffoldMessengerState messenger, SettingsSync sync) async {
       l10n.couldNotUndoSync('$error'),
       l10n.tryAgain,
       () => _undo(messenger, sync),
-      stays: true,
     );
   }
 }
@@ -415,15 +434,13 @@ void _offer(
   ScaffoldMessengerState messenger,
   String text,
   String action,
-  VoidCallback onPressed, {
-  bool stays = false,
-}) => messenger
+  VoidCallback onPressed,
+) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(
     SnackBar(
       duration: const Duration(seconds: 10),
-      persist: stays,
-      showCloseIcon: stays,
+      persist: false,
       content: Text(text),
       action: SnackBarAction(label: action, onPressed: onPressed),
     ),

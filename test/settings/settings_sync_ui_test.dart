@@ -299,4 +299,21 @@ void main() {
     expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
     expect(find.byKey(const Key('settings_sync')), findsOneWidget);
   });
+
+  testWidgets('undo stays in the settings after the message is gone', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        canUndo: true,
+      ),
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync_undo')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['undo']);
+  });
 }

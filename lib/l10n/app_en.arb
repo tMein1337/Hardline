@@ -4919,12 +4919,21 @@
       "account": {}
     }
   },
-  "signOutRemovesSynced": "The synced settings are removed from this browser.",
+  "signOutRemovesSynced": "The synced settings are removed from this browser, for its other accounts too.",
   "useThisAccountQuestion": "Use this account for the settings?",
   "followsThisAccount": "The settings here now follow this account.",
   "syncSending": "Saving to your homeserver…",
   "syncPaused": "Paused.",
   "syncDeletedElsewhere": "Off since the synced copy was deleted on another computer.",
   "importSettingsSynced": "Settings sync is on: your other computers take them over too.",
-  "laterChangesToo": "From then on, changes here also apply on your other computers."
+  "laterChangesToo": "From then on, changes here also apply on your other computers.",
+  "settingsFromBefore": "Settings from before",
+  "settingsFromBeforeHint": "Go back while Hardline stays open.",
+  "undoGone": "This can no longer be undone.",
+  "syncRefusedGroup": "Your homeserver refuses \"{group}\", perhaps for its size. You can switch it off below.",
+  "@syncRefusedGroup": {
+    "placeholders": {
+      "group": {}
+    }
+  }
 }

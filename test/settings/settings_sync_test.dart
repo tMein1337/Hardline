@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/login_state_provider.dart';
+import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
@@ -805,7 +806,7 @@ void main() {
     await a.turnOn(useCopy: true);
     await a.run(a.sync.turnOff);
     await a.run(() => forgetSync(a.prefs, _me, browser: true));
-    expect(a.prefs.getString('security_prefs_v1'), isNull);
+    expect(a.prefs.getString('security_prefs_v1'), isNot(contains('a.org')));
   });
 
   test('what a newer Hardline wrote is not replaced', () async {
@@ -1153,5 +1154,119 @@ void main() {
     await a.run(() => a.prefs.setStringList(key, ['!new:o']));
     await a.run(() => restoreAccountSettings(a.prefs, a.client, _me));
     expect(a.prefs.getStringList(key), ['!new:o']);
+  });
+
+  test('a late undo leaves what other computers changed since', () async {
+    final a = await computer(
+      settings: {'chat_prefs_v1': '{"notify":false}', 'emoji_skin_tone_v1': 1},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: false);
+    await a.update();
+    await a.chat((p) => p.copyWith(showDeleted: false));
+    await a.update();
+    await b.update();
+    await b.run(b.sync.undo);
+    await a.update();
+    expect(a.chatPrefs.showDeleted, isFalse, reason: 'changed since');
+    expect(a.chatPrefs.notify, isFalse, reason: 'taken back');
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+  });
+
+  test('undo leaves alone what was changed here since', () async {
+    final a = await computer(
+      settings: {'chat_prefs_v1': '{"notify":false}', 'emoji_skin_tone_v1': 1},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.prefs.setInt('emoji_skin_tone_v1', 5));
+    expect(b.state.canUndo, isTrue);
+    await b.run(b.sync.undo);
+    expect(b.state.canUndo, isFalse);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 5);
+    expect(b.chatPrefs.notify, isTrue);
+  });
+
+  test('undo does not bring back an account that signed out', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final work = await computer(me: _work, sharing: a);
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    await work.run(() => deleteAccountSettings(a.prefs, _me));
+    await work.run(work.sync.undo);
+    expect(StoredSync.read(a.prefs, _me), isNull);
+    expect(readSyncOwner(a.prefs), isNull);
+  });
+
+  test('a leader whose session is gone does not count', () async {
+    final a = await computer(
+      settings: {
+        'accounts_v1': jsonEncode(
+          AccountsState(
+            entries: const [
+              AccountEntry(
+                storageKey: 'one',
+                userId: _work,
+                homeserver: 'example.org',
+              ),
+            ],
+          ).toJson(),
+        ),
+        'settings_sync_owner_v1': _me,
+      },
+    );
+    final work = await computer(me: _work, sharing: a);
+    expect(work.state.leader, isNull);
+    await work.turnOn(useCopy: true);
+    expect(work.state.peopleOnly, isFalse);
+  });
+
+  test('clearing up after a deletion is tried again', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    await a.run(a.sync.deleteCopy);
+    await b.chat((p) => p.copyWith(notify: false));
+    await b.run(b.sync.refresh);
+    server.refuse = Exception('offline');
+    await b.update();
+    server.refuse = null;
+    await b.update();
+    expect(b.state.on, isFalse);
+    expect(server.data[SyncGroup.chat.type], isEmpty);
+  });
+
+  test('says which group the homeserver refused', () async {
+    server.refuseType = SyncGroup.appearance.type;
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    expect(a.state.problemWith, SyncGroup.appearance);
+  });
+
+  test('settings kept at sign-out bring back what is not synced', () async {
+    const key = 'voice_prefs_v1:$_me';
+    final a = await computer(
+      settings: {key: '{"inputDevice":"mic","callSounds":false}'},
+    );
+    await a.run(() => keepAccountSettings(a.prefs, a.client, _me));
+    await a.turnOn(useCopy: true);
+    await a.run(() => restoreAccountSettings(a.prefs, a.client, _me));
+    final json = jsonDecode(a.prefs.getString(key)!) as Map;
+    expect(json['inputDevice'], 'mic');
+    expect(json['callSounds'], isNot(false));
+  });
+
+  test('a browser keeps what never leaves the computer', () async {
+    final a = await computer(
+      settings: {'app_theme_v1': '{"presetId":"light","textScale":1.4}'},
+    );
+    await a.turnOn(useCopy: true);
+    await a.run(() => forgetSync(a.prefs, _me, browser: true));
+    final json = jsonDecode(a.prefs.getString('app_theme_v1')!) as Map;
+    expect(json['presetId'], isNull);
+    expect(json['textScale'], 1.4);
   });
 }
