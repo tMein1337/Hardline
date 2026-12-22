@@ -320,12 +320,13 @@ Future<void> clearLeftAccounts(
         end = await _endSession(session);
         if (end == _End.failed && _keepForAnotherTry(key)) return;
       }
+      final clientName = accountClientName(key);
       if (end == _End.over) {
-        pushSessionEnded(await _appContainer.future, key);
+        // The session worker may have been here first, and left word.
+        await pushSessionCleared(await _appContainer.future, key, clientName);
       } else {
         await abandonPush(await _appContainer.future, key);
       }
-      final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
       if (userId != null) await deleteAccountSettings(prefs, userId);
