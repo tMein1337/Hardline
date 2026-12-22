@@ -104,7 +104,10 @@ class _TextPromptState extends State<_TextPrompt> {
         horizontal: phone ? 16 : 40,
         vertical: 24,
       ),
-      shape: context.shapes.rounded(22, BorderSide(color: colors.divider)),
+      shape: context.shapes.rounded(
+        context.shapes.cardRadius,
+        BorderSide(color: colors.divider),
+      ),
       clipBehavior: Clip.antiAlias,
       child: FloatingSettingsTheme(
         child: ConstrainedBox(
@@ -182,7 +185,7 @@ class _TextPromptState extends State<_TextPrompt> {
     final text = context.text;
     final focused = _error == null ? colors.inputBorderFocused : colors.danger;
     final resting = _error == null ? colors.inputBorder : colors.danger;
-    final radius = BorderRadius.circular(10);
+    final radius = BorderRadius.circular(context.shapes.rowRadius);
     OutlineInputBorder border(Color color) => OutlineInputBorder(
       borderRadius: radius,
       borderSide: BorderSide(color: color),

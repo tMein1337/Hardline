@@ -251,6 +251,18 @@ void main() {
       },
     );
 
+    test('a name at the length limit still gets a number', () async {
+      await open();
+      final id = own();
+      final long = 'x' * kMaxThemeNameLength;
+      await notifier().rename(id, long);
+
+      final copyId = notifier().duplicate(id);
+      final copy = read().byId(copyId)!.name;
+      expect(copy, '${'x' * (kMaxThemeNameLength - 4)} (2)');
+      expect(copy, hasLength(kMaxThemeNameLength));
+    });
+
     test('creating a theme under the name duplicate already gave it', () async {
       await open();
       final id = own();

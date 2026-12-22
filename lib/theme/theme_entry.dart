@@ -242,7 +242,14 @@ class ThemeLibraryState {
     if (free(base)) return base;
 
     for (var suffix = 2; ; suffix++) {
-      final candidate = clampThemeName('$base ($suffix)');
+      // The name gives way, not the number: with the number cut off, every
+      // candidate would be the same taken name and this would never end.
+      final tail = ' ($suffix)';
+      final room = kMaxThemeNameLength - tail.length;
+      final head = base.length <= room
+          ? base
+          : base.substring(0, room).trimRight();
+      final candidate = '$head$tail';
       if (free(candidate)) return candidate;
     }
   }

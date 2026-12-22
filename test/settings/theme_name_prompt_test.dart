@@ -18,9 +18,13 @@ const _taken = 'Another theme already has this name.';
 void main() {
   late WidgetRef ref;
   late String own;
+  late ProviderContainer container;
+  late ValueNotifier<bool> page;
 
   /// Two buttons that open the dialogs for a theme of the user's own.
   Future<void> open(WidgetTester tester) async {
+    page = ValueNotifier(true);
+    addTearDown(page.dispose);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -29,37 +33,44 @@ void main() {
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
           home: Scaffold(
-            body: Consumer(
-              builder: (context, widgetRef, _) {
-                ref = widgetRef;
-                return Column(
-                  children: [
-                    TextButton(
-                      onPressed: () => renameTheme(
-                        context,
-                        ref,
-                        ref.read(themeLibraryProvider).byId(own)!,
+            body: ValueListenableBuilder(
+              valueListenable: page,
+              builder: (_, shown, child) => shown ? child! : const SizedBox(),
+              child: Consumer(
+                builder: (context, widgetRef, _) {
+                  ref = widgetRef;
+                  return Column(
+                    children: [
+                      TextButton(
+                        onPressed: () => renameTheme(
+                          context,
+                          ref,
+                          ref.read(themeLibraryProvider).byId(own)!,
+                        ),
+                        child: const Text('open rename'),
                       ),
-                      child: const Text('open rename'),
-                    ),
-                    TextButton(
-                      onPressed: () => createTheme(context, ref),
-                      child: const Text('open create'),
-                    ),
-                  ],
-                );
-              },
+                      TextButton(
+                        onPressed: () => createTheme(context, ref),
+                        child: const Text('open create'),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
-    final library = ref.read(themeLibraryProvider.notifier);
+    container = ProviderScope.containerOf(
+      tester.element(find.text('open rename')),
+    );
+    final library = container.read(themeLibraryProvider.notifier);
     own = library.duplicate('hardline_day');
     await library.rename(own, 'Mine');
   }
 
-  String ownName() => ref.read(themeLibraryProvider).byId(own)!.name;
+  String ownName() => container.read(themeLibraryProvider).byId(own)!.name;
 
   Future<void> show(WidgetTester tester, String button) async {
     await tester.tap(find.text(button));
@@ -135,5 +146,23 @@ void main() {
 
     expect(find.text(_taken), findsOneWidget);
     expect(ref.read(themeLibraryProvider).entries, hasLength(before));
+  });
+
+  testWidgets('works when the page behind the dialog is gone', (tester) async {
+    await open(tester);
+    await show(tester, 'open rename');
+    page.value = false;
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'Day Panel');
+    await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
+    await tester.pumpAndSettle();
+    expect(find.text(_taken), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Still mine');
+    await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(ownName(), 'Still mine');
   });
 }

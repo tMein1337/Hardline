@@ -76,9 +76,12 @@ class ThemeLibraryCard extends ConsumerWidget {
 /// magenta slots and hours of work before it was usable, whereas every real
 /// theme starts life as a small change to one that already works.
 Future<void> createTheme(BuildContext context, WidgetRef ref) async {
-  final library = ref.read(themeLibraryProvider);
+  // The settings page behind the dialog can go away while it is open, for
+  // instance when the web app changes to its phone layout, and [ref] with it.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final library = container.read(themeLibraryProvider);
   final source =
-      library.byId(ref.read(themeControllerProvider).presetId) ??
+      library.byId(container.read(themeControllerProvider).presetId) ??
       library.entries.firstOrNull;
   if (source == null) return;
 
@@ -89,14 +92,14 @@ Future<void> createTheme(BuildContext context, WidgetRef ref) async {
     hint: l10n.themeName,
     initial: library.uniqueName('${source.name} (copy)'),
     confirmLabel: l10n.create,
-    validate: (name) => _nameError(ref, name),
+    validate: (name) => _nameError(container, name),
   );
-  if (name == null || name.isEmpty || !context.mounted) return;
+  if (name == null || name.isEmpty) return;
 
-  final controller = ref.read(themeLibraryProvider.notifier);
+  final controller = container.read(themeLibraryProvider.notifier);
   final id = controller.duplicate(source.id);
   await controller.rename(id, name);
-  await ref.read(themeControllerProvider.notifier).setPreset(id);
+  await container.read(themeControllerProvider.notifier).setPreset(id);
 }
 
 /// Reads a theme file and selects what it held.
@@ -257,8 +260,11 @@ class _ThemeRow extends ConsumerWidget {
 ///
 /// The library would put a number behind a taken name instead of refusing it,
 /// which is right for an import but not for a name somebody just typed.
-String? _nameError(WidgetRef ref, String name, {String? exceptId}) =>
-    ref.read(themeLibraryProvider).isNameTaken(name, exceptId: exceptId)
+String? _nameError(
+  ProviderContainer container,
+  String name, {
+  String? exceptId,
+}) => container.read(themeLibraryProvider).isNameTaken(name, exceptId: exceptId)
     ? l10n.themeNameTaken
     : null;
 
@@ -267,16 +273,17 @@ Future<void> renameTheme(
   WidgetRef ref,
   ThemeEntry entry,
 ) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   final name = await promptForText(
     context,
     title: l10n.renameTheme,
     initial: entry.name,
     hint: l10n.themeName,
     confirmLabel: l10n.rename2,
-    validate: (name) => _nameError(ref, name, exceptId: entry.id),
+    validate: (name) => _nameError(container, name, exceptId: entry.id),
   );
   if (name == null || name.isEmpty) return;
-  await ref.read(themeLibraryProvider.notifier).rename(entry.id, name);
+  await container.read(themeLibraryProvider.notifier).rename(entry.id, name);
 }
 
 /// Switches to the copy, so the next colour change lands in it.
