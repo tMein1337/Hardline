@@ -172,6 +172,9 @@ extension type _Port._(JSObject _) implements JSObject {
   external void postMessage(JSAny? message);
 }
 
+@JS('performance.timeOrigin')
+external double get _timeOrigin;
+
 @JS('document')
 external _Document get _document;
 
@@ -427,6 +430,19 @@ class _WebPushBrowser implements PushBrowser {
   @override
   String openAccount = '';
 
+  bool _noClicks = false;
+
+  @override
+  void takesNoClicks() {
+    _noClicks = true;
+    // Listening is what answers the worker.
+    wakes;
+  }
+
+  @override
+  DateTime get pageBegan =>
+      DateTime.fromMillisecondsSinceEpoch(_timeOrigin.toInt());
+
   @override
   Future<PushClick?> takeClick(
     Future<bool> Function(String account) mine,
@@ -468,7 +484,9 @@ class _WebPushBrowser implements PushBrowser {
           case {'type': 'clicked' || 'shown'}:
             controller.add(null);
           case {'type': 'has', 'account': final String account}:
-            event.ports.toDart.first.postMessage((account == openAccount).toJS);
+            event.ports.toDart.first.postMessage(
+              _noClicks ? 'never'.toJS : (account == openAccount).toJS,
+            );
         }
       }).toJS,
     );

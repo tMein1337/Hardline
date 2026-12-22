@@ -43,7 +43,7 @@ import '../../core/platform/browser_media_cache.dart'
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
-import '../notifications/web_push.dart' show abandonPush;
+import '../notifications/web_push.dart' show abandonPush, pushSessionEnded;
 import 'account_actions.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
@@ -318,6 +318,8 @@ Future<void> clearLeftAccounts(
       if (!ended) {
         if (session != null && _keepForAnotherTry(key)) return;
         await abandonPush(await _appContainer.future, key);
+      } else {
+        pushSessionEnded(await _appContainer.future, key);
       }
       final clientName = accountClientName(key);
       await deleteBrowserDatabase(clientName);
@@ -513,6 +515,7 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
       unawaited(ref.read(accountActionsProvider.notifier).signOutActive());
       return;
     }
+    pushSessionEnded(ref.container, key);
     removeBrowserValues(browserValuesPrefix(database));
     unawaited(_forget(key, registry, prefs));
   };

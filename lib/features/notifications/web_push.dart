@@ -34,6 +34,7 @@ import '../accounts/active_client.dart';
 import '../accounts/browser_session.dart';
 import '../activity/activity_navigation.dart';
 import '../auth/login_controller.dart';
+import '../home/home_prefs.dart';
 import '../phone/phone_shell.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
 import '../shell/chat_windows.dart';
@@ -722,7 +723,7 @@ class WebPushController extends Notifier<WebPushState> {
     await account.save();
     await browser.setAccount(account.key, on: true);
     browser.setLeftBehind(account.key, false);
-    ref.read(_forgottenProvider).remove(account.key);
+    ref.read(_endedProvider).remove(account.key);
     await account.client.postPusher(
       pusherFor(
         config: config,
@@ -792,10 +793,6 @@ Pusher pusherFor({
   ),
 );
 
-/// When this page began, at the latest: no account's first sync was asked for
-/// before the notifications shown until then.
-final _began = DateTime.now();
-
 /// Forgets the accounts that leave this browser, however they do: what they
 /// have on the lock screen goes, and nothing they still send is shown, even
 /// when their homeserver was not reached to end the session. Kept alive by
@@ -822,24 +819,29 @@ final pushAccountsProvider = Provider<void>((ref) {
   });
 });
 
-/// The accounts that left while their homeserver may have had a pusher.
-/// Whether it was reached to end their session, only `abandonPush` hears.
-final _forgottenProvider = Provider<Set<String>>((_) => {});
+/// The accounts whose session is known to be over, and its pushers with it.
+final _endedProvider = Provider<Set<String>>((_) => {});
 
 Future<void> _forget(Ref ref, PushBrowser browser, String storageKey) async {
-  final forgotten = ref.read(_forgottenProvider);
-  if (browser.isLeftBehind(storageKey)) forgotten.add(storageKey);
-  browser.setLeftBehind(storageKey, false);
+  final ended = ref.read(_endedProvider);
   await browser.closeNotifications((account, _, _) => account == storageKey);
+  var had = true;
   try {
-    if (await browser.setAccount(storageKey, on: false)) {
-      forgotten.add(storageKey);
-    }
+    had = await browser.setAccount(storageKey, on: false);
   } catch (error) {
-    // Its entry may have been there.
-    forgotten.add(storageKey);
     debugPrint('Could not end push for a signed-out account: $error');
   }
+  // Until its session is over, which may take a later start.
+  if (had && !ended.contains(storageKey)) {
+    browser.setLeftBehind(storageKey, true);
+  }
+}
+
+/// For an account whose session has ended: the homeserver has dropped its
+/// pushers.
+void pushSessionEnded(ProviderContainer container, String storageKey) {
+  container.read(_endedProvider).add(storageKey);
+  container.read(pushBrowserProvider)?.setLeftBehind(storageKey, false);
 }
 
 /// For an account that leaves without its homeserver having been reached: its
@@ -861,14 +863,14 @@ Future<void> abandonPush(
   if (error is MatrixException &&
       error.error == MatrixError.M_UNKNOWN_TOKEN &&
       error.raw['soft_logout'] != true) {
-    return;
+    return pushSessionEnded(container, storageKey);
   }
   try {
-    final left = browser.isLeftBehind(storageKey);
-    browser.setLeftBehind(storageKey, false);
     final had = await browser.setAccount(storageKey, on: false);
-    final forgotten = container.read(_forgottenProvider).remove(storageKey);
-    if (!had && !left && !forgotten) return;
+    final left = browser.isLeftBehind(storageKey);
+    // Its pushes end below, or with a later try.
+    browser.setLeftBehind(storageKey, false);
+    if (!had && !left) return;
   } catch (error) {
     debugPrint('Could not end push for a signed-out account: $error');
   }
@@ -922,6 +924,7 @@ final webPushDriverProvider = Provider<void>((ref) {
   final active = ref.watch(activeClientProvider);
   final client = active.client;
   browser.openAccount = active.storageKey;
+  ref.onDispose(() => browser.openAccount = '');
 
   Future<void> openClicked() async {
     final click = await browser.takeClick((account) async {
@@ -956,11 +959,18 @@ final webPushDriverProvider = Provider<void>((ref) {
     await opened.client.roomsLoading;
     if (opened.client.getRoomById(click.room) == null) {
       // The push was faster than the sync.
+      (String?, PhoneTab) place() => (
+        container.read(selectedRoomIdProvider),
+        container.read(phoneTabProvider),
+      );
+      final before = place();
       try {
         await opened.client.onSync.stream
             .firstWhere((_) => opened.client.getRoomById(click.room) != null)
             .timeout(const Duration(seconds: 10));
       } catch (_) {}
+      // The person has gone somewhere else meanwhile.
+      if (place() != before) return;
     }
     if (container.read(activeClientProvider) != opened) return;
     final room = opened.client.getRoomById(click.room);
@@ -968,7 +978,13 @@ final webPushDriverProvider = Provider<void>((ref) {
       // Nothing to read yet: the list, where the invite can be answered.
       container.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
       container.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);
-      container.read(phoneTabProvider.notifier).show(PhoneTab.chats);
+      container
+          .read(phoneTabProvider.notifier)
+          .show(
+            container.read(homeLayoutProvider).hidden.contains(HomeCard.invites)
+                ? PhoneTab.chats
+                : PhoneTab.home,
+          );
       return;
     }
     openRoomIn(container, click.room);
@@ -987,7 +1003,7 @@ final webPushDriverProvider = Provider<void>((ref) {
 
   // Only after a sync: until then a page that starts or comes back does not
   // know yet what arrived while it was away.
-  var asked = _began;
+  var asked = browser.pageBegan;
   Future<void> tidy() async {
     // What the homeserver says is from after this sync was asked for, which
     // is as soon as the one before was here. A page that was frozen meanwhile

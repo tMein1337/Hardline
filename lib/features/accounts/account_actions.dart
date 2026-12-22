@@ -268,6 +268,7 @@ class AccountActions extends Notifier<AccountActionState> {
     try {
       await client.init(waitForFirstSync: false);
       await client.logout();
+      pushSessionEnded(ref.container, storageKey);
     } catch (error) {
       debugPrint('Remote sign-out of $userId failed: $error');
       await abandonPush(ref.container, storageKey, error);
@@ -341,6 +342,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await _settleSettings(active.client, keepSettings: keepSettings);
       try {
         await active.client.logout();
+        pushSessionEnded(ref.container, active.storageKey);
       } catch (error) {
         // logout() clears local state in a finally block even when the server
         // call fails, so the session is gone either way.
@@ -433,6 +435,7 @@ class AccountActions extends Notifier<AccountActionState> {
         await client.init(waitForFirstSync: false);
         await _settleSettings(client, keepSettings: keepSettings);
         await client.logout();
+        pushSessionEnded(ref.container, storageKey);
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
         await abandonPush(ref.container, storageKey, error);

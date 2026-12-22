@@ -93,7 +93,7 @@ async function showPush(event) {
     if (
       known &&
       Number.isInteger(payload.unread) &&
-      !(inView.length && (await pageWith(account, inView)))
+      !(await askPages(account, inView)).page
     ) {
       await setUnread(account, payload.unread);
     }
@@ -118,14 +118,24 @@ async function hardlinePages() {
   );
 }
 
-/** The one of [pages] that has [account] open, if any says so in time. */
-function pageWith(account, pages) {
+/**
+ * Asks [pages] whether they have [account] open: the one that has, if any
+ * says so in time, and those that never open a chat (a page with a notice in
+ * place of the app).
+ */
+function askPages(account, pages) {
   return new Promise((resolve) => {
-    setTimeout(() => resolve(null), ANSWER_MS);
+    const never = [];
+    let open = pages.length;
+    const done = (page) => resolve({ page, never });
+    if (!open) return done();
+    setTimeout(done, ANSWER_MS);
     for (const page of pages) {
       const channel = new MessageChannel();
       channel.port1.onmessage = (event) => {
-        if (event.data === true) resolve(page);
+        if (event.data === true) return done(page);
+        if (event.data === "never") never.push(page);
+        if (--open === 0) done();
       };
       page.postMessage({ type: "has", account }, [channel.port2]);
     }
@@ -245,10 +255,13 @@ async function openClicked({ account, room }) {
       );
     } catch (_) {}
   }
-  const pages = await hardlinePages();
-  // An account is open in one tab only, and that one can show the chat.
+  let pages = await hardlinePages();
+  // An account is open in one tab only, and that one can show the chat. A
+  // suspended page does not answer, but can still take the click.
+  const answer = await askPages(account, pages);
+  pages = pages.filter((p) => !answer.never.includes(p));
   const page =
-    (pages.length > 1 && account && (await pageWith(account, pages))) ||
+    answer.page ||
     pages.find((p) => p.focused) ||
     pages[0];
   if (!page) {

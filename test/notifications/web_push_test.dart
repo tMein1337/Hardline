@@ -17,6 +17,7 @@ import 'package:hardline/features/accounts/active_client.dart';
 import 'package:hardline/features/notifications/push_routes.dart';
 import 'package:hardline/features/notifications/web_push.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/phone/push_ask_card.dart';
 import 'package:hardline/features/settings/panes/notifications_pane.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -100,6 +101,12 @@ class _Browser implements PushBrowser {
 
   @override
   Future<void> finishEnding() async {}
+
+  @override
+  void takesNoClicks() {}
+
+  @override
+  final pageBegan = DateTime.now();
 
   final ending = StreamController<void>.broadcast(sync: true);
 
@@ -879,6 +886,17 @@ void main() {
 
     browser.click = (account: 'acc', room: '!invite:x');
     browser.waking.add(null);
+    await pumpEventQueue();
+    expect(c.read(selectedRoomIdProvider), isNull);
+    expect(c.read(phoneTabProvider), PhoneTab.home);
+
+    // One that comes late does not take the person away from where they went.
+    browser.click = (account: 'acc', room: '!late:x');
+    browser.waking.add(null);
+    await pumpEventQueue();
+    c.read(phoneTabProvider.notifier).show(PhoneTab.you);
+    client.addRoom('!late:x');
+    client.synced();
     await pumpEventQueue();
     expect(c.read(selectedRoomIdProvider), isNull);
   });

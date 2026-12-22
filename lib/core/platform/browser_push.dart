@@ -92,6 +92,13 @@ abstract interface class PushBrowser {
   /// for a click.
   set openAccount(String account);
 
+  /// For a page that only shows a notice instead of the app: the worker opens
+  /// another one for a click.
+  void takesNoClicks();
+
+  /// When this page was opened.
+  DateTime get pageBegan;
+
   /// What [account] adds to the number on the app's icon, if it has push on.
   void setBadge(String account, int count);
 
