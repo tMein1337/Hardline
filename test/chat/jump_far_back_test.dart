@@ -1039,6 +1039,15 @@ void main() {
       await tester.pump();
     }
     expect(controller.window, isNotNull);
+
+    // New messages push this list up all the same.
+    for (var n = 1000; n < 1010; n++) {
+      client.onTimelineEvent.add(sync(server.event(n)));
+      await settle(tester, 3);
+    }
+    expect(controller.window, isNotNull);
+    expectOnScreen(tester, 1009);
+
     controller.setReading(other, reading: false);
     position.jumpTo(position.minScrollExtent + 1);
     await settle(tester, 3);

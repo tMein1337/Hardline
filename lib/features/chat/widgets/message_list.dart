@@ -232,8 +232,48 @@ class _MessageListState extends ConsumerState<MessageList> {
   void _onTimelineChanged() {
     if (!mounted) return;
     _followWindow();
+    _followNewest();
     _markReadIfLooking();
     _scheduleFill();
+  }
+
+  /// Whether the history shown reached the newest message at the last change.
+  bool _reachedNewest = false;
+
+  bool _followScheduled = false;
+
+  /// Lets new messages push the list up in history too, where they are added
+  /// below what is in view. That stays open at its newest end while another
+  /// list reads in it; see [_backAtNewest].
+  void _followNewest() {
+    final reached = _controller.window != null && _controller.reachesNewest;
+    // A page that has just joined the newest messages is still to be read.
+    final followed = reached && _reachedNewest;
+    _reachedNewest = reached;
+    if (!followed ||
+        _followScheduled ||
+        _revealing ||
+        !_scroll.hasClients ||
+        !isAtNewestEnd(_scroll.position)) {
+      return;
+    }
+    final scroll = _scroll;
+    final before = scroll.position.minScrollExtent;
+    _followScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followScheduled = false;
+      if (!mounted ||
+          _revealing ||
+          !identical(scroll, _scroll) ||
+          !scroll.hasClients) {
+        return;
+      }
+      final position = scroll.position;
+      final added = before - position.minScrollExtent;
+      // Moving the list would cut off a drag or a fling.
+      if (added <= 0 || position.isScrollingNotifier.value) return;
+      position.jumpTo(position.pixels - added);
+    });
   }
 
   /// Starts over at the newest end when the timeline shows another stretch of
@@ -243,6 +283,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     final window = _controller.window;
     if (identical(window, _window)) return;
     _window = window;
+    _reachedNewest = false;
     final old = _scroll..removeListener(_onScroll);
     _awaitingRest = false;
     _scroll = ScrollController(
@@ -476,9 +517,11 @@ class _MessageListState extends ConsumerState<MessageList> {
       final result = await controller.openAround(eventId);
       if (gone()) return;
       // What is open stays open unless the message can be paged to.
-      if (result == AroundResult.unreachable &&
-          (controller.window == null || await controller.isStored(eventId))) {
-        if (gone()) return;
+      final pageable =
+          result == AroundResult.unreachable &&
+          (controller.window == null || await controller.isStored(eventId));
+      if (gone()) return;
+      if (pageable) {
         controller.showNewest();
         await hunt(_maxOfflineRevealPages);
         if (gone()) return;
