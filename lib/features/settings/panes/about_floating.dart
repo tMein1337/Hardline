@@ -8,7 +8,9 @@ enum _AboutDoc { notice, license, source, thirdParty, privacy, security }
 
 /// The floating layouts' About page, after the design board: the rows under
 /// Legal select, and the aside shows a short card for the selected one with
-/// a way to read it in full.
+/// a way to read it in full. Without room for an aside the card opens right
+/// under its row instead, where the click that opened it can be seen to have
+/// done something.
 ///
 /// The copyright and no-warranty notice are the first Legal row. The AGPL's
 /// "Appropriate Legal Notices" are met by a prominent item in a list of
@@ -21,7 +23,44 @@ class _FloatingAbout extends StatefulWidget {
 }
 
 class _FloatingAboutState extends State<_FloatingAbout> {
-  _AboutDoc _doc = _AboutDoc.privacy;
+  /// The row that was picked, or null for none: the aside then shows
+  /// [_AboutDoc.privacy], and without an aside every row is closed.
+  _AboutDoc? _picked;
+
+  /// Around each row and the card open under it, to scroll both into view.
+  final _rowKeys = {for (final doc in _AboutDoc.values) doc: GlobalKey()};
+
+  void _pick(_AboutDoc doc, {required bool side}) {
+    // Next to the page there is always a card; under its row it can be closed.
+    setState(() => _picked = !side && _picked == doc ? null : doc);
+    if (side || _picked == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(doc));
+  }
+
+  /// Scrolls just far enough to show the open card, but never so far that its
+  /// row leaves the top.
+  void _reveal(_AboutDoc doc) {
+    final open = _rowKeys[doc]!.currentContext;
+    final box = open?.findRenderObject();
+    if (open == null || box == null) return;
+    final position = Scrollable.of(open).position;
+    final viewport = RenderAbstractViewport.of(box);
+    final top = viewport.getOffsetToReveal(box, 0).offset;
+    final bottom = viewport.getOffsetToReveal(box, 1).offset;
+    final target = math
+        .min(math.max(position.pixels, bottom), top)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    }
+  }
 
   static String get _shortCommit =>
       kBuildCommit.length >= 7 ? kBuildCommit.substring(0, 7) : kBuildCommit;
@@ -35,24 +74,47 @@ class _FloatingAboutState extends State<_FloatingAbout> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _page(context, side: SettingsPane.fitsAside(constraints.maxWidth)),
+    );
+  }
+
+  Widget _page(BuildContext context, {required bool side}) {
     final colors = context.colors;
     final text = context.text;
     final note = text.timestamp.copyWith(color: colors.textMuted, height: 1.6);
 
-    Widget row(_AboutDoc doc, String badge, String title, String sub) =>
-        _LegalRow(
-          key: Key('about_${doc.name}'),
-          badge: badge,
-          title: title,
-          subtitle: sub,
-          selected: _doc == doc,
-          onTap: () => setState(() => _doc = doc),
-        );
+    final shown = side ? _picked ?? _AboutDoc.privacy : _picked;
+
+    Widget row(_AboutDoc doc, String badge, String title, String sub) {
+      final open = !side && shown == doc;
+      return Column(
+        key: _rowKeys[doc],
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _LegalRow(
+            key: Key('about_${doc.name}'),
+            badge: badge,
+            title: title,
+            subtitle: sub,
+            selected: shown == doc,
+            expanded: side ? null : open,
+            onTap: () => _pick(doc, side: side),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 12),
+              child: _DocCard(doc: doc, underRow: true),
+            ),
+        ],
+      );
+    }
 
     return SettingsPane(
       title: l10n.about,
       description: l10n.versionLicencesWhereFind,
-      aside: _DocAside(doc: _doc),
+      aside: side ? _DocCard(doc: shown!) : null,
       children: [
         SettingsAsideCard(
           padding: const EdgeInsets.all(14),
@@ -229,6 +291,7 @@ class _LegalRow extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.selected,
+    this.expanded,
     required this.onTap,
   });
 
@@ -236,6 +299,10 @@ class _LegalRow extends StatefulWidget {
   final String title;
   final String subtitle;
   final bool selected;
+
+  /// Whether the row's card is open under it, or null for a row whose content
+  /// opens elsewhere.
+  final bool? expanded;
   final VoidCallback onTap;
 
   @override
@@ -309,7 +376,15 @@ class _LegalRowState extends State<_LegalRow> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: colors.textMuted),
+              Icon(
+                switch (widget.expanded) {
+                  null => Icons.chevron_right,
+                  true => Icons.expand_less,
+                  false => Icons.expand_more,
+                },
+                size: 18,
+                color: colors.textMuted,
+              ),
             ],
           ),
         ),
@@ -318,12 +393,15 @@ class _LegalRowState extends State<_LegalRow> {
   }
 }
 
-/// The aside: a short card for the selected document, and the way to all of
-/// it.
-class _DocAside extends StatelessWidget {
-  const _DocAside({required this.doc});
+/// A short card for the selected document, and the way to all of it: the
+/// aside, or what opens under the document's row.
+class _DocCard extends StatelessWidget {
+  const _DocCard({required this.doc, this.underRow = false});
 
   final _AboutDoc doc;
+
+  /// Right under the row, which already says the title.
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) {
@@ -474,30 +552,36 @@ class _DocAside extends StatelessWidget {
       key: const Key('about_aside'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsLabel(title),
+        if (!underRow) SettingsLabel(title),
         SettingsAsideCard(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: text.messageBody.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.textHeader,
+              if (underRow)
+                Text(
+                  file,
+                  style: text.timestamp.copyWith(color: colors.textMuted),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: text.messageBody.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textHeader,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    file,
-                    style: text.timestamp.copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    Text(
+                      file,
+                      style: text.timestamp.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 6),
               for (final line in lines)
                 Padding(

@@ -46,6 +46,11 @@ class SettingsPane extends StatelessWidget {
   static const floatingAsideWidth = 500.0;
   static const floatingColumnGap = 24.0;
 
+  /// Whether a pane this wide shows [aside] next to the main column rather
+  /// than under it.
+  static bool fitsAside(double width) =>
+      width >= floatingMainWidth + floatingColumnGap + 360 + 24;
+
   @override
   Widget build(BuildContext context) {
     return _floating(context);
@@ -61,10 +66,7 @@ class SettingsPane extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final side =
-            aside != null &&
-            constraints.maxWidth >=
-                floatingMainWidth + floatingColumnGap + 360 + 24;
+        final side = aside != null && fitsAside(constraints.maxWidth);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 24, 12, 48),
           child: Column(
