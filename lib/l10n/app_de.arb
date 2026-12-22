@@ -2166,6 +2166,7 @@
   "themeFileHasNo": "Diese Design-Datei enthält keine Farben.",
   "themeMadeNewerVersion": "Dieses Design wurde mit einer neueren Version dieser App erstellt (Format {version}, dieser Build liest bis {themeFileVersion}).",
   "themeName": "Name des Designs",
+  "themeNameEmpty": "Gib einen Namen ein.",
   "themeNameTaken": "Ein anderes Design heißt schon so.",
   "themes": "Designs",
   "thereNoRoomCan": "Es gibt keinen Raum, in dem du das posten kannst.",

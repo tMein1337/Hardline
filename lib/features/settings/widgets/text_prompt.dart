@@ -109,68 +109,75 @@ class _TextPromptState extends State<_TextPrompt> {
         BorderSide(color: colors.divider),
       ),
       clipBehavior: Clip.antiAlias,
-      child: FloatingSettingsTheme(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            padding: phone
-                ? const EdgeInsets.all(20)
-                : const EdgeInsets.fromLTRB(28, 26, 28, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.title,
-                  style: text.title.copyWith(
-                    fontSize: text.sized(18),
-                    fontWeight: FontWeight.w700,
-                    color: colors.textHeader,
-                  ),
-                ),
-                if (widget.description case final description?) ...[
-                  const SizedBox(height: 4),
+      // What AlertDialog does by itself: the dialog is announced by its title.
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: widget.title,
+        child: FloatingSettingsTheme(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: phone
+                  ? const EdgeInsets.all(20)
+                  : const EdgeInsets.fromLTRB(28, 26, 28, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    description,
-                    style: text.subtitle.copyWith(
-                      fontSize: text.sized(13),
-                      color: colors.textMuted,
+                    widget.title,
+                    style: text.title.copyWith(
+                      fontSize: text.sized(18),
+                      fontWeight: FontWeight.w700,
+                      color: colors.textHeader,
                     ),
                   ),
-                ],
-                const SizedBox(height: 16),
-                _field(context, phone: phone),
-                if (_error case final error?) ...[
-                  const SizedBox(height: 6),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
+                  if (widget.description case final description?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
                       style: text.subtitle.copyWith(
-                        fontSize: text.sized(12.5),
-                        color: colors.danger,
+                        fontSize: text.sized(13),
+                        color: colors.textMuted,
                       ),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  overflowAlignment: OverflowBarAlignment.end,
-                  spacing: 8,
-                  overflowSpacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: _submit,
-                      child: Text(widget.confirmLabel),
+                  ],
+                  const SizedBox(height: 16),
+                  _field(context, phone: phone),
+                  if (_error case final error?) ...[
+                    const SizedBox(height: 6),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        style: text.subtitle.copyWith(
+                          fontSize: text.sized(12.5),
+                          color: colors.danger,
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: 20),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    overflowSpacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(l10n.cancel),
+                      ),
+                      FilledButton(
+                        onPressed: _submit,
+                        child: Text(widget.confirmLabel),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -4196,6 +4196,7 @@
     }
   },
   "themeName": "Theme name",
+  "themeNameEmpty": "Enter a name.",
   "themeNameTaken": "Another theme already has this name.",
   "themes": "Themes",
   "thereNoRoomCan": "There is no room you can post this in.",

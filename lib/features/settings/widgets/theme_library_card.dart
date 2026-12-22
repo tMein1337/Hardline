@@ -94,7 +94,7 @@ Future<void> createTheme(BuildContext context, WidgetRef ref) async {
     confirmLabel: l10n.create,
     validate: (name) => _nameError(container, name),
   );
-  if (name == null || name.isEmpty) return;
+  if (name == null) return;
 
   final controller = container.read(themeLibraryProvider.notifier);
   final id = controller.duplicate(source.id);
@@ -264,9 +264,13 @@ String? _nameError(
   ProviderContainer container,
   String name, {
   String? exceptId,
-}) => container.read(themeLibraryProvider).isNameTaken(name, exceptId: exceptId)
-    ? l10n.themeNameTaken
-    : null;
+}) {
+  if (name.isEmpty) return l10n.themeNameEmpty;
+  final library = container.read(themeLibraryProvider);
+  return library.isNameTaken(name, exceptId: exceptId)
+      ? l10n.themeNameTaken
+      : null;
+}
 
 Future<void> renameTheme(
   BuildContext context,
@@ -282,7 +286,7 @@ Future<void> renameTheme(
     confirmLabel: l10n.rename2,
     validate: (name) => _nameError(container, name, exceptId: entry.id),
   );
-  if (name == null || name.isEmpty) return;
+  if (name == null) return;
   await container.read(themeLibraryProvider.notifier).rename(entry.id, name);
 }
 

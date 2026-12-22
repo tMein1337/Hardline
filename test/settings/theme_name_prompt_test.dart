@@ -148,6 +148,17 @@ void main() {
     expect(ref.read(themeLibraryProvider).entries, hasLength(before));
   });
 
+  testWidgets('an empty name is asked for again', (tester) async {
+    await open(tester);
+    await show(tester, 'open rename');
+    await tester.enterText(find.byType(TextField), '  ');
+    await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a name.'), findsOneWidget);
+    expect(ownName(), 'Mine');
+  });
+
   testWidgets('works when the page behind the dialog is gone', (tester) async {
     await open(tester);
     await show(tester, 'open rename');
