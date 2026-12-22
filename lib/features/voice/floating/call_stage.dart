@@ -41,9 +41,9 @@ final Map<String, DateTime> _callStarts = {};
 /// The call, as the floating layouts show it: tiles on the base plate with a
 /// top bar and a control bar that get out of the way.
 ///
-/// The bars go when the pointer rests, and only when the tiles can use their
-/// room — top first, then bottom. Nothing is drawn over a tile: the tiles
-/// grow into the room instead.
+/// Both bars come when the pointer moves, anywhere on the stage. They go when
+/// it rests, and only when the tiles can use their room — top first, then
+/// bottom. Nothing is drawn over a tile: the tiles grow into the room instead.
 class CallStage extends ConsumerStatefulWidget {
   const CallStage({super.key, required this.roomId});
 
@@ -55,7 +55,6 @@ class CallStage extends ConsumerStatefulWidget {
 
 class _CallStageState extends ConsumerState<CallStage> {
   bool _moving = true;
-  bool _nearBottom = false;
   bool _pinTop = false;
   bool _pinControls = false;
   Timer? _rest;
@@ -83,12 +82,6 @@ class _CallStageState extends ConsumerState<CallStage> {
     _rest = Timer(kBarRest, () {
       if (mounted) setState(() => _moving = false);
     });
-  }
-
-  void _onHover(PointerEvent event, double height) {
-    final near = height - event.localPosition.dy < kControlZone;
-    if (near != _nearBottom) setState(() => _nearBottom = near);
-    _wake();
   }
 
   @override
@@ -135,10 +128,10 @@ class _CallStageState extends ConsumerState<CallStage> {
                   !prefs.hideBars ||
                   prefs.alwaysShowControls ||
                   _pinControls ||
-                  (_moving && _nearBottom),
+                  _moving,
             );
             return MouseRegion(
-              onHover: (event) => _onHover(event, size.height),
+              onHover: (_) => _wake(),
               child: Stack(
                 children: [
                   Positioned.fill(

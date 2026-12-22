@@ -404,7 +404,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('the bars go when the mouse rests, if the tiles gain', (
+    testWidgets('both bars come and go with the mouse, if tiles gain', (
       tester,
     ) async {
       // Wide and low: the tiles are bound by the height.
@@ -424,11 +424,16 @@ void main() {
           )
           .opacity;
       expect(opacity('call_top_bar'), 1);
-      // Away from the bottom, the control bar is not wanted.
+      expect(opacity('call_control_bar'), 1);
+
+      await tester.pump(kBarRest + const Duration(milliseconds: 100));
+      expect(opacity('call_top_bar'), 0);
       expect(opacity('call_control_bar'), 0);
 
-      await mouse.moveTo(const Offset(1500, 560));
+      // Any move brings both back, also far from the bottom.
+      await mouse.moveTo(const Offset(1500, 100));
       await tester.pump();
+      expect(opacity('call_top_bar'), 1);
       expect(opacity('call_control_bar'), 1);
 
       await tester.pump(kBarRest + const Duration(milliseconds: 100));
