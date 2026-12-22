@@ -79,8 +79,10 @@ Future<void> openThread(
         .open(roomId, rootId, focus: focusComposer);
     ref.read(sideChatShownProvider.notifier).set(false);
     final prefs = ref.read(shellPrefsProvider.notifier);
+    // Read before waiting: a menu's [ref] is gone soon after its card closes.
+    final shown = ref.read(sideCardShownProvider);
     await prefs.showTab(SideTab.threads);
-    if (!ref.read(sideCardShownProvider)) await prefs.setSideCard(open: true);
+    if (!shown) await prefs.setSideCard(open: true);
     return;
   }
 
