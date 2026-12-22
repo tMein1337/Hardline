@@ -192,6 +192,8 @@ class _Active extends ActiveClientController {
   final Client client;
   @override
   ActiveClient build() => ActiveClient(client: client, storageKey: 'acc');
+  void open(Client client, String key) =>
+      state = ActiveClient(client: client, storageKey: key);
 }
 
 void main() {
@@ -443,6 +445,51 @@ void main() {
     await stopping.catchError((Object _) {});
     final (third, _) = await start();
     expect(third.read(webPushProvider).status, WebPushStatus.off);
+    expect(client.pushers, isEmpty);
+  });
+
+  test('what is hidden reaches the homeserver though another account is '
+      'opened meanwhile', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    final hold = client.hold = Completer();
+    final (c, waiting) = await start();
+    final hiding = waiting.setShowSender(false);
+    await pumpEventQueue();
+    (c.read(activeClientProvider.notifier) as _Active).open(
+      _Client(me: '@other:x'),
+      'other',
+    );
+    await pumpEventQueue();
+    hold.complete();
+    await hiding;
+    expect(client.pushers.values.single.data.format, 'event_id_only');
+  });
+
+  test('turning off holds though it fails once another account is '
+      'open', () async {
+    final (first, push) = await start();
+    await push.turnOn();
+    first.dispose();
+    final hold = client.hold = Completer();
+    final (c, waiting) = await start();
+    final ending = waiting.turnOff();
+    await pumpEventQueue();
+    (c.read(activeClientProvider.notifier) as _Active).open(
+      _Client(me: '@other:x'),
+      'other',
+    );
+    await pumpEventQueue();
+    client.deleteFails = true;
+    hold.complete();
+    await ending;
+    expect(browser.accounts, isEmpty);
+    expect(browser.leftBehind, {'acc'});
+    c.dispose();
+    client.deleteFails = false;
+    final (again, _) = await start();
+    expect(again.read(webPushProvider).status, WebPushStatus.off);
     expect(client.pushers, isEmpty);
   });
 

@@ -621,6 +621,8 @@ class WebPushController extends Notifier<WebPushState> {
       await _renewal;
       await account.removePusher();
     } catch (error) {
+      // Nobody would hear of it: off all the same, as in [stop].
+      if (_gone(account)) return _withdraw(browser, account);
       account
         ..on = true
         // It may be gone all the same: put back with the next sync.
@@ -673,8 +675,10 @@ class WebPushController extends Notifier<WebPushState> {
   Future<void> _show({required bool sender, required bool text}) async {
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
+    final config = _config;
     if (browser == null ||
         account == null ||
+        config == null ||
         state.busy ||
         state.status != WebPushStatus.on) {
       return;
@@ -693,8 +697,9 @@ class WebPushController extends Notifier<WebPushState> {
     await account.save();
     try {
       await _renewal;
-      if (_gone(account)) return;
-      await _register(browser, account);
+      // Also once another account is open: until this one is again, its
+      // homeserver would go on sending what is not to be shown.
+      await _register(browser, account, leftWith: config);
       if (_gone(account)) return;
       state = state.copyWith(busy: false, showSender: sender, showText: text);
     } catch (error) {
@@ -728,11 +733,19 @@ class WebPushController extends Notifier<WebPushState> {
   }
 
   /// Subscribes with the browser's push service, and tells the homeserver.
-  Future<void> _register(PushBrowser browser, _Account account) async {
-    final config = _config!;
+  /// Only while [account] is on screen, unless [leftWith] says what to go by
+  /// afterwards; never once it is signed out.
+  Future<void> _register(
+    PushBrowser browser,
+    _Account account, {
+    PushConfig? leftWith,
+  }) async {
+    final config = leftWith ?? _config!;
     final previous = account.pushkey;
     final subscription = await browser.subscribe(config.key);
-    if (_gone(account)) throw StateError('another account is open');
+    if (_gone(account) && (leftWith == null || account.client.userID == null)) {
+      throw StateError('another account is open');
+    }
     // Known before the homeserver has it: should its answer get lost, the
     // pusher can still be taken back.
     account.pushkey = subscription.p256dh;
