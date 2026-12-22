@@ -144,6 +144,24 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
   (`VerificationDialog.openDialogs`). Requests that arrive meanwhile wait and
   show on the corner card afterwards.
 
+## Room keys
+
+`core/matrix/key_backup.dart` closes gaps the SDK leaves between a session and
+the key backup on the homeserver.
+
+- **Locked messages:** `TimelineController` decrypts older pages again when it
+  loads them, since the SDK returns them from the store as they arrived, and
+  asks the backup for keys that are missing (`requestFromBackup`). It asks
+  again once the recovery key opens the backup, and after a failure with
+  growing pauses.
+- **Signing out** deletes the room keys on this computer, and `Client.logout`
+  backs up at most 50 of them first. `confirmKeysFrom`
+  (`settings/encryption/sign_out_keys_dialog.dart`) sends all of them before
+  and asks when that fails: enter the recovery key, export the keys (not in a
+  browser), or log out anyway. A session that signing in again replaces is
+  backed up without asking. Closing a browser tab without "Stay logged in"
+  backs up nothing more; its service worker cannot.
+
 ## Calls
 
 - **Group and room calls** use MatrixRTC. `livekit_token_service.dart` trades a
