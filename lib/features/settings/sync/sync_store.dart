@@ -23,10 +23,13 @@ class StoredSync {
     this.groups = const {},
     this.known = const {},
     this.seenDeletion,
+    this.leads = false,
   });
 
   /// False also stands for "asked, and answered no".
   final bool on;
+
+  /// Kept while sync is off, for when it is switched on again.
   final Set<SyncGroup> groups;
   final Map<SyncGroup, Map<String, KnownItem>> known;
 
@@ -34,15 +37,21 @@ class StoredSync {
   /// does not know switches its sync off.
   final String? seenDeletion;
 
+  /// Whether the settings all accounts here share follow this account, or
+  /// did until its sync was switched off.
+  final bool leads;
+
   StoredSync copyWith({
     bool? on,
     Set<SyncGroup>? groups,
     Map<SyncGroup, Map<String, KnownItem>>? known,
+    bool? leads,
   }) => StoredSync(
     on: on ?? this.on,
     groups: groups ?? this.groups,
     known: known ?? this.known,
     seenDeletion: seenDeletion,
+    leads: leads ?? this.leads,
   );
 
   /// Null when nothing was ever chosen for [userId] here.
@@ -65,15 +74,20 @@ class StoredSync {
               if (known[group.name] case final Map<String, Object?> items)
                 group: {
                   for (final MapEntry(:key, :value) in items.entries)
-                    if (value case [final String print, final int time])
-                      key: KnownItem(print, time),
+                    if (value case [
+                      final String print,
+                      final int time,
+                      ...final rest,
+                    ])
+                      key: KnownItem(print, time, rest.firstOrNull as String?),
                 },
         },
         seenDeletion: json['deletion'] as String?,
+        leads: json['leads'] == true,
       );
     } catch (error) {
       debugPrint('Ignoring unreadable sync state: $error');
-      return const StoredSync(on: false);
+      return StoredSync(on: false, groups: SyncGroup.defaults);
     }
   }
 
@@ -86,10 +100,11 @@ class StoredSync {
         for (final MapEntry(:key, :value) in known.entries)
           key.name: {
             for (final item in value.entries)
-              item.key: [item.value.print, item.value.time],
+              item.key: [item.value.print, item.value.time, ?item.value.from],
           },
       },
       'deletion': ?seenDeletion,
+      if (leads) 'leads': true,
     }),
   );
 }
@@ -101,15 +116,58 @@ Future<void> writeSyncOwner(SharedPreferences prefs, String? userId) =>
     ? prefs.remove(_ownerKey)
     : prefs.setString(_ownerKey, userId);
 
+/// Lets this computer's shared settings follow [userId] from now on. An
+/// account they followed before goes on with [SyncGroup.people] alone, and
+/// does not take the lead back by itself.
+Future<void> takeSyncLead(SharedPreferences prefs, String userId) async {
+  await writeSyncOwner(prefs, userId);
+  for (final key in _stateKeys(prefs).toList()) {
+    final other = key.substring(_statePrefix.length + 1);
+    final stored = StoredSync.read(prefs, other);
+    if (other == userId || stored == null || !stored.leads) continue;
+    await stored
+        .copyWith(
+          leads: false,
+          known: {SyncGroup.people: ?stored.known[SyncGroup.people]},
+        )
+        .save(prefs, other);
+  }
+}
+
+Iterable<String> _stateKeys(SharedPreferences prefs) =>
+    prefs.getKeys().where((key) => key.startsWith('$_statePrefix:'));
+
+/// Everything stored about syncing here, for [restoreSyncMemory].
+Map<String, Object?> readSyncMemory(SharedPreferences prefs) => {
+  _ownerKey: prefs.get(_ownerKey),
+  for (final key in _stateKeys(prefs)) key: prefs.get(key),
+};
+
+void restoreSyncMemory(SharedPreferences prefs, Map<String, Object?> memory) {
+  for (final key in _stateKeys(prefs).toList()) {
+    if (!memory.containsKey(key)) writePref(prefs, key, null);
+  }
+  for (final MapEntry(:key, :value) in memory.entries) {
+    writePref(prefs, key, value);
+  }
+}
+
 /// Forgets that [userId] synced here. Has to happen before the account's
 /// settings are removed: their absence would otherwise look like a change
 /// and reset them everywhere.
 ///
-/// In a browser the settings that came with the account go too. They can
-/// name rooms and sites, and the browser may be somebody else's.
-Future<void> forgetSync(SharedPreferences prefs, String userId) async {
+/// In a [browser] the settings that came with the account go too, also when
+/// its sync was switched off by now. They can name rooms and sites, and the
+/// browser may be somebody else's.
+Future<void> forgetSync(
+  SharedPreferences prefs,
+  String userId, {
+  bool browser = kIsWeb,
+}) async {
+  final leads =
+      readSyncOwner(prefs) == userId ||
+      (StoredSync.read(prefs, userId)?.leads ?? false);
   await prefs.remove('$_statePrefix:$userId');
-  if (readSyncOwner(prefs) != userId) return;
-  await writeSyncOwner(prefs, null);
-  if (kIsWeb) await removeSyncedSettings(prefs);
+  if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
+  if (browser && leads) await removeSyncedSettings(prefs);
 }

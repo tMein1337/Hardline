@@ -48,12 +48,19 @@ class _Server {
   final data = <String, Map<String, Object?>>{};
   int writes = 0;
   Object? refuse;
+
+  /// The type of account data it does not take, if any.
+  String? refuseType;
 }
 
 class _Client extends FakeMatrixClient {
   _Client(this.server, {super.me = _me});
 
   final _Server server;
+  bool started = true;
+
+  @override
+  String? get prevBatch => started ? 's1' : null;
 
   @override
   Future<void> setAccountData(
@@ -63,6 +70,9 @@ class _Client extends FakeMatrixClient {
   ) async {
     await Future<void>.delayed(Duration.zero);
     if (server.refuse case final error?) throw error;
+    if (server.refuseType == type) {
+      throw MatrixException.fromJson({'errcode': 'M_TOO_LARGE', 'error': ''});
+    }
     server.writes++;
     server.data[type] = jsonDecode(jsonEncode(body)) as Map<String, Object?>;
   }
@@ -86,6 +96,7 @@ class _Computer {
     int key = 7,
     Zone? sharing,
     SharedPreferences? sharedPrefs,
+    bool synced = true,
   }) {
     final zone =
         sharing ??
@@ -105,6 +116,7 @@ class _Computer {
         prefs = sharedPrefs;
       }
       final client = _Client(server, me: me)..syncDown();
+      if (synced) client.synced();
       final container = ProviderContainer(
         overrides: [
           prefsProvider.overrideWithValue(prefs),
@@ -168,6 +180,7 @@ void main() {
     bool verified = true,
     int key = 7,
     _Computer? sharing,
+    bool synced = true,
   }) async {
     final c = await _Computer.start(
       server,
@@ -177,6 +190,7 @@ void main() {
       key: key,
       sharing: sharing?._zone,
       sharedPrefs: sharing?.prefs,
+      synced: synced,
     );
     running.add(c);
     return c;
@@ -438,7 +452,8 @@ void main() {
     server = _Server();
     final work = await computer(me: _work, sharing: a);
     await work.turnOn(useCopy: true);
-    expect(work.state.peopleOnly, _me);
+    expect(work.state.peopleOnly, isTrue);
+    expect(work.state.leader, _me);
     expect(server.data.keys, [SyncGroup.people.type]);
   });
 
@@ -525,5 +540,258 @@ void main() {
     await a.turnOn(useCopy: true);
     await a.run(() => forgetSync(a.prefs, _work));
     expect(a.prefs.getString('settings_sync_owner_v1'), _me);
+  });
+
+  test('a group the homeserver refuses does not hold up the others', () async {
+    server.refuseType = SyncGroup.appearance.type;
+    final a = await computer(settings: {'emoji_skin_tone_v1': 3});
+    await a.turnOn(useCopy: true);
+    expect(a.state.problem, SyncProblem.refused);
+    expect(server.data.keys, contains(SyncGroup.chat.type));
+    expect(server.data.keys, contains(SyncGroup.people.type));
+  });
+
+  test('another account takes the lead only when told to', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    server = _Server();
+    final work = await computer(me: _work, sharing: a);
+    await work.turnOn(useCopy: true);
+
+    await a.run(() => deleteAccountSettings(a.prefs, _me));
+    await work.update();
+    expect(work.state.peopleOnly, isTrue);
+    expect(work.state.leader, isNull);
+    expect(server.data.keys, [SyncGroup.people.type]);
+
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    expect(work.state.peopleOnly, isFalse);
+    expect(server.data.keys, contains(SyncGroup.chat.type));
+  });
+
+  test('an account that lost the lead does not take it back', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final work = await computer(me: _work, sharing: a);
+    await work.run(() => work.sync.turnOn(useCopy: true, lead: true));
+    await work.run(work.sync.turnOff);
+    await a.update();
+    expect(a.state.on, isTrue);
+    expect(a.state.peopleOnly, isTrue);
+  });
+
+  test('a stale controller does not bring an old value back', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    expect(a.chatPrefs.notify, isTrue);
+    // What another window stored, unknown to this one's controller.
+    await a.run(
+      () => SharedPreferencesStorePlatform.instance.setValue(
+        'String',
+        'flutter.chat_prefs_v1',
+        jsonEncode({...a.chatPrefs.toJson(), 'notify': false}),
+      ),
+    );
+    await a.run(a.sync.refresh);
+    expect(a.chatPrefs.notify, isFalse);
+  });
+
+  test('sends nothing from what was stored before the first sync', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final settings = {for (final k in a.prefs.getKeys()) k: a.prefs.get(k)!};
+    a.stop();
+    running.remove(a);
+
+    final again = await computer(
+      settings: {...settings, 'emoji_skin_tone_v1': 5},
+      synced: false,
+    );
+    final writes = server.writes;
+    await again.run(again.sync.refresh);
+    expect(server.writes, writes);
+    expect(again.state.problem, SyncProblem.waiting);
+    again.client.synced();
+    await again.update();
+    expect(server.writes, greaterThan(writes));
+    expect(again.state.problem, isNull);
+  });
+
+  test('joining hands nothing of its own to the other computers', () async {
+    final a = await computer(
+      settings: {'security_prefs_v1': '{"trustedSites":{"a.org":1}}'},
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'security_prefs_v1': '{"trustedSites":{"c.org":1}}',
+        'emoji_skin_tone_v1': 2,
+        'pinned_dms_v1:$_me': ['!dm:example.org'],
+      },
+    );
+    expect(await b.run(b.sync.differs), isTrue);
+    await b.turnOn(useCopy: true);
+    await a.update();
+    for (final c in [a, b]) {
+      final json = jsonDecode(c.prefs.getString('security_prefs_v1')!) as Map;
+      expect(json['trustedSites'], {'a.org': 1});
+      expect(c.prefs.getInt('emoji_skin_tone_v1'), isNull);
+      expect(c.prefs.getStringList('pinned_dms_v1:$_me'), isNull);
+    }
+    await b.run(b.sync.undo);
+    expect(b.prefs.getString('security_prefs_v1'), contains('c.org'));
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(b.prefs.getStringList('pinned_dms_v1:$_me'), ['!dm:example.org']);
+  });
+
+  test('"Use this computer\'s" can be taken back everywhere', () async {
+    final a = await computer(
+      settings: {
+        'chat_prefs_v1': '{"notify":false}',
+        'security_prefs_v1': '{"trustedSites":{"a.org":1}}',
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {
+        'emoji_skin_tone_v1': 2,
+        'security_prefs_v1': '{"trustedSites":{"c.org":1}}',
+      },
+    );
+    await b.turnOn(useCopy: false);
+    await a.update();
+    expect(a.prefs.getString('security_prefs_v1'), contains('c.org'));
+    expect(a.prefs.getString('security_prefs_v1'), isNot(contains('a.org')));
+
+    server.refuse = Exception('offline');
+    await expectLater(b.run(b.sync.undo), throwsException);
+    expect(b.sync.canUndo, isTrue);
+    server.refuse = null;
+    await b.run(b.sync.undo);
+    await a.update();
+    expect(b.state.on, isFalse);
+    expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+    expect(a.chatPrefs.notify, isFalse);
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), isNull);
+    expect(a.prefs.getString('security_prefs_v1'), contains('a.org'));
+    expect(a.prefs.getString('security_prefs_v1'), isNot(contains('c.org')));
+  });
+
+  test('a group switched on can be undone alone', () async {
+    final a = await computer(settings: {'app_hotkeys_v1': '{"a":1}'});
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    expect(a.sync.canUndo, isFalse, reason: 'nothing was replaced');
+
+    final b = await computer(settings: {'app_hotkeys_v1': '{"b":1}'});
+    await b.turnOn(useCopy: true);
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
+    await b.run(b.sync.undo);
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
+    expect(b.state.on, isTrue);
+    expect(b.state.groups, isNot(contains(SyncGroup.hotkeys)));
+  });
+
+  test('what to sync is remembered while sync is off', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.appearance, false));
+    await a.run(a.sync.turnOff);
+    await a.turnOn(useCopy: true);
+    expect(a.state.groups, isNot(contains(SyncGroup.appearance)));
+  });
+
+  test('a deletion that failed halfway can be tried again', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    server.refuseType = SyncGroup.chat.type;
+    await expectLater(
+      a.run(a.sync.deleteCopy),
+      throwsA(isA<MatrixException>()),
+    );
+    expect(a.state.on, isFalse);
+    expect(a.state.hasCopy, isTrue);
+    server.refuseType = null;
+    await a.run(a.sync.deleteCopy);
+    expect(a.state.hasCopy, isFalse);
+  });
+
+  test('a background chosen after a picture travels, without its path', () {
+    final items = {
+      'dots': {'kind': 'dots', 'image': '/home/me/a.png', 'dim': 0.1},
+      'image': {'kind': 'image', 'image': '/home/me/a.png', 'dim': 0.1},
+    };
+    SharedPreferences.setMockInitialValues({});
+    return SharedPreferences.getInstance().then((prefs) async {
+      await prefs.setString(
+        'chat_backgrounds_v1',
+        jsonEncode({'overrides': items}),
+      );
+      final read = readSyncItems(prefs, SyncGroup.appearance, _me);
+      expect(read['chat_backgrounds_v1/overrides/dots'], {
+        'kind': 'dots',
+        'dim': 0.1,
+      });
+      expect(read['chat_backgrounds_v1/overrides/image'], kStaysHere);
+    });
+  });
+
+  test('two computers that began at the same time agree in the end', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await a.turnOn(useCopy: true);
+    await b.turnOn(useCopy: true);
+    for (var i = 0; i < 2; i++) {
+      await a.update();
+      await b.update();
+    }
+    final writes = server.writes;
+    await a.update();
+    await b.update();
+    expect(
+      a.prefs.getInt('emoji_skin_tone_v1'),
+      b.prefs.getInt('emoji_skin_tone_v1'),
+    );
+    expect(server.writes, writes);
+  });
+
+  test('a value stored differently here is not fought over', () {
+    const copy = {'emoji_skin_tone_v1': SyncEntry(3, 50)};
+    for (final here in [2, 4]) {
+      final merge = mergeSettings(
+        group: SyncGroup.chat,
+        local: {'emoji_skin_tone_v1': here},
+        known: {
+          'emoji_skin_tone_v1': KnownItem(
+            fingerprint(here),
+            50,
+            fingerprint(3),
+          ),
+        },
+        copy: copy,
+        now: 100,
+      );
+      expect(merge.apply, isEmpty);
+      expect(merge.upload, isFalse);
+    }
+  });
+
+  test('a browser forgets the settings even with sync off by then', () async {
+    final a = await computer(
+      settings: {'security_prefs_v1': '{"trustedSites":{"a.org":1}}'},
+    );
+    await a.turnOn(useCopy: true);
+    await a.run(a.sync.turnOff);
+    await a.run(() => forgetSync(a.prefs, _me, browser: true));
+    expect(a.prefs.getString('security_prefs_v1'), isNull);
+  });
+
+  test('what a newer Hardline wrote is not replaced', () async {
+    final newer = {'v': 2, 'key': 'key7', 'more': true};
+    server.data[SyncGroup.chat.type] = newer;
+    final a = await computer();
+    await a.turnOn(useCopy: false);
+    expect(server.data[SyncGroup.chat.type], newer);
+    expect(a.state.problem, SyncProblem.outdated);
   });
 }

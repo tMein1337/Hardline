@@ -27,10 +27,14 @@ class SyncEntry {
 /// The setting was changed here since if its fingerprint is another one now.
 @immutable
 class KnownItem {
-  const KnownItem(this.print, this.time);
+  const KnownItem(this.print, this.time, [this.from]);
 
   final String print;
   final int time;
+
+  /// The fingerprint of the copy's value this one was taken from. Another
+  /// one than [print] when a controller here stores that value differently.
+  final String? from;
 }
 
 /// The time of a setting that was found, not changed: older than any change.
@@ -60,6 +64,12 @@ class SyncMerge {
 ///
 /// A setting nobody has compared yet ([known] lacks it) gives way to the
 /// copy: this computer has only just joined in, or has just learned of it.
+/// On joining that goes for entries the copy does not have, too: they are
+/// removed here, not handed to the other computers.
+///
+/// Two values with the same time, both found when sync was switched on in
+/// two places at once, are settled by their fingerprints, so that every
+/// computer picks the same one.
 ///
 /// Anything in [copy] that this version does not know stays in it, so an
 /// older Hardline does not undo what a newer one stored.
@@ -73,6 +83,7 @@ SyncMerge mergeSettings({
   final apply = <String, Object?>{};
   final next = {...copy};
   final nextKnown = {...known};
+  final joining = known.isEmpty && copy.isNotEmpty;
   var upload = false;
   for (final MapEntry(key: id, :value) in local.entries) {
     final before = known[id];
@@ -87,16 +98,27 @@ SyncMerge mergeSettings({
       _ => max(now, before.time + 1),
     };
     final theirs = copy[id];
-    if (theirs != null && theirs.time > time) {
-      if (!fitsItem(id, theirs.value)) continue;
-      nextKnown[id] = KnownItem(fingerprint(theirs.value), theirs.time);
-      if (fingerprint(theirs.value) != print) apply[id] = theirs.value;
+    if (joining && theirs == null && isMapEntry(id)) {
+      nextKnown[id] = KnownItem(fingerprint(null), _found);
+      apply[id] = null;
       continue;
     }
-    if (theirs == null && before == null && value == null) continue;
+    var tieIsOurs = false;
+    if (theirs != null && theirs.time >= time) {
+      final their = fingerprint(theirs.value);
+      final settledBefore = before?.print == print && before?.from == their;
+      if (theirs.time == time && (their == print || settledBefore)) continue;
+      if (!fitsItem(id, theirs.value)) continue;
+      if (theirs.time > time || their.compareTo(print) > 0) {
+        nextKnown[id] = KnownItem(their, theirs.time, their);
+        if (their != print) apply[id] = theirs.value;
+        continue;
+      }
+      tieIsOurs = true;
+    }
     final settled = max(time, _found);
     nextKnown[id] = KnownItem(print, settled);
-    if (theirs == null || theirs.time < settled) {
+    if (theirs == null || theirs.time < settled || tieIsOurs) {
       next[id] = SyncEntry(value, settled);
       upload = true;
     }
@@ -104,24 +126,37 @@ SyncMerge mergeSettings({
   return SyncMerge(apply: apply, copy: next, known: nextKnown, upload: upload);
 }
 
-/// Makes [local] the synced copy, whatever is in it now.
-SyncMerge replaceCopy({
+/// What this computer has to remember for [local] to win over whatever is in
+/// the synced [copy] at the next [mergeSettings].
+Map<String, KnownItem> claimSettings({
   required Map<String, Object?> local,
   required Map<String, SyncEntry> copy,
   required int now,
 }) {
-  // Later than everything the other computers have seen.
-  final time = copy.values.fold(now, (t, e) => max(t, e.time + 1));
-  final next = {...copy};
-  final known = <String, KnownItem>{};
-  for (final MapEntry(key: id, :value) in local.entries) {
-    known[id] = KnownItem(fingerprint(value), time);
-    if (value == kStaysHere) continue;
-    if (value == null && !copy.containsKey(id)) continue;
-    next[id] = SyncEntry(value, time);
-  }
-  return SyncMerge(apply: const {}, copy: next, known: known, upload: true);
+  final time = _after(copy, now);
+  return {
+    for (final MapEntry(key: id, :value) in local.entries)
+      id: KnownItem(fingerprint(value), time),
+  };
 }
+
+/// [old] once more, as a change to [current] that the other computers take
+/// over. Settings [old] did not have go back to their default.
+Map<String, SyncEntry> restoreCopy({
+  required Map<String, SyncEntry> old,
+  required Map<String, SyncEntry> current,
+  required int now,
+}) {
+  final time = _after(current, now);
+  return {
+    for (final id in {...old.keys, ...current.keys})
+      id: SyncEntry(old[id]?.value, time),
+  };
+}
+
+/// Later than everything the other computers have seen in [copy].
+int _after(Map<String, SyncEntry> copy, int now) =>
+    copy.values.fold(now, (t, e) => max(t, e.time + 1));
 
 /// [items] as the text that is encrypted.
 String encodeCopy(

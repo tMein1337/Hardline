@@ -24,14 +24,14 @@ class _FakeSync extends SettingsSync {
   SettingsSyncState build() => initial;
 
   @override
-  Future<bool> differs() async => different;
+  Future<bool> differs({bool lead = false}) async => different;
 
   @override
   bool get canUndo => true;
 
   @override
-  Future<void> turnOn({required bool useCopy}) async {
-    calls.add('on $useCopy');
+  Future<void> turnOn({required bool useCopy, bool lead = false}) async {
+    calls.add('on $useCopy${lead ? ' lead' : ''}');
     state = SettingsSyncState(
       verified: true,
       on: true,
@@ -129,9 +129,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(sync.calls, isEmpty);
     expect(find.text("Use this computer's"), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_sync_ask_cancel')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, isEmpty);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_sync_ask_no')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['on false']);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(sync.calls.last, 'undo');
+  });
+
+  testWidgets('a second account can be made the one to follow', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        on: true,
+        groups: {SyncGroup.people},
+        peopleOnly: true,
+        leader: '@a:example.org',
+      ),
+    );
+    await show(tester, sync);
+    expect(find.textContaining('@a:example.org'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings_sync_lead')));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['on true lead']);
+  });
+
+  testWidgets('a copy left behind can be deleted with sync off', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      _FakeSync(const SettingsSyncState(verified: true, hasCopy: true)),
+    );
+    expect(find.byKey(const Key('settings_sync_delete')), findsOneWidget);
   });
 
   testWidgets('the question after signing in: both answers', (tester) async {

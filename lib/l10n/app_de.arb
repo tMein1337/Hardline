@@ -2470,7 +2470,7 @@
   "syncStarting": "Aktuell.",
   "syncWaiting": "Wartet auf deinen Homeserver.",
   "syncRefused": "Dein Homeserver hat die Einstellungen nicht angenommen.",
-  "syncFollowsOther": "Nur angepinnte Chats und Personen. Der Rest folgt hier {account}.",
+  "syncFollowsOther": "Themes, Chat und Anrufe folgen hier {account}.",
   "whatToSync": "Was abgeglichen wird",
   "syncAppearanceHint": "Themes, Layout, Hintergründe, Sprache",
   "chatAndNotifications": "Chat und Benachrichtigungen",
@@ -2493,5 +2493,12 @@
   "useSynced": "Verwenden",
   "syncedSettingsInUse": "Abgeglichene Einstellungen aktiv.",
   "syncStaysOff": "Der Abgleich bleibt hier aus.",
-  "turnOnSync": "Einschalten"
+  "turnOnSync": "Einschalten",
+  "syncAllSettings": "Nur angepinnte Chats und Personen",
+  "syncFollowsNobody": "Themes, Chat und Anrufe bleiben auf diesem Computer.",
+  "useThisAccount": "Dieses Konto verwenden",
+  "syncOutdated": "Einige Einstellungen brauchen ein neueres Hardline.",
+  "useThisComputersHint": "„Die von diesem Computer“ ersetzt sie stattdessen auf deinen anderen Computern.",
+  "thisComputersInUse": "Einstellungen dieses Computers gelten jetzt überall.",
+  "couldNotUndoSync": "Rückgängig nicht möglich: {error}"
 }

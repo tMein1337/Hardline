@@ -41,6 +41,11 @@ enum SyncGroup {
 
   const SyncGroup({this.onByDefault = true});
 
+  static final Set<SyncGroup> defaults = {
+    for (final group in values)
+      if (group.onByDefault) group,
+  };
+
   final bool onByDefault;
 
   /// The account data type the group is stored under. The name is part of
@@ -295,19 +300,16 @@ Map<String, Object?> readSyncItems(
   return items;
 }
 
-Object? _orStays(Object? value) =>
-    value is Map && value['image'] is String ? kStaysHere : value;
-
-/// Whether [id] is an item of [group] that this version knows. Anything else
-/// came from a newer Hardline and is passed on untouched.
-bool knowsItem(SyncGroup group, String id) {
-  if (_whole[group]?.contains(id) ?? false) return true;
-  final parts = _split(id);
-  if (parts == null) return false;
-  final (key, field, entry) = parts;
-  if (!(_fields[group]?[key]?.contains(field) ?? false)) return false;
-  return _maps.contains('$key/$field') == (entry != null);
+/// A picture as chat background stays. Any other background travels, without
+/// the path of a picture chosen before it.
+Object? _orStays(Object? value) {
+  if (value is! Map || value['image'] is! String) return value;
+  if (value['kind'] == ChatBackdrop.image.name) return kStaysHere;
+  return {...value}..remove('image');
 }
+
+/// Whether [id] is one entry of a map, such as one trusted site.
+bool isMapEntry(String id) => _split(id)?.$3 != null;
 
 /// Whether [value] is of a type this item can hold.
 bool fitsItem(String id, Object? value) {

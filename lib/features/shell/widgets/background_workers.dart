@@ -29,6 +29,15 @@ import '../../accounts/account_windows.dart';
 import '../../settings/sync/settings_sync.dart';
 import '../../settings/sync/settings_sync_ui.dart';
 import '../chat_windows.dart';
+import '../floating/first_start_tour.dart';
+
+/// Whether to ask about synced settings now: not over the first-start tour,
+/// which often runs just then.
+final _askAboutSyncProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(settingsSyncProvider.select((s) => s.ask)) &&
+      ref.watch(tourProvider) == null,
+);
 
 /// The work that has to happen whether or not anyone is looking at it.
 ///
@@ -96,7 +105,8 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.watch(keptSettingsRestorerProvider);
     // Keeps the settings the same on this account's computers, and asks once
     // when it finds some that this computer does not use.
-    ref.listen(settingsSyncProvider.select((s) => s.ask), (_, ask) {
+    ref.watch(settingsSyncOnResumeProvider);
+    ref.listen(_askAboutSyncProvider, (_, ask) {
       if (ask) unawaited(askAboutSyncedSettings(context, ref));
     });
     // The share hotkey could not tell what to share: ask here.

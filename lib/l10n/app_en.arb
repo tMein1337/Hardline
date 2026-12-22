@@ -4850,7 +4850,7 @@
   "syncStarting": "Up to date.",
   "syncWaiting": "Waiting for your homeserver.",
   "syncRefused": "Your homeserver did not accept the settings.",
-  "syncFollowsOther": "Only pinned chats and people. The rest follows {account} here.",
+  "syncFollowsOther": "Themes, chat and calls follow {account} here.",
   "@syncFollowsOther": {
     "placeholders": {
       "account": {}
@@ -4894,5 +4894,17 @@
   "useSynced": "Use synced",
   "syncedSettingsInUse": "Synced settings in use.",
   "syncStaysOff": "Sync stays off here.",
-  "turnOnSync": "Turn on"
+  "turnOnSync": "Turn on",
+  "syncAllSettings": "Only pinned chats and people",
+  "syncFollowsNobody": "Themes, chat and calls stay on this computer.",
+  "useThisAccount": "Use this account",
+  "syncOutdated": "Some settings need a newer Hardline.",
+  "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
+  "thisComputersInUse": "This computer's settings in use everywhere.",
+  "couldNotUndoSync": "Could not undo: {error}",
+  "@couldNotUndoSync": {
+    "placeholders": {
+      "error": {}
+    }
+  }
 }
