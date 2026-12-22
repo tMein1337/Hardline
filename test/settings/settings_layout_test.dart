@@ -78,8 +78,13 @@ void main() {
       // The same row as every other fold in the settings.
       expect(find.byType(SettingsMoreHeader), findsOneWidget);
 
+      final switchAt = tester.getTopLeft(find.byType(CompactSwitch));
+
       await tester.tap(find.text('More'));
       await tester.pump();
+
+      // Unfolding leaves the switch where it was.
+      expect(tester.getTopLeft(find.byType(CompactSwitch)), switchAt);
 
       expect(find.text('The long explanation.'), findsOneWidget);
       expect(value, isFalse);
