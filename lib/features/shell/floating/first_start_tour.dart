@@ -321,6 +321,9 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   void initState() {
     super.initState();
     _targets = ref.read(tourTargetsProvider.notifier);
+    // Built again with the tour running (the window was the phone layout for
+    // a while, say): no step changes, but the keyboard is the tour's again.
+    if (ref.read(tourProvider) != null) _moveFocus();
   }
 
   @override
@@ -337,7 +340,15 @@ class _TourLayerState extends ConsumerState<TourLayer> {
   FocusNode? _returnTo;
 
   void _onStep(TourStep? previous, TourStep? step) {
-    if (previous == null) _returnTo = FocusManager.instance.primaryFocus;
+    if (previous == null) {
+      // The shell's own, not the whole app's: started from the settings, the
+      // focus is still on that page, which is closing.
+      _returnTo = FocusScope.of(context, createDependency: false).focusedChild;
+    }
+    _moveFocus();
+  }
+
+  void _moveFocus() {
     // After the frame: the chat gives up or takes back its focus in it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

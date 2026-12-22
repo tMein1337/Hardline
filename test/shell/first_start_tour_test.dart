@@ -31,7 +31,12 @@ const _tourKey = 'first_start_tour_v1';
 void main() {
   late FakeMatrixClient client;
 
+  // Off: the phone layout has taken the shell's place.
+  late ValueNotifier<bool> shellShown;
+
   setUp(() {
+    shellShown = ValueNotifier(true);
+    addTearDown(shellShown.dispose);
     client = FakeMatrixClient();
     client.addRoom(_space, name: 'Games', space: true);
     client.addRoom(_inSpace, name: 'Lobby');
@@ -76,7 +81,13 @@ void main() {
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
             home: Scaffold(
-              body: AppShortcuts(child: FloatingShell(layout: layout)),
+              body: AppShortcuts(
+                child: ValueListenableBuilder(
+                  valueListenable: shellShown,
+                  builder: (_, shown, _) =>
+                      shown ? FloatingShell(layout: layout) : const SizedBox(),
+                ),
+              ),
             ),
           ),
         ),
@@ -409,6 +420,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(tourProvider), isNull);
       expect(focus().hasFocus, isTrue);
+
+      // Started from a page over the shell, as from the settings.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Material(child: TextField(autofocus: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      expect(focus().hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
+      expect(focus().hasFocus, isTrue);
+    });
+
+    testWidgets('has the keyboard when built with a step already running', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(tourProvider.notifier).start();
+      await tester.pumpAndSettle();
+      shellShown.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tour_next')), findsNothing);
+      shellShown.value = true;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tour_next')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), isNull);
     });
 
     testWidgets('a portrait window brings the room card out for it', (
