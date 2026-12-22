@@ -529,6 +529,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await _changeTo(() => _isOn, (key) async {
       hasKey = key != null;
       if (key == null) return;
+      _stopped = false;
       await _reload();
       final groups = _groups;
       final allowed = _allowed(groups, lead: lead);
@@ -698,6 +699,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Stops here; the copy and the other computers go on. The settings that
   /// were replaced can still be brought back.
   Future<void> turnOff() => _changeTo(() => !_isOn, (key) async {
+    _stopped = false;
     await _stop();
     await _compare(key);
   });

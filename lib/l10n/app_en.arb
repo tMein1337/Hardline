@@ -4967,7 +4967,7 @@
   "sharedSettings": "Themes, chat, privacy and calls",
   "askAgainDeleted": "The synced copy was deleted, and there is a new one now.",
   "askAgainKeys": "Your encryption keys were renewed, and another computer synced first.",
-  "useSyncedRemoves": "Entries the copy does not have, such as pins or trusted sites, are removed here.",
+  "useSyncedRemoves": "Entries the copy does not have, such as pins, chat backgrounds or trusted sites, are removed here.",
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
   "couldNotKeepSettings": "Could not encrypt the settings of {account}, so it is still signed in. To log out without them, leave the box unticked.",

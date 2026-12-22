@@ -64,7 +64,8 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   /// False: they did not arrive, and sync stays on for them.
   Future<bool> _sentOrAsked(SettingsSync sync, [SyncGroup? group]) async {
     final sent = await sync.flush(group: group);
-    if (!mounted) return false;
+    // The settings were closed meanwhile. It was switched off all the same.
+    if (!mounted) return true;
     // Off, a browser still does not keep them for good.
     final resets = group == null && ref.read(settingsSyncProvider).resets;
     if (sent && !resets) return true;
@@ -501,9 +502,7 @@ Future<bool?> _ask(
               l10n.useSyncedReplacesGroup(_labels(both)),
             if (asked.intersection(copies) case final both
                 when both.isNotEmpty) ...[
-              if (both.contains(SyncGroup.people) ||
-                  both.contains(SyncGroup.privacy))
-                l10n.useSyncedRemoves,
+              if (both.any(hasEntries)) l10n.useSyncedRemoves,
               l10n.useSyncedUndo,
             ],
             if (asked.difference(copies) case final rest when rest.isNotEmpty)

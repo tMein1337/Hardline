@@ -531,6 +531,14 @@ Object? _orStays(Object? value) {
 @visibleForTesting
 bool isMapField(String name) => _maps.contains(name);
 
+/// Whether joining [group] can remove something here: an entry the copy does
+/// not have.
+bool hasEntries(SyncGroup group) => {
+  for (final MapEntry(:key, :value)
+      in (_fields[group] ?? const <String, List<String>>{}).entries)
+    for (final field in value) '$key/$field',
+}.any((id) => _maps.contains(id) && !_creations.contains(id));
+
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 

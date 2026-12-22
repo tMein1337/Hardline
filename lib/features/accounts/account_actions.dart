@@ -429,18 +429,22 @@ class AccountActions extends Notifier<AccountActionState> {
   /// long enough to send the logout — otherwise the account would disappear
   /// from this machine while remaining a live session on the homeserver, which
   /// is precisely the thing someone signing out is trying to prevent.
-  Future<void> signOutOther(
+  ///
+  /// False when the settings were to be kept and could not be encrypted: it
+  /// is still signed in then, with all of them.
+  Future<bool> signOutOther(
     String storageKey, {
     bool keepSettings = false,
   }) async {
-    if (state.busy) return;
+    if (state.busy) return true;
     if (ref.read(activeClientProvider).storageKey == storageKey) {
-      return signOutActive(keepSettings: keepSettings);
+      await signOutActive(keepSettings: keepSettings);
+      return true;
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
-    if (entry == null) return;
+    if (entry == null) return true;
     // Being logged out and deleted already (`browser_session.dart`).
-    if (kIsWeb && accountIsLeaving(storageKey)) return;
+    if (kIsWeb && accountIsLeaving(storageKey)) return true;
 
     state = AccountActionState(
       busy: true,
@@ -465,11 +469,8 @@ class AccountActions extends Notifier<AccountActionState> {
       }
       // Nothing was encrypted, and nothing is lost yet.
       if (keepSettings && !settled) {
-        state = AccountActionState(
-          keepsClient: true,
-          error: l10n.couldNotKeepSettings(entry.label),
-        );
-        return;
+        state = const AccountActionState();
+        return false;
       }
       // Whatever happened above, nothing plain is left behind.
       if (!settled) {
@@ -482,6 +483,7 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
+    return true;
   }
 
   /// Keeps the signing-out account's settings encrypted, or deletes them.

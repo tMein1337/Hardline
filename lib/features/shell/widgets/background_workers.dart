@@ -55,9 +55,10 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     final session = ref.read(settingsSyncProvider.notifier).session;
     // It ends without anybody here having done something.
     ref.listen(settingsSyncProvider, (before, now) {
-      if (now.stopped && before?.stopped != true && !now.ask) {
-        sayThatSyncStopped(context, now);
-      }
+      if (!now.stopped || (before?.stopped ?? false)) return;
+      // What was answered before does not count any more.
+      _asked = null;
+      if (!now.ask) sayThatSyncStopped(context, now);
     });
     if (ask && free && _asked != session) {
       _asked = session;

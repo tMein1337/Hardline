@@ -445,13 +445,18 @@ class _AccountRow extends ConsumerWidget {
             userId: entry.userId,
             account: entry.label,
           );
-          if (choice == null) return;
-          await ref
+          if (choice == null || !context.mounted) return;
+          final messenger = ScaffoldMessenger.of(context);
+          final done = await ref
               .read(accountActionsProvider.notifier)
               .signOutOther(
                 entry.storageKey,
                 keepSettings: choice.keepSettings,
               );
+          if (done) return;
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.couldNotKeepSettings(entry.label))),
+          );
         }
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),

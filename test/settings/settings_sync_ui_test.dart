@@ -57,9 +57,11 @@ class _FakeSync extends SettingsSync {
   }
 
   bool arrives = true;
+  Completer<bool>? flushes;
 
   @override
-  Future<bool> flush({SyncGroup? group}) async => arrives;
+  Future<bool> flush({SyncGroup? group}) async =>
+      await flushes?.future ?? arrives;
 
   @override
   Future<void> turnOff() async {
@@ -824,6 +826,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('when you log out'), findsOneWidget);
     await tester.tap(find.text('Turn off'));
+    await tester.pumpAndSettle();
+    expect(sync.calls, ['off']);
+  });
+
+  testWidgets('switches off although the settings are closed meanwhile', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        on: true,
+        groups: {SyncGroup.chat},
+      ),
+    )..flushes = Completer();
+    final page = ValueNotifier(true);
+    addTearDown(page.dispose);
+    await show(
+      tester,
+      sync,
+      child: ValueListenableBuilder(
+        valueListenable: page,
+        builder: (_, open, _) =>
+            open ? const SettingsSyncSection() : const SizedBox(),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pump();
+    page.value = false;
+    await tester.pump();
+    sync.flushes!.complete(false);
     await tester.pumpAndSettle();
     expect(sync.calls, ['off']);
   });

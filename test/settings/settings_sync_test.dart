@@ -1998,6 +1998,11 @@ void main() {
     await b.run(b.sync.turnOff);
     await b.update();
     expect(b.state.ask, isFalse);
+
+    // Switched off by hand later, it did not end by itself.
+    await b.turnOn(useCopy: true);
+    await b.run(b.sync.turnOff);
+    expect(b.state.stopped, isFalse);
   });
 
   test('the last change is one of what is synced here', () async {
@@ -2010,5 +2015,14 @@ void main() {
       await b.run(() => b.sync.setGroup(group, false));
     }
     expect(b.state.changedAt, isNull);
+  });
+
+  test('knows which groups can lose entries when joining', () {
+    expect(SyncGroup.values.where(hasEntries), {
+      SyncGroup.appearance,
+      SyncGroup.chat,
+      SyncGroup.privacy,
+      SyncGroup.people,
+    });
   });
 }

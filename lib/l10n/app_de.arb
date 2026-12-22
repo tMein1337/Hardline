@@ -2533,7 +2533,7 @@
   "sharedSettings": "Themes, Chat, Datenschutz und Anrufe",
   "askAgainDeleted": "Die abgeglichene Kopie wurde gelöscht, inzwischen gibt es eine neue.",
   "askAgainKeys": "Deine Verschlüsselungsschlüssel wurden erneuert, und ein anderer Computer hat zuerst abgeglichen.",
-  "useSyncedRemoves": "Einträge, die in der Kopie fehlen, etwa Angepinntes oder vertraute Seiten, werden hier entfernt.",
+  "useSyncedRemoves": "Einträge, die in der Kopie fehlen, etwa Angepinntes, Chat-Hintergründe oder vertraute Seiten, werden hier entfernt.",
   "useSyncedUndo": "Rückgängig machen geht, bis du das Konto wechselst oder Hardline schließt.",
   "turnOff": "Ausschalten",
   "couldNotKeepSettings": "Die Einstellungen von {account} ließen sich nicht verschlüsseln, es ist deshalb noch angemeldet. Zum Abmelden ohne sie das Kästchen leer lassen.",
