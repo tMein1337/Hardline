@@ -460,6 +460,18 @@ class WebPushController extends Notifier<WebPushState> {
     await account.save();
   }
 
+  /// The subscription ended because of [leaving], which signed out. Not a
+  /// rebuild: a change by hand may be waiting for the person.
+  void resubscribe(String leaving) {
+    final browser = ref.read(pushBrowserProvider);
+    final account = _account;
+    if (browser == null || account == null || account.key == leaving) return;
+    account.retryAnew();
+    // A change on its way may have used the old one: again with a sync.
+    account.unsure = true;
+    unawaited(_settle(browser, account));
+  }
+
   WebPushStatus _statusFor(PushBrowser browser, _Account account) =>
       switch (browser.permission) {
         PushPermission.denied => WebPushStatus.blocked,
@@ -796,8 +808,10 @@ Future<void> abandonPush(
 ]) async {
   final browser = container.read(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
-  // Over already, and its pushers with it.
-  if (error is MatrixException && error.error == MatrixError.M_UNKNOWN_TOKEN) {
+  // Over already, and its pushers with it. Not when only the token ran out.
+  if (error is MatrixException &&
+      error.error == MatrixError.M_UNKNOWN_TOKEN &&
+      error.raw['soft_logout'] != true) {
     return;
   }
   try {
@@ -810,7 +824,7 @@ Future<void> abandonPush(
   } catch (error) {
     debugPrint('Could not end the push subscription: $error');
   }
-  container.invalidate(webPushProvider);
+  container.read(webPushProvider.notifier).resubscribe(storageKey);
 }
 
 /// Whether an account outlives its tab. A provider so tests can answer.

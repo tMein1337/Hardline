@@ -121,7 +121,8 @@ every client.
 - Quiet hours and "Do not disturb" do not hold pushes back. Use the device's
   own, such as a Focus.
 - A very long message in a script outside Latin can exceed what push services
-  take, and is then not announced.
+  take, and is then not announced. The same goes for one-to-one calls in rooms
+  without encryption, whose invites carry a lot of technical data.
 
 ## Who sees what
 

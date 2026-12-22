@@ -673,7 +673,14 @@ void main() {
     );
     await c.read(abandon)('never on', Exception('down'));
     expect(browser.p256dh, 'p256dh-1');
-    await c.read(abandon)('other', Exception('down'));
+    await c.read(abandon)(
+      'other',
+      MatrixException.fromJson({
+        'errcode': 'M_UNKNOWN_TOKEN',
+        'error': '',
+        'soft_logout': true,
+      }),
+    );
     await pumpEventQueue();
     expect(client.pushers.keys, ['p256dh-new']);
     expect(c.read(webPushProvider).status, WebPushStatus.on);
@@ -697,6 +704,22 @@ void main() {
       startsWith('https://new.example.org/'),
     );
     expect(c.read(webPushProvider).status, WebPushStatus.on);
+  });
+
+  test('turning on goes on while another account is given up', () async {
+    final (c, push) = await start();
+    await browser.setAccount('other', on: true);
+    client.hold = Completer();
+    final turning = push.turnOn();
+    await pumpEventQueue();
+    await abandonPush(c, 'other', Exception('down'));
+    client.hold!.complete();
+    client.hold = null;
+    await turning;
+    expect(c.read(webPushProvider).status, WebPushStatus.on);
+    client.synced();
+    await pumpEventQueue();
+    expect(client.pushers.keys, ['p256dh-new']);
   });
 
   test('an account whose pusher stayed behind ends the subscription '

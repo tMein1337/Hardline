@@ -28,6 +28,10 @@ const _clicked = 'clicked';
 String _accountEntry(String account) =>
     'push-account/${Uri.encodeComponent(account)}';
 
+/// In localStorage while the subscription is to end: should that fail, the
+/// next account to subscribe does it first.
+const _toEnd = 'hardline.push_end';
+
 String _leftKey(String account) => 'hardline.push_left.$account';
 
 /// A click older than this is not acted on: the page it was meant to open
@@ -237,14 +241,13 @@ class _WebPushBrowser implements PushBrowser {
     final manager = (await _registration).pushManager;
     final bytes = base64Url.decode(base64Url.normalize(key));
     var subscription = await manager.getSubscription().toDart;
-    var replaced = false;
     final current = subscription?.options?.applicationServerKey?.toDart;
+    // For another key, or it could not be ended when it was to.
     if (subscription != null &&
-        current != null &&
-        !listEquals(current.asUint8List(), bytes)) {
-      await subscription.unsubscribe().toDart;
+        (readBrowserValue(_toEnd) != null ||
+            current != null && !listEquals(current.asUint8List(), bytes))) {
+      await _end(subscription);
       subscription = null;
-      replaced = true;
     }
     subscription ??= await manager
         .subscribe(
@@ -254,7 +257,6 @@ class _WebPushBrowser implements PushBrowser {
           ),
         )
         .toDart;
-    if (replaced) _channel.postMessage(null);
     String keyNamed(String name) => base64Url
         .encode(subscription!.getKey(name)!.toDart.asUint8List())
         .replaceAll('=', '');
@@ -307,11 +309,17 @@ class _WebPushBrowser implements PushBrowser {
 
   @override
   Future<void> unsubscribe() async {
+    writeBrowserValue(_toEnd, 'true');
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;
-    if (subscription == null) return;
+    if (subscription == null) return writeBrowserValue(_toEnd, null);
+    await _end(subscription);
+  }
+
+  Future<void> _end(_Subscription subscription) async {
     await subscription.unsubscribe().toDart;
+    writeBrowserValue(_toEnd, null);
     _channel.postMessage(null);
   }
 

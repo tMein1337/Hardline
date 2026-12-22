@@ -64,7 +64,8 @@ abstract interface class PushBrowser {
   Future<bool> setAccount(String account, {required bool on});
 
   /// Ends the subscription, and with it the pushes of every account. Other
-  /// pages of the app hear of it ([ended]).
+  /// pages of the app hear of it ([ended]). Should it fail, the next
+  /// [subscribe] ends it first.
   Future<void> unsubscribe();
 
   /// Fires when another page has ended or replaced the subscription.
