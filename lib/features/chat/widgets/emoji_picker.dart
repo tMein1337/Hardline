@@ -106,14 +106,28 @@ enum _Kind { emoji, stickers }
 class EmojiPicker extends ConsumerStatefulWidget {
   const EmojiPicker({
     super.key,
-    required this.roomId,
+    required String this.roomId,
     required this.onEmoji,
-    required this.onSticker,
+    required ValueChanged<StickerChoice> this.onSticker,
   });
 
-  final String roomId;
+  /// The same card for reacting to a message. The quick reactions take the
+  /// place of the sticker switch, because a sticker can't be a reaction, and
+  /// text the search doesn't know can be sent as it stands: the spec allows
+  /// any text as a reaction, and other clients send words.
+  const EmojiPicker.reaction({super.key, required ValueChanged<String> onReact})
+    : roomId = null,
+      onEmoji = onReact,
+      onSticker = null;
+
+  /// The room whose stickers are on offer; null when picking a reaction.
+  final String? roomId;
   final ValueChanged<String> onEmoji;
-  final ValueChanged<StickerChoice> onSticker;
+
+  /// Null when picking a reaction.
+  final ValueChanged<StickerChoice>? onSticker;
+
+  bool get _reacting => onSticker == null;
 
   @override
   ConsumerState<EmojiPicker> createState() => _EmojiPickerState();
@@ -149,6 +163,16 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     return sorted.take(27).toList();
   }
 
+  /// The reaction offered when the search finds nothing — kept short, because
+  /// a sentence as a reaction is a message in the wrong place.
+  String? get _customReaction {
+    final text = _search.text.trim();
+    if (!widget._reacting || text.isEmpty || text.characters.length > 16) {
+      return null;
+    }
+    return text;
+  }
+
   void _pickEmoji(String emoji) {
     widget.onEmoji(emoji);
     final client = ref.read(clientProvider);
@@ -174,10 +198,17 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     );
   }
 
+  /// Whether the reaction card is a sheet on a phone, where it is used with a
+  /// finger.
+  bool get _roomy => widget._reacting && isPhoneLayout(context);
+
   @override
   Widget build(BuildContext context) {
     final tone = ref.watch(skinToneProvider);
-    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    final roomId = widget.roomId;
+    final room = roomId == null
+        ? null
+        : ref.read(clientProvider).getRoomById(roomId);
 
     return ContextCardSurface(
       padding: const EdgeInsets.all(8),
@@ -187,20 +218,29 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
               Navigator.of(context).pop(),
         },
         child: Column(
-          key: const Key('emoji_picker'),
+          key: Key(widget._reacting ? 'reaction_picker' : 'emoji_picker'),
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
           children: [
-            _Segments(
-              selected: _kind,
-              onPick: (kind) => setState(() {
-                _kind = kind;
-                _hover = null;
-              }),
-            ),
+            if (widget._reacting)
+              _QuickReactions(
+                tone: tone,
+                height: _roomy ? 46 : 34,
+                onHover: _hoverEmoji,
+                onPick: _pickEmoji,
+              )
+            else
+              _Segments(
+                selected: _kind,
+                onPick: (kind) => setState(() {
+                  _kind = kind;
+                  _hover = null;
+                }),
+              ),
             _SearchField(
               controller: _search,
+              height: _roomy ? kPhoneTouchTarget : null,
               hint: _kind == _Kind.emoji
                   ? l10n.searchEmoji
                   : l10n.searchStickers,
@@ -213,6 +253,8 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   final found = searchEmoji(_query);
                   if (found.isNotEmpty) {
                     _pickEmoji(withSkinTone(found.first, tone));
+                  } else if (_customReaction case final custom?) {
+                    widget.onEmoji(custom);
                   }
                 }
               },
@@ -236,6 +278,8 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
   List<Widget> _emojiBody(BuildContext context, int tone) {
     final recent = _recent;
     final searching = _query.isNotEmpty;
+    final categoryHeight = _roomy ? kPhoneTouchTarget : 28.0;
+    final custom = _customReaction;
     final List<String> list;
     final String section;
     if (searching) {
@@ -257,6 +301,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
               child: _CategoryButton(
                 glyph: '🕘',
                 name: l10n.recent,
+                height: categoryHeight,
                 selected: !searching && _category < 0,
                 onTap: () => setState(() {
                   _category = -1;
@@ -270,6 +315,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
               child: _CategoryButton(
                 glyph: category.emoji.first.emoji,
                 name: category.name,
+                height: categoryHeight,
                 selected: !searching && _category == index,
                 onTap: () => setState(() {
                   _category = index;
@@ -281,9 +327,18 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
         ],
       ),
       _SectionLabel(section),
-      SizedBox(
-        height: 192,
-        child: list.isEmpty
+      _Body(
+        height: _roomy ? 264 : 192,
+        child: list.isEmpty && custom != null
+            ? Align(
+                alignment: Alignment.topCenter,
+                child: _CustomReaction(
+                  text: custom,
+                  height: _roomy ? kPhoneTouchTarget : 36,
+                  onTap: () => widget.onEmoji(custom),
+                ),
+              )
+            : list.isEmpty
             ? Center(
                 child: Text(
                   l10n.noEmojiFound,
@@ -299,6 +354,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   for (final emoji in list)
                     _Cell(
                       key: Key('emoji_$emoji'),
+                      label: _emojiName(emoji),
                       onHover: () => _hoverEmoji(withSkinTone(emoji, tone)),
                       onTap: () => _pickEmoji(withSkinTone(emoji, tone)),
                       child: Text(
@@ -331,7 +387,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
 
     return [
       _SectionLabel(section),
-      SizedBox(
+      _Body(
         height: 230,
         child: stickers.isEmpty
             ? Center(
@@ -357,6 +413,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                   for (final sticker in stickers)
                     _Cell(
                       key: Key('sticker_${sticker.shortcode}'),
+                      label: sticker.label,
                       onHover: () => setState(
                         () => _hover = (
                           preview: '',
@@ -365,7 +422,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                           mxc: sticker.image.url.toString(),
                         ),
                       ),
-                      onTap: () => widget.onSticker(sticker),
+                      onTap: () => widget.onSticker?.call(sticker),
                       child: MxcThumbnail(
                         mxc: sticker.image.url.toString(),
                         size: 72,
@@ -375,6 +432,123 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
               ),
       ),
     ];
+  }
+}
+
+/// What a screen reader says for [emoji].
+String _emojiName(String emoji) {
+  final entry = emojiEntry(emoji);
+  return entry == null ? emoji : emojiLabel(entry).name;
+}
+
+/// The scrolling part of the card: [height] tall, or less where the window
+/// has no room for that.
+class _Body extends StatelessWidget {
+  const _Body({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
+    child: SizedBox(height: height, child: child),
+  );
+}
+
+/// The usual reactions, always one click away, in the tray the composer's
+/// picker has its switch in.
+class _QuickReactions extends StatelessWidget {
+  const _QuickReactions({
+    required this.tone,
+    required this.height,
+    required this.onHover,
+    required this.onPick,
+  });
+
+  final int tone;
+  final double height;
+  final ValueChanged<String> onHover;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: ShapeDecoration(
+        color: context.colors.inputBackground,
+        shape: context.shapes.row(),
+      ),
+      child: Row(
+        children: [
+          for (final emoji in quickReactions)
+            Expanded(
+              child: SizedBox(
+                height: height,
+                child: _Cell(
+                  key: Key('quick_reaction_$emoji'),
+                  label: _emojiName(emoji),
+                  onHover: () => onHover(withSkinTone(emoji, tone)),
+                  onTap: () => onPick(withSkinTone(emoji, tone)),
+                  child: Text(
+                    withSkinTone(emoji, tone),
+                    style: const TextStyle(fontSize: 20),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Offers to react with what was typed into the search.
+class _CustomReaction extends StatelessWidget {
+  const _CustomReaction({
+    required this.text,
+    required this.height,
+    required this.onTap,
+  });
+
+  final String text;
+  final double height;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Hoverable(
+      key: const Key('reaction_picker_custom'),
+      onTap: onTap,
+      builder: (context, hovered) => Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: ShapeDecoration(
+          color: hovered ? colors.cardSelected : colors.listItemHover,
+          shape: context.shapes.rounded(6),
+        ),
+        child: Row(
+          spacing: 10,
+          children: [
+            Icon(
+              Icons.add_reaction_outlined,
+              size: 16,
+              color: colors.textMuted,
+            ),
+            Expanded(
+              child: Text(
+                l10n.reactCustom(text),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.inputText.copyWith(
+                  color: colors.textHeader,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -437,12 +611,16 @@ class _Segments extends StatelessWidget {
 class _SearchField extends StatelessWidget {
   const _SearchField({
     required this.controller,
+    this.height,
     required this.hint,
     required this.onChanged,
     required this.onSubmitted,
   });
 
   final TextEditingController controller;
+
+  /// Null for as tall as the text needs.
+  final double? height;
   final String hint;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
@@ -450,7 +628,9 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return DecoratedBox(
+    return Container(
+      height: height,
+      alignment: height == null ? null : Alignment.center,
       decoration: ShapeDecoration(
         color: colors.inputBackground,
         shape: context.shapes.row(),
@@ -485,12 +665,14 @@ class _CategoryButton extends StatelessWidget {
   const _CategoryButton({
     required this.glyph,
     required this.name,
+    required this.height,
     required this.selected,
     required this.onTap,
   });
 
   final String glyph;
   final String name;
+  final double height;
   final bool selected;
   final VoidCallback onTap;
 
@@ -503,7 +685,7 @@ class _CategoryButton extends StatelessWidget {
         onTap: onTap,
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: 28,
+          height: height,
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: selected
@@ -543,32 +725,40 @@ class _SectionLabel extends StatelessWidget {
 class _Cell extends StatelessWidget {
   const _Cell({
     super.key,
+    required this.label,
     required this.child,
     required this.onTap,
     required this.onHover,
   });
 
+  final String label;
   final Widget child;
   final VoidCallback onTap;
   final VoidCallback onHover;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => onHover(),
-      child: Hoverable(
-        onTap: onTap,
-        builder: (context, hovered) => AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: hovered ? context.colors.listItemHover : null,
-            shape: context.shapes.rounded(6),
-          ),
-          child: AnimatedScale(
-            scale: hovered ? 1.12 : 1,
-            duration: const Duration(milliseconds: 120),
-            child: child,
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: MouseRegion(
+        onEnter: (_) => onHover(),
+        child: Hoverable(
+          onTap: onTap,
+          builder: (context, hovered) => AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: hovered ? context.colors.listItemHover : null,
+              shape: context.shapes.rounded(6),
+            ),
+            child: AnimatedScale(
+              scale: hovered ? 1.12 : 1,
+              duration: const Duration(milliseconds: 120),
+              child: child,
+            ),
           ),
         ),
       ),
