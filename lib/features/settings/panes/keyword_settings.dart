@@ -205,26 +205,32 @@ class _KeywordChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppTooltip(
-                message: paused
-                    ? l10n.pausedClickNotifyAgain
-                    : l10n.clickPauseWithoutRemoving,
-                child: Hoverable(
-                  key: Key('keyword_toggle_${keyword.word}'),
-                  onTap: onToggle,
-                  builder: (context, hovered) => _target(
-                    phone,
-                    const EdgeInsets.only(left: 14, right: 4),
-                    Text(
-                      keyword.word,
-                      style: context.text.messageBody.copyWith(
-                        fontSize: context.text.sized(13),
-                        color: paused
-                            ? colors.textFaint
-                            : hovered
-                            ? colors.textHeader
-                            : colors.textPrimary,
-                        decoration: paused ? TextDecoration.lineThrough : null,
+              Flexible(
+                child: AppTooltip(
+                  message: paused
+                      ? l10n.pausedClickNotifyAgain
+                      : l10n.clickPauseWithoutRemoving,
+                  child: Hoverable(
+                    key: Key('keyword_toggle_${keyword.word}'),
+                    onTap: onToggle,
+                    builder: (context, hovered) => _target(
+                      phone,
+                      const EdgeInsets.only(left: 14, right: 4),
+                      Text(
+                        keyword.word,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.messageBody.copyWith(
+                          fontSize: context.text.sized(13),
+                          color: paused
+                              ? colors.textFaint
+                              : hovered
+                              ? colors.textHeader
+                              : colors.textPrimary,
+                          decoration: paused
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
                     ),
                   ),
@@ -262,8 +268,8 @@ class _KeywordChip extends StatelessWidget {
             minHeight: kPhoneTouchTarget,
           ),
           padding: padding,
-          alignment: Alignment.center,
-          child: child,
+          // Only as wide as the word.
+          child: Center(widthFactor: 1, child: child),
         )
       : child;
 }

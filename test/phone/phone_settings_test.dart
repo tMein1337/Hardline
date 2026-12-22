@@ -204,6 +204,10 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester.getSize(find.byKey(const Key('keyword_hi'))).width,
+      lessThan(140),
+    );
     for (final part in ['toggle', 'remove']) {
       final size = tester.getSize(find.byKey(Key('keyword_${part}_hi')));
       expect(size.width, greaterThanOrEqualTo(kPhoneTouchTarget));
@@ -273,6 +277,18 @@ void main() {
         .first;
     // On one line, not letter by letter.
     expect(tester.getSize(name).height, lessThan(20));
+    await close(tester);
+  });
+
+  testWidgets('a long keyword keeps its cross in reach', (tester) async {
+    await pump(tester, SettingsSection.notifications, width: 320);
+    const word = 'a phrase much longer than any phone is wide, and then some';
+    await tester.enterText(find.byKey(const Key('keyword_field')), word);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    final cross = tester.getRect(find.byKey(const Key('keyword_remove_$word')));
+    expect(cross.right, lessThanOrEqualTo(320));
     await close(tester);
   });
 }
