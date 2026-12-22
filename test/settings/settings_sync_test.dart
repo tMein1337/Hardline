@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/login_state_provider.dart';
 import 'package:hardline/features/accounts/account_entry.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
+import 'package:hardline/features/chat/link_previews/link_preview_prefs.dart';
 import 'package:hardline/features/settings/sync/settings_sync.dart';
 import 'package:hardline/features/settings/sync/sync_items.dart';
 import 'package:hardline/features/settings/sync/sync_merge.dart';
@@ -972,7 +973,7 @@ void main() {
   });
 
   test('undo takes back what was added for the other computers', () async {
-    final a = await computer();
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
     await a.turnOn(useCopy: true);
     final b = await computer(
       settings: {
@@ -1268,5 +1269,150 @@ void main() {
     final json = jsonDecode(a.prefs.getString('app_theme_v1')!) as Map;
     expect(json['presetId'], isNull);
     expect(json['textScale'], 1.4);
+  });
+
+  test('the first computer has nothing to undo, and resets nobody', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    expect(a.state.canUndo, isFalse);
+
+    // An account that takes the lead has: the one before. Another computer
+    // has joined by the time it goes back.
+    server.data.clear();
+    final alone = await computer(me: _work, sharing: a);
+    await alone.run(() => alone.sync.turnOn(useCopy: true, lead: true));
+    expect(alone.state.canUndo, isTrue);
+    final other = await computer(me: _work);
+    await other.turnOn(useCopy: true);
+    expect(other.prefs.getInt('emoji_skin_tone_v1'), 1);
+    await alone.run(alone.sync.undo);
+    await other.update();
+    expect(other.prefs.getInt('emoji_skin_tone_v1'), 1);
+    expect(alone.state.on, isFalse);
+  });
+
+  test('the way back outlives switching off and deleting the copy', () async {
+    for (final end in [
+      (_Computer c) => c.sync.turnOff(),
+      (_Computer c) => c.sync.setGroup(SyncGroup.people, false),
+      (_Computer c) => c.sync.deleteCopy(),
+    ]) {
+      server.data.clear();
+      final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+      await a.turnOn(useCopy: true);
+      final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+      await b.turnOn(useCopy: true);
+      expect(b.prefs.getInt('emoji_skin_tone_v1'), 1);
+      await b.run(() => end(b));
+      expect(b.state.canUndo, isTrue);
+      await b.run(b.sync.undo);
+      expect(b.prefs.getInt('emoji_skin_tone_v1'), 2);
+      expect(b.state.on, isFalse);
+      expect(b.state.canUndo, isFalse);
+    }
+  });
+
+  test('two changes are taken back one after the other', () async {
+    final a = await computer(
+      settings: {'emoji_skin_tone_v1': 1, 'app_hotkeys_v1': '{"a":1}'},
+    );
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    final b = await computer(
+      settings: {'emoji_skin_tone_v1': 2, 'app_hotkeys_v1': '{"b":1}'},
+    );
+    await b.turnOn(useCopy: false);
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true));
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"a":1}');
+    await b.run(b.sync.undo);
+    expect(b.prefs.getString('app_hotkeys_v1'), '{"b":1}');
+    expect(b.state.on, isTrue);
+    await b.run(b.sync.undo);
+    expect(b.state.on, isFalse);
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+  });
+
+  test('a version that is missing stays missing', () async {
+    final a = await computer(
+      settings: {'voice_prefs_v1:$_me': '{"callSounds":false}'},
+    );
+    a._zone.run(
+      () =>
+          writeSyncItems(a.prefs, {'voice_prefs_v1/controlSounds': false}, _me),
+    );
+    expect(jsonDecode(a.prefs.getString('voice_prefs_v1:$_me')!), {
+      'callSounds': false,
+      'controlSounds': false,
+    });
+  });
+
+  test('site groups are synced one by one', () async {
+    List<Object?> groups(_Computer c) => c._zone.run(
+      () => [
+        for (final g in c.container.read(linkPreviewPrefsProvider).groups)
+          if (!g.builtIn) g.id else if (!g.enabled) 'no ${g.id}',
+      ],
+    );
+    Future<void> site(_Computer c, String domain) => c.run(() async {
+      c.container
+          .read(linkPreviewPrefsProvider.notifier)
+          .addSite(domain, allow: true);
+    });
+    String group(String id) => jsonEncode({
+      'groups': [
+        {
+          'id': id,
+          'name': id,
+          'allow': ['$id.org'],
+        },
+      ],
+      'hidden': ['\$$id'],
+    });
+
+    final a = await computer(settings: {'link_previews_v1': group('user-a')});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'link_previews_v1': group('user-b')});
+    await b.turnOn(useCopy: true);
+    await a.update();
+    expect(groups(a), unorderedEquals(['user-a', 'user-b', 'no social']));
+    expect(groups(b), unorderedEquals(['user-a', 'user-b', 'no social']));
+
+    // Both change something before they hear of each other.
+    await site(a, 'mine.org');
+    await b.run(() async {
+      b.container
+          .read(linkPreviewPrefsProvider.notifier)
+          .toggleGroup('news', false);
+    });
+    await a.run(a.sync.refresh);
+    await b.run(b.sync.refresh);
+    for (var i = 0; i < 2; i++) {
+      await a.update();
+      await b.update();
+    }
+    expect(groups(a), groups(b));
+    expect(groups(a).first, 'my-sites');
+    expect(groups(a), containsAll(['user-a', 'user-b', 'no news']));
+    expect(a.container.read(linkPreviewPrefsProvider).hidden, {r'$user-a'});
+    final writes = server.writes;
+    await a.update();
+    await b.update();
+    expect(server.writes, writes);
+  });
+
+  test('undo knows a setting the app stored in its own way', () async {
+    final a = await computer(
+      settings: {
+        'theme_library_v1': library([theme('mine-a', 'A')]),
+        'app_theme_v1': '{"presetId":"mine-a"}',
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'app_theme_v1': '{"presetId":"dark"}'});
+    await b.turnOn(useCopy: true);
+    await b.run(b.sync.undo);
+    final json = jsonDecode(b.prefs.getString('app_theme_v1')!) as Map;
+    expect(json['presetId'], 'dark');
   });
 }

@@ -59,7 +59,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
         return;
       }
       await sync.turnOn(useCopy: true, lead: lead);
-      if (lead) _offerUndo(messenger, sync, l10n.followsThisAccount);
+      if (lead && leader != null) {
+        _offerUndo(messenger, sync, l10n.followsThisAccount);
+      }
       return;
     }
     if (!mounted) return;

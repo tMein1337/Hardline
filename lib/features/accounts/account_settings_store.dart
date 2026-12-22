@@ -167,6 +167,14 @@ Future<bool> restoreAccountSettings(
         if (fingerprint(now[id]) != fingerprint(items[id])) id: items[id],
     }, userId);
   }
+  // Only once all of it is on the disk: there is no other copy.
+  final done = await Future.wait([
+    for (final key in accountSettingKeys(prefs, userId))
+      writePref(prefs, key, prefs.get(key)),
+  ]);
+  if (done.contains(false)) {
+    throw StateError('Could not store the settings kept for the account');
+  }
   await prefs.remove(_keptKey(userId));
   // Used up: the next sign-out makes a new one if asked to.
   await client.setAccountData(userId, kKeptSettingsType, {});

@@ -185,6 +185,19 @@ class SettingsSyncState {
   );
 }
 
+/// The way back from a change that replaced settings.
+class _Undo {
+  late final Future<void> Function(SyncKey? key) run;
+
+  /// What was written to the copies since, with its time: what other
+  /// computers changed after that is not taken back.
+  final wrote = <SyncGroup, Map<String, int>>{};
+
+  /// Fingerprints of the settings that came here since, as the app stored
+  /// them.
+  final applied = <String, String>{};
+}
+
 class SettingsSync extends Notifier<SettingsSyncState> {
   /// Long enough for a slider to come to rest.
   static const changeDelay = Duration(seconds: 3);
@@ -217,12 +230,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   DateTime? _heardAt;
   Timer? _silence;
 
-  /// Takes back the last [turnOn] or [setGroup].
-  Future<void> Function(SyncKey key)? _undo;
-
-  /// What was written to the copies since [_undo] was set, with its time:
-  /// what other computers changed after that is not taken back.
-  final _wrote = <SyncGroup, Map<String, int>>{};
+  /// What takes back each [turnOn] and [setGroup] that replaced settings, the
+  /// last one last.
+  final _undos = <_Undo>[];
 
   /// Whether nothing had been chosen here when the account was opened. Not
   /// asked later: signing out forgets the choice a moment before the end.
@@ -237,7 +247,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   @override
   SettingsSyncState build() {
     _generation++;
-    _undo = null;
+    _undos.clear();
     _sending = _again = false;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
@@ -357,7 +367,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         await _reload();
         final groups = _groups;
         final allowed = _allowed(groups, lead: lead);
-        _undo = _undoOf(allowed, key, useCopy: useCopy);
+        _rememberFor(allowed, key, useCopy: useCopy, lead: lead);
         final leads = lead || _owner == null;
         if (leads) await takeSyncLead(_prefs, _userId);
         await StoredSync(
@@ -384,19 +394,21 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     );
   }
 
-  /// Takes back what is about to happen: [groups] ([only] one, with sync on
-  /// already) join in, and take over the
-  /// copy ([useCopy]) or replace it. Only what sync itself changes: what
-  /// somebody changes here meanwhile, a microphone they mute, stays.
-  Future<void> Function(SyncKey) _undoOf(
+  /// Keeps the way back from what is about to happen: [groups] ([only] one,
+  /// with sync on already) join in, and take over the copy ([useCopy]) or
+  /// replace it. Only what sync itself changes: what somebody changes here
+  /// meanwhile, a microphone they mute, stays. Nothing is kept when nothing
+  /// is replaced.
+  void _rememberFor(
     Set<SyncGroup> groups,
     SyncKey key, {
     required bool useCopy,
+    bool lead = false,
     SyncGroup? only,
   }) {
     final memory = readSyncMemory(_prefs);
     final copies = <SyncGroup, Map<String, SyncEntry>?>{};
-    final settings = <String, ({Object? mine, Object? synced})>{};
+    final settings = <String, ({Object? mine, String synced})>{};
     for (final group in groups) {
       if (_tooNew(group)) continue;
       final copy = copies[group] = _readCopy(group, key)?.items;
@@ -406,12 +418,18 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         group,
         key,
       ).apply.entries) {
-        settings[id] = (mine: local[id], synced: value);
+        settings[id] = (mine: local[id], synced: fingerprint(value));
       }
     }
-    _wrote.clear();
+    final owner = _owner;
+    final replaces = useCopy
+        ? settings.isNotEmpty
+        : copies.values.any((copy) => copy != null);
+    if (!replaces && !(lead && owner != null && owner != _userId)) return;
+    final undo = _Undo();
     var back = false;
-    return (key) async {
+    undo.run = (key) async {
+      final generation = _generation;
       // What is here comes back at once, whatever the homeserver says.
       if (!back) {
         _putBack({
@@ -424,11 +442,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
               if (settings[id] case (
                 :final mine,
                 :final synced,
-              ) when fingerprint(now) == fingerprint(synced))
+              ) when {synced, undo.applied[id]}.contains(fingerprint(now)))
                 id: mine,
         });
         if (only == null) {
-          _forgetAnswer(memory);
+          await _forgetAnswer(memory);
         } else if (StoredSync.read(_prefs, _userId) case final stored?) {
           await stored.without(only).save(_prefs, _userId);
         }
@@ -436,44 +454,60 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       back = true;
       // Nothing may arrive there after this.
       await _sent;
+      if (key == null) return;
       for (final MapEntry(key: group, value: old) in copies.entries) {
+        if (generation != _generation) return;
         final current = _readCopy(group, key)?.items;
-        final wrote = _wrote[group];
+        final wrote = undo.wrote[group];
         if (current == null || wrote == null || _tooNew(group)) continue;
+        if (old == null) {
+          // There was none. One that others use by now is theirs: it only
+          // goes if nobody else wrote to it, and never resets anything.
+          if (current.entries.every((e) => e.value.time == wrote[e.key])) {
+            await _put(group.type, {});
+          }
+          continue;
+        }
         final restored = restoreCopy(
-          old: old ?? const {},
+          old: old,
           current: current,
           wrote: wrote,
           now: _now(),
         );
         if (sameCopy(restored, current)) continue;
-        if (old == null && restored.values.every((e) => e.value == null)) {
-          await _put(group.type, {});
-        } else {
-          await _upload(group, restored, key);
+        await _upload(group, restored, key);
+        // An earlier undo may still have to take back what this one restored.
+        for (final earlier in _undos) {
+          final mine = earlier.wrote[group];
+          if (earlier == undo || mine == null) continue;
+          for (final id in wrote.keys) {
+            if (old[id] case final entry? when entry.time == mine[id]) {
+              mine[id] = restored[id]?.time ?? entry.time;
+            }
+          }
         }
       }
     };
+    _undos.add(undo);
   }
 
-  /// Stops here; the copy and the other computers go on.
+  /// Stops here; the copy and the other computers go on. The settings that
+  /// were replaced can still be brought back.
   Future<void> turnOff() => _run((key) async {
-    _undo = null;
     await _stop();
     await _compare(key);
   });
 
-  bool get canUndo => _undo != null;
+  bool get canUndo => _undos.isNotEmpty;
 
-  /// Takes back the last [turnOn], on the other computers too where it
-  /// changed them, or the last [setGroup]. Throws when the homeserver has to
-  /// know and cannot be reached.
+  /// Takes back the last [turnOn] or [setGroup] that replaced settings, on
+  /// the other computers too where it changed them. Throws when the
+  /// homeserver has to know and cannot be reached.
   Future<void> undo() => _orThrow((key) async {
-    final undo = _undo;
-    if (undo == null || key == null) return;
-    await undo(key);
-    _undo = null;
-    _wrote.clear();
+    if (_undos.isEmpty) return;
+    final undo = _undos.last;
+    await undo.run(key);
+    _undos.remove(undo);
   });
 
   void _putBack(Map<String, Object?> settings) {
@@ -481,30 +515,31 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     reloadSettings(writeSyncItems(_prefs, settings, _userId), ref.invalidate);
   }
 
-  /// Back to [memory], but for having been asked: the answer was no after all.
-  void _forgetAnswer(Map<String, Object?> memory) {
+  /// Back to [memory], but for having been asked: the answer was no after
+  /// all. Sync that was switched off since stays off.
+  Future<void> _forgetAnswer(Map<String, Object?> memory) async {
+    final wasOn = _isOn;
     restoreSyncMemory(_prefs, memory, _userId);
-    if (StoredSync.read(_prefs, _userId) != null) return;
-    unawaited(
-      StoredSync(
-        on: false,
-        groups: SyncGroup.defaults,
-        seenDeletion: _deletion,
-      ).save(_prefs, _userId),
-    );
+    final stored = StoredSync.read(_prefs, _userId);
+    if (stored != null && (wasOn || !stored.on)) return;
+    await StoredSync(
+      on: false,
+      groups: stored?.groups ?? SyncGroup.defaults,
+      taken: stored?.taken ?? const {},
+      seenDeletion: _deletion,
+    ).save(_prefs, _userId);
   }
 
   /// Switches one group on or off here. When switching on, [useCopy] is as
   /// for [turnOn].
   Future<void> setGroup(SyncGroup group, bool on, {bool useCopy = true}) =>
       _run((key) async {
-        _undo = null;
         await _reload();
         final stored = StoredSync.read(_prefs, _userId);
         if (stored == null || !stored.on) return;
         final replace = on && !useCopy && key != null && !_tooNew(group);
-        if (on && key != null && _joining(group, key).apply.isNotEmpty) {
-          _undo = _undoOf({group}, key, useCopy: useCopy, only: group);
+        if (on && key != null) {
+          _rememberFor({group}, key, useCopy: useCopy, only: group);
         }
         await stored
             .copyWith(
@@ -530,12 +565,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       4,
       (_) => Random.secure().nextInt(1 << 30).toRadixString(36),
     ).join();
-    _undo = null;
+    final generation = _generation;
     // The notice first, so that nobody writes the copy back meanwhile.
     await _sent;
+    if (generation != _generation) return;
     await _put(kSyncDeletedType, {'id': id});
+    if (generation != _generation) return;
     await _stop();
     for (final group in SyncGroup.values) {
+      if (generation != _generation) return;
       if (_hasCopy(group)) await _put(group.type, {});
     }
   });
@@ -545,12 +583,15 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   Future<void> _orThrow(Future<void> Function(SyncKey? key) work) async {
     Object? failure;
     await _run((key) async {
+      final generation = _generation;
       _show(verified: key != null, key: key, sending: true);
       try {
         await work(key);
       } catch (error) {
         failure = error;
       }
+      // Another account is open by now.
+      if (generation != _generation) return;
       await _compare(key);
     });
     if (failure case final error?) throw error;
@@ -757,6 +798,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         reloadSettings(written, ref.invalidate);
         nextKnown = await _settle(group, merge, written);
         if (generation != _generation || !_isOn) return;
+        for (final undo in _undos) {
+          for (final id in merge.apply.keys) {
+            undo.applied[id] ??= nextKnown[id]!.print;
+          }
+        }
       }
       current = current.copyWith(known: {...current.known, group: nextKnown});
       // Before the upload: should it fail, the times stay as they are now.
@@ -764,9 +810,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (generation != _generation) return;
       if (merge.upload) {
         uploads[group] = merge.copy;
-        final wrote = _wrote[group] ??= {};
-        for (final MapEntry(key: id, value: entry) in merge.copy.entries) {
-          if (entry.time != copy[id]?.time) wrote[id] = entry.time;
+        for (final undo in _undos) {
+          final wrote = undo.wrote[group] ??= {};
+          for (final MapEntry(key: id, value: entry) in merge.copy.entries) {
+            if (entry.time != copy[id]?.time) wrote[id] = entry.time;
+          }
         }
       }
     }
@@ -788,8 +836,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Empties what this computer still wrote after another had deleted the
   /// copy, before it heard of that.
   Future<void> _clearOwnCopies(SyncKey key) async {
+    final generation = _generation;
     await _sent;
     for (final group in SyncGroup.values) {
+      if (generation != _generation) return;
       if (_readCopy(group, key)?.device == _client.deviceID) {
         await _put(group.type, {});
       }

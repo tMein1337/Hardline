@@ -4850,7 +4850,7 @@
   "syncStarting": "Up to date.",
   "syncWaiting": "Waiting for your homeserver.",
   "syncRefused": "Your homeserver did not accept the settings.",
-  "syncFollowsOther": "Themes, chat and calls follow {account} here.",
+  "syncFollowsOther": "Themes, chat and calls sync through {account} here, while it is open.",
   "@syncFollowsOther": {
     "placeholders": {
       "account": {}
@@ -4928,7 +4928,7 @@
   "importSettingsSynced": "Settings sync is on: your other computers take them over too.",
   "laterChangesToo": "From then on, changes here also apply on your other computers.",
   "settingsFromBefore": "Settings from before",
-  "settingsFromBeforeHint": "Go back while Hardline stays open.",
+  "settingsFromBeforeHint": "Until you switch accounts or close Hardline.",
   "undoGone": "This can no longer be undone.",
   "syncRefusedGroup": "Your homeserver refuses \"{group}\", perhaps for its size. You can switch it off below.",
   "@syncRefusedGroup": {

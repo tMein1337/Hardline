@@ -2470,7 +2470,7 @@
   "syncStarting": "Aktuell.",
   "syncWaiting": "Wartet auf deinen Homeserver.",
   "syncRefused": "Dein Homeserver hat die Einstellungen nicht angenommen.",
-  "syncFollowsOther": "Themes, Chat und Anrufe folgen hier {account}.",
+  "syncFollowsOther": "Themes, Chat und Anrufe laufen hier über {account}, solange es offen ist.",
   "whatToSync": "Was abgeglichen wird",
   "syncAppearanceHint": "Themes, Layout, Hintergründe, Sprache",
   "chatAndNotifications": "Chat und Benachrichtigungen",
@@ -2512,7 +2512,7 @@
   "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch.",
   "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern.",
   "settingsFromBefore": "Einstellungen von vorher",
-  "settingsFromBeforeHint": "Zurück geht es, solange Hardline offen ist.",
+  "settingsFromBeforeHint": "Bis du das Konto wechselst oder Hardline schließt.",
   "undoGone": "Das lässt sich nicht mehr rückgängig machen.",
   "syncRefusedGroup": "Dein Homeserver nimmt „{group}“ nicht an, vielleicht wegen der Größe. Du kannst es unten ausschalten."
 }

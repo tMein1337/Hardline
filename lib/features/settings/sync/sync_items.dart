@@ -24,6 +24,7 @@ import '../../chat/attachments/media_prefs.dart';
 import '../../chat/backgrounds/chat_background.dart';
 import '../../chat/chat_prefs.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
+import '../../chat/link_previews/site_groups.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_view_prefs.dart';
 import '../../voice/voice_prefs_state.dart';
@@ -118,7 +119,8 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'fallback',
       'allowUnlisted',
       'groups',
-      'hidden',
+      'builtInGroups',
+      'groupOrder',
     ],
     'preview_templates_v1': ['order', 'disabled', 'imported'],
     'security_prefs_v1': ['confirmLinks', 'trustedSites'],
@@ -175,6 +177,7 @@ const _maps = {
   'chat_backgrounds_v1/overrides',
   'security_prefs_v1/trustedSites',
   'voice_prefs_v1/users',
+  _builtInGroups,
   ..._creations,
   ..._sets,
 };
@@ -185,6 +188,7 @@ const _maps = {
 /// in the list is in nobody's way.
 const _creations = {
   'theme_library_v1/entries',
+  'link_previews_v1/groups',
   'preview_templates_v1/imported',
 };
 
@@ -195,6 +199,63 @@ const _sets = {
   'pinned_dms_top_v1/entries',
   'activity_prefs_v1/following',
 };
+
+/// Which of the site groups every version brings are switched on. One that
+/// is missing here is from a newer Hardline, not removed.
+const _builtInGroups = 'link_previews_v1/builtInGroups';
+
+/// The link preview settings with their site groups taken apart: those
+/// somebody added, the switches of the built-in ones, and the order of all.
+Map<String, Object?> _splitGroups(Map<String, Object?> json) {
+  final groups = json['groups'];
+  if (groups is! List) return json;
+  final all = groups.whereType<Map<String, Object?>>().where(
+    (g) => g['id'] is String,
+  );
+  final builtIn = {
+    for (final g in builtInSiteGroups) g.id: g.enabled,
+    for (final g in all)
+      if (g['builtIn'] == true) g['id']! as String: g['enabled'] != false,
+  };
+  return {
+    ...json,
+    'groups': [
+      for (final g in all)
+        if (g['builtIn'] != true) g,
+    ],
+    'builtInGroups': builtIn,
+    'groupOrder': {for (final g in all) g['id'], ...builtIn.keys}.toList(),
+  };
+}
+
+/// Puts together what [_splitGroups] took apart. A group the order lacks was
+/// added elsewhere at the same time and goes first, as it does when added.
+Map<String, Object?> _joinGroups(Map<String, Object?> split) {
+  final json = {...split};
+  final groups = json.remove('builtInGroups');
+  final order = json.remove('groupOrder');
+  final all = {
+    for (final g in json['groups'] as List<Object?>? ?? const [])
+      if (g case {'id': final String id}) id: g,
+    if (groups is Map)
+      for (final MapEntry(:key, :value) in groups.entries)
+        key: {'id': key, 'enabled': value != false, 'builtIn': true},
+  };
+  final ordered = {
+    if (order is List)
+      for (final id in order) id: ?all.remove(id),
+  };
+  return {
+    ...json,
+    'groups': [
+      for (final g in all.values)
+        if (g['builtIn'] != true) g,
+      ...ordered.values,
+      for (final g in all.values)
+        if (g['builtIn'] == true) g,
+    ],
+  };
+}
 
 /// Preferences stored as a plain list of ids. Here they are read as an
 /// object, with the ids as `entries` and their `order` apart from them.
@@ -223,6 +284,7 @@ const kNotSynced = <String, String>{
   'system_prefs_v1/reopenChatWindows': 'how the app sits on this computer',
   'media_prefs_v1/keepOpenedIn': 'a folder on this computer',
   'app_theme_v1/textScale': "this computer's screen",
+  'link_previews_v1/hidden': 'single messages, and up to thousands of them',
   'theme_library_v1/version': 'not a setting',
   'activity_prefs_v1/version': 'not a setting',
   'voice_prefs_v1/version': 'not a setting',
@@ -257,7 +319,7 @@ final Map<String, Map<String, Object?>> kSyncDefaults = {
   'system_prefs_v1': {...const SystemPrefs().toJson(), 'language': null},
   'chat_prefs_v1': const ChatPrefsState().toJson(),
   'media_prefs_v1': const MediaPrefs().toJson(),
-  'link_previews_v1': const LinkPreviewPrefs().toJson(),
+  'link_previews_v1': _splitGroups(const LinkPreviewPrefs().toJson()),
   'security_prefs_v1': {
     ...const SecurityPrefsState().toJson(),
     'trustedSites': const <String, Object?>{},
@@ -321,8 +383,10 @@ Map<String, Object?> readSyncItems(
         items[id] = _orStays(value);
         continue;
       }
-      for (final other in alsoEntries) {
-        if (other.startsWith('$id/')) items[other] = null;
+      if (id != _builtInGroups) {
+        for (final other in alsoEntries) {
+          if (other.startsWith('$id/')) items[other] = null;
+        }
       }
       for (final MapEntry(key: entry, :value) in _entries(value).entries) {
         items['$id/$entry'] = _orStays(value);
@@ -408,9 +472,10 @@ Set<String> writeSyncItems(
       continue;
     }
     final (key, field, entry) = parts;
-    final json = objects[key] ??= {
-      ...kSyncDefaults[key]!,
-      ...?_readObject(prefs, key, userId),
+    // Not both: a missing version says how old the rest is.
+    final json = objects[key] ??= switch (_readObject(prefs, key, userId)) {
+      final stored? when stored.isNotEmpty => {...stored},
+      _ => {...kSyncDefaults[key]!},
     };
     if (entry == null) {
       if (value == null) {
@@ -439,11 +504,11 @@ Set<String> writeSyncItems(
     }
   }
   for (final MapEntry(:key, :value) in objects.entries) {
-    writePref(
-      prefs,
-      storedKey(key, userId),
-      _idLists.contains(key) ? _ordered(value) : jsonEncode(value),
-    );
+    writePref(prefs, storedKey(key, userId), switch (key) {
+      _ when _idLists.contains(key) => _ordered(value),
+      'link_previews_v1' => jsonEncode(_joinGroups(value)),
+      _ => jsonEncode(value),
+    });
     written.add(storedKey(key, userId));
   }
   return written;
@@ -542,16 +607,17 @@ Map<String, Object?>? _readObject(
   if (raw is! String) return null;
   try {
     final json = jsonDecode(raw);
-    return json is Map<String, Object?> ? json : null;
+    if (json is! Map<String, Object?>) return null;
+    return key == 'link_previews_v1' ? _splitGroups(json) : json;
   } on FormatException {
     return null;
   }
 }
 
-/// Stores [value] under [key]; null removes it.
+/// Stores [value] under [key]; null removes it. False when that failed.
 ///
 /// The value is readable from [prefs] at once; only the disk comes later.
-void writePref(SharedPreferences prefs, String key, Object? value) {
+Future<bool> writePref(SharedPreferences prefs, String key, Object? value) {
   final Future<bool> done = switch (value) {
     null => prefs.remove(key),
     final String s => prefs.setString(key, s),
@@ -560,7 +626,7 @@ void writePref(SharedPreferences prefs, String key, Object? value) {
     final List<Object?> list => prefs.setStringList(key, list.cast<String>()),
     _ => Future.value(false),
   };
-  done.catchError((Object error) {
+  return done.catchError((Object error) {
     debugPrint('Could not store $key: $error');
     return false;
   });
