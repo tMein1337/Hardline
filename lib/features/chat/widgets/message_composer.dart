@@ -19,8 +19,8 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
-import '../composer_focus.dart';
 import '../composer_format.dart';
+import '../jump_answer.dart';
 import '../location/geo.dart';
 import '../location/location_widgets.dart';
 import '../composer_insert.dart';
@@ -63,7 +63,11 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.threadRootId,
     this.autofocus = false,
     this.tourTarget = false,
+    this.jumpAnswers,
   });
+
+  /// Where the message list above asks for a jumped-to message to be answered.
+  final JumpAnswerLink? jumpAnswers;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
@@ -82,7 +86,8 @@ class MessageComposer extends ConsumerStatefulWidget {
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
 }
 
-class _MessageComposerState extends ConsumerState<MessageComposer> {
+class _MessageComposerState extends ConsumerState<MessageComposer>
+    implements JumpAnswerHandler {
   /// Where this composer's draft, target, files and poll are kept.
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
@@ -120,6 +125,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   @override
   void initState() {
     super.initState();
+    widget.jumpAnswers?.attach(this);
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -167,28 +173,25 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
-    // Asked for before this composer was there, as its room was opening.
-    if (ref.read(composerFocusProvider) != null) _takeRequestedFocus();
   }
 
-  /// Takes the focus if it was asked for here.
-  ///
-  /// After the frame: this may be called while building, and a card that has
-  /// just closed hands the focus back to the page first. A composer in a card
-  /// that is on its way out, such as the search preview's, leaves the request
-  /// to the one in the page.
-  void _takeRequestedFocus() {
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (!mounted) return;
-        final request = ref.read(composerFocusProvider);
-        if (request == null || request.scope != _scope || !_onTop) return;
-        ref.read(composerFocusProvider.notifier).clear();
-        if (request.expired) return;
-        if (!_focus.hasFocus && typingSince(request.focusBefore)) return;
-        _focus.requestFocus();
-      })
-      ..ensureVisualUpdate();
+  @override
+  int touches = 0;
+
+  @override
+  bool get focused => _focus.hasFocus;
+
+  @override
+  void answer(Event? event) {
+    if (!_onTop) return;
+    if (event != null &&
+        // Drafts are not always kept outside this widget.
+        _controller.text.trim().isEmpty &&
+        !_recordingVoice &&
+        mayAnswer(ref, _scope, event)) {
+      ref.read(composerTargetsProvider.notifier).replyTo(event, scope: _scope);
+    }
+    _focus.requestFocus();
   }
 
   /// Whether nothing, such as a dialog, lies over the page this is on.
@@ -220,6 +223,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _refreshMention();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
+    // A preview on its way out must not take it, though.
     if (next != null && next != previous && _onTop) _focus.requestFocus();
   }
 
@@ -232,6 +236,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   @override
   void dispose() {
+    widget.jumpAnswers?.detach(this);
     _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();
@@ -246,6 +251,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
   void _onChanged(String text) {
+    touches++;
     _typing?.onChanged(text);
     _refreshMention();
     // The text of a message being edited is not a draft of a new one.
@@ -278,6 +284,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   Future<void> _send() async {
     if (_sending) return;
+    touches++;
 
     final text = _controller.text;
     final attachments = ref.read(roomAttachmentsProvider(_scope));
@@ -389,6 +396,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   void _sendVoiceDraft(VoiceDraft draft) {
+    touches++;
     if (!mounted) return;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -623,9 +631,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     );
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
-    });
-    ref.listen<ComposerFocusRequest?>(composerFocusProvider, (_, next) {
-      if (next != null && next.scope == _scope) _takeRequestedFocus();
     });
 
     return _floatingCard(context, target, suggestions, attachments, blocked);

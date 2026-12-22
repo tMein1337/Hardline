@@ -8,11 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
+import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/message_list.dart';
 import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -272,7 +275,11 @@ void main() {
     }
   }
 
-  Future<TimelineController> pump(WidgetTester tester, {_Keys? keys}) async {
+  Future<TimelineController> pump(
+    WidgetTester tester, {
+    _Keys? keys,
+    Widget body = const MessageList(roomId: _roomId, roomName: 'Bob'),
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
     client =
@@ -288,9 +295,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-          home: const Scaffold(
-            body: MessageList(roomId: _roomId, roomName: 'Bob'),
-          ),
+          home: Scaffold(body: body),
         ),
       ),
     );
@@ -724,6 +729,185 @@ void main() {
     client.onCancelSendEvent.add('echo');
     await tester.pump();
     expect(itemOf(controller, 700).event.body, startsWith('message 700'));
+  });
+
+  group('a jump that ends in an answer', () {
+    final other = FocusNode();
+    final link = JumpAnswerLink();
+
+    Future<TimelineController> pumpChat(WidgetTester tester) => pump(
+      tester,
+      body: Column(
+        children: [
+          TextField(key: const Key('other'), focusNode: other),
+          Expanded(
+            child: MessageList(
+              roomId: _roomId,
+              roomName: 'Bob',
+              jumpAnswers: link,
+            ),
+          ),
+          MessageComposer(roomId: _roomId, roomName: 'Bob', jumpAnswers: link),
+        ],
+      ),
+    );
+
+    void ask(int n) => container
+        .read(highlightedEventProvider.notifier)
+        .request(roomId: _roomId, eventId: '\$$n', answer: true);
+
+    String? target([String scope = _roomId]) =>
+        container.read(composerTargetsProvider)[scope]?.event.eventId;
+
+    final field = find.descendant(
+      of: find.byType(MessageComposer),
+      matching: find.byType(EditableText),
+    );
+    bool focused(WidgetTester tester) =>
+        tester.widget<EditableText>(field).focusNode.hasPrimaryFocus;
+
+    testWidgets('sets up the reply and the caret', (tester) async {
+      await pumpChat(tester);
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('reaches far back, and the newest jump counts', (tester) async {
+      await pumpChat(tester);
+      ask(4990);
+      await tester.pump();
+      ask(700);
+      await settle(tester);
+      expect(target(), r'$700');
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('an ordinary jump sets up nothing', (tester) async {
+      await pumpChat(tester);
+      ask(700);
+      await tester.pump();
+      await jump(tester, 4990);
+      expect(target(), isNull);
+      expect(focused(tester), isFalse);
+    });
+
+    testWidgets('leaves what is half-written as it is', (tester) async {
+      await pumpChat(tester);
+      await tester.enterText(field, 'half');
+      ask(4990);
+      await settle(tester);
+      expect(target(), isNull);
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('leaves an edit as it is', (tester) async {
+      final controller = await pumpChat(tester);
+      container
+          .read(composerTargetsProvider.notifier)
+          .edit(controller.knownOriginal(r'$4999')!, text: 'edited');
+      await tester.pump();
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4999');
+    });
+
+    testWidgets('leaves the caret with whoever types elsewhere by then', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      other.requestFocus();
+      await tester.pump();
+      server.contextGate!.complete();
+      await settle(tester);
+      expectOnScreen(tester, 700);
+      expect(target(), isNull);
+      expect(other.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('also when they had been there before', (tester) async {
+      await pumpChat(tester);
+      server.contextGate = Completer();
+      other.requestFocus();
+      await tester.pump();
+      ask(700);
+      await settle(tester);
+      await tester.enterText(find.byKey(const Key('other')), 'typing');
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+      expect(other.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('does not touch the message after one sent meanwhile', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      await tester.enterText(field, 'yes');
+      await tester.enterText(field, '');
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+    });
+
+    testWidgets('a click into the composer meanwhile changes nothing', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      await tester.tap(field);
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), r'$700');
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('leaves a dialog opened meanwhile alone', (tester) async {
+      await pumpChat(tester);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      unawaited(
+        showDialog<void>(
+          context: tester.element(field),
+          builder: (_) => const Dialog(child: Text('dialog')),
+        ),
+      );
+      await settle(tester, 10);
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+      expect(focused(tester), isFalse);
+    });
+
+    testWidgets('a message in a thread is answered there', (tester) async {
+      server.special[4990] = {
+        'content': {
+          'msgtype': 'm.text',
+          'body': 'in a thread',
+          'm.relates_to': {'rel_type': 'm.thread', 'event_id': r'$4980'},
+        },
+      };
+      await pumpChat(tester);
+      ask(4990);
+      await settle(tester);
+      expect(target(), isNull);
+      expect(
+        target(composerScopeKey(_roomId, threadRootId: r'$4980')),
+        r'$4990',
+      );
+      expect(container.read(openThreadsProvider)[_roomId]!.focus, isTrue);
+      expect(focused(tester), isFalse);
+    });
   });
 
   group('a message in a thread', () {

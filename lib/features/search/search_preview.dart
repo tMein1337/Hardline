@@ -12,6 +12,7 @@ import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/shared_rooms_provider.dart';
 import '../chat/composer_target.dart';
+import '../chat/jump_answer.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
@@ -106,15 +107,17 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   }
 
   /// Replying is the default: the first time the composer is used, it answers
-  /// the hit, unless a reply or an edit is already set up in that room.
+  /// the hit, unless an edit or something unsent is already in there.
   Future<void> _replyOnFocus(bool focused) async {
     if (!focused) return;
     final roomId = _message.roomId;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
+    final before = ref.read(composerTargetsProvider)[roomId];
+    if (before?.event.eventId == _message.eventId) return;
     final room = ref.read(clientProvider).getRoomById(roomId);
     final event = await room?.getEventById(_message.eventId);
     if (event == null || !mounted) return;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
+    if (ref.read(composerTargetsProvider)[roomId] != before) return;
+    if (!mayAnswer(ref, roomId, event)) return;
     ref.read(composerTargetsProvider.notifier).replyTo(event);
   }
 

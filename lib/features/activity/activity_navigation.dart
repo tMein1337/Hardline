@@ -79,14 +79,22 @@ Future<void> joinFromActivity(
 ///
 /// The request outlives this call: selecting the room rebuilds the chat panel,
 /// so the list that has to act on it does not exist yet.
+///
+/// With [answer] the composer is set up to reply to the message on arrival.
 void jumpToMessage(
   WidgetRef ref,
   String roomId,
   String eventId, {
   JumpTarget target = JumpTarget.message,
+  bool answer = false,
 }) {
   openRoom(ref, roomId);
   ref
       .read(highlightedEventProvider.notifier)
-      .request(roomId: roomId, eventId: eventId, target: target);
+      .request(
+        roomId: roomId,
+        eventId: eventId,
+        target: target,
+        answer: answer,
+      );
 }

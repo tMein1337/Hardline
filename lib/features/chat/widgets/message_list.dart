@@ -15,7 +15,10 @@ import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
 import '../chat_prefs.dart';
 import '../../common/hoverable.dart';
+import '../../shell/split_view.dart';
+import '../composer_target.dart';
 import '../highlight_provider.dart';
+import '../jump_answer.dart';
 import '../pinned_messages.dart';
 import '../message_item.dart';
 import '../read_receipt_sender.dart';
@@ -59,7 +62,11 @@ class MessageList extends ConsumerStatefulWidget {
     required this.roomId,
     required this.roomName,
     this.padding = const EdgeInsets.only(bottom: 16),
+    this.jumpAnswers,
   });
+
+  /// Leads to the composer below, for jumps that end in an answer.
+  final JumpAnswerLink? jumpAnswers;
 
   final String roomId;
   final String roomName;
@@ -463,6 +470,21 @@ class _MessageListState extends ConsumerState<MessageList> {
     bool gone() =>
         !mounted || reveal != _reveals || returns != controller.returns;
 
+    // Who was typing where when the jump began. After the frame: by then the
+    // search card has handed the focus back, and the composer is there.
+    if (request.answer) await WidgetsBinding.instance.endOfFrame;
+    if (gone()) return;
+    final composer = widget.jumpAnswers;
+    final typing = TypingSnapshot.now();
+    final touches = composer?.touches;
+    // Whoever has gone on to something else by the time the message is there
+    // is left alone. A click into the composer below is no such thing.
+    bool answers() =>
+        request.answer &&
+        touches == composer?.touches &&
+        (!typing.movedOn || (composer?.focused ?? false)) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+
     // Jumping from another room mounts this list and the timeline at the same
     // moment, so on arrival there is usually nothing loaded yet. Hunting now
     // would find no event, see `canLoadMore` false because there is no timeline
@@ -479,7 +501,19 @@ class _MessageListState extends ConsumerState<MessageList> {
       _revealing = false;
       _fadeHighlight();
       _markReadIfLooking();
-      await openThread(context, ref, roomId: widget.roomId, rootId: rootId);
+      final answer = answers();
+      final event = controller.knownOriginal(eventId);
+      final scope = composerScopeKey(widget.roomId, threadRootId: rootId);
+      if (answer && event != null && mayAnswer(ref, scope, event)) {
+        ref.read(composerTargetsProvider.notifier).replyTo(event, scope: scope);
+      }
+      await openThread(
+        context,
+        ref,
+        roomId: widget.roomId,
+        rootId: rootId,
+        focusComposer: answer,
+      );
       return true;
     }
 
@@ -568,6 +602,15 @@ class _MessageListState extends ConsumerState<MessageList> {
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
     if (index >= 0) await _scrollToHighlight(index, gone);
+    if (gone() || !answers()) return;
+    if (_windowViewId == null) {
+      // The caret goes to this chat, and so does the focus of a split view.
+      final split = ref.read(splitViewProvider);
+      ref
+          .read(splitViewProvider.notifier)
+          .focus(second: split.roomId == widget.roomId);
+    }
+    widget.jumpAnswers?.answer(controller.knownOriginal(eventId));
   }
 
   /// Brings the highlighted row, at [index], to the middle.

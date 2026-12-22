@@ -31,12 +31,16 @@ class HighlightRequest {
     required this.eventId,
     required this.seq,
     this.target = JumpTarget.message,
+    this.answer = false,
   });
 
   final String roomId;
   final String eventId;
   final int seq;
   final JumpTarget target;
+
+  /// Whether the composer gets ready to answer the message on arrival.
+  final bool answer;
 
   @override
   bool operator ==(Object other) =>
@@ -45,10 +49,11 @@ class HighlightRequest {
           roomId == other.roomId &&
           eventId == other.eventId &&
           seq == other.seq &&
-          target == other.target;
+          target == other.target &&
+          answer == other.answer;
 
   @override
-  int get hashCode => Object.hash(roomId, eventId, seq, target);
+  int get hashCode => Object.hash(roomId, eventId, seq, target, answer);
 }
 
 /// The pending jump, if any.
@@ -67,12 +72,14 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
     required String roomId,
     required String eventId,
     JumpTarget target = JumpTarget.message,
+    bool answer = false,
   }) {
     state = HighlightRequest(
       roomId: roomId,
       eventId: eventId,
       seq: ++_seq,
       target: target,
+      answer: answer,
     );
   }
 
