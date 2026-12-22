@@ -998,10 +998,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(routes.mustStay, isTrue);
+    expect(routes.mustStay(switching: false), isTrue);
     navigator.pop();
     await tester.pumpAndSettle();
-    expect(routes.mustStay, isFalse);
+    expect(routes.mustStay(switching: false), isFalse);
 
     // On the page of the chats itself, until a sync finds it gone.
     c.read(selectedRoomIdsProvider.notifier).clear(kHomeSpaceId);

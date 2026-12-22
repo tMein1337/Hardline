@@ -175,11 +175,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// the settings say otherwise, but neither an edit nor a recording.
   bool get _unsaved {
     if (_recordingVoice) return true;
+    var draft = _controller.text;
     if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
-      return _controller.text != text;
+      if (_controller.text != text) return true;
+      draft = _stashedDraft ?? '';
     }
-    return _controller.text.trim().isNotEmpty &&
-        !ref.read(chatPrefsProvider).keepDrafts;
+    return draft.trim().isNotEmpty && !ref.read(chatPrefsProvider).keepDrafts;
   }
 
   /// Replaces the whole text and puts the caret at the end.

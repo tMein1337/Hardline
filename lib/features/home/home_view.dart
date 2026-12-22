@@ -1094,11 +1094,11 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   UnsavedInput(
-                    // A phone's tabs stay as they are under a chat.
-                    unsaved: () =>
-                        _reply.text.trim().isNotEmpty &&
-                        !(isPhoneLayout(context) &&
-                            (ModalRoute.of(context)?.isFirst ?? false)),
+                    // As a phone's tabs do.
+                    staysUnderChat:
+                        isPhoneLayout(context) &&
+                        (ModalRoute.isFirstOf(context) ?? false),
+                    unsaved: () => _reply.text.trim().isNotEmpty,
                     child: _replyField(context, name),
                   ),
                   // A phone has neither Enter nor Escape to point at.

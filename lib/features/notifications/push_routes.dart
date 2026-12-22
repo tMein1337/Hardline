@@ -13,10 +13,19 @@ const kKeepOpenRoute = 'keep-open';
 /// dialog, for fields where having been typed in does not tell: a search, or
 /// what is saved while the dialog stays open.
 class UnsavedInput extends StatelessWidget {
-  const UnsavedInput({super.key, required this.unsaved, required this.child});
+  const UnsavedInput({
+    super.key,
+    required this.unsaved,
+    this.staysUnderChat = false,
+    required this.child,
+  });
 
   /// Asked only when a notification is clicked.
   final bool Function() unsaved;
+
+  /// Whether it is lost only when the account is switched, not when a chat
+  /// opens.
+  final bool staysUnderChat;
   final Widget child;
 
   @override
@@ -73,23 +82,25 @@ class PushRoutes extends NavigatorObserver with ChangeNotifier {
   /// own buttons close or with something typed in it, or a page with
   /// something unsaved. For the page of the chats itself, too: opening
   /// another chat may take it away.
-  bool get mustStay => _open.keys.any(
+  ///
+  /// [switching] is whether the click opens another account.
+  bool mustStay({required bool switching}) => _open.keys.any(
     (route) =>
         !route.isFirst &&
             (route.settings.name == kKeepOpenRoute ||
                 route is PopupRoute && !route.barrierDismissible) ||
-        route is ModalRoute && _hasInput(route),
+        route is ModalRoute && _hasInput(route, switching: switching),
   );
 
-  bool _hasInput(ModalRoute<Object?> route) {
+  bool _hasInput(ModalRoute<Object?> route, {required bool switching}) {
     final filledIn = _open[route]!;
     var found = false;
     _visit(route, (widget) {
       // Those beside the one that was found come by as well.
       if (found) return false;
       switch (widget) {
-        case UnsavedInput(:final unsaved):
-          found = unsaved();
+        case UnsavedInput(:final unsaved, :final staysUnderChat):
+          found = (switching || !staysUnderChat) && unsaved();
           return false;
         case TextField(
           decoration: InputDecoration(prefixIcon: Icon(icon: Icons.search)),

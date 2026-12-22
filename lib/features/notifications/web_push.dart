@@ -947,7 +947,10 @@ final webPushDriverProvider = Provider<void>((ref) {
           ref.read(accountActionsProvider).busy) {
         return false;
       }
-      if (held = ref.read(pushRoutesProvider).mustStay) return false;
+      held = ref
+          .read(pushRoutesProvider)
+          .mustStay(switching: account != active.storageKey);
+      if (held) return false;
       // Open in another tab: only that one can show the chat.
       return account == active.storageKey ||
           !await accountLocks.isOpenElsewhere(account);
