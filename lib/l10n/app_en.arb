@@ -156,6 +156,7 @@
   "alwaysShowTopBar": "Always show the top bar",
   "alwaysTopCallOverlay": "An always-on-top call overlay",
   "androidApp": "Android app",
+  "andWhatExpected": "And what did you expect?",
   "anotherImportedTemplateMatches": "Another imported template matches the same links. The higher one is used.",
   "anotherSessions": "Another of your sessions",
   "answer": "Answer",
@@ -172,12 +173,7 @@
   "app": "In the app",
   "appLanguage": "Language of the app",
   "appLanguageHint": "Menus, buttons and messages from Hardline. What people write is not translated.",
-  "appLogLinesLines": "The app log ({lines} lines, kept only in memory since the start) can help. Tokens and passwords are taken out, but room names, user IDs and server addresses stay in, so read it before you attach it.",
-  "@appLogLinesLines": {
-    "placeholders": {
-      "lines": {}
-    }
-  },
+  "appLog": "App log",
   "appSettings": "App Settings",
   "appearOffline": "Appear offline",
   "appearance": "Appearance",
@@ -647,7 +643,6 @@
   "copyCoordinates": "Copy coordinates",
   "copyImage": "Copy image",
   "copyLink": "Copy link",
-  "copyLog": "Copy log",
   "copyText": "Copy text",
   "copyUserID": "Copy user ID",
   "copyrightWarranty": "Copyright and warranty",
@@ -1612,6 +1607,7 @@
       "userId": {}
     }
   },
+  "issueTitle": "Title",
   "iUnderstandCannotUndone": "I understand that this cannot be undone",
   "iUnderstandPermanent": "I understand this is permanent",
   "identityServer": "Identity server",
@@ -1800,7 +1796,7 @@
   "invitesKicksBansAlways": "Invites, kicks and bans are always shown.",
   "invitingEmailNeedsIdentity": "Inviting by email needs an identity server. Choose one in Settings › Account › More.",
   "ipLoggersTrackers": "IP loggers and trackers",
-  "issueOpensGitHubRead": "The issue opens on GitHub for you to read and send. It is public. Hardline sends nothing by itself.",
+  "issueOpensGitHubRead": "Opens as a public issue on GitHub. You send it there.",
   "italic": "Italic",
   "jan": "Jan",
   "january": "January",
@@ -2030,6 +2026,7 @@
       "room": {}
     }
   },
+  "optionalNote": "optional",
   "paused": "Paused",
   "pingMs": "{ms} ms",
   "@pingMs": {
@@ -2043,6 +2040,7 @@
       "ms": {}
     }
   },
+  "readLogBeforeSharing": "Read it before you share it.",
   "replyDirectly": "Reply directly",
   "enterSendsEscCloses": "Enter sends · Esc closes",
   "replyToName": "Reply to {name}",
@@ -2052,10 +2050,11 @@
     }
   },
   "resume": "Resume",
+  "saveToFile": "Save…",
   "signIn": "Sign in",
   "log2": "Log",
   "logCallConnectionDetails": "Log call connection details",
-  "logCopied": "Log copied.",
+  "logCopied": "Copied. Paste it on GitHub.",
   "logOut": "Log Out",
   "logOut2": "Log out?",
   "logOut3": "Log out…",
@@ -3039,7 +3038,7 @@
   "startCall": "Start a call",
   "inOwnWindowShowIt": "In its own window · click to show it",
   "alwaysOnTopOn": "Always on top: on",
-  "openIssueGitHub": "Open the issue on GitHub",
+  "openIssueGitHub": "Open issue on GitHub",
   "openLink": "Open this link?",
   "openLink2": "Open link",
   "openLinkSentEmail": "Open the link sent to {email}, then press Continue.",
@@ -3672,13 +3671,12 @@
   "saturation": "Saturation",
   "save": "Save",
   "saveKeysEncryptedMessages": "Save your message keys to a file, or import one from another client.",
-  "saveLog": "Save log…",
   "saveNewRecoveryKey": "Save your new recovery key",
   "saveRecoveryKey": "Save your recovery key",
   "saveTheme": "Save as a theme",
   "saved": "Saved.",
   "saved2": "Saved",
-  "savedAttachIssue": "Saved. Attach it to the issue.",
+  "savedAttachIssue": "Saved. Attach it on GitHub.",
   "savedOthersSeeNew": "✓ Saved. Others see the new profile now.",
   "savedPath": "Saved to {path}",
   "@savedPath": {
@@ -4719,7 +4717,7 @@
       "roomName": {}
     }
   },
-  "whatHappenedWhatExpected": "What happened, and what you expected",
+  "whatHappened": "What happened?",
   "whatNewMembersCan": "What new members can read",
   "whatProtects": "What this protects",
   "whatSMissingCompared": "What’s missing compared to {current}",

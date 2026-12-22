@@ -10,9 +10,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/util/app_log.dart';
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
-import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
+import '../settings_screen.dart';
+import '../widgets/settings_layout.dart';
 
 /// "Report a problem": what happened, the version and system, and the app's
 /// recent log, turned into a GitHub issue.
@@ -64,7 +67,13 @@ class _BugReportDialogState extends State<_BugReportDialog> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   bool _logSaved = false;
-  String? _note;
+
+  /// What became of the log, in place of its hint.
+  String? _logNote;
+  bool _logFailed = false;
+
+  /// Why the issue did not open.
+  String? _openError;
 
   @override
   void dispose() {
@@ -89,17 +98,28 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       if (mounted) {
         setState(() {
           _logSaved = true;
-          _note = l10n.savedAttachIssue;
+          _logFailed = false;
+          _logNote = l10n.savedAttachIssue;
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _note = l10n.couldNotSaveError(error));
+      if (mounted) {
+        setState(() {
+          _logFailed = true;
+          _logNote = l10n.couldNotSaveError(error);
+        });
+      }
     }
   }
 
   Future<void> _copyLog() async {
     await Clipboard.setData(ClipboardData(text: _log));
-    if (mounted) setState(() => _note = l10n.logCopied);
+    if (mounted) {
+      setState(() {
+        _logFailed = false;
+        _logNote = l10n.logCopied;
+      });
+    }
   }
 
   Future<void> _openIssue() async {
@@ -117,80 +137,265 @@ class _BugReportDialogState extends State<_BugReportDialog> {
       Navigator.of(context).pop();
     } else {
       await Clipboard.setData(ClipboardData(text: uri.toString()));
-      setState(() => _note = l10n.couldNotOpenBrowserLink);
+      if (mounted) setState(() => _openError = l10n.couldNotOpenBrowserLink);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.text.timestamp;
-    final lines = AppLog.text.isEmpty
-        ? 0
-        : '\n'.allMatches(AppLog.text).length + 1;
-    return AlertDialog(
-      title: Text(l10n.reportProblem),
-      content: SizedBox(
-        width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('bug_report_title'),
-              controller: _title,
-              autofocus: true,
-              decoration: InputDecoration(labelText: l10n.fewWords),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('bug_report_description'),
-              controller: _description,
-              minLines: 4,
-              maxLines: 8,
-              decoration: InputDecoration(
-                labelText: l10n.whatHappenedWhatExpected,
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(l10n.issueOpensGitHubRead, style: muted),
-            const SizedBox(height: 8),
-            Text(l10n.appLogLinesLines(lines), style: muted),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
+    final colors = context.colors;
+    final text = context.text;
+    final phone = isPhoneLayout(context);
+    final cancel = TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      child: Text(l10n.cancel),
+    );
+    final open = FilledButton(
+      key: const Key('bug_report_open_issue'),
+      onPressed: _openIssue,
+      child: Text(l10n.openIssueGitHub, textAlign: TextAlign.center),
+    );
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: phone ? 16 : 40,
+        vertical: 24,
+      ),
+      shape: context.shapes.rounded(22, BorderSide(color: colors.divider)),
+      clipBehavior: Clip.antiAlias,
+      child: FloatingSettingsTheme(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            padding: phone
+                ? const EdgeInsets.all(20)
+                : const EdgeInsets.fromLTRB(28, 26, 28, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                OutlinedButton.icon(
-                  key: const Key('bug_report_save_log'),
-                  onPressed: _saveLog,
-                  icon: const Icon(Icons.save_alt, size: 16),
-                  label: Text(l10n.saveLog),
+                Text(
+                  l10n.reportProblem,
+                  style: text.title.copyWith(
+                    fontSize: text.sized(18),
+                    fontWeight: FontWeight.w700,
+                    color: colors.textHeader,
+                  ),
                 ),
-                TextButton.icon(
-                  onPressed: _copyLog,
-                  icon: const Icon(Icons.copy_all_outlined, size: 16),
-                  label: Text(l10n.copyLog),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.issueOpensGitHubRead,
+                  style: text.subtitle.copyWith(
+                    fontSize: text.sized(13),
+                    color: colors.textMuted,
+                  ),
                 ),
+                const SizedBox(height: 16),
+                _Field(
+                  fieldKey: const Key('bug_report_title'),
+                  label: l10n.issueTitle,
+                  hint: l10n.fewWords,
+                  controller: _title,
+                  autofocus: true,
+                ),
+                const SizedBox(height: 16),
+                _Field(
+                  fieldKey: const Key('bug_report_description'),
+                  label: l10n.whatHappened,
+                  hint: l10n.andWhatExpected,
+                  controller: _description,
+                  minLines: 4,
+                  maxLines: 8,
+                ),
+                const SizedBox(height: 16),
+                _LogRow(
+                  note: _logNote,
+                  failed: _logFailed,
+                  onCopy: _copyLog,
+                  onSave: _saveLog,
+                ),
+                if (_openError case final error?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    error,
+                    style: text.subtitle.copyWith(color: colors.danger),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                if (phone)
+                  Row(
+                    children: [
+                      cancel,
+                      const SizedBox(width: 8),
+                      Expanded(child: open),
+                    ],
+                  )
+                else
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    overflowSpacing: 8,
+                    children: [cancel, open],
+                  ),
               ],
             ),
-            if (_note case final note?) ...[
-              const SizedBox(height: 6),
-              Text(note, style: muted.copyWith(color: context.colors.accent)),
-            ],
-          ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
+    );
+  }
+}
+
+/// A field with its label above, as on the sign-in card.
+class _Field extends StatelessWidget {
+  const _Field({
+    required this.fieldKey,
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.autofocus = false,
+    this.minLines,
+    this.maxLines = 1,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final bool autofocus;
+  final int? minLines;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: text.subtitle.copyWith(
+            fontSize: text.sized(12.5),
+            fontWeight: FontWeight.w600,
+            color: colors.textMuted,
+          ),
         ),
-        FilledButton(
-          key: const Key('bug_report_open_issue'),
-          onPressed: _openIssue,
-          child: Text(l10n.openIssueGitHub),
+        const SizedBox(height: 6),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          autofocus: autofocus,
+          minLines: minLines,
+          maxLines: maxLines,
+          textInputAction: maxLines == 1 ? TextInputAction.next : null,
+          style: text.inputText,
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: text.inputText.copyWith(color: colors.textMuted),
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: isPhoneLayout(context) ? 13 : 9,
+            ),
+            border: border(colors.inputBorder),
+            enabledBorder: border(colors.inputBorder),
+            focusedBorder: border(colors.inputBorderFocused, 1.5),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// The app log: what to know before sharing it, or what became of it, and
+/// the two ways to take it along.
+class _LogRow extends StatelessWidget {
+  const _LogRow({
+    required this.note,
+    required this.failed,
+    required this.onCopy,
+    required this.onSave,
+  });
+
+  final String? note;
+  final bool failed;
+  final VoidCallback onCopy;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final small = text.subtitle.copyWith(
+      fontSize: text.sized(12),
+      color: colors.textMuted,
+    );
+    final color = failed ? colors.danger : colors.textHeader;
+    final about = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: l10n.appLog,
+            children: [TextSpan(text: '  ${l10n.optionalNote}', style: small)],
+          ),
+          style: text.messageBody.copyWith(color: colors.textHeader),
+        ),
+        const SizedBox(height: 2),
+        if (note case final note?)
+          Row(
+            children: [
+              Icon(
+                failed ? Icons.error_outline : Icons.check,
+                size: 14,
+                color: color,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(note, style: small.copyWith(color: color)),
+              ),
+            ],
+          )
+        else
+          Text(l10n.readLogBeforeSharing, style: small),
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        TextButton(
+          key: const Key('bug_report_copy_log'),
+          onPressed: onCopy,
+          child: Text(l10n.copy),
+        ),
+        TextButton(
+          key: const Key('bug_report_save_log'),
+          onPressed: onSave,
+          child: Text(l10n.saveToFile),
+        ),
+      ],
+    );
+    return SettingsAsideCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: isPhoneLayout(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [about, const SizedBox(height: 10), buttons],
+            )
+          : Row(
+              children: [
+                Expanded(child: about),
+                const SizedBox(width: 14),
+                buttons,
+              ],
+            ),
     );
   }
 }
