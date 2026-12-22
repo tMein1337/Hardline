@@ -1646,8 +1646,10 @@
   },
   "ignoredPeople": "Ignored people",
   "image": "Image",
-  "image2": "Image…",
+  "fileMissing": "File missing",
+  "image2": "Add image…",
   "imageViewerTextSize": "An image viewer and a text size setting",
+  "imageRemoved": "Removed",
   "images": "Images",
   "imagesVideosFirstLines": "Images, videos, first lines of text files",
   "importExportEditThemes": "Import, export and edit themes",
@@ -3497,6 +3499,7 @@
       "word": {}
     }
   },
+  "removeImage": "Remove image",
   "removedButPartsFailed": "{kind, select, space{Space} other{Room}} removed, but {count, plural, =1{1 part} other{{count} parts}} could not be completed. {problem}",
   "@removedButPartsFailed": {
     "placeholders": {
@@ -4836,6 +4839,7 @@
     }
   },
   "you": "You",
+  "yourImages": "Your images",
   "yourKeysNotBackedUp": "Your keys are not backed up",
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",

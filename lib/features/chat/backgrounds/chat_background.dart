@@ -58,11 +58,20 @@ class ChatBackground {
     ChatBackdrop? kind,
     String? imagePath,
     double? dim,
-  }) => ChatBackground(
-    kind: kind ?? this.kind,
-    imagePath: imagePath ?? this.imagePath,
-    dim: dim ?? this.dim,
-  );
+  }) {
+    final next = kind ?? this.kind;
+    return ChatBackground(
+      kind: next,
+      // A path only goes with a picture that shows.
+      imagePath: next == ChatBackdrop.image
+          ? imagePath ?? this.imagePath
+          : null,
+      dim: dim ?? this.dim,
+    );
+  }
+
+  bool showsImage(String path) =>
+      kind == ChatBackdrop.image && imagePath == path;
 
   Map<String, Object?> toJson() => {
     'kind': kind.name,
@@ -75,7 +84,10 @@ class ChatBackground {
     final kind = ChatBackdrop.values.asNameMap()[json['kind']];
     final image = json['image'];
     final dim = json['dim'];
-    final path = image is String && image.isNotEmpty ? image : null;
+    final path =
+        kind == ChatBackdrop.image && image is String && image.isNotEmpty
+        ? image
+        : null;
     return ChatBackground(
       kind: kind == ChatBackdrop.image && path == null
           ? ChatBackdrop.none
@@ -102,6 +114,7 @@ class ChatBackgrounds {
   const ChatBackgrounds({
     this.global = const ChatBackground(),
     this.overrides = const {},
+    this.images = const [],
   });
 
   final ChatBackground global;
@@ -109,24 +122,51 @@ class ChatBackgrounds {
   /// By room or space id.
   final Map<String, ChatBackground> overrides;
 
+  /// The pictures on this computer to choose from, everywhere and for every
+  /// room, the one added last first. Paths, like [ChatBackground.imagePath].
+  final List<String> images;
+
+  ChatBackgrounds copyWith({
+    ChatBackground? global,
+    Map<String, ChatBackground>? overrides,
+    List<String>? images,
+  }) => ChatBackgrounds(
+    global: global ?? this.global,
+    overrides: overrides ?? this.overrides,
+    images: images ?? this.images,
+  );
+
   Map<String, Object?> toJson() => {
     'global': global.toJson(),
     'overrides': {
       for (final MapEntry(:key, :value) in overrides.entries)
         key: value.toJson(),
     },
+    'images': images,
   };
 
   static ChatBackgrounds fromJson(Object? json) {
     if (json is! Map) return const ChatBackgrounds();
-    final overrides = json['overrides'];
+    final rawOverrides = json['overrides'];
+    final global = ChatBackground.fromJson(json['global']);
+    final overrides = {
+      if (rawOverrides is Map)
+        for (final MapEntry(:key, :value) in rawOverrides.entries)
+          if (key is String) key: ChatBackground.fromJson(value),
+    };
+    final images = json['images'];
     return ChatBackgrounds(
-      global: ChatBackground.fromJson(json['global']),
-      overrides: {
-        if (overrides is Map)
-          for (final MapEntry(:key, :value) in overrides.entries)
-            if (key is String) key: ChatBackground.fromJson(value),
-      },
+      global: global,
+      overrides: overrides,
+      images: {
+        if (images is List)
+          for (final path in images)
+            if (path is String && path.isNotEmpty) path,
+        // Settings from before there was a list have the pictures only where
+        // they are used.
+        ?global.imagePath,
+        for (final background in overrides.values) ?background.imagePath,
+      }.toList(),
     );
   }
 
@@ -139,6 +179,26 @@ class ChatBackgrounds {
     }
     return global;
   }
+}
+
+/// A picture taken off the list, with what it takes to put it back.
+@immutable
+class RemovedImage {
+  const RemovedImage._({
+    required this.path,
+    required this.index,
+    required this.global,
+    required this.overrides,
+  });
+
+  final String path;
+  final int index;
+
+  /// The background everywhere before and after, if it showed the picture.
+  final (ChatBackground, ChatBackground)? global;
+
+  /// The rooms and spaces that showed it.
+  final Map<String, ChatBackground> overrides;
 }
 
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
@@ -163,7 +223,63 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   }
 
   void setGlobal(ChatBackground background) =>
-      _save(ChatBackgrounds(global: background, overrides: state.overrides));
+      _save(state.copyWith(global: background));
+
+  /// Offers the picture at [path] from now on, everywhere.
+  void addImage(String path) {
+    if (state.images.contains(path)) return;
+    _save(state.copyWith(images: [path, ...state.images]));
+  }
+
+  /// Takes the picture at [path] off the list; the file stays where it is.
+  /// What showed it goes back to its default. For [restoreImage], gives what
+  /// changed, or null if the picture was not on the list.
+  RemovedImage? removeImage(String path) {
+    final before = state;
+    final index = before.images.indexOf(path);
+    if (index < 0) return null;
+    final global = before.global.showsImage(path);
+    _save(
+      ChatBackgrounds(
+        global: global
+            ? before.global.copyWith(kind: const ChatBackground().kind)
+            : before.global,
+        overrides: {
+          for (final MapEntry(:key, :value) in before.overrides.entries)
+            if (!value.showsImage(path)) key: value,
+        },
+        images: [...before.images]..removeAt(index),
+      ),
+    );
+    return RemovedImage._(
+      path: path,
+      index: index,
+      global: global ? (before.global, state.global) : null,
+      overrides: {
+        for (final MapEntry(:key, :value) in before.overrides.entries)
+          if (value.showsImage(path)) key: value,
+      },
+    );
+  }
+
+  /// Takes a [removeImage] back, except where another background has been
+  /// chosen since.
+  void restoreImage(RemovedImage removed) {
+    final images = [...state.images];
+    if (!images.contains(removed.path)) {
+      images.insert(removed.index.clamp(0, images.length), removed.path);
+    }
+    final global = removed.global;
+    _save(
+      ChatBackgrounds(
+        global: global != null && state.global == global.$2
+            ? global.$1
+            : state.global,
+        overrides: {...removed.overrides, ...state.overrides},
+        images: images,
+      ),
+    );
+  }
 
   /// Gives [id], a room or a space, its own background; null goes back to
   /// the one it would otherwise have.
@@ -174,7 +290,7 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     } else {
       overrides[id] = background;
     }
-    _save(ChatBackgrounds(global: state.global, overrides: overrides));
+    _save(state.copyWith(overrides: overrides));
   }
 }
 
