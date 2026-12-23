@@ -234,6 +234,33 @@ void main() {
     expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
   });
 
+  test('Undo works after another window moved only the dim', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier)
+      ..addImage('/a.png')
+      ..setGlobal(
+        const ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png'),
+      );
+    final removed = controller.removeImage('/a.png')!;
+    await pumpEventQueue();
+    final now = container.read(chatBackgroundsProvider);
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode(now.copyWith(global: now.global.copyWith(dim: 0.7))),
+    );
+    await controller.refresh();
+    controller.restoreImage(removed);
+    final global = container.read(chatBackgroundsProvider).global;
+    expect(global.showsImage('/a.png'), isTrue);
+    expect(global.dim, 0.7);
+  });
+
   test('a reset in another window is taken over', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

@@ -265,8 +265,10 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// What another window has chosen since a picture was removed here is newer
   /// than the removal, and Undo leaves it alone, also one already under way.
   void _forgetChosenElsewhere(ChatBackgrounds before, ChatBackgrounds read) {
+    // Moving the dim alone is no new choice.
+    final global = read.global.copyWith(dim: before.global.dim);
     for (final removed in _removals) {
-      if (read.global != before.global) removed._global = null;
+      if (global != before.global) removed._global = null;
       removed._overrides.removeWhere(
         (id, _) => read.overrides[id] != before.overrides[id],
       );
