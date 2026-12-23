@@ -27,10 +27,14 @@ class DepartedMemberCheck {
   DepartedMemberCheck(
     this._client, {
     this.retryAfter = const Duration(minutes: 1),
+    this.patience = const Duration(seconds: 30),
   });
 
   final Client _client;
   final Duration retryAfter;
+
+  /// How long one question may take, before it counts as failed.
+  final Duration patience;
 
   /// Per room and person, what was known when the server was asked.
   final _asked = <(String, String), (StrippedStateEvent?, DateTime)>{};
@@ -65,7 +69,7 @@ class DepartedMemberCheck {
           if (retryAt != null && DateTime.now().isBefore(retryAt)) continue;
           // One after another, so a busy room does not send a burst.
           try {
-            await _verify(room, userId);
+            await _verify(room, userId).timeout(patience);
             _asked[key] = known;
             _retryAt.remove(key);
           } catch (error) {
@@ -150,7 +154,10 @@ Future<Set<String>> refreshCallMembers(
 /// Whether it is known now if [userId] is in [room].
 Future<bool> _refresh(Room room, String userId, Duration patience) async {
   try {
-    await _verify(room, userId).timeout(patience);
+    // Without a limit: it is local, and who the database has as gone must not
+    // be taken for present.
+    await _readStored(room, userId);
+    if (!isInRoom(room, userId)) await _ask(room, userId).timeout(patience);
     return true;
   } catch (error) {
     debugPrint('[voice] asking about a member failed: $error');

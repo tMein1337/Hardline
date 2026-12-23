@@ -129,17 +129,20 @@ class DelayedLeave {
   /// [arm] is still mid-flight: without it, `arm` would finish afterwards and
   /// leave a withdrawal scheduled for a call nobody is in, with a heartbeat
   /// running to keep it alive.
-  Future<void> disarm() async {
+  ///
+  /// Returns whether it can no longer fire.
+  Future<bool> disarm() async {
     _disposed = true;
     _timer?.cancel();
     _timer = null;
 
     final delayId = _delayId;
     _delayId = null;
-    if (delayId == null) return;
+    if (delayId == null) return true;
 
     try {
       await client.manageDelayedEvent(delayId, DelayedEventAction.cancel);
+      return true;
     } on MatrixException catch (error) {
       // Already fired or already cancelled — there is nothing left to cancel,
       // which is the outcome we wanted anyway.
@@ -149,6 +152,7 @@ class DelayedLeave {
     } catch (error) {
       debugPrint('[voice] cancelling the delayed leave failed: $error');
     }
+    return false;
   }
 
   /// Stops the heartbeat without touching the server.

@@ -713,6 +713,7 @@ class LiveKitCallController extends ChangeNotifier {
       //  * `logAudioDevices` is diagnostics, and enumerates both device lists
       //    again to produce them.
       unawaited(_armDelayedLeave(room, focus));
+      _outlive(matrixRoomId);
       unawaited(logAudioDevices());
 
       // Something on the membership changed while it was being sent.
@@ -883,6 +884,7 @@ class LiveKitCallController extends ChangeNotifier {
     _connectedSince = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _outliveOldLeave?.cancel();
 
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
@@ -906,7 +908,13 @@ class LiveKitCallController extends ChangeNotifier {
     Future<void>? disarmed;
     if (matrixRoomId != null) {
       final withdrawal = _clearMembership(matrixRoomId);
+      if (delayedLeave != null) {
+        _leaveMayFireUntil[matrixRoomId] = DateTime.now().add(
+          kDelayedLeaveAfter + const Duration(seconds: 2),
+        );
+      }
       disarmed = _disarmAfter(
+        matrixRoomId,
         withdrawal,
         _membershipWrites.settled(matrixRoomId),
         delayedLeave,
@@ -958,16 +966,38 @@ class LiveKitCallController extends ChangeNotifier {
     timer?.step('cancelling the delayed leave');
   }
 
+  /// Until when the scheduled withdrawal of a call that is over may still fire,
+  /// by room. Entries go once it is cancelled.
+  final _leaveMayFireUntil = <String, DateTime>{};
+  Timer? _outliveOldLeave;
+
+  /// Publishes again once an old scheduled withdrawal can no longer clear the
+  /// membership of the call just joined. Nothing would tell us if it did.
+  void _outlive(String matrixRoomId) {
+    final until = _leaveMayFireUntil.remove(matrixRoomId);
+    if (until == null) return;
+    final left = until.difference(DateTime.now());
+    if (left.isNegative) return;
+    _outliveOldLeave?.cancel();
+    _outliveOldLeave = Timer(left, () => unawaited(_republishMembership()));
+  }
+
   /// Cancels the scheduled withdrawal once [withdrawal] has gone through and
   /// no earlier publish can list us again, which [settled] tells.
   Future<void> _disarmAfter(
+    String matrixRoomId,
     Future<void> withdrawal,
     Future<bool> settled,
     DelayedLeave? delayedLeave,
   ) async {
     try {
       await withdrawal;
-      if (await settled) await delayedLeave?.disarm();
+      if (delayedLeave == null || !await settled) return;
+      final until = _leaveMayFireUntil[matrixRoomId];
+      if (await delayedLeave.disarm() &&
+          _leaveMayFireUntil[matrixRoomId] == until) {
+        _leaveMayFireUntil.remove(matrixRoomId);
+      }
     } catch (error) {
       debugPrint('[voice] the delayed leave stays armed: $error');
     }
@@ -2876,6 +2906,7 @@ class LiveKitCallController extends ChangeNotifier {
     for (final share in _shares) {
       unawaited(WaylandScreencast.stop(share.sourceId));
     }
+    _outliveOldLeave?.cancel();
     _refreshTimer?.cancel();
     // Stops the heartbeat but deliberately leaves the scheduled withdrawal
     // standing. `_teardown` below cancels it properly if it gets that far; if

@@ -44,6 +44,9 @@ class _Members extends FakeMatrixClient {
   String? answer = 'ban';
   int asked = 0;
 
+  /// Whether questions are left without any answer at all.
+  bool silent = false;
+
   @override
   Future<Map<String, Object?>> getRoomStateWithKey(
     String roomId,
@@ -52,6 +55,7 @@ class _Members extends FakeMatrixClient {
     Format? format,
   }) async {
     asked++;
+    if (silent) return Completer<Map<String, Object?>>().future;
     if (answer == null) throw TimeoutException('no answer');
     return {'membership': answer};
   }
@@ -254,6 +258,23 @@ void main() {
       expect(client.asked, 2);
       await check.check();
       expect(client.asked, 2, reason: 'a retry waits');
+    });
+
+    test('is asked about again when no answer comes at all', () async {
+      member('leave');
+      final check = DepartedMemberCheck(
+        client,
+        retryAfter: Duration.zero,
+        patience: const Duration(milliseconds: 10),
+      );
+      client.silent = true;
+      await check.check();
+
+      client
+        ..silent = false
+        ..answer = 'join';
+      await check.check();
+      expect(liveMembershipsOf(room), hasLength(1));
     });
 
     test('is asked about again after a failure', () async {
