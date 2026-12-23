@@ -9,7 +9,6 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:html/parser.dart' as html_parser;
 import 'package:markdown/markdown.dart' as md show emojis;
 
 import 'emoji_data.dart';
@@ -117,7 +116,11 @@ bool _isText(String text, int at) {
   return _address.hasMatch(before) || endsInMarkdownCode(before);
 }
 
-final _address = RegExp(r'(://|www\.)\S*$', caseSensitive: false);
+final _address = RegExp(
+  r'(://|(?<![\p{L}\p{N}])www\.)[^\s)\]}>]*$',
+  caseSensitive: false,
+  unicode: true,
+);
 
 final _open = RegExp(
   '$_wordStart:([a-z0-9_+-]{2,})\$',
@@ -218,95 +221,6 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
 }
 
 final _nameRest = RegExp('([a-z0-9_+-]*):?', caseSensitive: false);
-
-/// [body] as it was shown, when names were still turned into emoji on sending.
-///
-/// Such a message has `:rocket:` in its body and the emoji only in [html].
-/// Loaded for an edit as it is, it would lose the emoji.
-String withSentEmoji(String body, String? html) {
-  if (html == null || !body.contains(':')) return body;
-  final shown = _textOutsideCode(html);
-  final named = {for (final name in _namesIn(body)) _emojis[name]!};
-  if (named.isEmpty) return body;
-
-  // The names, and the same emoji where they were typed as such. The longest
-  // first, as some are the beginning of others.
-  final spellings = [for (final emoji in named) _anySpelling(emoji)]
-    ..sort((a, b) => b.length.compareTo(a.length));
-  final tokens = RegExp(
-    ':([a-z0-9_+-]+)(?=:)|(${spellings.join('|')})',
-    unicode: true,
-  );
-  final sent = <TextRange>[];
-  for (var at = 0; at < body.length;) {
-    final match = tokens.allMatches(body, at).firstOrNull;
-    if (match == null) break;
-    final name = match[1];
-    final known = name != null && _emojis.containsKey(name);
-    if (known || match[2] != null) {
-      sent.add(
-        TextRange(start: match.start, end: known ? match.end + 1 : match.end),
-      );
-    }
-    // The colon behind something that is no name may begin one.
-    at = known ? match.end + 1 : match.end;
-  }
-
-  // Each of them has its counterpart in the HTML, in the same order.
-  final restored = StringBuffer();
-  var copied = 0;
-  var read = 0;
-  for (final range in shownInMarkdown(body, sent)) {
-    final written = range.textInside(body);
-    final isName = written.startsWith(':');
-    final emoji = isName
-        ? _emojis[written.substring(1, written.length - 1)]!
-        : written;
-    final counterpart = RegExp(
-      '${RegExp.escape(written)}|${_anySpelling(emoji)}',
-      unicode: true,
-    ).allMatches(shown, read).firstOrNull;
-    if (counterpart == null) continue;
-    read = counterpart.end;
-    if (!isName || counterpart[0] == written) continue;
-    restored
-      ..write(body.substring(copied, range.start))
-      ..write(emoji);
-    copied = range.end;
-  }
-  return '$restored${body.substring(copied)}';
-}
-
-/// The known names between colons in [body].
-Iterable<String> _namesIn(String body) sync* {
-  for (var at = body.indexOf(':'); at >= 0; at = body.indexOf(':', at + 1)) {
-    final name = _name.matchAsPrefix(body, at + 1)?[0];
-    if (name != null &&
-        body.startsWith(':', at + 1 + name.length) &&
-        _emojis.containsKey(name)) {
-      yield name;
-    }
-  }
-}
-
-final _name = RegExp('[a-z0-9_+-]+');
-
-/// What [html] says, without the message it quotes and without code.
-String _textOutsideCode(String html) {
-  final fragment = html_parser.parseFragment(html);
-  for (final element in fragment.querySelectorAll('mx-reply, code')) {
-    element.remove();
-  }
-  return fragment.text ?? '';
-}
-
-/// A pattern for [emoji] however it is joined and dressed, which has been done
-/// in more than one way.
-String _anySpelling(String emoji) => _bare(emoji)
-    .replaceAll('\u{200D}', '')
-    .runes
-    .map((rune) => RegExp.escape(String.fromCharCode(rune)))
-    .join('[\\u{FE0F}\\u{200D}\\u{1F3FB}-\\u{1F3FF}]*');
 
 /// Turns `:name:` into its emoji as the character that completes it is typed,
 /// mostly the second colon, and back again when the very next thing is a Backspace.

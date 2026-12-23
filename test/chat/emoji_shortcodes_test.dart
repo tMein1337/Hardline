@@ -131,62 +131,6 @@ void main() {
     expect(withSkinTone(couple, 3), couple);
   });
 
-  test('withSentEmoji restores what an older message showed', () {
-    expect(withSentEmoji('go :rocket:', 'go 🚀'), 'go 🚀');
-    expect(withSentEmoji('go :rocket:', null), 'go :rocket:');
-    expect(
-      withSentEmoji('**a** :rocket:', '<strong>a</strong> :rocket:'),
-      '**a** :rocket:',
-    );
-    expect(
-      withSentEmoji(
-        '`:rocket:` gives :rocket:',
-        '<code>:rocket:</code> gives 🚀',
-      ),
-      '`:rocket:` gives 🚀',
-    );
-    expect(
-      withSentEmoji(
-        ':rocket: ja',
-        '<mx-reply><blockquote>:rocket:?</blockquote></mx-reply>🚀 ja',
-      ),
-      '🚀 ja',
-    );
-    expect(withSentEmoji('a:done:tada:', 'a:done🎉'), 'a:done🎉');
-    // How the package spells this flag.
-    expect(
-      withSentEmoji('hi :gb:', 'hi \u{1F1EC}\u{FE0F}\u{200D}\u{1F1E7}'),
-      'hi 🇬🇧',
-    );
-  });
-
-  test('withSentEmoji goes by the order in the message', () {
-    expect(
-      withSentEmoji(
-        ':rocket: https://a.b/:rocket:',
-        '🚀 <a href="https://a.b/:rocket:">https://a.b/:rocket:</a>',
-      ),
-      '🚀 https://a.b/:rocket:',
-    );
-    expect(withSentEmoji(':man: :man_technologist:', '👨 👨‍💻'), '👨 👨‍💻');
-    for (final link in [
-      '[x]: https://a.b/:tada:\n\n',
-      '[a](https://b "t :tada:") ',
-      '<b title=":tada:">a</b> ',
-    ]) {
-      expect(withSentEmoji('$link:tada:', '<p>🎉</p>'), '$link🎉');
-    }
-    expect(withSentEmoji(':man::computer:', '👨💻'), '👨💻');
-    expect(
-      withSentEmoji('[a](https://b/:rocket:) :rocket:', '<a href="x">a</a> 🚀'),
-      '[a](https://b/:rocket:) 🚀',
-    );
-    expect(
-      withSentEmoji(r'🚀 \:rocket: :rocket:', '<b>🚀</b> :rocket: 🚀'),
-      r'🚀 \:rocket: 🚀',
-    );
-  });
-
   group('EmojiShortcodeFormatter', () {
     late TextEditingController controller;
     late EmojiShortcodeFormatter formatter;
@@ -249,6 +193,14 @@ void main() {
       expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
       expect(close('`Widget`s :smile').text, '`Widget`s 😄');
       expect(close(r'\:smile').text, r'\:smile:');
+      expect(
+        close('```\necho `date\n```\n:smile').text,
+        '```\necho `date\n```\n😄',
+      );
+      expect(close(r'\` :smile').text, r'\` 😄');
+      expect(close('foo`:smile').text, 'foo`:smile:');
+      expect(close('awww...:smile').text, 'awww...😄');
+      expect(close('(https://x.org):smile').text, '(https://x.org)😄');
       expect(close('Jens` Auto :smile').text, 'Jens` Auto 😄');
       expect(close('it`s `code` :smile').text, 'it`s `code` 😄');
       expect(close('it`s `code :smile').text, 'it`s `code :smile:');

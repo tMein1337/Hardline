@@ -15,8 +15,6 @@
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
 
-import 'dart:ui' show TextRange;
-
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:markdown/markdown.dart' as md;
@@ -83,20 +81,20 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  if (_textIn('$before$_codeMark').code.contains(_codeMark)) return true;
+  if (_codeIn('$before$_codeMark').contains(_codeMark)) return true;
 
-  // Backticks pair up within a paragraph. One right after a letter opens
-  // nothing: in "geht`s" and "Jens` Auto" it stands for an apostrophe.
-  final paragraph = before
-      .substring(before.lastIndexOf(_blankLine) + 1)
-      .replaceAll(_fenceLine, '');
+  // Backticks pair up within a paragraph. One between a letter and another, or
+  // a space, opens nothing: in "geht`s" and "Jens` Auto" it stands for an
+  // apostrophe. Nor does one behind a backslash.
+  final text = before.replaceAll(_closedFence, '\n\n');
+  final paragraph = text.substring(text.lastIndexOf(_blankLine) + 1);
   int? open;
   for (final run in _backticks.allMatches(paragraph)) {
     final length = run.end - run.start;
     if (open == length) {
       open = null;
     } else if (open == null &&
-        _afterWord.matchAsPrefix(paragraph, run.start) == null) {
+        _notCode.matchAsPrefix(paragraph, run.start) == null) {
       open = length;
     }
   }
@@ -105,44 +103,25 @@ bool endsInMarkdownCode(String before) {
 
 final _blankLine = RegExp(r'\n[ \t]*\n');
 final _backticks = RegExp('`+');
-final _afterWord = RegExp(r'(?<=[\p{L}\p{N}])', unicode: true);
+final _notCode = RegExp(
+  r'(?<=[\p{L}\p{N}])`+(?=[\p{L}\s])|(?<=(?<!\\)\\)`(?!`)',
+  unicode: true,
+);
 
-/// The first or last line of a fenced block, quoted or in a list or not.
-final _fenceLine = RegExp(r'^[ \t>*+-]*`{3,}[^`\n]*$', multiLine: true);
-
-/// Which of [ranges] of [text], in order and apart, are read as text: not code,
-/// and not where a link leads, its title or an HTML tag.
-///
-/// Reads the text once however many there are.
-List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
-  if (ranges.isEmpty) return const [];
-  final marked = StringBuffer();
-  var cursor = 0;
-  for (final (index, range) in ranges.indexed) {
-    marked
-      ..write(text.substring(cursor, range.start))
-      ..write('$_codeMark$index$_codeMark');
-    cursor = range.end;
-  }
-  marked.write(text.substring(cursor));
-  final shown = _textIn('$marked').prose.replaceAll(_htmlTag, '');
-  return [
-    for (final (index, range) in ranges.indexed)
-      if (shown.contains('$_codeMark$index$_codeMark')) range,
-  ];
-}
+/// A whole fenced block, quoted or in a list or not.
+final _closedFence = RegExp(
+  r'^[ \t>*+-]*(`{3,}|~{3,})[^`\n]*\n(?:.*\n)*?[ \t>]*\1[`~]*[ \t]*$',
+  multiLine: true,
+);
 
 const _codeMark = '\u{E010}';
-final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
 
-/// What [text] shows, code and the rest apart.
-({String code, String prose}) _textIn(String text) {
+/// The text of all the code in [text].
+String _codeIn(String text) {
   final code = StringBuffer();
-  final prose = StringBuffer();
   void read(md.Node node) {
-    if (node is! md.Element) {
-      prose.write(node.textContent);
-    } else if (node.tag == 'code') {
+    if (node is! md.Element) return;
+    if (node.tag == 'code') {
       code.writeln(node.textContent);
     } else {
       node.children?.forEach(read);
@@ -153,7 +132,7 @@ final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
     extensionSet: _extensions,
     inlineSyntaxes: [_MathsSyntax()],
   ).parse(text).forEach(read);
-  return (code: '$code', prose: '$prose');
+  return code.toString();
 }
 
 /// Private-use characters around a mention's index while Markdown runs, so a

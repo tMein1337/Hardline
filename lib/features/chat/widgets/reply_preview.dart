@@ -10,7 +10,6 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
-import '../emoji_shortcodes.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
@@ -39,14 +38,8 @@ String _bodySnippet(Event event) => event
     .trim();
 
 /// The text of [shown] as its author would edit it: the plain body with any
-/// reply fallback removed, line breaks kept, and emoji as they were shown.
-String editableText(Event shown) => withSentEmoji(
-  plainText(shown),
-  shown.content.tryGet<String>('formatted_body'),
-);
-
-/// The plain body of [shown] with any reply fallback removed.
-String plainText(Event shown) => shown.calcLocalizedBodyFallback(
+/// reply fallback removed, line breaks kept.
+String editableText(Event shown) => shown.calcLocalizedBodyFallback(
   _localizations,
   hideReply: true,
   hideEdit: true,
