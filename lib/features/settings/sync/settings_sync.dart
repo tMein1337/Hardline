@@ -278,6 +278,12 @@ class SyncNeedsKey implements Exception {
   const SyncNeedsKey();
 }
 
+/// What switching on throws while it is not known what the copy is now, for
+/// example right after the computer woke up: nobody could be asked about it.
+class SyncNotReady implements Exception {
+  const SyncNotReady();
+}
+
 /// What [SettingsSync.turnOn] throws when the copy somebody chose was deleted
 /// while they were asked. Sync stays off, as for the one who deleted it.
 class SyncCopyGone implements Exception {
@@ -544,6 +550,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await refresh();
     final key = await ref.read(settingsSyncKeyProvider)(_client);
     if (key == null) return false;
+    if (!_isFresh) throw const SyncNotReady();
     final groups = group == null
         ? _allowed(_groups, lead: lead).difference(_joined)
         : {group};
@@ -597,6 +604,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await _changeTo(() => _isOn && (!lead || _owner == _userId), (key) async {
       hasKey = key != null;
       if (key == null) return;
+      if (!_isFresh) throw const SyncNotReady();
       _stopped = false;
       await _reload();
       final groups = _groups;
@@ -919,6 +927,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         await _compare(key);
         return;
       }
+      if (on && key != null && !_isFresh) throw const SyncNotReady();
       final replace = on && !useCopy && key != null;
       if (on && key != null) {
         undo = _rememberFor({group}, key, useCopy: useCopy, only: group)?.id;

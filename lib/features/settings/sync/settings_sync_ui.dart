@@ -731,6 +731,8 @@ Future<void> _orSay(
     await work();
   } on SyncInterrupted {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
+  } on SyncNotReady {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.syncNotReady)));
   } on SyncNeedsKey {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
   } on SyncCopyGone {

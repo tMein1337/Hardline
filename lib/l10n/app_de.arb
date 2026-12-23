@@ -2558,6 +2558,7 @@
   "syncPushToTalkOnMuted": "Der Abgleich hat Push-to-Talk eingeschaltet. Du bist stumm: Mach dein Mikrofon an und halte dann die Taste, damit man dich hört.",
   "earlierKeysStuck": "Einige Schlüssel liegen nur in einer früheren Sitzung dieses Kontos auf diesem Computer und ließen sich dort nicht holen. Versuche es noch einmal, oder melde dich ohne sie ab: Nachrichten, zu denen sie gehören, können unlesbar werden.",
   "callHasEnded": "Dein Anruf ist beendet.",
+  "syncNotReady": "Hardline wartet noch auf deinen Homeserver. Versuche es gleich noch einmal.",
   "useSyncedUndo": "Rückgängig machen geht, bis du das Konto wechselst oder Hardline schließt.",
   "turnOff": "Ausschalten",
   "couldNotKeepSettings": "Die Einstellungen von {account} ließen sich nicht behalten, vielleicht weil dein Homeserver nicht geantwortet hat. Versuche es noch einmal, oder melde dich ab und lösche sie.",

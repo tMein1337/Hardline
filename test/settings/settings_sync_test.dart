@@ -2422,10 +2422,17 @@ void main() {
       settings: {'emoji_skin_tone_v1': 2},
       synced: false,
     );
+    // Whether there is a copy is not known before the homeserver answers.
+    final waits = throwsA(isA<SyncNotReady>());
+    await expectLater(b.run(b.sync.differs), waits);
+    await expectLater(b.turnOn(useCopy: true), waits);
+    expect(b.state.on, isFalse);
+    b.client.synced();
+    server.refuse = Exception('offline');
     await b.turnOn(useCopy: false);
     expect(b.state.problem, SyncProblem.waiting);
     expect(await b.run(b.sync.flush), isFalse);
-    b.client.synced();
+    server.refuse = null;
     expect(await b.run(b.sync.flush), isTrue);
   });
 }
