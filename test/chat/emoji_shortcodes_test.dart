@@ -147,6 +147,9 @@ void main() {
       formatter = EmojiShortcodeFormatter(
         controller: controller,
         decorate: (emoji) => emoji,
+        candidates: () => const [
+          MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:'),
+        ],
       );
     });
 
@@ -202,6 +205,12 @@ void main() {
       expect(close('`Widget`s :smile').text, '`Widget`s 😄');
       expect(emojiQuery('**Status**:ok', 13), isNull);
       expect(emojiQuery('**:ok', 5), isNotNull);
+      expect(close('@Al :rocket').text, '@Al :rocket:');
+      expect(close('비율:100').text, '비율:100:');
+      expect(emojiQuery('시간:10', 5), isNull);
+      expect(emojiQuery('시간:sm', 5), isNotNull);
+      expect(close('a <code>x :smile').text, 'a <code>x :smile:');
+      expect(close('<code>x</code> :smile').text, '<code>x</code> 😄');
       expect(close(r'\:smile').text, r'\:smile:');
       expect(
         close('```\necho `date\n```\n:smile').text,
@@ -240,16 +249,15 @@ void main() {
         formatter.finish('[a](http://b "x :tada:") **:smile:** :nope:'),
         '[a](http://b "x :tada:") **😄** :nope:',
       );
+      for (final kept in [
+        '<pre>:smile:</pre>',
+        'a <code>x :smile:</code>',
+        '/plain a :smile:',
+      ]) {
+        expect(formatter.finish(kept), kept);
+      }
       expect(formatter.finish(':smile::tada: a:tada:'), '😄🎉 a:tada:');
-      expect(
-        formatter.finish(
-          '@Al :rocket: :rocket:',
-          candidates: [
-            MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:'),
-          ],
-        ),
-        '@Al :rocket: 🚀',
-      );
+      expect(formatter.finish('@Al :rocket: :rocket:'), '@Al :rocket: 🚀');
       expect(formatter.finish(':o: :x:', before: 'a :x:'), '⭕ :x:');
 
       controller.value = _at(':smile');
@@ -257,6 +265,13 @@ void main() {
       controller.value = edit(_at(''));
       expect(controller.text, ':smile:');
       expect(formatter.finish(controller.text), ':smile:');
+      // Typing it again does not give up the first.
+      controller.value = edit(_at(':smile: :smile'));
+      controller.value = edit(_at(':smile: :smile:'));
+      expect(controller.text, ':smile: 😄');
+      expect(formatter.finish(controller.text), ':smile: 😄');
+      controller.clear();
+      expect(formatter.finish(':smile:'), '😄');
     });
 
     test('leaves pasted text alone', () {

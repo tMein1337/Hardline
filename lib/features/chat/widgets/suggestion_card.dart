@@ -96,6 +96,7 @@ class SuggestionCard extends StatelessWidget {
                   _SuggestionRow(
                     key: suggestion.key,
                     suggestion: suggestion,
+                    index: index,
                     selected: index == selected,
                   ),
               ],
@@ -111,10 +112,12 @@ class _SuggestionRow extends StatefulWidget {
   const _SuggestionRow({
     super.key,
     required this.suggestion,
+    required this.index,
     required this.selected,
   });
 
   final Suggestion suggestion;
+  final int index;
   final bool selected;
 
   @override
@@ -132,7 +135,11 @@ class _SuggestionRowState extends State<_SuggestionRow> {
   @override
   void didUpdateWidget(_SuggestionRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selected && !oldWidget.selected) _scrollIntoView();
+    // Typing on can move the chosen row, too.
+    if (widget.selected &&
+        (!oldWidget.selected || widget.index != oldWidget.index)) {
+      _scrollIntoView();
+    }
   }
 
   void _scrollIntoView() {

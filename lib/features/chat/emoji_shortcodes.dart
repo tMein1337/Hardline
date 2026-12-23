@@ -153,16 +153,19 @@ Iterable<Match> _finished(String text) sync* {
 
 final _name = RegExp(':([a-z0-9_+-]+):', caseSensitive: false);
 
+/// A time or a price rather than a name: `시간:10`.
+const _digits = r':[0-9]+(?::|$)';
+
 /// Where a word can begin: at the start, after a space, an opening bracket, a
 /// Markdown mark that does not close or an emoji, and anywhere in a script without spaces.
 const _wordStart =
     r'(?<=^|[\s(\[{]|(?<![\p{L}\p{N}][*_~|]{0,3})[*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
-    '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript)';
+    '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript(?!$_digits))';
 
 /// What may not come before the first colon of a finished name: the end of a
 /// word, unless it is of a script that puts no space after one, and the
 /// backslash that keeps Markdown from reading the colon.
-const _before = '(?<!(?!$unspacedScript)[\\p{L}\\p{N}:/\\\\])';
+const _before = '(?<!(?!$unspacedScript(?!$_digits))[\\p{L}\\p{N}:/\\\\])';
 
 /// The emoji worth offering for [query], best first and each only once.
 ///
@@ -257,11 +260,12 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   EmojiShortcodeFormatter({
     required TextEditingController controller,
     required this.decorate,
-    Set<String>? kept,
-  }) : _kept = kept ?? {} {
+    this.candidates,
+  }) {
     // Sending, an edit or a pick from a list set the text past [formatEditUpdate],
     // and moving the caret away ends it too.
     controller.addListener(() {
+      if (controller.text.isEmpty) kept.clear();
       final last = _last;
       if (last != null &&
           (controller.text != last.text ||
@@ -275,30 +279,29 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   /// Puts the chosen skin tone on an emoji.
   final String Function(String emoji) decorate;
 
-  /// The names a Backspace brought back, which stay names until the message is
-  /// sent.
-  final Set<String> _kept;
+  /// The people who can be mentioned. A name in one of theirs is left alone.
+  final List<MentionCandidate> Function()? candidates;
+
+  /// The names a Backspace brought back, which stay names until the text is
+  /// sent or emptied.
+  Set<String> kept = {};
 
   /// The last replacement, for as long as nothing else has changed the text.
   ({TextEditingValue typed, String name, String text, int start, int end})?
   _last;
 
   /// [text] with the names that are left turned into emoji, for sending. Names
-  /// that were in [before], the message being edited, stay, and so do those in
-  /// the names of the people mentioned, found among [candidates].
-  String finish(
-    String text, {
-    String before = '',
-    List<MentionCandidate> candidates = const [],
-  }) {
-    final mentions = findMentions(text, candidates);
+  /// that were in [before], the message being edited, stay.
+  String finish(String text, {String before = ''}) {
+    // The SDK reads commands itself, and `/plain` means what it says.
+    final start = text.trimLeft();
+    if (start.startsWith('/') && !start.startsWith('//')) return text;
+
+    final mentioned = _mentioned(text);
     final names = [
       for (final match in _finished(text))
-        if (!mentions.any(
-              (mention) =>
-                  match.start < mention.end && match.end > mention.start,
-            ) &&
-            !_kept.contains(match[0]) &&
+        if (!mentioned(match) &&
+            !kept.contains(match[0]) &&
             !before.contains(match[0]!) &&
             !_address.hasMatch(text.substring(0, match.start)))
           TextRange(start: match.start, end: match.end),
@@ -329,12 +332,20 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     if (last != null &&
         !_modifierPressed &&
         newValue.text == last.text.replaceRange(last.start, last.end, '')) {
-      _kept.add(last.name);
+      kept.add(last.name);
       return last.typed;
     }
     // An undo that puts a colon back is not one typed.
     if (_shortcutPressed) return newValue;
     return _replace(oldValue, newValue) ?? newValue;
+  }
+
+  /// Tells whether a name in [text] is part of somebody mentioned there.
+  bool Function(Match) _mentioned(String text) {
+    final mentions = findMentions(text, candidates?.call() ?? const []);
+    return (match) => mentions.any(
+      (mention) => match.start < mention.end && match.end > mention.start,
+    );
   }
 
   static bool get _modifierPressed =>
@@ -366,9 +377,8 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     final match = _finished(text.substring(0, caret)).lastOrNull;
     if (match == null || match.end != caret) return null;
     final start = match.start;
-    if (_isText(text, start)) return null;
+    if (_isText(text, start) || _mentioned(text)(match)) return null;
     final emoji = emojiNamed(match[1]!)!;
-    _kept.remove(match[0]);
 
     final shown = decorate(emoji);
     final end = start + shown.length;

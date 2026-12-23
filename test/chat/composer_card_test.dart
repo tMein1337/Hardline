@@ -450,6 +450,42 @@ void main() {
         expect(sent.single, 'write :smile:');
       });
 
+      testWidgets('the list closes when the focus leaves', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        expect(find.byKey(card), findsOneWidget);
+        tester.widget<TextField>(find.byKey(field)).focusNode!.unfocus();
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('a row that moves up while chosen stays in view', (
+        tester,
+      ) async {
+        await pumpLow(tester, 180);
+        await type(tester, ':al');
+        final names = tester
+            .widget<SuggestionCard>(find.byKey(card))
+            .suggestions
+            .map((suggestion) => suggestion.key)
+            .toList();
+        final at = names.indexOf(const Key('emoji_suggestion_alembic'));
+        for (var i = 0; i < at; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+        }
+        await type(tester, ':ale');
+        await tester.pump();
+        final row = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.selected == true,
+          ),
+        );
+        final list = tester.getRect(find.byKey(card));
+        expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
+      });
+
       testWidgets('a key held after picking does nothing more', (tester) async {
         for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
           await pump(tester);

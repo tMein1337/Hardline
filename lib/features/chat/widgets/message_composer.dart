@@ -121,8 +121,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   late final _shortcodes = EmojiShortcodeFormatter(
     controller: _controller,
     decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
-    kept: ref.read(keptEmojiNamesProvider).putIfAbsent(_scope, () => {}),
+    candidates: () => ref.read(mentionCandidatesProvider(widget.roomId)),
   );
+
+  /// The emoji names kept as text in the draft, as opposed to those in an edit.
+  Set<String> get _draftNames =>
+      ref.read(keptEmojiNamesProvider).putIfAbsent(_scope, () => {});
 
   /// What was in the box before an edit replaced it, given back when the edit
   /// is sent or abandoned. Starting an edit must not cost a half-written
@@ -164,7 +168,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // else is not typing, and the badge would otherwise stand until the
     // server's own timeout.
     _focus.addListener(() {
-      if (!_focus.hasFocus) unawaited(_typing?.stop());
+      if (_focus.hasFocus) return;
+      unawaited(_typing?.stop());
+      // Its keys go elsewhere now, and a poll above needs the room.
+      if (mounted && (_mention != null || _emoji != null)) _closeSuggestions();
     });
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
@@ -177,7 +184,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       // draft waits until the edit is done.
       _stashedDraft = draft;
       _setText(target.text);
-    } else if (draft.isNotEmpty) {
+    } else if (draft.isEmpty) {
+      _shortcodes.kept = _draftNames..clear();
+    } else {
+      _shortcodes.kept = _draftNames;
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
@@ -197,10 +207,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   void _onTargetChanged(ComposerTarget? previous, ComposerTarget? next) {
     if (next is EditTarget && next != previous) {
       if (previous is! EditTarget) _stashedDraft = _controller.text;
+      _shortcodes.kept = {};
       _setText(next.text);
     } else if (previous is EditTarget && next is! EditTarget) {
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
+      _shortcodes.kept = _draftNames;
       _setText(draft);
       if (ref.read(chatPrefsProvider).keepDrafts) {
         ref.read(messageDraftsProvider.notifier).set(_scope, draft);
@@ -273,14 +285,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
-      await _sendEdit(
-        target,
-        _shortcodes.finish(
-          text,
-          before: target.text,
-          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-        ),
-      );
+      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
       return;
     }
 
@@ -291,11 +296,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Nor send half a poll.
     if (poll != null && !poll.isComplete) return;
 
-    final finished = _shortcodes.finish(
-      text,
-      candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-    );
-    ref.read(keptEmojiNamesProvider)[_scope]?.clear();
+    final finished = _shortcodes.finish(text);
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();

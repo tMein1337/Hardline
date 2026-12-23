@@ -83,6 +83,7 @@ final _extensions = md.ExtensionSet(
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
   if (_textIn('$before$_codeMark').code.contains(_codeMark)) return true;
+  if (_openCodeTag.hasMatch(before)) return true;
 
   // Backticks pair up within a paragraph. One after a letter opens nothing
   // before another, or before a full stop: in "geht`s" it stands for an
@@ -130,7 +131,9 @@ List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
     cursor = range.end;
   }
   marked.write(text.substring(cursor));
-  final shown = _textIn('$marked').prose.replaceAll(_htmlTag, '');
+  final shown = _textIn(
+    '$marked',
+  ).prose.replaceAll(_codeTags, '').replaceAll(_htmlTag, '');
   return [
     for (final (index, range) in ranges.indexed)
       if (shown.contains('$_codeMark$index$_codeMark')) range,
@@ -138,6 +141,18 @@ List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
 }
 
 const _codeMark = '\u{E010}';
+
+/// Code written as HTML, which the Markdown package passes on as text.
+final _codeTags = RegExp(
+  r'<(code|pre)\b[^>]*>.*?</\1>',
+  caseSensitive: false,
+  dotAll: true,
+);
+final _openCodeTag = RegExp(
+  r'<(code|pre)\b[^>]*>(?!.*</\1>)',
+  caseSensitive: false,
+  dotAll: true,
+);
 final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
 
 /// What [text] shows, code and the rest apart.
