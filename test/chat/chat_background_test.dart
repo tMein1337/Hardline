@@ -234,6 +234,23 @@ void main() {
     expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
   });
 
+  test('a reset in another window is taken over', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier)
+      ..addImage('/a.png');
+    await pumpEventQueue();
+    await SharedPreferencesStorePlatform.instance.remove(
+      'flutter.chat_backgrounds_v1',
+    );
+    await controller.refresh();
+    expect(container.read(chatBackgroundsProvider).images, isEmpty);
+  });
+
   test('a change right after a refresh is in the cache too', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

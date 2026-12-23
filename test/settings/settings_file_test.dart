@@ -119,6 +119,8 @@ void main() {
     final result = await applySettingsFile(here, file);
 
     expect(result.changedKeys, {'app_layout_v1'});
+    // Known from here on.
+    expect(await reloadPrefs(here), isEmpty);
   });
 
   group('account settings', () {

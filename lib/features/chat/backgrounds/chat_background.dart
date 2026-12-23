@@ -246,8 +246,11 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
             ),
           );
       final raw = stored[key];
-      if (raw is! String || !ref.mounted) return;
-      final read = ChatBackgrounds.fromJson(jsonDecode(raw));
+      if (!ref.mounted) return;
+      // Gone when a settings file imported over there had none.
+      final read = raw is String
+          ? ChatBackgrounds.fromJson(jsonDecode(raw))
+          : const ChatBackgrounds();
       if (jsonEncode(read.toJson()) == jsonEncode(before.toJson())) return;
       _forgetChosenElsewhere(before, read);
       state = _meanwhile.fold(read, (all, change) => change(all));

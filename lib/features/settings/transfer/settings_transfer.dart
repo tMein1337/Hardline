@@ -86,7 +86,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
 Set<String> get settingsWithReaders => _readersOf.keys.toSet();
 
 /// Builds the controllers that read [changedKeys] again, so what was
-/// imported shows at once instead of after a restart.
+/// imported, or changed in another window, shows at once instead of after a restart.
 void reloadSettings(
   Iterable<String> changedKeys,
   void Function(ProviderOrFamily provider) invalidate,
@@ -132,7 +132,7 @@ Future<void> exportSettingsFile(BuildContext context) async {
     if (path == null) return;
     final prefs = providers.read(prefsProvider);
     // With what another Hardline window has changed since this one started.
-    await prefs.reload();
+    reloadSettings(await reloadPrefs(prefs), providers.invalidate);
     final text = encodeSettingsFile(
       prefs,
       accountUserId: options.withAccount ? userId : null,

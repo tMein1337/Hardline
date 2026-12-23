@@ -213,6 +213,18 @@ bool _fits(Object value, PrefType type) => switch (type) {
   PrefType.stringList => value is List && value.every((v) => v is String),
 };
 
+/// Reads what is stored now, with what another Hardline window has changed
+/// since this one last did. Gives the keys that hold something else than
+/// before: the controllers that read those are out of date.
+Future<Set<String>> reloadPrefs(SharedPreferences prefs) async {
+  final known = {for (final key in prefs.getKeys()) key: prefs.get(key)};
+  await prefs.reload();
+  return {
+    for (final key in {...known.keys, ...prefs.getKeys()})
+      if (!_same(known[key], prefs.get(key))) key,
+  };
+}
+
 /// What [applySettingsFile] did.
 @immutable
 class SettingsImportResult {
@@ -250,12 +262,7 @@ Future<SettingsImportResult> applySettingsFile(
 
   // It writes what differs, so it has to compare with what is stored now.
   // What another window has changed is new to this one too.
-  final known = {for (final key in prefs.getKeys()) key: prefs.get(key)};
-  await prefs.reload();
-  final changed = {
-    for (final key in {...known.keys, ...prefs.getKeys()})
-      if (!_same(known[key], prefs.get(key))) key,
-  };
+  final changed = await reloadPrefs(prefs);
 
   Future<void> write(String key, Object? value) async {
     final before = prefs.get(key);
