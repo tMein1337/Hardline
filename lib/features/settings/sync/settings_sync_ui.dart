@@ -216,7 +216,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   });
 
   /// What this session lacks before it can sync, and the way there.
-  Widget _keyRow() {
+  Widget _keyRow(SettingsSyncState sync) {
     final status = ref.watch(encryptionStatusProvider);
     final (hint, action, VoidCallback? onPressed) = switch (status.value) {
       // Known in a moment.
@@ -244,7 +244,13 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final lost = action == l10n.useRecoveryKey;
     return SettingsRow(
       title: l10n.syncSettings,
-      subtitle: hint,
+      subtitle: [
+        hint,
+        // What is changed here travels all the same. With sync on, a row of
+        // its own says so.
+        if (sync.leader case final leader? when !sync.on)
+          _followsOther(sync, leader),
+      ].join(' '),
       trailing: action == null
           ? null
           : Wrap(
@@ -287,9 +293,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
             onChanged: _busy || (!sync.ready && !sync.on) ? null : _toggle,
           )
         else
-          _keyRow(),
+          _keyRow(sync),
         if (sync.on) ...[
-          if (!sync.verified) _keyRow(),
+          if (!sync.verified) _keyRow(sync),
           if (sync.peopleOnly)
             SettingsRow(
               title: sync.groups.contains(SyncGroup.people)
@@ -379,11 +385,14 @@ Set<SyncGroup> _mayFollow(SettingsSyncState sync, {required bool lead}) =>
 
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
-    if (!sync.ready) return l10n.syncWaiting;
     // Sync is off, and what is changed here travels all the same.
     if (sync.leader case final leader?) {
-      return _followsOther(sync, leader);
+      return [
+        if (!sync.ready) l10n.syncWaiting,
+        _followsOther(sync, leader),
+      ].join(' ');
     }
+    if (!sync.ready) return l10n.syncWaiting;
     return [
       if (sync.deletedElsewhere)
         l10n.syncDeletedElsewhere
@@ -397,7 +406,10 @@ String _status(SettingsSyncState sync) {
   if (!sync.verified) return l10n.syncPaused;
   if (sync.sending) return l10n.syncSending;
   if (sync.groups.intersection(_mayFollow(sync, lead: false)).isEmpty) {
-    return l10n.syncNothing;
+    // The others below may be on, and count only once this account leads.
+    return sync.peopleOnly
+        ? l10n.syncGroupIsOff(_label(SyncGroup.people))
+        : l10n.syncNothing;
   }
   return switch ((sync.problem, sync.changedAt, sync.changedBy)) {
     (SyncProblem.waiting, _, _) => l10n.syncWaiting,

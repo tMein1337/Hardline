@@ -4988,6 +4988,8 @@
   "syncOnceLeading": "Counts once you press \"{button}\" above.",
   "@syncOnceLeading": {"placeholders": {"button": {}}},
   "syncNothing": "Nothing is selected below.",
+  "syncGroupIsOff": "\"{group}\" is off below.",
+  "@syncGroupIsOff": {"placeholders": {"group": {}}},
   "sharedSettings": "Themes, chat, privacy and calls",
   "askAgainDeleted": "The synced copy was deleted, and there is a new one now.",
   "askAgainKeys": "Your encryption keys were renewed, and another computer synced first.",

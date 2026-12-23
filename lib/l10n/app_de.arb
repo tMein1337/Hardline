@@ -2543,6 +2543,7 @@
   "syncPushToTalkOff": "Der Abgleich hat Push-to-Talk ausgeschaltet. Du bist stumm, bis du dein Mikrofon wieder anmachst.",
   "syncOnceLeading": "Gilt erst, wenn du oben „{button}“ drückst.",
   "syncNothing": "Unten ist nichts ausgewählt.",
+  "syncGroupIsOff": "„{group}“ ist unten aus.",
   "sharedSettings": "Themes, Chat, Datenschutz und Anrufe",
   "askAgainDeleted": "Die abgeglichene Kopie wurde gelöscht, inzwischen gibt es eine neue.",
   "askAgainKeys": "Deine Verschlüsselungsschlüssel wurden erneuert, und ein anderer Computer hat zuerst abgeglichen.",

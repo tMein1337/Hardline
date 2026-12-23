@@ -256,6 +256,51 @@ void main() {
     expect(find.text('Undo'), findsOneWidget);
   });
 
+  testWidgets('a second account without its part is not told that nothing is '
+      'selected', (tester) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          on: true,
+          groups: {SyncGroup.appearance, SyncGroup.chat},
+          peopleOnly: true,
+          leader: '@a:example.org',
+          leaderGroups: {SyncGroup.appearance},
+        ),
+      ),
+    );
+    expect(find.text('Nothing is selected below.'), findsNothing);
+    expect(
+      find.text('"Pinned chats and people" is off below.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an unverified account is told what another one syncs here', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          ready: true,
+          leader: '@a:example.org',
+          leaderGroups: {SyncGroup.appearance},
+        ),
+      ),
+      status: _unverified,
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('settings_sync_verify')), findsOneWidget);
+    expect(
+      find.textContaining('Synced through @a:example.org'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a copy left behind can be deleted with sync off', (
     tester,
   ) async {
