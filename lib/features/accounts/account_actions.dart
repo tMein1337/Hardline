@@ -406,7 +406,11 @@ class AccountActions extends Notifier<AccountActionState> {
     // [completeAddAccount], and is refused as there when a window has it open.
     final replaced = registry.byUserId(userId);
     final replaces =
-        replaced != null && replaced.storageKey != active.storageKey;
+        replaced != null &&
+        replaced.storageKey != active.storageKey &&
+        // Not when this session has a row already: older versions could list
+        // the same person twice.
+        existing?.userId != userId;
     if (replaces && await accountLocks.isOpenElsewhere(replaced.storageKey)) {
       state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
       try {

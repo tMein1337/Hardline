@@ -62,6 +62,10 @@ class _FakeSync extends SettingsSync {
   SyncJoin joins(Set<SyncGroup> groups) => joining;
 
   bool own = false;
+  bool same = false;
+
+  @override
+  Set<SyncGroup> replaces(Set<SyncGroup> groups) => same ? const {} : groups;
 
   @override
   bool replacesOwn(Set<SyncGroup> groups) => own;
@@ -980,6 +984,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(sync.calls, [own ? 'on false' : 'off']);
     }
+  });
+
+  testWidgets('does not say that equal settings are replaced', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        ask: true,
+        groups: {SyncGroup.chat},
+        copies: {SyncGroup.chat},
+      ),
+    )..same = true;
+    await show(
+      tester,
+      sync,
+      child: Consumer(
+        builder: (context, ref, _) => TextButton(
+          onPressed: () => askAboutSyncedSettings(context, ref),
+          child: const Text('go'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('the same as on this computer'), findsOne);
+    expect(find.textContaining('they replace'), findsNothing);
+    expect(find.textContaining('undo'), findsNothing);
   });
 
   testWidgets('an undo that still has to be sent says so', (tester) async {

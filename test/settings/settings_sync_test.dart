@@ -2266,6 +2266,7 @@ void main() {
     expect(none.there, {'pinned_dms_v1/entries'});
     expect(none.taken, {'theme_library_v1/entries'});
     expect(fresh.sync.replacesOwn(all), isFalse);
+    expect(fresh.sync.replaces(all), {SyncGroup.people});
     // A picture of its own stays here, and is not said to go.
     final d = await computer(
       settings: {

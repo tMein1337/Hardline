@@ -50,7 +50,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     setState(() => _busy = true);
     try {
       final sync = ref.read(settingsSyncProvider.notifier);
-      await _orSay(messenger, () => work(sync, messenger));
+      await _orSay(messenger, sync, () => work(sync, messenger));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -73,7 +73,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final state = ref.read(settingsSyncProvider);
     final sent = await sync.flush(group: group);
     final text = [
-      if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync.now, group)],
+      if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync, group)],
       if (group == null && state.leadsOthers) l10n.leadEnds,
       // Off, a browser still does not keep them for good.
       if (group == null ? state.resets : state.resetGroups.contains(group))
@@ -630,9 +630,13 @@ Future<_Answer?> _ask(
       (newer.isEmpty || asked.difference(newer).isNotEmpty);
   // Only what it comes to here: a warning that is always there is not read.
   final joins = service.joins(both);
+  final replaced = service.replaces(both);
   final here = _entries(joins.here);
   final there = _entries(joins.there);
   final combined = _creations({...joins.added, if (useOwn) ...joins.taken});
+  final rest = asked.difference(copies).difference(newer);
+  final undoable =
+      replaced.isNotEmpty || joins.added.isNotEmpty || joins.taken.isNotEmpty;
   return showDialog<_Answer>(
     context: context,
     builder: (context) => AlertDialog(
@@ -661,32 +665,32 @@ Future<_Answer?> _ask(
                     },
                 ],
                 [
-                  if (both.isNotEmpty)
-                    l10n.useSyncedReplacesGroup(_labels(both)),
+                  if (replaced.isNotEmpty)
+                    l10n.useSyncedReplacesGroup(_labels(replaced))
+                  else if (!undoable && rest.isEmpty && newer.isEmpty)
+                    l10n.useSyncedSame,
                   if (here.isNotEmpty) l10n.useSyncedRemoves(here),
                   if (combined.isNotEmpty)
                     useOwn
                         ? l10n.useSyncedCombines(combined)
                         : l10n.useSyncedCombinesOnly(combined),
                   if (sync.otherAccounts &&
-                      both.any((group) => group != SyncGroup.people))
+                      replaced.any((group) => group != SyncGroup.people))
                     l10n.useSyncedAllAccounts,
-                  if (both.contains(SyncGroup.hotkeys))
+                  if (replaced.contains(SyncGroup.hotkeys))
                     l10n.useSyncedPushToTalk,
                   if (newer.isNotEmpty) l10n.useSyncedNewer(_labels(newer)),
-                  if (asked.difference(copies).difference(newer) case final rest
-                      when rest.isNotEmpty)
-                    l10n.useSyncedAdds(_labels(rest)),
+                  if (rest.isNotEmpty) l10n.useSyncedAdds(_labels(rest)),
                 ],
                 [
                   if (lead)
                     if (sync.leader case final other?)
                       _noLongerFollows(sync, other),
                   if (afterSignIn) l10n.laterChangesToo,
-                  if (both.isNotEmpty) l10n.useSyncedUndo,
+                  if (undoable) l10n.useSyncedUndo,
                 ],
                 [
-                  if (useOwn) l10n.useThisComputersHint,
+                  if (useOwn && replaced.isNotEmpty) l10n.useThisComputersHint,
                   if (useOwn && there.isNotEmpty)
                     l10n.useThisComputersRemoves(there),
                 ],
@@ -750,24 +754,29 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   }
 
   // It is not asked again before the next start, so trying again is offered.
-  Future<void> carryOut() => _orSay(messenger, () async {
-    if (answer != _Answer.off) return turnOn(answer == _Answer.synced);
-    await sync.turnOff();
-    _offer(
-      messenger,
-      sync,
-      l10n.syncStaysOff,
-      l10n.turnOnSync,
-      () => _orSay(messenger, () async {
-        // The synced settings were not wanted a moment ago.
-        if (!await sync.differs() || !navigator.mounted) {
-          return turnOn(true, asked: false);
-        }
-        final answer = await _ask(navigator.context, sync);
-        if (answer != null) await turnOn(answer == _Answer.synced);
-      }),
-    );
-  }, orAgain: (text) => _offer(messenger, sync, text, l10n.tryAgain, carryOut));
+  Future<void> carryOut() => _orSay(
+    messenger,
+    sync,
+    () async {
+      if (answer != _Answer.off) return turnOn(answer == _Answer.synced);
+      await sync.turnOff();
+      _offer(
+        messenger,
+        sync,
+        l10n.syncStaysOff,
+        l10n.turnOnSync,
+        () => _orSay(messenger, sync, () async {
+          // The synced settings were not wanted a moment ago.
+          if (!await sync.differs() || !navigator.mounted) {
+            return turnOn(true, asked: false);
+          }
+          final answer = await _ask(navigator.context, sync);
+          if (answer != null) await turnOn(answer == _Answer.synced);
+        }),
+      );
+    },
+    orAgain: (text) => _offer(messenger, sync, text, l10n.tryAgain, carryOut),
+  );
   await carryOut();
 }
 
@@ -796,6 +805,7 @@ void sayThatPushToTalkChanged(BuildContext context, VoicePrefsState voice) =>
 /// again can help.
 Future<void> _orSay(
   ScaffoldMessengerState messenger,
+  SettingsSync sync,
   Future<void> Function() work, {
   void Function(String text)? orAgain,
 }) async {
@@ -807,7 +817,7 @@ Future<void> _orSay(
   } on SyncNotReady {
     orAgain(l10n.syncNotReady);
   } on SyncNeedsKey {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
+    messenger.showSnackBar(SnackBar(content: Text(_lacks(sync.encryption))));
   } on SyncCopyGone {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncDeletedElsewhere)));
   } catch (error) {
@@ -889,7 +899,7 @@ Future<void> _undo(
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
   } on SyncNeedsKey {
     messenger.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotUndoSync(l10n.syncVerifyFirst))),
+      SnackBar(content: Text(l10n.couldNotUndoSync(_lacks(sync.encryption)))),
     );
   } catch (error) {
     _offer(
@@ -952,7 +962,7 @@ Future<SignOutChoice?> askSignOut(
     // The last changes go first: afterwards they may be nowhere else. Those
     // of an account that is not open can only be sent by opening it.
     send: synced && account == null ? sync.flush : null,
-    why: () => whyUnsent(sync.now),
+    why: () => whyUnsent(sync),
     unsent: synced && account != null && stored!.pending.isNotEmpty
         ? l10n.signOutUnsentOther
         : null,
@@ -961,18 +971,29 @@ Future<SignOutChoice?> askSignOut(
 
 /// What keeps changes from being sent that waiting does not help with. With
 /// [only], those of that group.
-String? whyUnsent(SettingsSyncState sync, [SyncGroup? only]) =>
-    switch (sync.problem) {
-      _ when !sync.verified => l10n.syncVerifyFirst,
-      SyncProblem.refused => switch (sync.problemWith) {
-        final group? when only != null && group != only => null,
-        final group? => l10n.syncRefusedWhich(_label(group)),
-        null => l10n.syncRefused,
-      },
-      SyncProblem.outdated when only == null || sync.newer.contains(only) =>
-        l10n.syncOutdated,
-      _ => null,
-    };
+String? whyUnsent(SettingsSync service, [SyncGroup? only]) {
+  final sync = service.now;
+  return switch (sync.problem) {
+    _ when !sync.verified => _lacks(service.encryption),
+    SyncProblem.refused => switch (sync.problemWith) {
+      final group? when only != null && group != only => null,
+      final group? => l10n.syncRefusedWhich(_label(group)),
+      null => l10n.syncRefused,
+    },
+    SyncProblem.outdated when only == null || sync.newer.contains(only) =>
+      l10n.syncOutdated,
+    _ => null,
+  };
+}
+
+/// What a session without the key lacks, see [_SettingsSyncSectionState._keyRow].
+String _lacks(EncryptionStatus? status) => switch (status) {
+  EncryptionStatus(isComplete: true) => l10n.syncWaiting,
+  EncryptionStatus(available: false) => l10n.encryptionUnavailableBuild,
+  EncryptionStatus(needsSetup: true) => l10n.syncNeedsEncryption,
+  EncryptionStatus(ownDeviceSigned: true) => l10n.syncNeedsRecoveryKey,
+  _ => l10n.syncVerifyFirst,
+};
 
 bool _leaving = false;
 
@@ -1049,7 +1070,7 @@ Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
     return await sendBeforeLeaving(
       context,
       sync.flush,
-      why: () => whyUnsent(sync.now),
+      why: () => whyUnsent(sync),
       resets: resetsBrowser(ref, userId),
       endsLead: leadsOthers(ref.read(prefsProvider), userId),
     );

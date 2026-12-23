@@ -633,6 +633,22 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     );
   }
 
+  /// Those of [groups] in which something here changes when their copies are
+  /// used. What is only added, see [SyncJoin.taken], replaces nothing. After
+  /// [differs].
+  Set<SyncGroup> replaces(Set<SyncGroup> groups) {
+    final key = _key;
+    if (key == null) return const {};
+    return groups.where((group) {
+      final comes = _joining(group, key).apply.keys;
+      final local = _local(group, comes);
+      return comes.any((id) => !isCreation(id) || local[id] != null);
+    }).toSet();
+  }
+
+  /// What the session still has to do before it can sync.
+  EncryptionStatus? get encryption => ref.read(encryptionStatusProvider).value;
+
   /// Whether starting to sync [groups] with their copies would replace
   /// anything somebody chose here, not only what Hardline came with. After
   /// [differs].

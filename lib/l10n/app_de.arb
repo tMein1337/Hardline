@@ -2566,6 +2566,7 @@
   "callHasEnded": "Dein Anruf ist beendet.",
   "syncNotReady": "Hardline wartet noch auf deinen Homeserver. Versuche es gleich noch einmal.",
   "useSyncedUndo": "Rückgängig machen geht, bis du das Konto wechselst oder Hardline schließt.",
+  "useSyncedSame": "Es sind dieselben wie auf diesem Computer.",
   "turnOff": "Ausschalten",
   "couldNotKeepSettings": "Die Einstellungen von {account} ließen sich nicht behalten, vielleicht weil dein Homeserver nicht geantwortet hat. Versuche es noch einmal, oder melde dich ab und lösche sie.",
   "leadEnds": "Die anderen Konten hier gleichen danach nur noch angepinnte Chats und Personen ab.",
