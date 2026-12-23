@@ -814,9 +814,6 @@ class _FollowedField {
   /// being sent.
   bool _sending = false;
 
-  /// How often the room has said something since the dialog opened.
-  int _heard = 0;
-
   // Trimmed on both sides: a topic from another client may end in a newline.
   String get text => controller.text.trim();
   bool get edited => text != _saved.trim();
@@ -826,7 +823,6 @@ class _FollowedField {
   void discard() => _show(_saved);
 
   void follow(String value) {
-    _heard++;
     // Not trimmed here: a space just typed is the start of the next word.
     final untouched = controller.text == _saved || controller.text == _sent;
     _saved = value;
@@ -837,7 +833,6 @@ class _FollowedField {
 
   Future<void> send(Future<void> Function() request) async {
     final value = text;
-    final heard = _heard;
     final sent = controller.text;
     _sending = true;
     try {
@@ -845,24 +840,18 @@ class _FollowedField {
     } finally {
       _sending = false;
     }
-    if (_heard == heard) {
-      _saved = value;
-      _sent = sent;
-    } else if (controller.text == sent) {
-      // Sync was faster, and may already know of a later one.
-      _show(_saved);
-    }
+    // Also when sync said something meanwhile: that may be older than this,
+    // and what comes after it replaces the field.
+    _saved = value;
+    _sent = sent;
   }
 
-  /// Leaves the caret where it is, as far as there is still text there.
+  /// Leaves the caret alone when there is nothing new.
   void _show(String value) {
     if (controller.text == value) return;
-    final caret = controller.selection.extentOffset;
     controller.value = TextEditingValue(
       text: value,
-      selection: TextSelection.collapsed(
-        offset: caret < 0 || caret > value.length ? value.length : caret,
-      ),
+      selection: TextSelection.collapsed(offset: value.length),
     );
   }
 
