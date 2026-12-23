@@ -329,7 +329,11 @@ class AccountActions extends Notifier<AccountActionState> {
         for (final MapEntry(key: storageKey, value: owner)
             in _replaced.entries) {
           if (owner != userId || storageKey == liveKey) continue;
-          if (!_tried.add(storageKey) && !again) continue;
+          if (_tried.contains(storageKey) && !again) continue;
+          // The app may still be closing it: two clients must not have one
+          // store open. Left for the next time if that takes too long.
+          if (!await _isClosed(storageKey)) continue;
+          _tried.add(storageKey);
           final ended = await _endSession(
             storageKey,
             userId,
@@ -344,6 +348,15 @@ class AccountActions extends Notifier<AccountActionState> {
         debugPrint('Could not end the replaced sessions of $userId: $error');
       });
 
+  /// Waits a moment for this window to give [storageKey]'s store free.
+  Future<bool> _isClosed(String storageKey) async {
+    for (var i = 0; accountLocks.holds(storageKey); i++) {
+      if (i == 100) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return true;
+  }
+
   /// Signing [userId] out ends the replaced sessions with it, whatever is
   /// left in them after [gatherKeys]: nothing that can still sign in may stay
   /// behind.
@@ -351,6 +364,7 @@ class AccountActions extends Notifier<AccountActionState> {
     await _ending;
     for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
       if (owner != userId) continue;
+      await _isClosed(storageKey);
       await _endSession(storageKey, owner, saveKeys: (_) async => true);
       await _forgetReplaced(storageKey);
     }
