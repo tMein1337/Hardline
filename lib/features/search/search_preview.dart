@@ -109,23 +109,20 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   }
 
   /// Replying is the default: the first time the composer is used, it answers
-  /// the hit, unless an edit or something unsent is already in there.
+  /// the hit, unless a reply somebody chose, an edit or something unsent is
+  /// already in there.
   Future<void> _replyOnFocus(bool focused) async {
     if (!focused) return;
     final roomId = _message.roomId;
     final before = ref.read(composerTargetsProvider)[roomId];
     if (before?.event.eventId == _message.eventId) return;
+    if (before != null && !(before is ReplyTarget && before.automatic)) return;
     // Asked before the message is fetched: what is typed here meanwhile is
     // meant for it, and never for the one answered before.
     if (unsentIn(ref, roomId, onTop: false)) return;
-    // `ref` may be gone by the time the message is there.
-    final providers = ProviderScope.containerOf(context, listen: false);
-    final targets = providers.read(composerTargetsProvider.notifier);
-    final live = providers.read(liveComposersProvider);
-    final touches = live.touches;
-    final jumps = providers.read(highlightedEventProvider.notifier);
+    final targets = ref.read(composerTargetsProvider.notifier)..clear(roomId);
+    final jumps = ref.read(highlightedEventProvider.notifier);
     final jumpsBefore = jumps.count;
-    targets.clear(roomId);
     Event? event;
     try {
       final room = ref.read(clientProvider).getRoomById(roomId);
@@ -133,15 +130,11 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     } catch (error) {
       debugPrint('search: could not fetch ${_message.eventId}: $error');
     }
-    // The card closed with a jump: what is answered now is up to that.
-    if (jumps.count != jumpsBefore) return;
-    if (providers.read(composerTargetsProvider)[roomId] != null) return;
-    if (mounted && event != null && canAnswer(event)) {
-      targets.replyTo(event);
-    } else if (before is ReplyTarget && live.touches == touches) {
-      // Not answered after all: the reply set up before is still wanted.
-      targets.replyTo(before.event);
-    }
+    // Closing with a jump leaves the answer to that.
+    if (!mounted || jumps.count != jumpsBefore) return;
+    if (event == null || !canAnswer(event)) return;
+    if (ref.read(composerTargetsProvider)[roomId] != null) return;
+    targets.replyTo(event, automatic: true);
   }
 
   @override

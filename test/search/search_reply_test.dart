@@ -184,13 +184,13 @@ void main() {
       return container.read(composerTargetsProvider)[_builds]!.event.eventId;
     }
 
-    targets.replyTo(other);
+    targets.replyTo(other, automatic: true);
     expect(await answered(), r'$hit');
     await tester.tap(find.byKey(const Key('search_close')));
     await settle(tester);
 
     // Something half-written there still answers what it was written for.
-    targets.replyTo(other);
+    targets.replyTo(other, automatic: true);
     container.read(messageDraftsProvider.notifier).set(_builds, 'half');
     expect(await answered(), r'$other');
   });
@@ -228,6 +228,7 @@ void main() {
             message(r'$other'),
             client.getRoomById(_builds)!,
           ),
+          automatic: true,
         );
     await tester.enterText(
       find.descendant(
@@ -246,10 +247,7 @@ void main() {
     );
   });
 
-  testWidgets('a hit that cannot be fetched leaves the earlier reply', (
-    tester,
-  ) async {
-    client.served.clear();
+  testWidgets('the preview leaves a reply somebody chose', (tester) async {
     await pump(tester);
     container
         .read(composerTargetsProvider.notifier)
@@ -338,6 +336,7 @@ void main() {
             message(r'$other'),
             client.getRoomById(_builds)!,
           ),
+          automatic: true,
         );
     await search(tester);
     await tester.tap(preview);

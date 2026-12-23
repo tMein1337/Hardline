@@ -90,7 +90,7 @@ void answerIn(WidgetRef ref, String scope, Event? event) {
   if (unsentIn(ref, scope, onTop: true)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
   if (event != null && canAnswer(event)) {
-    targets.replyTo(event, scope: scope);
+    targets.replyTo(event, scope: scope, automatic: true);
   } else {
     targets.clear(scope);
   }

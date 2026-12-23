@@ -472,7 +472,15 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // Who was typing where when the jump began. After the frame: by then the
     // search card has handed the focus back, and the composer is there.
-    final wanted = request.answer && !request.stale;
+    // A room in a window of its own is answered there, not in a call's chat
+    // that shows it as well.
+    final window = ref
+        .read(chatWindowsProvider.notifier)
+        .entryFor(widget.roomId);
+    final wanted =
+        request.answer &&
+        !request.stale &&
+        (window == null || window.viewId == _windowViewId);
     if (wanted) await WidgetsBinding.instance.endOfFrame;
     if (gone()) return;
     final composer = widget.jumpAnswers;

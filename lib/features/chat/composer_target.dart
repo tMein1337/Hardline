@@ -24,7 +24,11 @@ sealed class ComposerTarget {
 
 /// The next message answers [event].
 class ReplyTarget extends ComposerTarget {
-  const ReplyTarget(super.event);
+  const ReplyTarget(super.event, {this.automatic = false});
+
+  /// Whether a jump or the search preview set this up, rather than somebody
+  /// choosing to reply.
+  final bool automatic;
 }
 
 /// The next send replaces the text of [event], which is ours.
@@ -42,8 +46,8 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
 
   /// Answers [event] from the composer [scope] — the room's own by default,
   /// see [composerScopeKey].
-  void replyTo(Event event, {String? scope}) =>
-      _set(scope ?? event.roomId!, ReplyTarget(event));
+  void replyTo(Event event, {String? scope, bool automatic = false}) =>
+      _set(scope ?? event.roomId!, ReplyTarget(event, automatic: automatic));
 
   /// Starts editing [original], whose current text is [text].
   void edit(Event original, {required String text, String? scope}) =>
