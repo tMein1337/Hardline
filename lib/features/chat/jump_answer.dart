@@ -98,6 +98,9 @@ void answerIn(
 }) {
   if (unsentIn(ref, scope, rebuilt: rebuilt)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
+  final now = ref.read(composerTargetsProvider)[scope];
+  // Chosen for this very message: stays chosen.
+  if (event != null && now?.event.eventId == event.eventId) return;
   if (event != null && canAnswer(event)) {
     targets.replyTo(event, scope: scope, automatic: true);
   } else if (ref.read(composerTargetsProvider)[scope] case ReplyTarget(

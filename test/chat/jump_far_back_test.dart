@@ -990,6 +990,19 @@ void main() {
       expect(target(), r'$4999');
     });
 
+    testWidgets('a reply chosen for the message stays a chosen one', (
+      tester,
+    ) async {
+      final controller = await pumpChat(tester);
+      container
+          .read(composerTargetsProvider.notifier)
+          .replyTo(controller.knownOriginal(r'$4990')!);
+      ask(4990);
+      await settle(tester);
+      await jump(tester, 4985);
+      expect(target(), r'$4990');
+    });
+
     testWidgets('keeps a chosen reply when it cannot be answered', (
       tester,
     ) async {
