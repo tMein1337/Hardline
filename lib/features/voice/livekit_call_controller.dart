@@ -122,6 +122,10 @@ const _membershipRefreshLead = Duration(minutes: 30);
 /// sweep then does the rest.
 const _clearMembershipTimeout = Duration(seconds: 5);
 
+/// The SDK's limit for a request: one that schedules or puts off a withdrawal
+/// may reach the server this long after a hang-up.
+const _requestTimeout = Duration(seconds: 35);
+
 /// How long the end of a hang-up waits for the scheduled one to be cancelled.
 const _disarmTimeout = Duration(seconds: 2);
 
@@ -917,9 +921,7 @@ class LiveKitCallController extends ChangeNotifier {
       final withdrawal = _clearMembership(matrixRoomId);
       final stillArmed = (
         roomId: matrixRoomId,
-        until: DateTime.now().add(
-          kDelayedLeaveAfter + const Duration(seconds: 2),
-        ),
+        until: DateTime.now().add(_requestTimeout + kDelayedLeaveAfter),
       );
       if (delayedLeave != null) _stillArmed.add(stillArmed);
       disarmed =
@@ -995,22 +997,20 @@ class LiveKitCallController extends ChangeNotifier {
   final _stillArmed = <({String roomId, DateTime until})>{};
   Timer? _outliveOldLeave;
 
-  /// Publishes again once an old scheduled withdrawal can no longer clear the
-  /// membership sent at [publishedAt]. Nothing would tell us if it did.
+  /// Publishes again from time to time while an old scheduled withdrawal may
+  /// still clear the membership sent at [publishedAt]. Nothing would tell us if
+  /// it did.
   void _outlive(String matrixRoomId, DateTime publishedAt) {
     _stillArmed.removeWhere((old) => old.until.isBefore(publishedAt));
-    DateTime? last;
-    for (final old in _stillArmed) {
-      if (old.roomId != matrixRoomId) continue;
-      if (last == null || old.until.isAfter(last)) last = old.until;
-    }
-    if (last == null) return;
-    final left = last.difference(DateTime.now());
+    bool pending() => _stillArmed.any((old) => old.roomId == matrixRoomId);
     _outliveOldLeave?.cancel();
-    _outliveOldLeave = Timer(
-      left.isNegative ? Duration.zero : left,
-      () => unawaited(_republishMembership()),
-    );
+    if (!pending()) return;
+    _outliveOldLeave = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (!pending()) return timer.cancel();
+      unawaited(_republishMembership());
+      final now = DateTime.now();
+      _stillArmed.removeWhere((old) => old.until.isBefore(now));
+    });
   }
 
   /// Cancels the scheduled withdrawal once [withdrawal] has gone through and

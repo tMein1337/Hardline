@@ -35,6 +35,19 @@ void main() {
     expect(done, isTrue);
   });
 
+  test('one not yet asked for is not asked for any more', () async {
+    final client = _Client();
+    final leave = DelayedLeave(
+      client: client,
+      roomId: '!a:example.org',
+      stateKey: 'key',
+      onServerWithdrewMembership: () async {},
+    );
+    unawaited(leave.arm());
+    // Never answered, so this ends only if it is not asked for.
+    expect(await leave.disarm(), isTrue);
+  });
+
   test('says so when cancelling fails', () async {
     final client = _Client(refuses: true)..scheduled.complete('id');
     final leave = DelayedLeave(

@@ -107,6 +107,7 @@ class DelayedLeave {
         debugPrint('[voice] listing scheduled leaves failed: $error\n$stack');
       }
 
+      if (_disposed) return;
       _delayId = await client.setRoomStateWithKeyWithDelay(
         roomId,
         kCallMemberEventType,
@@ -231,7 +232,7 @@ class DelayedLeave {
   /// cancelling those would undo the protection they are providing.
   Future<void> _cancelOrphans() async {
     String? from;
-    for (var page = 0; page < _maxScheduledPages; page++) {
+    for (var page = 0; page < _maxScheduledPages && !_disposed; page++) {
       final response = await client.getScheduledDelayedEvents(from: from);
 
       for (final scheduled in response.scheduledEvents) {
