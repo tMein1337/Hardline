@@ -91,6 +91,21 @@ List<MentionCandidate> rankMentions(
   return [...prefix, ...contains].take(limit).toList();
 }
 
+/// Where [query] is in [name], or null when it is not in it.
+///
+/// Searched in the name as written, not in a lower-case copy: that can be
+/// longer or shorter, and its positions would not fit.
+({int start, int length})? mentionMatch(String name, String query) {
+  if (query.isEmpty) return null;
+  final match = RegExp(
+    RegExp.escape(query),
+    caseSensitive: false,
+    unicode: true,
+  ).firstMatch(name);
+  if (match == null) return null;
+  return (start: match.start, length: match.end - match.start);
+}
+
 String _localpart(String userId) {
   final colon = userId.indexOf(':');
   final start = userId.startsWith('@') ? 1 : 0;

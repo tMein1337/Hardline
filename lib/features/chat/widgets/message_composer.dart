@@ -652,6 +652,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _emoji = null;
   });
 
+  /// The name with what was typed in bold. Nothing is, when only the id
+  /// matched.
+  TextSpan _mentionTitle(String name, String query) {
+    final match = mentionMatch(name, query);
+    if (match == null) return highlightMatch(name);
+    return highlightMatch(name, start: match.start, length: match.length);
+  }
+
   List<Suggestion> get _suggestions {
     // A phone's keyboard leaves room for no more, and a low window has little
     // above the composer.
@@ -666,13 +674,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           limit: limit,
         ))
           Suggestion(
+            key: Key('mention_suggestion_${person.userId}'),
             leading: MxAvatar(
               name: person.displayName,
               seed: person.userId,
               mxcUri: person.avatarMxc,
               size: Suggestion.leadingWidth,
             ),
-            title: TextSpan(text: person.displayName),
+            title: _mentionTitle(person.displayName, mention.query),
             // The id as well as the name, for the same reason the profile
             // dialog shows it: two people can share a display name, and
             // picking the wrong one is silent.
@@ -1030,7 +1039,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                 key: _listKey,
                 child: SuggestionCard(
                   key: const Key('composer_suggestions'),
-                  header: _emoji == null ? null : l10n.emoji,
+                  header: _mention != null ? l10n.members : l10n.emoji,
                   suggestions: suggestions,
                   selected: _suggestionIndex.clamp(0, suggestions.length - 1),
                 ),

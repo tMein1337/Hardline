@@ -85,6 +85,24 @@ void main() {
     });
   });
 
+  group('mentionMatch', () {
+    test('finds what was typed, whatever its case', () {
+      expect(mentionMatch('Jana Winter', 'win'), (start: 5, length: 3));
+      expect(mentionMatch('Jana', 'JA'), (start: 0, length: 2));
+      expect(mentionMatch('C. (dev)', '(d'), (start: 3, length: 2));
+    });
+
+    test('nothing for a bare @ or when only the id matches', () {
+      expect(mentionMatch('Jana', ''), isNull);
+      expect(mentionMatch('Jana', 'jw'), isNull);
+    });
+
+    test('fits the name where lower case has another length', () {
+      // 'İ' is two code units long in lower case.
+      expect(mentionMatch('İİ Ada', 'ada'), (start: 3, length: 3));
+    });
+  });
+
   group('applyMention', () {
     test('replaces the run and leaves a trailing space', () {
       final result = applyMention(
