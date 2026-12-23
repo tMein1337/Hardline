@@ -56,7 +56,7 @@ class PinnedMessagesList extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     this.onJump,
-    this.leastHeight,
+    this.shortBelow,
   });
 
   final String roomId;
@@ -65,10 +65,9 @@ class PinnedMessagesList extends ConsumerStatefulWidget {
   /// pointer closes itself here; the side card stays.
   final VoidCallback? onJump;
 
-  /// Fills the space it is given, as in the side card: where there is less
-  /// than this for the list and what is above it, they scroll together, and
-  /// the footers stay in view below. Null: as small as the pins need.
-  final double? leastHeight;
+  /// In less height than this, as in a short side card, everything above the
+  /// footers scrolls with the pins. Null: never.
+  final double? shortBelow;
 
   @override
   ConsumerState<PinnedMessagesList> createState() => _PinnedMessagesListState();
@@ -346,7 +345,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
               if (_matches(controller.knownEvent(id), query)) id,
           ];
 
-    final list = [
+    final head = [
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 6, 0),
         child: Row(
@@ -410,40 +409,36 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
             ),
           ),
         ),
-      Flexible(
-        child: count == 0
-            ? _Empty(canEdit: pins.canEdit)
-            : shown.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  l10n.noPinnedMessageContains(_search.text.trim()),
-                  textAlign: TextAlign.center,
-                  style: context.text.subtitle,
-                ),
-              )
-            : ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                itemCount: shown.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
-                itemBuilder: (context, index) {
-                  final id = shown[index];
-                  return PinnedEntry(
-                    key: ValueKey(id),
-                    roomId: widget.roomId,
-                    eventId: id,
-                    expanded: _expanded.contains(id),
-                    onToggleExpanded: () => setState(() {
-                      if (!_expanded.remove(id)) _expanded.add(id);
-                    }),
-                    onJump: (event) => _jump(id, event),
-                    onUnpin: pins.canEdit ? () => _unpin(id) : null,
-                  );
-                },
-              ),
-      ),
     ];
+    final empty = count == 0
+        ? _Empty(canEdit: pins.canEdit)
+        : shown.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              l10n.noPinnedMessageContains(_search.text.trim()),
+              textAlign: TextAlign.center,
+              style: context.text.subtitle,
+            ),
+          )
+        : null;
+    const padding = EdgeInsets.fromLTRB(6, 0, 6, 8);
+    Widget gap(BuildContext context, int index) => const SizedBox(height: 6);
+    Widget entry(BuildContext context, int index) {
+      final id = shown[index];
+      return PinnedEntry(
+        key: ValueKey(id),
+        roomId: widget.roomId,
+        eventId: id,
+        expanded: _expanded.contains(id),
+        onToggleExpanded: () => setState(() {
+          if (!_expanded.remove(id)) _expanded.add(id);
+        }),
+        onJump: (event) => _jump(id, event),
+        onUnpin: pins.canEdit ? () => _unpin(id) : null,
+      );
+    }
+
     final footers = [
       if (!pins.canEdit && count > 0)
         _Footer(
@@ -527,29 +522,58 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
           ),
         ),
     ];
-    if (widget.leastHeight case final least?) {
-      return MessagesAndComposer(
-        key: const Key('pinned_list'),
-        messages: AtLeastHeight(
-          height: least,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: list,
-          ),
-        ),
-        composer: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: footers,
-        ),
-      );
-    }
-    return Column(
+    final column = Column(
       key: const Key('pinned_list'),
-      // As small as the pins need at the pointer.
+      // As small as the pins need at the pointer; the side card stretches it.
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [...list, ...footers],
+      children: [
+        ...head,
+        Flexible(
+          child:
+              empty ??
+              ListView.separated(
+                shrinkWrap: true,
+                padding: padding,
+                itemCount: shown.length,
+                separatorBuilder: gap,
+                itemBuilder: entry,
+              ),
+        ),
+        ...footers,
+      ],
+    );
+    final shortBelow = widget.shortBelow;
+    if (shortBelow == null) return column;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight >= shortBelow) return column;
+        return MessagesAndComposer(
+          key: const Key('pinned_list'),
+          messages: CustomScrollView(
+            primary: false,
+            slivers: [
+              SliverList.list(children: head),
+              if (empty != null)
+                SliverToBoxAdapter(child: empty)
+              else
+                SliverPadding(
+                  padding: padding,
+                  sliver: SliverList.separated(
+                    itemCount: shown.length,
+                    separatorBuilder: gap,
+                    itemBuilder: entry,
+                  ),
+                ),
+            ],
+          ),
+          composer: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: footers,
+          ),
+        );
+      },
     );
   }
 }

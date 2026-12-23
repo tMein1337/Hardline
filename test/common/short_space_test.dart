@@ -16,18 +16,6 @@ void main() {
         ),
       );
 
-  testWidgets('content keeps its least height and scrolls', (tester) async {
-    const inner = Key('inner');
-    const child = AtLeastHeight(height: 200, child: SizedBox(key: inner));
-    await pump(tester, 400, child);
-    expect(tester.getSize(find.byKey(inner)).height, 400);
-    await pump(tester, 80, child);
-    expect(tester.getSize(find.byKey(inner)).height, 200);
-    await tester.drag(find.byType(AtLeastHeight), const Offset(0, -300));
-    await tester.pump();
-    expect(tester.getBottomLeft(find.byKey(inner)).dy, closeTo(80, 0.01));
-  });
-
   testWidgets('a composer too tall for the space shows its bottom', (
     tester,
   ) async {

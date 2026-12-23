@@ -6,26 +6,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Lays [child] out at least [height] tall, and scrolls it where there is
-/// less room than that. For a card that can be dragged very short.
-class AtLeastHeight extends StatelessWidget {
-  const AtLeastHeight({super.key, required this.height, required this.child});
-
-  final double height;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => SingleChildScrollView(
-      primary: false,
-      child: SizedBox(
-        height: math.max(height, constraints.maxHeight),
-        child: child,
-      ),
-    ),
-  );
-}
-
 /// A list ([messages]) with a [composer] or a question below. One taller than
 /// the space (a long draft, the people to mention) scrolls, with the field and
 /// its buttons in view, instead of being cut off.

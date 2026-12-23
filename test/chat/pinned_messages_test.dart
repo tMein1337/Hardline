@@ -310,7 +310,7 @@ void main() {
         const SizedBox(
           width: 340,
           height: 150,
-          child: PinnedMessagesList(roomId: _room, leastHeight: 220),
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
         ),
       );
       await tester.pumpAndSettle();
@@ -331,6 +331,32 @@ void main() {
       await tester.pump(kUnpinUndoTime);
     });
 
+    testWidgets('a finger scrolls a short card to its last pin', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < 8; i++) '\$$i']);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(
+          find.byKey(const Key('pinned_list')),
+          const Offset(0, -80),
+        );
+        await tester.pumpAndSettle();
+      }
+      final last = tester.getRect(find.byKey(const Key(r'pinned_entry_$0')));
+      final list = tester.getRect(find.byKey(const Key('pinned_list')));
+      expect(last.bottom, lessThanOrEqualTo(list.bottom));
+    });
+
     testWidgets('unpinning leaves a short list where it is', (tester) async {
       client.addRoom(_room, levels: {client.me: 50});
       pin([r'$1', r'$2', r'$3']);
@@ -339,7 +365,7 @@ void main() {
         const SizedBox(
           width: 340,
           height: 150,
-          child: PinnedMessagesList(roomId: _room, leastHeight: 220),
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
         ),
       );
       await tester.pumpAndSettle();

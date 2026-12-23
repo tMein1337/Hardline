@@ -502,7 +502,7 @@ class _PinnedTab extends ConsumerWidget {
     return PinnedMessagesList(
       key: ValueKey(roomId),
       roomId: roomId,
-      leastHeight: 220 * math.max(1, context.text.scale),
+      shortBelow: 300 * math.max(1, context.text.scale),
       // In the phone's sheet the chat is under it: the sheet goes, so the
       // message jumped to can be seen.
       onJump: PhoneSheetScope.inSheet(context)
