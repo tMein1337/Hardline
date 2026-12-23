@@ -467,6 +467,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     });
   }
 
+  void _moveSuggestion(int by) {
+    final count = _suggestions.length;
+    setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
+  }
+
   void _closeSuggestions() => setState(() {
     _mention = null;
     _emoji = null;
@@ -591,6 +596,21 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // A key held down goes on moving through the list, and must not reach the
+    // text behind it.
+    if (event is KeyRepeatEvent && _suggestions.isNotEmpty) {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowDown:
+          _moveSuggestion(1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp:
+          _moveSuggestion(-1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter:
+        case LogicalKeyboardKey.tab:
+          return KeyEventResult.handled;
+      }
+    }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
     final keyboard = HardwareKeyboard.instance;
@@ -622,17 +642,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
               .onPick();
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowDown:
-          setState(
-            () =>
-                _suggestionIndex = (_suggestionIndex + 1) % suggestions.length,
-          );
+          _moveSuggestion(1);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowUp:
-          setState(
-            () => _suggestionIndex =
-                (_suggestionIndex - 1 + suggestions.length) %
-                suggestions.length,
-          );
+          _moveSuggestion(-1);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.escape:
           _closeSuggestions();

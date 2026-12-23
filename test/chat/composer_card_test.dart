@@ -16,6 +16,7 @@ import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -283,6 +284,16 @@ void main() {
         await tester.pump();
         expect(text(tester), 'nice 😄 ');
         expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('a held arrow key stays in the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
       });
 
       testWidgets('picks by click and keeps the focus', (tester) async {

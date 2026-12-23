@@ -99,8 +99,8 @@ String? emojiShortcode(String emoji) {
 /// The `:…` being typed at [cursor], or null if the caret is not in one.
 ///
 /// It takes two characters, so that `:)` and `:D` open nothing, and the colon
-/// may not follow a letter, a digit, a slash or another colon, so that `12:30`
-/// and `std::map` do not either.
+/// has to stand where a word can begin, so that `12:30`, `std::map` and
+/// `"a":true` do not either: Enter would pick an emoji instead of sending.
 ({String query, int start})? emojiQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   final match = _open.firstMatch(text.substring(0, cursor));
@@ -119,7 +119,7 @@ bool _isText(String text, int at) {
 final _address = RegExp(r'(://|www\.)\S*$', caseSensitive: false);
 
 final _open = RegExp(
-  '$_before:([a-z0-9_+-]{2,})\$',
+  '$_wordStart:([a-z0-9_+-]{2,})\$',
   caseSensitive: false,
   unicode: true,
 );
@@ -130,7 +130,13 @@ final _closed = RegExp(
   unicode: true,
 );
 
-/// What may not come before the first colon: the end of a word, unless it is
+/// Where a word can begin: at the start, after a space, an opening bracket, a
+/// Markdown mark or an emoji, and anywhere in a script without spaces.
+const _wordStart =
+    r'(?<=^|[\s(\[{*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
+    '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript)';
+
+/// What may not come before the first colon of a finished name: the end of a word, unless it is
 /// of a script that puts no space after one.
 const _before = '(?<!(?!$unspacedScript)[\\p{L}\\p{N}:/])';
 

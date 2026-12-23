@@ -24,6 +24,10 @@ void main() {
       expect(query('hey :Smi'), (query: 'smi', start: 4));
       expect(query('(:+1'), (query: '+1', start: 1));
       expect(query('😄:smi'), (query: 'smi', start: 2));
+      expect(query('👍🏽:smi'), (query: 'smi', start: 4));
+      expect(query('❤️:smi'), (query: 'smi', start: 2));
+      expect(query('すごい:smi'), (query: 'smi', start: 3));
+      expect(query('a\n:smi'), (query: 'smi', start: 2));
     });
 
     test('leaves times, smileys, addresses and scopes alone', () {
@@ -37,6 +41,8 @@ void main() {
         'std::map',
         ':smile: ',
         'grün:smi',
+        'f(x):int',
+        '{"a":1234',
       ]) {
         expect(query(text), isNull, reason: text);
       }
