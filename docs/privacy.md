@@ -210,7 +210,8 @@ is a JSON file inside the same application data directory:
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text; what the timeline shows (joins and leaves, profile changes, hidden events, 12- or 24-hour clock), how Enter sends, the formatting bar, the privacy switches (typing notices, public read receipts, online status), and whether deleted messages leave a placeholder |
 | `system_prefs_v1` | Whether closing the window keeps Hardline in the tray, and whether autostart starts it minimised |
 | `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
-| `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined: what it syncs, and for each setting a fingerprint and the time of its last change |
+| `replaced_sessions_v1` | Only while an old session, replaced by signing in to the same account again, still has to be ended: its storage name and your user id |
+| `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined, or what to sync was chosen: what it syncs, and for each setting a fingerprint and the time of its last change |
 | `settings_sync_owner_v1` | Which account the settings shared by all accounts here are synced with |
 | `settings_sync_voice_v1:<user id>` | Only after sync switched push-to-talk while no call was on: which way, to say so in the next call |
 | `settings_sync_before_v1` | Browser only: the shared settings from before sync, put back when that account signs out |
@@ -352,10 +353,12 @@ your other computers use the same ones. There is one entry for each group under
   self-signing key. Only your verified sessions have it. The homeserver sees
   which groups you sync, when they change and how large they are, but not what
   is in them.
+- **Several accounts on one computer:** the settings they share are synced
+  through one of them. The others sync only pinned chats and people.
 - **Deleting:** `Synced copy → Delete…` empties the entries and switches sync off
   on all your computers. An entry with a random id
-  (`org.hardline.settings_sync.deleted`) stays behind and tells them so. Each
-  computer keeps the settings it has.
+  (`org.hardline.settings_sync.deleted`) stays behind and tells them so; later
+  entries name that id. Each computer keeps the settings it has.
 
 Signing out in a browser also removes the synced settings from that browser and
 puts back the ones from before.
