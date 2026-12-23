@@ -82,6 +82,9 @@ class _PersonMenu extends ConsumerWidget {
         .isFollowing(person.userId);
     final client = ref.watch(clientProvider);
     final openRoom = roomIdHere(context, ref);
+    final directRoom = person.directRoomId == null
+        ? null
+        : client.getRoomById(person.directRoomId!);
 
     return ContextMenuCard(
       header: Padding(
@@ -100,6 +103,7 @@ class _PersonMenu extends ConsumerWidget {
         ),
       ),
       actions: [
+        if (directRoom != null) readStateAction(host, directRoom),
         kContextDivider,
         CardAction(
           key: const Key('person_menu_profile'),
@@ -173,8 +177,11 @@ class _PersonMenu extends ConsumerWidget {
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,
           ...dmPinActions(ref, roomId),
-          if (client.getRoomById(roomId) case final room?)
-            ...roomListActions(host, room).where((a) => a != kContextDivider),
+          if (directRoom != null)
+            ...roomListActions(
+              host,
+              directRoom,
+            ).where((a) => a != kContextDivider),
           CardAction(
             label: l10n.chatSettings2,
             icon: Icons.tune,

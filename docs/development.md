@@ -102,6 +102,9 @@ individual rule below.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.
+- **A chat can be unread without a count.** One marked unread by hand has no
+  new messages: check `RoomListItem.hasUnread`, not `notificationCount`, and
+  show a `MarkedUnreadDot` where the `UnreadBadge` would be.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
