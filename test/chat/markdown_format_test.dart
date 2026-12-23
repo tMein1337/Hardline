@@ -122,6 +122,18 @@ void main() {
       expect(md('**😄**😄'), '<strong>😄</strong>😄');
       expect(md('`!**😄`'), '<code>!**😄</code>');
       expect(
+        md('||He dies!||1️⃣'),
+        '<span data-mx-spoiler="">He dies!</span>1️⃣',
+      );
+      expect(md('1️⃣||(x)||'), '1️⃣<span data-mx-spoiler="">(x)</span>');
+      expect(md('*️⃣*️⃣'), isNull);
+      expect(md('**a** *️⃣ #️⃣'), '<strong>a</strong> *️⃣ #️⃣');
+      expect(md('`1️⃣` 1\u{20E3}'), '<code>1️⃣</code> 1\u{20E3}');
+      expect(
+        md('<https://a.b/1️⃣>'),
+        contains(Uri.encodeFull('https://a.b/1️⃣')),
+      );
+      expect(
         md('<https://a.b/!*😄>'),
         isNot(anyOf(contains('%EE%80%91'), contains('\u{E011}'))),
       );

@@ -196,7 +196,39 @@ final _markBesideEmoji = RegExp(
 );
 const _emoji =
     r'[\p{Extended_Pictographic}\u{200D}\u{FE0F}\u{1F1E6}-\u{1F1FF}'
-    r'\u{1F3FB}-\u{1F3FF}]';
+    r'\u{1F3FB}-\u{1F3FF}\u{10FE00}-\u{10FEFF}]';
+
+/// Emoji such as 1️⃣ and *️⃣, which are a character of their own with a key
+/// around it. Private-use characters take their place while Markdown runs, or
+/// two stars would be emphasis.
+final _keycap = RegExp('([0-9#*])(\u{FE0F}?)\u{20E3}', unicode: true);
+final _keycapToken = RegExp(
+  '[\u{10FE00}-\u{10FEFF}]|%F4%8F%B[89AB]%[89AB][0-9A-F]',
+  unicode: true,
+);
+
+String _emojiForMarkdown(String text) => text
+    .replaceAllMapped(
+      _keycap,
+      (match) => String.fromCharCode(
+        0x10FE00 + match[1]!.codeUnitAt(0) + (match[2]!.isEmpty ? 0 : 0x80),
+      ),
+    )
+    .replaceAll(_markBesideEmoji, _punctuation);
+
+/// Undoes [_emojiForMarkdown], in addresses as well.
+String _emojiAsWritten(String html) => html
+    .replaceAll(_punctuation, '')
+    .replaceAll(Uri.encodeFull(_punctuation), '')
+    .replaceAllMapped(_keycapToken, (match) {
+      final encoded = match[0]!.startsWith('%');
+      final token = encoded ? Uri.decodeFull(match[0]!) : match[0]!;
+      final code = token.runes.first - 0x10FE00;
+      final keycap =
+          '${String.fromCharCode(code & 0x7F)}'
+          '${code >= 0x80 ? '\u{FE0F}' : ''}\u{20E3}';
+      return encoded ? Uri.encodeFull(keycap) : keycap;
+    });
 
 /// Tags that start a block. Line breaks next to them are layout, not text.
 const _blockTags = {
@@ -230,14 +262,13 @@ String? markdownToMatrixHtml(
   }
   source.write(body.substring(cursor));
 
-  final rendered = md
-      .markdownToHtml(
-        source.toString().replaceAll(_markBesideEmoji, _punctuation),
-        extensionSet: _extensions,
-        inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
-      )
-      .replaceAll(_punctuation, '')
-      .replaceAll(Uri.encodeFull(_punctuation), '');
+  final rendered = _emojiAsWritten(
+    md.markdownToHtml(
+      _emojiForMarkdown(source.toString()),
+      extensionSet: _extensions,
+      inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
+    ),
+  );
 
   final fragment = html_parser.parseFragment(rendered);
   _adapt(fragment, used, inCode: false);
