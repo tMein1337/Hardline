@@ -193,16 +193,19 @@ bool isRingExpired(
   final reference = now ?? DateTime.now();
 
   final senderTs = content['sender_ts'];
-  final sent = senderTs is int
+  final sent = senderTs is int && _isDate(senderTs)
       ? DateTime.fromMillisecondsSinceEpoch(senderTs)
       : originServerTs;
 
   final lifetimeMs = content['lifetime'];
-  final lifetime = lifetimeMs is int && lifetimeMs > 0
+  final lifetime =
+      lifetimeMs is int &&
+          lifetimeMs > 0 &&
+          lifetimeMs <= _maxMilliseconds - sent.millisecondsSinceEpoch.abs()
       ? Duration(milliseconds: lifetimeMs)
       : kDefaultRingLifetime;
 
-  return reference.isAfter(sent.add(lifetime));
+  return reference.difference(sent) > lifetime;
 }
 
 /// How long a published membership stays valid, absent an explicit `expires`.
@@ -268,6 +271,13 @@ class LiveKitFocus {
   @override
   int get hashCode => Object.hash(serviceUrl, alias);
 }
+
+/// The furthest a [DateTime] reaches from 1970. Anything beyond it throws, and
+/// the numbers in a ring or a membership are up to whoever sent it.
+const _maxMilliseconds = 8640000000000000;
+
+bool _isDate(int milliseconds) =>
+    milliseconds >= -_maxMilliseconds && milliseconds <= _maxMilliseconds;
 
 /// One device's presence in a room's call.
 ///
@@ -354,6 +364,7 @@ class MatrixRtcMembership {
     final application = content['application'];
 
     final createdRaw = content['created_ts'];
+    if (createdRaw is int && !_isDate(createdRaw)) return null;
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the
@@ -364,9 +375,14 @@ class MatrixRtcMembership {
         : sentAt ?? DateTime.now();
 
     final expiresRaw = content['expires'];
+    if (expiresRaw is int && expiresRaw > _maxMilliseconds) return null;
     final expires = expiresRaw is int && expiresRaw > 0
         ? Duration(milliseconds: expiresRaw)
         : kDefaultMembershipLifetime;
+    if (expires.inMilliseconds >
+        _maxMilliseconds - createdTs.millisecondsSinceEpoch) {
+      return null;
+    }
 
     final fociRaw = content['foci_preferred'];
     final foci = <LiveKitFocus>[];
@@ -501,4 +517,19 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     result.add(membership);
   }
   return result;
+}
+
+/// Whether the arrival of [state] can change who is in [room]'s call.
+///
+/// A call membership can, and so can somebody with one leaving the room or
+/// coming back. Nobody else's member event does: a busy room has plenty, and
+/// each one passed on would put off sending the media key to whoever just
+/// joined.
+bool affectsCallMemberships(Room room, StrippedStateEvent state) {
+  if (state.type == kCallMemberEventType) return true;
+  if (state.type != EventTypes.RoomMember) return false;
+  return room.states[kCallMemberEventType]?.values.any(
+        (call) => call.senderId == state.stateKey && call.content.isNotEmpty,
+      ) ??
+      false;
 }

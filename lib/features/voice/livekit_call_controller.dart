@@ -27,6 +27,7 @@ import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
+import 'ordered_writes.dart';
 import 'push_to_talk.dart';
 import 'speaking_participants.dart';
 import 'sticky_events.dart';
@@ -120,6 +121,13 @@ const _membershipRefreshLead = Duration(minutes: 30);
 /// it disconnects anyway. The scheduled withdrawal or the stale-membership
 /// sweep then does the rest.
 const _clearMembershipTimeout = Duration(seconds: 5);
+
+/// The SDK's limit for a request: one that schedules or puts off a withdrawal
+/// may reach the server this long after a hang-up.
+const _requestTimeout = Duration(seconds: 35);
+
+/// How long the end of a hang-up waits for the scheduled one to be cancelled.
+const _disarmTimeout = Duration(seconds: 2);
 
 /// How long ICE is given to find a working path before the join is abandoned.
 ///
@@ -428,6 +436,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
 
     _status = CallStatus.joining;
+    _republishOnceConnected = false;
     _roomId = matrixRoomId;
     _error = null;
     _errorDetail = null;
@@ -596,11 +605,12 @@ class LiveKitCallController extends ChangeNotifier {
         // before or after their SFU connection drops.
         _membershipSubscription = client.onRoomState.stream
             .where((update) => update.roomId == matrixRoomId)
-            // Leaving the room ends a membership too; see [liveMembershipsOf].
             .where(
-              (update) =>
-                  update.state.type == kCallMemberEventType ||
-                  update.state.type == EventTypes.RoomMember,
+              (update) => affectsCallMemberships(
+                // The SDK may have replaced the one this join began with.
+                client.getRoomById(matrixRoomId) ?? room,
+                update.state,
+              ),
             )
             .listen((_) {
               final current = client.getRoomById(matrixRoomId);
@@ -664,6 +674,8 @@ class LiveKitCallController extends ChangeNotifier {
       // cannot see is a better failure than the reverse.
       _activeFocus = focus;
       membershipSent = true;
+      final sentDeafened = _deafened;
+      final publishedAt = DateTime.now();
       final membershipEventId = await _publishMembership(room, focus);
       ensureCurrent();
       timer.step('publishing the membership');
@@ -710,7 +722,13 @@ class LiveKitCallController extends ChangeNotifier {
       //  * `logAudioDevices` is diagnostics, and enumerates both device lists
       //    again to produce them.
       unawaited(_armDelayedLeave(room, focus));
+      _outlive(matrixRoomId, publishedAt);
       unawaited(logAudioDevices());
+
+      // Something on the membership changed while it was being sent.
+      if (_republishOnceConnected || _deafened != sentDeafened) {
+        unawaited(_republishMembership());
+      }
     } catch (error, stack) {
       // Whatever went wrong, a join that has been overtaken reports nothing:
       // the controller belongs to whoever overtook it.
@@ -875,12 +893,19 @@ class LiveKitCallController extends ChangeNotifier {
     _connectedSince = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _outliveOldLeave?.cancel();
 
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
     // nobody is connected.
+    // Reporting ends here too, or the next tick would light them again, and
+    // our own last level with it.
+    _levels.quiet();
+    if (!_disposed) micLevel.value = const MicLevel.none();
     _audible = const {};
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();
+
+    _silence();
 
     // The state before everything that touches audio devices: a native call
     // that fails or hangs must not keep us listed in a call we have left.
@@ -891,25 +916,28 @@ class LiveKitCallController extends ChangeNotifier {
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
     delayedLeave?.dispose();
-    var cleared = true;
+    Future<void>? disarmed;
     if (matrixRoomId != null) {
+      final withdrawal = _clearMembership(matrixRoomId);
+      final stillArmed = (
+        roomId: matrixRoomId,
+        until: DateTime.now().add(_requestTimeout + kDelayedLeaveAfter),
+      );
+      if (delayedLeave != null) _stillArmed.add(stillArmed);
+      disarmed =
+          _disarmAfter(
+            withdrawal,
+            _membershipWrites.settled(matrixRoomId),
+            delayedLeave,
+          ).then((done) {
+            if (done) _stillArmed.remove(stillArmed);
+          });
       try {
-        await _clearMembership(matrixRoomId).timeout(_clearMembershipTimeout);
+        await withdrawal.timeout(_clearMembershipTimeout);
       } catch (error, stack) {
-        cleared = false;
         debugPrint('[voice] clearing membership failed: $error\n$stack');
       }
       timer?.step('clearing the membership');
-    }
-    if (delayedLeave != null && cleared) {
-      try {
-        await delayedLeave.disarm();
-      } catch (error, stack) {
-        debugPrint(
-          '[voice] disarming the delayed leave failed: $error\n$stack',
-        );
-      }
-      timer?.step('cancelling the delayed leave');
     }
 
     // Stopping the sampler also reopens the microphone, so a gate cannot
@@ -944,6 +972,63 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
     _room = null;
+
+    // Before a rejoin, whose membership it would clear. Last, because the
+    // microphone is closed by now and one more slow request does no harm.
+    await disarmed?.timeout(_disarmTimeout, onTimeout: () {});
+    timer?.step('cancelling the delayed leave');
+  }
+
+  /// Stops everything we send at once. The disconnect that ends it for good
+  /// comes only after the withdrawal, which can take seconds.
+  void _silence() {
+    final sent = _room?.localParticipant?.trackPublications.values;
+    for (final publication in sent?.toList() ?? const []) {
+      try {
+        publication.track?.mediaStreamTrack.enabled = false;
+      } catch (error) {
+        debugPrint('[voice] silencing a track failed: $error');
+      }
+    }
+  }
+
+  /// The scheduled withdrawals of calls that are over, and until when each may
+  /// still fire. Gone from here once cancelled.
+  final _stillArmed = <({String roomId, DateTime until})>{};
+  Timer? _outliveOldLeave;
+
+  /// Publishes again from time to time while an old scheduled withdrawal may
+  /// still clear the membership sent at [publishedAt]. Nothing would tell us if
+  /// it did.
+  void _outlive(String matrixRoomId, DateTime publishedAt) {
+    _stillArmed.removeWhere((old) => old.until.isBefore(publishedAt));
+    bool pending() => _stillArmed.any((old) => old.roomId == matrixRoomId);
+    _outliveOldLeave?.cancel();
+    if (!pending()) return;
+    _outliveOldLeave = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (!pending()) return timer.cancel();
+      unawaited(_republishMembership());
+      final now = DateTime.now();
+      _stillArmed.removeWhere((old) => old.until.isBefore(now));
+    });
+  }
+
+  /// Cancels the scheduled withdrawal once [withdrawal] has gone through and
+  /// no earlier publish can list us again, which [settled] tells. Returns
+  /// whether it can no longer fire.
+  Future<bool> _disarmAfter(
+    Future<void> withdrawal,
+    Future<bool> settled,
+    DelayedLeave? delayedLeave,
+  ) async {
+    try {
+      await withdrawal;
+      if (delayedLeave == null) return true;
+      return await settled && await delayedLeave.disarm();
+    } catch (error) {
+      debugPrint('[voice] the delayed leave stays armed: $error');
+      return false;
+    }
   }
 
   /// Mutes or unmutes on the app's behalf. In a deafened call it is how the
@@ -1180,8 +1265,10 @@ class LiveKitCallController extends ChangeNotifier {
   /// Rewrites our membership state event with the current flags.
   ///
   /// A no-op outside a call: while leaving, it could land after the
-  /// withdrawal and list us again.
+  /// withdrawal and list us again. While joining, it waits for the join, which
+  /// publishes on its own and may have done so already with older flags.
   Future<void> _republishMembership() async {
+    if (_status == CallStatus.joining) _republishOnceConnected = true;
     if (!isInCall) return;
     final roomId = _roomId;
     final focus = _activeFocus;
@@ -1196,6 +1283,9 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] republishing membership failed: $error\n$stack');
     }
   }
+
+  /// Whether [_republishMembership] was asked for during the join.
+  bool _republishOnceConnected = false;
 
   /// The SFU this call settled on, kept so the membership can be republished
   /// when something on it changes — the deafened flag, today.
@@ -2109,7 +2199,12 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   /// Returns the membership's event id, which the ring references.
-  Future<String> _publishMembership(Room room, LiveKitFocus focus) async {
+  Future<String> _publishMembership(Room room, LiveKitFocus focus) =>
+      _membershipWrites.run(room.id, () => _sendMembership(room, focus));
+
+  final _membershipWrites = OrderedWrites();
+
+  Future<String> _sendMembership(Room room, LiveKitFocus focus) async {
     final userId = client.userID!;
     final deviceId = client.deviceID!;
 
@@ -2186,11 +2281,14 @@ class LiveKitCallController extends ChangeNotifier {
     final deviceId = client.deviceID;
     if (userId == null || deviceId == null) return;
 
-    await client.setRoomStateWithKey(
+    await _membershipWrites.run(
       matrixRoomId,
-      kCallMemberEventType,
-      MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
-      const {},
+      () => client.setRoomStateWithKey(
+        matrixRoomId,
+        kCallMemberEventType,
+        MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
+        const {},
+      ),
     );
   }
 
@@ -2320,7 +2418,10 @@ class LiveKitCallController extends ChangeNotifier {
         _safeNotify();
       })
       ..on<lk.TrackMutedEvent>((_) => _safeNotify())
-      ..on<lk.TrackUnmutedEvent>((_) => _safeNotify())
+      ..on<lk.TrackUnmutedEvent>((_) {
+        if (_status == CallStatus.leaving) _silence();
+        _safeNotify();
+      })
       // Our own publications. The camera and microphone toggles notify by hand
       // because they know when they succeeded, but screen shares are published
       // directly through `publishVideoTrack` and can also end from outside the
@@ -2328,6 +2429,8 @@ class LiveKitCallController extends ChangeNotifier {
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
       ..on<lk.LocalTrackPublishedEvent>((event) {
+        // Under way when the call was hung up.
+        if (_status == CallStatus.leaving) _silence();
         if (event.publication.source == lk.TrackSource.screenShareVideo) {
           unawaited(_republishMembership());
         }
@@ -2836,6 +2939,7 @@ class LiveKitCallController extends ChangeNotifier {
     for (final share in _shares) {
       unawaited(WaylandScreencast.stop(share.sourceId));
     }
+    _outliveOldLeave?.cancel();
     _refreshTimer?.cancel();
     // Stops the heartbeat but deliberately leaves the scheduled withdrawal
     // standing. `_teardown` below cancels it properly if it gets that far; if

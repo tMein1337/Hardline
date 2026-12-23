@@ -226,12 +226,43 @@ class AudioLevelSampler {
   /// tick then finds no track, reports nothing, and the meter sits on "join a
   /// call" for the whole call. Which is exactly what it did.
   Future<void> start(lk.Room room) async {
+    final quieted = _quieted;
     await stop();
     _room = room;
+    // Unless the call was hung up meanwhile.
+    _ending = quieted != _quieted;
+    _quiet = _ending;
     _timer = Timer.periodic(_micInterval, (_) => unawaited(_sample()));
   }
 
+  bool _quiet = false;
+
+  /// Whether [quiet] was called for the current call.
+  bool _ending = false;
+
+  /// How often [quiet] was called.
+  int _quieted = 0;
+
+  /// Ends the reporting at once, and until the next [start].
+  ///
+  /// For a call that is ending: nobody is shown as speaking in it any more, and
+  /// the microphone stays switched off.
+  void quiet() {
+    _ending = true;
+    _quiet = true;
+    _quieted++;
+  }
+
+  void _reportMic(MicLevel level) {
+    if (!_quiet) onMicLevel(level);
+  }
+
+  void _reportAudible(Set<String> audible) {
+    if (!_quiet) onAudible(audible);
+  }
+
   Future<void> stop() async {
+    _quiet = true;
     _run++;
     _timer?.cancel();
     _timer = null;
@@ -291,7 +322,7 @@ class AudioLevelSampler {
       _muzzled = false;
       _muzzledSenderId = null;
       _gateEffective = true;
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -299,7 +330,7 @@ class AudioLevelSampler {
     // about, and reading a level off it would only produce a meter twitching
     // at zero.
     if (track.muted) {
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -328,7 +359,7 @@ class AudioLevelSampler {
     if (run != _run) return;
 
     if (raw == null) {
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -362,7 +393,7 @@ class AudioLevelSampler {
       _gateEffective = true;
       await _openMicrophone();
       await _keeper.release();
-      onMicLevel(
+      _reportMic(
         MicLevel(
           db: db,
           speaking: speaking && settings.talking,
@@ -380,7 +411,7 @@ class AudioLevelSampler {
       await _openMicrophone();
       // The sender is active again and keeps the device recording itself.
       await _keeper.release();
-      onMicLevel(
+      _reportMic(
         MicLevel(
           db: db,
           speaking: speaking,
@@ -403,7 +434,7 @@ class AudioLevelSampler {
     final open = gate.update(db, now);
     await _setMicrophoneOpen(open, run: run);
 
-    onMicLevel(
+    _reportMic(
       MicLevel(
         db: db,
         speaking: speaking,
@@ -461,6 +492,7 @@ class AudioLevelSampler {
   Future<void> _sampleRemotes() async {
     final room = _room;
     if (room == null) return;
+    final run = _run;
 
     final audible = <String>{};
     final seen = <String>{};
@@ -496,10 +528,10 @@ class AudioLevelSampler {
     // Runs beside the microphone tick rather than inside it, so a `stop` can
     // land during the awaits above. Reporting after it would light rings in a
     // call that has already ended.
-    if (!identical(_room, room)) return;
+    if (run != _run) return;
 
     _lastRemote.removeWhere((key, _) => !seen.contains(key));
-    onAudible(audible);
+    _reportAudible(audible);
   }
 
   lk.LocalAudioTrack? _localTrack() {
@@ -633,7 +665,7 @@ class AudioLevelSampler {
       } else {
         // No sender yet — publishing has not finished. Nothing is being sent
         // anyway, so there is nothing to gate.
-        track.mediaStreamTrack.enabled = open;
+        track.mediaStreamTrack.enabled = open && !_ending;
       }
     } catch (error) {
       // Never stay shut on a failure: an unsent word is recoverable, a
@@ -671,6 +703,12 @@ class AudioLevelSampler {
   /// silence and tells nobody, so other people's lists do not flicker a muted
   /// microphone in time with somebody's key.
   void _applyTalk(lk.LocalAudioTrack track, GateSettings settings) {
+    if (_ending) {
+      // Also one that a restart under way at the time has only now put in.
+      final media = track.mediaStreamTrack;
+      if (media.enabled) media.enabled = false;
+      return;
+    }
     final open = !settings.pushToTalk || settings.talking;
     if (open) {
       _openTalk();
@@ -693,6 +731,6 @@ class AudioLevelSampler {
   void _openTalk() {
     final shut = _talkShut;
     _talkShut = null;
-    if (shut != null && !shut.enabled) shut.enabled = true;
+    if (shut != null && !shut.enabled && !_ending) shut.enabled = true;
   }
 }

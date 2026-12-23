@@ -38,6 +38,22 @@ void main() {
   );
 
   group('isRingExpired', () {
+    test('numbers no date can hold are ignored', () {
+      final sent = DateTime(2026);
+      for (final huge in [9007199254740991, 0x7fffffffffffffff]) {
+        for (final (after, expired) in [(1, false), (3600, true)]) {
+          expect(
+            isRingExpired(
+              {'sender_ts': huge, 'lifetime': huge},
+              originServerTs: sent,
+              now: sent.add(Duration(seconds: after)),
+            ),
+            expired,
+          );
+        }
+      }
+    });
+
     test('a ring inside its lifetime is live', () {
       expect(
         isRingExpired(

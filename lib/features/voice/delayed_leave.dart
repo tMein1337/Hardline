@@ -71,7 +71,16 @@ class DelayedLeave {
   ///
   /// Returns normally whether or not it managed to arm anything; callers get
   /// the answer from [isArmed] if they care.
-  Future<void> arm() async {
+  Future<void> arm() => _arming = _arm();
+
+  /// The latest [arm], which [disarm] waits for: until it has ended, the server
+  /// may still be told to schedule a withdrawal.
+  Future<void>? _arming;
+
+  /// Whether a withdrawal may be scheduled that this no longer has a hold of.
+  bool _lost = false;
+
+  Future<void> _arm() async {
     if (_disposed || _delayId != null) return;
 
     try {
@@ -98,6 +107,7 @@ class DelayedLeave {
         debugPrint('[voice] listing scheduled leaves failed: $error\n$stack');
       }
 
+      if (_disposed) return;
       _delayId = await client.setRoomStateWithKeyWithDelay(
         roomId,
         kCallMemberEventType,
@@ -107,13 +117,14 @@ class DelayedLeave {
         const {},
       );
       if (_disposed) {
-        await disarm();
+        _lost = !await _cancel();
         return;
       }
 
       _timer = Timer.periodic(kDelayedLeaveHeartbeat, (_) => _heartbeat());
       debugPrint('[voice] delayed leave armed for $roomId ($_delayId)');
     } catch (error, stack) {
+      _lost = true;
       debugPrint('[voice] arming the delayed leave failed: $error\n$stack');
     }
   }
@@ -129,17 +140,24 @@ class DelayedLeave {
   /// [arm] is still mid-flight: without it, `arm` would finish afterwards and
   /// leave a withdrawal scheduled for a call nobody is in, with a heartbeat
   /// running to keep it alive.
-  Future<void> disarm() async {
+  ///
+  /// Returns whether it can no longer fire.
+  Future<bool> disarm() async {
     _disposed = true;
     _timer?.cancel();
     _timer = null;
+    await _arming;
+    return await _cancel() && !_lost;
+  }
 
+  Future<bool> _cancel() async {
     final delayId = _delayId;
     _delayId = null;
-    if (delayId == null) return;
+    if (delayId == null) return true;
 
     try {
       await client.manageDelayedEvent(delayId, DelayedEventAction.cancel);
+      return true;
     } on MatrixException catch (error) {
       // Already fired or already cancelled — there is nothing left to cancel,
       // which is the outcome we wanted anyway.
@@ -149,6 +167,7 @@ class DelayedLeave {
     } catch (error) {
       debugPrint('[voice] cancelling the delayed leave failed: $error');
     }
+    return false;
   }
 
   /// Stops the heartbeat without touching the server.
@@ -213,7 +232,7 @@ class DelayedLeave {
   /// cancelling those would undo the protection they are providing.
   Future<void> _cancelOrphans() async {
     String? from;
-    for (var page = 0; page < _maxScheduledPages; page++) {
+    for (var page = 0; page < _maxScheduledPages && !_disposed; page++) {
       final response = await client.getScheduledDelayedEvents(from: from);
 
       for (final scheduled in response.scheduledEvents) {

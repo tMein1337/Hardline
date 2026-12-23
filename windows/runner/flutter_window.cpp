@@ -174,6 +174,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Dart has finished up, or had its time: the window goes, without asking
+  // the engine, which would ask Dart once more and wait for it without limit.
+  if (message == WM_CLOSE && exit_answered_) {
+    ::DestroyWindow(hwnd);
+    return 0;
+  }
+
   // Closing (not to the tray) while chat windows are open: they go first,
   // then this window closes again as the only one. Before the engine sees
   // it, since the engine asks the app whether it may quit only when the last

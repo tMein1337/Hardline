@@ -115,6 +115,28 @@ void main() {
     }
   });
 
+  test('only member events of people in the call are news to it', () {
+    final client = FakeMatrixClient();
+    final room = client.addRoom(_a, members: [_bob]);
+    StrippedStateEvent member(String userId) => StrippedStateEvent(
+      type: EventTypes.RoomMember,
+      content: {'membership': 'leave'},
+      senderId: userId,
+      stateKey: userId,
+    );
+    expect(affectsCallMemberships(room, member(_bob)), isFalse);
+
+    client.state(
+      _a,
+      kCallMemberEventType,
+      {'application': kCallApplication, 'device_id': 'B'},
+      stateKey: MatrixRtcMembership.stateKeyFor(userId: _bob, deviceId: 'B'),
+      sender: _bob,
+    );
+    expect(affectsCallMemberships(room, member(_bob)), isTrue);
+    expect(affectsCallMemberships(room, member('@eve:example.org')), isFalse);
+  });
+
   test('leaving a room hangs up first', () async {
     final order = <String>[];
     final client = _LeaveClient(order)..addRoom(_a);

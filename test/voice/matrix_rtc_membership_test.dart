@@ -190,6 +190,32 @@ void main() {
     });
   });
 
+  test('times beyond what a DateTime holds are no membership', () {
+    const huge = 9007199254740991;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final (created, expires) in [
+      (huge, 1000),
+      (-huge, 1000),
+      (now, huge),
+      (-0x8000000000000000, 1000),
+      (now, 0x7fffffffffffffff),
+      (8640000000000000, null),
+    ]) {
+      expect(
+        MatrixRtcMembership.fromContent(
+          content: {
+            'application': kCallApplication,
+            'device_id': 'B',
+            'created_ts': created,
+            'expires': expires,
+          },
+          userId: '@bob:example.org',
+        ),
+        isNull,
+      );
+    }
+  });
+
   group('liveMembershipsOf', () {
     // In the room versions in ordinary use the server does not check a
     // `_@user…` state key against the sender, so the key alone proves nothing.
