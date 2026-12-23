@@ -145,8 +145,6 @@ void main() {
     await elsewhere(['/b.png', '/a.png']);
     await controller.refresh();
     expect(now().images, ['/b.png', '/a.png']);
-    // Exporting the settings reads the cache.
-    expect(prefs.getString('chat_backgrounds_v1'), contains('/b.png'));
 
     // A change made while it reads goes on top of what it reads.
     await elsewhere(['/c.png', '/b.png', '/a.png']);
@@ -228,8 +226,10 @@ void main() {
       'flutter.chat_backgrounds_v1',
       jsonEncode(const ChatBackgrounds(global: dots)),
     );
-    await controller.refresh();
+    // Undo comes while the other window's choice is still being read.
+    final reading = controller.refresh();
     controller.restoreImage(removed);
+    await reading;
     expect(container.read(chatBackgroundsProvider).global, dots);
     expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
   });
@@ -307,118 +307,134 @@ void main() {
     expect(container.read(chatBackgroundsProvider).overrides, isEmpty);
   });
 
-  testWidgets('added pictures are offered, removed and brought back', (
-    tester,
-  ) async {
-    final paths = [for (var i = 0; i < 14; i++) '/none/$i.png'];
-    SharedPreferences.setMockInitialValues({
-      'chat_backgrounds_v1': jsonEncode({'images': paths}),
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final container = ProviderContainer(
-      overrides: [
-        prefsProvider.overrideWithValue(prefs),
-        clientProvider.overrideWithValue(FakeMatrixClient()),
-      ],
-    );
-    addTearDown(container.dispose);
-    tester.view.physicalSize = const Size(1000, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                key: const Key('open'),
-                onPressed: () =>
-                    showRoomBackgroundCard(context, id: '!r:x', name: 'Lobby'),
-                child: const Text('open'),
+  testWidgets(
+    'added pictures are offered, removed and brought back',
+    (tester) async {
+      final paths = [for (var i = 0; i < 14; i++) '/none/$i.png'];
+      SharedPreferences.setMockInitialValues({
+        'chat_backgrounds_v1': jsonEncode({'images': paths}),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(FakeMatrixClient()),
+        ],
+      );
+      addTearDown(container.dispose);
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  key: const Key('open'),
+                  onPressed: () => showRoomBackgroundCard(
+                    context,
+                    id: '!r:x',
+                    name: 'Lobby',
+                  ),
+                  child: const Text('open'),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    Finder tile(int i) => find.byKey(Key('your_image_${paths[i]}'));
-    ChatBackground? own() =>
-        container.read(chatBackgroundsProvider).overrides['!r:x'];
+      );
+      Finder tile(int i) => find.byKey(Key('your_image_${paths[i]}'));
+      ChatBackground? own() =>
+          container.read(chatBackgroundsProvider).overrides['!r:x'];
 
-    await tester.tap(find.byKey(const Key('open')));
-    await tester.pumpAndSettle();
-    // Three in a row, and only the start of the list: the rest scrolls.
-    expect(tester.getTopLeft(tile(2)).dy, tester.getTopLeft(tile(0)).dy);
-    expect(tester.getTopLeft(tile(3)).dx, tester.getTopLeft(tile(0)).dx);
-    expect(
-      tester
-          .getSize(
-            find.descendant(
-              of: find.byKey(const Key('your_images')),
-              matching: find.byType(GridView),
-            ),
-          )
-          .height,
-      166,
-    );
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pumpAndSettle();
+      // Three in a row, and only the start of the list: the rest scrolls.
+      expect(tester.getTopLeft(tile(2)).dy, tester.getTopLeft(tile(0)).dy);
+      expect(tester.getTopLeft(tile(3)).dx, tester.getTopLeft(tile(0)).dx);
+      expect(
+        tester
+            .getSize(
+              find.descendant(
+                of: find.byKey(const Key('your_images')),
+                matching: find.byType(GridView),
+              ),
+            )
+            .height,
+        166,
+      );
 
-    await tester.tap(tile(1));
-    await tester.pumpAndSettle();
-    expect(own()!.imagePath, paths[1]);
-    expect(find.byKey(const Key('chat_background_dim')), findsOneWidget);
+      await tester.tap(tile(1));
+      await tester.pumpAndSettle();
+      expect(own()!.imagePath, paths[1]);
+      expect(find.byKey(const Key('chat_background_dim')), findsOneWidget);
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: tester.getCenter(tile(1)));
-    await tester.pumpAndSettle();
-    final cross = find.byKey(Key('remove_image_${paths[1]}'));
-    await tester.tap(cross);
-    await tester.pumpAndSettle();
-    expect(tile(1), findsNothing);
-    expect(own(), isNull);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(tile(1)));
+      await tester.pumpAndSettle();
+      final cross = find.byKey(Key('remove_image_${paths[1]}'));
+      await tester.tap(cross);
+      await tester.pumpAndSettle();
+      expect(tile(1), findsNothing);
+      expect(own(), isNull);
 
-    // The next one slid under the pointer, and a double click takes it too.
-    await tester.tapAt(
-      tester.getCenter(find.byKey(Key('remove_image_${paths[2]}'))),
-    );
-    await tester.pumpAndSettle();
-    expect(tile(2), findsNothing);
-    await tester.tap(find.byKey(const Key('your_images_undo')));
-    await tester.pumpAndSettle();
-    expect(tile(2), findsOneWidget);
-    await tester.tap(find.byKey(const Key('your_images_undo')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('your_images_undo')), findsNothing);
-    expect(tile(1), findsOneWidget);
-    expect(own()!.imagePath, paths[1]);
+      // The next one slid under the pointer, and a double click takes it too.
+      await tester.tapAt(
+        tester.getCenter(find.byKey(Key('remove_image_${paths[2]}'))),
+      );
+      await tester.pumpAndSettle();
+      expect(tile(2), findsNothing);
+      await tester.tap(find.byKey(const Key('your_images_undo')));
+      await tester.pumpAndSettle();
+      expect(tile(2), findsOneWidget);
+      await tester.tap(find.byKey(const Key('your_images_undo')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('your_images_undo')), findsNothing);
+      expect(tile(1), findsOneWidget);
+      expect(own()!.imagePath, paths[1]);
 
-    // Back from another window, which has added one.
-    await SharedPreferencesStorePlatform.instance.setValue(
-      'String',
-      'flutter.chat_backgrounds_v1',
-      jsonEncode({
-        'images': ['/none/new.png', ...paths],
-      }),
-    );
-    tester.binding
-      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
-      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('your_image_/none/new.png')), findsOneWidget);
+      // The last column too, where a desktop's scrollbar would be.
+      await mouse.moveTo(tester.getCenter(tile(2)));
+      await tester.pumpAndSettle();
+      final last = find.byKey(Key('remove_image_${paths[2]}'));
+      await tester.tapAt(
+        tester.getCenter(last) + const Offset(6, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tile(2), findsNothing);
 
-    // Opened again, a chosen picture further down is in view.
-    container
-        .read(chatBackgroundsProvider.notifier)
-        .setFor(
-          '!r:x',
-          ChatBackground(kind: ChatBackdrop.image, imagePath: paths[13]),
-        );
-    await tester.tapAt(const Offset(990, 790));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('open')));
-    await tester.pumpAndSettle();
-    expect(tile(13).hitTestable(), findsOneWidget);
-  });
+      // Back from another window, which has added one.
+      await SharedPreferencesStorePlatform.instance.setValue(
+        'String',
+        'flutter.chat_backgrounds_v1',
+        jsonEncode({
+          'images': ['/none/new.png', ...paths],
+        }),
+      );
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('your_image_/none/new.png')), findsOneWidget);
+
+      // Opened again, a chosen picture further down is in view.
+      container
+          .read(chatBackgroundsProvider.notifier)
+          .setFor(
+            '!r:x',
+            ChatBackground(kind: ChatBackdrop.image, imagePath: paths[13]),
+          );
+      await tester.tapAt(const Offset(990, 790));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pumpAndSettle();
+      expect(tile(13).hitTestable(), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
 }

@@ -366,30 +366,37 @@ class _YourImagesState extends ConsumerState<_YourImages> {
                 child: SizedBox(
                   width: perRow * (_kTileWidth + _kTileGap) - _kTileGap,
                   height: height,
-                  child: GridView.builder(
-                    controller: _controller(images, perRow, full - height),
-                    padding: EdgeInsets.zero,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: perRow,
-                      mainAxisExtent: _tileHeight,
-                      mainAxisSpacing: _kTileGap,
-                      crossAxisSpacing: _kTileGap,
+                  // A scrollbar would lie over the last column and take the
+                  // clicks on its crosses.
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: GridView.builder(
+                      controller: _controller(images, perRow, full - height),
+                      padding: EdgeInsets.zero,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: perRow,
+                        mainAxisExtent: _tileHeight,
+                        mainAxisSpacing: _kTileGap,
+                        crossAxisSpacing: _kTileGap,
+                      ),
+                      itemCount: images.length,
+                      itemBuilder: (context, index) {
+                        final path = images[index];
+                        return _ImageTile(
+                          key: Key('your_image_$path'),
+                          path: path,
+                          selected: path == widget.selected,
+                          onTap: () => widget.onSelected(path),
+                          onRemove: () {
+                            if (controller.removeImage(path) case final gone?) {
+                              _removed.add(gone);
+                            }
+                          },
+                        );
+                      },
                     ),
-                    itemCount: images.length,
-                    itemBuilder: (context, index) {
-                      final path = images[index];
-                      return _ImageTile(
-                        key: Key('your_image_$path'),
-                        path: path,
-                        selected: path == widget.selected,
-                        onTap: () => widget.onSelected(path),
-                        onRemove: () {
-                          if (controller.removeImage(path) case final gone?) {
-                            _removed.add(gone);
-                          }
-                        },
-                      );
-                    },
                   ),
                 ),
               );

@@ -207,7 +207,7 @@ class RemovedImage {
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   static const _key = 'chat_backgrounds_v1';
 
-  /// Those that can still be brought back, to be told of new choices.
+  /// Those removed since the start, to be told of new choices.
   final _removals = <RemovedImage>[];
 
   Future<void>? _refreshing;
@@ -237,6 +237,7 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
 
   Future<void> _refresh() async {
     const key = 'flutter.$_key';
+    final before = state;
     try {
       final stored = await SharedPreferencesStorePlatform.instance
           .getAllWithParameters(
@@ -247,34 +248,24 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
       final raw = stored[key];
       if (raw is! String || !ref.mounted) return;
       final read = ChatBackgrounds.fromJson(jsonDecode(raw));
-      final changes = _meanwhile.length;
-      final next = _meanwhile.fold(read, (all, change) => change(all));
-      final prefs = ref.read(prefsProvider);
-      if (jsonEncode(next.toJson()) != jsonEncode(state.toJson())) {
-        _forgetChosenElsewhere(next);
-        state = next;
-        // They were saved on top of the older setting.
-        if (changes > 0) _save();
-      }
-      final cached = prefs.getString(_key);
-      if (cached == raw || cached == jsonEncode(state.toJson())) return;
-      // For the cache that exporting and importing the settings read. Not by
-      // writing the value back: the other window may be saving a newer one.
-      await prefs.reload();
-      // The reload may have read the store before a change made meanwhile.
-      if (ref.mounted && _meanwhile.length > changes) _save();
+      if (jsonEncode(read.toJson()) == jsonEncode(before.toJson())) return;
+      _forgetChosenElsewhere(before, read);
+      state = _meanwhile.fold(read, (all, change) => change(all));
+      // Those were saved on top of the older setting. Otherwise nothing is
+      // written: the other window may be saving something newer.
+      if (_meanwhile.isNotEmpty) _save();
     } catch (error) {
       debugPrint('Could not refresh the chat backgrounds: $error');
     }
   }
 
   /// What another window has chosen since a picture was removed here is newer
-  /// than the removal, and Undo leaves it alone.
-  void _forgetChosenElsewhere(ChatBackgrounds next) {
+  /// than the removal, and Undo leaves it alone, also one already under way.
+  void _forgetChosenElsewhere(ChatBackgrounds before, ChatBackgrounds read) {
     for (final removed in _removals) {
-      if (next.global != state.global) removed._global = null;
+      if (read.global != before.global) removed._global = null;
       removed._overrides.removeWhere(
-        (id, _) => next.overrides[id] != state.overrides[id],
+        (id, _) => read.overrides[id] != before.overrides[id],
       );
     }
   }
@@ -360,7 +351,6 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// Takes a [removeImage] back, except where another background has been
   /// chosen since.
   void restoreImage(RemovedImage removed) {
-    _removals.remove(removed);
     _change(
       (current) => ChatBackgrounds(
         global:

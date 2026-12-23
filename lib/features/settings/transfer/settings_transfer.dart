@@ -130,8 +130,11 @@ Future<void> exportSettingsFile(BuildContext context) async {
       suggestedName: 'hardline-$today$kSettingsFileExtension',
     );
     if (path == null) return;
+    final prefs = providers.read(prefsProvider);
+    // With what another Hardline window has changed since this one started.
+    await prefs.reload();
     final text = encodeSettingsFile(
-      providers.read(prefsProvider),
+      prefs,
       accountUserId: options.withAccount ? userId : null,
       appVersion: kAppVersion,
     );
@@ -176,11 +179,10 @@ Future<void> importSettingsFile(BuildContext context) async {
   if (go != true) return;
 
   try {
-    final result = await applySettingsFile(
-      providers.read(prefsProvider),
-      file,
-      userId: userId,
-    );
+    final prefs = providers.read(prefsProvider);
+    // It writes what differs, so it has to compare with what is stored now.
+    await prefs.reload();
+    final result = await applySettingsFile(prefs, file, userId: userId);
     reloadSettings(result.changedKeys, providers.invalidate);
     messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
   } catch (error) {
