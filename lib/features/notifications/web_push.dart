@@ -545,9 +545,9 @@ class WebPushController extends Notifier<WebPushState> {
     await account.save();
   }
 
-  /// The subscription ended because of [leaving], which signed out. Not a
-  /// rebuild: a change by hand may be waiting for the person.
-  void resubscribe(String leaving) {
+  /// The subscription ended, because of [leaving] if that signed out just
+  /// now. Not a rebuild: a change by hand may be waiting for the person.
+  void resubscribe([String? leaving]) {
     if (!ref.mounted) return;
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
@@ -908,11 +908,17 @@ Pusher pusherFor({
 final pushAccountsProvider = Provider<void>((ref) {
   final browser = ref.watch(pushBrowserProvider);
   if (browser == null || !browser.supported) return;
-  unawaited(
-    browser.finishEnding().catchError((Object error) {
+  unawaited(() async {
+    try {
+      // Only other pages hear of it by themselves, and this one may have
+      // told its homeserver of the subscription already.
+      if (await browser.finishEnding() && ref.mounted) {
+        ref.read(webPushProvider.notifier).resubscribe();
+      }
+    } catch (error) {
       debugPrint('Could not end the push subscription: $error');
-    }),
-  );
+    }
+  }());
   ref.listen(accountRegistryProvider, (previous, next) {
     if (previous == null) return;
     for (final entry in previous.entries) {
@@ -1058,7 +1064,9 @@ Future<void> abandonPush(
             storageKey,
             () => _isOver(session),
           )) {
-        return pushSessionEnded(container, storageKey);
+        // Nothing else to do: another account may be signed in under the
+        // same key by now.
+        return;
       }
       await browser.unsubscribe();
     } catch (error) {

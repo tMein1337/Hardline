@@ -355,6 +355,7 @@ class _WebPushBrowser implements PushBrowser {
       unawaited(
         _finishEnding().catchError((Object error) {
           debugPrint('Could not end the push subscription: $error');
+          return false;
         }),
       );
     }
@@ -368,7 +369,7 @@ class _WebPushBrowser implements PushBrowser {
   }
 
   @override
-  Future<void> finishEnding() async {
+  Future<bool> finishEnding() async {
     if (readBrowserValue(_inDoubt) != null) {
       await _locked(_asking, () async {
         if (readBrowserValue(_inDoubt) == null) return;
@@ -376,17 +377,21 @@ class _WebPushBrowser implements PushBrowser {
         writeBrowserValue(_inDoubt, null);
       });
     }
-    await _finishEnding();
+    return _finishEnding();
   }
 
-  Future<void> _finishEnding() => _locked(_subscription, () async {
+  Future<bool> _finishEnding() => _locked(_subscription, () async {
     // Another page may have done it.
-    if (readBrowserValue(_toEnd) == null) return;
+    if (readBrowserValue(_toEnd) == null) return false;
     final subscription = await (await _registration).pushManager
         .getSubscription()
         .toDart;
-    if (subscription == null) return writeBrowserValue(_toEnd, null);
+    if (subscription == null) {
+      writeBrowserValue(_toEnd, null);
+      return false;
+    }
     await _end(subscription);
+    return true;
     // Should another page hold the lock: what waits here is still done then.
   }).timeout(_patience);
 

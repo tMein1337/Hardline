@@ -82,8 +82,8 @@ abstract interface class PushBrowser {
   );
 
   /// For the start: does what [unsubscribe] could not, or what a page closed
-  /// over ([maySubscriptionStay]).
-  Future<void> finishEnding();
+  /// over ([maySubscriptionStay]). Answers whether a subscription ended.
+  Future<bool> finishEnding();
 
   /// Fires when another page has ended or replaced the subscription.
   Stream<void> get ended;

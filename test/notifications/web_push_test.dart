@@ -121,7 +121,9 @@ class _Browser implements PushBrowser {
   }
 
   @override
-  Future<void> finishEnding() async {}
+  Future<bool> finishEnding() async => finishing?.future ?? false;
+
+  Completer<bool>? finishing;
 
   @override
   void takesNoClicks() {}
@@ -1057,6 +1059,17 @@ void main() {
     hold.complete();
     await stopping;
     expect(await values.read('web_push'), isNull);
+  });
+
+  test('what the start ends is replaced for the account on screen', () async {
+    final finishing = browser.finishing = Completer<bool>();
+    final (c, push) = await start();
+    c.listen(pushAccountsProvider, (_, _) {});
+    await push.turnOn();
+    browser.p256dh = 'p256dh-2';
+    finishing.complete(true);
+    await pumpEventQueue();
+    expect(client.pushers.keys, ['p256dh-2']);
   });
 
   test('push given up stays away when the page comes back', () async {
