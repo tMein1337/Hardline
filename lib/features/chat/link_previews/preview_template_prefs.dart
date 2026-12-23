@@ -35,6 +35,19 @@ final List<PreviewTemplate> _builtIns = [
     PreviewTemplate.parse(value, id: key, builtIn: true),
 ];
 
+/// Whether [entry], one of the imported ones as stored, can be read.
+bool isPreviewTemplate(Object? entry) {
+  if (entry case {'id': final String id, 'text': final String text}) {
+    try {
+      PreviewTemplate.parse(text, id: id);
+      return true;
+    } on PreviewTemplateException {
+      return false;
+    }
+  }
+  return false;
+}
+
 class PreviewTemplatesController extends Notifier<PreviewTemplates> {
   static const _key = 'preview_templates_v1';
 
