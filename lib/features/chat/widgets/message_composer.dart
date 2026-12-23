@@ -172,6 +172,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
+    // A reply only a jump suggested ends with leaving the room.
+    if (widget.jumpAnswers != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) answerIn(ref, _scope, null);
+      });
+    }
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -211,7 +217,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   @override
-  bool get onTop => ModalRoute.isCurrentOf(context) ?? true;
+  bool get onTop => _route?.isCurrent ?? true;
+
+  /// Kept, because [onTop] is also asked while this is being taken down.
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 

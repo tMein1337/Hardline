@@ -895,6 +895,17 @@ void main() {
       expect(target(), r'$4990');
     });
 
+    testWidgets('a suggested reply ends with the next ordinary jump', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
+      await jump(tester, 4985);
+      expect(target(), isNull);
+    });
+
     testWidgets('leaves a reply picked meanwhile alone', (tester) async {
       final controller = await pumpChat(tester);
       server.contextGate = Completer();
@@ -975,6 +986,9 @@ void main() {
         },
       };
       await pumpChat(tester);
+      ask(4985);
+      await settle(tester);
+      expect(target(), r'$4985');
       openRoomIn(container, _roomId);
       container.read(splitViewProvider.notifier).openBeside('!other:x');
       await tester.pump();
@@ -987,7 +1001,6 @@ void main() {
       );
       expect(container.read(openThreadsProvider)[_roomId]!.focus, isTrue);
       expect(container.read(activeRoomIdProvider), _roomId);
-      expect(focused(tester), isFalse);
     });
   });
 

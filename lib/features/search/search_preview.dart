@@ -118,8 +118,13 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     if (before?.event.eventId == _message.eventId) return;
     if (before != null && !(before is ReplyTarget && before.automatic)) return;
     // Asked before the message is fetched: what is typed here meanwhile is
-    // meant for it, and never for the one answered before.
+    // meant for it, and never for the one answered before. That one was only
+    // a suggestion, so it is not put back if this hit cannot be answered.
     if (before != null && unsentIn(ref, roomId, onTop: false)) return;
+    // `ref` may be gone by the time the message is there.
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final live = providers.read(liveComposersProvider);
+    final touches = live.touches;
     final targets = ref.read(composerTargetsProvider.notifier)..clear(roomId);
     final jumps = ref.read(highlightedEventProvider.notifier);
     final jumpsBefore = jumps.count;
@@ -130,10 +135,19 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     } catch (error) {
       debugPrint('search: could not fetch ${_message.eventId}: $error');
     }
-    // Closing with a jump leaves the answer to that.
-    if (!mounted || jumps.count != jumpsBefore) return;
+    final jumped = jumps.count != jumpsBefore;
+    if (jumped) {
+      // Closing with a jump leaves the answer to that, except for what was
+      // typed here before: it moves to the chat as unsent text, which the
+      // jump does not touch.
+      if (live.touches == touches || jumps.lastEventId != _message.eventId) {
+        return;
+      }
+    } else if (!mounted) {
+      return;
+    }
     if (event == null || !canAnswer(event)) return;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
+    if (providers.read(composerTargetsProvider)[roomId] != null) return;
     targets.replyTo(event, automatic: true);
   }
 

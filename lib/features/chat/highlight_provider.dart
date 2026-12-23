@@ -74,6 +74,10 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
   /// How many jumps there have been, to tell whether one came in between.
   int get count => _seq;
 
+  /// Where the last jump went, also after it has arrived.
+  String? get lastEventId => _lastEventId;
+  String? _lastEventId;
+
   @override
   HighlightRequest? build() => null;
 
@@ -83,6 +87,7 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
     JumpTarget target = JumpTarget.message,
     bool answer = false,
   }) {
+    _lastEventId = eventId;
     state = HighlightRequest(
       roomId: roomId,
       eventId: eventId,

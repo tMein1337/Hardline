@@ -522,6 +522,8 @@ class _MessageListState extends ConsumerState<MessageList> {
       if (answer) {
         _focusPane();
         answerIn(ref, scope, event);
+        // Nor does the room go on answering the message jumped to before.
+        answerIn(ref, widget.roomId, null);
       }
       await openThread(
         context,
@@ -617,6 +619,8 @@ class _MessageListState extends ConsumerState<MessageList> {
     final index = controller.indexNearEvent(eventId, newerFirst: newer);
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
+    // A jump that is not to be answered ends the suggestion of the one before.
+    if (!wanted) answerIn(ref, widget.roomId, null);
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone() || !answers(widget.roomId)) return;
     _focusPane();

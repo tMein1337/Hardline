@@ -11,6 +11,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
+import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/threads/threads_tab.dart';
@@ -390,5 +391,59 @@ void main() {
       container.read(composerTargetsProvider)[_builds]?.event.eventId,
       r'$hit',
     );
+  });
+
+  testWidgets('text typed before a jump to the hit still answers it', (
+    tester,
+  ) async {
+    client.gate = Completer();
+    await pump(tester);
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    await tester.enterText(preview, 'ok');
+    await tester.tap(find.byKey(const Key('search_preview_jump')));
+    await settle(tester);
+    client.gate!.complete();
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]?.event.eventId,
+      r'$hit',
+    );
+  });
+
+  testWidgets('a suggested reply ends with leaving the room', (tester) async {
+    await pump(tester);
+    final targets = container.read(composerTargetsProvider.notifier);
+    final event = Event.fromMatrixEvent(
+      message(r'$other'),
+      client.getRoomById(_builds)!,
+    );
+    Future<void> reopen() async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            key: UniqueKey(),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: MessageComposer(
+                roomId: _builds,
+                roomName: 'room',
+                jumpAnswers: JumpAnswerLink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    targets.replyTo(event, automatic: true);
+    await reopen();
+    expect(container.read(composerTargetsProvider), isEmpty);
+    targets.replyTo(event);
+    await reopen();
+    expect(container.read(composerTargetsProvider), isNotEmpty);
   });
 }
