@@ -46,6 +46,7 @@ import '../voice/widgets/stream_badges.dart';
 import 'for_you.dart';
 import 'home_prefs.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// Widest the cards get, however wide the window.
 const kHomeMaxWidth = 720.0;
@@ -1041,7 +1042,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     setState(() => _sending = true);
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final sent = await replyFromHome(
       client,
       _entry,
@@ -1053,7 +1054,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
       notifier.markRead(_entry);
     } else {
       setState(() => _sending = false);
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.couldNotSendReply)));
+      notices?.failed(l10n.couldNotSendReply);
     }
   }
 

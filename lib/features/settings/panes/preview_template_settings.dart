@@ -20,6 +20,7 @@ import '../sync/settings_sync_ui.dart';
 import '../sync/sync_items.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Settings › Chat › Preview templates: import, export, order and switch
 /// `.hlpreview.json` files. There is no editor in the app; a template is
@@ -99,7 +100,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       final file = await openFile(
         acceptedTypeGroups: [
@@ -113,16 +114,14 @@ class PreviewTemplateSettings extends ConsumerWidget {
       final template = ref
           .read(previewTemplatesProvider.notifier)
           .import(await file.readAsString());
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.importedName(template.name))),
-      );
+      notices?.done(l10n.importedName(template.name));
     } catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+      notices?.failed(_describe(error));
     }
   }
 
   Future<void> _export(BuildContext context, PreviewTemplate template) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       final stem = template.name
           .toLowerCase()
@@ -134,9 +133,9 @@ class PreviewTemplateSettings extends ConsumerWidget {
       );
       if (path == null) return;
       await writeChosenText(path, template.source);
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
+      notices?.done(l10n.savedPath(path));
     } catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text(_describe(error))));
+      notices?.failed(_describe(error));
     }
   }
 

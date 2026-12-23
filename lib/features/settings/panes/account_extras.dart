@@ -18,6 +18,7 @@ import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The email addresses and phone numbers on the account.
 final accountContactsProvider = FutureProvider<List<ThirdPartyIdentifier>>((
@@ -103,7 +104,7 @@ class AccountContacts extends ConsumerWidget {
     // The container, not [ref]: this row can be rebuilt away while the
     // request runs, and a ConsumerWidget's ref throws once it is unmounted.
     final providers = ProviderScope.containerOf(context, listen: false);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -128,15 +129,13 @@ class AccountContacts extends ConsumerWidget {
           .delete3pidFromAccount(contact.address, contact.medium);
       providers.invalidate(accountContactsProvider);
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotRemoveError(error))),
-      );
+      notices?.failed(l10n.couldNotRemoveError(error));
     }
   }
 
   Future<void> _addEmail(BuildContext context) async {
     final providers = ProviderScope.containerOf(context, listen: false);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final client = providers.read(clientProvider);
     final email = await promptForText(
       context,
@@ -155,9 +154,7 @@ class AccountContacts extends ConsumerWidget {
         1,
       )).sid;
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotSendLink(error))),
-      );
+      notices?.failed(l10n.couldNotSendLink(error));
       return;
     }
     if (!context.mounted) return;
@@ -192,14 +189,10 @@ class AccountContacts extends ConsumerWidget {
       );
       if (done) {
         providers.invalidate(accountContactsProvider);
-        messenger?.showSnackBar(
-          SnackBar(content: Text(l10n.addedEmail(email.trim()))),
-        );
+        notices?.done(l10n.addedEmail(email.trim()));
       }
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotAddLink(error))),
-      );
+      notices?.failed(l10n.couldNotAddLink(error));
     }
   }
 }
@@ -224,7 +217,7 @@ class DeactivateAccountRow extends ConsumerWidget {
   }
 
   Future<void> _deactivate(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final client = ref.read(clientProvider);
     // Taken now: the sign-out below must happen even if this row is gone by
     // the time the server answers, and must be of the account that was just
@@ -258,9 +251,7 @@ class DeactivateAccountRow extends ConsumerWidget {
       if (context.mounted) Navigator.of(context).maybePop();
       await actions.signOutOther(storageKey);
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotDeactivateError(error))),
-      );
+      notices?.failed(l10n.couldNotDeactivateError(error));
     }
   }
 }

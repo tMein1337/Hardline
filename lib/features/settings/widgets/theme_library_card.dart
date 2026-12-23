@@ -16,6 +16,7 @@ import '../sync/sync_items.dart';
 import 'settings_layout.dart';
 import 'text_prompt.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The theme list: one row per theme, with everything that can be done to one.
 ///
@@ -106,14 +107,12 @@ Future<void> createTheme(BuildContext context, WidgetRef ref) async {
 
 /// Reads a theme file and selects what it held.
 Future<void> importThemeFile(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   final ThemeEntry? imported;
   try {
     imported = await importTheme();
   } catch (error) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(describeThemeFileError(error))),
-    );
+    notices.failed(describeThemeFileError(error));
     return;
   }
   // A cancelled dialog is not an error and says nothing.
@@ -124,9 +123,7 @@ Future<void> importThemeFile(BuildContext context, WidgetRef ref) async {
   // Read back rather than trusting `imported.name`: `add` renames on a
   // collision, and the message must say what is actually in the list.
   final stored = ref.read(themeLibraryProvider).byId(id);
-  messenger.showSnackBar(
-    SnackBar(content: Text(l10n.importedName2(stored?.name ?? imported.name))),
-  );
+  notices.done(l10n.importedName2(stored?.name ?? imported.name));
 }
 
 class _ThemeRow extends ConsumerWidget {
@@ -303,15 +300,13 @@ Future<void> duplicateTheme(WidgetRef ref, ThemeEntry entry) async {
 }
 
 Future<void> exportThemeFile(BuildContext context, ThemeEntry entry) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   try {
     final path = await exportTheme(entry);
     if (path == null) return;
-    messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
+    notices.done(l10n.savedPath(path));
   } catch (error) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(describeThemeFileError(error))),
-    );
+    notices.failed(describeThemeFileError(error));
   }
 }
 

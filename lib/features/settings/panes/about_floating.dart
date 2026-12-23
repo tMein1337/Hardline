@@ -294,7 +294,7 @@ class _FloatingAboutState extends State<_FloatingAbout> {
   }
 
   static Future<void> _copyBuildInfo(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     await Clipboard.setData(
       ClipboardData(
         text:
@@ -304,7 +304,7 @@ class _FloatingAboutState extends State<_FloatingAbout> {
             'Built: $buildTimestamp',
       ),
     );
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.buildInfoCopied)));
+    notices?.done(l10n.buildInfoCopied);
   }
 }
 
@@ -663,8 +663,8 @@ class _DocCard extends StatelessWidget {
     String value,
     String done,
   ) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     await Clipboard.setData(ClipboardData(text: value));
-    messenger?.showSnackBar(SnackBar(content: Text(done)));
+    notices?.done(done);
   }
 }

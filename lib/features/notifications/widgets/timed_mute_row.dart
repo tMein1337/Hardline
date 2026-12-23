@@ -8,10 +8,10 @@ import '../../phone/phone_layout.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
-import '../../common/notices.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../notification_rules.dart';
 import '../timed_mute.dart';
+import '../../common/notice.dart';
 
 /// Under a room's notification level: "Mute for 1 h · 8 h · Until tomorrow",
 /// or, while muted, until when and a way to end it now.
@@ -44,9 +44,9 @@ class TimedMuteRow extends ConsumerWidget {
     final mutes = ref.read(timedMutesProvider);
 
     void run(Future<void> Function() change) {
-      final notices = Notices.of(host);
+      final notices = Notices.maybeOf(host);
       change().catchError((Object error) {
-        notices.show(l10n.couldNotChangeNotifications(error));
+        notices?.failed(l10n.couldNotChangeNotifications(error));
       });
     }
 

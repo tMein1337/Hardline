@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/l10n.dart';
+import '../../features/common/notice.dart';
 
 /// Hands [url] to whatever the system uses for the web, and falls back to the
 /// clipboard.
@@ -14,12 +15,12 @@ import '../../l10n/l10n.dart';
 /// able to get at the address; reporting "could not open" and stopping there
 /// would be a dead end with the answer already in hand.
 ///
-/// The messenger is resolved *before* the await on purpose. This is called from
+/// The notices is resolved *before* the await on purpose. This is called from
 /// a message row, and a row can be scrolled out of the tree — or the whole room
 /// switched away — while the launch is still in flight, at which point the
 /// context is no longer usable.
 Future<void> openExternalUrl(BuildContext context, Uri url) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
 
   var launched = false;
   try {
@@ -30,7 +31,5 @@ Future<void> openExternalUrl(BuildContext context, Uri url) async {
   if (launched) return;
 
   await Clipboard.setData(ClipboardData(text: url.toString()));
-  messenger?.showSnackBar(
-    SnackBar(content: Text(l10n.couldNotOpenBrowser(url))),
-  );
+  notices?.failed(l10n.couldNotOpenBrowser(url));
 }

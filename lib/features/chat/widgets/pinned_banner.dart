@@ -23,6 +23,7 @@ import '../timeline_provider.dart';
 import 'pinned_list.dart';
 import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Pins or unpins [eventId] in [room], and says so when the server refuses.
 ///
@@ -34,7 +35,7 @@ Future<bool> pinOrReport(
   String eventId, {
   required bool pinned,
 }) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   final sent = ProviderScope.containerOf(
     context,
     listen: false,
@@ -43,14 +44,10 @@ Future<bool> pinOrReport(
     await sent.setPinned(room, eventId, pinned: pinned);
     return true;
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          pinned
-              ? l10n.couldNotPinMessage(error)
-              : l10n.couldNotUnpinMessage(error),
-        ),
-      ),
+    notices?.failed(
+      pinned
+          ? l10n.couldNotPinMessage(error)
+          : l10n.couldNotUnpinMessage(error),
     );
     return false;
   }

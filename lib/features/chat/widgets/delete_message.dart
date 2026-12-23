@@ -9,6 +9,7 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../message_deletion.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The hover bar's Delete: asks, then deletes [original] for everybody.
 ///
@@ -18,7 +19,7 @@ import '../../../l10n/l10n.dart';
 /// time. A message that never reached the server is dropped without asking,
 /// since nobody but us ever saw it.
 Future<void> deleteMessageFromBar(BuildContext context, Event original) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.maybeOf(context);
   final String? reason;
   if (!original.status.isSent) {
     reason = null;
@@ -39,14 +40,10 @@ Future<void> deleteMessageFromBar(BuildContext context, Event original) async {
   } catch (error) {
     debugPrint('Could not delete ${original.eventId}: $error');
     final text = error.toString();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          text.contains('M_FORBIDDEN')
-              ? l10n.homeserverDidNotLet
-              : l10n.couldNotDeleteMessage(text),
-        ),
-      ),
+    notices?.failed(
+      text.contains('M_FORBIDDEN')
+          ? l10n.homeserverDidNotLet
+          : l10n.couldNotDeleteMessage(text),
     );
   }
 }

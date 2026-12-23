@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// A full-screen reader for a text document bundled with the build.
 ///
@@ -98,7 +99,7 @@ class DocumentViewer extends StatelessWidget {
               tooltip: l10n.openCanonicalCopyBrowser,
               icon: const Icon(Icons.open_in_new, size: 18),
               onPressed: () async {
-                final messenger = ScaffoldMessenger.maybeOf(context);
+                final notices = Notices.maybeOf(context);
                 var launched = false;
                 try {
                   launched = await launchUrl(
@@ -110,9 +111,7 @@ class DocumentViewer extends StatelessWidget {
                 }
                 if (launched) return;
                 await Clipboard.setData(ClipboardData(text: url));
-                messenger?.showSnackBar(
-                  SnackBar(content: Text(l10n.copiedUrl(url))),
-                );
+                notices?.done(l10n.copiedUrl(url));
               },
             ),
         ],
@@ -194,7 +193,7 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
   String _query = '';
 
   Future<void> _openExternal(String url) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     var launched = false;
     try {
       launched = await launchUrl(
@@ -206,7 +205,7 @@ class _FloatingDocumentState extends State<_FloatingDocument> {
     }
     if (launched) return;
     await Clipboard.setData(ClipboardData(text: url));
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.copiedUrl(url))));
+    notices?.done(l10n.copiedUrl(url));
   }
 
   @override

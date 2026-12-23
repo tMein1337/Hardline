@@ -14,6 +14,7 @@ import 'encryption_setup.dart';
 import 'encryption_status.dart';
 import '../../../l10n/l10n.dart';
 import '../../../core/platform/secret_clipboard.dart';
+import '../../common/notice.dart';
 
 /// What [EncryptionSetupDialog] is asked to do. Each one ends with a new
 /// recovery key on screen.
@@ -251,15 +252,9 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
                 onPressed: () async {
                   await copySecret(_recoveryKey ?? '');
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        // copySecret clears it again only on the desktop.
-                        kIsWeb
-                            ? l10n.recoveryKeyCopiedWeb
-                            : l10n.recoveryKeyCopied,
-                      ),
-                    ),
+                  Notices.of(context).done(
+                    // copySecret clears it again only on the desktop.
+                    kIsWeb ? l10n.recoveryKeyCopiedWeb : l10n.recoveryKeyCopied,
                   );
                 },
                 icon: const Icon(Icons.copy, size: 16),
@@ -361,7 +356,7 @@ Future<bool> unlockWithRecoveryKey(
   VoidCallback? onUnlocking,
 }) async {
   // Captured before the prompt: everything after it is across an async gap.
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   final container = ProviderScope.containerOf(context, listen: false);
   final Client client = signingOut ?? ref.read(clientProvider);
 
@@ -385,10 +380,10 @@ Future<bool> unlockWithRecoveryKey(
   try {
     await setup.signInWithRecoveryKey(key, fetchKeys: signingOut == null);
     container.invalidate(encryptionStatusProvider);
-    messenger.showSnackBar(SnackBar(content: Text(l10n.sessionNowVerified)));
+    notices.done(l10n.sessionNowVerified);
     return true;
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+    notices.failed(error.toString());
     return false;
   }
 }

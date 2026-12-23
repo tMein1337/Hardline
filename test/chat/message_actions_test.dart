@@ -116,7 +116,7 @@ void main() {
     expect(copied, [
       'https://matrix.to/#/!a%3Aexample.org/%241?via=example.org',
     ]);
-    expect(find.text('Link copied.'), findsOneWidget);
+    expect(find.text('Link copied'), findsOneWidget);
   });
 
   testWidgets('a message still being sent offers no link', (tester) async {

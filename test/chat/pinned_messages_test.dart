@@ -256,10 +256,10 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$3']);
       expect(find.text('Unpinned for everyone'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.tap(find.byKey(const Key('notice_action')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$1', r'$2', r'$3']);
-      expect(find.byKey(const Key('pinned_undo')), findsNothing);
+      expect(find.byKey(const Key('notice')), findsNothing);
     });
 
     testWidgets('the undo offer goes away on its own', (tester) async {
@@ -271,9 +271,10 @@ void main() {
       await hover(tester, find.byKey(const Key(r'pinned_entry_$1')));
       await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byKey(const Key('pinned_undo')), findsOneWidget);
-      await tester.pump(kUnpinUndoTime);
-      expect(find.byKey(const Key('pinned_undo')), findsNothing);
+      expect(find.byKey(const Key('notice')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('notice')), findsNothing);
     });
 
     testWidgets('unpin all asks first', (tester) async {
@@ -295,7 +296,7 @@ void main() {
       expect(find.byKey(const Key('pinned_empty')), findsOneWidget);
       expect(find.text('All pins removed for everyone'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.tap(find.byKey(const Key('notice_action')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
@@ -325,10 +326,11 @@ void main() {
       await tester.tap(confirm);
       await tester.pump(const Duration(milliseconds: 600));
       expect(
-        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        find.byKey(const Key('notice_action')).hitTestable(),
         findsOneWidget,
       );
-      await tester.pump(kUnpinUndoTime);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a finger scrolls a short card to its last pin', (
@@ -409,10 +411,11 @@ void main() {
       final next = find.byKey(const Key(r'pinned_entry_$2'));
       expect(tester.getTopLeft(next), before);
       expect(
-        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        find.byKey(const Key('notice_action')).hitTestable(),
         findsOneWidget,
       );
-      await tester.pump(kUnpinUndoTime);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('without the right to pin, nothing can be unpinned', (
@@ -564,7 +567,7 @@ void main() {
       }
       expect(room.pinnedEventIds, [r'$3']);
 
-      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.tap(find.byKey(const Key('notice_action')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$1', r'$2', r'$3']);
     });
@@ -640,13 +643,13 @@ void main() {
       await tester.tap(find.byKey(const Key(r'pinned_unpin_$1')));
       await tester.pump(const Duration(milliseconds: 300));
       client.refuse['state'] = FakeMatrixClient.forbidden();
-      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.tap(find.byKey(const Key('notice_action')));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const Key('pinned_undo')), findsOneWidget);
+      expect(find.byKey(const Key('notice')), findsOneWidget);
       expect(room.pinnedEventIds, [r'$2']);
 
       client.refuse.remove('state');
-      await tester.tap(find.byKey(const Key('pinned_undo_button')));
+      await tester.tap(find.byKey(const Key('notice_action')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });

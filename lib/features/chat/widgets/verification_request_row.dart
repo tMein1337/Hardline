@@ -13,6 +13,7 @@ import '../../../theme/theme_context.dart';
 import '../../settings/verification/incoming_verification.dart';
 import '../../settings/verification/verification_dialog.dart';
 import '../verification_request.dart';
+import '../../common/notice.dart';
 
 /// An in-room verification request, drawn as a card with its answer.
 ///
@@ -144,9 +145,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
     } catch (error) {
       debugPrint('Verification from the chat failed: $error');
       if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(l10n.verificationFailed)));
+        Notices.maybeOf(context)?.failed(l10n.verificationFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -166,9 +165,7 @@ class _VerificationRequestRowState extends State<VerificationRequestRow> {
   /// Another verification is open: this one has to wait for it.
   void _sayBusy() {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+    Notices.maybeOf(context)?.info(l10n.verifyRowBusy);
   }
 
   /// A new request to the same person, in a direct chat with them.

@@ -17,6 +17,7 @@ import '../devtools/devtools_dialog.dart';
 import '../export/export_dialog.dart';
 import '../report_content.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The "…" at the end of the chat header: what is done to the conversation
 /// as a whole rather than to one message.
@@ -132,13 +133,11 @@ Future<void> _ring(
   String userId, {
   required bool video,
 }) async {
-  final messenger = ScaffoldMessenger.maybeOf(host);
+  final notices = Notices.maybeOf(host);
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotCallError(error))),
-    );
+    notices?.failed(l10n.couldNotCallError(error));
   }
 }
 
@@ -151,9 +150,7 @@ void jumpToFirstUnread(BuildContext host, WidgetRef ref, Room room) {
       marker == room.lastEvent?.eventId ||
       (room.notificationCount == 0 && !room.hasNewMessages);
   if (caughtUp) {
-    ScaffoldMessenger.maybeOf(
-      host,
-    )?.showSnackBar(SnackBar(content: Text(l10n.nothingUnreadHere)));
+    Notices.maybeOf(host)?.info(l10n.nothingUnreadHere);
     return;
   }
   jumpToMessage(ref, room.id, marker, target: JumpTarget.lastRead);
@@ -177,7 +174,7 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
     helpText: l10n.jumpDate2,
   );
   if (day == null || !host.mounted) return;
-  final messenger = ScaffoldMessenger.maybeOf(host);
+  final notices = Notices.maybeOf(host);
   try {
     final found = await room.client.getEventByTimestamp(
       room.id,
@@ -186,8 +183,6 @@ Future<void> jumpToDate(BuildContext host, WidgetRef ref, Room room) async {
     );
     jumpToMessage(ref, room.id, found.eventId, target: JumpTarget.dayStart);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotFindDay(error))),
-    );
+    notices?.failed(l10n.couldNotFindDay(error));
   }
 }

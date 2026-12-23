@@ -14,6 +14,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/notice.dart';
 import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
@@ -374,9 +375,7 @@ class _Address extends StatelessWidget {
         onTap: () async {
           await Clipboard.setData(ClipboardData(text: alias));
           if (!context.mounted) return;
-          ScaffoldMessenger.maybeOf(
-            context,
-          )?.showSnackBar(SnackBar(content: Text(l10n.addressCopied)));
+          Notices.maybeOf(context)?.done(l10n.addressCopied);
         },
         builder: (context, hovered) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),

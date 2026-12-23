@@ -9,7 +9,7 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
-import '../../common/notices.dart';
+import '../../common/notice.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../phone/phone_layout.dart';
@@ -171,7 +171,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   void _failed(Object error) {
     if (!mounted) return;
     if (_makeWay && !_edited) {
-      Notices.of(context).show(_describe(error), closing: true);
+      Notices.maybeOf(context)?.failed(_describe(error));
       return _closeSelf();
     }
     setState(() {
@@ -291,14 +291,14 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   Future<void> _closeAfter(
     Future<bool> Function(void Function(String) onProblem) flow,
   ) async {
-    final notices = Notices.of(_noticeContext);
+    final notices = Notices.maybeOf(context);
     setState(() {
       _busy = _reportsItself = true;
       _error = null;
       _saved = null;
     });
     final done = await flow((problem) {
-      if (!mounted) return notices.show(problem, closing: true);
+      if (!mounted) return notices?.failed(problem);
       setState(() => _error = problem);
     });
     if (!mounted) return;
@@ -309,12 +309,10 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   Future<bool> _followUpgrade(void Function(String) onProblem) async {
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room == null) return false;
-    return followTombstone(_noticeContext, room, onProblem: onProblem);
+    return followTombstone(context, room, onProblem: onProblem);
   }
 
-  /// Where a flow finds the messenger it reports to: the page over the whole
-  /// window has one of its own, since it covers the app's.
-  BuildContext get _noticeContext => _pageKey.currentContext ?? context;
+  /// On the page over the whole window, which a small dialog is not.
   final _pageKey = GlobalKey();
 
   Future<void> _delete(RoomAdminInfo info) async {
@@ -324,7 +322,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     );
     if (confirmed != true || !mounted) return;
 
-    final notices = Notices.of(_noticeContext);
+    final notices = Notices.maybeOf(context);
     final providers = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = _reportsItself = true;
@@ -350,16 +348,15 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       // Gone from this account either way — the leave at the end succeeded or
       // the whole thing threw. What is left to say is which parts the server
       // refused, and that is worth showing rather than swallowing.
-      notices.show(
+      notices?.failed(
         l10n.removedButPartsFailed(
           _kind(info),
           problems.length,
           problems.first,
         ),
-        closing: true,
       );
     } catch (error) {
-      if (!mounted) return notices.show(_describe(error), closing: true);
+      if (!mounted) return notices?.failed(_describe(error));
       _reportsItself = false;
       _failed(error);
     }
@@ -591,11 +588,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           onEdited: () => setState(() => _error = null),
           onPickPicture: _changePicture,
           onUpgrade: () => _closeAfter(
-            (onProblem) => upgradeRoomFlow(
-              _noticeContext,
-              widget.roomId,
-              onProblem: onProblem,
-            ),
+            (onProblem) =>
+                upgradeRoomFlow(context, widget.roomId, onProblem: onProblem),
           ),
           onFollowUpgrade: () => _closeAfter(_followUpgrade),
           onLeave: withLeave ? () => _leave(info) : null,
@@ -757,77 +751,74 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       },
       child: Dialog.fullscreen(
         backgroundColor: context.colors.floatingSurface,
-        // It covers the app's own, and with it anything said there.
-        child: ScaffoldMessenger(
-          child: Scaffold(
-            key: _pageKey,
-            backgroundColor: Colors.transparent,
-            body: FloatingSettingsTheme(
-              child: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 8, 14, 8),
-                      child: Row(
-                        spacing: 4,
-                        children: [
-                          SizedBox.square(
-                            dimension: kPhoneTouchTarget,
-                            child: IconButton(
-                              key: const Key('room_manage_back'),
-                              tooltip: l10n.back,
-                              icon: Icon(
-                                Icons.arrow_back_ios_new,
-                                size: 18,
-                                color: context.colors.textHeader,
-                              ),
-                              onPressed: section != null
-                                  ? () => _open(null)
-                                  : _locked
-                                  ? null
-                                  : () => Navigator.of(context).pop(),
+        child: Scaffold(
+          key: _pageKey,
+          backgroundColor: Colors.transparent,
+          body: FloatingSettingsTheme(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 14, 8),
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        SizedBox.square(
+                          dimension: kPhoneTouchTarget,
+                          child: IconButton(
+                            key: const Key('room_manage_back'),
+                            tooltip: l10n.back,
+                            icon: Icon(
+                              Icons.arrow_back_ios_new,
+                              size: 18,
+                              color: context.colors.textHeader,
+                            ),
+                            onPressed: section != null
+                                ? () => _open(null)
+                                : _locked
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            section?.label ?? l10n.kindSettings(kind),
+                            key: const Key('room_manage_title'),
+                            style: context.text.title.copyWith(
+                              fontSize: context.text.sized(17),
+                              fontWeight: FontWeight.w700,
+                              color: context.colors.textHeader,
                             ),
                           ),
-                          Expanded(
-                            child: Text(
-                              section?.label ?? l10n.kindSettings(kind),
-                              key: const Key('room_manage_title'),
-                              style: context.text.title.copyWith(
-                                fontSize: context.text.sized(17),
-                                fontWeight: FontWeight.w700,
-                                color: context.colors.textHeader,
-                              ),
-                            ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: section == null
+                        ? _Overview(
+                            roomId: widget.roomId,
+                            info: info,
+                            loaded: ref
+                                .watch(roomStateLoadProvider(widget.roomId))
+                                .hasValue,
+                            sections: sections,
+                            onSelected: _open,
+                            onLeave: _busy ? null : () => _leave(info),
+                            onDelete: _busy ? null : () => _delete(info),
+                          )
+                        : _page(
+                            context,
+                            info,
+                            section,
+                            loading,
+                            side: 16,
+                            withLeave: false,
                           ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: section == null
-                          ? _Overview(
-                              roomId: widget.roomId,
-                              info: info,
-                              loaded: ref
-                                  .watch(roomStateLoadProvider(widget.roomId))
-                                  .hasValue,
-                              sections: sections,
-                              onSelected: _open,
-                              onLeave: _busy ? null : () => _leave(info),
-                              onDelete: _busy ? null : () => _delete(info),
-                            )
-                          : _page(
-                              context,
-                              info,
-                              section,
-                              loading,
-                              side: 16,
-                              withLeave: false,
-                            ),
-                    ),
-                    ..._footer(context, info, section, side: 16),
-                  ],
-                ),
+                  ),
+                  ..._footer(context, info, section, side: 16),
+                ],
               ),
             ),
           ),

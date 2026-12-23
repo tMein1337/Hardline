@@ -10,11 +10,11 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
-import '../common/notices.dart';
 import '../settings/widgets/settings_dialog.dart';
 import '../settings/widgets/settings_layout.dart';
 import '../settings/widgets/settings_menu_button.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// Joins the room that replaced [room] (its tombstone names it) when this
 /// account is not in it yet, then opens it.
@@ -38,21 +38,22 @@ Future<bool> followTombstone(
   if (tombstone == null || target == null) return false;
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   try {
     if (client.getRoomById(target)?.membership != Membership.join) {
       final server = tombstone.senderId.domain;
       await client.joinRoom(target, via: [?server]);
       // It is joined all the same, and turns up in the list with sync.
       if (!await _waitUntilJoined(client, target)) {
-        notices.show(l10n.joinedShowsUpSoon, closing: true);
+        notices?.info(l10n.joinedShowsUpSoon);
         return true;
       }
     }
     openRoomIn(providers, target);
     return true;
   } catch (error) {
-    (onProblem ?? notices.show)(l10n.couldNotJoinNew(error));
+    final problem = l10n.couldNotJoinNew(error);
+    onProblem == null ? notices?.failed(problem) : onProblem(problem);
     return false;
   }
 }
@@ -87,7 +88,7 @@ Future<bool> upgradeRoomFlow(
   final client = providers.read(clientProvider);
   final room = client.getRoomById(roomId);
   if (room == null) return false;
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   final ({String preferred, List<String> stable}) versions;
   try {
     versions = await serverRoomVersions(client);
@@ -129,13 +130,12 @@ Future<bool> upgradeRoomFlow(
     }
     // It may have come while the invitations went out.
     final arrived = client.getRoomById(newId)?.membership == Membership.join;
-    if (arrived) openRoomIn(providers, newId);
-    notices.show(
-      arrived
-          ? l10n.upgradedRoomVersionVersion(choice.version)
-          : l10n.joinedShowsUpSoon,
-      closing: true,
-    );
+    if (arrived) {
+      openRoomIn(providers, newId);
+      notices?.done(l10n.upgradedRoomVersionVersion(choice.version));
+    } else {
+      notices?.info(l10n.joinedShowsUpSoon);
+    }
     return true;
   } catch (error) {
     onProblem(l10n.couldNotUpgradeError(error));

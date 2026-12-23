@@ -12,6 +12,7 @@ import 'settings_layout.dart';
 import 'text_prompt.dart';
 import '../../../l10n/l10n.dart';
 import '../../../core/util/web_address.dart';
+import '../../common/notice.dart';
 
 /// Opens a session with the account's identity server, asking for its terms
 /// to be accepted first when it has any. Null when there is no identity
@@ -111,10 +112,10 @@ class IdentityServerRow extends ConsumerWidget {
     );
     if (typed == null || typed.isEmpty || !context.mounted) return;
     final url = Uri.tryParse(typed.contains('://') ? typed : 'https://$typed');
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final client = ref.read(clientProvider);
     if (url == null || url.host.isEmpty) {
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.notAddress)));
+      notices?.failed(l10n.notAddress);
       return;
     }
     try {
@@ -127,9 +128,7 @@ class IdentityServerRow extends ConsumerWidget {
       await setIdentityServer(client, url);
       ref.invalidate(identityServerProvider);
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotUseHost(url.host, error))),
-      );
+      notices?.failed(l10n.couldNotUseHost(url.host, error));
     }
   }
 

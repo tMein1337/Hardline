@@ -115,8 +115,11 @@ individual rule below.
   `CallVolumeRow` for volumes.
 - **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
   its rows, fields and radio lists come from
-  `features/settings/widgets/settings_dialog.dart`. Use `Notices` for a message
-  that arrives after a wait, so that a page over the whole window shows it too.
+  `features/settings/widgets/settings_dialog.dart`.
+- **No snack bars.** A short message about what just happened goes through
+  `Notices.maybeOf(context)`, looked up before any `await`: `done` when it
+  worked, `failed` when it did not, `info` for the rest. Short confirmations
+  have no full stop.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.

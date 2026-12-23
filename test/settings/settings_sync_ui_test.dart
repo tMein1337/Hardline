@@ -604,7 +604,7 @@ void main() {
     expect(find.textContaining('will follow this one'), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(SnackBar),
+        of: find.byKey(const Key('notice')),
         matching: find.text('Your homeserver did not accept the settings.'),
       ),
       findsOneWidget,

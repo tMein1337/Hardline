@@ -22,6 +22,7 @@ import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Every session signed in to this account, and what can be done about them.
 class SessionsPane extends ConsumerStatefulWidget {
@@ -204,7 +205,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
     List<SessionInfo> sessions,
   ) async {
     final client = ref.read(clientProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final notices = Notices.of(context);
     try {
       final done = await runWithPasswordAuth(
         context,
@@ -220,9 +221,7 @@ class _SessionsPaneState extends ConsumerState<SessionsPane> {
       // throw.
       if (done && mounted) ref.invalidate(deviceListProvider);
     } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotSignThose(error))),
-      );
+      notices.failed(l10n.couldNotSignThose(error));
     }
   }
 }
@@ -663,7 +662,7 @@ class _SessionCard extends ConsumerWidget {
 
   Future<void> _verify(BuildContext context) async {
     final providers = ProviderScope.containerOf(context, listen: false);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final client = providers.read(clientProvider);
     final keys = client.userDeviceKeys[client.userID]?.deviceKeys;
     final device = keys?[session.deviceId];
@@ -677,11 +676,11 @@ class _SessionCard extends ConsumerWidget {
         device.startVerification,
       );
       if (!done) {
-        messenger?.showSnackBar(SnackBar(content: Text(l10n.verifyRowBusy)));
+        notices?.info(l10n.verifyRowBusy);
       }
     } catch (error) {
       debugPrint('Verifying ${session.deviceId} failed: $error');
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.verificationFailed)));
+      notices?.failed(l10n.verificationFailed);
     }
     // The badge is driven by the key store, which the sync tick already
     // refreshes — but the device list itself may now name a session differently.
@@ -693,7 +692,7 @@ class _SessionCard extends ConsumerWidget {
 
   Future<void> _rename(BuildContext context) async {
     final providers = ProviderScope.containerOf(context, listen: false);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     final name = await promptForText(
       context,
       title: l10n.renameSession,
@@ -709,16 +708,14 @@ class _SessionCard extends ConsumerWidget {
           .updateDevice(session.deviceId, displayName: name);
       providers.invalidate(deviceListProvider);
     } catch (error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotSaveError(error))),
-      );
+      notices?.failed(l10n.couldNotSaveError(error));
     }
   }
 
   Future<void> _signOut(BuildContext context) async {
     final providers = ProviderScope.containerOf(context, listen: false);
     final client = providers.read(clientProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final notices = Notices.of(context);
 
     try {
       final done = await runWithPasswordAuth(
@@ -729,9 +726,7 @@ class _SessionCard extends ConsumerWidget {
       );
       if (done) providers.invalidate(deviceListProvider);
     } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotSignSession(error))),
-      );
+      notices.failed(l10n.couldNotSignSession(error));
     }
   }
 }

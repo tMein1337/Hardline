@@ -9,23 +9,23 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
-import '../common/notices.dart';
 import '../rooms/room_list_item.dart';
 import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
 import '../../l10n/l10n.dart';
+import '../common/notice.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
 /// Returns its id, or null when the homeserver refused (reported in a
-/// snackbar).
+/// notice).
 ///
 /// Takes no WidgetRef: starting a chat waits for the homeserver, and the card
 /// it is usually started from has closed by then.
 Future<String?> messagePerson(BuildContext context, String userId) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   try {
     final roomId =
         client.getDirectChatFromUserId(userId) ??
@@ -33,7 +33,7 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
     openRoomIn(providers, roomId);
     return roomId;
   } catch (error) {
-    notices.show(l10n.couldNotStartChat(error));
+    notices?.failed(l10n.couldNotStartChat(error));
     return null;
   }
 }
@@ -73,9 +73,9 @@ void mentionPerson(
 }
 
 Future<void> copyUserId(BuildContext context, String userId) async {
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   await Clipboard.setData(ClipboardData(text: userId));
-  notices.show(l10n.userIDCopied);
+  notices?.done(l10n.userIDCopied);
 }
 
 /// Whether a room can take a mention from here: joined, and not a space.
@@ -93,7 +93,7 @@ Future<void> ignorePerson(
   String userId,
   String name,
 ) async {
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   // Taken now: [ref] may belong to a card that is gone once the dialog
   // returns.
   final client = ref.read(clientProvider);
@@ -120,7 +120,7 @@ Future<void> ignorePerson(
     // Direct chats stay: leaving them is a separate, visible choice.
     await client.ignoreUser(userId, leaveRooms: false);
   } catch (error) {
-    notices.show(l10n.couldNotIgnoreName(name, error));
+    notices?.failed(l10n.couldNotIgnoreName(name, error));
   }
 }
 
@@ -130,10 +130,10 @@ Future<void> unignorePerson(
   WidgetRef ref,
   String userId,
 ) async {
-  final notices = Notices.of(context);
+  final notices = Notices.maybeOf(context);
   try {
     await ref.read(clientProvider).unignoreUser(userId);
   } catch (error) {
-    notices.show(l10n.couldNotStopIgnoring(userId, error));
+    notices?.failed(l10n.couldNotStopIgnoring(userId, error));
   }
 }

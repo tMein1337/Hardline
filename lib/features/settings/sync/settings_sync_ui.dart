@@ -19,6 +19,7 @@ import '../../../theme/theme_context.dart';
 import '../../accounts/account_actions.dart';
 import '../../accounts/active_client.dart';
 import '../../accounts/browser_session.dart';
+import '../../common/notice.dart';
 import '../encryption/encryption_setup_dialog.dart';
 import '../encryption/encryption_status.dart';
 import '../settings_screen.dart';
@@ -44,14 +45,14 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
   /// One change at a time. The offer to undo the one before goes with it: it
   /// would no longer take back what is on screen.
   Future<void> _change(
-    Future<void> Function(SettingsSync sync, ScaffoldMessengerState messenger)
-    work,
+    Future<void> Function(SettingsSync sync, Notices? notices) work,
   ) async {
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final notices = Notices.maybeOf(context);
+    _withdrawOffer(notices);
     setState(() => _busy = true);
     try {
       final sync = ref.read(settingsSyncProvider.notifier);
-      await _orSay(messenger, sync, () => work(sync, messenger));
+      await _orSay(notices, sync, () => work(sync, notices));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -59,15 +60,15 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
 
   Future<void> _toggle(bool on) => on
       ? _turnOn(lead: false)
-      : _change((sync, messenger) async {
-          if (await _sentOrAsked(sync, messenger)) await sync.turnOff();
+      : _change((sync, notices) async {
+          if (await _sentOrAsked(sync, notices)) await sync.turnOff();
         });
 
   /// Switching off ends what is on its way too: the last changes go first.
   /// False: it stays on, as answered.
   Future<bool> _sentOrAsked(
     SettingsSync sync,
-    ScaffoldMessengerState messenger, [
+    Notices? notices, [
     SyncGroup? group,
   ]) async {
     // Read now: the settings may be closed before the homeserver answers.
@@ -83,14 +84,12 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     if (text.isEmpty) return true;
     if (!mounted && !sent) {
       // Nobody is there to ask about what would be lost.
-      _notAsked(messenger);
+      _notAsked(notices);
       return false;
     }
     if (!mounted) {
       // Nothing to lose: it was switched off all the same.
-      messenger.showSnackBar(
-        SnackBar(content: Text('${l10n.syncIsOff(_offLabel(group))} $text')),
-      );
+      notices?.info('${l10n.syncIsOff(_offLabel(group))} $text');
       return true;
     }
     return _confirm(
@@ -108,60 +107,58 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       group == null ? l10n.settingsSync : _label(group);
 
   /// With [lead] the settings all accounts here share follow this account.
-  Future<void> _turnOn({required bool lead}) =>
-      _change((sync, messenger) async {
-        final leader = ref.read(settingsSyncProvider).leader;
-        if (!await sync.differs(lead: lead)) {
-          if (lead && leader != null) {
-            if (!mounted) return _notAsked(messenger);
-            if (!await _confirmLead(context, ref.read(settingsSyncProvider))) {
-              return;
-            }
-          }
-          final undo = await sync.turnOn(useCopy: true, lead: lead);
-          _offerUndo(
-            messenger,
-            sync,
-            undo,
-            lead ? l10n.followsThisAccount : _inUse(true),
-          );
+  Future<void> _turnOn({required bool lead}) => _change((sync, notices) async {
+    final leader = ref.read(settingsSyncProvider).leader;
+    if (!await sync.differs(lead: lead)) {
+      if (lead && leader != null) {
+        if (!mounted) return _notAsked(notices);
+        if (!await _confirmLead(context, ref.read(settingsSyncProvider))) {
           return;
         }
-        if (!mounted) return _notAsked(messenger);
-        final answer = await _ask(context, sync, lead: lead);
-        if (answer == null) return;
-        final use = answer == _Answer.synced;
-        final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
-        if (!use) await _arrived(sync);
-        _offerUndo(messenger, sync, undo, _inUse(use));
-      });
+      }
+      final undo = await sync.turnOn(useCopy: true, lead: lead);
+      _offerUndo(
+        notices,
+        sync,
+        undo,
+        lead ? l10n.followsThisAccount : _inUse(true),
+      );
+      return;
+    }
+    if (!mounted) return _notAsked(notices);
+    final answer = await _ask(context, sync, lead: lead);
+    if (answer == null) return;
+    final use = answer == _Answer.synced;
+    final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
+    if (!use) await _arrived(sync);
+    _offerUndo(notices, sync, undo, _inUse(use));
+  });
 
   /// There was something to ask, and the settings were closed before.
-  void _notAsked(ScaffoldMessengerState messenger) =>
-      messenger.showSnackBar(SnackBar(content: Text(l10n.syncNotAsked)));
+  void _notAsked(Notices? notices) => notices?.info(l10n.syncNotAsked);
 
   Future<void> _setGroup(SyncGroup group, bool on) => _change((
     sync,
-    messenger,
+    notices,
   ) async {
     final state = ref.read(settingsSyncProvider);
     // Otherwise there is nothing to send or to replace yet.
     final synced = state.on && _mayFollow(state, lead: false).contains(group);
-    if (synced && !on && !await _sentOrAsked(sync, messenger, group)) return;
+    if (synced && !on && !await _sentOrAsked(sync, notices, group)) return;
     if (!synced || !on || !await sync.differs(group: group)) {
       await sync.setGroup(group, on);
       return;
     }
-    if (!mounted) return _notAsked(messenger);
+    if (!mounted) return _notAsked(notices);
     final answer = await _ask(context, sync, group: group);
     if (answer == null) return;
     final use = answer == _Answer.synced;
     final undo = await sync.setGroup(group, on, useCopy: use);
     if (!use) await _arrived(sync);
-    _offerUndo(messenger, sync, undo, _inUse(use));
+    _offerUndo(notices, sync, undo, _inUse(use));
   });
 
-  Future<void> _delete() => _change((sync, messenger) async {
+  Future<void> _delete() => _change((sync, notices) async {
     final colors = context.colors;
     final state = ref.read(settingsSyncProvider);
     final go = await showDialog<bool>(
@@ -200,20 +197,21 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     );
     if (go != true) return;
     if (mounted) setState(() => _deleting = true);
-    String done;
+    String? problem;
     try {
       await sync.deleteCopy();
-      done = l10n.syncedCopyDeleted;
     } on SyncInterrupted {
-      done = l10n.syncInterrupted;
+      problem = l10n.syncInterrupted;
     } on SyncCopyLeft catch (error) {
-      done = l10n.syncedCopyLeft('$error');
+      problem = l10n.syncedCopyLeft('$error');
     } catch (error) {
-      done = l10n.couldNotDeleteSyncedCopy('$error');
+      problem = l10n.couldNotDeleteSyncedCopy('$error');
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
-    messenger.showSnackBar(SnackBar(content: Text(done)));
+    problem == null
+        ? notices?.done(l10n.syncedCopyDeleted)
+        : notices?.failed(problem);
   });
 
   /// What this session lacks before it can sync, and the way there.
@@ -349,7 +347,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
               onPressed: _busy || sync.undoing
                   ? null
                   : () => _change(
-                      (sync, messenger) => _undo(messenger, sync, undo.id),
+                      (sync, notices) => _undo(notices, sync, undo.id),
                     ),
               child: Text(undo.back ? l10n.tryAgain : l10n.undo),
             ),
@@ -740,7 +738,7 @@ Future<_Answer?> _ask(
 /// The question on a computer that found synced settings after signing in.
 /// Asked once; the switch in the settings stays for later.
 Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.maybeOf(context);
   final navigator = Navigator.of(context);
   final sync = ref.read(settingsSyncProvider.notifier);
   final answer = await _ask(context, sync, afterSignIn: true);
@@ -750,22 +748,22 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
     final undo = await sync.turnOn(useCopy: useCopy, asked: asked);
     if (!useCopy) await _arrived(sync);
     // No switch in sight that would say it.
-    _offerUndo(messenger, sync, undo, _inUse(useCopy), always: true);
+    _offerUndo(notices, sync, undo, _inUse(useCopy), always: true);
   }
 
   // It is not asked again before the next start, so trying again is offered.
   Future<void> carryOut() => _orSay(
-    messenger,
+    notices,
     sync,
     () async {
       if (answer != _Answer.off) return turnOn(answer == _Answer.synced);
       await sync.turnOff();
       _offer(
-        messenger,
+        notices,
         sync,
         l10n.syncStaysOff,
         l10n.turnOnSync,
-        () => _orSay(messenger, sync, () async {
+        () => _orSay(notices, sync, () async {
           // The synced settings were not wanted a moment ago.
           if (!await sync.differs() || !navigator.mounted) {
             return turnOn(true, asked: false);
@@ -775,51 +773,51 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
         }),
       );
     },
-    orAgain: (text) => _offer(messenger, sync, text, l10n.tryAgain, carryOut),
+    orAgain: (text) => _offer(
+      notices,
+      sync,
+      text,
+      l10n.tryAgain,
+      carryOut,
+      kind: NoticeKind.failed,
+    ),
   );
   await carryOut();
 }
 
 /// Says that sync has ended here, and why.
 void sayThatSyncStopped(BuildContext context, SettingsSyncState sync) =>
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${l10n.settingsSync}: '
-          '${sync.newKeys ? l10n.syncNewKeys : l10n.syncDeletedElsewhere}',
-        ),
-      ),
+    Notices.maybeOf(context)?.info(
+      '${l10n.settingsSync}: '
+      '${sync.newKeys ? l10n.syncNewKeys : l10n.syncDeletedElsewhere}',
     );
 
 /// Says that push-to-talk went on or off with the synced settings, as it is in
 /// [voice] now.
 void sayThatPushToTalkChanged(BuildContext context, VoicePrefsState voice) =>
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        content: Text(_pushToTalkText(voice)),
-      ),
-    );
+    Notices.maybeOf(
+      context,
+    )?.info(_pushToTalkText(voice), duration: const Duration(seconds: 10));
 
 /// Says why, when [work] came to nothing. [orAgain] says it where trying
 /// again can help.
 Future<void> _orSay(
-  ScaffoldMessengerState messenger,
+  Notices? notices,
   SettingsSync sync,
   Future<void> Function() work, {
   void Function(String text)? orAgain,
 }) async {
-  orAgain ??= (text) => messenger.showSnackBar(SnackBar(content: Text(text)));
+  orAgain ??= (text) => notices?.failed(text);
   try {
     await work();
   } on SyncInterrupted {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
+    notices?.failed(l10n.syncInterrupted);
   } on SyncNotReady {
     orAgain(l10n.syncNotReady);
   } on SyncNeedsKey {
-    messenger.showSnackBar(SnackBar(content: Text(_lacks(sync.encryption))));
+    notices?.failed(_lacks(sync.encryption));
   } on SyncCopyGone {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.syncDeletedElsewhere)));
+    notices?.failed(l10n.syncDeletedElsewhere);
   } catch (error) {
     orAgain(l10n.syncNotChanged('$error'));
   }
@@ -837,7 +835,7 @@ Future<void> _arrived(SettingsSync sync) =>
 /// nothing was replaced, and the switch says enough, unless it is to be said
 /// [always].
 void _offerUndo(
-  ScaffoldMessengerState messenger,
+  Notices? notices,
   SettingsSync sync,
   int? undo,
   String done, {
@@ -852,16 +850,22 @@ void _offerUndo(
     SyncProblem.outdated => l10n.syncOutdated,
     _ => done,
   };
+  final kind = switch (sync.problem) {
+    _ when text == done => NoticeKind.done,
+    SyncProblem.refused => NoticeKind.failed,
+    _ => NoticeKind.info,
+  };
   if (undo == null) {
-    messenger.showSnackBar(SnackBar(content: Text(_withVoice(sync, text))));
+    _say(notices, kind, _withVoice(sync, text));
     return;
   }
   _offer(
-    messenger,
+    notices,
     sync,
     _withVoice(sync, text),
     l10n.undo,
-    () => _undo(messenger, sync, undo),
+    () => _undo(notices, sync, undo),
+    kind: kind,
   );
 }
 
@@ -878,12 +882,7 @@ String _pushToTalkText(VoicePrefsState voice) {
       : l10n.syncPushToTalkOn(key);
 }
 
-Future<void> _undo(
-  ScaffoldMessengerState messenger,
-  SettingsSync sync,
-  int undo,
-) async {
-  messenger.hideCurrentSnackBar();
+Future<void> _undo(Notices? notices, SettingsSync sync, int undo) async {
   final back = sync.now.undo;
   final off = switch (back) {
     _ when back?.id != undo => null,
@@ -897,28 +896,25 @@ Future<void> _undo(
   ].join(' ');
   try {
     final done = await sync.undo(undo);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(_withVoice(sync, done ? undone : l10n.undoGone)),
-        ),
-      );
-  } on SyncInterrupted {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
-  } on SyncNeedsKey {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotUndoSync(_lacks(sync.encryption)))),
+    _say(
+      notices,
+      done ? NoticeKind.done : NoticeKind.info,
+      _withVoice(sync, done ? undone : l10n.undoGone),
     );
+  } on SyncInterrupted {
+    notices?.failed(l10n.syncInterrupted);
+  } on SyncNeedsKey {
+    notices?.failed(l10n.couldNotUndoSync(_lacks(sync.encryption)));
   } catch (error) {
     _offer(
-      messenger,
+      notices,
       sync,
       l10n.couldNotUndoSync(
         error is SyncNotReady ? l10n.syncNotReady : '$error',
       ),
       l10n.tryAgain,
-      () => _undo(messenger, sync, undo),
+      () => _undo(notices, sync, undo),
+      kind: NoticeKind.failed,
     );
   }
 }
@@ -926,31 +922,54 @@ Future<void> _undo(
 /// Up long enough to see what the other settings look like, and so perhaps
 /// still there when another account is open. The [action] is not for that one.
 void _offer(
-  ScaffoldMessengerState messenger,
+  Notices? notices,
   SettingsSync sync,
   String text,
   String action,
-  VoidCallback onPressed,
-) {
+  VoidCallback onPressed, {
+  NoticeKind kind = NoticeKind.done,
+}) {
   final session = sync.session;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        persist: false,
-        content: Text(text),
-        action: SnackBarAction(
-          label: action,
-          onPressed: () => sync.session == session
-              ? onPressed()
-              : messenger.showSnackBar(
-                  SnackBar(content: Text(l10n.otherAccountOpen)),
-                ),
-        ),
-      ),
-    );
+  final offer = NoticeAction(
+    label: action,
+    onPressed: () => sync.session == session
+        ? onPressed()
+        : notices?.info(l10n.otherAccountOpen),
+  );
+  _offered = offer;
+  _say(
+    notices,
+    kind,
+    text,
+    action: offer,
+    duration: const Duration(seconds: 10),
+  );
 }
+
+/// The last offer made here, see [_withdrawOffer].
+NoticeAction? _offered;
+
+/// Takes back the offer to undo a change, once the next one is under way.
+void _withdrawOffer(Notices? notices) {
+  if (_offered case final offer?) notices?.withdraw(offer);
+  _offered = null;
+}
+
+void _say(
+  Notices? notices,
+  NoticeKind kind,
+  String text, {
+  NoticeAction? action,
+  Duration? duration,
+}) => switch (kind) {
+  NoticeKind.done => notices?.done(text, action: action, duration: duration),
+  NoticeKind.info => notices?.info(text, action: action, duration: duration),
+  NoticeKind.failed => notices?.failed(
+    text,
+    action: action,
+    duration: duration,
+  ),
+};
 
 /// [confirmSignOut] for [userId], with what it means for settings sync.
 Future<SignOutChoice?> askSignOut(

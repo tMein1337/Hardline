@@ -31,6 +31,7 @@ import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
 import '../../common/homeserver_image.dart';
 import '../../../core/matrix/media_limit.dart';
+import '../../common/notice.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -104,11 +105,11 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
   Future<void> _run(Future<void> Function() action, String failure) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final notices = Notices.maybeOf(context);
     try {
       await action();
     } catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text('$failure: $error')));
+      notices?.failed('$failure: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -118,9 +119,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
   Future<void> _copyImage(Event event) => _run(() async {
     await copyImageToClipboard(event);
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.imageCopied)));
+    Notices.maybeOf(context)?.done(l10n.imageCopied);
   }, l10n.couldNotCopyImage);
 
   @override

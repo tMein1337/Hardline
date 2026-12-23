@@ -17,6 +17,7 @@ import '../widgets/text_prompt.dart';
 import 'room_key_file.dart';
 import 'room_keys.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// The two buttons that move room keys through a file: export everything this
 /// session holds, import a file from here or from another client.
@@ -88,7 +89,7 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
   }
 
   Future<void> _import(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final notices = Notices.of(context);
     // The container, not `ref`: the card can be gone by the
     // time the picker returns, and `ref` throws once it is.
     final providers = ProviderScope.containerOf(context, listen: false);
@@ -123,17 +124,15 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
         onProgress: (done, total) =>
             _setBusy(l10n.importingKeysDoneTotal(done, total)),
       );
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            result.total == 0
-                ? l10n.fileHasNoRoom
-                : l10n.importedImportedTotalRoom(result.imported, result.total),
-          ),
-        ),
-      );
+      if (result.total == 0) {
+        notices.failed(l10n.fileHasNoRoom);
+      } else {
+        notices.done(
+          l10n.importedImportedTotalRoom(result.imported, result.total),
+        );
+      }
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+      notices.failed(_describe(error));
     } finally {
       _setBusy(null);
     }
@@ -145,7 +144,7 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
 }
 
 /// Asks for a passphrase and a place, and writes every room key of [client]
-/// there. False when cancelled or failed; a failure is said in a snack bar.
+/// there. False when cancelled or failed; a failure is said in a notice.
 ///
 /// [onBusy] gets what is running, and null at the end.
 Future<bool> exportRoomKeysToFile(
@@ -153,7 +152,7 @@ Future<bool> exportRoomKeysToFile(
   Client client, {
   required void Function(String? message) onBusy,
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final notices = Notices.of(context);
   final passphrase = await promptForNewPassphrase(
     context,
     title: l10n.exportRoomKeys,
@@ -168,18 +167,14 @@ Future<bool> exportRoomKeysToFile(
     onBusy(l10n.encryptingKeys);
     final export = await exportRoomKeys(client, passphrase);
     await writeChosenText(path, export.file);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          export.count == 1
-              ? l10n.exportedRoomKey
-              : l10n.exportedCountRoomKeys(export.count),
-        ),
-      ),
+    notices.done(
+      export.count == 1
+          ? l10n.exportedRoomKey
+          : l10n.exportedCountRoomKeys(export.count),
     );
     return true;
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(_describe(error))));
+    notices.failed(_describe(error));
     return false;
   } finally {
     onBusy(null);

@@ -12,6 +12,7 @@ import '../attachments/attachment_picker_source.dart';
 import '../attachments/safe_filename.dart';
 import 'chat_export.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/notice.dart';
 
 /// Export chat…: format and range, then where to save it.
 Future<void> showExportChat(BuildContext context, Room room) =>
@@ -64,11 +65,9 @@ class _ExportDialogState extends State<_ExportDialog> {
         ),
       );
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
+      final notices = Notices.maybeOf(context);
       Navigator.of(context).pop();
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.exportedEventsCountEntries(events.length))),
-      );
+      notices?.done(l10n.exportedEventsCountEntries(events.length));
     } catch (error) {
       if (mounted) {
         setState(() {
