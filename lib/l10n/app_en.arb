@@ -5000,6 +5000,9 @@
       "group": {}
     }
   },
+  "syncPushToTalkOnMuted": "Settings sync switched push-to-talk on. You are muted: unmute, then hold its key to be heard.",
+  "earlierKeysStuck": "Some keys are only in an earlier session of this account on this computer, and could not be taken from there. Try again, or log out without them: messages they belong to can become unreadable.",
+  "callHasEnded": "Your call has ended.",
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
   "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. Try again, or log out and delete them.",

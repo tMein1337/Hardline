@@ -1114,6 +1114,7 @@ void main() {
         here,
         account: 'Me',
         keep: true,
+        inCall: true,
         signOut: ({required keepSettings}) async {
           tries.add(keepSettings);
           return !keepSettings;
@@ -1121,6 +1122,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.textContaining('Your call has ended.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sign_out_again')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sign_out_without')));

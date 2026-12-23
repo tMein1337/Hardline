@@ -29,10 +29,15 @@ ConfirmKeys confirmKeysFrom(
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return (client) async {
-    if (gather?.call(client) case final gathering?) {
+    while (true) {
+      final gathering = gather?.call(client);
+      if (gathering == null) break;
       final all = await _whileWaiting(navigator, gathering);
       if (all == null || !navigator.mounted) return false;
-      if (!all && !await _goOnWithout(navigator.context)) return false;
+      if (all) break;
+      final without = await _goOnWithout(navigator.context);
+      if (without == null || !navigator.mounted) return false;
+      if (without) break;
     }
     try {
       final waiting = await client.database.getInboundGroupSessionsToUpload();
@@ -75,34 +80,38 @@ Future<T?> _whileWaiting<T extends Object>(
   return result;
 }
 
-/// Asks about keys that are only in a store that does not give them up.
-Future<bool> _goOnWithout(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.notAllKeysBackedUp),
-        content: Text(l10n.logOutLosesMessages),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              l10n.cancel,
-              style: TextStyle(color: context.colors.textMuted),
-            ),
-          ),
-          TextButton(
-            key: const Key('sign_out_keys_without'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              l10n.logOutAnyway,
-              style: TextStyle(color: context.colors.danger),
-            ),
-          ),
-        ],
+/// Asks about keys that are only in the store of an earlier session, which
+/// does not give them up. False: try again. Null: cancelled.
+Future<bool?> _goOnWithout(BuildContext context) => showDialog<bool>(
+  context: context,
+  builder: (context) => AlertDialog(
+    scrollable: true,
+    title: Text(l10n.notAllKeysBackedUp),
+    content: Text(l10n.earlierKeysStuck),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(
+          l10n.cancel,
+          style: TextStyle(color: context.colors.textMuted),
+        ),
       ),
-    ) ??
-    false;
+      TextButton(
+        key: const Key('sign_out_keys_without'),
+        onPressed: () => Navigator.of(context).pop(true),
+        child: Text(
+          l10n.logOutAnyway,
+          style: TextStyle(color: context.colors.danger),
+        ),
+      ),
+      FilledButton(
+        key: const Key('sign_out_keys_again'),
+        onPressed: () => Navigator.of(context).pop(false),
+        child: Text(l10n.tryAgain),
+      ),
+    ],
+  ),
+);
 
 class _Waiting extends StatelessWidget {
   const _Waiting(this.message, {required this.onCancel});

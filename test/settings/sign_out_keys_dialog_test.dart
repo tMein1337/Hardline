@@ -173,6 +173,10 @@ void main() {
     await ask(tester, _Client(), gathering: Future.value(false));
     await tester.pumpAndSettle();
     expect(find.text('Not all keys are backed up'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sign_out_keys_again')));
+    await tester.pumpAndSettle();
+    expect(answers, isEmpty);
+    expect(find.text('Not all keys are backed up'), findsOneWidget);
     await tester.tap(find.text('Log out anyway'));
     await tester.pumpAndSettle();
     expect(answers, [true]);

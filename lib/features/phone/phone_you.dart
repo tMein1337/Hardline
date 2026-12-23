@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../voice/call_controller_provider.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
@@ -99,6 +100,7 @@ class PhoneYouTab extends ConsumerWidget {
               final navigator = Navigator.of(context);
               final actions = ref.read(accountActionsProvider.notifier);
               final client = ref.read(clientProvider);
+              final call = ref.read(callControllerProvider);
               final storageKey = ref.read(activeClientProvider).storageKey;
               final confirmKeys = confirmKeysFrom(
                 context,
@@ -109,6 +111,7 @@ class PhoneYouTab extends ConsumerWidget {
               if (!navigator.mounted) return;
               await signOutKeeping(
                 navigator.context,
+                inCall: call.isInCall,
                 account: userId,
                 keep: choice.keepSettings,
                 signOut: ({required keepSettings}) => actions.signOutActive(

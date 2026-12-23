@@ -711,13 +711,16 @@ void sayThatSyncStopped(BuildContext context, SettingsSyncState sync) =>
 
 /// Says that push-to-talk went [on] or off with the synced settings, in a
 /// call.
-void sayThatPushToTalkChanged(BuildContext context, {required bool on}) =>
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        content: Text(_pushToTalkText(on: on)),
-      ),
-    );
+void sayThatPushToTalkChanged(
+  BuildContext context, {
+  required bool on,
+  required bool muted,
+}) => ScaffoldMessenger.of(context).showSnackBar(
+  SnackBar(
+    duration: const Duration(seconds: 10),
+    content: Text(_pushToTalkText(on: on, muted: muted)),
+  ),
+);
 
 /// Says why, when [work] came to nothing.
 Future<void> _orSay(
@@ -782,11 +785,14 @@ void _offerUndo(
 /// [text], which takes the place of [sayThatPushToTalkChanged] if that was
 /// said just now.
 String _withVoice(SettingsSync sync, String text) => sync.voiceJustChanged
-    ? '$text ${_pushToTalkText(on: sync.waitsForKey)}'
+    ? '$text ${_pushToTalkText(on: sync.waitsForKey, muted: sync.isMuted)}'
     : text;
 
-String _pushToTalkText({required bool on}) =>
-    on ? l10n.syncPushToTalkOn : l10n.syncPushToTalkOff;
+String _pushToTalkText({required bool on, required bool muted}) => !on
+    ? l10n.syncPushToTalkOff
+    : muted
+    ? l10n.syncPushToTalkOnMuted
+    : l10n.syncPushToTalkOn;
 
 Future<void> _undo(
   ScaffoldMessengerState messenger,
@@ -895,12 +901,14 @@ String? whyUnsent(SettingsSyncState sync, [SyncGroup? only]) =>
 bool _leaving = false;
 
 /// Signs [account] out with [signOut], and asks how to go on when its settings
-/// could not be kept. [context] has to outlive the settings.
+/// could not be kept. [context] has to outlive the settings. With [inCall],
+/// trying ends a call.
 Future<void> signOutKeeping(
   BuildContext context, {
   required String account,
   required bool keep,
   required Future<bool> Function({required bool keepSettings}) signOut,
+  bool inCall = false,
 }) async {
   var keepSettings = keep;
   while (!await signOut(keepSettings: keepSettings)) {
@@ -914,7 +922,10 @@ Future<void> signOutKeeping(
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Text(
-            l10n.couldNotKeepSettings(account),
+            [
+              l10n.couldNotKeepSettings(account),
+              if (inCall) l10n.callHasEnded,
+            ].join(' '),
             style: context.text.subtitle,
           ),
         ),

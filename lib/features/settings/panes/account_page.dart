@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../voice/call_controller_provider.dart';
 import '../widgets/identity_server_ui.dart';
 import 'dart:async';
 
@@ -438,6 +439,7 @@ class _AccountRow extends ConsumerWidget {
         final settings = ModalRoute.of(context);
         final actions = ref.read(accountActionsProvider.notifier);
         final client = ref.read(clientProvider);
+        final call = ref.read(callControllerProvider);
         final ask = confirmKeysFrom(
           context,
           gather: (client) => actions.gatherKeys(client, entry.storageKey),
@@ -466,6 +468,7 @@ class _AccountRow extends ConsumerWidget {
         if (!navigator.mounted) return;
         await signOutKeeping(
           navigator.context,
+          inCall: current && call.isInCall,
           account: entry.label,
           keep: choice.keepSettings,
           signOut: ({required keepSettings}) => current

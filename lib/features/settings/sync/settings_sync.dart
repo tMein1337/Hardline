@@ -827,6 +827,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Whether the microphone waits for the push-to-talk key.
   bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
 
+  bool get isMuted => ref.read(voicePrefsProvider).selfMuted;
+
   /// Has the app read the [written] preferences. Push-to-talk that goes off
   /// with them must not open the microphone, neither in the middle of a call
   /// nor in the next one: it is muted then, for whoever sits here to open.

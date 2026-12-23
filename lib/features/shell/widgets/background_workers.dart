@@ -61,6 +61,7 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
         sayThatPushToTalkChanged(
           context,
           on: ref.read(voicePrefsProvider).pushToTalkActive,
+          muted: ref.read(voicePrefsProvider).selfMuted,
         );
       }
       if (!now.stopped || (before?.stopped ?? false)) return;
