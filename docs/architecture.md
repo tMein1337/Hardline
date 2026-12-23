@@ -190,6 +190,13 @@ the key backup on the homeserver.
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
 
+In a call, the stage takes the chat's place in the main window. Something that
+types into a chat from outside the composer, such as "Mention" on a profile
+card, first calls `showChatOf` (`voice/floating/side_call.dart`). That opens
+the chat in the side card, or in place of the call where the side card can't
+show it. The text then goes in on the next frame, through
+`composerInsertProvider`.
+
 ## The call overlay
 
 The overlay is a separate, always-on-top, click-through window with its own
