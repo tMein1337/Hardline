@@ -45,7 +45,10 @@ class AppShortcuts extends ConsumerStatefulWidget {
 final _shownRoomIdsProvider = Provider<Set<String>>((ref) {
   final call = ref.watch(callControllerProvider);
   ref.watch(callStatusTickProvider);
-  final beside = ref.watch(sideChatShownProvider) ? call.roomId : null;
+  final beside =
+      ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)
+      ? call.roomId
+      : null;
   return {
     ...ref.watch(visibleRoomIdsProvider),
     ...ref.watch(roomsInWindowsProvider),

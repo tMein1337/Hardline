@@ -60,6 +60,9 @@ class VoiceRecording extends ChangeNotifier {
   String? _error;
   bool _disposed = false;
 
+  /// Counts [cancel]s, so that a [stop] under way returns nothing after one.
+  int _discards = 0;
+
   /// Called with the recording when it reaches [maxLength] on its own.
   void Function(VoiceDraft draft)? onLimitReached;
 
@@ -125,15 +128,18 @@ class VoiceRecording extends ChangeNotifier {
     _ticker?.cancel();
     final recorder = _recorder;
     final file = _file;
+    final discards = _discards;
     try {
       if (recorder == null || file == null) return null;
       await recorder.stop();
       final waveform = await recorder.waveform();
       if (!await file.exists()) {
+        if (discards != _discards) return null;
         _fail(l10n.couldNotOpenMicrophone);
         return null;
       }
       final bytes = await file.readAsBytes();
+      if (discards != _discards) return null;
       final duration = oggOpusDuration(bytes) ?? _clock.elapsed;
       if (duration < minLength) {
         // Either a slip, or a microphone that never delivered a sample.
@@ -147,6 +153,7 @@ class VoiceRecording extends ChangeNotifier {
       // Before it counts as idle: until the draft is handed over, the composer
       // must not be pointed at another message.
       await _cleanUp();
+      if (discards != _discards) return null;
       _setPhase(VoiceRecordingPhase.idle);
       return VoiceDraft(
         bytes: bytes,
@@ -154,16 +161,19 @@ class VoiceRecording extends ChangeNotifier {
         waveform: waveformForWire(waveform),
       );
     } catch (error) {
+      if (discards != _discards) return null;
       debugPrint('Could not finish a voice recording: $error');
       _fail(l10n.couldNotFinishRecording);
       return null;
     } finally {
-      await _cleanUp();
+      // Discarding has cleaned up already, and another may be running.
+      if (discards == _discards) await _cleanUp();
     }
   }
 
   /// Stops and throws the recording away.
   Future<void> cancel() async {
+    _discards++;
     _clock.stop();
     _ticker?.cancel();
     final recorder = _recorder;
