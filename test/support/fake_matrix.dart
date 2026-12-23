@@ -251,6 +251,15 @@ class FakeMatrixClient extends Client {
     String stateKey, {
     Format? format,
   }) async {
+    // Asked for by the SDK itself, for whoever it does not know yet.
+    if (eventType == EventTypes.RoomMember) {
+      return super.getRoomStateWithKey(
+        roomId,
+        eventType,
+        stateKey,
+        format: format,
+      );
+    }
     _request('read $roomId $eventType');
     return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
   }
