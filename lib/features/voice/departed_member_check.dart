@@ -92,19 +92,43 @@ class DepartedMemberCheck {
 /// members are loaded lazily, and the SDK keeps member events out of the memory
 /// of a room that has not been loaded yet.
 ///
-/// Throws if the server does not answer. A join needs it to in any case, and
-/// one that goes ahead without knowing could share the key with somebody
-/// banned, or start a second call beside the one that is running.
+/// A few at a time, and again after an error, so a server that limits requests
+/// gets through. Throws if it has not answered for everybody by [patience]: a
+/// join needs it in any case, and one that goes ahead without knowing could
+/// share the key with somebody banned, or start a second call beside the one
+/// that is running.
 Future<void> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 10),
+  Duration pause = const Duration(seconds: 1),
 }) async {
-  final userIds = {for (final call in unexpiredMembershipsOf(room)) call.userId}
+  final open = {for (final call in unexpiredMembershipsOf(room)) call.userId}
     ..remove(room.client.userID);
-  await Future.wait([for (final userId in userIds) _ask(room, userId)]).timeout(
+  var expired = false;
+
+  Future<void> work() async {
+    while (open.isNotEmpty && !expired) {
+      final userId = open.first;
+      open.remove(userId);
+      while (!expired) {
+        try {
+          await _ask(room, userId);
+          break;
+        } catch (error) {
+          debugPrint('[voice] asking about a member failed: $error');
+          await Future<void>.delayed(pause);
+        }
+      }
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < 6; i++) work()]).timeout(
     patience,
-    // Said to be the homeserver's doing by `describeJoinFailure`.
-    onTimeout: () => throw http.ClientException('no answer about a member'),
+    onTimeout: () {
+      expired = true;
+      // Said to be the homeserver's doing by `describeJoinFailure`.
+      throw http.ClientException('no answer about a member');
+    },
   );
 }
 

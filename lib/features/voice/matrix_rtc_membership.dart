@@ -193,16 +193,19 @@ bool isRingExpired(
   final reference = now ?? DateTime.now();
 
   final senderTs = content['sender_ts'];
-  final sent = senderTs is int
+  final sent = senderTs is int && _isDate(senderTs)
       ? DateTime.fromMillisecondsSinceEpoch(senderTs)
       : originServerTs;
 
   final lifetimeMs = content['lifetime'];
-  final lifetime = lifetimeMs is int && lifetimeMs > 0
+  final lifetime =
+      lifetimeMs is int &&
+          lifetimeMs > 0 &&
+          lifetimeMs <= _maxMilliseconds - sent.millisecondsSinceEpoch.abs()
       ? Duration(milliseconds: lifetimeMs)
       : kDefaultRingLifetime;
 
-  return reference.isAfter(sent.add(lifetime));
+  return reference.difference(sent) > lifetime;
 }
 
 /// How long a published membership stays valid, absent an explicit `expires`.
@@ -270,8 +273,11 @@ class LiveKitFocus {
 }
 
 /// The furthest a [DateTime] reaches from 1970. Anything beyond it throws, and
-/// the numbers in a membership are up to whoever sent it.
+/// the numbers in a ring or a membership are up to whoever sent it.
 const _maxMilliseconds = 8640000000000000;
+
+bool _isDate(int milliseconds) =>
+    milliseconds >= -_maxMilliseconds && milliseconds <= _maxMilliseconds;
 
 /// One device's presence in a room's call.
 ///
@@ -358,10 +364,7 @@ class MatrixRtcMembership {
     final application = content['application'];
 
     final createdRaw = content['created_ts'];
-    if (createdRaw is int &&
-        (createdRaw < -_maxMilliseconds || createdRaw > _maxMilliseconds)) {
-      return null;
-    }
+    if (createdRaw is int && !_isDate(createdRaw)) return null;
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the

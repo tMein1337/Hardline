@@ -227,12 +227,22 @@ void main() {
 
     test('stops a join while the server does not say if they are there', () {
       client.answer = null;
-      expect(refreshCallMembers(room), throwsA(anything));
-      client.silent = true;
       expect(
-        refreshCallMembers(room, patience: Duration.zero),
+        refreshCallMembers(room, patience: const Duration(milliseconds: 30)),
         throwsA(isA<ClientException>()),
       );
+    });
+
+    test('is asked about again by a join after an error', () async {
+      client.answer = null;
+      final asking = refreshCallMembers(
+        room,
+        pause: const Duration(milliseconds: 1),
+      );
+      await pumpEventQueue();
+      client.answer = 'ban';
+      await asking;
+      expect(liveMembershipsOf(room), isEmpty);
     });
 
     test('is asked about by a join, however they are known as gone', () async {
