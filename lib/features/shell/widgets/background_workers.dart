@@ -57,7 +57,7 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     final session = ref.read(settingsSyncProvider.notifier).session;
     // It ends without anybody here having done something.
     ref.listen(settingsSyncProvider, (before, now) {
-      if (now.voiceChanges != (before?.voiceChanges ?? now.voiceChanges)) {
+      if (now.voiceChanges > (before?.voiceChanges ?? now.voiceChanges)) {
         sayThatPushToTalkChanged(
           context,
           on: ref.read(voicePrefsProvider).pushToTalkActive,

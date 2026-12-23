@@ -609,6 +609,10 @@ void main() {
     expect(a.state.problem, SyncProblem.refused);
     expect(server.data.keys, contains(SyncGroup.chat.type));
     expect(server.data.keys, contains(SyncGroup.people.type));
+    // Only what did not arrive still waits.
+    expect(await a.run(() => a.sync.flush(group: SyncGroup.chat)), isTrue);
+    expect(await a.run(a.sync.flush), isFalse);
+    expect(StoredSync.read(a.prefs, _me)!.pending, {SyncGroup.appearance});
   });
 
   test('another account takes the lead only when told to', () async {
@@ -1692,6 +1696,22 @@ void main() {
     server.slow = null;
     await said;
     expect(server.data[SyncGroup.chat.type], isNotEmpty);
+  });
+
+  test('sync is not said to be on when another account came first', () async {
+    final a = await computer();
+    // Still at it when the other account comes.
+    final turningOn = a._zone.run(() {
+      unawaited(a.sync.refresh());
+      return a.sync.turnOn(useCopy: true);
+    });
+    final said = expectLater(turningOn, throwsA(isA<SyncInterrupted>()));
+    a._zone.run(() {
+      a.container.invalidate(settingsSyncProvider);
+      a.container.read(settingsSyncProvider);
+    });
+    await said;
+    expect(StoredSync.read(a.prefs, _me)?.on ?? false, isFalse);
   });
 
   test('a browser gives back a group switched off before the rest', () async {

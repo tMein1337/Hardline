@@ -71,7 +71,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final state = ref.read(settingsSyncProvider);
     final sent = await sync.flush(group: group);
     final text = [
-      if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync.now)],
+      if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync.now, group)],
       if (group == null && state.leadsOthers) l10n.leadEnds,
       // Off, a browser still does not keep them for good.
       if (group == null && state.resets) l10n.deleteSyncedCopyBrowser,
@@ -667,8 +667,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final sync = ref.read(settingsSyncProvider.notifier);
-  final copy = ref.read(settingsSyncProvider);
-  final answer = await _ask(context, copy, afterSignIn: true);
+  final answer = await _ask(context, sync.now, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
   if (answer == null) return;
   Future<void> turnOn(bool useCopy, {bool asked = true}) async {
@@ -691,7 +690,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
         if (!await sync.differs() || !navigator.mounted) {
           return turnOn(true, asked: false);
         }
-        final answer = await _ask(navigator.context, copy);
+        final answer = await _ask(navigator.context, sync.now);
         if (answer != null) await turnOn(answer == _Answer.synced);
       }),
     );
@@ -726,6 +725,8 @@ Future<void> _orSay(
 ) async {
   try {
     await work();
+  } on SyncInterrupted {
+    messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
   } on SyncNeedsKey {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
   } on SyncCopyGone {
@@ -875,15 +876,19 @@ Future<SignOutChoice?> askSignOut(
   );
 }
 
-/// What keeps changes from being sent that waiting does not help with.
-String? whyUnsent(SettingsSyncState sync) => switch (sync.problem) {
-  SyncProblem.refused => switch (sync.problemWith) {
-    final group? => l10n.syncRefusedWhich(_label(group)),
-    null => l10n.syncRefused,
-  },
-  SyncProblem.outdated => l10n.syncOutdated,
-  _ => null,
-};
+/// What keeps changes from being sent that waiting does not help with. With
+/// [only], those of that group.
+String? whyUnsent(SettingsSyncState sync, [SyncGroup? only]) =>
+    switch (sync.problem) {
+      SyncProblem.refused => switch (sync.problemWith) {
+        final group? when only != null && group != only => null,
+        final group? => l10n.syncRefusedWhich(_label(group)),
+        null => l10n.syncRefused,
+      },
+      SyncProblem.outdated when only == null || sync.newer.contains(only) =>
+        l10n.syncOutdated,
+      _ => null,
+    };
 
 bool _leaving = false;
 

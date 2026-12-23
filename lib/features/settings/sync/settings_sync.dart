@@ -999,15 +999,20 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// [_run] for a switch somebody pressed. Throws when it did not come to
   /// what [isSo] checks; what fails after that is shown and tried again.
+  /// Throws [SyncInterrupted] when another account was opened first.
   Future<void> _changeTo(
     bool Function() isSo,
     Future<void> Function(SyncKey? key) work,
   ) async {
-    Object? failure;
+    final generation = _generation;
+    Object? failure = const SyncInterrupted();
     await _run(
-      work,
+      (key) async {
+        await work(key);
+        if (generation == _generation) failure = null;
+      },
       onError: (error) {
-        if (_client.userID != null && !isSo()) failure = error;
+        failure = _client.userID != null && !isSo() ? error : null;
       },
     );
     if (failure case final error?) throw error;
@@ -1080,9 +1085,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _show(verified: true, key: key);
     _sent = () async {
       (Object, SyncGroup)? failure;
+      final arrived = copies.keys.toSet();
       await Future.wait([
         for (final MapEntry(key: group, value: items) in copies.entries)
           _upload(group, items, key).catchError((Object error) {
+            arrived.remove(group);
             // The one somebody can do something about, if any.
             if (failure == null || error is _Refused) failure = (error, group);
           }),
@@ -1092,23 +1099,23 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       if (_client.userID == null) return;
       final again = _again;
       _again = false;
+      final stored = StoredSync.read(_prefs, _userId);
+      if (!again &&
+          stored != null &&
+          stored.pending.intersection(arrived).isNotEmpty) {
+        try {
+          await stored
+              .copyWith(pending: stored.pending.difference(arrived))
+              .save(_prefs, _userId);
+        } catch (error) {
+          // Compared again, it is found out then.
+          debugPrint('Could not store that the settings arrived: $error');
+        }
+        if (generation != _generation) return;
+      }
       if (failure case (final error, final group)?) {
         _failed(error, group);
       } else {
-        final stored = StoredSync.read(_prefs, _userId);
-        if (!again && stored != null && stored.pending.isNotEmpty) {
-          try {
-            await stored
-                .copyWith(
-                  pending: stored.pending.difference(copies.keys.toSet()),
-                )
-                .save(_prefs, _userId);
-          } catch (error) {
-            // Compared again, it is found out then.
-            debugPrint('Could not store that the settings arrived: $error');
-          }
-          if (generation != _generation) return;
-        }
         _done(key, problem);
       }
       if (again) _schedule();

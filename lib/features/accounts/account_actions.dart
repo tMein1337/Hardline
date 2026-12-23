@@ -311,13 +311,9 @@ class AccountActions extends Notifier<AccountActionState> {
           final ended = await _endSession(
             storageKey,
             userId,
-            saveKeys: (client) async =>
-                await backUpRemainingKeys(client) ||
-                await moveRoomKeys(
-                  from: client.database,
-                  to: live,
-                  userId: userId,
-                ),
+            // The live session backs them up from there.
+            saveKeys: (from) =>
+                moveRoomKeys(from: from, to: live, userId: userId),
           );
           if (ended) await _forgetReplaced(storageKey);
         }
@@ -347,7 +343,7 @@ class AccountActions extends Notifier<AccountActionState> {
   Future<bool> _endSession(
     String storageKey,
     String userId, {
-    required Future<bool> Function(Client client) saveKeys,
+    required Future<bool> Function(DatabaseApi store) saveKeys,
   }) async {
     final Client client;
     try {
@@ -362,12 +358,16 @@ class AccountActions extends Notifier<AccountActionState> {
     }
     var saved = false;
     try {
+      // Before it starts: the SDK empties the store of a session that turns
+      // out to have ended.
+      if (!await saveKeys(client.database)) return false;
       try {
         await client.init(waitForFirstSync: false);
       } catch (error) {
         debugPrint('Could not start the old session of $userId: $error');
       }
-      saved = await saveKeys(client);
+      // Those that came with starting.
+      saved = await saveKeys(client.database);
       if (saved) await client.logout();
     } catch (error) {
       debugPrint('Could not end the old session of $userId: $error');
