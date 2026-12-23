@@ -42,6 +42,7 @@ import '../../voice/call_view_prefs.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../security_prefs.dart';
 import '../sync/settings_sync.dart';
+import '../sync/settings_sync_ui.dart';
 import '../system/system_prefs.dart';
 import '../verification/sas_display.dart';
 import '../widgets/settings_layout.dart';
@@ -176,9 +177,7 @@ Future<void> importSettingsFile(BuildContext context) async {
     context: context,
     builder: (context) => _ImportDialog(
       otherAccount: otherAccount,
-      synced: switch (providers.read(settingsSyncProvider)) {
-        final sync => sync.on || sync.leader != null,
-      },
+      synced: syncedGroupLabels(providers.read(settingsSyncProvider)),
     ),
   );
   if (go != true) return;
@@ -299,7 +298,9 @@ class _ImportDialog extends StatelessWidget {
   const _ImportDialog({required this.otherAccount, required this.synced});
 
   /// Whether the other computers will take the settings over.
-  final bool synced;
+
+  /// What goes to other computers, see [syncedGroupLabels].
+  final String synced;
 
   /// Whose account settings the file has, when that is not this window's.
   final String? otherAccount;
@@ -319,9 +320,12 @@ class _ImportDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(l10n.importSettingsReplaces, style: context.text.subtitle),
-            if (synced) ...[
+            if (synced.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(l10n.importSettingsSynced, style: context.text.subtitle),
+              Text(
+                l10n.importSettingsSynced(synced),
+                style: context.text.subtitle,
+              ),
             ],
             if (other != null) ...[
               const SizedBox(height: 10),

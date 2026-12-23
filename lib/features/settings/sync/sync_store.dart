@@ -333,9 +333,12 @@ Future<void> forgetSync(
 /// puts back in memory what was removed during it.
 int syncForgets = 0;
 
-/// The groups of shared settings that came here with [userId].
+/// The groups of shared settings that came here with [userId]. Not its pins
+/// and people: those are its own, and go with it in any case.
 Set<SyncGroup> syncedSettingsHere(SharedPreferences prefs, String userId) =>
-    StoredSync.read(prefs, userId)?.taken ?? const {};
+    (StoredSync.read(prefs, userId)?.taken ?? const {}).difference({
+      SyncGroup.people,
+    });
 
 /// Counts how often a sign-out removed shared settings. The controllers still
 /// hold them, and would write them back.

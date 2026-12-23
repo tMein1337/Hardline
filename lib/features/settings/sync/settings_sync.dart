@@ -450,7 +450,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _sending = _again = _undoing = _stopped = false;
     _voiceChanges = 0;
     _voiceChangedAt = null;
-    _voiceUnseen = false;
+    _voiceUnseen = null;
     _mutedForVoice = null;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
@@ -626,7 +626,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       final local = _local(group, copy.keys);
       for (final id in {...local.keys, ...copy.keys}) {
         final mine = local[id] != null;
-        if (!isMapEntry(id) || isBuiltIn(id)) continue;
+        if (!isMapEntry(id) || isBuiltIn(id) || local[id] == kStaysHere) {
+          continue;
+        }
         if (mine == (copy[id]?.value != null)) continue;
         final made = isCreation(id);
         (mine
@@ -890,15 +892,16 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Whether the microphone waits for the push-to-talk key.
   bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
 
-  /// Push-to-talk was switched while no call was on, and nobody may have been
-  /// there to read about it.
-  bool _voiceUnseen = false;
+  /// What push-to-talk was switched to while no call was on, when nobody may
+  /// have been there to read about it.
+  bool? _voiceUnseen;
 
-  /// Whether to say so again in the call that has just begun. Once.
+  /// Whether to say so again in the call that has just begun. Once, and not
+  /// when somebody changed it or unmuted since.
   bool takeVoiceUnseen() {
     final unseen = _voiceUnseen;
-    _voiceUnseen = false;
-    return unseen;
+    _voiceUnseen = null;
+    return unseen == waitsForKey && (waitsForKey || voice.selfMuted);
   }
 
   VoicePrefsState get voice => ref.read(voicePrefsProvider);
@@ -914,7 +917,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (!voice || waited == waitsForKey) return;
     _voiceChanges++;
     _voiceChangedAt = DateTime.now();
-    _voiceUnseen = !ref.read(callControllerProvider).isInCall;
+    _voiceUnseen = ref.read(callControllerProvider).isInCall
+        ? null
+        : waitsForKey;
     // With push-to-talk back on, the key does it again.
     final mute = waited
         ? !ref.read(voicePrefsProvider).selfMuted

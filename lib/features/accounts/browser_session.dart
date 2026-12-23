@@ -478,7 +478,11 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   // switched away from it, so it ends here as it would with the tab.
   if (previous != null &&
       previous.storageKey != active.storageKey &&
-      !staysLoggedIn(previous.storageKey)) {
+      !staysLoggedIn(previous.storageKey) &&
+      // Signed in again: the new session takes its room keys and ends it.
+      !readReplacedSessions(
+        ref.read(prefsProvider),
+      ).containsKey(previous.storageKey)) {
     final session = _sessionOf(previous.client);
     final registry = ref.read(accountRegistryProvider.notifier);
     final prefs = ref.read(prefsProvider);

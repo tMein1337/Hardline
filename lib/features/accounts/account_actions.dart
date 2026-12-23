@@ -440,6 +440,10 @@ class AccountActions extends Notifier<AccountActionState> {
       if (replaces) {
         await _endReplaced(replaced.userId);
       }
+      // Nobody else would end what is left of the account that was here.
+      if (existing != null && existing.userId != userId) {
+        await _dropReplaced(existing.userId);
+      }
       return;
     }
 

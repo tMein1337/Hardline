@@ -1878,6 +1878,9 @@ void main() {
     await b.update();
     expect(active(b), isTrue);
     expect(muted(), isTrue);
+    // Switched off here since: that is not what sync did.
+    await b.run(() => voice.setPushToTalk(false));
+    expect(b.sync.takeVoiceUnseen(), isFalse);
   });
 
   test('a browser leaves the synced hotkeys alone', () async {
@@ -2254,6 +2257,18 @@ void main() {
     expect(none.added, isEmpty);
     expect(none.there, {'pinned_dms_v1/entries'});
     expect(none.taken, {'theme_library_v1/entries'});
+    // A picture of its own stays here, and is not said to go.
+    final d = await computer(
+      settings: {
+        'chat_backgrounds_v1': jsonEncode({
+          'overrides': {
+            '!x:o': {'kind': 'image', 'image': '/home/me/x.png'},
+          },
+        }),
+      },
+    );
+    await d.run(d.sync.differs);
+    expect(d.sync.joins(all).here, isEmpty);
     // The same but for a theme of its own: that goes to the others.
     final c = await computer(settings: pinned('!a:o', 'a'));
     expect(await c.run(c.sync.differs), isFalse);

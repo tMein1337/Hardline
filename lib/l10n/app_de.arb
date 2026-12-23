@@ -2520,7 +2520,7 @@
   "syncSending": "Wird auf deinem Homeserver gespeichert …",
   "syncPaused": "Pausiert.",
   "syncDeletedElsewhere": "Aus, seit die abgeglichene Kopie auf einem anderen Computer gelöscht wurde.",
-  "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen sie auch. Themes, Vorlagen, Angepinntes und Seiten, die seit dem Export dazugekommen sind, werden auch dort gelöscht. Um sie zu behalten, exportiere vorher deine jetzigen Einstellungen.",
+  "importSettingsSynced": "Der Abgleich ist an: Deine anderen Computer übernehmen auch das ({what}). Was dort seit dem Export dazugekommen ist, wird auch dort gelöscht. Um es zu behalten, exportiere vorher deine jetzigen Einstellungen.",
   "laterChangesToo": "Änderungen hier gelten danach auch auf deinen anderen Computern.",
   "settingsFromBefore": "Einstellungen von vorher",
   "settingsFromBeforeHint": "Möglich, bis du das Konto wechselst oder Hardline schließt.",

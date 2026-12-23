@@ -425,6 +425,13 @@ String _followsOther(SettingsSyncState sync, String leader) => [
     l10n.syncOwnCallsStay,
 ].join(' ');
 
+/// The names of the groups that go to other computers from here, through this
+/// account or the leading one. Empty when there are none.
+String syncedGroupLabels(SettingsSyncState sync) => _labels({
+  if (sync.on) ...sync.groups.intersection(_mayFollow(sync, lead: false)),
+  ...sync.leaderGroups,
+});
+
 String _labels(Set<SyncGroup> groups) => [
   for (final group in SyncGroup.values)
     if (groups.contains(group)) _label(group),

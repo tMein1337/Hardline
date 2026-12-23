@@ -4938,7 +4938,12 @@
   "syncSending": "Saving to your homeserver…",
   "syncPaused": "Paused.",
   "syncDeletedElsewhere": "Off since the synced copy was deleted on another computer.",
-  "importSettingsSynced": "Settings sync is on: your other computers take them over too. Themes, templates, pins and sites you added since the export are deleted there as well. To keep them, export your current settings first.",
+  "importSettingsSynced": "Settings sync is on: your other computers take these over too ({what}). What you added to them since the export is deleted there as well. To keep it, export your current settings first.",
+  "@importSettingsSynced": {
+    "placeholders": {
+      "what": {}
+    }
+  },
   "laterChangesToo": "From then on, changes here also apply on your other computers.",
   "settingsFromBefore": "Settings from before",
   "settingsFromBeforeHint": "Possible until you switch accounts or close Hardline.",
