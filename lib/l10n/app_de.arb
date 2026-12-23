@@ -2528,6 +2528,7 @@
   "undoTurnsSyncOff": "„Rückgängig“ holt sie zurück und schaltet den Abgleich hier aus.",
   "undoTurnsGroupOff": "„Rückgängig“ holt sie zurück und schaltet „{group}“ hier aus.",
   "undoElsewhere": "Auch deine anderen Computer gehen zurück.",
+  "undoNotElsewhere": "Hier zurück, aber noch nicht auf deinen anderen Computern.",
   "syncedCopyDeleted": "Abgeglichene Kopie gelöscht. Der Abgleich ist auf allen deinen Computern aus.",
   "deleteSyncedCopyBrowser": "Dieser Browser bekommt beim Abmelden seine Einstellungen von vor dem Abgleich zurück.",
   "syncedCopyGoesToo": "Die abgeglichene Kopie deiner Einstellungen wird mitgelöscht.",

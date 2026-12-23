@@ -271,7 +271,15 @@ class SettingsSyncState {
 /// [off] here, or only the one [group], and it reaches the other computers
 /// ([elsewhere]) when they had taken over the settings from here.
 /// The [id] is what [SettingsSync.undo] takes.
-typedef SyncUndo = ({int id, SyncGroup? group, bool off, bool elsewhere});
+///
+/// With `back` it is done here, but the other computers do not know yet.
+typedef SyncUndo = ({
+  int id,
+  SyncGroup? group,
+  bool off,
+  bool elsewhere,
+  bool back,
+});
 
 /// What [SettingsSync.undo] throws when only a session with the key can take
 /// it back on the other computers. Here it is done.
@@ -354,6 +362,9 @@ class _Undo {
   final Set<SyncGroup> groups;
 
   late final Future<void> Function(SyncKey? key) run;
+
+  /// Whether [run] got as far as bringing back what was here.
+  bool isBack = false;
 
   /// What was written to the copies since, with its time: what other
   /// computers changed after that is not taken back.
@@ -608,6 +619,19 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     );
   }
 
+  /// Whether starting to sync [groups] with their copies would replace
+  /// anything somebody chose here, not only what Hardline came with. After
+  /// [differs].
+  bool replacesOwn(Set<SyncGroup> groups) {
+    final key = _key;
+    if (key == null) return false;
+    return groups.any((group) {
+      final gone = _joining(group, key).apply.keys;
+      final local = _local(group, gone);
+      return gone.any((id) => !isUntouched(id, local[id]));
+    });
+  }
+
   /// What starting to sync [groups] with their copies comes to, for the
   /// question about it. After [differs].
   SyncJoin joins(Set<SyncGroup> groups) {
@@ -762,11 +786,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       elsewhere: !useCopy || added.values.any((ids) => ids.any(isCreation)),
       groups: groups,
     )..added.addAll(added);
-    var isBack = false;
     undo.run = (key) async {
       final generation = _generation;
       // What is here comes back at once, whatever the homeserver says.
-      if (!isBack) {
+      if (!undo.isBack) {
         final back = {
           for (final group in groups)
             for (final MapEntry(key: id, value: now) in _local(
@@ -797,7 +820,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           await stored.without(only).save(_prefs, _userId);
         }
       }
-      isBack = true;
+      undo.isBack = true;
       // Nothing may arrive there after this.
       await _sent;
       if (key == null) {
@@ -1576,6 +1599,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
               id: _undos.last.id,
               off: on && _undos.last.turnsOff,
               elsewhere: _undos.last.elsewhere,
+              back: _undos.last.isBack,
             ),
       undoing: _undoing,
       sending: sending || _sending,

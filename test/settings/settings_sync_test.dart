@@ -1705,7 +1705,9 @@ void main() {
     await b.turnOn(useCopy: false);
     // It just woke up.
     b.client.started = false;
+    expect(b.state.undo!.back, isFalse);
     await expectLater(b.undo(), throwsA(isA<SyncNotReady>()));
+    expect(b.state.undo!.back, isTrue);
     final writes = server.writes;
     b.client.started = true;
     expect(await b.undo(), isTrue);
@@ -2257,6 +2259,7 @@ void main() {
     expect(none.added, isEmpty);
     expect(none.there, {'pinned_dms_v1/entries'});
     expect(none.taken, {'theme_library_v1/entries'});
+    expect(fresh.sync.replacesOwn(all), isFalse);
     // A picture of its own stays here, and is not said to go.
     final d = await computer(
       settings: {
@@ -2288,6 +2291,8 @@ void main() {
     await b.run(b.sync.differs);
     final some = b.sync.joins(all);
     expect(some.here, {'pinned_dms_v1/entries'});
+    expect(b.sync.replacesOwn(all), isTrue);
+    expect(b.sync.replacesOwn({SyncGroup.appearance}), isFalse);
     expect(some.added, {'theme_library_v1/entries'});
     expect(b.sync.joins({SyncGroup.chat}).here, isEmpty);
   });

@@ -61,6 +61,11 @@ class _FakeSync extends SettingsSync {
   @override
   SyncJoin joins(Set<SyncGroup> groups) => joining;
 
+  bool own = false;
+
+  @override
+  bool replacesOwn(Set<SyncGroup> groups) => own;
+
   bool arrives = true;
   Completer<bool>? flushes;
 
@@ -461,7 +466,7 @@ void main() {
       _FakeSync(
         const SettingsSyncState(
           hasCopy: true,
-          undo: (id: 1, group: null, off: false, elsewhere: false),
+          undo: (id: 1, group: null, off: false, elsewhere: false, back: false),
         ),
       ),
       status: _unverified,
@@ -549,7 +554,7 @@ void main() {
         verified: true,
         ready: true,
         on: true,
-        undo: (id: 1, group: null, off: true, elsewhere: true),
+        undo: (id: 1, group: null, off: true, elsewhere: true, back: false),
       ),
     );
     await show(tester, sync);
@@ -839,7 +844,7 @@ void main() {
           verified: true,
           ready: true,
           on: true,
-          undo: (id: 1, group: null, off: false, elsewhere: true),
+          undo: (id: 1, group: null, off: false, elsewhere: true, back: false),
           undoing: true,
         ),
       ),
@@ -938,6 +943,71 @@ void main() {
     expect((await answer('cancel')).calls, ['off']);
     expect((await answer('no')).calls, ['on false']);
     expect((await answer('yes')).calls, ['on true']);
+  });
+
+  testWidgets('with something chosen here, the question after signing in lets '
+      'it win', (tester) async {
+    for (final own in [false, true]) {
+      await tester.pumpWidget(const SizedBox());
+      final sync = _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          ask: true,
+          groups: {SyncGroup.people},
+          copies: {SyncGroup.people},
+        ),
+      )..own = own;
+      await show(
+        tester,
+        sync,
+        child: Consumer(
+          builder: (context, ref, _) => TextButton(
+            onPressed: () => askAboutSyncedSettings(context, ref),
+            child: const Text('go'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not on this computer'), findsOneWidget);
+      expect(
+        find.text("Use this computer's"),
+        own ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Later'), own ? findsNothing : findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_sync_ask_no')));
+      await tester.pumpAndSettle();
+      expect(sync.calls, [own ? 'on false' : 'off']);
+    }
+  });
+
+  testWidgets('an undo that still has to be sent says so', (tester) async {
+    await show(
+      tester,
+      _FakeSync(
+        const SettingsSyncState(
+          verified: true,
+          ready: true,
+          undo: (id: 1, group: null, off: true, elsewhere: true, back: true),
+        ),
+      ),
+    );
+    expect(find.textContaining('not yet on your other'), findsOneWidget);
+    expect(find.textContaining('Undo brings'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  test('names only the groups asked for', () {
+    const sync = SettingsSyncState(
+      on: true,
+      groups: {SyncGroup.chat, SyncGroup.people},
+    );
+    expect(syncedGroupLabels(sync), contains('Pinned'));
+    expect(
+      syncedGroupLabels(sync, only: (group) => group != SyncGroup.people),
+      isNot(contains('Pinned')),
+    );
   });
 
   testWidgets('says when nothing is selected', (tester) async {

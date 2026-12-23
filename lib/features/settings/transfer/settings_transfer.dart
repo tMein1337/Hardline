@@ -43,6 +43,7 @@ import '../../voice/voice_prefs_controller.dart';
 import '../security_prefs.dart';
 import '../sync/settings_sync.dart';
 import '../sync/settings_sync_ui.dart';
+import '../sync/sync_items.dart';
 import '../system/system_prefs.dart';
 import '../verification/sas_display.dart';
 import '../widgets/settings_layout.dart';
@@ -177,7 +178,15 @@ Future<void> importSettingsFile(BuildContext context) async {
     context: context,
     builder: (context) => _ImportDialog(
       otherAccount: otherAccount,
-      synced: syncedGroupLabels(providers.read(settingsSyncProvider)),
+      synced: syncedGroupLabels(
+        providers.read(settingsSyncProvider),
+        // Not what the file leaves alone.
+        only: (group) => syncedKeysOf(group).any(
+          (key) =>
+              file.settings.containsKey(key) ||
+              file.accountUserId == userId && file.account.containsKey(key),
+        ),
+      ),
     ),
   );
   if (go != true) return;
@@ -296,8 +305,6 @@ class _ExportDialogState extends State<_ExportDialog> {
 
 class _ImportDialog extends StatelessWidget {
   const _ImportDialog({required this.otherAccount, required this.synced});
-
-  /// Whether the other computers will take the settings over.
 
   /// What goes to other computers, see [syncedGroupLabels].
   final String synced;

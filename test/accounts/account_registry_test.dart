@@ -129,7 +129,10 @@ void main() {
     addTearDown(container.dispose);
     final registry = container.read(accountRegistryProvider.notifier);
     await registry.upsert(bob);
-    await writeReplacedSessions(prefs, {bob.storageKey: bob.userId});
+    await changeReplacedSessions(
+      prefs,
+      (all) => all[bob.storageKey] = bob.userId,
+    );
     expect(readReplacedSessions(prefs), isEmpty);
     await registry.remove(bob.storageKey);
     expect(readReplacedSessions(prefs), {bob.storageKey: bob.userId});
@@ -138,7 +141,10 @@ void main() {
   test('remembers replaced sessions until all accounts are erased', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    await writeReplacedSessions(prefs, {'abc': '@me:x', 'def': '@you:x'});
+    await Future.wait([
+      changeReplacedSessions(prefs, (all) => all['abc'] = '@me:x'),
+      changeReplacedSessions(prefs, (all) => all['def'] = '@you:x'),
+    ]);
     expect(readReplacedSessions(prefs), {'abc': '@me:x', 'def': '@you:x'});
     await forgetAllAccounts(prefs);
     expect(readReplacedSessions(prefs), isEmpty);

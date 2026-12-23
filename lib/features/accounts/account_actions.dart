@@ -234,7 +234,7 @@ class AccountActions extends Notifier<AccountActionState> {
           final registry = ref.read(accountRegistryProvider.notifier);
           if (replaced != null) {
             await registry.upsert(replaced);
-            await _setReplaced(_replaced);
+            await _changeReplaced((all) => all.remove(replaced.storageKey));
           } else {
             await registry.remove(pending.storageKey);
           }
@@ -262,13 +262,13 @@ class AccountActions extends Notifier<AccountActionState> {
 
   /// Remembers [replaced] when no row points to it any more.
   Future<void> _noteReplaced(AccountEntry replaced) =>
-      _setReplaced({..._replaced, replaced.storageKey: replaced.userId});
+      _changeReplaced((all) => all[replaced.storageKey] = replaced.userId);
 
   Map<String, String> get _replaced =>
       readReplacedSessions(ref.read(prefsProvider));
 
-  Future<void> _setReplaced(Map<String, String> sessions) =>
-      writeReplacedSessions(ref.read(prefsProvider), sessions);
+  Future<void> _changeReplaced(void Function(Map<String, String>) change) =>
+      changeReplacedSessions(ref.read(prefsProvider), change);
 
   /// The last round of [_endReplaced], so that no two open the same store.
   Future<void> _ending = Future.value();
@@ -345,7 +345,7 @@ class AccountActions extends Notifier<AccountActionState> {
 
   Future<void> _forgetReplaced(String storageKey) async {
     await deleteAccountStorage(storageKey);
-    await _setReplaced(_replaced..remove(storageKey));
+    await _changeReplaced((all) => all.remove(storageKey));
   }
 
   /// Signs the session under [storageKey] out, unless [saveKeys] fails.

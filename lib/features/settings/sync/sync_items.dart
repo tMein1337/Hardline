@@ -456,6 +456,12 @@ Object? asRead(String id, Object? value) {
   }
 }
 
+/// The preferences [group] reads.
+Set<String> syncedKeysOf(SyncGroup group) => {
+  ...?_whole[group],
+  ...?_fields[group]?.keys,
+};
+
 /// The preferences any group reads, for noticing changes.
 final Set<String> kSyncedKeys = {
   for (final keys in _whole.values) ...keys,
@@ -671,6 +677,15 @@ List<String>? _ordered(Map<String, Object?> json) {
     ...ids,
   };
   return list.isEmpty ? null : list.toList();
+}
+
+/// Whether [value] is what Hardline comes with for the item [id].
+bool isUntouched(String id, Object? value) {
+  if (value == null || cameWithUpdate(id, value)) return true;
+  if (isBuiltIn(id) || isMapEntry(id)) return false;
+  final [key, ...field] = id.split('/');
+  final normal = field.isEmpty ? null : kSyncDefaults[key]?[field.single];
+  return fingerprint(value) == fingerprint(normal);
 }
 
 /// A short stand-in for [value], equal for equal settings however they were

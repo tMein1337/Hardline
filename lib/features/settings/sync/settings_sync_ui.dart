@@ -350,7 +350,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
                   : () => _change(
                       (sync, messenger) => _undo(messenger, sync, undo.id),
                     ),
-              child: Text(l10n.undo),
+              child: Text(undo.back ? l10n.tryAgain : l10n.undo),
             ),
           ),
         // Also with sync off here: the copy is there for the other computers,
@@ -439,10 +439,15 @@ String _followsOther(SettingsSyncState sync, String leader) => [
 
 /// The names of the groups that go to other computers from here, through this
 /// account or the leading one. Empty when there are none.
-String syncedGroupLabels(SettingsSyncState sync) => _labels({
-  if (sync.on) ...sync.groups.intersection(_mayFollow(sync, lead: false)),
-  ...sync.leaderGroups,
-});
+String syncedGroupLabels(
+  SettingsSyncState sync, {
+  bool Function(SyncGroup group)? only,
+}) => _labels(
+  {
+    if (sync.on) ...sync.groups.intersection(_mayFollow(sync, lead: false)),
+    ...sync.leaderGroups,
+  }.where(only ?? (_) => true).toSet(),
+);
 
 String _labels(Set<SyncGroup> groups) => [
   for (final group in SyncGroup.values)
@@ -477,13 +482,15 @@ String _creations(Set<String> kinds) => {
 }.join(', ');
 
 String _undoHint(SyncUndo undo) => [
-  if (undo.group case final group?)
+  if (undo.back)
+    l10n.undoNotElsewhere
+  else if (undo.group case final group?)
     l10n.undoTurnsGroupOff(_label(group))
   else if (undo.off)
     l10n.undoTurnsSyncOff
   else
     l10n.undoBringsBack,
-  if (undo.elsewhere) l10n.undoElsewhere,
+  if (undo.elsewhere && !undo.back) l10n.undoElsewhere,
   l10n.settingsFromBeforeHint,
 ].join(' ');
 
@@ -571,8 +578,8 @@ enum _Answer {
 /// Null: closed without an answer.
 ///
 /// In the settings there is no [_Answer.off]. The question after signing in
-/// ([afterSignIn]) has it in the place of [_Answer.own], or, where sync was on
-/// before, both.
+/// ([afterSignIn]) has it in the place of [_Answer.own], or, where that may be
+/// wanted, both.
 Future<_Answer?> _ask(
   BuildContext context,
   SettingsSync service, {
@@ -581,8 +588,6 @@ Future<_Answer?> _ask(
   bool afterSignIn = false,
 }) {
   final sync = service.now;
-  // Sync was on here: any of the three may be what is wanted.
-  final again = afterSignIn && sync.again;
   final asked = group == null
       ? sync.groups.intersection(_mayFollow(sync, lead: lead))
         // In sync already, and stays as it is.
@@ -591,9 +596,14 @@ Future<_Answer?> _ask(
   final newer = asked.intersection(sync.newer);
   final copies = (group == null ? sync.copies : asked).difference(newer);
   final both = asked.intersection(copies);
+  final again = afterSignIn && sync.again;
+  // Sync was on here, or there is something that was chosen here: any of the
+  // three may be what is wanted. On a new computer "Use this computer's" would
+  // only be a way to lose everything.
+  final three = afterSignIn && (again || service.replacesOwn(both));
   // Nor is there anything it could replace when only a newer Hardline can.
   final useOwn =
-      (!afterSignIn || again) &&
+      (!afterSignIn || three) &&
       (newer.isEmpty || asked.difference(newer).isNotEmpty);
   // Only what it comes to here: a warning that is always there is not read.
   final joins = service.joins(both);
@@ -668,9 +678,9 @@ Future<_Answer?> _ask(
         TextButton(
           key: const Key('settings_sync_ask_cancel'),
           onPressed: () =>
-              Navigator.of(context).pop(again ? _Answer.off : null),
+              Navigator.of(context).pop(three ? _Answer.off : null),
           child: Text(
-            again
+            three
                 ? l10n.notOnThisComputer
                 : afterSignIn
                 ? l10n.later
@@ -678,14 +688,14 @@ Future<_Answer?> _ask(
             style: TextStyle(color: context.colors.textMuted),
           ),
         ),
-        if (useOwn || afterSignIn && !again)
+        if (useOwn || afterSignIn && !three)
           OutlinedButton(
             key: const Key('settings_sync_ask_no'),
             onPressed: () => Navigator.of(
               context,
-            ).pop(afterSignIn && !again ? _Answer.off : _Answer.own),
+            ).pop(afterSignIn && !three ? _Answer.off : _Answer.own),
             child: Text(
-              afterSignIn && !again
+              afterSignIn && !three
                   ? l10n.notOnThisComputer
                   : l10n.useThisComputers,
             ),

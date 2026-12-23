@@ -21,22 +21,40 @@ const _replacedKey = 'replaced_sessions_v1';
 /// The replaced sessions: storage key and user id.
 Map<String, String> readReplacedSessions(SharedPreferences prefs) {
   final accounts = readAccounts(prefs);
-  return {
-    for (final entry in prefs.getStringList(_replacedKey) ?? const <String>[])
-      if (entry.split(' ') case [final storageKey, final userId])
-        // Noted before its row went, which it may not have after all.
-        if (accounts.byKey(storageKey) == null) storageKey: userId,
-  };
+  // Noted before its row went, which it may not have after all.
+  return _allReplaced(prefs)
+    ..removeWhere((storageKey, _) => accounts.byKey(storageKey) != null);
 }
 
-Future<void> writeReplacedSessions(
+Map<String, String> _allReplaced(SharedPreferences prefs) => {
+  for (final entry in prefs.getStringList(_replacedKey) ?? const <String>[])
+    if (entry.split(' ') case [final storageKey, final userId])
+      storageKey: userId,
+};
+
+Future<void> _replacedChange = Future.value();
+
+/// Applies [change] to the replaced sessions as they are on disk, one change
+/// at a time, for the reasons [AccountRegistry._mutate] gives: another window
+/// may have noted one since.
+Future<void> changeReplacedSessions(
   SharedPreferences prefs,
-  Map<String, String> sessions,
-) => sessions.isEmpty
-    ? prefs.remove(_replacedKey)
-    : prefs.setStringList(_replacedKey, [
-        for (final MapEntry(:key, :value) in sessions.entries) '$key $value',
-      ]);
+  void Function(Map<String, String> sessions) change,
+) {
+  final run = _replacedChange.then((_) async {
+    await reloadPrefs(prefs);
+    final sessions = _allReplaced(prefs);
+    change(sessions);
+    sessions.isEmpty
+        ? await prefs.remove(_replacedKey)
+        : await prefs.setStringList(_replacedKey, [
+            for (final MapEntry(:key, :value) in sessions.entries)
+              '$key $value',
+          ]);
+  });
+  _replacedChange = run.catchError((Object _) {});
+  return run;
+}
 
 /// Reads the registry straight from preferences, without a provider container.
 ///
