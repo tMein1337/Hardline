@@ -36,7 +36,16 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
   final SettingsSection? initialSection;
 
+  /// From inside the settings this goes to the [section] there: a second
+  /// screen on top would outlive signing out, which closes one. The page it
+  /// was on stays as it is, unsaved text included, and on a phone the way back
+  /// leads there.
   static Future<void> open(BuildContext context, {SettingsSection? section}) {
+    final here = context.findAncestorStateOfType<_SettingsScreenState>();
+    if (here != null) {
+      if (section != null) here._visit(section);
+      return Future.value();
+    }
     return Navigator.of(context).push(
       PageRouteBuilder(
         // Opaque: nothing of the shell should show through, and an opaque route
@@ -66,6 +75,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late SettingsSection _section =
       widget.initialSection ?? SettingsSection.account;
 
+  /// The page [_visit] left.
+  SettingsSection? _from;
+
+  void _show(SettingsSection section) => setState(() {
+    _section = section;
+    _from = null;
+  });
+
+  void _visit(SettingsSection section) {
+    if (section == _section) return;
+    setState(() {
+      _from = _section;
+      _section = section;
+    });
+  }
+
+  Widget get _page => FloatingSettingsTheme(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final section in {?_from, _section})
+          Offstage(
+            key: ValueKey(section),
+            offstage: section != _section,
+            child: TickerMode(
+              enabled: section == _section,
+              child: ExcludeFocus(
+                excluding: section != _section,
+                child: _paneFor(section),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
@@ -87,42 +132,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// back.
   Widget _phone(BuildContext context) {
     final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.timelineBackground,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 48,
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const Key('settings_back'),
-                    tooltip: l10n.back,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    constraints: const BoxConstraints.tightFor(
-                      width: kPhoneTouchTarget,
-                      height: kPhoneTouchTarget,
+    final from = _from;
+    return PopScope(
+      canPop: from == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && from != null) _show(from);
+      },
+      child: Scaffold(
+        backgroundColor: colors.timelineBackground,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('settings_back'),
+                      tooltip: l10n.back,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      constraints: const BoxConstraints.tightFor(
+                        width: kPhoneTouchTarget,
+                        height: kPhoneTouchTarget,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 20,
+                      color: colors.textMuted,
+                      icon: const Icon(Icons.arrow_back_ios_new),
                     ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 20,
-                    color: colors.textMuted,
-                    icon: const Icon(Icons.arrow_back_ios_new),
-                  ),
-                  // The page names itself just below.
-                ],
+                    // The page names itself just below.
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: FloatingSettingsTheme(child: _paneFor(_section)),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: _page,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -141,17 +193,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             top: kCardMargin,
             bottom: kCardMargin,
             width: 220,
-            child: _FloatingNav(
-              selected: _section,
-              onSelect: (section) => setState(() => _section = section),
-            ),
+            child: _FloatingNav(selected: _section, onSelect: _show),
           ),
           Positioned(
             left: 220 + kCardMargin * 2 + 4,
             top: 0,
             right: 0,
             bottom: 0,
-            child: FloatingSettingsTheme(child: _paneFor(_section)),
+            child: _page,
           ),
           const Positioned(top: 16, right: 20, child: _EscPill()),
         ],
@@ -190,16 +239,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// Shared by the sidebar and the account pane, so the warning is worded once.
 /// Asks before signing out. Null: cancelled. Otherwise whether to keep the
 /// account's settings here, encrypted, rather than delete them.
+///
+/// [removesSynced] says that a browser forgets the settings that came here
+/// with the account, which the other accounts in it use too.
+///
+/// [endsLead] says that the other accounts here sync less without it.
+///
+/// [send] runs before the answer counts and says whether the last changes
+/// arrived; if not, the dialog says so, and [why], and asks once more. [unsent] is what
+/// it says about changes that are known to be missing.
 Future<SignOutChoice?> confirmSignOut(
   BuildContext context, {
   String? account,
+  bool removesSynced = false,
+  bool endsLead = false,
+  Future<bool> Function()? send,
+  String? Function()? why,
+  String? unsent,
 }) async {
   final colors = context.colors;
   var keep = false;
+  var sending = false;
   return showDialog<SignOutChoice>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        scrollable: true,
         backgroundColor: colors.floatingSurface,
         title: Text(l10n.logOut2, style: context.text.title),
         content: Column(
@@ -212,6 +277,22 @@ Future<SignOutChoice?> confirmSignOut(
                   : l10n.signsAccountOutDevice(account),
               style: context.text.subtitle,
             ),
+            if (removesSynced) ...[
+              const SizedBox(height: 12),
+              Text(l10n.signOutRemovesSynced, style: context.text.subtitle),
+            ],
+            if (endsLead) ...[
+              const SizedBox(height: 12),
+              Text(l10n.leadEnds, style: context.text.subtitle),
+            ],
+            if (sending || unsent != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                sending ? l10n.syncSending : unsent!,
+                key: const Key('sign_out_unsent'),
+                style: context.text.messageBody,
+              ),
+            ],
             const SizedBox(height: 12),
             CheckboxListTile(
               key: const Key('sign_out_keep_settings'),
@@ -233,9 +314,45 @@ Future<SignOutChoice?> confirmSignOut(
           ),
           TextButton(
             key: const Key('sign_out_confirm'),
-            onPressed: () =>
-                Navigator.of(context).pop(SignOutChoice(keepSettings: keep)),
-            child: Text(l10n.logOut, style: TextStyle(color: colors.danger)),
+            onPressed: sending
+                ? null
+                : () async {
+                    if (send != null && unsent == null) {
+                      setState(() => sending = true);
+                      var sent = false;
+                      try {
+                        sent = await send();
+                      } catch (error) {
+                        debugPrint('Could not send the settings: $error');
+                      }
+                      // Cancelled meanwhile, it is there a moment longer.
+                      if (!context.mounted) return;
+                      final route = ModalRoute.of(context);
+                      if (route == null || !route.isActive) return;
+                      // Not when another dialog lies on top: that one would
+                      // go. Pressed again, it is sent already.
+                      if (!sent || !route.isCurrent) {
+                        setState(() {
+                          sending = false;
+                          if (sent) return;
+                          unsent = [
+                            l10n.signOutUnsentLost,
+                            ?why?.call(),
+                          ].join(' ');
+                        });
+                        return;
+                      }
+                    }
+                    Navigator.of(
+                      context,
+                    ).pop(SignOutChoice(keepSettings: keep));
+                  },
+            child: Text(
+              unsent == null ? l10n.logOut : l10n.logOutAnyway,
+              style: TextStyle(
+                color: sending ? colors.textMuted : colors.danger,
+              ),
+            ),
           ),
         ],
       ),

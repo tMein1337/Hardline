@@ -135,6 +135,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
+  /// Signed in, and the account is being added to the app.
+  bool _takingOver = false;
+
   /// Which kind of attempt is running, for where to put the spinner.
   bool _viaBrowser = false;
 
@@ -280,8 +283,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final ok = await signIn(login, homeserver, pending?.client);
     if (kIsWeb && !ok) restoreStayChoice(stayKey, storedChoice);
 
+    // Before the next wait, or the form would look idle.
+    if (ok && pending != null && mounted) setState(() => _takingOver = true);
+
     if (homeserver.isNotEmpty) {
-      await prefs.setString(_lastHomeserverKey, homeserver);
+      try {
+        await prefs.setString(_lastHomeserverKey, homeserver);
+      } catch (error) {
+        // Only saves typing it again. The account must not wait for it.
+        debugPrint('Could not remember the homeserver: $error');
+      }
     }
 
     // A first login moves the router on its own, driven by the login-state
@@ -290,14 +301,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!ok || pending == null) return;
     // False hands the pending login back to `addAccount`, which throws it
     // away; the reason is on the account actions' error.
-    final added = await accounts.completeAddAccount(pending);
-    if (mounted) Navigator.of(context).pop(added);
+    var added = false;
+    try {
+      added = await accounts.completeAddAccount(pending);
+    } finally {
+      if (mounted) Navigator.of(context).pop(added);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final state = ref.watch(loginControllerProvider);
+    final busy = state.busy || _takingOver;
     final encryptionAvailable = ref.watch(encryptionAvailableProvider);
     final adding = widget.pending != null;
     final options = state.options;
@@ -346,7 +362,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           controller: _homeserver,
           hintText: 'matrix.org',
           autofocus: true,
-          enabled: !state.busy,
+          enabled: !busy,
           check: state.check,
           note: _homeserverNote(state),
         ),
@@ -356,20 +372,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             label: l10n.username,
             controller: _username,
             hintText: 'alice',
-            enabled: !state.busy,
+            enabled: !busy,
           ),
           const SizedBox(height: 18),
           _Field(
             label: l10n.password,
             controller: _password,
             obscureText: true,
-            enabled: !state.busy,
+            enabled: !busy,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
             labelTrailing: _LinkButton(
               key: const Key('login_forgot_password'),
               label: l10n.forgotIt,
-              onPressed: state.busy
+              onPressed: busy
                   ? null
                   : () => PasswordResetScreen.open(
                       context,
@@ -381,9 +397,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const SizedBox(height: 14),
             _StayLoggedIn(
               value: _stay,
-              onChanged: state.busy
-                  ? null
-                  : (value) => setState(() => _stay = value),
+              onChanged: busy ? null : (value) => setState(() => _stay = value),
             ),
             const SizedBox(height: 18),
           ] else
@@ -391,8 +405,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           FilledButton(
             key: const Key('login_submit'),
             style: primaryButton,
-            onPressed: state.busy ? null : _submit,
-            child: state.busy && !_viaBrowser
+            onPressed: busy ? null : _submit,
+            child: busy && !_viaBrowser
                 ? _spinner(colors.textOnAccent)
                 : Text(l10n.signIn),
           ),
@@ -408,7 +422,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ] else if (options != null && options.browser) ...[
           if (showPassword) const SizedBox(height: 10),
-          ..._browserButtons(options, state.busy, primary: !showPassword),
+          ..._browserButtons(options, busy, primary: !showPassword),
         ],
 
         // Not offered while adding an account to an app already signed
@@ -429,7 +443,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 key: const Key('login_create_account'),
                 label: l10n.createOne,
                 bold: true,
-                onPressed: state.busy
+                onPressed: busy
                     ? null
                     // A next-gen-auth server registers on its own pages; the
                     // in-app form would only find its /register switched off.
@@ -444,9 +458,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         if (adding) ...[
           const SizedBox(height: 8),
           TextButton(
-            onPressed: state.busy
-                ? null
-                : () => Navigator.of(context).pop(false),
+            onPressed: busy ? null : () => Navigator.of(context).pop(false),
             child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
           ),
         ],
@@ -470,61 +482,66 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ],
     );
 
-    return Scaffold(
-      backgroundColor: ChatBackdropColors.auroraBase,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // The same aurora a chat can have behind it, so the first thing
-          // the app shows is the look it has once signed in.
-          ChatBackdropView(
-            background: const ChatBackground(),
-            base: colors.timelineBackground,
-          ),
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 32, 16, 56),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    UnsavedInput(
-                      unsaved: () =>
-                          _username.text.isNotEmpty ||
-                          _password.text.isNotEmpty,
-                      child: const SizedBox.shrink(),
-                    ),
-                    if (!adding && ref.watch(pushNeedsHomeScreenProvider)) ...[
-                      const _HomeScreenHint(),
-                      const SizedBox(height: 12),
+    return PopScope(
+      // Going back would delete the account that is just coming.
+      canPop: !_takingOver,
+      child: Scaffold(
+        backgroundColor: ChatBackdropColors.auroraBase,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The same aurora a chat can have behind it, so the first thing
+            // the app shows is the look it has once signed in.
+            ChatBackdropView(
+              background: const ChatBackground(),
+              base: colors.timelineBackground,
+            ),
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 32, 16, 56),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      UnsavedInput(
+                        unsaved: () =>
+                            _username.text.isNotEmpty ||
+                            _password.text.isNotEmpty,
+                        child: const SizedBox.shrink(),
+                      ),
+                      if (!adding &&
+                          ref.watch(pushNeedsHomeScreenProvider)) ...[
+                        const _HomeScreenHint(),
+                        const SizedBox(height: 12),
+                      ],
+                      FloatingCard(
+                        key: const Key('login_card'),
+                        radius: 22,
+                        padding: const EdgeInsets.all(32),
+                        child: card,
+                      ),
                     ],
-                    FloatingCard(
-                      key: const Key('login_card'),
-                      radius: 22,
-                      padding: const EdgeInsets.all(32),
-                      child: card,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 20,
-            child: Text(
-              'Hardline $kAppVersion · Matrix',
-              textAlign: TextAlign.center,
-              style: context.text.subtitle.copyWith(
-                fontSize: context.text.sized(12),
-                color: Colors.white.withValues(alpha: 0.55),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 20,
+              child: Text(
+                'Hardline $kAppVersion · Matrix',
+                textAlign: TextAlign.center,
+                style: context.text.subtitle.copyWith(
+                  fontSize: context.text.sized(12),
+                  color: Colors.white.withValues(alpha: 0.55),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

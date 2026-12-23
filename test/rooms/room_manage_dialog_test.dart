@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/features/spaces/widgets/space_home.dart';
@@ -155,6 +156,176 @@ void main() {
       await settle(tester);
 
       expect(client.getRoomById(_room)!.joinRules, JoinRules.public);
+    });
+
+    // A space has no timeline to open, so nothing else loads its state.
+    testWidgets('a space not opened yet shows and changes its settings', (
+      tester,
+    ) async {
+      client.addRoom(_space, name: 'Test', space: true, levels: {_me: 100});
+      client.storedState(_space, EventTypes.RoomJoinRules, {
+        'join_rule': 'invite',
+      });
+      client.storedState(_space, EventTypes.RoomTopic, {'topic': 'Say hello'});
+      await open(tester, roomId: _space);
+
+      expect(find.textContaining('Not set'), findsNothing);
+      expect(find.text('Say hello'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Anyone'));
+      await tester.tap(find.text('Anyone'));
+      await settle(tester);
+
+      expect(client.calls, ['state $_space m.room.join_rules']);
+      expect(client.getRoomById(_space)!.joinRules, JoinRules.public);
+      expect(
+        tester
+            .widget<SettingsChoice<RoomAccess?>>(
+              find.byType(SettingsChoice<RoomAccess?>),
+            )
+            .selected,
+        RoomAccess.public,
+      );
+    });
+
+    testWidgets('a store that cannot be read does not leave it empty', (
+      tester,
+    ) async {
+      client.addRoom(_space, name: 'Test', space: true, levels: {_me: 100});
+      client.storedState(_space, EventTypes.RoomTopic, {'topic': 'Say hello'});
+      client.storeFailure = Exception('database is locked');
+      await open(tester, roomId: _space);
+
+      expect(find.text('Leave space'), findsOneWidget);
+      expect(find.textContaining('Could not load'), findsOneWidget);
+    });
+
+    testWidgets('a long name can be edited without being cut short', (
+      tester,
+    ) async {
+      final long = 'Lobby ' * 30;
+      client.addRoom(_room, name: long.trim(), levels: {_me: 100});
+      await open(tester);
+
+      TextField field() =>
+          tester.widget(find.byKey(const Key('room_manage_name')));
+      expect(field().controller!.text, long.trim());
+
+      client.state(_room, EventTypes.RoomName, {'name': '${long}2'});
+      client.synced();
+      await settle(tester);
+      expect(field().controller!.text, '${long}2');
+    });
+
+    testWidgets('a name set back by somebody else shows in the field', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      // Back again before the dialog has heard of the new one.
+      await tester.pump();
+      client.state(_room, EventTypes.RoomName, {'name': 'Lobby'});
+      client.synced();
+      await settle(tester);
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Lobby');
+    });
+
+    testWidgets('typing on after a save is not disturbed by its echo', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+      TextEditingController controller() =>
+          tester.widget<TextField>(field).controller!;
+
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await tester.pump();
+      await tester.enterText(field, 'Foyer ');
+      client.state(_room, EventTypes.RoomName, {'name': 'Foyer'});
+      client.synced();
+      await settle(tester);
+
+      expect(controller().text, 'Foyer ');
+      expect(controller().selection.extentOffset, 6);
+    });
+
+    testWidgets('what could not be saved stays in the field', (tester) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      client.refuse['state'] = FakeMatrixClient.forbidden();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      client.state(_room, EventTypes.RoomName, {'name': 'Lounge'});
+      client.synced();
+      await settle(tester);
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Foyer');
+    });
+
+    testWidgets('a late echo does not bring back the name before', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+      await tester.enterText(field, 'Lounge');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      client.state(_room, EventTypes.RoomName, {'name': 'Foyer'});
+      client.state(_room, EventTypes.RoomName, {'name': 'Lounge'});
+      client.synced();
+      await settle(tester);
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Lounge');
+    });
+
+    testWidgets('a room named with spaces only can be given a topic', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: '  ', levels: {_me: 100});
+      await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('room_manage_topic')),
+        'Say hello',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await settle(tester);
+
+      expect(client.calls, ['state $_room m.room.topic']);
+    });
+
+    testWidgets('renaming leaves a topic set meanwhile alone', (tester) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      client.state(_room, EventTypes.RoomTopic, {'topic': 'Old'});
+      await open(tester);
+
+      client.state(_room, EventTypes.RoomTopic, {'topic': 'New'});
+      client.synced();
+      await settle(tester);
+      // And the field shows it, since nobody is typing there.
+      expect(find.text('New'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('room_manage_name')),
+        'Foyer',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await settle(tester);
+
+      expect(client.calls, ['state $_room m.room.name']);
+      expect(client.getRoomById(_room)!.topic, 'New');
     });
 
     testWidgets('a join rule this app does not set is still named', (

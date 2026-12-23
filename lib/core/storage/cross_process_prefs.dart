@@ -12,6 +12,8 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:shared_preferences_windows/shared_preferences_windows.dart';
 
+import 'counting_prefs.dart';
+
 /// Lets two Hardline processes write the one preferences file without undoing
 /// each other's changes.
 ///
@@ -111,22 +113,31 @@ class CrossProcessPrefsStore extends SharedPreferencesStorePlatform {
 }
 
 /// Puts [CrossProcessPrefsStore] under `SharedPreferences` where the platform
-/// needs it. Must run before the first `SharedPreferences.getInstance()`.
+/// needs it, and [CountingPrefsStore] everywhere. Must run before the first
+/// `SharedPreferences.getInstance()`.
 void installCrossProcessPrefs() {
-  if (kIsWeb) return;
   // Only in place of the platform's own store. A test that has put an
   // in-memory store there with `setMockInitialValues` keeps it: replacing it
   // would point the test at the real preferences file.
   final current = SharedPreferencesStorePlatform.instance;
+  if (current is InMemorySharedPreferencesStore) return;
+  SharedPreferencesStorePlatform.instance = CountingPrefsStore(
+    kIsWeb ? current : _crossProcess(current),
+  );
+}
+
+SharedPreferencesStorePlatform _crossProcess(
+  SharedPreferencesStorePlatform current,
+) {
   final SharedPreferencesStorePlatform Function() fresh;
   if (current is SharedPreferencesWindows) {
     fresh = SharedPreferencesWindows.new;
   } else if (current is SharedPreferencesLinux) {
     fresh = SharedPreferencesLinux.new;
   } else {
-    return;
+    return current;
   }
-  SharedPreferencesStorePlatform.instance = CrossProcessPrefsStore(
+  return CrossProcessPrefsStore(
     fresh: fresh,
     lockPath: () async => p.join(
       (await getApplicationSupportDirectory()).path,

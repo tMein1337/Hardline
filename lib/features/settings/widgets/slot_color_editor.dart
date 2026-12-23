@@ -107,7 +107,7 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
               height: 72,
               decoration: BoxDecoration(
                 color: _color,
-                borderRadius: BorderRadius.circular(context.metrics.rowRadius),
+                borderRadius: BorderRadius.circular(context.shapes.rowRadius),
                 border: Border.all(color: colors.dividerStrong),
               ),
             ),
@@ -146,9 +146,7 @@ class _SlotColorEditorState extends State<SlotColorEditor> {
                 filled: true,
                 fillColor: colors.inputBackground,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    context.metrics.rowRadius,
-                  ),
+                  borderRadius: BorderRadius.circular(context.shapes.rowRadius),
                   borderSide: BorderSide(color: colors.inputBorder),
                 ),
               ),

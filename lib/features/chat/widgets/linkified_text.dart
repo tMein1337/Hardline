@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../phone/phone_layout.dart';
@@ -12,6 +13,7 @@ import '../../../theme/theme_context.dart';
 import '../../people/person_cards.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
+import 'message_menu.dart';
 import 'message_link_opener.dart';
 
 /// Message text whose links can be clicked, and which is still selectable.
@@ -59,10 +61,57 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
   /// have to be disposed, which is the only reason this is a `State` at all.
   final _recognizers = <TapGestureRecognizer>[];
 
+  final _focus = FocusNode(debugLabel: 'message text', skipTraversal: true);
+  MessageSelection? _menu;
+  TextSelection? _selection;
+
+  /// Losing the focus takes the selection away, without a word to
+  /// `onSelectionChanged`. Not while another window has it: Flutter keeps the
+  /// selection for the return.
+  void _forgetSelection() {
+    if (!_focus.hasFocus &&
+        SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _selection = null;
+    }
+  }
+
+  /// The selected text, for the message's right-click menu: of the body alone,
+  /// without the [LinkifiedText.suffix].
+  String? _readSelection() {
+    final selection = _selection;
+    if (selection == null || !selection.isValid) return null;
+    final text = StringBuffer();
+    var start = 0;
+    for (final span in _spans) {
+      // A mention is a widget in the text, which counts as one character.
+      final length = span.isMention ? 1 : span.text.length;
+      final from = (selection.start - start).clamp(0, length);
+      final to = (selection.end - start).clamp(0, length);
+      if (from < to) {
+        text.write(span.isMention ? span.text : span.text.substring(from, to));
+      }
+      start += length;
+    }
+    return text.toString();
+  }
+
+  /// The text as last built, and what it was built from. Kept while that
+  /// stays the same: a mention's widget differs with every build, and
+  /// [SelectableText] drops the selection when it is given different text.
+  TextSpan? _built;
+  Object? _builtFrom;
+
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_forgetSelection);
     _parse();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _menu = MessageSelection.maybeOf(context)?..attach(_readSelection);
   }
 
   @override
@@ -80,6 +129,8 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
 
   @override
   void dispose() {
+    _menu?.detach(_readSelection);
+    _focus.dispose();
     _disposeRecognizers();
     super.dispose();
   }
@@ -90,7 +141,7 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
     for (final span in _spans) {
       final target = span.target;
       if (target != null) {
-        _recognizers.add(TapGestureRecognizer()..onTap = (() => _open(target)));
+        _recognizers.add(RightClickRecognizer()..onTap = (() => _open(target)));
         continue;
       }
       final userId = span.userId;
@@ -120,7 +171,29 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.colors.accent;
+    final span = _span(context.colors.accent);
+    // On a phone, holding a message opens its sheet, which has Copy text;
+    // selectable text would take the long press for itself.
+    if (isPhoneLayout(context)) return Text.rich(span);
+    return SelectableText.rich(
+      span,
+      focusNode: _focus,
+      onSelectionChanged: (selection, _) => _selection = selection,
+    );
+  }
+
+  TextSpan _span(Color accent) {
+    final from = (
+      _spans,
+      accent,
+      widget.style,
+      widget.suffix,
+      widget.suffixStyle,
+    );
+    if (_built case final built? when _builtFrom == from) return built;
+    _selection = null;
+    _builtFrom = from;
+
     final linkStyle = widget.style.copyWith(
       color: accent,
       decoration: TextDecoration.underline,
@@ -173,11 +246,7 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
       children.add(TextSpan(text: suffix, style: widget.suffixStyle));
     }
 
-    final span = TextSpan(style: widget.style, children: children);
-    // On a phone, holding a message opens its sheet, which has Copy text;
-    // selectable text would take the long press for itself.
-    if (isPhoneLayout(context)) return Text.rich(span);
-    return SelectableText.rich(span);
+    return _built = TextSpan(style: widget.style, children: children);
   }
 }
 

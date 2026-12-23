@@ -11,6 +11,7 @@ import 'features/accounts/browser_session.dart';
 import 'features/notifications/push_routes.dart';
 import 'features/notifications/web_push.dart';
 import 'features/phone/browser_safe_area.dart';
+import 'features/settings/sync/settings_sync.dart';
 import 'features/shell/chat_window_views.dart';
 import 'features/shell/chat_windows.dart';
 import 'features/settings/system/system_prefs.dart';
@@ -49,7 +50,10 @@ class HardlineApp extends ConsumerWidget {
     if (!ref.watch(isAccountWindowProvider)) ref.watch(trayEffectsProvider);
     ref.watch(windowTitleEffectsProvider);
     ref.watch(windowGeometryEffectsProvider);
-    if (kIsWeb) ref.watch(browserSessionEffectsProvider);
+    if (kIsWeb) {
+      ref.watch(removedSettingsReloadProvider);
+      ref.watch(browserSessionEffectsProvider);
+    }
     ref.watch(pushAccountsProvider);
     ref.watch(webPushDriverProvider);
     // The chat windows draw beside the main window, under the same
