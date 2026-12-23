@@ -472,18 +472,20 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // Who was typing where when the jump began. After the frame: by then the
     // search card has handed the focus back, and the composer is there.
-    if (request.answer) await WidgetsBinding.instance.endOfFrame;
+    final wanted = request.answer && !request.stale;
+    if (wanted) await WidgetsBinding.instance.endOfFrame;
     if (gone()) return;
     final composer = widget.jumpAnswers;
     final typing = TypingSnapshot.now();
-    final touches = composer?.touches;
+    final live = ref.read(liveComposersProvider);
+    final touches = live.touches;
     final targets = ref.read(composerTargetsProvider);
     // Whoever has gone on to something else by the time the message is there
     // is left alone. A click into the composer below is no such thing.
     bool answers(String scope) =>
-        request.answer &&
+        wanted &&
         ref.read(composerTargetsProvider)[scope] == targets[scope] &&
-        touches == composer?.touches &&
+        touches == live.touches &&
         (!typing.movedOn || (composer?.focused ?? false)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
 
@@ -507,12 +509,9 @@ class _MessageListState extends ConsumerState<MessageList> {
       final scope = composerScopeKey(widget.roomId, threadRootId: rootId);
       final answer = answers(scope);
       // The side card shows the threads of the chat that has the focus.
-      if (answer) _focusPane();
-      if (answer &&
-          event != null &&
-          canAnswer(event) &&
-          !unsentIn(ref, scope)) {
-        ref.read(composerTargetsProvider.notifier).replyTo(event, scope: scope);
+      if (answer) {
+        _focusPane();
+        answerIn(ref, scope, event);
       }
       await openThread(
         context,

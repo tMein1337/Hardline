@@ -126,7 +126,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   void initState() {
     super.initState();
     widget.jumpAnswers?.attach(this);
-    _live.add(this);
+    _live.all.add(this);
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -186,22 +186,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   bool get hasUnsent => _controller.text.trim().isNotEmpty || _recordingVoice;
 
   @override
-  int touches = 0;
-
-  @override
   bool get focused => _focus.hasFocus;
 
   @override
   void answer(Event? event) {
-    if (!_onTop) return;
-    if (event != null && canAnswer(event) && !unsentIn(ref, _scope)) {
-      ref.read(composerTargetsProvider.notifier).replyTo(event, scope: _scope);
-    }
+    if (!onTop) return;
+    answerIn(ref, _scope, event);
     _focus.requestFocus();
   }
 
-  /// Whether nothing, such as a dialog, lies over the page this is on.
-  bool get _onTop => ModalRoute.isCurrentOf(context) ?? true;
+  @override
+  bool get onTop => ModalRoute.isCurrentOf(context) ?? true;
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 
@@ -230,7 +225,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
     // A preview on its way out must not take it, though.
-    if (next != null && next != previous && _onTop) _focus.requestFocus();
+    if (next != null && next != previous && onTop) _focus.requestFocus();
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild
@@ -243,7 +238,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void dispose() {
     widget.jumpAnswers?.detach(this);
-    _live.remove(this);
+    _live.all.remove(this);
     _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();
@@ -258,7 +253,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
   void _onChanged(String text) {
-    touches++;
+    _live.touches++;
     _typing?.onChanged(text);
     _refreshMention();
     // The text of a message being edited is not a draft of a new one.
@@ -291,7 +286,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   Future<void> _send() async {
     if (_sending) return;
-    touches++;
+    _live.touches++;
 
     final text = _controller.text;
     final attachments = ref.read(roomAttachmentsProvider(_scope));
@@ -403,7 +398,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   void _sendVoiceDraft(VoiceDraft draft) {
-    touches++;
+    _live.touches++;
     if (!mounted) return;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -904,6 +899,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
+    _live.touches++;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -972,6 +968,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _shareLocation() async {
+    _live.touches++;
     final picked = await askForLocation(context);
     if (picked == null || !mounted) return;
     // Into the thread and as the reply, like everything else sent from here.

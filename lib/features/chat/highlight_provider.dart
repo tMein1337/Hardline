@@ -26,13 +26,19 @@ enum JumpTarget {
 /// scrolled somewhere they did not expect and they click the row again.
 @immutable
 class HighlightRequest {
-  const HighlightRequest({
+  HighlightRequest({
     required this.roomId,
     required this.eventId,
     required this.seq,
     this.target = JumpTarget.message,
     this.answer = false,
-  });
+  }) : _at = DateTime.now();
+
+  final DateTime _at;
+
+  /// Whether the list came long after the jump, for instance because a call
+  /// covered the chat. It still scrolls there, but nobody expects to answer.
+  bool get stale => DateTime.now().difference(_at) > const Duration(seconds: 5);
 
   final String roomId;
   final String eventId;

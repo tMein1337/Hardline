@@ -12,6 +12,7 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/jump_answer.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
@@ -871,6 +872,27 @@ void main() {
       await settle(tester);
       expect(target(), r'$700');
       expect(focused(tester), isTrue);
+    });
+
+    testWidgets('without the message, no older reply stays', (tester) async {
+      await pumpChat(tester);
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
+      ask(9999);
+      await settle(tester);
+      expect(target(), isNull);
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('a draft the composer does not show does not count', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      container.read(messageDraftsProvider.notifier).set(_roomId, 'half');
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
     });
 
     testWidgets('leaves a reply picked meanwhile alone', (tester) async {

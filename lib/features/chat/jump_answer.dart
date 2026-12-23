@@ -26,9 +26,6 @@ class JumpAnswerLink {
     if (identical(_composer, composer)) _composer = null;
   }
 
-  /// See [JumpAnswerHandler.touches].
-  int? get touches => _composer?.touches;
-
   /// Whether the caret is in the composer.
   bool get focused => _composer?.focused ?? false;
 
@@ -36,13 +33,9 @@ class JumpAnswerLink {
 }
 
 abstract interface class JumpAnswerHandler {
-  /// Counts what is typed and sent, to tell whether anything was since.
-  int get touches;
-
   bool get focused;
 
-  /// Takes the caret, and answers [event] unless something unsent is in
-  /// there, see [unsentIn].
+  /// Takes the caret, and answers [event] as [answerIn] has it.
   void answer(Event? event);
 }
 
@@ -51,24 +44,57 @@ abstract interface class LiveComposer {
   /// See `composerScopeKey`.
   String get scope;
 
-  /// Whether text or a recording is in it. Drafts do not always say so: they
-  /// can be switched off.
+  /// Whether text or a recording is in it.
   bool get hasUnsent;
+
+  /// Whether nothing, such as a dialog, lies over the page it is on.
+  bool get onTop;
 }
 
-/// Every composer on screen.
-final liveComposersProvider = Provider<Set<LiveComposer>>((ref) => {});
+/// Every composer on screen, and how often something was typed or sent in
+/// any of them.
+class LiveComposers {
+  final Set<LiveComposer> all = {};
+  int touches = 0;
+}
+
+final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());
 
 /// Whether something is waiting in the composer [scope] that must not end up
 /// as an answer to another message than it was written for.
-bool unsentIn(WidgetRef ref, String scope) =>
-    ref.read(composerTargetsProvider)[scope] is EditTarget ||
-    ref.read(roomDraftProvider(scope)).trim().isNotEmpty ||
-    ref.read(roomAttachmentsProvider(scope)).isNotEmpty ||
-    ref.read(roomPollDraftProvider(scope)) != null ||
-    ref
-        .read(liveComposersProvider)
-        .any((composer) => composer.scope == scope && composer.hasUnsent);
+///
+/// What the composers show decides; the stored draft only where there is
+/// none, since it can be switched off, or come from the search preview
+/// without showing in the chat. With [onTop] only those count that nothing
+/// lies over, which leaves out a preview on its way out.
+bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
+  if (ref.read(composerTargetsProvider)[scope] is EditTarget ||
+      ref.read(roomAttachmentsProvider(scope)).isNotEmpty ||
+      ref.read(roomPollDraftProvider(scope)) != null) {
+    return true;
+  }
+  final composers = ref
+      .read(liveComposersProvider)
+      .all
+      .where((c) => c.scope == scope && (c.onTop || !onTop));
+  if (composers.isEmpty) {
+    return ref.read(roomDraftProvider(scope)).trim().isNotEmpty;
+  }
+  return composers.any((c) => c.hasUnsent);
+}
+
+/// Has the composer [scope] answer [event], unless something unsent is in
+/// there. An [event] that is unknown or cannot be answered leaves it
+/// answering nothing, rather than the message jumped to before.
+void answerIn(WidgetRef ref, String scope, Event? event) {
+  if (unsentIn(ref, scope, onTop: true)) return;
+  final targets = ref.read(composerTargetsProvider.notifier);
+  if (event != null && canAnswer(event)) {
+    targets.replyTo(event, scope: scope);
+  } else {
+    targets.clear(scope);
+  }
+}
 
 /// Whether [event] can be answered at all.
 bool canAnswer(Event event) => event.status.isSent && !event.redacted;
