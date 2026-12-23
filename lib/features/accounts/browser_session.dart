@@ -522,19 +522,28 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
       !staysLoggedIn(previous.storageKey) &&
       // Signed in again: the new session takes its room keys and ends it.
       !wasReplaced) {
-    final session = _sessionOf(previous.client);
     final registry = ref.read(accountRegistryProvider.notifier);
     final prefs = ref.read(prefsProvider);
-    _ending.add(previous.storageKey);
-    if (session != null) _toEnd[previous.storageKey] = session;
-    unawaited(
-      _endAccount(
-        previous.storageKey,
-        session,
-        registry,
-        prefs,
-      ).whenComplete(() => _ending.remove(previous.storageKey)),
-    );
+    final sessions = {
+      previous.storageKey: _sessionOf(previous.client),
+      // The sessions it replaced go with it. One replaced before the tab was
+      // reloaded is for the next start to clear.
+      for (final key in _replacedBy(previous.storageKey))
+        if (_replaced[key] case final session? when key != active.storageKey)
+          key: session,
+    };
+    for (final MapEntry(key: storageKey, value: session) in sessions.entries) {
+      _ending.add(storageKey);
+      if (session != null) _toEnd[storageKey] = session;
+      unawaited(
+        _endAccount(
+          storageKey,
+          session,
+          registry,
+          prefs,
+        ).whenComplete(() => _ending.remove(storageKey)),
+      );
+    }
   }
   _adding.remove(active.storageKey);
   _onScreen = active;

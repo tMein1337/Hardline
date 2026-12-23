@@ -193,13 +193,11 @@ class AccountActions extends Notifier<AccountActionState> {
     // `AccountRegistry.upsert`). The old session has to be ended here, or its
     // token and encryption keys would stay on disk with no row pointing at
     // them, and the device would stay signed in on the homeserver.
-    final replaced = ref.read(accountRegistryProvider).byUserId(userId);
+    final replaced = _rowsReplacedBy(pending.storageKey, userId);
     // ...which cannot happen while another window has it open: its row would
     // be overwritten but its session left running there. Refused instead, as
     // opening that account here would be.
-    if (replaced != null &&
-        replaced.storageKey != pending.storageKey &&
-        await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+    if (await _isAnyOpenElsewhere(replaced)) {
       state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
       await _signOutAbandoned(pending);
       return false;
@@ -210,9 +208,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await _leaveCall();
       await _sendSettings();
       // Before its row goes: whatever happens next, it is ended some time.
-      if (replaced != null && replaced.storageKey != pending.storageKey) {
-        await _noteReplaced(replaced);
-      }
+      if (replaced.isNotEmpty) await _noteReplaced(replaced);
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -229,9 +225,7 @@ class AccountActions extends Notifier<AccountActionState> {
           .read(accountRegistryProvider.notifier)
           .setActive(pending.storageKey);
       _resetSelection();
-      if (replaced != null && replaced.storageKey != pending.storageKey) {
-        await _endReplaced(replaced.userId);
-      }
+      if (replaced.isNotEmpty) await _endReplaced(userId);
       state = const AccountActionState();
       return true;
     } catch (error) {
@@ -245,9 +239,16 @@ class AccountActions extends Notifier<AccountActionState> {
         // it: put back the row it replaced, or drop the one it added.
         try {
           final registry = ref.read(accountRegistryProvider.notifier);
-          if (replaced != null) {
-            await registry.upsert(replaced);
-            await _changeReplaced((all) => all.remove(replaced.storageKey));
+          if (replaced.isNotEmpty) {
+            // The list has one row per person now: the session on screen, if
+            // it is one of them. Any others stay noted.
+            final live = ref.read(activeClientProvider).storageKey;
+            final row = replaced.firstWhere(
+              (e) => e.storageKey == live,
+              orElse: () => replaced.first,
+            );
+            await registry.upsert(row);
+            await _changeReplaced((all) => all.remove(row.storageKey));
           } else {
             await registry.remove(pending.storageKey);
           }
@@ -273,9 +274,24 @@ class AccountActions extends Notifier<AccountActionState> {
   /// The sessions tried in this run of the app, see [_endReplaced].
   final _tried = <String>{};
 
-  /// Remembers [replaced] when no row points to it any more.
-  Future<void> _noteReplaced(AccountEntry replaced) =>
-      _changeReplaced((all) => all[replaced.storageKey] = replaced.userId);
+  /// The rows of [userId] that `AccountRegistry.upsert` drops for the session
+  /// under [storageKey]. Older versions could list the same person twice.
+  List<AccountEntry> _rowsReplacedBy(String storageKey, String userId) => [
+    for (final entry in ref.read(accountRegistryProvider).entries)
+      if (entry.userId == userId && entry.storageKey != storageKey) entry,
+  ];
+
+  Future<bool> _isAnyOpenElsewhere(List<AccountEntry> entries) async {
+    for (final entry in entries) {
+      if (await accountLocks.isOpenElsewhere(entry.storageKey)) return true;
+    }
+    return false;
+  }
+
+  /// Remembers [replaced] when no row points to them any more.
+  Future<void> _noteReplaced(List<AccountEntry> replaced) => _changeReplaced(
+    (all) => all.addAll({for (final e in replaced) e.storageKey: e.userId}),
+  );
 
   Map<String, String> get _replaced =>
       readReplacedSessions(ref.read(prefsProvider));
@@ -333,6 +349,8 @@ class AccountActions extends Notifier<AccountActionState> {
           // The app may still be closing it: two clients must not have one
           // store open. Left for the next time if that takes too long.
           if (!await _isClosed(storageKey)) continue;
+          // Ended meanwhile with an account the tab switched away from.
+          if (!_replaced.containsKey(storageKey)) continue;
           _tried.add(storageKey);
           final ended = await _endSession(
             storageKey,
@@ -431,14 +449,12 @@ class AccountActions extends Notifier<AccountActionState> {
 
     // Listed already, with a session of its own: this one replaces it, as in
     // [completeAddAccount], and is refused as there when a window has it open.
-    final replaced = registry.byUserId(userId);
-    final replaces =
-        replaced != null &&
-        replaced.storageKey != active.storageKey &&
-        // Not when this session has a row already: older versions could list
-        // the same person twice.
-        existing?.userId != userId;
-    if (replaces && await accountLocks.isOpenElsewhere(replaced.storageKey)) {
+    // Not when this session has a row already: older versions could list the
+    // same person twice.
+    final replaced = existing?.userId == userId
+        ? const <AccountEntry>[]
+        : _rowsReplacedBy(active.storageKey, userId);
+    if (await _isAnyOpenElsewhere(replaced)) {
       state = AccountActionState(error: l10n.accountOpenInAnotherWindow);
       try {
         await active.client.logout();
@@ -453,7 +469,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await forgetSync(ref.read(prefsProvider), existing.userId);
     }
     if (existing == null || existing.userId != userId) {
-      if (replaces) await _noteReplaced(replaced);
+      if (replaced.isNotEmpty) await _noteReplaced(replaced);
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -468,9 +484,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await ref
           .read(accountRegistryProvider.notifier)
           .setActive(active.storageKey);
-      if (replaces) {
-        await _endReplaced(replaced.userId);
-      }
+      if (replaced.isNotEmpty) await _endReplaced(userId);
       // Nobody else would end what is left of the account that was here.
       if (existing != null && existing.userId != userId) {
         await _dropReplaced(existing.userId);
