@@ -179,6 +179,10 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       return false;
     }
 
+    // Before the first wait: opening the stores takes a moment, in which a
+    // second run could start.
+    state = DeviceEncryptionState(busy: true, message: l10n.verbStore(verb));
+
     // The registry is the list of accounts, but the live one is not always in
     // it: a first-ever launch runs on the default storage key before anything
     // has been registered.
@@ -188,12 +192,12 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       ...await replacedStores(ref.read(prefsProvider), from),
     };
 
-    state = DeviceEncryptionState(
-      busy: true,
-      message: keys.length == 1
-          ? l10n.verbStore(verb)
-          : '$verb ${keys.length} stores…',
-    );
+    if (keys.length > 1) {
+      state = DeviceEncryptionState(
+        busy: true,
+        message: '$verb ${keys.length} stores…',
+      );
+    }
 
     // Every other store is re-keyed through a file handle of its own, which
     // must not happen under a window that has it open. Holding the locks for

@@ -121,6 +121,7 @@ class SettingsSyncState {
     this.leadsOthers = false,
     this.otherAccounts = false,
     this.newer = const {},
+    this.hasHotkeys = true,
     this.ask = false,
   });
 
@@ -202,6 +203,9 @@ class SettingsSyncState {
   /// The groups whose copy only a newer Hardline can read.
   final Set<SyncGroup> newer;
 
+  /// Whether there are hotkeys here: a browser leaves the synced ones alone.
+  final bool hasHotkeys;
+
   /// There is a synced copy, and nobody has said yet whether to use it here.
   final bool ask;
 
@@ -234,6 +238,7 @@ class SettingsSyncState {
       other.leadsOthers == leadsOthers &&
       other.otherAccounts == otherAccounts &&
       setEquals(other.newer, newer) &&
+      other.hasHotkeys == hasHotkeys &&
       other.ask == ask;
 
   @override
@@ -383,7 +388,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   DateTime? _voiceChangedAt;
 
   /// Muted here because push-to-talk went off, and by nobody.
-  bool _mutedForVoice = false;
+  /// Closed as soon as somebody unmutes: what comes after is their doing.
+  ProviderSubscription<bool>? _mutedForVoice;
 
   /// Whether push-to-talk was switched during a call just now: whatever is
   /// said next must not take the place of that.
@@ -418,7 +424,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _sending = _again = _undoing = _stopped = false;
     _voiceChanges = 0;
     _voiceChangedAt = null;
-    _mutedForVoice = false;
+    _mutedForVoice = null;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
     ref.onDispose(() {
@@ -555,6 +561,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   }
 
   SyncProblem? get problem => state.problem;
+  SettingsSyncState get now => state;
   bool get isSending => _sending;
 
   /// What starting to sync [group] with its copy comes to.
@@ -831,10 +838,21 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     // With push-to-talk back on, the key does it again.
     final mute = waited
         ? !ref.read(voicePrefsProvider).selfMuted
-        : _mutedForVoice;
-    _mutedForVoice = waited && mute;
+        : _mutedForVoice != null;
+    _mutedForVoice?.close();
+    _mutedForVoice = null;
     if (!mute) return;
     unawaited(ref.read(voicePrefsProvider.notifier).setSelfMuted(waited));
+    if (waited) {
+      _mutedForVoice = ref.listen(
+        voicePrefsProvider.select((voice) => voice.selfMuted),
+        (_, muted) {
+          if (muted) return;
+          _mutedForVoice?.close();
+          _mutedForVoice = null;
+        },
+      );
+    }
     final call = ref.read(callControllerProvider);
     if (call.isInCall) unawaited(call.applySelfMute(waited));
   }
@@ -1474,6 +1492,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         _prefs,
       ).entries.any((account) => account.userId != _userId),
       newer: SyncGroup.values.where(_tooNew).toSet(),
+      hasHotkeys: !browser,
       again: again,
       stopped: _stopped && !on,
       voiceChanges: _voiceChanges,
@@ -1532,7 +1551,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     final owner = _owner;
     final on = StoredSync.read(_prefs, _userId)?.on ?? false;
     return lead || owner == _userId || (owner == null && !on)
-        ? groups
+        ? groups.difference({if (browser) SyncGroup.hotkeys})
         : groups.intersection({SyncGroup.people});
   }
 

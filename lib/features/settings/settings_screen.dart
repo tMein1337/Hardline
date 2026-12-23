@@ -203,7 +203,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// [endsLead] says that the other accounts here sync less without it.
 ///
 /// [send] runs before the answer counts and says whether the last changes
-/// arrived; if not, the dialog says so and asks once more. [unsent] is what
+/// arrived; if not, the dialog says so, and [why], and asks once more. [unsent] is what
 /// it says about changes that are known to be missing.
 Future<SignOutChoice?> confirmSignOut(
   BuildContext context, {
@@ -211,6 +211,7 @@ Future<SignOutChoice?> confirmSignOut(
   bool removesSynced = false,
   bool endsLead = false,
   Future<bool> Function()? send,
+  String? Function()? why,
   String? unsent,
 }) async {
   final colors = context.colors;
@@ -290,7 +291,11 @@ Future<SignOutChoice?> confirmSignOut(
                       if (!sent || !route.isCurrent) {
                         setState(() {
                           sending = false;
-                          if (!sent) unsent = l10n.signOutUnsentLost;
+                          if (sent) return;
+                          unsent = [
+                            l10n.signOutUnsentLost,
+                            ?why?.call(),
+                          ].join(' ');
                         });
                         return;
                       }

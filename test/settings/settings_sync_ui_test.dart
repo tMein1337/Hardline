@@ -453,6 +453,7 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_sync')));
     await tester.pumpAndSettle();
     expect(find.textContaining('room directory servers'), findsOneWidget);
+    expect(find.textContaining('templates you switched off'), findsOneWidget);
     expect(find.textContaining('chat backgrounds'), findsNothing);
     expect(find.textContaining('your own themes'), findsNothing);
   });

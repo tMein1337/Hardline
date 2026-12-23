@@ -4957,7 +4957,7 @@
   "useSyncedAdds": "Not in the synced copy yet, so taken from this computer: {groups}.",
   "@useSyncedAdds": {"placeholders": {"groups": {}}},
   "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
-  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account once to send them. Without the box below, those of this account are deleted.",
+  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account to send them; if that does not help, its sync settings say why. Without the box below, those of this account are deleted.",
   "syncOtherHasNone": "{account} does not sync the settings you share here.",
   "@syncOtherHasNone": {
     "placeholders": {
@@ -4988,12 +4988,18 @@
     }
   },
   "syncEntriesBackgrounds": "chat backgrounds",
-  "syncEntriesServers": "room directory servers",
-  "syncEntriesSites": "trusted sites",
-  "syncEntriesPins": "pinned chats",
+  "syncEntriesServers": "room directory servers, preview templates you switched off",
+  "syncEntriesSites": "trusted sites, link preview groups you switched on or off",
+  "syncEntriesPins": "pinned chats, who you follow, volumes and mutes of people",
   "syncOwnThemes": "your own themes",
   "syncOwnTemplates": "your own preview templates",
   "syncOwnSites": "your own link preview sites",
+  "syncRefusedWhich": "Your homeserver refuses \"{group}\", perhaps for its size.",
+  "@syncRefusedWhich": {
+    "placeholders": {
+      "group": {}
+    }
+  },
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
   "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. Try again, or log out and delete them.",

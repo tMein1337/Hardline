@@ -71,7 +71,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
     final state = ref.read(settingsSyncProvider);
     final sent = await sync.flush(group: group);
     final text = [
-      if (!sent) l10n.signOutUnsent,
+      if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync.now)],
       if (group == null && state.leadsOthers) l10n.leadEnds,
       // Off, a browser still does not keep them for good.
       if (group == null && state.resets) l10n.deleteSyncedCopyBrowser,
@@ -373,7 +373,9 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
 Set<SyncGroup> _mayFollow(SettingsSyncState sync, {required bool lead}) =>
     !lead && (sync.peopleOnly || sync.leader != null)
     ? const {SyncGroup.people}
-    : SyncGroup.values.toSet();
+    : SyncGroup.values.toSet().difference({
+        if (!sync.hasHotkeys) SyncGroup.hotkeys,
+      });
 
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
@@ -866,11 +868,22 @@ Future<SignOutChoice?> askSignOut(
     send: synced && account == null
         ? ref.read(settingsSyncProvider.notifier).flush
         : null,
+    why: () => whyUnsent(ref.read(settingsSyncProvider)),
     unsent: synced && account != null && stored!.pending.isNotEmpty
         ? l10n.signOutUnsentOther
         : null,
   );
 }
+
+/// What keeps changes from being sent that waiting does not help with.
+String? whyUnsent(SettingsSyncState sync) => switch (sync.problem) {
+  SyncProblem.refused => switch (sync.problemWith) {
+    final group? => l10n.syncRefusedWhich(_label(group)),
+    null => l10n.syncRefused,
+  },
+  SyncProblem.outdated => l10n.syncOutdated,
+  _ => null,
+};
 
 bool _leaving = false;
 
@@ -942,6 +955,7 @@ Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
     return await sendBeforeLeaving(
       context,
       sync.flush,
+      why: () => whyUnsent(sync.now),
       resets: resetsBrowser(ref, userId),
       endsLead: leadsOthers(ref.read(prefsProvider), userId),
     );
@@ -955,6 +969,7 @@ Future<bool> askBeforeLeaving(BuildContext context, WidgetRef ref) async {
 Future<bool> sendBeforeLeaving(
   BuildContext context,
   Future<bool> Function() send, {
+  String? Function()? why,
   bool resets = false,
   bool endsLead = false,
 }) async {
@@ -969,8 +984,12 @@ Future<bool> sendBeforeLeaving(
   }
   return await showDialog<bool>(
         context: context,
-        builder: (_) =>
-            _LeavingDialog(sending, resets: resets, endsLead: endsLead),
+        builder: (_) => _LeavingDialog(
+          sending,
+          why: why,
+          resets: resets,
+          endsLead: endsLead,
+        ),
       ) ??
       false;
 }
@@ -978,11 +997,13 @@ Future<bool> sendBeforeLeaving(
 class _LeavingDialog extends StatefulWidget {
   const _LeavingDialog(
     this.sent, {
+    required this.why,
     required this.resets,
     required this.endsLead,
   });
 
   final Future<bool> sent;
+  final String? Function()? why;
   final bool resets;
   final bool endsLead;
 
@@ -1025,7 +1046,7 @@ class _LeavingDialogState extends State<_LeavingDialog> {
           if (widget.endsLead) l10n.leadEnds,
           if (widget.resets) l10n.signOutRemovesSynced,
           if (_sent == null) l10n.syncSending,
-          if (_sent == false) l10n.leaveUnsent,
+          if (_sent == false) ...[l10n.leaveUnsent, ?widget.why?.call()],
         ].join(' '),
         style: context.text.subtitle,
       ),

@@ -1827,6 +1827,31 @@ void main() {
     expect(muted(), isTrue);
     expect(b.state.voiceChanges, told + 2);
     expect(call.micMuted, isFalse);
+    // Unmuted and muted by hand since: that stays.
+    final voice = b.container.read(voicePrefsProvider.notifier);
+    await b.run(() => voice.setSelfMuted(false));
+    await b.run(() => voice.setSelfMuted(true));
+    await a.run(
+      () => a.container.read(voicePrefsProvider.notifier).setPushToTalk(true),
+    );
+    await a.run(a.sync.refresh);
+    await b.update();
+    expect(active(b), isTrue);
+    expect(muted(), isTrue);
+  });
+
+  test('a browser leaves the synced hotkeys alone', () async {
+    final a = await computer(settings: {'app_hotkeys_v1': '{"x":1}'});
+    await a.turnOn(useCopy: true);
+    await a.run(() => a.sync.setGroup(SyncGroup.hotkeys, true));
+    final copy = jsonEncode(server.data[SyncGroup.hotkeys.type]);
+    final b = await computer();
+    b.sync.browser = true;
+    await b.turnOn(useCopy: true);
+    expect(b.state.hasHotkeys, isFalse);
+    await b.run(() => b.sync.setGroup(SyncGroup.hotkeys, true, useCopy: false));
+    await b.update();
+    expect(jsonEncode(server.data[SyncGroup.hotkeys.type]), copy);
   });
 
   test('what only a newer Hardline knows is not replaced', () {

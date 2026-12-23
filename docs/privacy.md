@@ -343,8 +343,8 @@ your other computers use the same ones. There is one entry for each group under
 
 - **Included:** themes and layout, chat, privacy and call settings, sites you trust, link
   preview lists, room directory servers, chat backgrounds other than your own pictures, pinned chats,
-  people you follow, per-person volumes and local mutes. Hotkeys only if you
-  switch them on.
+  people you follow, per-person volumes and local mutes. Hotkeys, with
+  push-to-talk, only if you switch them on, and never in a browser.
 - **Never included:** microphone and speakers, text size, overlay settings, proxy,
   update settings, and pictures, files or folder paths.
 - **Encryption:** AES-256-GCM, with keys derived from your account's
