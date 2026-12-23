@@ -10,6 +10,7 @@ import 'registration_flow.dart' show validatePassword;
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
 import '../../l10n/l10n.dart';
+import '../notifications/push_routes.dart';
 
 /// "Forgot password?": a new password through the email on the account.
 ///
@@ -25,6 +26,7 @@ class PasswordResetScreen extends ConsumerStatefulWidget {
   static Future<void> open(BuildContext context, {String homeserver = ''}) =>
       Navigator.of(context).push(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: kKeepOpenRoute),
           builder: (_) => PasswordResetScreen(homeserver: homeserver),
         ),
       );

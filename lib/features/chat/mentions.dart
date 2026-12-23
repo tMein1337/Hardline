@@ -144,6 +144,22 @@ Set<String> mentionedUserIds(String body, List<MentionCandidate> candidates) {
   };
 }
 
+/// Whether the text before [cursor] ends in the beginning of a name of one of
+/// [candidates], of however many words.
+bool isTypingMention(
+  String text,
+  int cursor,
+  List<MentionCandidate> candidates,
+) {
+  final before = text.substring(0, cursor).toLowerCase();
+  final at = before.lastIndexOf('@');
+  if (at < 0) return false;
+  final typed = before.substring(at + 1);
+  return candidates.any(
+    (candidate) => candidate.displayName.toLowerCase().startsWith(typed),
+  );
+}
+
 /// Every `@Name` in [body] that names one of [candidates], in body order.
 ///
 /// Display names are matched longest-first and a match consumes its text:
@@ -204,9 +220,10 @@ bool _continuesName(String text, int end, String name) {
 
 final _nameChar = RegExp(r'[\p{L}\p{N}\p{M}_]', unicode: true);
 
-final _unspaced = RegExp(
-  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
-  r'\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}'
-  r'\p{Script=Myanmar}]',
-  unicode: true,
-);
+/// A character of a script written without spaces between words.
+const unspacedScript =
+    r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
+    r'\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}'
+    r'\p{Script=Myanmar}]';
+
+final _unspaced = RegExp(unspacedScript, unicode: true);

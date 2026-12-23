@@ -102,8 +102,11 @@ jobs:
 
       - name: Check the image
         run: |
+          push_key="B$(printf 'A%.0s' $(seq 86))"
           docker run -d --name hardline-web -p 8080:8080 \
-            -e HARDLINE_CONNECT_SRC=https://matrix.example.org hardline-web
+            -e HARDLINE_CONNECT_SRC=https://matrix.example.org \
+            -e HARDLINE_PUSH_GATEWAY=https://push.example.org \
+            -e HARDLINE_PUSH_KEY="$push_key" hardline-web
           trap 'docker rm -f hardline-web >/dev/null' EXIT
           for i in $(seq 1 20); do
             curl -sf -o /dev/null http://127.0.0.1:8080/ && break
@@ -118,6 +121,8 @@ jobs:
           fi
           grep -qi '^strict-transport-security: max-age=' headers
           grep -qi '^cross-origin-opener-policy: same-origin' headers
+          test "$(curl -sf http://127.0.0.1:8080/push.json)" = \
+            "{\"gateway\":\"https://push.example.org\",\"key\":\"$push_key\"}"
           # Hidden files of the build stay hidden.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/.last_build_id)" = 404
           # Started the hardened way docs/docker.md shows, with HSTS left to
@@ -134,6 +139,7 @@ jobs:
           done
           curl -sf -D headers-ro -o /dev/null http://127.0.0.1:8081/
           grep -qi "^content-security-policy: .*connect-src 'self' blob: https://matrix.example.org;" headers-ro
+          test "$(curl -sf http://127.0.0.1:8081/push.json)" = '{"gateway":"","key":""}'
           if grep -qi '^strict-transport-security' headers-ro; then
             echo "::error::HARDLINE_HSTS= still sends Strict-Transport-Security"
             exit 1

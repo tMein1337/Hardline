@@ -51,11 +51,13 @@ class MessageDrafts extends Notifier<Map<String, String>> {
   /// Called after a successful send.
   void clear(String roomId) => set(roomId, '');
 
-  /// Forgets everything, for when the setting is switched off.
+  /// Forgets everything, for when the setting is switched off here.
   ///
   /// Otherwise drafts kept while it was on would go on being restored by the
   /// composer's `initState` — the setting would appear not to take effect until
-  /// each room had been visited once more.
+  /// each room had been visited once more. Not done when settings sync brings
+  /// the change: whoever is half-way through a message here did not ask for it
+  /// to go.
   void clearAll() {
     if (state.isEmpty) return;
     state = const {};
@@ -64,6 +66,10 @@ class MessageDrafts extends Notifier<Map<String, String>> {
 
 final messageDraftsProvider =
     NotifierProvider<MessageDrafts, Map<String, String>>(MessageDrafts.new);
+
+/// The emoji names in each draft that are meant as text, see
+/// `EmojiShortcodeFormatter`. They outlive the composer as the draft does.
+final keptEmojiNamesProvider = Provider<Map<String, Set<String>>>((ref) => {});
 
 /// The draft for one room.
 ///

@@ -10,6 +10,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../rooms/invites_provider.dart';
+import '../../chat/backgrounds/background_picker.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../spaces/space_rail.dart';
 import '../../spaces/space_summary.dart';
@@ -27,10 +28,7 @@ const kDockWidth = 64.0;
 /// pinned to it ([DockPinZone]), the spaces, any
 /// invitations, then pinning and adding a space at the bottom.
 class SpaceDock extends ConsumerWidget {
-  const SpaceDock({super.key, required this.fitContent});
-
-  /// Information-rich: as tall as its entries rather than the full height.
-  final bool fitContent;
+  const SpaceDock({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,13 +52,12 @@ class SpaceDock extends ConsumerWidget {
       onTap: () => _onTap(ref, space.id, selectedId),
       onSecondaryTap: space.isHome || space.isOther
           ? null
-          : () => openRoomMenu(context, space.id),
+          : (button) => openRoomMenu(button, space.id),
     );
 
     final list = ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: ListView(
-        shrinkWrap: fitContent,
         padding: const EdgeInsets.symmetric(vertical: 10),
         children: [
           for (final space in pinned) entry(space),
@@ -76,9 +73,8 @@ class SpaceDock extends ConsumerWidget {
       child: SizedBox(
         width: kDockWidth,
         child: Column(
-          mainAxisSize: fitContent ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            if (fitContent) Flexible(child: list) else Expanded(child: list),
+            Expanded(child: list),
             const _DockRule(),
             _DockTool(
               key: const Key('dock_pin'),
@@ -117,7 +113,7 @@ class SpaceDock extends ConsumerWidget {
 /// Grows a little under the pointer and names itself beside the dock. The
 /// selected entry sits on a light neutral fill with a ring, never the accent:
 /// the accent is for actions.
-class DockButton extends StatelessWidget {
+class DockButton extends ConsumerWidget {
   const DockButton({
     super.key,
     required this.space,
@@ -129,10 +125,12 @@ class DockButton extends StatelessWidget {
   final SpaceSummary space;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback? onSecondaryTap;
+
+  /// Given this button's own context, so that what opens can stay by it.
+  final ValueChanged<BuildContext>? onSecondaryTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
     final size = space.depth > 0 ? 32.0 : 42.0;
@@ -160,7 +158,13 @@ class DockButton extends StatelessWidget {
       message: space.name,
       child: Hoverable(
         onTap: onTap,
-        onSecondaryTap: onSecondaryTap,
+        onSecondaryTap: switch (onSecondaryTap) {
+          final open? => () => open(context),
+          null => null,
+        },
+        held: ref.watch(
+          backgroundCardRoomProvider.select((id) => id == space.id),
+        ),
         builder: (context, hovered) => SizedBox(
           height: size + 8,
           child: Center(

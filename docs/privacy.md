@@ -25,7 +25,8 @@ longer be accurate for it.
   developer for this application to talk to; the update check reads GitHub's
   public release list, and GitHub does not pass on who asked.
 - Everything Hardline stores, it stores **locally on your computer**, in your
-  own user profile.
+  own user profile. If you switch on settings sync, an encrypted copy of your
+  settings is also kept in your account on your homeserver.
 - Hardline is not a hosted service. Whoever runs your homeserver — which may be
   you — is the party that actually processes your messages, and their privacy
   policy is the one that governs your account.
@@ -176,6 +177,7 @@ is a JSON file inside the same application data directory:
 | Key | Contents |
 |---|---|
 | `accounts_v1` | Every account signed in on this machine: user id, homeserver, cached display name and avatar, and which one is active |
+| `replaced_sessions_v1` | Only when signing in again replaced a session whose room keys could not be saved: which database it is in and its user id, to try again at the next start |
 | `last_homeserver` | The homeserver address last typed at the sign-in screen |
 | `app_theme_v1` | Selected theme, tooltip delay |
 | `theme_library_v1` | Your themes, including any you imported |
@@ -188,8 +190,8 @@ is a JSON file inside the same application data directory:
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
 | `quiet_hours_v1` | Whether quiet hours are on, their times and days |
-| `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
-| `emoji_skin_tone_v1` | The skin tone chosen in the emoji picker |
+| `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, and the **paths of the pictures on this computer** you added to `Your images`. Removing one there removes its path. The pictures themselves are not copied, uploaded or put in a theme file |
+| `emoji_skin_tone_v1` | The skin tone chosen in the emoji and reaction picker |
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
 | `media_prefs_v1` | Whether files show a preview, how large a file may be to load on its own, and the folder `Keep opened files` saves to, if you turned it on |
@@ -208,6 +210,10 @@ is a JSON file inside the same application data directory:
 | `chat_prefs_v1` | Whether drafts are kept, whether desktop notifications are shown, and whether they show message text; what the timeline shows (joins and leaves, profile changes, hidden events, 12- or 24-hour clock), how Enter sends, the formatting bar, the privacy switches (typing notices, public read receipts, online status), and whether deleted messages leave a placeholder |
 | `system_prefs_v1` | Whether closing the window keeps Hardline in the tray, and whether autostart starts it minimised |
 | `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
+| `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined, or what to sync was chosen: what it syncs, and for each setting a fingerprint and the time of its last change |
+| `settings_sync_owner_v1` | Which account the settings shared by all accounts here are synced with |
+| `settings_sync_voice_v1:<user id>` | Only after sync switched push-to-talk while no call was on: which way, to say so in the next call |
+| `settings_sync_before_v1` | Browser only: the shared settings from before sync, put back when that account signs out |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 
 **The preference store is not encrypted**, even with on-device encryption
@@ -215,7 +221,7 @@ turned on — it has to be readable before the passphrase is asked for, to draw
 the account switcher and the lock screen. Anyone who can read your files can
 therefore see which accounts are signed in here, their display names and
 homeservers, which programs you have given an overlay layout, which sites you
-trust, a proxy password if you entered one, the path of a chat background picture, and — in `home_for_you_v1` — the
+trust, a proxy password if you entered one, the paths of the pictures you added as chat backgrounds, and — in `home_for_you_v1` — the
 text of recent messages that replied to, mentioned or reacted to you, including
 messages from encrypted rooms. It holds no keys or tokens.
 
@@ -224,7 +230,8 @@ out from the database files themselves, so there is nothing in the preference
 store that could disagree with what is actually on disk.
 
 Per-person volume settings name the other person's user id and device id. They
-never leave your computer.
+leave your computer only with settings sync, encrypted (see
+[Settings sync](#settings-sync)).
 
 The account list is what lets the account switcher show a row for an account
 whose session is not currently running, which is why it holds a display name and
@@ -249,8 +256,8 @@ text) and the window position. The keys marked `<user id>` (per-person volumes,
 followed people, pinned chats, your status) go in only if you turn on
 `Include this account's settings`, and `Import…` takes them only into the same
 account. Like the preference store, the file holds no keys or tokens, but it
-does hold the overlay's program names, the sites you trust and the paths of a
-chat background picture and of `Keep opened files`.
+does hold the overlay's program names, the sites you trust and the paths of
+your chat background pictures and of `Keep opened files`.
 
 ### What is *not* stored
 
@@ -308,6 +315,10 @@ traffic. Also, when you use the matching feature:
   while, also the time the mute ends and the level to go back to, as room
   account data of type `org.hardline.timed_mute`, so any Hardline signed in to
   the account can end it on time.
+- **Emoji and reactions:** how often you picked each emoji, in a message or as
+  a reaction, for "Recent" in the picker. It is account data of type
+  `io.element.recent_emoji`, shared with Element and readable by the
+  homeserver operator.
 - **Room directory:** in "Explore public rooms", the words you search for and,
   when you browse another server, that server's name. Your homeserver then asks
   that server for its directory itself, from its own address.
@@ -327,6 +338,33 @@ visible to the room's members and the homeserver.
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include
 metadata — who is in a room, when you are active, message sizes and timing.
+
+### Settings sync
+
+Off until you switch it on in `Settings → Account → Settings sync`. Hardline
+then keeps your settings in your account's data on your homeserver, so that
+your other computers use the same ones. There is one entry for each group under
+`What to sync`, of type `org.hardline.settings_sync.<group>`.
+
+- **Included:** themes and layout, chat, privacy and call settings, sites you trust, link
+  preview lists, room directory servers, chat backgrounds other than your own pictures, pinned chats,
+  people you follow, per-person volumes and local mutes. Hotkeys, with
+  push-to-talk, only if you switch them on, and never in a browser.
+- **Never included:** microphone and speakers, text size, overlay settings, proxy,
+  update settings, and pictures, files or folder paths.
+- **Encryption:** AES-256-GCM, with keys derived from your account's
+  self-signing key. Only your verified sessions have it. The homeserver sees
+  which groups you sync, when they change and how large they are, but not what
+  is in them.
+- **Several accounts on one computer:** the settings they share are synced
+  through one of them. The others sync only pinned chats and people.
+- **Deleting:** `Synced copy → Delete…` empties the entries and switches sync off
+  on all your computers. An entry with a random id
+  (`org.hardline.settings_sync.deleted`) stays behind and tells them so; later
+  entries name that id. Each computer keeps the settings it has.
+
+Signing out in a browser also removes the synced settings from that browser and
+puts back the ones from before.
 
 ### Call servers (MatrixRTC / LiveKit)
 
@@ -450,6 +488,17 @@ a new version exists; your own system configuration updates it.
 Turning the automatic check off under `Settings → Updates` stops every request
 to GitHub except the ones you start yourself.
 
+### Push notifications (web version, only if you turn them on)
+
+Your homeserver then sends each notification to the push gateway named by the
+server you open Hardline from: the room, the sender and, for rooms that are
+not encrypted, the text. The gateway encrypts it for your browser and passes
+it to the browser maker's push service (Apple, Google, Mozilla or Microsoft),
+which sees the time, the size and your device's IP address, not the content.
+With **Show who wrote** off, the gateway only gets the ids of the room and the
+message; turning off only **Show message text** hides the text on the device,
+not from the gateway. The desktop app does not use push. See [push.md](push.md).
+
 ### Identity server (only if you invite by email)
 
 Inviting somebody by email address needs an identity server: the one your
@@ -466,7 +515,7 @@ identity server, with the room, so that it can email the invitation.
 **Report a problem** sends nothing by itself. It opens a new GitHub issue in
 your browser, filled in with what you wrote, the Hardline version and your
 operating system, for you to read and submit. The app log is never put in the
-issue; you can save it to a file and attach it yourself. Tokens, keys,
+issue; you can copy it or save it to a file and add it yourself. Tokens, keys,
 passwords and message text are taken out of it. User, room and event IDs,
 e-mail addresses, public IP addresses and the user name in file paths are
 replaced by stand-ins such as `@user-1:server-1`, the same one each time.

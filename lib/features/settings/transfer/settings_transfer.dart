@@ -41,6 +41,9 @@ import '../../updates/update_prefs.dart';
 import '../../voice/call_view_prefs.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../security_prefs.dart';
+import '../sync/settings_sync.dart';
+import '../sync/settings_sync_ui.dart';
+import '../sync/sync_items.dart';
 import '../system/system_prefs.dart';
 import '../verification/sas_display.dart';
 import '../widgets/settings_layout.dart';
@@ -81,6 +84,12 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'voice_prefs_v1': [voicePrefsProvider],
 };
 
+/// The controllers that read preference [key], account keys by prefix.
+List<ProviderOrFamily> settingReaders(String key) {
+  final colon = key.indexOf(':');
+  return _readersOf[colon < 0 ? key : key.substring(0, colon)] ?? const [];
+}
+
 /// Every key a settings file can hold has a reader above; a test checks.
 @visibleForTesting
 Set<String> get settingsWithReaders => _readersOf.keys.toSet();
@@ -92,11 +101,7 @@ void reloadSettings(
   void Function(ProviderOrFamily provider) invalidate,
 ) {
   for (final key in changedKeys) {
-    final colon = key.indexOf(':');
-    final base = colon < 0 ? key : key.substring(0, colon);
-    for (final provider in _readersOf[base] ?? const <ProviderOrFamily>[]) {
-      invalidate(provider);
-    }
+    settingReaders(key).forEach(invalidate);
   }
 }
 
@@ -130,6 +135,7 @@ Future<void> exportSettingsFile(BuildContext context) async {
       suggestedName: 'hardline-$today$kSettingsFileExtension',
     );
     if (path == null) return;
+    await providers.read(chatBackgroundsProvider.notifier).store();
     final text = encodeSettingsFile(
       providers.read(prefsProvider),
       accountUserId: options.withAccount ? userId : null,
@@ -171,11 +177,24 @@ Future<void> importSettingsFile(BuildContext context) async {
       : null;
   final go = await showDialog<bool>(
     context: context,
-    builder: (context) => _ImportDialog(otherAccount: otherAccount),
+    builder: (context) => _ImportDialog(
+      otherAccount: otherAccount,
+      synced: syncedGroupLabels(
+        providers.read(settingsSyncProvider),
+        // Not what the file leaves alone.
+        only: (group) => syncedKeysOf(group).any(
+          (key) =>
+              file.settings.containsKey(key) ||
+              file.accountUserId == userId && file.account.containsKey(key),
+        ),
+      ),
+    ),
   );
   if (go != true) return;
 
   try {
+    // It writes and shows what differs from the loaded preferences.
+    await providers.read(chatBackgroundsProvider.notifier).store();
     final result = await applySettingsFile(
       providers.read(prefsProvider),
       file,
@@ -288,7 +307,10 @@ class _ExportDialogState extends State<_ExportDialog> {
 }
 
 class _ImportDialog extends StatelessWidget {
-  const _ImportDialog({required this.otherAccount});
+  const _ImportDialog({required this.otherAccount, required this.synced});
+
+  /// What goes to other computers, see [syncedGroupLabels].
+  final String synced;
 
   /// Whose account settings the file has, when that is not this window's.
   final String? otherAccount;
@@ -298,6 +320,7 @@ class _ImportDialog extends StatelessWidget {
     final colors = context.colors;
     final other = otherAccount;
     return AlertDialog(
+      scrollable: true,
       backgroundColor: colors.floatingSurface,
       title: Text(l10n.importSettingsQuestion, style: context.text.title),
       content: ConstrainedBox(
@@ -307,6 +330,13 @@ class _ImportDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(l10n.importSettingsReplaces, style: context.text.subtitle),
+            if (synced.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                l10n.importSettingsSynced(synced),
+                style: context.text.subtitle,
+              ),
+            ],
             if (other != null) ...[
               const SizedBox(height: 10),
               Text(

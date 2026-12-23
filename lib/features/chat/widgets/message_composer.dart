@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
-import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../attachments/attachment_draft_controller.dart';
 import '../attachments/attachment_picker_source.dart';
@@ -20,6 +21,7 @@ import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
 import '../composer_format.dart';
+import '../jump_answer.dart';
 import '../location/geo.dart';
 import '../location/location_widgets.dart';
 import '../composer_insert.dart';
@@ -28,12 +30,17 @@ import '../polls/poll_block.dart';
 import '../polls/poll_draft.dart';
 import '../spellcheck/spell_check.dart';
 import '../../common/context_card.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
+import '../../notifications/push_routes.dart';
 import '../composer_target.dart';
+import '../emoji_data.dart';
+import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
+import '../markdown_format.dart';
 import '../mentions.dart';
 import '../message_drafts.dart';
 import '../timeline_controller.dart';
@@ -42,11 +49,13 @@ import '../timeline_provider.dart';
 import 'attachment_tray.dart';
 import 'paste_attachment_action.dart';
 import 'reply_preview.dart';
+import 'suggestion_card.dart';
 import '../voice_messages/voice_backends.dart';
 import '../voice_messages/voice_playback.dart';
 import '../voice_messages/voice_recorder_bar.dart';
 import '../voice_messages/voice_recording.dart';
 import '../../../l10n/l10n.dart';
+import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 
 /// The message input.
@@ -61,11 +70,19 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.roomName,
     this.threadRootId,
     this.autofocus = false,
+    this.onAutofocus,
     this.tourTarget = false,
+    this.jumpAnswers,
   });
+
+  /// Where the message list above asks for a jumped-to message to be answered.
+  final JumpAnswerLink? jumpAnswers;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   /// Whether the first-start tour points at this composer's plus: the room's
   /// own chat, not a thread, a call's chat or a search preview beside it.
@@ -81,7 +98,8 @@ class MessageComposer extends ConsumerStatefulWidget {
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
 }
 
-class _MessageComposerState extends ConsumerState<MessageComposer> {
+class _MessageComposerState extends ConsumerState<MessageComposer>
+    implements JumpAnswerHandler, LiveComposer {
   /// Where this composer's draft, target, files and poll are kept.
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
@@ -108,8 +126,40 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Null whenever the popup is closed, which is most of the time.
   ({String query, int start})? _mention;
 
+  /// The same for the `:…` of an emoji. Never open together with [_mention].
+  ({String query, int start})? _emoji;
+
   /// Which suggestion the arrow keys are on.
-  int _mentionIndex = 0;
+  int _suggestionIndex = 0;
+
+  late final _shortcodes = EmojiShortcodeFormatter(
+    controller: _controller,
+    decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
+    candidates: () => ref.read(mentionCandidatesProvider(widget.roomId)),
+    reserved: _isRoomEmoticon,
+  );
+
+  /// Whether the SDK will send [name] in [text] as an emoticon of the room's
+  /// packs, which it does in commands and in the caption of several files.
+  /// Files can still be added while the text is typed.
+  bool _isRoomEmoticon(String text, String name, {required bool sending}) {
+    if (_editing) return false;
+    final command = text.startsWith('/') && !text.startsWith('//');
+    if (command) {
+      if (!markdownCommand.hasMatch(text)) return false;
+    } else if (sending &&
+        ref.read(roomAttachmentsProvider(_scope)).length < 2) {
+      return false;
+    }
+    final packs = ref
+        .read(clientProvider)
+        .getRoomById(widget.roomId)
+        ?.getImagePacksFlat(ImagePackUsage.emoticon);
+    return packs?.values.any((pack) => pack.containsKey(name)) ?? false;
+  }
+
+  /// The emoji names kept as text in [_stashedDraft].
+  Set<String> _stashedNames = {};
 
   /// What was in the box before an edit replaced it, given back when the edit
   /// is sent or abandoned. Starting an edit must not cost a half-written
@@ -119,6 +169,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   @override
   void initState() {
     super.initState();
+    widget.jumpAnswers?.attach(this);
+    _live.all.add(this);
+    windowViewId;
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -141,6 +194,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // The floating card's send button and note depend on whether there is
     // text; rebuild when that flips, not on every keystroke.
     _controller.addListener(() {
+      // The caret can leave what is being completed without a change to the text.
+      if (_mention != null || _emoji != null) _refreshSuggestions();
       final hasText = _controller.text.trim().isNotEmpty;
       if (hasText != _hadText && mounted) setState(() => _hadText = hasText);
     });
@@ -149,26 +204,101 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // else is not typing, and the badge would otherwise stand until the
     // server's own timeout.
     _focus.addListener(() {
-      if (!_focus.hasFocus) unawaited(_typing?.stop());
+      if (_focus.hasFocus) {
+        if (_closedByBlur) _refreshSuggestions();
+        _closedByBlur = false;
+        return;
+      }
+      unawaited(_typing?.stop());
+      // Its keys go elsewhere now, and a poll above needs the room. Back from
+      // another window, the list opens again.
+      if (mounted && (_mention != null || _emoji != null)) {
+        _closeSuggestions();
+        _closedByBlur = true;
+      }
     });
+    // The field's own autofocus gives way to whatever has the focus already,
+    // such as the room's composer when a thread opens beside it.
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (onTop) _focus.requestFocus();
+        widget.onAutofocus?.call();
+      });
+    }
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
     // room's draft into the next.
     final draft = ref.read(roomDraftProvider(_scope));
+    final names = ref.read(keptEmojiNamesProvider)[_scope];
     final target = ref.read(composerTargetProvider(_scope));
     if (target is EditTarget) {
       // Came back mid-edit: the box holds the message being edited, and the
       // draft waits until the edit is done.
       _stashedDraft = draft;
+      _stashedNames = {...?names};
       _setText(target.text);
     } else if (draft.isNotEmpty) {
+      _shortcodes.kept = {...?names};
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
   }
 
+  /// Kept for [dispose], which may not use `ref` any more.
+  late final _live = ref.read(liveComposersProvider);
+
+  @override
+  String get scope => _scope;
+
+  @override
+  bool get hasUnsent => _controller.text.trim().isNotEmpty || _voice.isActive;
+
+  @override
+  bool get focused => _focus.hasFocus;
+
+  @override
+  void answer(Event? event) {
+    if (!onTop) return;
+    // The text field comes back from behind the note that recording failed.
+    _voice.dismissError();
+    answerIn(ref, _scope, event);
+    _focus.requestFocus();
+  }
+
+  @override
+  late final int? windowViewId = ChatWindowScope.viewIdOf(context);
+
+  @override
+  bool get closing => !(_route?.isActive ?? true);
+
+  /// Whether nothing, such as a dialog, lies over the page this is on.
+  bool get onTop => _route?.isCurrent ?? true;
+
+  /// Kept, because [onTop] is also asked while this is being taken down.
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
+
+  /// Whether leaving the room would lose something: a draft is kept, unless
+  /// the settings say otherwise, but neither an edit nor a recording, nor
+  /// what is being got ready to send.
+  bool get _unsaved {
+    if (_recordingVoice || _sending) return true;
+    var draft = _controller.text;
+    if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
+      if (_controller.text != text) return true;
+      draft = _stashedDraft ?? '';
+    }
+    return draft.trim().isNotEmpty && !ref.read(chatPrefsProvider).keepDrafts;
+  }
 
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
@@ -181,20 +311,25 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Swaps the box's contents as an edit starts or ends.
   void _onTargetChanged(ComposerTarget? previous, ComposerTarget? next) {
     if (next is EditTarget && next != previous) {
-      if (previous is! EditTarget) _stashedDraft = _controller.text;
+      if (previous is! EditTarget) {
+        _stashedDraft = _controller.text;
+        _stashedNames = _shortcodes.kept;
+      }
+      _shortcodes.kept = {};
       _setText(next.text);
+      _refreshSuggestions();
     } else if (previous is EditTarget && next is! EditTarget) {
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
+      _shortcodes.kept = _stashedNames;
       _setText(draft);
-      if (ref.read(chatPrefsProvider).keepDrafts) {
-        ref.read(messageDraftsProvider.notifier).set(_scope, draft);
-      }
+      _refreshSuggestions();
+      _keepDraft(draft);
     }
-    _refreshMention();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
-    if (next != null && next != previous) _focus.requestFocus();
+    // A preview on its way out must not take it, though.
+    if (next != null && next != previous && onTop) _focus.requestFocus();
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild
@@ -206,11 +341,27 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   @override
   void dispose() {
+    widget.jumpAnswers?.detach(this);
+    _live.all.remove(this);
     _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Follows what another composer with the same draft, such as the search
+  /// preview's, has typed or sent. Its text would otherwise be there unseen.
+  void _onDraftChanged(String? previous, String next) {
+    if (!mounted || !ref.read(chatPrefsProvider).keepDrafts) return;
+    if (_editing) {
+      if (_stashedDraft == (previous ?? '')) _stashedDraft = next;
+    } else if (_controller.text == (previous ?? '') &&
+        _controller.text != next) {
+      _setText(next);
+      // It pointed into the old text.
+      if (_mention != null) setState(() => _mention = null);
+    }
   }
 
   /// Records the draft, so it survives this widget being taken down.
@@ -220,12 +371,22 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
   void _onChanged(String text) {
+    _live.touches++;
     _typing?.onChanged(text);
-    _refreshMention();
+    _refreshSuggestions();
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
-    if (!ref.read(chatPrefsProvider).keepDrafts) return;
-    ref.read(messageDraftsProvider.notifier).set(_scope, text);
+    _keepDraft(text);
+  }
+
+  void _keepDraft(String text) {
+    final drafts = ref.read(messageDraftsProvider.notifier);
+    // One from before the setting was switched off on another computer is
+    // still there. It must not come back once it was changed or deleted.
+    if (ref.read(chatPrefsProvider).keepDrafts || drafts.hasDraft(_scope)) {
+      drafts.set(_scope, text);
+      ref.read(keptEmojiNamesProvider)[_scope] = {..._shortcodes.kept};
+    }
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -252,13 +413,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   Future<void> _send() async {
     if (_sending) return;
+    _live.touches++;
 
     final text = _controller.text;
     final attachments = ref.read(roomAttachmentsProvider(_scope));
     final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
-      await _sendEdit(target, text);
+      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
       return;
     }
 
@@ -269,9 +431,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Nor send half a poll.
     if (poll != null && !poll.isComplete) return;
 
+    final finished = _shortcodes.finish(text);
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
+    _refreshSuggestions();
     ref.read(messageDraftsProvider.notifier).clear(_scope);
     // Before the send rather than after: the message arriving is itself proof
     // the typing stopped, and waiting for the round trip leaves the badge up
@@ -297,13 +461,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
       if (attachments.isEmpty) {
         await controller.send(
-          text,
+          finished,
           candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
       } else {
-        await _sendAttachments(controller, attachments, text, inReplyTo);
+        await _sendAttachments(controller, attachments, finished, inReplyTo);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -363,6 +527,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   void _sendVoiceDraft(VoiceDraft draft) {
+    _live.touches++;
     if (!mounted) return;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -387,7 +552,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     List<PendingAttachment> attachments,
     String caption,
     Event? inReplyTo,
-  ) async {
+  ) => Transfers.instance.sending(() async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -420,7 +585,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         threadRootId: widget.threadRootId,
       ),
     );
-  }
+  });
 
   Future<void> _pickFiles({bool media = false}) async {
     final picked = await pickAttachments(media: media);
@@ -435,49 +600,146 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     return stageIncoming(ref, roomId: _scope, incoming: found);
   }
 
-  /// Recomputes the completion from the caret, and closes it when there is no
-  /// `@` run under it.
-  void _refreshMention() {
+  /// Recomputes the completion from the caret, and closes it when there is
+  /// neither an `@` nor a `:` run under it.
+  void _refreshSuggestions() {
     final selection = _controller.selection;
     // A range selection is not a caret, and completing into one would replace
     // text somebody had deliberately highlighted.
-    final query = selection.isCollapsed
-        ? mentionQuery(_controller.text, selection.baseOffset)
-        : null;
+    final caret = selection.isCollapsed ? selection.baseOffset : -1;
+    final mention = mentionQuery(_controller.text, caret);
+    var emoji = mention == null ? emojiQuery(_controller.text, caret) : null;
+    // A name can have a `:…` of its own in it.
+    if (emoji != null &&
+        isTypingMention(
+          _controller.text,
+          caret,
+          ref.read(mentionCandidatesProvider(widget.roomId)),
+        )) {
+      emoji = null;
+    }
 
-    if (query == _mention) return;
+    if (mention == _mention && emoji == _emoji) return;
     setState(() {
-      _mention = query;
-      _mentionIndex = 0;
+      _mention = mention;
+      _emoji = emoji;
+      _suggestionIndex = 0;
     });
   }
 
-  List<MentionCandidate> get _suggestions {
+  void _moveSuggestion(int by) {
+    final count = _suggestions.length;
+    setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
+  }
+
+  /// Whether the list was open when the text field lost the focus.
+  bool _closedByBlur = false;
+
+  final _listKey = GlobalKey();
+
+  /// Whether the list is open and has room for a row at least. Without one,
+  /// Enter would pick something nobody sees.
+  bool get _listInSight {
+    if (_suggestions.isEmpty) return false;
+    final list = _listKey.currentContext?.findRenderObject();
+    if (list is! RenderBox || !list.hasSize) return true;
+    return list.size.height >= (_emoji == null ? 44 : 70);
+  }
+
+  void _closeSuggestions() => setState(() {
+    _mention = null;
+    _emoji = null;
+  });
+
+  List<Suggestion> get _suggestions {
+    // A phone's keyboard leaves room for no more, and a low window has little
+    // above the composer.
+    final limit = isPhoneLayout(context)
+        ? 4
+        : ((MediaQuery.sizeOf(context).height - 460) / 36).floor().clamp(3, 8);
+    if (_mention case final mention?) {
+      return [
+        for (final person in rankMentions(
+          ref.read(mentionCandidatesProvider(widget.roomId)),
+          mention.query,
+          limit: limit,
+        ))
+          Suggestion(
+            leading: MxAvatar(
+              name: person.displayName,
+              seed: person.userId,
+              mxcUri: person.avatarMxc,
+              size: Suggestion.leadingWidth,
+            ),
+            title: TextSpan(text: person.displayName),
+            // The id as well as the name, for the same reason the profile
+            // dialog shows it: two people can share a display name, and
+            // picking the wrong one is silent.
+            detail: person.userId,
+            onPick: () => _acceptMention(person),
+          ),
+      ];
+    }
+    if (_emoji case final emoji?) {
+      final tone = ref.read(skinToneProvider);
+      return [
+        for (final found in suggestEmoji(emoji.query, limit: limit))
+          Suggestion(
+            key: Key('emoji_suggestion_${found.name}'),
+            leading: Text(
+              withSkinTone(found.emoji, tone),
+              style: const TextStyle(fontSize: 18, height: 1.2),
+              textScaler: TextScaler.noScaling,
+            ),
+            title: highlightMatch(
+              ':${found.name}:',
+              start: found.name.indexOf(emoji.query) + 1,
+              length: emoji.query.length,
+            ),
+            detail: found.others.isEmpty
+                ? null
+                : found.others.map((name) => ':$name:').join(' '),
+            onPick: () => _acceptEmoji(withSkinTone(found.emoji, tone)),
+          ),
+      ];
+    }
+    return const [];
+  }
+
+  void _acceptMention(MentionCandidate candidate) {
     final mention = _mention;
-    if (mention == null) return const [];
-    return rankMentions(
-      ref.read(mentionCandidatesProvider(widget.roomId)),
-      mention.query,
+    if (mention == null) return;
+    _complete(
+      applyMention(
+        text: _controller.text,
+        start: mention.start,
+        cursor: mention.start + 1 + mention.query.length,
+        candidate: candidate,
+      ),
     );
   }
 
-  void _accept(MentionCandidate candidate) {
-    final mention = _mention;
-    if (mention == null) return;
-
-    final result = applyMention(
-      text: _controller.text,
-      start: mention.start,
-      cursor: _controller.selection.baseOffset,
-      candidate: candidate,
+  void _acceptEmoji(String emoji) {
+    final query = _emoji;
+    if (query == null) return;
+    _complete(
+      applyEmoji(
+        text: _controller.text,
+        start: query.start,
+        cursor: query.start + 1 + query.query.length,
+        emoji: emoji,
+      ),
     );
+  }
 
+  void _complete(({String text, int cursor}) result) {
     _controller.value = TextEditingValue(
       text: result.text,
       selection: TextSelection.collapsed(offset: result.cursor),
     );
-    setState(() => _mention = null);
+    _closeSuggestions();
     _onChanged(result.text);
+    _focus.requestFocus();
   }
 
   /// A line break at the cursor, replacing any selection.
@@ -507,7 +769,31 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _focus.requestFocus();
   }
 
+  /// The key that picked from the list, for as long as it is held down.
+  LogicalKeyboardKey? _pickedWith;
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyRepeatEvent && event.logicalKey == _pickedWith) {
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent || event.logicalKey == _pickedWith) {
+      _pickedWith = null;
+    }
+    // A key held down goes on moving through the list, and must not reach the
+    // text behind it.
+    if (event is KeyRepeatEvent && _listInSight) {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowDown:
+          _moveSuggestion(1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp:
+          _moveSuggestion(-1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter:
+        case LogicalKeyboardKey.tab:
+          return KeyEventResult.handled;
+      }
+    }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
     final keyboard = HardwareKeyboard.instance;
@@ -526,28 +812,29 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
-    final suggestions = _mention == null
-        ? const <MentionCandidate>[]
-        : _suggestions;
-    if (suggestions.isNotEmpty) {
+    final suggestions = _suggestions;
+    if (suggestions.isNotEmpty &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeSuggestions();
+      return KeyEventResult.handled;
+    }
+    if (_listInSight) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.tab:
-        case LogicalKeyboardKey.enter:
-          _accept(suggestions[_mentionIndex.clamp(0, suggestions.length - 1)]);
+        // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
+        case LogicalKeyboardKey.enter
+            when !keyboard.isShiftPressed &&
+                !keyboard.isControlPressed &&
+                !keyboard.isMetaPressed:
+          _pickedWith = event.logicalKey;
+          suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
+              .onPick();
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowDown:
-          setState(
-            () => _mentionIndex = (_mentionIndex + 1) % suggestions.length,
-          );
+          _moveSuggestion(1);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowUp:
-          setState(
-            () => _mentionIndex =
-                (_mentionIndex - 1 + suggestions.length) % suggestions.length,
-          );
-          return KeyEventResult.handled;
-        case LogicalKeyboardKey.escape:
-          setState(() => _mention = null);
+          _moveSuggestion(-1);
           return KeyEventResult.handled;
       }
     }
@@ -586,20 +873,22 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final attachments = ref.watch(roomAttachmentsProvider(_scope));
     final blocked = attachments.any((attachment) => !attachment.isValid);
 
-    final suggestions = _mention == null
-        ? const <MentionCandidate>[]
-        : _suggestions;
+    final suggestions = _suggestions;
 
     final target = ref.watch(composerTargetProvider(_scope));
     ref.listen<ComposerTarget?>(
       composerTargetProvider(_scope),
       _onTargetChanged,
     );
+    ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    return _floatingCard(context, target, suggestions, attachments, blocked);
+    return UnsavedInput(
+      unsaved: () => _unsaved,
+      child: _floatingCard(context, target, suggestions, attachments, blocked),
+    );
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {
@@ -628,6 +917,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           focusNode: _focus,
           autofocus: widget.autofocus,
           onChanged: _onChanged,
+          inputFormatters: [_shortcodes],
           style: context.text.inputText,
           maxLines: 8,
           minLines: 1,
@@ -663,7 +953,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   Widget _floatingCard(
     BuildContext context,
     ComposerTarget? target,
-    List<MentionCandidate> suggestions,
+    List<Suggestion> suggestions,
     List<PendingAttachment> attachments,
     bool blocked,
   ) {
@@ -706,130 +996,196 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         !pollUnfinished &&
         (hasText || attachments.isNotEmpty || poll != null);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (suggestions.isNotEmpty)
-          _MentionList(
-            suggestions: suggestions,
-            selected: _mentionIndex.clamp(0, suggestions.length - 1),
-            onPick: _accept,
-          ),
-        FloatingCard(
-          key: const Key('composer_card'),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (target != null)
-                ComposerTargetBlock(
-                  target: target,
-                  onCancel: () =>
-                      ref.read(composerTargetsProvider.notifier).clear(_scope),
-                ),
-              if (poll != null && target is! EditTarget)
-                PollBlock(roomId: _scope),
-              if (attachments.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                  child: AttachmentTray(roomId: _scope, bare: true),
-                ),
-              if (note != null) ComposerSendNote(text: note),
-              if (showBar)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                  child: FormattingBar(onFormat: _format),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _recordingVoice
-                      ? VoiceRecorderBar(
-                          recording: _voice,
-                          onSend: () => unawaited(_stopAndSendVoice()),
-                          sendButton: (onPressed) => ComposerSendButton(
-                            tooltip: l10n.sendVoiceMessage,
-                            onPressed: onPressed,
-                          ),
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          spacing: 6,
-                          children: [
-                            Builder(
-                              builder: (buttonContext) {
-                                final add = ComposerIconButton(
-                                  key: const Key('composer_add'),
-                                  icon: Icons.add,
-                                  tooltip: l10n.add,
-                                  selected: _addMenuOpen,
-                                  turns: _addMenuOpen ? 0.125 : 0,
-                                  onPressed: _sending || target is EditTarget
-                                      ? null
-                                      : () => _openAddMenu(buttonContext),
-                                );
-                                return widget.tourTarget
-                                    ? TourTarget(
-                                        step: TourStep.attach,
-                                        child: add,
-                                      )
-                                    : add;
-                              },
-                            ),
-                            Expanded(child: _textField(context, colors, hint)),
-                            ComposerIconButton(
-                              key: const Key('composer_formatting'),
-                              icon: Icons.text_format,
-                              tooltip: showBar
-                                  ? l10n.hideFormatting
-                                  : l10n.showFormatting,
-                              selected: showBar,
-                              onPressed: _toggleFormattingBar,
-                            ),
-                            Builder(
-                              builder: (buttonContext) => ComposerIconButton(
-                                key: const Key('composer_emoji'),
-                                icon: Icons.sentiment_satisfied_alt_outlined,
-                                tooltip: l10n.emojiStickers,
-                                selected: _emojiOpen,
-                                onPressed: () => _openEmoji(buttonContext),
-                              ),
-                            ),
-                            // Instead of a send button with nothing to send, as in
-                            // most chat clients: the microphone is offered only
-                            // while the box is empty.
-                            if (canRecordVoiceMessages &&
-                                !hasText &&
-                                attachments.isEmpty &&
-                                poll == null &&
-                                target is! EditTarget)
-                              ComposerIconButton(
-                                key: const Key('composer_voice'),
-                                icon: Icons.mic_none_rounded,
-                                tooltip: l10n.recordVoiceMessage,
-                                onPressed: _sending
-                                    ? null
-                                    : () => unawaited(_startVoice()),
-                              ),
-                            ComposerSendButton(
-                              sending: _sending,
-                              tooltip: blocked
-                                  ? l10n.removeFilesServerWill
-                                  : pollUnfinished
-                                  ? l10n.pollNeedsQuestionTwo
-                                  : l10n.send,
-                              onPressed: canSend ? _send : null,
-                            ),
-                          ],
-                        ),
+    final above = [
+      if (target != null)
+        ComposerTargetBlock(
+          target: target,
+          onCancel: () =>
+              ref.read(composerTargetsProvider.notifier).clear(_scope),
+        ),
+      if (poll != null && target is! EditTarget) PollBlock(roomId: _scope),
+      if (attachments.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+          child: AttachmentTray(roomId: _scope, bare: true),
+        ),
+    ];
+    final field = _textField(context, colors, hint);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        // Leaves the list some room beside a text of full height.
+        final maxAbove = suggestions.isEmpty
+            ? double.infinity
+            : math.max(96.0, height - 360);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (suggestions.isNotEmpty)
+              // Gives way, and scrolls, where the composer's height is limited.
+              Flexible(
+                key: _listKey,
+                child: SuggestionCard(
+                  key: const Key('composer_suggestions'),
+                  header: _emoji == null ? null : l10n.emoji,
+                  suggestions: suggestions,
+                  selected: _suggestionIndex.clamp(0, suggestions.length - 1),
                 ),
               ),
-            ],
-          ),
-        ),
-      ],
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: FloatingCard(
+                key: const Key('composer_card'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Scrolls where the card would outgrow its room, so that the text
+                    // field stays in sight.
+                    if (above.isNotEmpty)
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxAbove),
+                          child: SingleChildScrollView(
+                            primary: false,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: above,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: height),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (note != null) ComposerSendNote(text: note),
+                          if (showBar)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                              child: FormattingBar(onFormat: _format),
+                            ),
+                          // A long text scrolls before it is cut off.
+                          Flexible(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 54),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: _recordingVoice
+                                    ? VoiceRecorderBar(
+                                        recording: _voice,
+                                        onSend: () =>
+                                            unawaited(_stopAndSendVoice()),
+                                        sendButton: (onPressed) =>
+                                            ComposerSendButton(
+                                              tooltip: l10n.sendVoiceMessage,
+                                              onPressed: onPressed,
+                                            ),
+                                      )
+                                    : Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        spacing: 6,
+                                        children: [
+                                          Builder(
+                                            builder: (buttonContext) {
+                                              final add = ComposerIconButton(
+                                                key: const Key('composer_add'),
+                                                icon: Icons.add,
+                                                tooltip: l10n.add,
+                                                selected: _addMenuOpen,
+                                                turns: _addMenuOpen ? 0.125 : 0,
+                                                onPressed:
+                                                    _sending ||
+                                                        target is EditTarget
+                                                    ? null
+                                                    : () => _openAddMenu(
+                                                        buttonContext,
+                                                      ),
+                                              );
+                                              return widget.tourTarget
+                                                  ? TourTarget(
+                                                      step: TourStep.attach,
+                                                      child: add,
+                                                    )
+                                                  : add;
+                                            },
+                                          ),
+                                          Expanded(child: field),
+                                          ComposerIconButton(
+                                            key: const Key(
+                                              'composer_formatting',
+                                            ),
+                                            icon: Icons.text_format,
+                                            tooltip: showBar
+                                                ? l10n.hideFormatting
+                                                : l10n.showFormatting,
+                                            selected: showBar,
+                                            onPressed: _toggleFormattingBar,
+                                          ),
+                                          Builder(
+                                            builder: (buttonContext) =>
+                                                ComposerIconButton(
+                                                  key: const Key(
+                                                    'composer_emoji',
+                                                  ),
+                                                  icon: Icons
+                                                      .sentiment_satisfied_alt_outlined,
+                                                  tooltip: l10n.emojiStickers,
+                                                  selected: _emojiOpen,
+                                                  onPressed: () =>
+                                                      _openEmoji(buttonContext),
+                                                ),
+                                          ),
+                                          // Instead of a send button with nothing to send, as in
+                                          // most chat clients: the microphone is offered only
+                                          // while the box is empty.
+                                          if (canRecordVoiceMessages &&
+                                              !hasText &&
+                                              attachments.isEmpty &&
+                                              poll == null &&
+                                              target is! EditTarget)
+                                            ComposerIconButton(
+                                              key: const Key('composer_voice'),
+                                              icon: Icons.mic_none_rounded,
+                                              tooltip: l10n.recordVoiceMessage,
+                                              onPressed: _sending
+                                                  ? null
+                                                  : () => unawaited(
+                                                      _startVoice(),
+                                                    ),
+                                            ),
+                                          ComposerSendButton(
+                                            sending: _sending,
+                                            tooltip: blocked
+                                                ? l10n.removeFilesServerWill
+                                                : pollUnfinished
+                                                ? l10n.pollNeedsQuestionTwo
+                                                : l10n.send,
+                                            onPressed: canSend ? _send : null,
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -863,6 +1219,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
+    _live.touches++;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -931,6 +1288,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _shareLocation() async {
+    _live.touches++;
     final picked = await askForLocation(context);
     if (picked == null || !mounted) return;
     // Into the thread and as the reply, like everything else sent from here.
@@ -965,90 +1323,5 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final text = data?.text;
     if (!mounted || text == null || text.isEmpty) return;
     _insert(text);
-  }
-}
-
-/// The `@` completion, drawn above the composer.
-///
-/// Keyboard-first: the arrow keys move the highlight and Tab or Enter accepts,
-/// which is what people type without being told. Clicking works too, for the
-/// people who look.
-class _MentionList extends StatelessWidget {
-  const _MentionList({
-    required this.suggestions,
-    required this.selected,
-    required this.onPick,
-  });
-
-  final List<MentionCandidate> suggestions;
-  final int selected;
-  final ValueChanged<MentionCandidate> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      decoration: BoxDecoration(
-        color: colors.floatingSurface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.divider),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, candidate) in suggestions.indexed)
-            Hoverable(
-              onTap: () => onPick(candidate),
-              builder: (context, hovered) => Container(
-                color: index == selected
-                    ? colors.cardSelected
-                    : hovered
-                    ? colors.listItemHover
-                    : Colors.transparent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  children: [
-                    MxAvatar(
-                      name: candidate.displayName,
-                      seed: candidate.userId,
-                      mxcUri: candidate.avatarMxc,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        candidate.displayName,
-                        style: context.text.messageBody,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // The id as well as the name, for the same reason the
-                    // profile dialog shows it: two people can share a display
-                    // name, and picking the wrong one is silent.
-                    Flexible(
-                      child: Text(
-                        candidate.userId,
-                        style: context.text.timestamp,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
   }
 }

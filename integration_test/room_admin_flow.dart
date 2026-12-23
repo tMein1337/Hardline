@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
@@ -94,9 +95,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the three pages fit the window and can be turned', (
-    tester,
-  ) async {
+  testWidgets('the pages fit the window and can be turned', (tester) async {
     client.addRoom(
       _room,
       name: 'Lobby',
@@ -110,6 +109,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.enterText(find.byKey(const Key('room_manage_name')), 'Foyer');
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('room_manage_save')));
     await sent(tester, 'state $_room m.room.name');
 
@@ -127,8 +127,13 @@ void main() {
     await tester.tap(find.text('Permissions'));
     await tester.pumpAndSettle();
     final row = find.byKey(const Key('room_permission_invite'));
+    await tester.tap(find.descendant(of: row, matching: find.text('Member')));
+    await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: row, matching: find.text('Moderator')),
+      find.descendant(
+        of: find.byType(ContextMenuCard),
+        matching: find.text('Moderator'),
+      ),
     );
     await sent(tester, 'state $_room m.room.power_levels');
     expect(
@@ -184,7 +189,7 @@ void main() {
     client.addRoom('!work:example.org', name: 'Work', space: true);
     client.child(_space, '!mc:example.org');
 
-    await pump(tester, const Row(children: [SpaceDock(fitContent: false)]));
+    await pump(tester, const Row(children: [SpaceDock()]));
 
     Finder tile(String id) => find.byKey(Key('dock_$id'));
     expect(tile(_space), findsOneWidget);

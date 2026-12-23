@@ -512,7 +512,7 @@ List<String>? Function() _openDatabases = () => null;
 /// [announceOpenDatabases].
 Future<void> startSessionWorker(
   List<String>? Function() openDatabases, {
-  required void Function(String database) gone,
+  required void Function(String database, {required bool expired}) gone,
 }) async {
   _openDatabases = openDatabases;
   final workers = _serviceWorkers;
@@ -525,7 +525,7 @@ Future<void> startSessionWorker(
         if (data is! Map) return;
         if (data['type'] == 'who') announceOpenDatabases();
         if (data case {'type': 'gone', 'database': final String database}) {
-          gone(database);
+          gone(database, expired: data['expired'] == true);
         }
       }).toJS,
     );

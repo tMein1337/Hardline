@@ -92,14 +92,50 @@ individual rule below.
 - **Widgets never name a colour, a size or a font directly.** They read roles
   through `context.colors`, `context.metrics` and `context.text`.
   `lib/theme/palettes.dart` is the only file allowed to contain hex literals.
+- **One look for unread.** New messages are a number (`UnreadBadge`); a chat
+  only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
+  the right one.
+- **Suggestions while typing are a `SuggestionCard`**, as for `@` and `:name:`.
+  A panel with a message composer at the bottom is laid out by
+  `MessagesAndComposer`, so that the text field stays in view when the panel is
+  low.
+- **A field that sends messages turns `:name:` into emoji** with
+  `EmojiShortcodeFormatter`, and calls its `finish` before sending for names
+  that were pasted.
+- **Corners come from the theme**, through `context.shapes`. A dialog, text field
+  or filled button needs no shape of its own: the app theme already gives it
+  the card or row radius. A dialog whose content runs to the edge sets
+  `clipBehavior: Clip.antiAlias`.
+- **Asking for one line of text** is `promptForText`. Pass `validate` when an
+  entry can be wrong: the dialog stays open and shows why under the field.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+  A card about somebody in a call starts with `CallPersonHeader` and uses
+  `CallVolumeRow` for volumes.
+- **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
+  its rows, fields and radio lists come from
+  `features/settings/widgets/settings_dialog.dart`. Use `Notices` for a message
+  that arrives after a wait, so that a page over the whole window shows it too.
+- **A right-click inside a message goes through `RightClickRegion`**
+  (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
+  the message's own menu. What the hover bar offers belongs in that menu too.
+- **A chat can be unread without a count.** One marked unread by hand has no
+  new messages: check `RoomListItem.hasUnread`, not `notificationCount`, and
+  show a `MarkedUnreadDot` where the `UnreadBadge` would be.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
   motion is not, and will be rejected regardless of how well it is implemented.
+- **Settings text stays short.** One sentence goes under the title as
+  `subtitle`; anything longer goes in `details`, which folds behind "More".
+  Whatever else folds in the settings is a `SettingsMore`, so that it all looks
+  the same.
 - **English**, to match the existing comments.
+- **A settings preview that must stay in view is pinned by `SettingsPane`.**
+  `pinAsideFrom` keeps the second column still while the first one scrolls;
+  `pinnedCard` is its stand-in at the top where there is one column. Without
+  them the aside scrolls along. Appearance is the example.
 - Prefer a **small, focused pull request** with a message that says why.
 
 ## Interface design changes

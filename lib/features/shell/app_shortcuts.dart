@@ -7,15 +7,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../accounts/account_actions.dart';
 import '../phone/phone_layout.dart';
 import '../search/search_card.dart';
 import '../search/search_prefs.dart';
 import '../search/search_query.dart';
+import '../voice/call_controller_provider.dart';
+import '../voice/floating/pip_card.dart';
+import '../voice/floating/side_call.dart';
 import 'recent_rooms.dart';
 import 'room_navigation.dart';
 import 'chat_windows.dart';
+import '../chat/jump_answer.dart';
 import 'floating/first_start_tour.dart';
 import 'selection_providers.dart';
+import 'split_view.dart';
 import 'shortcuts_overview.dart';
 
 /// The app's own chords (Settings › Hotkeys › In the app), in both layouts.
@@ -34,6 +40,22 @@ class AppShortcuts extends ConsumerStatefulWidget {
   @override
   ConsumerState<AppShortcuts> createState() => _AppShortcutsState();
 }
+
+/// Every room whose chat is open somewhere: in the main window, in a window
+/// of its own, or next to its call.
+final _shownRoomIdsProvider = Provider<Set<String>>((ref) {
+  final call = ref.watch(callControllerProvider);
+  ref.watch(callStatusTickProvider);
+  final beside =
+      ref.watch(callOnStageProvider) && ref.watch(sideChatShownProvider)
+      ? call.roomId
+      : null;
+  return {
+    ...ref.watch(visibleRoomIdsProvider),
+    ...ref.watch(roomsInWindowsProvider),
+    ?beside,
+  };
+});
 
 class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   @override
@@ -71,6 +93,8 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       return false;
     }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    // Signing out: what is under the splash is about to go.
+    if (ref.read(accountActionsProvider).busy) return false;
     // Under the first-start tour's mask nothing changes, by keyboard either.
     // The phone layout never shows the tour, even with a step still set.
     // Taken all the same: a browser would run its own Ctrl+K.
@@ -107,6 +131,13 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
 
   @override
   Widget build(BuildContext context) {
+    // A reply only a jump suggested ends with leaving the room.
+    ref.listen(_shownRoomIdsProvider, (before, now) {
+      for (final roomId in (before ?? const <String>{}).difference(now)) {
+        // What the composer holds goes with it, but for a stored draft.
+        endSuggestions(ref, roomId, rebuilt: true);
+      }
+    });
     ref.listen(selectedRoomIdProvider, (_, roomId) {
       if (roomId != null) ref.read(recentRoomsProvider.notifier).visit(roomId);
     });
