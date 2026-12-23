@@ -36,6 +36,7 @@ class _BusyProfile extends ProfileController {
 Future<ProviderContainer> _pumpPane(
   WidgetTester tester, {
   List<dynamic> overrides = const [],
+  Profile? Function()? profile,
 }) async {
   tester.view.physicalSize = const Size(1300, 1400);
   tester.view.devicePixelRatio = 1;
@@ -48,7 +49,9 @@ Future<ProviderContainer> _pumpPane(
       prefsProvider.overrideWithValue(prefs),
       clientProvider.overrideWithValue(client),
       ownProfileProvider.overrideWith(
-        (ref) async => Profile(userId: client.userID!, displayName: 'Kai'),
+        (ref) async => profile == null
+            ? Profile(userId: client.userID!, displayName: 'Kai')
+            : profile(),
       ),
       activeClientProvider.overrideWith(
         () => _FixedActiveClient(
@@ -115,6 +118,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account_unsaved')), findsNothing);
     expect(find.text('Asleep'), findsWidgets);
+  });
+
+  testWidgets('a profile that cannot be had leaves the name', (tester) async {
+    Profile? profile = Profile(userId: '@kai:x', displayName: 'Kai');
+    final container = await _pumpPane(tester, profile: () => profile);
+    await tester.pumpAndSettle();
+    profile = null;
+    container.invalidate(ownProfileProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Kai'), findsWidgets);
+    expect(find.byKey(const Key('account_unsaved')), findsNothing);
+    profile = Profile(userId: '@kai:x', displayName: 'Kay');
+    container.invalidate(ownProfileProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Kay'), findsWidgets);
+    expect(find.byKey(const Key('account_unsaved')), findsNothing);
   });
 
   testWidgets('Save waits while a picture is still uploading', (tester) async {

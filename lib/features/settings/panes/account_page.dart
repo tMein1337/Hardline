@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Profile;
 
 import '../../phone/phone_layout.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -74,8 +75,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   void _changed() => setState(() => _saved = false);
 
-  String get _savedName =>
-      ref.read(ownProfileProvider).value?.displayName ?? '';
+  /// As last heard: a profile that could not be had says nothing of it.
+  String _savedName = '';
 
   void _reset() {
     final status = ref.read(ownStatusProvider);
@@ -126,18 +127,19 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     }
   }
 
-  void _followName(String? before, String? now) {
-    if (!_loaded || before == now) return;
-    if (_name.text.trim() == (before ?? '').trim()) _name.text = now ?? '';
+  void _followName(Profile? now) {
+    if (now == null) return;
+    final before = _savedName;
+    final name = now.displayName ?? '';
+    if (name == before) return;
+    setState(() => _savedName = name);
+    if (_loaded && _name.text.trim() == before.trim()) _name.text = name;
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen(ownStatusProvider, _follow);
-    ref.listen<String?>(
-      ownProfileProvider.select((profile) => profile.value?.displayName),
-      _followName,
-    );
+    ref.listen(ownProfileProvider, (_, now) => _followName(now.value));
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final status = ref.watch(ownStatusProvider);
@@ -145,6 +147,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final colors = context.colors;
     if (!_loaded && profile != null) {
       _loaded = true;
+      _savedName = profile.displayName ?? '';
       _reset();
     }
     _kind ??= status.kind;
