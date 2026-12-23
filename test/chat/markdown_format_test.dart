@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/markdown_format.dart';
 import 'package:hardline/features/chat/matrix_html.dart';
@@ -101,12 +103,123 @@ void main() {
       );
     });
 
-    test('rules, footnotes, spoilers and emoji shortcodes', () {
+    test('rules, footnotes and spoilers', () {
       expect(md('---'), '<hr>');
       expect(md('a[^1]\n\n[^1]: note'), contains('<sup>1</sup>'));
       expect(md('a[^1]\n\n[^1]: note'), isNot(contains('#fn')));
       expect(md('||secret||'), '<span data-mx-spoiler="">secret</span>');
-      expect(md(':rocket:'), '🚀');
+    });
+
+    test('marks close and open beside an emoji', () {
+      expect(
+        md('||He dies!||😱'),
+        '<span data-mx-spoiler="">He dies!</span>😱',
+      );
+      expect(md('**Hi!**😄'), '<strong>Hi!</strong>😄');
+      expect(md('_foo_😄'), '<em>foo</em>😄');
+      const spoiler = '<span data-mx-spoiler="">';
+      expect(
+        md('||**He dies**||😱'),
+        '$spoiler<strong>He dies</strong></span>😱',
+      );
+      expect(md('😱||**x**||'), '😱$spoiler<strong>x</strong></span>');
+      expect(
+        md('||a **b**😱||😱'),
+        '${spoiler}a <strong>b</strong>😱</span>😱',
+      );
+      expect(
+        md('**Hi!**😄 x 😄**yo!**'),
+        '<strong>Hi!</strong>😄 x 😄<strong>yo!</strong>',
+      );
+      expect(
+        md('||a!||😱 b 😱||c!||'),
+        '${spoiler}a!</span>😱 b 😱${spoiler}c!</span>',
+      );
+      expect(md('2 * 3 = 6 *yes!*😄'), '2 * 3 = 6 <em>yes!</em>😄');
+      expect(md('😄_foo_'), '😄<em>foo</em>');
+      expect(md('😄**"a"**'), '😄<strong>"a"</strong>');
+      expect(md('a**😄**b'), 'a<strong>😄</strong>b');
+      expect(md('(**😄**)'), '(<strong>😄</strong>)');
+      expect(md('**😄**😄'), '<strong>😄</strong>😄');
+      expect(md('`!**😄`'), '<code>!**😄</code>');
+      expect(
+        md('||He dies!||1️⃣'),
+        '<span data-mx-spoiler="">He dies!</span>1️⃣',
+      );
+      expect(md('1️⃣||(x)||'), '1️⃣<span data-mx-spoiler="">(x)</span>');
+      expect(md('*️⃣*️⃣'), isNull);
+      expect(md('**a** *️⃣ #️⃣'), '<strong>a</strong> *️⃣ #️⃣');
+      expect(md('`1️⃣` 1\u{20E3}'), '<code>1️⃣</code> 1\u{20E3}');
+      expect(
+        md('<https://a.b/1️⃣>'),
+        contains(Uri.encodeFull('https://a.b/1️⃣')),
+      );
+      expect(
+        md('<https://a.b/!*😄>'),
+        isNot(anyOf(contains('%EE%80%91'), contains('\u{E011}'))),
+      );
+    });
+
+    test('no spoiler is lost to an emoji beside it', () {
+      // With the name in place of the emoji, its colons keep the marks apart.
+      const parts = ['**', '*', '_', '~~', '||', '||', 'a', ' ', '!', '(', 'E'];
+      final random = Random(1);
+      final spoiler = RegExp('data-mx-spoiler="">[^<]');
+      var seen = 0;
+      for (var i = 0; i < 5000; i++) {
+        final text = [
+          for (var n = 0; n < 8; n++) parts[random.nextInt(parts.length)],
+        ].join();
+        if (!spoiler.hasMatch(md(text.replaceAll('E', ':x:')) ?? '')) continue;
+        seen++;
+        expect(
+          md(text.replaceAll('E', '😱')),
+          contains('data-mx-spoiler'),
+          reason: text,
+        );
+      }
+      expect(seen, greaterThan(50));
+    });
+
+    test('the SDK gets a space between a mark and an emoji', () {
+      expect(spaceMarksFromEmoji('/me ||Oh!||😱'), '/me ||Oh!|| 😱');
+      expect(spaceMarksFromEmoji('**Oh!**1️⃣'), '**Oh!** 1️⃣');
+      expect(spaceMarksFromEmoji('/plain **Oh!**😱'), '/plain **Oh!**😱');
+      expect(spaceMarksFromEmoji('**😄** 😄'), '**😄** 😄');
+      expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
+      for (final (typed, sent) in [
+        ('||a||😱', '||a|| 😱'),
+        ('2*3 ||B (*d*) a!||😱', '2*3 ||B (*d*) a!|| 😱'),
+        ('/me 😄_x', '/me 😄_x'),
+        ('/me _a_b_😄_', '/me _a_b_😄_'),
+        ('_a_😄 _b_', '_a_ 😄 _b_'),
+        ('//||a!||😱', '//||a!|| 😱'),
+        ('geht`s\n\n||a!||😱 it`s', 'geht`s\n\n||a!|| 😱 it`s'),
+        ('```\n||a!||😱\n\n||a!||😱\n```', '```\n||a!||😱\n\n||a!||😱\n```'),
+        ('/myroomnick _x_😎', '/myroomnick _x_😎'),
+        ('/me https://x.org/_a_😄', '/me https://x.org/_a_😄'),
+        ('[a](https://x.org/_a_😄) _b_😄', '[a](https://x.org/_a_😄) _b_ 😄'),
+        ('||https://x.org||😱', '||https://x.org|| 😱'),
+        ('||b😱||**c**', '||b😱||**c**'),
+        ('😱||a||', '😱 ||a||'),
+        ('||**He dies**||😱', '||**He dies**|| 😱'),
+        ('2 * 3 = 6 *yes!*😄', '2 * 3 = 6 *yes!* 😄'),
+        ('😱||(he dies)||', '😱 ||(he dies)||'),
+        ('😱||**x**||', '😱 ||**x**||'),
+        ('press *️⃣9️⃣*️⃣', 'press *️⃣9️⃣*️⃣'),
+        ('_b_😄 `**!**😄`', '_b_ 😄 `**!**😄`'),
+      ]) {
+        expect(spaceMarksFromEmoji(typed), sent);
+      }
+      expect(spaceMarksFromEmoji('!**😄**😄'), '!**😄**😄');
+    });
+
+    test('a text the package fails on goes out as it is', () {
+      expect(md(r'[C: :x:\'), isNull);
+    });
+
+    test('emoji names are left as typed: the composer has replaced them', () {
+      expect(markdownToMatrixHtml(':rocket:'), isNull);
     });
 
     test('inline HTML is allowed, but only the Matrix subset', () {

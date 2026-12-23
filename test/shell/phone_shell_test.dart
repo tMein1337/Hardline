@@ -338,6 +338,37 @@ void main() {
     expect(find.byType(PhoneChatPage), findsOneWidget);
   });
 
+  testWidgets('the emoji list stays below the header above a keyboard', (
+    tester,
+  ) async {
+    await pumpApp(tester, const PhoneShell());
+    containerOf(tester)
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 494);
+    await tester.pump();
+    final field = find.descendant(
+      of: find.byKey(const Key('composer_field')),
+      matching: find.byType(EditableText),
+    );
+    await tester.showKeyboard(field);
+    tester.testTextInput.enterText('one\ntwo\nthree\n:sm');
+    // The header and the composer are measured, then laid out around.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+
+    // An overflow fails the test by itself.
+    expect(
+      tester.getRect(find.byKey(const Key('composer_suggestions'))).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('chat_header_card'))).bottom,
+      ),
+    );
+    expect(tester.getRect(field).bottom, lessThan(844 - 494));
+  });
+
   testWidgets('a chat whose room is gone still has a way back', (tester) async {
     await pumpApp(tester, const PhoneChatPage(roomId: '!gone:example.org'));
     final c = containerOf(tester);

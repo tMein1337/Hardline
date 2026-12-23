@@ -2,17 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
+import 'package:hardline/features/chat/mentions.dart';
 import 'package:hardline/features/chat/message_grouping.dart';
 import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
+import 'package:hardline/features/chat/widgets/emoji_picker.dart';
+import 'package:hardline/features/common/short_space.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/suggestion_card.dart';
+import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -22,6 +31,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/fake_matrix.dart';
 
 const _room = '!room:example.org';
+
+/// Takes messages without a timeline to put them in.
+class _Sink extends TimelineController {
+  _Sink(Client client, this.sent) : super(client: client, roomId: _room);
+
+  final List<String> sent;
+
+  @override
+  Future<void> send(
+    String text, {
+    List<MentionCandidate> candidates = const [],
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async => sent.add(text);
+}
 
 void main() {
   group('composerSendNote', () {
@@ -132,9 +156,11 @@ void main() {
   group('the composer card', () {
     late FakeMatrixClient client;
     late ProviderContainer container;
+    late List<String> sent;
 
     setUp(() {
       client = FakeMatrixClient();
+      sent = [];
       client.addRoom(_room, name: 'Lobby');
     });
 
@@ -148,6 +174,9 @@ void main() {
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
+          timelineControllerProvider.overrideWith(
+            (ref, _) => _Sink(client, sent),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -259,6 +288,386 @@ void main() {
       await tester.tap(find.byKey(const Key('emoji_picker_stickers')));
       await tester.pump();
       expect(find.textContaining('No sticker packs here'), findsOneWidget);
+    });
+
+    group('writing :name:', () {
+      const field = Key('composer_field');
+      const card = Key('composer_suggestions');
+
+      String text(WidgetTester tester) =>
+          tester.widget<TextField>(find.byKey(field)).controller!.text;
+
+      Future<void> type(WidgetTester tester, String text) async {
+        await tester.enterText(find.byKey(field), text);
+        await tester.pump();
+      }
+
+      Future<void> pumpLow(WidgetTester tester, double height) async {
+        await pump(tester);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    height: height,
+                    child: const MessagesAndComposer(
+                      messages: SizedBox(),
+                      composer: MessageComposer(
+                        roomId: _room,
+                        roomName: 'Lobby',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      testWidgets('the text field stays in sight below a long poll', (
+        tester,
+      ) async {
+        await pumpLow(tester, 260);
+        container
+            .read(pollDraftsProvider.notifier)
+            .set(
+              _room,
+              PollDraft(options: [for (var i = 0; i < 15; i++) 'Answer $i']),
+            );
+        await tester.pump();
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
+        final send = find.byKey(const Key('composer_send'));
+        expect(tester.getRect(send).bottom, lessThan(panel.bottom));
+        await type(tester, ':smi');
+        await tester.pump();
+        expect(find.byKey(card).hitTestable(), findsOneWidget);
+        expect(tester.getRect(send).bottom, lessThan(panel.bottom));
+      });
+
+      testWidgets('Enter sends when there is no room for the list', (
+        tester,
+      ) async {
+        await pumpLow(tester, 100);
+        final controller = tester
+            .widget<TextField>(find.byKey(field))
+            .controller!;
+        await type(tester, 'one :smi');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        expect(controller.text, 'one :smi');
+        // Escape is still the list's, not that of a reply or an edit.
+        await tester.showKeyboard(find.byKey(field));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('a long text scrolls in a low panel', (tester) async {
+        await pumpLow(tester, 120);
+        await type(tester, 'line\n' * 9);
+        // An overflow fails the test by itself.
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
+        expect(
+          tester.getRect(find.byKey(field)).bottom,
+          lessThanOrEqualTo(panel.bottom),
+        );
+      });
+
+      testWidgets('the list scrolls in a low panel', (tester) async {
+        await pumpLow(tester, 260);
+        final field = find.byType(EditableText);
+        await tester.showKeyboard(field);
+        tester.testTextInput.enterText('one\ntwo\nthree\n:sm');
+        await tester.pump();
+        await tester.pump();
+
+        // An overflow fails the test by itself.
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
+        expect(
+          tester.getRect(find.byType(SuggestionCard)).top,
+          greaterThanOrEqualTo(panel.top),
+        );
+        expect(tester.getRect(field).bottom, lessThan(panel.bottom));
+
+        // Typing on after walking down starts at the top again, in view.
+        for (var i = 0; i < 6; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+        }
+        tester.testTextInput.enterText('one\ntwo\nthree\n:sma');
+        await tester.pump();
+        await tester.pump();
+        final row = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.selected == true,
+          ),
+        );
+        final card = tester.getRect(find.byType(SuggestionCard));
+        expect(row.center.dy, inInclusiveRange(card.top, card.bottom));
+      });
+
+      testWidgets('offers emoji, moved through and picked by keyboard', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'nice :s');
+        expect(find.byKey(card), findsNothing);
+
+        await type(tester, 'nice :smi');
+        expect(find.byKey(card), findsOneWidget);
+        expect(find.text(':smile:', findRichText: true), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(text(tester), 'nice 😄 ');
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('a held arrow key stays in the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
+      });
+
+      testWidgets('sends what is left of names as emoji', (tester) async {
+        await pump(tester);
+        await type(tester, 'use `foo :smile: `');
+        await type(tester, 'use `foo :smile:');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'use `foo 😄');
+      });
+
+      testWidgets('a name brought back stays one after a room change', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'write :smile');
+        await type(tester, 'write :smile:');
+        await type(tester, 'write ');
+        expect(text(tester), 'write :smile:');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: const Scaffold(
+                body: MessageComposer(roomId: _room, roomName: 'Lobby'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(text(tester), 'write :smile:');
+        await tester.showKeyboard(find.byKey(field));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'write :smile:');
+      });
+
+      testWidgets('a dismissed list stays closed as the reply ends', (
+        tester,
+      ) async {
+        await pump(tester);
+        container
+            .read(composerTargetsProvider.notifier)
+            .replyTo(
+              Event(
+                type: EventTypes.Message,
+                content: {'msgtype': 'm.text', 'body': 'hello'},
+                senderId: '@lena:example.org',
+                eventId: r'$1',
+                room: client.getRoomById(_room)!,
+                originServerTs: DateTime(2026),
+              ),
+            );
+        await tester.pump();
+        await type(tester, 'hi :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(container.read(composerTargetProvider(_room)), isNull);
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('the list closes when the focus leaves', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        expect(find.byKey(card), findsOneWidget);
+        tester.widget<TextField>(find.byKey(field)).focusNode!.unfocus();
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+        // And opens again when it comes back, as from another window.
+        tester.widget<TextField>(find.byKey(field)).focusNode!.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(card), findsOneWidget);
+      });
+
+      testWidgets('a row that moves up while chosen stays in view', (
+        tester,
+      ) async {
+        await pumpLow(tester, 180);
+        await type(tester, ':al');
+        final names = tester
+            .widget<SuggestionCard>(find.byKey(card))
+            .suggestions
+            .map((suggestion) => suggestion.key)
+            .toList();
+        final at = names.indexOf(const Key('emoji_suggestion_alembic'));
+        for (var i = 0; i < at; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+        }
+        await type(tester, ':ale');
+        await tester.pump();
+        final row = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.selected == true,
+          ),
+        );
+        final list = tester.getRect(find.byKey(card));
+        expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
+      });
+
+      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
+        testWidgets('${key.keyLabel} held after picking does nothing more', (
+          tester,
+        ) async {
+          await pump(tester);
+          await type(tester, 'nice :smile');
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
+          await tester.sendKeyDownEvent(key);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
+          await tester.pump();
+          expect(await tester.sendKeyRepeatEvent(key), isTrue);
+          await tester.sendKeyUpEvent(key);
+          await tester.pump();
+          expect(text(tester), 'nice 😄 ');
+          expect(
+            tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+            isTrue,
+          );
+        });
+      }
+
+      testWidgets('picks by click and keeps the focus', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        await tester.tap(find.byKey(const Key('emoji_suggestion_smiley')));
+        await tester.pump();
+        expect(text(tester), '😃 ');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+          isTrue,
+        );
+      });
+
+      testWidgets('Escape closes the list and leaves the text', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+        expect(text(tester), ':smi');
+      });
+
+      testWidgets('the second colon replaces it, Backspace brings it back', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'hey :smile');
+        await type(tester, 'hey :smile:');
+        expect(text(tester), 'hey 😄');
+        expect(find.byKey(card), findsNothing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+        expect(text(tester), 'hey :smile:');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+        expect(text(tester), 'hey :smile');
+      });
+
+      testWidgets('Ctrl+Backspace deletes the emoji', (tester) async {
+        await pump(tester);
+        await type(tester, 'hey :smile');
+        await type(tester, 'hey :smile:');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        expect(text(tester), isNot(contains(':')));
+      });
+
+      testWidgets('Shift+Enter is a new line with the list open', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'say :no');
+        expect(find.byKey(card), findsOneWidget);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(text(tester), startsWith('say :no'));
+      });
+
+      testWidgets('moving the caret away closes the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'see :smi');
+        tester.widget<TextField>(find.byKey(field)).controller!.selection =
+            const TextSelection.collapsed(offset: 0);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('offers fewer in a low window', (tester) async {
+        await pump(tester);
+        await type(tester, ':smi');
+        final rows = find.descendant(
+          of: find.byKey(card),
+          matching: find.byType(Hoverable),
+        );
+        expect(rows, findsNWidgets(8));
+
+        tester.view.physicalSize = const Size(1000, 560);
+        await tester.pump();
+        expect(rows, findsNWidgets(3));
+      });
+
+      testWidgets('sending closes the list', (tester) async {
+        await pump(tester);
+        await type(tester, 'hello :smi');
+        expect(find.byKey(card), findsOneWidget);
+        await tester.tap(find.byKey(const Key('composer_send')));
+        await tester.pump();
+        expect(text(tester), isEmpty);
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('uses the skin tone of the picker', (tester) async {
+        await pump(tester);
+        container.read(skinToneProvider.notifier).next();
+        await type(tester, ':+1');
+        await type(tester, ':+1:');
+        expect(text(tester), '👍\u{1F3FB}');
+      });
     });
   });
 }

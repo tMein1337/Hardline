@@ -95,6 +95,13 @@ individual rule below.
 - **One look for unread.** New messages are a number (`UnreadBadge`); a chat
   only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
   the right one.
+- **Suggestions while typing are a `SuggestionCard`**, as for `@` and `:name:`.
+  A panel with a message composer at the bottom is laid out by
+  `MessagesAndComposer`, so that the text field stays in view when the panel is
+  low.
+- **A field that sends messages turns `:name:` into emoji** with
+  `EmojiShortcodeFormatter`, and calls its `finish` before sending for names
+  that were pasted.
 - **Corners come from the theme**, through `context.shapes`. A dialog, text field
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets

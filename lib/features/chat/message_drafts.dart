@@ -67,6 +67,10 @@ class MessageDrafts extends Notifier<Map<String, String>> {
 final messageDraftsProvider =
     NotifierProvider<MessageDrafts, Map<String, String>>(MessageDrafts.new);
 
+/// The emoji names in each draft that are meant as text, see
+/// `EmojiShortcodeFormatter`. They outlive the composer as the draft does.
+final keptEmojiNamesProvider = Provider<Map<String, Set<String>>>((ref) => {});
+
 /// The draft for one room.
 ///
 /// A separate provider so the composer is not rebuilt by another room's typing.

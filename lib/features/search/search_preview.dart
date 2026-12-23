@@ -19,6 +19,7 @@ import '../chat/threads/thread_summary.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../common/short_space.dart';
 import '../people/presence_provider.dart';
 import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
@@ -213,42 +214,53 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
           ),
         ),
         Expanded(
-          child: FutureBuilder<List<IndexedMessage>>(
-            future: _context,
-            builder: (context, snapshot) {
-              final lines = snapshot.data ?? [_message];
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                children: [
-                  for (final line in lines)
-                    _ContextLine(
-                      message: line,
-                      hit: line.eventId == _message.eventId,
-                      words: widget.words,
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        Focus(
-          onFocusChange: (focused) => unawaited(_replyOnFocus(focused)),
-          skipTraversal: true,
-          canRequestFocus: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-            child: MessageComposer(
-              key: ValueKey('search_composer_${_message.roomId}'),
-              roomId: _message.roomId,
-              roomName: r.roomName,
+          child: MessagesAndComposer(
+            messages: FutureBuilder<List<IndexedMessage>>(
+              future: _context,
+              builder: (context, snapshot) {
+                final lines = snapshot.data ?? [_message];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  children: [
+                    for (final line in lines)
+                      _ContextLine(
+                        message: line,
+                        hit: line.eventId == _message.eventId,
+                        words: widget.words,
+                      ),
+                  ],
+                );
+              },
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text(
-            l10n.enterSendsHereSearch,
-            style: text.timestamp.copyWith(color: colors.textFaint),
+            composer: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: Focus(
+                    onFocusChange: (focused) =>
+                        unawaited(_replyOnFocus(focused)),
+                    skipTraversal: true,
+                    canRequestFocus: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                      child: MessageComposer(
+                        key: ValueKey('search_composer_${_message.roomId}'),
+                        roomId: _message.roomId,
+                        roomName: r.roomName,
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Text(
+                    l10n.enterSendsHereSearch,
+                    style: text.timestamp.copyWith(color: colors.textFaint),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

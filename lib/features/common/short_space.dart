@@ -3,7 +3,6 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// A list ([messages]) with a [composer] or a question below, which gets most
@@ -76,85 +75,4 @@ class ShortSpaceScroll extends StatelessWidget {
   Widget build(BuildContext context) => _ComposerRoom.of(context) == null
       ? child
       : SingleChildScrollView(primary: false, reverse: true, child: child);
-}
-
-/// The rows a composer offers above its field. In a [MessagesAndComposer] too
-/// short for all of them they scroll by themselves, along with the selected
-/// one, and leave room for the field.
-class ComposerSuggestions extends StatefulWidget {
-  const ComposerSuggestions({
-    super.key,
-    required this.ids,
-    required this.selected,
-    required this.child,
-  });
-
-  /// What the rows stand for: new ones start at the selected row again.
-  final List<String> ids;
-  final int selected;
-
-  /// The rows, all of the same height.
-  final Widget child;
-
-  @override
-  State<ComposerSuggestions> createState() => _ComposerSuggestionsState();
-}
-
-class _ComposerSuggestionsState extends State<ComposerSuggestions> {
-  /// The least height left for the rows: one of them.
-  static const _least = 44.0;
-
-  /// What the field is left with, or half the space where that is less.
-  static const _forField = 160.0;
-
-  final _scroll = ScrollController();
-  double? _room;
-
-  /// Also the first time, and whenever the space changes.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _room = _ComposerRoom.of(context);
-    _showSelected();
-  }
-
-  @override
-  void didUpdateWidget(ComposerSuggestions old) {
-    super.didUpdateWidget(old);
-    if (old.selected != widget.selected || !listEquals(old.ids, widget.ids)) {
-      _showSelected();
-    }
-  }
-
-  void _showSelected() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      // As far down the scrolling as the row is down the list, which keeps
-      // every row in view when it is the selected one.
-      final last = math.max(1, widget.ids.length - 1);
-      _scroll.jumpTo(_scroll.position.maxScrollExtent * widget.selected / last);
-    });
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final room = _room;
-    if (room == null) return widget.child;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: math.max(_least, room - math.min(room / 2, _forField)),
-      ),
-      child: SingleChildScrollView(
-        controller: _scroll,
-        primary: false,
-        child: widget.child,
-      ),
-    );
-  }
 }

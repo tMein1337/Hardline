@@ -427,17 +427,12 @@ List<String> searchEmoji(String query) {
   ];
 }
 
-/// What the picker shows for [entry] on hover: a name and a shortcode, both
-/// from its first keywords.
-({String name, String shortcode}) emojiLabel(EmojiEntry entry) {
-  final words = entry.keywords.split(' ');
-  final first = words.first;
-  return (
-    name: first.isEmpty
-        ? entry.emoji
-        : first[0].toUpperCase() + first.substring(1),
-    shortcode: ':${first.replaceAll(' ', '_')}:',
-  );
+/// The name the picker shows for [entry] on hover: its first keyword.
+String emojiLabel(EmojiEntry entry) {
+  final first = entry.keywords.split(' ').first;
+  return first.isEmpty
+      ? entry.emoji
+      : first[0].toUpperCase() + first.substring(1);
 }
 
 /// The keyword entry for [emoji], if the picker knows it.
@@ -483,10 +478,14 @@ final _toneable = {
 
 /// [emoji] in skin tone [tone] (1–5), or unchanged when it takes none or
 /// [tone] is 0.
+///
+/// Couples and families are left alone: a tone on one of the people makes no
+/// emoji anybody can draw.
 String withSkinTone(String emoji, int tone) {
   if (tone < 1 || tone > skinToneModifiers.length) return emoji;
   final runes = emoji.runes.toList();
   if (runes.isEmpty || !_toneable.contains(runes.first)) return emoji;
+  if (runes.where(_toneable.contains).length > 1) return emoji;
   final rest = runes.skip(1).toList();
   // A variation selector after the base is replaced by the modifier, and so
   // is a tone it already has: recent emoji are kept as they were sent.
