@@ -110,6 +110,10 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// What the room last said, which is what a field is compared with to tell
   /// whether somebody edited it.
   String _savedName = '';
+
+  /// How often sync has brought a name or a topic since the dialog opened.
+  int _namesSeen = 0;
+  int _topicsSeen = 0;
   String _savedTopic = '';
 
   bool _busy = false;
@@ -148,7 +152,9 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
 
   Future<void> _save(RoomAdminInfo info) async {
     final name = _name.text.trim();
-    if (name.isEmpty) {
+    // Another client may have set a name of nothing but spaces, which is no
+    // reason to refuse a new topic.
+    if (name.isEmpty && _nameEdited) {
       setState(() => _error = l10n.needsAName(info.isSpace ? 'space' : 'room'));
       return;
     }
@@ -158,7 +164,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     final topic = _topic.text.trim();
     final renamed = _nameEdited;
     final described = _topicEdited;
-    final (nameBefore, topicBefore) = (_savedName, _savedTopic);
+    final (namesSeen, topicsSeen) = (_namesSeen, _topicsSeen);
     await _run(() async {
       final admin = ref.read(roomAdminProvider);
       // Only what changed. Each is a state event and a round trip, and
@@ -167,11 +173,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       if (renamed) {
         await admin.rename(widget.roomId, name);
         // Unless sync was faster, and may already know of a later one.
-        if (_savedName == nameBefore) _savedName = name;
+        if (_namesSeen == namesSeen) _savedName = name;
       }
       if (described) {
         await admin.setTopic(widget.roomId, topic);
-        if (_savedTopic == topicBefore) _savedTopic = topic;
+        if (_topicsSeen == topicsSeen) _savedTopic = topic;
       }
     }, done: l10n.saved);
   }
@@ -184,15 +190,23 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// keeps their text, and only what it is compared with moves on.
   void _follow(RoomAdminInfo? before, RoomAdminInfo? now) {
     if (!_seeded || before == null || now == null) return;
-    if (before.fullName == now.fullName && before.topic == now.topic) return;
+    final named =
+        before.fullName != now.fullName ||
+        !identical(before.nameEvent, now.nameEvent);
+    final described =
+        before.topic != now.topic ||
+        !identical(before.topicEvent, now.topicEvent);
+    if (!named && !described) return;
     setState(() {
-      if (before.fullName != now.fullName) {
+      if (named) {
         if (!_nameEdited) _name.text = now.fullName;
         _savedName = now.fullName;
+        _namesSeen++;
       }
-      if (before.topic != now.topic) {
+      if (described) {
         if (!_topicEdited) _topic.text = now.topic;
         _savedTopic = now.topic;
+        _topicsSeen++;
       }
     });
   }

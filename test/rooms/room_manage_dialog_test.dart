@@ -216,6 +216,41 @@ void main() {
       expect(field().controller!.text, '${long}2');
     });
 
+    testWidgets('a name set back by somebody else shows in the field', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      // Back again before the dialog has heard of the new one.
+      await tester.pump();
+      client.state(_room, EventTypes.RoomName, {'name': 'Lobby'});
+      client.synced();
+      await settle(tester);
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Lobby');
+    });
+
+    testWidgets('a room named with spaces only can be given a topic', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: '  ', levels: {_me: 100});
+      await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('room_manage_topic')),
+        'Say hello',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await settle(tester);
+
+      expect(client.calls, ['state $_room m.room.topic']);
+    });
+
     testWidgets('renaming leaves a topic set meanwhile alone', (tester) async {
       client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
       client.state(_room, EventTypes.RoomTopic, {'topic': 'Old'});

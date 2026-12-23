@@ -507,6 +507,8 @@ class RoomAdminInfo {
     this.canUpgrade = false,
     this.replacementRoomId,
     this.canAddRooms = false,
+    this.nameEvent,
+    this.topicEvent,
   });
 
   /// Made safe to show: shortened, and without invisible characters.
@@ -517,6 +519,11 @@ class RoomAdminInfo {
   final String fullName;
 
   final String topic;
+
+  /// The state events [fullName] and [topic] came from. A new one means that
+  /// somebody set it again, even if it says the same as before.
+  final Object? nameEvent;
+  final Object? topicEvent;
 
   /// Empty when the space has no published address.
   final String alias;
@@ -651,6 +658,8 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
   return RoomAdminInfo(
     name: displaySafeName(room.getLocalizedDisplayname()),
     fullName: room.getLocalizedDisplayname(),
+    nameEvent: room.getState(EventTypes.RoomName),
+    topicEvent: room.getState(EventTypes.RoomTopic),
     topic: room.topic,
     alias: room.canonicalAlias,
     avatarMxc: room.avatar?.toString(),
