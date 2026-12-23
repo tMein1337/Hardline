@@ -1161,7 +1161,7 @@
   },
   "drafts": "Drafts",
   "dragCardTopMove": "Drag a card by its top to move it. Add cards with + below.",
-  "dragEdgeAboveLive": "Drag the edge above \"Live now\"",
+  "dragEdgesBetweenCards": "Drag the edges between cards",
   "dragPlaceOverlayPress": "Drag to place the overlay, then click Done.",
   "dropHereToPinTop": "Drop here to pin to the top",
   "dropOnPinZone": "Drop on a pin zone",

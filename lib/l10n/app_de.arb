@@ -602,7 +602,7 @@
   "downloadingHardlineVersion": "Lade Hardline {version} herunter…",
   "drafts": "Entwürfe",
   "dragCardTopMove": "Zieh eine Karte an ihrem oberen Rand, um sie zu verschieben. Mit + unten kommen Karten dazu.",
-  "dragEdgeAboveLive": "Zieh die Kante über „Gerade live“",
+  "dragEdgesBetweenCards": "Kanten zwischen Karten ziehen",
   "dragPlaceOverlayPress": "Zieh das Overlay an seinen Platz und klick dann auf Fertig.",
   "dropHereToPinTop": "Hier ablegen, um oben anzuheften",
   "dropOnPinZone": "Auf eine Pin-Zone ziehen",

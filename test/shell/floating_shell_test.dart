@@ -24,6 +24,7 @@ import 'package:hardline/features/shell/floating/dm_drag.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -155,6 +156,7 @@ void main() {
         sideTab: SideTab.activity,
         secondTab: SideTab.members,
         portraitBelow: 1000,
+        sideSplit: 0.4,
       );
       expect(
         ShellPrefs.fromJson(
@@ -170,11 +172,13 @@ void main() {
         'portraitBelow': 1e9,
         'sideTab': 'nonsense',
         'fillHeight': 'tall',
+        'sideSplit': 7,
       });
       expect(prefs.dockAutoHide, isTrue);
       expect(prefs.portraitBelow, kPortraitRange.$2);
       expect(prefs.sideTab, SideTab.members);
       expect(prefs.fillHeight, isNull);
+      expect(prefs.sideSplit, 1);
     });
 
     test('knows the Threads tab', () {
@@ -362,6 +366,110 @@ void main() {
       expect(dockOpacity(tester), 0);
       expect(find.text('Loose ends'), findsOneWidget);
       expect(find.byKey(const Key('user_card')), findsOneWidget);
+    });
+
+    testWidgets('a pinned dock ends with the room card in Information-rich', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        layout: AppLayout.informationRich,
+        values: {
+          'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+        },
+      );
+      final dock = tester.getRect(find.byType(SpaceDock));
+      final room = tester.getRect(find.byType(RoomCard));
+      expect(dock.top, room.top);
+      expect(dock.bottom, room.bottom);
+      expect(dock.bottom, lessThan(900 - 2 * kCardMargin));
+    });
+
+    group('two side cards', () {
+      final edge = find.byKey(const Key('side_split_edge'));
+      double top(WidgetTester tester) =>
+          tester.getSize(find.byType(SideCard).first).height;
+      double second(WidgetTester tester) =>
+          tester.getSize(find.byType(SideCard).last).height;
+      Future<void> open(
+        WidgetTester tester, {
+        Size size = const Size(1440, 900),
+        bool drag = true,
+      }) => pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        values: {
+          'shell_prefs_v1': jsonEncode({
+            'sideCardOpen': true,
+            'dragFillEdge': drag,
+          }),
+        },
+      );
+      Future<void> dragBy(WidgetTester tester, double dy) async {
+        await tester.drag(edge, Offset(0, dy), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('share the height by dragging the gap', (tester) async {
+        await open(tester);
+        final before = top(tester);
+        expect(before / (before + second(tester)), closeTo(0.6, 0.001));
+
+        await dragBy(tester, -150);
+        expect(top(tester), closeTo(before - 150, 0.5));
+        final saved = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        ).read(prefsProvider).getString('shell_prefs_v1')!;
+        expect((jsonDecode(saved) as Map)['sideSplit'], lessThan(0.6));
+
+        // Neither gets shorter than its minimum.
+        await dragBy(tester, -900);
+        expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        await dragBy(tester, 900);
+        expect(second(tester), closeTo(kMinSideCardHeight, 0.5));
+
+        await tester.tap(edge);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(edge);
+        await tester.pumpAndSettle();
+        expect(top(tester), closeTo(before, 0.5));
+      });
+
+      testWidgets('stay as they are with dragging off', (tester) async {
+        await open(tester, drag: false);
+        final before = top(tester);
+        await dragBy(tester, -150);
+        expect(top(tester), before);
+      });
+
+      testWidgets('fit every tab at their shortest', (tester) async {
+        await open(tester);
+        await dragBy(tester, -900);
+        for (final tab in SideTab.shown) {
+          await tester.tap(find.byKey(Key('side_tab_1_${tab.name}')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: tab.name);
+          expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        }
+      });
+
+      testWidgets('keep what was dragged where nothing can be', (tester) async {
+        await open(tester, size: const Size(1440, 340));
+        await dragBy(tester, -60);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        expect(container.read(shellPrefsProvider).sideSplit, kDefaultSideSplit);
+      });
+
+      test('share a height too short for both', () {
+        double top(double space) =>
+            sideCardTopHeight(space: space, split: 0.9, least: 160);
+        expect(top(200), 100);
+        expect(top(0), 0);
+        expect(top(1000), 840);
+      });
     });
 
     testWidgets('Home shows its cards, and the side card who you follow', (

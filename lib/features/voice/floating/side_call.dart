@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../chat/jump_answer.dart';
 import '../../chat/widgets/message_composer.dart';
 import '../../chat/widgets/message_list.dart';
+import '../../common/short_space.dart';
 import '../../phone/phone_layout.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../shell/chat_window_scope.dart';
@@ -180,28 +181,23 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
     final roomId = ref.watch(callControllerProvider).roomId;
     if (roomId == null) return const SizedBox.shrink();
     final name = ref.watch(roomHeaderProvider(roomId))?.name ?? '';
-    return Column(
+    return MessagesAndComposer(
       key: const Key('side_chat'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: MessageList(
-            roomId: roomId,
-            roomName: name,
-            // A closed side card stays built, unseen: no caret into that.
-            jumpAnswers: ref.watch(sideCardShownProvider) ? _jumpAnswers : null,
-            padding: const EdgeInsets.only(bottom: 8),
-          ),
+      messages: MessageList(
+        roomId: roomId,
+        roomName: name,
+        // A closed side card stays built, unseen: no caret into that.
+        jumpAnswers: ref.watch(sideCardShownProvider) ? _jumpAnswers : null,
+        padding: const EdgeInsets.only(bottom: 8),
+      ),
+      composer: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+        child: MessageComposer(
+          roomId: roomId,
+          roomName: name,
+          jumpAnswers: _jumpAnswers,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-          child: MessageComposer(
-            roomId: roomId,
-            roomName: name,
-            jumpAnswers: _jumpAnswers,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

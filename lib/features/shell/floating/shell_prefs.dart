@@ -63,6 +63,7 @@ class ShellPrefs {
     this.roomCardWidth = kDefaultRoomCardWidth,
     this.sideCardWidth = kDefaultSideCardWidth,
     this.splitFraction = kDefaultSplitFraction,
+    this.sideSplit = kDefaultSideSplit,
   });
 
   /// The spaces dock slides away until the pointer reaches the left edge.
@@ -73,7 +74,8 @@ class ShellPrefs {
   /// is room for it.
   final bool dockAutoHideWide;
 
-  /// The edge between the room card and the cards below it can be dragged.
+  /// The edges between cards above each other can be dragged: the room card
+  /// and the cards below it, and the two side cards.
   final bool dragFillEdge;
 
   /// How tall the cards below the room card may grow, once the edge has been
@@ -118,6 +120,9 @@ class ShellPrefs {
   /// Their shared edge can be dragged.
   final double splitFraction;
 
+  /// With two side cards, how much of the height the upper one takes.
+  final double sideSplit;
+
   ShellPrefs copyWith({
     bool? dockAutoHide,
     bool? dockAutoHideWide,
@@ -136,6 +141,7 @@ class ShellPrefs {
     double? roomCardWidth,
     double? sideCardWidth,
     double? splitFraction,
+    double? sideSplit,
   }) => ShellPrefs(
     dockAutoHide: dockAutoHide ?? this.dockAutoHide,
     dockAutoHideWide: dockAutoHideWide ?? this.dockAutoHideWide,
@@ -154,6 +160,7 @@ class ShellPrefs {
     roomCardWidth: roomCardWidth ?? this.roomCardWidth,
     sideCardWidth: sideCardWidth ?? this.sideCardWidth,
     splitFraction: splitFraction ?? this.splitFraction,
+    sideSplit: sideSplit ?? this.sideSplit,
   );
 
   Map<String, Object?> toJson() => {
@@ -174,6 +181,7 @@ class ShellPrefs {
     'roomCardWidth': roomCardWidth,
     'sideCardWidth': sideCardWidth,
     'splitFraction': splitFraction,
+    'sideSplit': sideSplit,
   };
 
   /// Reads what [toJson] wrote. Anything missing or of the wrong type falls
@@ -231,6 +239,7 @@ class ShellPrefs {
       splitFraction: (n('splitFraction') ?? d.splitFraction)
           .clamp(kSplitRange.$1, kSplitRange.$2)
           .toDouble(),
+      sideSplit: (n('sideSplit') ?? d.sideSplit).clamp(0, 1).toDouble(),
     );
   }
 
@@ -255,6 +264,13 @@ const kRoomCardRange = (220.0, 480.0);
 const kSideCardRange = (240.0, 600.0);
 const kDefaultSplitFraction = 0.5;
 const kSplitRange = (0.2, 0.8);
+
+/// With two side cards, the upper one takes three fifths of the height.
+const kDefaultSideSplit = 0.6;
+
+/// The shortest a side card is dragged: its tabs and a few rows, or a bit of a
+/// thread with its message field and one person to mention above it.
+const kMinSideCardHeight = 250.0;
 
 /// The narrowest the conversation gets from dragging a card wider.
 const kMinChatWidthWhenDragging = 360.0;

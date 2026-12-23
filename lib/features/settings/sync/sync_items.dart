@@ -343,6 +343,7 @@ const kNotSynced = <String, String>{
   'shell_prefs_v1/roomCardWidth': 'card sizes depend on the window',
   'shell_prefs_v1/sideCardWidth': 'card sizes depend on the window',
   'shell_prefs_v1/splitFraction': 'card sizes depend on the window',
+  'shell_prefs_v1/sideSplit': 'card sizes depend on the window',
   'shell_prefs_v1/sideCardOpen': 'what is open right now',
   'shell_prefs_v1/sideCardOpenWide': 'what is open right now',
   'shell_prefs_v1/sideTab': 'what is open right now',
