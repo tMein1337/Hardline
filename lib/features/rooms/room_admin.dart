@@ -475,6 +475,7 @@ class ClaimedParent {
 class RoomAdminInfo {
   const RoomAdminInfo({
     required this.name,
+    required this.fullName,
     required this.topic,
     required this.alias,
     required this.avatarMxc,
@@ -508,7 +509,13 @@ class RoomAdminInfo {
     this.canAddRooms = false,
   });
 
+  /// Made safe to show: shortened, and without invisible characters.
   final String name;
+
+  /// As the room has it, which is what somebody renaming it edits. Saving
+  /// [name] instead would shorten it for everybody.
+  final String fullName;
+
   final String topic;
 
   /// Empty when the space has no published address.
@@ -643,6 +650,7 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
 
   return RoomAdminInfo(
     name: displaySafeName(room.getLocalizedDisplayname()),
+    fullName: room.getLocalizedDisplayname(),
     topic: room.topic,
     alias: room.canonicalAlias,
     avatarMxc: room.avatar?.toString(),

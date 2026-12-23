@@ -158,6 +158,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     final topic = _topic.text.trim();
     final renamed = _nameEdited;
     final described = _topicEdited;
+    final (nameBefore, topicBefore) = (_savedName, _savedTopic);
     await _run(() async {
       final admin = ref.read(roomAdminProvider);
       // Only what changed. Each is a state event and a round trip, and
@@ -165,11 +166,12 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       // everybody's timeline.
       if (renamed) {
         await admin.rename(widget.roomId, name);
-        _savedName = name;
+        // Unless sync was faster, and may already know of a later one.
+        if (_savedName == nameBefore) _savedName = name;
       }
       if (described) {
         await admin.setTopic(widget.roomId, topic);
-        _savedTopic = topic;
+        if (_savedTopic == topicBefore) _savedTopic = topic;
       }
     }, done: l10n.saved);
   }
@@ -182,11 +184,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// keeps their text, and only what it is compared with moves on.
   void _follow(RoomAdminInfo? before, RoomAdminInfo? now) {
     if (!_seeded || before == null || now == null) return;
-    if (before.name == now.name && before.topic == now.topic) return;
+    if (before.fullName == now.fullName && before.topic == now.topic) return;
     setState(() {
-      if (before.name != now.name) {
-        if (!_nameEdited) _name.text = now.name;
-        _savedName = now.name;
+      if (before.fullName != now.fullName) {
+        if (!_nameEdited) _name.text = now.fullName;
+        _savedName = now.fullName;
       }
       if (before.topic != now.topic) {
         if (!_topicEdited) _topic.text = now.topic;
@@ -366,7 +368,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
 
     if (!_seeded && !loading) {
       _seeded = true;
-      _savedName = _name.text = info.name;
+      _savedName = _name.text = info.fullName;
       _savedTopic = _topic.text = info.topic;
     }
 

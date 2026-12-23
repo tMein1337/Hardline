@@ -199,6 +199,23 @@ void main() {
       expect(find.text('Leave space'), findsOneWidget);
     });
 
+    testWidgets('a long name can be edited without being cut short', (
+      tester,
+    ) async {
+      final long = 'Lobby ' * 30;
+      client.addRoom(_room, name: long.trim(), levels: {_me: 100});
+      await open(tester);
+
+      TextField field() =>
+          tester.widget(find.byKey(const Key('room_manage_name')));
+      expect(field().controller!.text, long.trim());
+
+      client.state(_room, EventTypes.RoomName, {'name': '${long}2'});
+      client.synced();
+      await settle(tester);
+      expect(field().controller!.text, '${long}2');
+    });
+
     testWidgets('renaming leaves a topic set meanwhile alone', (tester) async {
       client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
       client.state(_room, EventTypes.RoomTopic, {'topic': 'Old'});
