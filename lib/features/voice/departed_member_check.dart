@@ -93,44 +93,59 @@ class DepartedMemberCheck {
 /// of a room that has not been loaded yet.
 ///
 /// A few at a time, and again after an error, so a server that limits requests
-/// gets through. Throws if it has not answered for everybody by [patience]: a
-/// join needs it in any case, and one that goes ahead without knowing could
-/// share the key with somebody banned, or start a second call beside the one
-/// that is running.
+/// gets through. For whoever it has not answered by [patience], the database
+/// decides. Throws if that cannot tell either, or if nobody else is known to be
+/// in the call: going ahead could share the key with somebody banned, or start
+/// a second call beside the one that is running.
 Future<void> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 10),
   Duration pause = const Duration(seconds: 1),
 }) async {
+  final own = room.client.userID;
   final open = {for (final call in unexpiredMembershipsOf(room)) call.userId}
-    ..remove(room.client.userID);
-  var expired = false;
+    ..remove(own);
+  final waiting = open.toList();
+  final deadline = DateTime.now().add(patience);
+  bool late() => !DateTime.now().isBefore(deadline);
 
   Future<void> work() async {
-    while (open.isNotEmpty && !expired) {
-      final userId = open.first;
-      open.remove(userId);
-      while (!expired) {
+    while (waiting.isNotEmpty) {
+      final userId = waiting.removeLast();
+      while (!late()) {
         try {
-          await _ask(room, userId);
+          // One that hangs is given up early enough for another try.
+          await _ask(room, userId).timeout(patience ~/ 3);
+          open.remove(userId);
           break;
         } catch (error) {
           debugPrint('[voice] asking about a member failed: $error');
+          if (_isForbidden(error)) rethrow;
           await Future<void>.delayed(pause);
         }
       }
     }
   }
 
-  await Future.wait([for (var i = 0; i < 6; i++) work()]).timeout(
-    patience,
-    onTimeout: () {
-      expired = true;
-      // Said to be the homeserver's doing by `describeJoinFailure`.
-      throw http.ClientException('no answer about a member');
-    },
+  await Future.wait([for (var i = 0; i < 6; i++) work()]);
+  if (open.isEmpty) return;
+
+  // Said to be the homeserver's doing by `describeJoinFailure`.
+  Never fail() => throw http.ClientException('no answer about a member');
+  await Future.wait([
+    for (final userId in open) _readStored(room, userId),
+  ]).timeout(patience ~/ 3, onTimeout: fail);
+  // One of this very device is left over from an earlier call.
+  final others = liveMembershipsOf(room).where(
+    (call) => call.userId != own || call.deviceId != room.client.deviceID,
   );
+  if (others.isEmpty) fail();
 }
+
+/// Whether [error] says that this account may not ask, which tells nothing
+/// about the person asked about.
+bool _isForbidden(Object error) =>
+    error is MatrixException && error.error == MatrixError.M_FORBIDDEN;
 
 /// Goes by the database first, and by the server if that says gone as well.
 Future<void> _verify(Room room, String userId) async {
@@ -170,8 +185,7 @@ Future<void> _ask(Room room, String userId) async {
       userId,
     );
   } on MatrixException catch (error) {
-    const refusals = {MatrixError.M_FORBIDDEN, MatrixError.M_NOT_FOUND};
-    if (!refusals.contains(error.error)) rethrow;
+    if (error.error != MatrixError.M_NOT_FOUND) rethrow;
     content = const {'membership': 'leave'};
   }
   bool holds(StrippedStateEvent? state) =>

@@ -225,12 +225,27 @@ void main() {
       });
     }
 
-    test('stops a join while the server does not say if they are there', () {
-      client.answer = null;
-      expect(
-        refreshCallMembers(room, patience: const Duration(milliseconds: 30)),
+    test('is up to the store for a join without an answer', () async {
+      client
+        ..answer = null
+        ..storeUser(User(_bob, room: room, membership: 'join'));
+      await refreshCallMembers(
+        room,
+        patience: const Duration(milliseconds: 30),
+        pause: const Duration(milliseconds: 5),
+      );
+      expect(liveMembershipsOf(room), hasLength(1));
+
+      client.storeUser(User(_bob, room: room, membership: 'ban'));
+      await expectLater(
+        refreshCallMembers(
+          room,
+          patience: const Duration(milliseconds: 30),
+          pause: const Duration(milliseconds: 5),
+        ),
         throwsA(isA<ClientException>()),
       );
+      expect(liveMembershipsOf(room), isEmpty);
     });
 
     test('is asked about again by a join after an error', () async {

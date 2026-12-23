@@ -454,7 +454,6 @@ class LiveKitCallController extends ChangeNotifier {
 
     try {
       await room.postLoad();
-      await refreshCallMembers(room);
       ensureCurrent();
       timer.step('loading the room');
 
@@ -462,6 +461,10 @@ class LiveKitCallController extends ChangeNotifier {
           joinabilityOf(room) == VoiceJoinability.notJoined) {
         throw _VoiceUserError(l10n.doNotHavePermissionJoin);
       }
+
+      await refreshCallMembers(room);
+      ensureCurrent();
+      timer.step('asking who is in the room');
 
       // Whether this join is the one that starts the call. Read here, before
       // our own membership is published, because afterwards it never is.
