@@ -116,6 +116,10 @@ individual rule below.
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
   motion is not, and will be rejected regardless of how well it is implemented.
+- **Settings text stays short.** One sentence goes under the title as
+  `subtitle`; anything longer goes in `details`, which folds behind "More".
+  Whatever else folds in the settings is a `SettingsMore`, so that it all looks
+  the same.
 - **English**, to match the existing comments.
 - **A settings preview that must stay in view is pinned by `SettingsPane`.**
   `pinAsideFrom` keeps the second column still while the first one scrolls;
