@@ -205,7 +205,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   void answer(Event? event) {
     if (!onTop) return;
     // The text field comes back from behind the note that recording failed.
-    if (_voice.phase == VoiceRecordingPhase.failed) unawaited(_voice.cancel());
+    _voice.dismissError();
     answerIn(ref, _scope, event);
     _focus.requestFocus();
   }
