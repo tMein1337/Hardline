@@ -14,6 +14,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
 import 'package:hardline/features/rooms/room_list_item.dart';
+import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
@@ -30,6 +31,9 @@ import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/speaking_participants.dart';
+import 'package:hardline/features/voice/livekit_token_service.dart';
+import 'package:hardline/features/voice/matrix_rtc_membership.dart';
+import 'package:hardline/features/voice/voice_prefs_controller.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -90,6 +94,21 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A call controller that only notes which rooms it was told to join.
+class _JoinLog extends LiveKitCallController {
+  _JoinLog(FakeMatrixClient client, Ref ref)
+    : super(
+        client: client,
+        tokenService: LiveKitTokenService(client: client),
+        readPrefs: () => ref.read(voicePrefsProvider),
+      );
+
+  final joined = <String>[];
+
+  @override
+  Future<void> join(String matrixRoomId) async => joined.add(matrixRoomId);
 }
 
 void main() {
@@ -296,7 +315,12 @@ void main() {
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
-            if (call != null) callControllerProvider.overrideWithValue(call),
+            callControllerProvider.overrideWith((ref) {
+              if (call != null) return call;
+              final log = _JoinLog(client, ref);
+              ref.onDispose(log.dispose);
+              return log;
+            }),
             if (live.isNotEmpty)
               liveCallRoomsProvider.overrideWithValue(
                 ListSnapshot([
@@ -1035,6 +1059,112 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(c.read(dmDragProvider), isNull);
+    });
+
+    group('double-click to join a call', () {
+      void startCall(String roomId) => client.state(
+        roomId,
+        kCallMemberEventType,
+        {
+          'application': 'm.call',
+          'call_id': '',
+          'scope': 'm.room',
+          'device_id': 'PHONE',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+          'expires': const Duration(hours: 4).inMilliseconds,
+        },
+        stateKey: '_${_friend}_PHONE',
+        sender: _friend,
+      );
+
+      // A bare pump: the ring around somebody in a call never settles.
+      Future<ProviderContainer> open(
+        WidgetTester tester,
+        String spaceId, {
+        bool enabled = true,
+        Map<String, Object> values = const {},
+      }) async {
+        for (final id in [_loose, _dm]) {
+          client.state(id, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 0},
+          });
+        }
+        await pump(tester, values: values);
+        final c = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        await c.read(voicePrefsProvider.notifier).setDoubleClickToJoin(enabled);
+        c.read(selectedSpaceIdProvider.notifier).select(spaceId);
+        await tester.pumpAndSettle();
+        return c;
+      }
+
+      Future<void> click(WidgetTester tester, Finder target) async {
+        await tester.tap(target, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+      }
+
+      List<String> joined(ProviderContainer c) =>
+          (c.read(callControllerProvider) as _JoinLog).joined;
+
+      final looseRow = find.byKey(const Key('room_tile_$_loose'));
+
+      testWidgets('an unhurried one joins, and the first click opens the '
+          'room at once', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        expect(c.read(selectedRoomIdProvider), _loose);
+        expect(joined(c), isEmpty);
+        await tester.pump(const Duration(milliseconds: 400));
+        await click(tester, looseRow);
+        expect(joined(c), [_loose]);
+        // A third click starts over rather than joining again.
+        await click(tester, looseRow);
+        expect(joined(c), [_loose]);
+        await tester.pump(kDoubleClickWindow);
+      });
+
+      testWidgets('two separate clicks do not join', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        await tester.pump(const Duration(milliseconds: 600));
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+        await tester.pump(kDoubleClickWindow);
+      });
+
+      testWidgets('nothing joins while the setting is off', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId, enabled: false);
+        await click(tester, looseRow);
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+      });
+
+      testWidgets('no call starts where none is running', (tester) async {
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+      });
+
+      testWidgets('works on a chat pinned to the top', (tester) async {
+        startCall(_dm);
+        final c = await open(
+          tester,
+          kHomeSpaceId,
+          values: {
+            'pinned_dms_top_v1:@me:example.org': [_dm],
+          },
+        );
+        final tile = find.byKey(const Key('top_dm_$_dm'));
+        await click(tester, tile);
+        await tester.pump(const Duration(milliseconds: 100));
+        await click(tester, tile);
+        expect(joined(c), [_dm]);
+      });
     });
 
     testWidgets('a shaky click on a chat still opens it', (tester) async {

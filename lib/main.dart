@@ -15,6 +15,7 @@ import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
 import 'core/platform/browser.dart'
     if (dart.library.js_interop) 'core/platform/browser_web.dart';
+import 'core/platform/windows_exit.dart';
 import 'core/storage/cross_process_prefs.dart';
 import 'core/storage/store_cipher.dart';
 import 'core/storage/system_key.dart';
@@ -43,6 +44,7 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // First, so a problem report has the whole start.
   AppLog.install();
+  installWindowsExitHandler();
   // Early: a tab that is reloading tells the session worker it is back
   // before the worker ends its session (`browser_session.dart`).
   if (kIsWeb) startBrowserSession();
@@ -135,6 +137,7 @@ Future<void> main(List<String> args) async {
     final keys = {
       storageKey,
       ...readAccounts(prefs).entries.map((e) => e.storageKey),
+      ...await replacedStores(prefs, null),
     };
     final locked = await accountLocks.tryAcquireAll(
       keys.where((k) => k != storageKey),

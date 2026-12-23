@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -13,6 +14,8 @@ import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/link_preview_prefs.dart';
 import '../../common/context_card.dart';
 import '../../chat/link_previews/site_groups.dart';
+import '../sync/settings_sync_ui.dart';
+import '../sync/sync_items.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 
@@ -223,11 +226,23 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
               label: l10n.remove,
               icon: Icons.delete_outline,
               danger: true,
-              onTap: () => controller.removeGroup(group.id),
+              onTap: () => unawaited(_remove(group)),
             ),
         ],
       ),
     );
+  }
+
+  Future<void> _remove(SiteGroup group) async {
+    final controller = ref.read(linkPreviewPrefsProvider.notifier);
+    if (await confirmDeletedElsewhere(
+      context,
+      ref,
+      SyncGroup.privacy,
+      group.name,
+    )) {
+      controller.removeGroup(group.id);
+    }
   }
 
   Future<void> _import() async {

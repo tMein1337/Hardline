@@ -19,6 +19,7 @@ import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/floating/call_stage.dart';
+import 'jump_answer.dart';
 import 'widgets/chat_drop_target.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/empty_chat_view.dart';
@@ -115,6 +116,7 @@ class _FloatingChat extends ConsumerStatefulWidget {
 }
 
 class _FloatingChatState extends ConsumerState<_FloatingChat> {
+  final _jumpAnswers = JumpAnswerLink();
   double _headerHeight = 56;
   double _composerHeight = 72;
 
@@ -153,6 +155,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
               key: ValueKey(roomId),
               roomId: roomId,
               roomName: header.name,
+              jumpAnswers: _jumpAnswers,
               padding: EdgeInsets.only(
                 top: safe.top + _headerHeight + 2 * margin,
                 bottom: safe.bottom + _composerHeight + margin + 8,
@@ -174,6 +177,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     key: ValueKey(roomId),
                     roomId: roomId,
                     roomName: header.name,
+                    jumpAnswers: _jumpAnswers,
                     // Not in a chat window: the tour's card is in the main
                     // window, and the ring would show there without it.
                     tourTarget: !ChatWindowScope.of(context),
