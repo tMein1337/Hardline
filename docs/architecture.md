@@ -69,6 +69,10 @@ restored, and afterwards either the login screen or the main shell.
   disposes a `Client`, so no two clients ever open the same database.
 - **Preferences** are read once in `main()` and injected, so the first frame
   already has the right theme and account.
+- **Room state is only partly loaded at startup.** Until `Room.postLoad()` has
+  run, the SDK holds just what a room list needs and drops changes to the rest.
+  Opening a timeline runs it, but a space has none: watch
+  `roomStateLoadProvider` before reading its join rule, topic or guest access.
 
 ## Card heights
 
@@ -93,6 +97,20 @@ timeline beside it.
 - It is never written to the store, which holds only the newest stretch.
 - One controller serves every list of a room, so a call's chat and the room
   itself show the same window.
+
+## Answering after a jump
+
+Picking a message in search (Ctrl+K) also puts the caret in the composer, set
+to reply to that message. The phone layout only jumps.
+
+- **On arrival:** the request carries `answer: true` (`highlight_provider.dart`).
+  The message list acts on it once the message is shown, through the
+  `JumpAnswerLink` to its composer (`chat/jump_answer.dart`).
+- **Only a suggestion:** such a reply is `ReplyTarget.automatic`. It ends with
+  the next jump or on leaving the room. A reply the user chose is kept on
+  leaving, but a jump to another message replaces it.
+- **Unsent text wins:** while a composer of the room holds something unsent,
+  only the caret moves.
 
 ## Storage
 
@@ -185,6 +203,13 @@ the key backup on the homeserver.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
+
+In a call, the stage takes the chat's place in the main window. Something that
+types into a chat from outside the composer, such as "Mention" on a profile
+card, first calls `showChatOf` (`voice/floating/side_call.dart`). That opens
+the chat in the side card, or in place of the call where the side card can't
+show it. The text then goes in on the next frame, through
+`composerInsertProvider`.
 
 ## The call overlay
 

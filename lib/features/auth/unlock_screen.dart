@@ -16,6 +16,7 @@ import '../../theme/theme_context.dart';
 import '../../theme/theme_controller.dart';
 import '../accounts/account_entry.dart';
 import '../accounts/account_registry.dart';
+import '../settings/sync/sync_store.dart';
 import '../settings/system/system_prefs.dart';
 import 'widgets/login_card.dart';
 import 'widgets/login_text_field.dart';
@@ -191,9 +192,15 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
     final keys = <String>{
       kDefaultStorageKey,
       ...readAccounts(prefs).entries.map((e) => e.storageKey),
+      ...readReplacedSessions(prefs).keys,
     };
     for (final key in keys) {
       await deleteAccountStorage(key);
+    }
+    // Signed in again, sync asks again. It would send what was changed in the
+    // meantime otherwise, by whichever account.
+    for (final account in readAccounts(prefs).entries) {
+      await forgetSync(prefs, account.userId);
     }
     await forgetAllAccounts(prefs);
 

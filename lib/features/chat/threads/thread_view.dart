@@ -35,6 +35,7 @@ class ThreadView extends ConsumerStatefulWidget {
     this.onBack,
     this.onClose,
     this.autofocus = false,
+    this.onAutofocus,
   });
 
   final String roomId;
@@ -48,6 +49,9 @@ class ThreadView extends ConsumerStatefulWidget {
 
   /// Whether the composer takes the focus straight away.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   @override
   ConsumerState<ThreadView> createState() => _ThreadViewState();
@@ -207,6 +211,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                   roomName: roomName,
                   threadRootId: widget.rootId,
                   autofocus: widget.autofocus,
+                  onAutofocus: widget.onAutofocus,
                 ),
               ),
             ),

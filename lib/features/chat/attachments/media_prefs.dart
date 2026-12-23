@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/storage/setting_stored.dart';
 import '../../../core/providers/injected_providers.dart';
 
 const _prefsKey = 'media_prefs_v1';
@@ -113,6 +114,7 @@ class MediaPrefsController extends Notifier<MediaPrefs> {
     await ref
         .read(prefsProvider)
         .setString(_prefsKey, jsonEncode(state.toJson()));
+    settingStored.value++;
   }
 }
 
