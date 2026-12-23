@@ -234,6 +234,19 @@ void main() {
       });
     });
 
+    testWidgets('scrolls as a whole on a phone on its side', (tester) async {
+      debugPhoneLayoutEverywhere = true;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      await open(tester, () async {
+        final quick = find.byKey(const Key('quick_reaction_👍'));
+        final tone = find.byKey(const Key('emoji_picker_tone'));
+        expect(quick.hitTestable(), findsOneWidget);
+        await tester.ensureVisible(tone);
+        await tester.pumpAndSettle();
+        expect(tone.hitTestable(), findsOneWidget);
+      }, size: const Size(568, 320));
+    });
+
     testWidgets('keeps every row on a small phone', (tester) async {
       debugPhoneLayoutEverywhere = true;
       addTearDown(() => debugPhoneLayoutEverywhere = false);

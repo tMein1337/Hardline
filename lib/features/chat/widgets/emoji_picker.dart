@@ -214,10 +214,12 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
       padding: const EdgeInsets.all(8),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // With the keyboard up there is no room left on a phone for more
-          // than the search and what it finds.
-          final tight = _roomy && constraints.maxHeight < 300;
-          return CallbackShortcuts(
+          // On a small phone the keyboard leaves no room for more than the
+          // search and what it finds. A screen that is low by itself, like a
+          // phone on its side, scrolls the whole card instead.
+          final low = _roomy && constraints.maxHeight < 300;
+          final tight = low && MediaQuery.viewInsetsOf(context).bottom > 0;
+          final card = CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
                   Navigator.of(context).pop(),
@@ -278,6 +280,17 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                     onTone: () => ref.read(skinToneProvider.notifier).next(),
                   ),
               ],
+            ),
+          );
+          if (!_roomy) return card;
+          // Always there, so the search keeps its focus as the keyboard comes
+          // and goes.
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: low && !tight ? 360 : constraints.maxHeight,
+              ),
+              child: card,
             ),
           );
         },
