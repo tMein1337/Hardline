@@ -581,13 +581,7 @@ class SettingsRow extends StatelessWidget {
         ),
         if (subtitle case final text?) ...[
           const SizedBox(height: 2),
-          Text(
-            text,
-            style: context.text.timestamp.copyWith(
-              fontSize: context.text.sized(12),
-              color: context.colors.textMuted,
-            ),
-          ),
+          Text(text, style: _noteStyle(context)),
         ],
         if (details case final text?) SettingsDetails(text),
       ],
@@ -861,6 +855,13 @@ class SettingsHint extends StatelessWidget {
   }
 }
 
+/// The grey text under and beside a setting's title.
+TextStyle _noteStyle(BuildContext context) => context.text.subtitle.copyWith(
+  fontSize: context.text.sized(12.5),
+  color: context.colors.textMuted,
+  height: 1.45,
+);
+
 /// A long explanation folded behind a small "More", for the text that used to
 /// sit on the page in full.
 ///
@@ -875,7 +876,7 @@ class SettingsDetails extends StatefulWidget {
 
   final String text;
 
-  /// The link's text while closed; "More" by default.
+  /// The row's text while closed; "More" by default.
   final String? label;
 
   @override
@@ -887,40 +888,21 @@ class _SettingsDetailsState extends State<SettingsDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final text = context.text;
-    final style = text.timestamp.copyWith(
-      fontSize: text.sized(12),
-      color: colors.textMuted,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        SettingsMoreHeader(
+          open: _open,
+          label: widget.label ?? l10n.more,
+          onTap: () => setState(() => _open = !_open),
+        ),
         if (_open)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(widget.text, style: style.copyWith(height: 1.45)),
+            // Under the label, past the chevron.
+            padding: const EdgeInsets.only(left: 20, bottom: 4),
+            child: Text(widget.text, style: _noteStyle(context)),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _HoverText(
-            onTap: () => setState(() => _open = !_open),
-            // Hovering brightens the link rather than dimming it, so it never
-            // loses contrast against the row's own hover fill.
-            builder: (hovered) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                _open ? l10n.showLess : widget.label ?? l10n.more,
-                style: style.copyWith(
-                  color: hovered ? colors.textHeader : colors.textLink,
-                  decoration: hovered ? TextDecoration.underline : null,
-                  decorationColor: colors.textHeader,
-                ),
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -968,8 +950,8 @@ class _SettingsMoreState extends State<SettingsMore> {
   }
 }
 
-/// The row that opens a floating [SettingsMore]; on its own for a page that
-/// keeps the open state itself.
+/// The row that opens a [SettingsMore] or [SettingsDetails]; on its own for a
+/// page that keeps the open state itself.
 class SettingsMoreHeader extends StatelessWidget {
   const SettingsMoreHeader({
     super.key,
@@ -1071,6 +1053,11 @@ class SettingsToggleRow extends StatelessWidget {
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
         child: Row(
+          // With text under the title the switch stays up beside it, so
+          // unfolding [details] does not move it.
+          crossAxisAlignment: subtitle == null && details == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Column(
@@ -1081,42 +1068,34 @@ class SettingsToggleRow extends StatelessWidget {
                       text: title,
                       children: [
                         if (inline case final note?)
-                          TextSpan(
-                            text: '  $note',
-                            style: text.timestamp.copyWith(
-                              fontSize: text.sized(12.5),
-                              color: colors.textMuted,
-                            ),
-                          ),
+                          TextSpan(text: '  $note', style: _noteStyle(context)),
                       ],
                     ),
                     style: text.messageBody.copyWith(color: colors.textHeader),
                   ),
-                  if (subtitle case final line?)
-                    Text(
-                      line,
-                      style: text.timestamp.copyWith(
-                        fontSize: text.sized(12),
-                        color: colors.textMuted,
-                      ),
-                    ),
+                  if (subtitle case final line?) ...[
+                    const SizedBox(height: 2),
+                    Text(line, style: _noteStyle(context)),
+                  ],
                   if (details case final more?) SettingsDetails(more),
                 ],
               ),
             ),
             if (short) ...[
               const SizedBox(width: 14),
-              Text(
-                hint!,
-                style: text.timestamp.copyWith(
-                  fontSize: text.sized(12),
-                  color: colors.textMuted,
-                ),
-              ),
+              Text(hint!, style: _noteStyle(context)),
             ],
             const SizedBox(width: 14),
             // The whole row is the target, so the switch needs no room.
-            CompactSwitch(value: value, onChanged: onChanged, tight: true),
+            Padding(
+              // Halfway between the title and the first line under it.
+              padding: EdgeInsets.only(top: subtitle == null ? 0 : 8),
+              child: CompactSwitch(
+                value: value,
+                onChanged: onChanged,
+                tight: true,
+              ),
+            ),
           ],
         ),
       ),
