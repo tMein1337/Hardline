@@ -454,7 +454,7 @@ class LiveKitCallController extends ChangeNotifier {
 
     try {
       await room.postLoad();
-      await refreshCallMembers(room);
+      final unknown = await refreshCallMembers(room);
       ensureCurrent();
       timer.step('loading the room');
 
@@ -465,13 +465,14 @@ class LiveKitCallController extends ChangeNotifier {
 
       // Whether this join is the one that starts the call. Read here, before
       // our own membership is published, because afterwards it never is.
-      final wasEmpty = liveMembershipsOf(room).isEmpty;
+      final callers = callersFor(room, unknown);
+      final wasEmpty = callers.isEmpty;
 
       // Reuse the SFU everyone else is already on. Picking our own focus would
       // put us in a different LiveKit room with the same name on a different
       // server — we would connect successfully and hear nobody, which is far
       // harder to diagnose than a clean failure.
-      final focus = _resolveFocus(room);
+      final focus = _resolveFocus(room, callers);
       if (focus == null) {
         throw _VoiceUserError(l10n.noCallServerConfigured);
       }
@@ -2098,10 +2099,9 @@ class LiveKitCallController extends ChangeNotifier {
   /// state events written by other people in the room, and joining sends the
   /// chosen host an OpenID token for our account — see `focus_policy.dart` for
   /// what is enforced and what remains the user's exposure.
-  LiveKitFocus? _resolveFocus(Room room) {
+  LiveKitFocus? _resolveFocus(Room room, List<MatrixRtcMembership> callers) {
     final advertised = [
-      for (final membership in liveMembershipsOf(room))
-        ...membership.focusPreferred,
+      for (final membership in callers) ...membership.focusPreferred,
     ];
 
     final chosen = chooseFocus(

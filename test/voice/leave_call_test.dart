@@ -208,10 +208,46 @@ void main() {
       test('only the store knows, the server says $answer', () async {
         client.storeUser(User(_bob, room: room, membership: 'leave'));
         client.answer = answer;
-        await refreshCallMembers(room);
+        final unknown = await refreshCallMembers(room);
         expect(liveMembershipsOf(room), hasLength(shown));
+        // Without an answer, a join still reckons with them.
+        expect(callersFor(room, unknown), hasLength(answer == 'ban' ? 0 : 1));
       });
     }
+
+    test('is asked about by a join, however they are known as gone', () async {
+      member('invite');
+      client.answer = 'join';
+      await refreshCallMembers(room);
+      expect(liveMembershipsOf(room), hasLength(1));
+    });
+
+    test('does not hold up the others when the question fails', () async {
+      client
+        ..answer = null
+        ..addRoom(_b, members: [_bob]);
+      for (final id in [_a, _b]) {
+        for (final type in [EventTypes.RoomMember, kCallMemberEventType]) {
+          client.state(
+            id,
+            type,
+            {
+              'membership': 'leave',
+              'application': kCallApplication,
+              'device_id': 'B',
+              'created_ts': DateTime.now().millisecondsSinceEpoch,
+            },
+            stateKey: _bob,
+            sender: _bob,
+          );
+        }
+      }
+      final check = DepartedMemberCheck(client);
+      await check.check();
+      expect(client.asked, 2);
+      await check.check();
+      expect(client.asked, 2, reason: 'a retry waits');
+    });
 
     test('is asked about again after a failure', () async {
       member('leave');

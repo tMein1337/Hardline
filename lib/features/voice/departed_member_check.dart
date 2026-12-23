@@ -34,11 +34,13 @@ class DepartedMemberCheck {
 
   /// Per room, person and device, what was known when the server was asked.
   final _asked = <(String, String, String), (StrippedStateEvent?, DateTime)>{};
-  DateTime _notBefore = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// When a question that failed may be asked again.
+  final _retryAt = <(String, String, String), DateTime>{};
   bool _running = false;
 
   Future<void> check() async {
-    if (_running || DateTime.now().isBefore(_notBefore)) return;
+    if (_running) return;
     _running = true;
     try {
       for (final room in _client.rooms.toList()) {
@@ -52,14 +54,19 @@ class DepartedMemberCheck {
             call.createdTs,
           );
           if (_asked[key] == known) continue;
+          final retryAt = _retryAt[key];
+          if (retryAt != null && DateTime.now().isBefore(retryAt)) continue;
           // One after another, so a busy room does not send a burst.
-          await _ask(room, userId);
-          _asked[key] = known;
+          try {
+            await _ask(room, userId);
+            _asked[key] = known;
+            _retryAt.remove(key);
+          } catch (error) {
+            _retryAt[key] = DateTime.now().add(retryAfter);
+            debugPrint('[voice] asking about a member failed: $error');
+          }
         }
       }
-    } catch (error) {
-      _notBefore = DateTime.now().add(retryAfter);
-      debugPrint('[voice] asking about a member failed: $error');
     } finally {
       _running = false;
     }
@@ -109,32 +116,52 @@ Future<void> _ask(Room room, String userId) async {
   });
 }
 
-/// Takes over departures of people in [room]'s call that only the database has.
+/// Brings up to date who of [room]'s call is in the room, before a join.
 ///
 /// The SDK does not put member events into the memory of a room that has not
 /// been loaded yet, and loading it leaves them out. Somebody banned meanwhile
 /// would still count as in the call, and be sent the media key.
 ///
-/// The server is asked about each, for at most [patience]: a join goes by who
-/// is in the call to choose its server and to decide whether to ring.
-Future<void> refreshCallMembers(
+/// The server is asked about everybody known as gone, for at most [patience].
+/// Returns whom it did not answer for: they are sent no key, but may well be in
+/// the call, which a join has to reckon with; see [callersFor].
+Future<Set<String>> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 3),
 }) async {
-  final userIds = {for (final call in liveMembershipsOf(room)) call.userId};
-  await Future.wait([
+  final userIds = {
+    for (final call in unexpiredMembershipsOf(room)) call.userId,
+  };
+  final answered = await Future.wait([
     for (final userId in userIds) _refresh(room, userId, patience),
   ]);
+  return {
+    for (final (index, userId) in userIds.indexed)
+      if (!answered[index]) userId,
+  };
 }
 
-Future<void> _refresh(Room room, String userId, Duration patience) async {
-  final stored = await room.client.database.getUser(userId, room);
-  if (stored == null || stored.membership == Membership.join) return;
-  room.setState(stored);
+/// Who a join of [room]'s call has to reckon with, given the people whose
+/// being there is [unknown]. Leaving one of them out could start a second call
+/// on another server, and ring everybody for it.
+List<MatrixRtcMembership> callersFor(Room room, Set<String> unknown) => [
+  for (final call in unexpiredMembershipsOf(room))
+    if (isInRoom(room, call.userId) || unknown.contains(call.userId)) call,
+];
+
+/// Whether it is known now if [userId] is in [room].
+Future<bool> _refresh(Room room, String userId, Duration patience) async {
+  if (isInRoom(room, userId)) {
+    final stored = await room.client.database.getUser(userId, room);
+    if (stored == null || stored.membership == Membership.join) return true;
+    room.setState(stored);
+  }
   try {
     await _ask(room, userId).timeout(patience);
+    return true;
   } catch (error) {
     debugPrint('[voice] asking about a member failed: $error');
+    return false;
   }
 }
 
