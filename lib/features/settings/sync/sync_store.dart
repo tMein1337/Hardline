@@ -18,6 +18,25 @@ const _ownerKey = 'settings_sync_owner_v1';
 /// The shared settings a browser had before it followed an account.
 const _beforeKey = 'settings_sync_before_v1';
 
+/// What sync switched push-to-talk to while no call was on, when nobody may
+/// have been there to read about it: said again in the next call.
+const _voicePrefix = 'settings_sync_voice_v1';
+
+bool? readVoiceUnseen(SharedPreferences prefs, String userId) =>
+    prefs.getBool('$_voicePrefix:$userId');
+
+Future<void> writeVoiceUnseen(
+  SharedPreferences prefs,
+  String userId,
+  bool? waitsForKey,
+) async {
+  final key = '$_voicePrefix:$userId';
+  if (prefs.getBool(key) == waitsForKey) return;
+  waitsForKey == null
+      ? await prefs.remove(key)
+      : await prefs.setBool(key, waitsForKey);
+}
+
 /// What this computer remembers about syncing one account's settings.
 @immutable
 class StoredSync {
@@ -316,6 +335,7 @@ Future<void> forgetSync(
   final taken = browser ? syncedSettingsHere(prefs, userId) : <SyncGroup>{};
   syncForgets++;
   await prefs.remove('$_statePrefix:$userId');
+  await writeVoiceUnseen(prefs, userId, null);
   if (readSyncOwner(prefs) == userId) await writeSyncOwner(prefs, null);
   if (taken.isEmpty) return;
   final before = _settingsBefore(prefs);

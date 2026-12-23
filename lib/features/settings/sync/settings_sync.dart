@@ -462,7 +462,6 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _sending = _again = _undoing = _stopped = false;
     _voiceChanges = 0;
     _voiceChangedAt = null;
-    _voiceUnseen = null;
     _mutedForVoice = null;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
@@ -944,15 +943,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Whether the microphone waits for the push-to-talk key.
   bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
 
-  /// What push-to-talk was switched to while no call was on, when nobody may
-  /// have been there to read about it.
-  bool? _voiceUnseen;
-
   /// Whether to say so again in the call that has just begun. Once, and not
   /// when somebody changed it or unmuted since.
   bool takeVoiceUnseen() {
-    final unseen = _voiceUnseen;
-    _voiceUnseen = null;
+    if (_client.userID == null) return false;
+    final unseen = readVoiceUnseen(_prefs, _userId);
+    if (unseen == null) return false;
+    unawaited(writeVoiceUnseen(_prefs, _userId, null));
     return unseen == waitsForKey && (waitsForKey || voice.selfMuted);
   }
 
@@ -969,9 +966,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (!voice || waited == waitsForKey) return;
     _voiceChanges++;
     _voiceChangedAt = DateTime.now();
-    _voiceUnseen = ref.read(callControllerProvider).isInCall
-        ? null
-        : waitsForKey;
+    final inCall = ref.read(callControllerProvider).isInCall;
+    unawaited(writeVoiceUnseen(_prefs, _userId, inCall ? null : waitsForKey));
     // With push-to-talk back on, the key does it again.
     final mute = waited
         ? !ref.read(voicePrefsProvider).selfMuted
@@ -987,6 +983,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           if (muted) return;
           _mutedForVoice?.close();
           _mutedForVoice = null;
+          // Muting it again later is their own doing.
+          unawaited(writeVoiceUnseen(_prefs, _userId, null));
         },
       );
     }
@@ -1278,6 +1276,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (_client.userID == null) return false;
     final generation = _generation;
     bool pending() {
+      // Ended meanwhile, for example because the account is gone.
+      if (_client.userID == null) return true;
       final stored = StoredSync.read(_prefs, _userId);
       if (stored == null) return false;
       // What was changed may still wait for its turn to be noted.
@@ -1296,7 +1296,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         // Too slow, or it did not even get that far.
         return generation == _generation && !pending();
       }
-      if (generation != _generation) return false;
+      if (generation != _generation || _client.userID == null) return false;
       // Without a problem, something was changed while the rest was sent.
     } while (pending() && state.verified && state.problem == null);
     return !pending();

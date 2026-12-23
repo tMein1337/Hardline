@@ -572,7 +572,12 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_sync_undo')));
     await tester.pumpAndSettle();
     expect(sync.calls, ['undo']);
-    expect(find.text('The settings from before are back.'), findsOneWidget);
+    expect(
+      find.text(
+        'The settings from before are back. Settings sync is off here.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('says what the homeserver made of it, not what it should', (

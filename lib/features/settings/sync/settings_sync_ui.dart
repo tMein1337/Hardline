@@ -884,15 +884,24 @@ Future<void> _undo(
   int undo,
 ) async {
   messenger.hideCurrentSnackBar();
+  final back = sync.now.undo;
+  final off = switch (back) {
+    _ when back?.id != undo => null,
+    SyncUndo(:final group?) => _label(group),
+    SyncUndo(off: true) => l10n.settingsSync,
+    _ => null,
+  };
+  final undone = [
+    l10n.settingsAreBack,
+    if (off != null) l10n.syncIsOff(off),
+  ].join(' ');
   try {
     final done = await sync.undo(undo);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            _withVoice(sync, done ? l10n.settingsAreBack : l10n.undoGone),
-          ),
+          content: Text(_withVoice(sync, done ? undone : l10n.undoGone)),
         ),
       );
   } on SyncInterrupted {

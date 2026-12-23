@@ -749,7 +749,11 @@ class AccountActions extends Notifier<AccountActionState> {
     final userId = ref.read(clientProvider).userID;
     if (userId == null) return;
     if (StoredSync.read(ref.read(prefsProvider), userId)?.on ?? false) {
-      await ref.read(settingsSyncProvider.notifier).flush();
+      try {
+        await ref.read(settingsSyncProvider.notifier).flush();
+      } catch (error) {
+        debugPrint('Could not send the last settings: $error');
+      }
     }
   }
 

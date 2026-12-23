@@ -95,6 +95,7 @@ const kNotTransferred = <String, String>{
   'settings_sync_v1': 'whether and since when this computer syncs',
   'settings_sync_owner_v1': 'whose settings this computer syncs',
   'settings_sync_before_v1': 'what a browser goes back to after signing out',
+  'settings_sync_voice_v1': 'whether to say that push-to-talk was switched',
   'last_homeserver': 'the last address typed on the sign-in screen',
 };
 

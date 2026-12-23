@@ -212,6 +212,7 @@ is a JSON file inside the same application data directory:
 | `network_prefs_v1` | Which proxy is used, and the proxy address you entered, **including its name and password** if you gave one |
 | `settings_sync_v1:<user id>` | Only once settings sync was switched on or declined: what it syncs, and for each setting a fingerprint and the time of its last change |
 | `settings_sync_owner_v1` | Which account the settings shared by all accounts here are synced with |
+| `settings_sync_voice_v1:<user id>` | Only after sync switched push-to-talk while no call was on: which way, to say so in the next call |
 | `settings_sync_before_v1` | Browser only: the shared settings from before sync, put back when that account signs out |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
 

@@ -1873,9 +1873,11 @@ void main() {
     expect(b.state.voiceChanges, told + 2);
     // It may be on its way into one.
     expect(call.micMuted, isTrue);
-    // Nobody may have read it: said again in the next call, once.
-    expect(b.sync.takeVoiceUnseen(), isTrue);
-    expect(b.sync.takeVoiceUnseen(), isFalse);
+    // Nobody may have read it: said again in the next call, once, also when
+    // Hardline was restarted before.
+    expect(readVoiceUnseen(b.prefs, _me), isFalse);
+    expect(b._zone.run(b.sync.takeVoiceUnseen), isTrue);
+    expect(b._zone.run(b.sync.takeVoiceUnseen), isFalse);
     // Unmuted and muted by hand since: that stays.
     final voice = b.container.read(voicePrefsProvider.notifier);
     await b.run(() => voice.setSelfMuted(false));
@@ -1889,7 +1891,7 @@ void main() {
     expect(muted(), isTrue);
     // Switched off here since: that is not what sync did.
     await b.run(() => voice.setPushToTalk(false));
-    expect(b.sync.takeVoiceUnseen(), isFalse);
+    expect(b._zone.run(b.sync.takeVoiceUnseen), isFalse);
   });
 
   test('a browser leaves the synced hotkeys alone', () async {
