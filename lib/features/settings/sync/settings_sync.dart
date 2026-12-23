@@ -613,7 +613,11 @@ class SettingsSync extends Notifier<SettingsSyncState> {
           if (!useCopy)
             for (final group in allowed) group: _claim(group, key),
         },
-        pending: before?.pending.intersection(joined) ?? const {},
+        pending: {
+          ...?before?.pending.intersection(joined),
+          for (final group in allowed)
+            if (!useCopy || !_hasCopy(group)) group,
+        },
       ).save(_prefs, _userId);
       _show(verified: true, key: key);
       await _compare(key);
@@ -900,7 +904,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
                 if (other != group) other: value,
               if (replace) group: _claim(group, key),
             },
-            pending: stored.pending.difference({group}),
+            pending: {
+              ...stored.pending.difference({group}),
+              if (replace || on && !_hasCopy(group)) group,
+            },
           )
           .save(_prefs, _userId);
       _show(verified: key != null, key: key);

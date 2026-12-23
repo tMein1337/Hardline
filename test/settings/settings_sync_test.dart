@@ -2341,4 +2341,18 @@ void main() {
     expect(b.state.problem, isNull);
     expect(b.prefs.getString('security_prefs_v1'), contains('a.org'));
   });
+
+  test('settings that replace the copy without a connection wait', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(
+      settings: {'emoji_skin_tone_v1': 2},
+      synced: false,
+    );
+    await b.turnOn(useCopy: false);
+    expect(b.state.problem, SyncProblem.waiting);
+    expect(await b.run(b.sync.flush), isFalse);
+    b.client.synced();
+    expect(await b.run(b.sync.flush), isTrue);
+  });
 }

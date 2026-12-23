@@ -603,6 +603,7 @@ class AccountActions extends Notifier<AccountActionState> {
       // Until the answer is in, nothing may be deleted.
       var stay = confirmKeys != null;
       var settled = false;
+      var removed = false;
       try {
         try {
           await client.init(waitForFirstSync: false);
@@ -615,6 +616,7 @@ class AccountActions extends Notifier<AccountActionState> {
         settled = !keepSettings || await _sealSettings(client, entry.userId);
         if (settled) {
           await _removeSettings(entry.userId, keepSettings: keepSettings);
+          removed = true;
           if (confirmKeys == null) await _backUpKeys(client);
           await client.logout();
         }
@@ -632,8 +634,8 @@ class AccountActions extends Notifier<AccountActionState> {
         return false;
       }
       // Whatever happened above, nothing plain is left behind.
-      if (!settled) {
-        await deleteAccountSettings(ref.read(prefsProvider), entry.userId);
+      if (!removed) {
+        await _removeSettings(entry.userId, keepSettings: keepSettings);
       }
 
       await _dropReplaced(entry.userId);
