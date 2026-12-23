@@ -214,7 +214,7 @@ void main() {
     expect(find.text('Open ↵'), findsNothing);
   });
 
-  for (final (height, lines) in [(600.0, 3), (780.0, 9), (1080.0, 9)]) {
+  for (final (height, lines) in [(600.0, 0), (780.0, 9), (1080.0, 9)]) {
     testWidgets('the emoji list fits above the composer at $height', (
       tester,
     ) async {
@@ -247,12 +247,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // An overflow fails the test by itself. In the lowest window there is no
-      // room for a list at all.
-      if (height == 600) {
-        expect(find.byType(SuggestionCard), findsNothing);
-        return;
-      }
+      // An overflow fails the test by itself.
       expect(find.byType(SuggestionCard), findsOneWidget);
       expect(
         tester.getRect(find.byType(SuggestionCard)).top,
@@ -260,6 +255,24 @@ void main() {
           tester.getRect(find.byKey(const Key('search_preview_jump'))).bottom,
         ),
       );
+
+      // Walking through it keeps the chosen row in view.
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.pump();
+        final card = tester.getRect(find.byType(SuggestionCard));
+        final row = tester.getRect(
+          find.descendant(
+            of: find.byType(SuggestionCard),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.selected == true,
+            ),
+          ),
+        );
+        expect(row.center.dy, inInclusiveRange(card.top, card.bottom));
+      }
     });
   }
 

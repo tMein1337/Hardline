@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../theme/theme_context.dart';
@@ -68,65 +70,104 @@ class SuggestionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final shapes = context.shapes;
-    final phone = isPhoneLayout(context);
-    final radius = (shapes.cardRadius * 0.5).clamp(3.0, 12.0).toDouble();
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       // Part of the text field, so that a click here does not take the focus
       // (and on a phone the keyboard) away from it.
       child: TextFieldTapRegion(
         child: ContextCardSurface(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header case final header?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                  child: Text(
-                    header,
-                    style: context.text.timestamp.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              for (final (index, suggestion) in suggestions.indexed)
-                Hoverable(
-                  key: suggestion.key,
-                  onTap: suggestion.onPick,
-                  builder: (context, hovered) => Container(
-                    constraints: BoxConstraints(
-                      minHeight: phone ? kPhoneTouchTarget : 36,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: index == selected
-                          ? colors.cardSelected
-                          : hovered
-                          ? colors.listItemHover
-                          : null,
-                      shape: shapes.rounded(radius),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Semantics(
-                      selected: index == selected,
-                      child: Row(
-                        spacing: 10,
-                        children: [
-                          SizedBox(
-                            width: Suggestion.leadingWidth,
-                            child: Center(child: suggestion.leading),
-                          ),
-                          Expanded(
-                            child: _NameAndDetail(suggestion: suggestion),
-                          ),
-                        ],
+          child: SingleChildScrollView(
+            primary: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header case final header?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+                    child: Text(
+                      header,
+                      style: context.text.timestamp.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                ),
+                for (final (index, suggestion) in suggestions.indexed)
+                  _SuggestionRow(
+                    key: suggestion.key,
+                    suggestion: suggestion,
+                    selected: index == selected,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestionRow extends StatefulWidget {
+  const _SuggestionRow({
+    super.key,
+    required this.suggestion,
+    required this.selected,
+  });
+
+  final Suggestion suggestion;
+  final bool selected;
+
+  @override
+  State<_SuggestionRow> createState() => _SuggestionRowState();
+}
+
+class _SuggestionRowState extends State<_SuggestionRow> {
+  @override
+  void didUpdateWidget(_SuggestionRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.selected || oldWidget.selected) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        unawaited(Scrollable.ensureVisible(context, alignmentPolicy: policy));
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final shapes = context.shapes;
+    final radius = (shapes.cardRadius * 0.5).clamp(3.0, 12.0).toDouble();
+
+    return Hoverable(
+      onTap: widget.suggestion.onPick,
+      builder: (context, hovered) => Container(
+        constraints: BoxConstraints(
+          minHeight: isPhoneLayout(context) ? kPhoneTouchTarget : 36,
+        ),
+        decoration: ShapeDecoration(
+          color: widget.selected
+              ? colors.cardSelected
+              : hovered
+              ? colors.listItemHover
+              : null,
+          shape: shapes.rounded(radius),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Semantics(
+          selected: widget.selected,
+          child: Row(
+            spacing: 10,
+            children: [
+              SizedBox(
+                width: Suggestion.leadingWidth,
+                child: Center(child: widget.suggestion.leading),
+              ),
+              Expanded(child: _NameAndDetail(suggestion: widget.suggestion)),
             ],
           ),
         ),

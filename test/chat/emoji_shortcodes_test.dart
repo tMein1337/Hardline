@@ -101,6 +101,11 @@ void main() {
       text: '😄 b',
       cursor: 3,
     ));
+    // The caret before a word.
+    expect(applyEmoji(text: ':tadworld', start: 0, cursor: 4, emoji: '🎉'), (
+      text: '🎉 world',
+      cursor: 3,
+    ));
     // The caret inside a name.
     expect(applyEmoji(text: ':smile: b', start: 0, cursor: 4, emoji: '😄'), (
       text: '😄 b',
@@ -162,6 +167,12 @@ void main() {
         '🚀 <a href="https://a.b/:rocket:">https://a.b/:rocket:</a>',
       ),
       '🚀 https://a.b/:rocket:',
+    );
+    expect(withSentEmoji(':man: :man_technologist:', '👨 👨‍💻'), '👨 👨‍💻');
+    expect(withSentEmoji(':man::computer:', '👨💻'), '👨💻');
+    expect(
+      withSentEmoji('[a](https://b/:rocket:) :rocket:', '<a href="x">a</a> 🚀'),
+      '[a](https://b/:rocket:) 🚀',
     );
     expect(
       withSentEmoji(r'🚀 \:rocket: :rocket:', '<b>🚀</b> :rocket: 🚀'),

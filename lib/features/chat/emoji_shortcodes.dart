@@ -204,7 +204,11 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   required int cursor,
   required String emoji,
 }) {
-  final end = _nameRest.matchAsPrefix(text, cursor)!.end;
+  // Only what makes a name with the part before the caret. Anything else is a
+  // word that was there already.
+  final rest = _nameRest.matchAsPrefix(text, cursor)!;
+  final whole = text.substring(start + 1, cursor) + rest[1]!;
+  final end = emojiNamed(whole) == null ? cursor : rest.end;
   final spaced = text.startsWith(' ', end);
   return (
     text: text.replaceRange(start, end, spaced ? emoji : '$emoji '),
@@ -212,7 +216,7 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   );
 }
 
-final _nameRest = RegExp('[a-z0-9_+-]*:?', caseSensitive: false);
+final _nameRest = RegExp('([a-z0-9_+-]*):?', caseSensitive: false);
 
 /// [body] as it was shown, when names were still turned into emoji on sending.
 ///
@@ -221,36 +225,59 @@ final _nameRest = RegExp('[a-z0-9_+-]*:?', caseSensitive: false);
 String withSentEmoji(String body, String? html) {
   if (html == null || !body.contains(':')) return body;
   final shown = _textOutsideCode(html);
+  final named = {for (final name in _namesIn(body)) _emojis[name]!};
+  if (named.isEmpty) return body;
 
-  final restored = <TextRange, String>{};
-  for (final emoji in {for (final name in _namesIn(body)) _emojis[name]!}) {
-    // The emoji itself and any of its names, in the order they come: each in
-    // the body has its counterpart in the HTML.
-    final either = RegExp(
-      '${_anySpelling(emoji)}|:(?:${_names[_bare(emoji)]!.map(RegExp.escape).join('|')}):',
-      unicode: true,
-    );
-    final sent = outsideMarkdownCode(body, [
-      for (final match in either.allMatches(body))
-        TextRange(start: match.start, end: match.end),
-    ]);
-    final seen = [for (final match in either.allMatches(shown)) match[0]!];
-    if (sent.length != seen.length) continue;
-    for (final (index, range) in sent.indexed) {
-      if (body[range.start] == ':' && seen[index][0] != ':') {
-        restored[range] = emoji;
-      }
+  // The names, and the same emoji where they were typed as such. The longest
+  // first, as some are the beginning of others.
+  final spellings = [for (final emoji in named) _anySpelling(emoji)]
+    ..sort((a, b) => b.length.compareTo(a.length));
+  final tokens = RegExp(
+    '$_linkTarget|:([a-z0-9_+-]+)(?=:)|(${spellings.join('|')})',
+    unicode: true,
+  );
+  final sent = <TextRange>[];
+  for (var at = 0; at < body.length;) {
+    final match = tokens.allMatches(body, at).firstOrNull;
+    if (match == null) break;
+    final name = match[1];
+    final known = name != null && _emojis.containsKey(name);
+    if (known || match[2] != null) {
+      sent.add(
+        TextRange(start: match.start, end: known ? match.end + 1 : match.end),
+      );
     }
+    // The colon behind something that is no name may begin one.
+    at = known ? match.end + 1 : match.end;
   }
 
-  var text = body;
-  final ranges = restored.keys.toList()
-    ..sort((a, b) => b.start.compareTo(a.start));
-  for (final range in ranges) {
-    text = text.replaceRange(range.start, range.end, restored[range]!);
+  // Each of them has its counterpart in the HTML, in the same order.
+  final restored = StringBuffer();
+  var copied = 0;
+  var read = 0;
+  for (final range in outsideMarkdownCode(body, sent)) {
+    final written = range.textInside(body);
+    final isName = written.startsWith(':');
+    final emoji = isName
+        ? _emojis[written.substring(1, written.length - 1)]!
+        : written;
+    final counterpart = RegExp(
+      '${RegExp.escape(written)}|${_anySpelling(emoji)}',
+      unicode: true,
+    ).allMatches(shown, read).firstOrNull;
+    if (counterpart == null) continue;
+    read = counterpart.end;
+    if (!isName || counterpart[0] == written) continue;
+    restored
+      ..write(body.substring(copied, range.start))
+      ..write(emoji);
+    copied = range.end;
   }
-  return text;
+  return '$restored${body.substring(copied)}';
 }
+
+/// Where a Markdown link leads, which its HTML does not show.
+const _linkTarget = r'(?<=\])\([^\s)]*';
 
 /// The known names between colons in [body].
 Iterable<String> _namesIn(String body) sync* {
