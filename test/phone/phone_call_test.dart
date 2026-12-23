@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
+import 'package:hardline/features/chat/backgrounds/chat_background.dart';
 import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -257,6 +258,24 @@ void main() {
       await tester.tap(tile);
       await tester.pump();
       expect(container.read(focusedTileProvider), isNotNull);
+    });
+
+    testWidgets('the background chosen for the room is behind the tiles', (
+      tester,
+    ) async {
+      call = _Call([_person('ana'), _person('me', local: true)]);
+      final container = await pump(tester, const PhoneCallStage(roomId: _room));
+      ChatBackdrop shown() => tester
+          .widget<ChatBackdropView>(find.byType(ChatBackdropView))
+          .background
+          .kind;
+      expect(shown(), ChatBackdrop.aurora);
+
+      container
+          .read(chatBackgroundsProvider.notifier)
+          .choose(_room, ChatBackdrop.dots);
+      await tester.pump();
+      expect(shown(), ChatBackdrop.dots);
     });
 
     testWidgets('alone, it says so', (tester) async {

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Template for /etc/nginx/conf.d/default.conf. nginx's entrypoint replaces
-# ${HARDLINE_CONNECT_SRC} with the environment variable at start.
+# ${HARDLINE_CONNECT_SRC} and the other ${HARDLINE_…} with the environment
+# variables at start.
 
 server {
     listen 8080;
@@ -45,6 +46,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # The push gateway, for notifications while the app is closed
+    # (docs/push.md). Empty values: the app does not offer them.
+    location = /push.json {
+        return 200 '{"gateway":"${HARDLINE_PUSH_GATEWAY}","key":"${HARDLINE_PUSH_KEY}"}';
     }
 
     # Hidden files of the build (such as .last_build_id) are not part of the

@@ -9,21 +9,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/common/context_card.dart';
+import 'package:hardline/core/util/snapshot_list.dart';
+import 'package:hardline/features/rooms/room_list_item.dart';
 import 'package:hardline/features/common/hoverable.dart';
+import 'package:hardline/features/common/unread_badge.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/dm_drag.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
+import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/shell/floating/fill_cards.dart';
+import 'package:hardline/features/voice/call_controller_provider.dart';
+import 'package:hardline/features/voice/livekit_call_controller.dart';
+import 'package:hardline/features/voice/speaking_participants.dart';
+import 'package:hardline/features/voice/livekit_token_service.dart';
+import 'package:hardline/features/voice/matrix_rtc_membership.dart';
+import 'package:hardline/features/voice/voice_prefs_controller.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -38,6 +51,68 @@ const _inSpace = '!inspace:example.org';
 const _loose = '!loose:example.org';
 const _dm = '!dm:example.org';
 const _friend = '@friend:example.org';
+
+class _Call extends ChangeNotifier implements LiveKitCallController {
+  @override
+  CallStatus get status => CallStatus.connected;
+
+  @override
+  bool get isInCall => true;
+
+  @override
+  String? get roomId => _loose;
+
+  @override
+  bool isInCallFor(String roomId) => roomId == _loose;
+
+  @override
+  String? get error => null;
+
+  @override
+  String? get errorDetail => null;
+
+  @override
+  bool get micMuted => false;
+
+  @override
+  bool get deafened => false;
+
+  @override
+  bool get micBlocked => false;
+
+  @override
+  bool get showMicBlocked => false;
+
+  @override
+  bool get cameraOn => false;
+
+  @override
+  bool get screenSharing => false;
+
+  @override
+  List<LocalShare> get shares => const [];
+
+  @override
+  final speaking = ValueNotifier(const SpeakingParticipants.silent());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A call controller that only notes which rooms it was told to join.
+class _JoinLog extends LiveKitCallController {
+  _JoinLog(FakeMatrixClient client, Ref ref)
+    : super(
+        client: client,
+        tokenService: LiveKitTokenService(client: client),
+        readPrefs: () => ref.read(voicePrefsProvider),
+      );
+
+  final joined = <String>[];
+
+  @override
+  Future<void> join(String matrixRoomId) async => joined.add(matrixRoomId);
+}
 
 void main() {
   late FakeMatrixClient client;
@@ -82,6 +157,7 @@ void main() {
         sideTab: SideTab.activity,
         secondTab: SideTab.members,
         portraitBelow: 1000,
+        sideSplit: 0.4,
       );
       expect(
         ShellPrefs.fromJson(
@@ -97,11 +173,13 @@ void main() {
         'portraitBelow': 1e9,
         'sideTab': 'nonsense',
         'fillHeight': 'tall',
+        'sideSplit': 7,
       });
       expect(prefs.dockAutoHide, isTrue);
       expect(prefs.portraitBelow, kPortraitRange.$2);
       expect(prefs.sideTab, SideTab.members);
       expect(prefs.fillHeight, isNull);
+      expect(prefs.sideSplit, 1);
     });
 
     test('knows the Threads tab', () {
@@ -223,6 +301,9 @@ void main() {
       Size size = const Size(1440, 900),
       AppLayout layout = AppLayout.simple,
       Map<String, Object> values = const {},
+      LiveKitCallController? call,
+      List<Room> live = const [],
+      double textScale = kDefaultTextScale,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -230,12 +311,28 @@ void main() {
 
       SharedPreferences.setMockInitialValues(values);
       final prefs = await SharedPreferences.getInstance();
-      final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        textScale: textScale,
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
+            callControllerProvider.overrideWith((ref) {
+              if (call != null) return call;
+              final log = _JoinLog(client, ref);
+              ref.onDispose(log.dispose);
+              return log;
+            }),
+            if (live.isNotEmpty)
+              liveCallRoomsProvider.overrideWithValue(
+                ListSnapshot([
+                  for (final room in live) RoomListItem.from(room),
+                ]),
+              ),
           ],
           child: MaterialApp(
             theme: theme,
@@ -270,6 +367,110 @@ void main() {
       expect(dockOpacity(tester), 0);
       expect(find.text('Loose ends'), findsOneWidget);
       expect(find.byKey(const Key('user_card')), findsOneWidget);
+    });
+
+    testWidgets('a pinned dock ends with the room card in Information-rich', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        layout: AppLayout.informationRich,
+        values: {
+          'shell_prefs_v1': jsonEncode({'dockAutoHide': false}),
+        },
+      );
+      final dock = tester.getRect(find.byType(SpaceDock));
+      final room = tester.getRect(find.byType(RoomCard));
+      expect(dock.top, room.top);
+      expect(dock.bottom, room.bottom);
+      expect(dock.bottom, lessThan(900 - 2 * kCardMargin));
+    });
+
+    group('two side cards', () {
+      final edge = find.byKey(const Key('side_split_edge'));
+      double top(WidgetTester tester) =>
+          tester.getSize(find.byType(SideCard).first).height;
+      double second(WidgetTester tester) =>
+          tester.getSize(find.byType(SideCard).last).height;
+      Future<void> open(
+        WidgetTester tester, {
+        Size size = const Size(1440, 900),
+        bool drag = true,
+      }) => pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        values: {
+          'shell_prefs_v1': jsonEncode({
+            'sideCardOpen': true,
+            'dragFillEdge': drag,
+          }),
+        },
+      );
+      Future<void> dragBy(WidgetTester tester, double dy) async {
+        await tester.drag(edge, Offset(0, dy), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('share the height by dragging the gap', (tester) async {
+        await open(tester);
+        final before = top(tester);
+        expect(before / (before + second(tester)), closeTo(0.6, 0.001));
+
+        await dragBy(tester, -150);
+        expect(top(tester), closeTo(before - 150, 0.5));
+        final saved = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        ).read(prefsProvider).getString('shell_prefs_v1')!;
+        expect((jsonDecode(saved) as Map)['sideSplit'], lessThan(0.6));
+
+        // Neither gets shorter than its minimum.
+        await dragBy(tester, -900);
+        expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        await dragBy(tester, 900);
+        expect(second(tester), closeTo(kMinSideCardHeight, 0.5));
+
+        await tester.tap(edge);
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(edge);
+        await tester.pumpAndSettle();
+        expect(top(tester), closeTo(before, 0.5));
+      });
+
+      testWidgets('stay as they are with dragging off', (tester) async {
+        await open(tester, drag: false);
+        final before = top(tester);
+        await dragBy(tester, -150);
+        expect(top(tester), before);
+      });
+
+      testWidgets('fit every tab at their shortest', (tester) async {
+        await open(tester);
+        await dragBy(tester, -900);
+        for (final tab in SideTab.shown) {
+          await tester.tap(find.byKey(Key('side_tab_1_${tab.name}')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: tab.name);
+          expect(top(tester), closeTo(kMinSideCardHeight, 0.5));
+        }
+      });
+
+      testWidgets('keep what was dragged where nothing can be', (tester) async {
+        await open(tester, size: const Size(1440, 340));
+        await dragBy(tester, -60);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        expect(container.read(shellPrefsProvider).sideSplit, kDefaultSideSplit);
+      });
+
+      test('share a height too short for both', () {
+        double top(double space) =>
+            sideCardTopHeight(space: space, split: 0.9, least: 160);
+        expect(top(200), 100);
+        expect(top(0), 0);
+        expect(top(1000), 840);
+      });
     });
 
     testWidgets('Home shows its cards, and the side card who you follow', (
@@ -1049,6 +1250,69 @@ void main() {
       expect(find.byKey(const Key('room_tile_$_dm')), findsNothing);
     });
 
+    group('unread on pinned chats', () {
+      Finder within(String key, Finder matching) =>
+          find.descendant(of: find.byKey(Key(key)), matching: matching);
+      const pinned = ['top_dm_$_dm', 'dock_dm_$_dm'];
+      final dot = find.byKey(const Key('avatar_marked_unread_$_dm'));
+
+      Future<void> pumpPinned(WidgetTester tester) async {
+        await pump(
+          tester,
+          values: {
+            'pinned_dms_top_v1:@me:example.org': [_dm],
+            'pinned_dms_v1:@me:example.org': [_dm],
+          },
+        );
+        await showHome(tester);
+      }
+
+      FontWeight? nameWeight(WidgetTester tester) => tester
+          .widget<Text>(within(pinned.first, find.byType(Text)).last)
+          .style
+          ?.fontWeight;
+
+      void mark({required bool unread}) =>
+          client.getRoomById(_dm)!.roomAccountData['m.marked_unread'] =
+              BasicEvent(type: 'm.marked_unread', content: {'unread': unread});
+
+      testWidgets('marked by hand: a dot, gone once it is read', (
+        tester,
+      ) async {
+        mark(unread: true);
+        await pumpPinned(tester);
+        for (final key in pinned) {
+          expect(within(key, dot), findsOneWidget);
+          expect(within(key, find.byType(UnreadBadge)), findsNothing);
+        }
+        expect(nameWeight(tester), FontWeight.w700);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(within(pinned.first, dot)));
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Marked as unread'), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+
+        mark(unread: false);
+        client.synced();
+        await tester.pumpAndSettle();
+        expect(dot, findsNothing);
+        expect(nameWeight(tester), FontWeight.w500);
+      });
+
+      testWidgets('new messages: the number, marked or not', (tester) async {
+        mark(unread: true);
+        client.getRoomById(_dm)!.notificationCount = 2;
+        await pumpPinned(tester);
+        for (final key in pinned) {
+          expect(within(key, find.text('2')), findsOneWidget);
+        }
+        expect(dot, findsNothing);
+      });
+    });
+
     testWidgets('no pins, no drag: the zones take no room', (tester) async {
       await pump(tester);
       await showHome(tester);
@@ -1172,6 +1436,112 @@ void main() {
       expect(c.read(dmDragProvider), isNull);
     });
 
+    group('double-click to join a call', () {
+      void startCall(String roomId) => client.state(
+        roomId,
+        kCallMemberEventType,
+        {
+          'application': 'm.call',
+          'call_id': '',
+          'scope': 'm.room',
+          'device_id': 'PHONE',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+          'expires': const Duration(hours: 4).inMilliseconds,
+        },
+        stateKey: '_${_friend}_PHONE',
+        sender: _friend,
+      );
+
+      // A bare pump: the ring around somebody in a call never settles.
+      Future<ProviderContainer> open(
+        WidgetTester tester,
+        String spaceId, {
+        bool enabled = true,
+        Map<String, Object> values = const {},
+      }) async {
+        for (final id in [_loose, _dm]) {
+          client.state(id, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 0},
+          });
+        }
+        await pump(tester, values: values);
+        final c = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        await c.read(voicePrefsProvider.notifier).setDoubleClickToJoin(enabled);
+        c.read(selectedSpaceIdProvider.notifier).select(spaceId);
+        await tester.pumpAndSettle();
+        return c;
+      }
+
+      Future<void> click(WidgetTester tester, Finder target) async {
+        await tester.tap(target, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+      }
+
+      List<String> joined(ProviderContainer c) =>
+          (c.read(callControllerProvider) as _JoinLog).joined;
+
+      final looseRow = find.byKey(const Key('room_tile_$_loose'));
+
+      testWidgets('an unhurried one joins, and the first click opens the '
+          'room at once', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        expect(c.read(selectedRoomIdProvider), _loose);
+        expect(joined(c), isEmpty);
+        await tester.pump(const Duration(milliseconds: 400));
+        await click(tester, looseRow);
+        expect(joined(c), [_loose]);
+        // A third click starts over rather than joining again.
+        await click(tester, looseRow);
+        expect(joined(c), [_loose]);
+        await tester.pump(kDoubleClickWindow);
+      });
+
+      testWidgets('two separate clicks do not join', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        await tester.pump(const Duration(milliseconds: 600));
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+        await tester.pump(kDoubleClickWindow);
+      });
+
+      testWidgets('nothing joins while the setting is off', (tester) async {
+        startCall(_loose);
+        final c = await open(tester, kOtherRoomsId, enabled: false);
+        await click(tester, looseRow);
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+      });
+
+      testWidgets('no call starts where none is running', (tester) async {
+        final c = await open(tester, kOtherRoomsId);
+        await click(tester, looseRow);
+        await click(tester, looseRow);
+        expect(joined(c), isEmpty);
+      });
+
+      testWidgets('works on a chat pinned to the top', (tester) async {
+        startCall(_dm);
+        final c = await open(
+          tester,
+          kHomeSpaceId,
+          values: {
+            'pinned_dms_top_v1:@me:example.org': [_dm],
+          },
+        );
+        final tile = find.byKey(const Key('top_dm_$_dm'));
+        await click(tester, tile);
+        await tester.pump(const Duration(milliseconds: 100));
+        await click(tester, tile);
+        expect(joined(c), [_dm]);
+      });
+    });
+
     testWidgets('a shaky click on a chat still opens it', (tester) async {
       await pump(tester);
       await showHome(tester);
@@ -1271,6 +1641,67 @@ void main() {
       expect(find.byKey(const Key('fill_live_now')), findsNothing);
       expect(find.byKey(const Key('fill_for_you')), findsNothing);
     });
+
+    testWidgets('a call keeps room for its tile in a low window', (
+      tester,
+    ) async {
+      client.addRoom('!other:example.org', name: 'Second call');
+      final calls = [
+        client.getRoomById(_loose)!,
+        client.getRoomById('!other:example.org')!,
+      ];
+      const size = Size(1440, 400);
+      double card(WidgetTester tester) =>
+          tester.getSize(find.byType(RoomCard)).height;
+
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        live: calls,
+      );
+      expect(card(tester), kMinRoomCardHeight);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        call: _Call(),
+        live: calls,
+      );
+      expect(
+        card(tester),
+        kMinRoomCardHeight + kCallTileHeight * kDefaultTextScale,
+      );
+      final tile = tester.getRect(find.byKey(const Key('call_tile')));
+      expect(
+        tile.height,
+        lessThanOrEqualTo(kCallTileHeight * kDefaultTextScale),
+      );
+      expect(tester.getRect(find.byType(RoomCard)).bottom, tile.bottom);
+    });
+
+    for (final (scale, height) in [(kDefaultTextScale, 340.0), (1.5, 380.0)]) {
+      testWidgets('a call leaves the account card whole at text size $scale', (
+        tester,
+      ) async {
+        final size = Size(1440, height);
+        await pump(
+          tester,
+          size: size,
+          layout: AppLayout.informationRich,
+          textScale: scale,
+          call: _Call(),
+          live: [client.getRoomById(_loose)!],
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(find.byKey(const Key('user_card'))).bottom,
+          lessThanOrEqualTo(size.height - kCardMargin),
+        );
+      });
+    }
   });
 
   group('card widths', () {

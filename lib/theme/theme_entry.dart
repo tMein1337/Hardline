@@ -220,6 +220,12 @@ class ThemeLibraryState {
       if (byId(id) == null) id,
   ];
 
+  /// Whether a theme other than [exceptId] is already stored under [name].
+  bool isNameTaken(String name, {String? exceptId}) {
+    final stored = clampThemeName(name);
+    return entries.any((e) => e.id != exceptId && e.name == stored);
+  }
+
   /// [wanted], or [wanted] with a numeric suffix if that name is taken.
   ///
   /// Names are not identities — two themes may share one without anything
@@ -230,14 +236,17 @@ class ThemeLibraryState {
   /// with itself: without it, confirming a rename dialog without changing
   /// anything would turn "Midnight" into "Midnight (2)".
   String uniqueName(String wanted, {String? exceptId}) {
-    bool free(String candidate) =>
-        entries.every((e) => e.id == exceptId || e.name != candidate);
+    bool free(String candidate) => !isNameTaken(candidate, exceptId: exceptId);
 
     final base = clampThemeName(wanted);
     if (free(base)) return base;
 
     for (var suffix = 2; ; suffix++) {
-      final candidate = clampThemeName('$base ($suffix)');
+      // The name gives way, not the number: with the number cut off, every
+      // candidate would be the same taken name and this would never end.
+      final tail = ' ($suffix)';
+      final head = _shorten(base, kMaxThemeNameLength - tail.length);
+      final candidate = '$head$tail';
       if (free(candidate)) return candidate;
     }
   }
@@ -369,9 +378,15 @@ final List<int> defaultAvatarPalette = [
 String clampThemeName(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return l10n.untitledTheme;
-  return trimmed.length <= kMaxThemeNameLength
-      ? trimmed
-      : trimmed.substring(0, kMaxThemeNameLength).trimRight();
+  return _shorten(trimmed, kMaxThemeNameLength);
+}
+
+/// [text] cut to [length] at most, never through the middle of an emoji: half
+/// a surrogate pair is text Flutter refuses to draw.
+String _shorten(String text, int length) {
+  if (text.length <= length) return text;
+  final splitsPair = text.codeUnitAt(length - 1) & 0xFC00 == 0xD800;
+  return text.substring(0, splitsPair ? length - 1 : length).trimRight();
 }
 
 /// A fresh id for a theme the user created, duplicated or imported.

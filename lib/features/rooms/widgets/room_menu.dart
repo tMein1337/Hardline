@@ -87,8 +87,11 @@ class _RoomMenu extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          // A space holds no messages of its own to be notified about.
+          // A space holds no messages of its own to read or be notified
+          // about.
           if (!isSpace) ...[
+            ContextMenuRow(action: readStateAction(host, room)),
+            const ContextDivider(),
             _NotifyChoice(roomId: roomId, host: host),
             const ContextDivider(),
           ],
@@ -227,23 +230,46 @@ class _NotifyChoice extends ConsumerWidget {
   }
 }
 
-/// Read state and placement of a room in your own list: what the room menu
+/// Runs [change], and reports a failure where the menu was opened from.
+void _runRoomChange(BuildContext host, Future<void> Function() change) {
+  final messenger = ScaffoldMessenger.maybeOf(host);
+  change().catchError((Object error) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l10n.couldNotChangeRoom(error))),
+    );
+  });
+}
+
+/// Marks the room read, or unread when there is nothing to read.
+///
+/// The first action of the room menu and of a direct chat's person menu: it
+/// is the one used most, so it is not looked for further down.
+CardAction readStateAction(BuildContext host, Room room) {
+  final unread =
+      room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
+  return unread
+      ? CardAction(
+          key: const Key('room_menu_read'),
+          label: l10n.markRead,
+          icon: Icons.done_all,
+          onTap: () => _runRoomChange(host, () => markRoomRead(room)),
+        )
+      : CardAction(
+          key: const Key('room_menu_unread'),
+          label: l10n.markUnread,
+          icon: Icons.mark_chat_unread_outlined,
+          onTap: () => _runRoomChange(host, () => room.markUnread(true)),
+        );
+}
+
+/// Opening and placement of a room in your own list: what the room menu
 /// and a direct chat's person menu both offer, so they cannot drift apart.
 ///
 /// Built from the room as it is when the card opens. [host] is where a
 /// failure is reported, since the card has closed by then.
 List<CardAction> roomListActions(BuildContext host, Room room) {
-  void run(Future<void> Function() change) {
-    final messenger = ScaffoldMessenger.maybeOf(host);
-    change().catchError((Object error) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.couldNotChangeRoom(error))),
-      );
-    });
-  }
+  void run(Future<void> Function() change) => _runRoomChange(host, change);
 
-  final unread =
-      room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
   final placement = placementOf(room);
   final providers = ProviderScope.containerOf(host, listen: false);
   return [
@@ -270,20 +296,6 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
               room.id,
               roomName: displaySafeName(room.getLocalizedDisplayname()),
             ),
-      ),
-    if (unread)
-      CardAction(
-        key: const Key('room_menu_read'),
-        label: l10n.markRead,
-        icon: Icons.done_all,
-        onTap: () => run(() => markRoomRead(room)),
-      )
-    else
-      CardAction(
-        key: const Key('room_menu_unread'),
-        label: l10n.markUnread,
-        icon: Icons.mark_chat_unread_outlined,
-        onTap: () => run(() => room.markUnread(true)),
       ),
     CardAction(
       key: const Key('room_menu_favourite'),

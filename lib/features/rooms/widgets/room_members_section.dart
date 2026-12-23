@@ -272,7 +272,7 @@ class _MemberRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: open || hovered ? colors.listItemHover : null,
-              borderRadius: BorderRadius.circular(context.metrics.rowRadius),
+              borderRadius: BorderRadius.circular(context.shapes.rowRadius),
             ),
             child: Row(
               children: [

@@ -27,6 +27,7 @@ class AppTooltip extends StatelessWidget {
     this.message,
     this.richMessage,
     this.side = TooltipSide.below,
+    this.triggerMode,
     required this.child,
   }) : assert(
          (message == null) != (richMessage == null),
@@ -36,6 +37,11 @@ class AppTooltip extends StatelessWidget {
   final String? message;
   final InlineSpan? richMessage;
   final TooltipSide side;
+
+  /// What opens it on a touchscreen, a long press by default. With
+  /// [TooltipTriggerMode.manual] a press goes to what lies underneath; a mouse
+  /// resting on it opens it either way.
+  final TooltipTriggerMode? triggerMode;
   final Widget child;
 
   /// Space between the target's edge and the tooltip.
@@ -87,6 +93,7 @@ class AppTooltip extends StatelessWidget {
     return Tooltip(
       message: message,
       richMessage: richMessage,
+      triggerMode: triggerMode,
       positionDelegate: (context) => position(context, side),
       child: child,
     );

@@ -28,10 +28,7 @@ const kDockWidth = 64.0;
 /// pinned to it ([DockPinZone]), the spaces, any
 /// invitations, then pinning and adding a space at the bottom.
 class SpaceDock extends ConsumerWidget {
-  const SpaceDock({super.key, required this.fitContent});
-
-  /// Information-rich: as tall as its entries rather than the full height.
-  final bool fitContent;
+  const SpaceDock({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,7 +58,6 @@ class SpaceDock extends ConsumerWidget {
     final list = ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: ListView(
-        shrinkWrap: fitContent,
         padding: const EdgeInsets.symmetric(vertical: 10),
         children: [
           for (final space in pinned) entry(space),
@@ -77,9 +73,8 @@ class SpaceDock extends ConsumerWidget {
       child: SizedBox(
         width: kDockWidth,
         child: Column(
-          mainAxisSize: fitContent ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            if (fitContent) Flexible(child: list) else Expanded(child: list),
+            Expanded(child: list),
             const _DockRule(),
             _DockTool(
               key: const Key('dock_pin'),

@@ -92,14 +92,35 @@ individual rule below.
 - **Widgets never name a colour, a size or a font directly.** They read roles
   through `context.colors`, `context.metrics` and `context.text`.
   `lib/theme/palettes.dart` is the only file allowed to contain hex literals.
+- **One look for unread.** New messages are a number (`UnreadBadge`); a chat
+  only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
+  the right one.
+- **Corners come from the theme**, through `context.shapes`. A dialog, text field
+  or filled button needs no shape of its own: the app theme already gives it
+  the card or row radius. A dialog whose content runs to the edge sets
+  `clipBehavior: Clip.antiAlias`.
+- **Asking for one line of text** is `promptForText`. Pass `validate` when an
+  entry can be wrong: the dialog stays open and shows why under the field.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+  A card about somebody in a call starts with `CallPersonHeader` and uses
+  `CallVolumeRow` for volumes.
+- **A right-click inside a message goes through `RightClickRegion`**
+  (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
+  the message's own menu. What the hover bar offers belongs in that menu too.
+- **A chat can be unread without a count.** One marked unread by hand has no
+  new messages: check `RoomListItem.hasUnread`, not `notificationCount`, and
+  show a `MarkedUnreadDot` where the `UnreadBadge` would be.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
   motion is not, and will be rejected regardless of how well it is implemented.
 - **English**, to match the existing comments.
+- **A settings preview that must stay in view is pinned by `SettingsPane`.**
+  `pinAsideFrom` keeps the second column still while the first one scrolls;
+  `pinnedCard` is its stand-in at the top where there is one column. Without
+  them the aside scrolls along. Appearance is the example.
 - Prefer a **small, focused pull request** with a message that says why.
 
 ## Interface design changes

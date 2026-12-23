@@ -45,7 +45,11 @@ class VoiceParticipantRow extends ConsumerWidget {
     // with a non-default volume. Someone on two devices with two different
     // gains has no single number to show, and picking one arbitrarily would be
     // worse than showing none — the menu spells it out per device instead.
-    final adjustedVolume = participant.deviceIds.length == 1
+    //
+    // None on your own row: you never hear yourself, and its menu has no
+    // volume.
+    final adjustedVolume =
+        !participant.isSelf && participant.deviceIds.length == 1
         ? switch (audio.forDevice(participant.deviceIds.single).micVolume) {
             1.0 => null,
             final volume => volume,
@@ -61,7 +65,8 @@ class VoiceParticipantRow extends ConsumerWidget {
           // Audio on right-click, because that is what somebody in a call reaches
           // for: the slider that turns this person down. Their profile is one
           // click further in, from the menu itself — see `UserAudioMenu`.
-          onSecondaryTap: () => UserAudioMenu.show(context, participant),
+          onSecondaryTap: () =>
+              UserAudioMenu.show(context, participant, roomId: roomId),
           child: Padding(
             // Extra left inset over RoomListTile's 8, so the row sits under the
             // channel name rather than under its icon.
