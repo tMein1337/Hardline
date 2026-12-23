@@ -43,6 +43,9 @@ class _SlowClient extends FakeMatrixClient {
 /// Answers every question about a member with [answer], or fails without one.
 class _Members extends FakeMatrixClient {
   String? answer = 'ban';
+
+  /// Those that differ from it.
+  final answers = <String, String>{};
   int asked = 0;
 
   /// Whether questions are left without any answer at all.
@@ -57,8 +60,9 @@ class _Members extends FakeMatrixClient {
   }) async {
     asked++;
     if (silent) return Completer<Map<String, Object?>>().future;
-    if (answer == null) throw TimeoutException('no answer');
-    return {'membership': answer};
+    final membership = answers[stateKey] ?? answer;
+    if (membership == null) throw TimeoutException('no answer');
+    return {'membership': membership};
   }
 }
 
@@ -217,35 +221,37 @@ void main() {
       });
     }
 
-    group('without an answer from the server', () {
+    test('counts as gone for a join that gets no answer', () async {
+      const eve = '@eve:example.org';
       Future<void> refresh() => refreshCallMembers(
         room,
         patience: const Duration(milliseconds: 30),
         pause: const Duration(milliseconds: 5),
       );
-      setUp(() => client.answer = null);
+      client.answer = null;
+      expect(liveMembershipsOf(room), hasLength(1));
+      await expectLater(refresh(), throwsA(isA<ClientException>()));
+      expect(liveMembershipsOf(room), isEmpty);
 
-      for (final (memory, stored, shown) in [
-        (null, 'join', true),
-        ('join', 'join', true),
-        ('join', null, true),
-        ('join', 'ban', false),
-        ('leave', 'join', false),
-        (null, null, false),
-      ]) {
-        test('memory: $memory, store: $stored', () async {
-          room.states[EventTypes.RoomMember]?.remove(_bob);
-          if (memory != null) member(memory);
-          if (stored != null) {
-            client.storeUser(User(_bob, room: room, membership: stored));
-          }
-          await expectLater(
-            refresh(),
-            shown ? completes : throwsA(isA<ClientException>()),
-          );
-          expect(liveMembershipsOf(room), hasLength(shown ? 1 : 0));
-        });
-      }
+      // Somebody else is there, so it is known which call to join.
+      client.state(
+        _a,
+        kCallMemberEventType,
+        {
+          'application': kCallApplication,
+          'device_id': 'E',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+        },
+        stateKey: MatrixRtcMembership.stateKeyFor(userId: eve, deviceId: 'E'),
+        sender: eve,
+      );
+      client.answers[eve] = 'join';
+      await refresh();
+      expect(liveMembershipsOf(room).map((call) => call.userId), [eve]);
+
+      client.answer = 'join';
+      await DepartedMemberCheck(client).check();
+      expect(liveMembershipsOf(room), hasLength(2));
     });
 
     test('is asked about again if known differently meanwhile', () async {

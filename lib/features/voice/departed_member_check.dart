@@ -95,9 +95,9 @@ class DepartedMemberCheck {
 /// of a room that has not been loaded yet.
 ///
 /// A few at a time, and again after an error, so a server that limits requests
-/// gets through. For whoever it has not answered by [patience], what is stored
-/// decides, and somebody not known at all counts as gone. Throws if that leaves
-/// nobody else in the call: going ahead could start a second one beside it.
+/// gets through. Whoever it has not answered for by [patience] counts as gone
+/// until it has. Throws if that leaves nobody else in the call: going ahead
+/// could start a second one beside it.
 Future<void> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 10),
@@ -131,45 +131,25 @@ Future<void> refreshCallMembers(
   await Future.wait([for (var i = 0; i < 6; i++) work()]);
   if (open.isEmpty) return;
 
-  // Said to be the homeserver's doing by `describeJoinFailure`.
-  Never fail() => throw http.ClientException('no answer about a member');
-  await Future.wait([
-    for (final userId in open) _readStored(room, userId),
-  ]).timeout(patience ~/ 3, onTimeout: fail);
+  for (final userId in open) {
+    if (!isInRoom(room, userId)) continue;
+    // In memory only, where [DepartedMemberCheck] finds it and asks again.
+    room.setState(User(userId, room: room, membership: 'leave'));
+  }
   // One of this very device is left over from an earlier call.
   final others = liveMembershipsOf(room).where(
     (call) => call.userId != own || call.deviceId != room.client.deviceID,
   );
-  if (others.isEmpty) fail();
+  if (others.isEmpty) {
+    // Said to be the homeserver's doing by `describeJoinFailure`.
+    throw http.ClientException('no answer about a member');
+  }
 }
 
 /// Whether [error] says that this account may not ask, which tells nothing
 /// about the person asked about.
 bool _isForbidden(Object error) =>
     error is MatrixException && error.error == MatrixError.M_FORBIDDEN;
-
-/// Goes by the database for [userId], whom the server did not answer for.
-///
-/// Memory can lack a departure that the database has; see [refreshCallMembers].
-/// Not the other way round: a departure in memory stands until the server says
-/// otherwise. So does not being known at all, which counts as one from here on:
-/// [DepartedMemberCheck] asks again, and puts it right.
-Future<void> _readStored(Room room, String userId) async {
-  final known = room.getState(EventTypes.RoomMember, userId);
-  if (!isInRoom(room, userId)) return;
-  final database = room.client.database;
-  // In a transaction, because a sync updates memory first and the database
-  // after, and the one it is replacing must not come back.
-  await database.transaction(() async {
-    final stored = await database.getUser(userId, room);
-    // News that came while this waited its turn stand.
-    if (!identical(room.getState(EventTypes.RoomMember, userId), known)) return;
-    if (known != null &&
-        (stored == null || stored.membership == Membership.join))
-      return;
-    room.setState(stored ?? User(userId, room: room, membership: 'leave'));
-  });
-}
 
 /// Asks the server whether [userId] is in [room], and takes over the answer.
 ///

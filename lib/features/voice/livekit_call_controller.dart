@@ -2422,7 +2422,10 @@ class LiveKitCallController extends ChangeNotifier {
         _safeNotify();
       })
       ..on<lk.TrackMutedEvent>((_) => _safeNotify())
-      ..on<lk.TrackUnmutedEvent>((_) => _safeNotify())
+      ..on<lk.TrackUnmutedEvent>((_) {
+        if (_status == CallStatus.leaving) _silence();
+        _safeNotify();
+      })
       // Our own publications. The camera and microphone toggles notify by hand
       // because they know when they succeeded, but screen shares are published
       // directly through `publishVideoTrack` and can also end from outside the
@@ -2430,6 +2433,8 @@ class LiveKitCallController extends ChangeNotifier {
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
       ..on<lk.LocalTrackPublishedEvent>((event) {
+        // Under way when the call was hung up.
+        if (_status == CallStatus.leaving) _silence();
         if (event.publication.source == lk.TrackSource.screenShareVideo) {
           unawaited(_republishMembership());
         }

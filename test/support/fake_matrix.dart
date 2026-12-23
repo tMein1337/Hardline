@@ -33,10 +33,6 @@ class FakeMatrixClient extends Client {
   /// Who this client is signed in as.
   final String me;
 
-  /// A member as only the store knows them.
-  void storeUser(User user) =>
-      (database as _NoDatabase).storedUsers[(user.room.id, user.id)] = user;
-
   @override
   String? get userID => me;
 
@@ -728,10 +724,7 @@ class _NoDatabase extends Fake implements DatabaseApi {
   Object? failure;
 
   @override
-  Future<User?> getUser(String userId, Room room) async =>
-      storedUsers[(room.id, userId)];
-
-  final Map<(String, String), User> storedUsers = {};
+  Future<User?> getUser(String userId, Room room) async => null;
 
   /// Nothing stored: an event is asked of the server.
   @override
