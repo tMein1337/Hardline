@@ -4840,5 +4840,273 @@
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
   "zoom": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "settingsSync": "Settings sync",
+  "syncSettings": "Sync settings",
+  "syncSettingsHint": "The same settings wherever you use Hardline.",
+  "syncVerifyFirst": "Verify this session first.",
+  "syncUpToDate": "Up to date. Last change {when}.",
+  "@syncUpToDate": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "syncUpToDateFrom": "Up to date. Last change {when}, on {device}.",
+  "@syncUpToDateFrom": {
+    "placeholders": {
+      "when": {},
+      "device": {}
+    }
+  },
+  "syncStarting": "Up to date.",
+  "syncWaiting": "Waiting for your homeserver.",
+  "syncRefused": "Your homeserver did not accept the settings.",
+  "syncFollowsOther": "Synced through {account}, while it is open: {groups}.",
+  "@syncFollowsOther": {
+    "placeholders": {
+      "account": {},
+      "groups": {}
+    }
+  },
+  "whatToSync": "What to sync",
+  "syncAppearanceHint": "Themes, layout, backgrounds, language",
+  "chatAndNotifications": "Chat and notifications",
+  "syncChatHint": "Display, notifications, quiet hours",
+  "syncPrivacyHint": "Read receipts, typing, online status, message text in notifications, link previews, trusted sites",
+  "syncCallsHint": "View, sounds, noise suppression",
+  "syncHotkeysHint": "With push-to-talk. Off by default, keyboards differ",
+  "pinnedChatsAndPeople": "Pinned chats and people",
+  "syncPeopleHint": "Pins, volumes, who you follow",
+  "syncedCopy": "Synced copy",
+  "syncedCopyHint": "Encrypted on your homeserver.",
+  "deleteSyncedCopyQuestion": "Delete the synced copy?",
+  "deleteSyncedCopyBody": "Sync turns off on all your computers. Each keeps the settings it has now.",
+  "couldNotDeleteSyncedCopy": "Could not delete the synced copy: {error}",
+  "@couldNotDeleteSyncedCopy": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "useSyncedQuestion": "Use your synced settings?",
+  "notOnThisComputer": "Not on this computer",
+  "useThisComputers": "Use this computer's",
+  "useSynced": "Use synced",
+  "syncedSettingsInUse": "Synced settings in use.",
+  "syncStaysOff": "Sync stays off here.",
+  "turnOnSync": "Turn on",
+  "syncAllSettings": "Only pinned chats and people",
+  "syncFollowsNobody": "Themes, chat, privacy and calls stay on this computer.",
+  "useThisAccount": "Use this account",
+  "syncOutdated": "Some settings need a newer Hardline.",
+  "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
+  "useThisComputersNewer": "\"Use this computer's\" replaces these on your other computers instead, once this Hardline is updated: {groups}.",
+  "@useThisComputersNewer": {"placeholders": {"groups": {}}},
+  "thisComputersInUse": "Your other computers will follow this one.",
+  "couldNotUndoSync": "Back here, but not on your other computers: {error}",
+  "@couldNotUndoSync": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "syncedLastChanged": "Last changed {when}.",
+  "@syncedLastChanged": {
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "syncedLastChangedOn": "Last changed {when}, on {device}.",
+  "@syncedLastChangedOn": {
+    "placeholders": {
+      "when": {},
+      "device": {}
+    }
+  },
+  "useSyncedReplacesGroup": "On this computer they replace: {group}.",
+  "@useSyncedReplacesGroup": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "noLongerFollows": "No longer synced through {account} here: {groups}.",
+  "@noLongerFollows": {
+    "placeholders": {
+      "account": {},
+      "groups": {}
+    }
+  },
+  "signOutRemovesSynced": "This browser goes back to its settings from before sync, for its other accounts too. Changes missing from the synced copy are lost.",
+  "useThisAccountQuestion": "Use this account for the settings?",
+  "followsThisAccount": "The settings here now follow this account.",
+  "syncSending": "Saving to your homeserver…",
+  "syncPaused": "Paused.",
+  "syncDeletedElsewhere": "Off since the synced copy was deleted on another computer.",
+  "importSettingsSynced": "Settings sync is on: your other computers take these over too ({what}). What you added to them since the export is deleted there as well. To keep it, export your current settings first.",
+  "@importSettingsSynced": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "laterChangesToo": "From then on, changes here also apply on your other computers.",
+  "settingsFromBefore": "Settings from before",
+  "settingsFromBeforeHint": "Possible until you switch accounts or close Hardline.",
+  "undoBringsBack": "Undo brings them back.",
+  "undoTurnsSyncOff": "Undo brings them back and turns sync off here.",
+  "undoTurnsGroupOff": "Undo brings them back and turns \"{group}\" off here.",
+  "@undoTurnsGroupOff": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "undoElsewhere": "Your other computers go back too.",
+  "undoNotElsewhere": "Back here, but not yet on your other computers.",
+  "deletedElsewhereToo": "It is deleted on your other computers too.",
+  "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
+  "deleteSyncedCopyBrowser": "This browser goes back to its settings from before sync when you log out.",
+  "syncedCopyGoesToo": "The synced copy of your settings goes too.",
+  "useSyncedAdds": "Not in the synced copy yet, so taken from this computer: {groups}.",
+  "@useSyncedAdds": {"placeholders": {"groups": {}}},
+  "signOutUnsent": "The last settings changes are not in the synced copy yet. Your other computers will not get them.",
+  "signOutUnsentOther": "Some settings changes are not in the synced copy yet. Open this account to send them; if that does not help, its sync settings say why. Without the box below, those of this account are deleted.",
+  "syncOtherHasNone": "{account} does not sync the settings you share here.",
+  "@syncOtherHasNone": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "syncOwnCallsStay": "This account's own call sounds, noise suppression and push-to-talk stay here.",
+  "syncOffQuestion": "Turn off syncing?",
+  "syncGroupOffQuestion": "Stop syncing \"{group}\"?",
+  "@syncGroupOffQuestion": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "syncNewKeys": "Off since your encryption keys were renewed and another computer synced first.",
+  "syncPushToTalkOn": "Settings sync switched push-to-talk on. Hold {what} to be heard.",
+  "@syncPushToTalkOn": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "syncPushToTalkOff": "Settings sync switched push-to-talk off. You are muted until you unmute.",
+  "syncOnceLeading": "Counts once you press \"{button}\" above.",
+  "@syncOnceLeading": {"placeholders": {"button": {}}},
+  "syncNothing": "Nothing is selected below.",
+  "syncGroupIsOff": "\"{group}\" is off below.",
+  "@syncGroupIsOff": {"placeholders": {"group": {}}},
+  "sharedSettings": "Themes, chat, privacy and calls",
+  "askAgainDeleted": "The synced copy was deleted, and there is a new one now.",
+  "askAgainKeys": "Your encryption keys were renewed, and another computer synced first.",
+  "useSyncedRemoves": "Entries the copy does not have are removed here ({what}).",
+  "@useSyncedRemoves": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "syncEntriesBackgrounds": "chat backgrounds",
+  "syncEntriesServers": "room directory servers",
+  "syncEntriesSites": "trusted sites",
+  "syncEntriesPins": "pinned chats",
+  "syncEntriesTemplates": "preview templates you switched off",
+  "syncEntriesFollowing": "who you follow",
+  "syncEntriesVolumes": "volumes and mutes of people",
+  "syncOwnThemes": "your own themes",
+  "syncOwnTemplates": "your own preview templates",
+  "syncOwnSites": "your own link preview sites",
+  "syncRefusedWhich": "Your homeserver refuses \"{group}\", perhaps for its size.",
+  "@syncRefusedWhich": {
+    "placeholders": {
+      "group": {}
+    }
+  },
+  "syncPushToTalkOnMuted": "Settings sync switched push-to-talk on. You are muted: unmute, then hold {what} to be heard.",
+  "@syncPushToTalkOnMuted": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "earlierKeysStuck": "Some keys are only in an earlier session of this account on this computer, and could not be taken from there. Try again, or log out without them: messages they belong to can become unreadable.",
+  "callHasEnded": "Your call has ended.",
+  "syncNotReady": "Hardline is still waiting for your homeserver. Try again in a moment.",
+  "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
+  "useSyncedSame": "They are the same as on this computer.",
+  "turnOff": "Turn off",
+  "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. Try again, or log out and delete them.",
+  "@couldNotKeepSettings": {
+    "placeholders": {
+      "account": {}
+    }
+  },
+  "leadEnds": "The other accounts here then sync only pinned chats and people.",
+  "syncIsOff": "{name} is off here.",
+  "@syncIsOff": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "keyLost": "Lost it?",
+  "useSyncedNewer": "Made by a newer Hardline, so used here once this one is updated: {groups}.",
+  "@useSyncedNewer": {
+    "placeholders": {
+      "groups": {}
+    }
+  },
+  "useSyncedPushToTalk": "They also decide on push-to-talk: whether your microphone waits for a key or always sends.",
+  "signOutUnsentLost": "Your last settings changes are not in the synced copy yet. Your other computers will not get them, and without the box below those of this account are deleted here too.",
+  "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
+  "useThisComputersRemoves": "Entries this computer does not have are removed there ({what}).",
+  "@useThisComputersRemoves": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "useSyncedCombines": "Syncing combines these on all computers, whichever settings you use: {what}.",
+  "@useSyncedCombines": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "useSyncedCombinesOnly": "\"Use synced\" also combines on all computers: {what}.",
+  "@useSyncedCombinesOnly": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "syncNotAsked": "Nothing was changed: there was a question, and the settings were closed.",
+  "settingsCannotBeKept": "The session of {account} was ended elsewhere, so its settings can no longer be kept here.",
+  "@settingsCannotBeKept": {"placeholders": {"account": {}}},
+  "stillSignedIn": "Still signed in",
+  "logOutWithoutSettings": "Delete and log out",
+  "switchOffAnyway": "Turn off anyway",
+  "leaveEnds": "This browser does not keep this account: opening another logs you out of it here.",
+  "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",
+  "leaderUnsent": "Its synced copy does not have the last changes yet, and will not get them.",
+  "syncNotChanged": "Could not change this: {error}",
+  "@syncNotChanged": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "continueAnyway": "Go on anyway",
+  "syncInterrupted": "Not finished: another account was opened meanwhile.",
+  "deletingSyncedCopy": "Deleting…",
+  "syncedCopyLeft": "Sync is off on all your computers, but part of the copy could not be deleted: {error}",
+  "@syncedCopyLeft": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "settingsAreBack": "The settings from before are back.",
+  "otherAccountOpen": "Another account is open now.",
+  "syncNeedsEncryption": "Set up encryption first. It protects the synced copy.",
+  "syncNeedsRecoveryKey": "This session needs your recovery key once.",
+  "undoGone": "This can no longer be undone.",
+  "syncRefusedGroup": "Your homeserver refuses \"{group}\", perhaps for its size. You can switch it off below.",
+  "@syncRefusedGroup": {
+    "placeholders": {
+      "group": {}
+    }
+  }
 }

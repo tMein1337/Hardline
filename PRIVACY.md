@@ -12,7 +12,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - Websites that links point to are contacted **only if you turn on** link
   previews that load them.
 - Everything Hardline stores stays **on your computer**, in your user profile.
-  You can encrypt it with a passphrase under Settings → Security.
+  You can encrypt it with a passphrase under Settings → Security. The one
+  exception is settings sync, **if you turn it on**: your homeserver then keeps
+  a copy of your settings that only your own sessions can read.
 - Whoever runs your homeserver processes your messages; their privacy policy
   applies to your account.
 

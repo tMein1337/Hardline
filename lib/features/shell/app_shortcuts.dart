@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../accounts/account_actions.dart';
 import '../search/search_card.dart';
 import '../search/search_prefs.dart';
 import '../search/search_query.dart';
@@ -90,6 +91,8 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       return false;
     }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    // Signing out: what is under the splash is about to go.
+    if (ref.read(accountActionsProvider).busy) return false;
     switch (action) {
       case AppHotkey.searchEverywhere:
       case AppHotkey.searchRoom:

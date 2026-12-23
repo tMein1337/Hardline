@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/message_grouping.dart';
@@ -165,6 +167,22 @@ void main() {
       );
       await tester.pump();
     }
+
+    testWidgets('a draft from before drafts were off elsewhere can go', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.enterText(find.byType(TextField), 'I quit');
+      // As settings sync does it: the draft is not touched.
+      await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
+      expect(container.read(roomDraftProvider(_room)), 'I quit');
+      await tester.enterText(find.byType(TextField), '');
+      expect(container.read(roomDraftProvider(_room)), '');
+      await tester.enterText(find.byType(TextField), 'new');
+      expect(container.read(roomDraftProvider(_room)), '');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
 
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,
