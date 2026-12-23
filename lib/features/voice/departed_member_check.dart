@@ -32,11 +32,11 @@ class DepartedMemberCheck {
   final Client _client;
   final Duration retryAfter;
 
-  /// Per room, person and device, what was known when the server was asked.
-  final _asked = <(String, String, String), (StrippedStateEvent?, DateTime)>{};
+  /// Per room and person, what was known when the server was asked.
+  final _asked = <(String, String), (StrippedStateEvent?, DateTime)>{};
 
   /// When a question that failed may be asked again.
-  final _retryAt = <(String, String, String), DateTime>{};
+  final _retryAt = <(String, String), DateTime>{};
   bool _running = false;
 
   Future<void> check() async {
@@ -45,13 +45,20 @@ class DepartedMemberCheck {
     try {
       for (final room in _client.rooms.toList()) {
         if (room.membership != Membership.join) continue;
+        // By person: how many memberships one has is up to them.
+        final newest = <String, DateTime>{};
         for (final call in unexpiredMembershipsOf(room)) {
-          final userId = call.userId;
+          final other = newest[call.userId];
+          if (other == null || call.createdTs.isAfter(other)) {
+            newest[call.userId] = call.createdTs;
+          }
+        }
+        for (final MapEntry(key: userId, value: createdTs) in newest.entries) {
           if (isInRoom(room, userId)) continue;
-          final key = (room.id, userId, call.deviceId);
+          final key = (room.id, userId);
           final known = (
             room.getState(EventTypes.RoomMember, userId),
-            call.createdTs,
+            createdTs,
           );
           if (_asked[key] == known) continue;
           final retryAt = _retryAt[key];
@@ -123,8 +130,9 @@ Future<void> _ask(Room room, String userId) async {
 /// would still count as in the call, and be sent the media key.
 ///
 /// The server is asked about everybody known as gone, for at most [patience].
-/// Returns whom it did not answer for: they are sent no key, but may well be in
-/// the call, which a join has to reckon with; see [callersFor].
+/// Returns whom it did not answer for. They may well be in the call, so it is
+/// not to be announced as a new one. They get no key and no say in the call
+/// server, though: whoever was removed could name one that collects tokens.
 Future<Set<String>> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 3),
@@ -139,25 +147,6 @@ Future<Set<String>> refreshCallMembers(
     for (final (index, userId) in userIds.indexed)
       if (!answered[index]) userId,
   };
-}
-
-/// Who a join of [room]'s call has to reckon with, given the people whose
-/// being there is [unknown].
-///
-/// Those count only while nobody is known to be in the call: leaving them out
-/// then could start a second call on another server, and ring everybody for it.
-/// Never somebody last known as banned, whose choice of server is not to be
-/// trusted.
-List<MatrixRtcMembership> callersFor(Room room, Set<String> unknown) {
-  final known = liveMembershipsOf(room);
-  if (known.isNotEmpty) return known;
-  bool banned(String userId) =>
-      room.getState(EventTypes.RoomMember, userId)?.content['membership'] ==
-      'ban';
-  return [
-    for (final call in unexpiredMembershipsOf(room))
-      if (unknown.contains(call.userId) && !banned(call.userId)) call,
-  ];
 }
 
 /// Whether it is known now if [userId] is in [room].

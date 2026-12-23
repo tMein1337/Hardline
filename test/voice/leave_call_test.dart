@@ -185,7 +185,7 @@ void main() {
       expect(client.asked, 1);
     });
 
-    test('is asked about once per device', () async {
+    test('is asked about once, whatever the number of devices', () async {
       client.state(
         _a,
         kCallMemberEventType,
@@ -201,7 +201,7 @@ void main() {
       final check = DepartedMemberCheck(client);
       await check.check();
       await check.check();
-      expect(client.asked, 2);
+      expect(client.asked, 1);
     });
 
     for (final (answer, shown) in [('ban', 0), ('join', 1), (null, 0)]) {
@@ -210,32 +210,9 @@ void main() {
         client.answer = answer;
         final unknown = await refreshCallMembers(room);
         expect(liveMembershipsOf(room), hasLength(shown));
-        // Without an answer, a join still reckons with them.
-        expect(callersFor(room, unknown), hasLength(answer == 'ban' ? 0 : 1));
+        expect(unknown, answer == null ? {_bob} : isEmpty);
       });
     }
-
-    test('does not decide on the call server if banned', () {
-      member('ban');
-      expect(callersFor(room, {_bob}), isEmpty);
-    });
-
-    test('does not count beside somebody known to be there', () {
-      const eve = '@eve:example.org';
-      member('leave');
-      client.state(
-        _a,
-        kCallMemberEventType,
-        {
-          'application': kCallApplication,
-          'device_id': 'E',
-          'created_ts': DateTime.now().millisecondsSinceEpoch,
-        },
-        stateKey: MatrixRtcMembership.stateKeyFor(userId: eve, deviceId: 'E'),
-        sender: eve,
-      );
-      expect(callersFor(room, {_bob}).map((call) => call.userId), [eve]);
-    });
 
     test('is asked about by a join, however they are known as gone', () async {
       member('invite');

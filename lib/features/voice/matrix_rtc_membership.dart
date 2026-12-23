@@ -358,7 +358,10 @@ class MatrixRtcMembership {
     final application = content['application'];
 
     final createdRaw = content['created_ts'];
-    if (createdRaw is int && createdRaw.abs() > _maxMilliseconds) return null;
+    if (createdRaw is int &&
+        (createdRaw < -_maxMilliseconds || createdRaw > _maxMilliseconds)) {
+      return null;
+    }
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the
@@ -369,6 +372,7 @@ class MatrixRtcMembership {
         : sentAt ?? DateTime.now();
 
     final expiresRaw = content['expires'];
+    if (expiresRaw is int && expiresRaw > _maxMilliseconds) return null;
     final expires = expiresRaw is int && expiresRaw > 0
         ? Duration(milliseconds: expiresRaw)
         : kDefaultMembershipLifetime;

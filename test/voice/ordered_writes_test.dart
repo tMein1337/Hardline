@@ -50,6 +50,32 @@ void main() {
     expect(sent, ['publish', 'withdraw', 'withdraw']);
   });
 
+  test('settled once nothing can arrive late', () async {
+    final stuck = Completer<void>();
+    unawaited(write('publish', until: stuck.future));
+    await write('withdraw');
+    bool? stands;
+    unawaited(writes.settled('a').then((value) => stands = value));
+    await pumpEventQueue();
+    expect(stands, isNull);
+
+    stuck.complete();
+    await pumpEventQueue();
+    expect(stands, isTrue);
+  });
+
+  test('a repeat that fails leaves it in doubt', () async {
+    final stuck = Completer<void>();
+    unawaited(write('publish', until: stuck.future));
+    var tries = 0;
+    await writes.run('a', () async {
+      if (++tries == 2) throw 'offline';
+    });
+    final settled = writes.settled('a');
+    stuck.complete();
+    expect(await settled, isFalse);
+  });
+
   test('only the last one is sent again', () async {
     final stuck = Completer<void>();
     unawaited(write('publish', until: stuck.future));

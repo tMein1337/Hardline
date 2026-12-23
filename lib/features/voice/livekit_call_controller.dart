@@ -465,14 +465,13 @@ class LiveKitCallController extends ChangeNotifier {
 
       // Whether this join is the one that starts the call. Read here, before
       // our own membership is published, because afterwards it never is.
-      final callers = callersFor(room, unknown);
-      final wasEmpty = callers.isEmpty;
+      final wasEmpty = unknown.isEmpty && liveMembershipsOf(room).isEmpty;
 
       // Reuse the SFU everyone else is already on. Picking our own focus would
       // put us in a different LiveKit room with the same name on a different
       // server — we would connect successfully and hear nobody, which is far
       // harder to diagnose than a clean failure.
-      final focus = _resolveFocus(room, callers);
+      final focus = _resolveFocus(room);
       if (focus == null) {
         throw _VoiceUserError(l10n.noCallServerConfigured);
       }
@@ -907,7 +906,11 @@ class LiveKitCallController extends ChangeNotifier {
     Future<void>? disarmed;
     if (matrixRoomId != null) {
       final withdrawal = _clearMembership(matrixRoomId);
-      disarmed = _disarmAfter(withdrawal, delayedLeave);
+      disarmed = _disarmAfter(
+        withdrawal,
+        _membershipWrites.settled(matrixRoomId),
+        delayedLeave,
+      );
       try {
         await withdrawal.timeout(_clearMembershipTimeout);
       } catch (error, stack) {
@@ -955,14 +958,16 @@ class LiveKitCallController extends ChangeNotifier {
     timer?.step('cancelling the delayed leave');
   }
 
-  /// Cancels the scheduled withdrawal once [withdrawal] has gone through.
+  /// Cancels the scheduled withdrawal once [withdrawal] has gone through and
+  /// no earlier publish can list us again, which [settled] tells.
   Future<void> _disarmAfter(
     Future<void> withdrawal,
+    Future<bool> settled,
     DelayedLeave? delayedLeave,
   ) async {
     try {
       await withdrawal;
-      await delayedLeave?.disarm();
+      if (await settled) await delayedLeave?.disarm();
     } catch (error) {
       debugPrint('[voice] the delayed leave stays armed: $error');
     }
@@ -2099,9 +2104,10 @@ class LiveKitCallController extends ChangeNotifier {
   /// state events written by other people in the room, and joining sends the
   /// chosen host an OpenID token for our account — see `focus_policy.dart` for
   /// what is enforced and what remains the user's exposure.
-  LiveKitFocus? _resolveFocus(Room room, List<MatrixRtcMembership> callers) {
+  LiveKitFocus? _resolveFocus(Room room) {
     final advertised = [
-      for (final membership in callers) ...membership.focusPreferred,
+      for (final membership in liveMembershipsOf(room))
+        ...membership.focusPreferred,
     ];
 
     final chosen = chooseFocus(

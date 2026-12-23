@@ -197,6 +197,8 @@ void main() {
       (huge, 1000),
       (-huge, 1000),
       (now, huge),
+      (-0x8000000000000000, 1000),
+      (now, 0x7fffffffffffffff),
       (8640000000000000, null),
     ]) {
       expect(

@@ -20,11 +20,16 @@ class OrderedWrites {
   /// overtook has ended: that one may have arrived last.
   final Duration patience;
 
-  final _last = <String, Future<void>>{};
+  final _last = <String, Future<bool>>{};
+
+  /// Completes once nothing asked for so far can still arrive in the room, with
+  /// whether the last write is known to stand.
+  Future<bool> settled(String roomId) =>
+      _last[roomId] ?? Future<bool>.value(true);
 
   Future<T> run<T>(String roomId, Future<T> Function() write) async {
     final previous = _last[roomId];
-    final settled = Completer<void>();
+    final settled = Completer<bool>();
     _last[roomId] = settled.future;
     var overtook = false;
     try {
@@ -37,20 +42,22 @@ class OrderedWrites {
 
   Future<void> _settle(
     String roomId,
-    Completer<void> settled,
+    Completer<bool> settled,
     Future<void>? overtaken,
     Future<void> Function() write,
   ) async {
     bool isLast() => identical(_last[roomId], settled.future);
+    var stands = true;
     if (overtaken != null) {
       await overtaken;
       try {
         if (isLast()) await write();
       } catch (error) {
+        stands = false;
         debugPrint('[voice] repeating a membership write failed: $error');
       }
     }
     if (isLast()) unawaited(_last.remove(roomId));
-    settled.complete();
+    settled.complete(stands);
   }
 }
