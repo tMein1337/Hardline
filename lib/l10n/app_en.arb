@@ -5071,6 +5071,8 @@
     }
   },
   "syncNotAsked": "Nothing was changed: there was a question, and the settings were closed.",
+  "settingsCannotBeKept": "The session of {account} was ended elsewhere, so its settings can no longer be kept here.",
+  "@settingsCannotBeKept": {"placeholders": {"account": {}}},
   "stillSignedIn": "Still signed in",
   "logOutWithoutSettings": "Delete and log out",
   "switchOffAnyway": "Turn off anyway",

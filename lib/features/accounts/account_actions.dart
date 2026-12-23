@@ -47,6 +47,19 @@ class PendingLogin {
   final String storageKey;
 }
 
+/// How signing out went.
+enum SignOutResult {
+  done,
+
+  /// The settings were to be kept and could not be encrypted, perhaps for now.
+  /// Nothing was deleted.
+  settingsNotKept,
+
+  /// As [settingsNotKept], and for good: the session was ended elsewhere, and
+  /// nothing can be stored on the homeserver with it.
+  sessionOver,
+}
+
 @immutable
 class AccountActionState {
   const AccountActionState({
@@ -469,22 +482,25 @@ class AccountActions extends Notifier<AccountActionState> {
   /// look like being signed out altogether.
   ///
   /// [keepSettings]: the account's settings on this computer stay, encrypted
-  /// (see `sealAccountSettings`); otherwise they are deleted. False when that
-  /// did not work: the account is still signed in then, with all of them.
+  /// (see `sealAccountSettings`); otherwise they are deleted. Unless the
+  /// result is [SignOutResult.done], the account is still signed in then, with
+  /// all of them.
   ///
   /// [keysConfirmed]: the room keys are backed up, or the user goes on without
   /// (see `confirmKeysFrom`), so there is no need to wait for the backup.
   ///
   /// [storageKey]: the account that was asked about, should another be open
   /// by now.
-  Future<bool> signOutActive({
+  Future<SignOutResult> signOutActive({
     bool keepSettings = false,
     bool keysConfirmed = false,
     String? storageKey,
   }) async {
-    if (state.busy) return true;
+    if (state.busy) return SignOutResult.done;
     final active = ref.read(activeClientProvider);
-    if (storageKey != null && active.storageKey != storageKey) return true;
+    if (storageKey != null && active.storageKey != storageKey) {
+      return SignOutResult.done;
+    }
     // The client forgets who it was when the server has ended the session.
     final userId =
         ref.read(accountRegistryProvider).byKey(active.storageKey)?.userId ??
@@ -508,9 +524,12 @@ class AccountActions extends Notifier<AccountActionState> {
       }
       await _sendSettings();
       // Before anything is closed: all goes on when they cannot be kept.
-      if (keepSettings && !await _sealSettings(active.client, userId)) {
-        state = const AccountActionState();
-        return false;
+      if (keepSettings) {
+        final kept = await _sealSettings(active.client, userId);
+        if (kept != SignOutResult.done) {
+          state = const AccountActionState();
+          return kept;
+        }
       }
       state = state.copyWith(keepsClient: false);
       // After the call: push-to-talk and who is muted come from them.
@@ -541,7 +560,7 @@ class AccountActions extends Notifier<AccountActionState> {
         await disposeAccountClient(active.client, active.storageKey);
         await deleteAccountStorage(active.storageKey);
         await closeAccountWindow();
-        return true;
+        return SignOutResult.done;
       }
 
       // The first account no other window has open: one that is open
@@ -562,7 +581,7 @@ class AccountActions extends Notifier<AccountActionState> {
         // already empty, so nothing of the old session is left on disk.
         _resetSelection();
         state = const AccountActionState();
-        return true;
+        return SignOutResult.done;
       }
 
       await ref.read(activeClientProvider.notifier).swapTo(next);
@@ -574,7 +593,7 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
-    return true;
+    return SignOutResult.done;
   }
 
   /// Signs out of an account that is not the live one.
@@ -587,26 +606,28 @@ class AccountActions extends Notifier<AccountActionState> {
   /// [confirmKeys] is asked once the account is open, before anything of it
   /// is deleted; on false it stays signed in.
   ///
-  /// False when the settings were to be kept and could not be encrypted: it
-  /// is still signed in then, with all of them.
-  Future<bool> signOutOther(
+  /// Unless the result is [SignOutResult.done], the settings were to be kept
+  /// and could not be: it is still signed in then, with all of them.
+  Future<SignOutResult> signOutOther(
     String storageKey, {
     bool keepSettings = false,
     Future<bool> Function(Client client)? confirmKeys,
   }) async {
-    if (state.busy) return true;
+    if (state.busy) return SignOutResult.done;
     final active = ref.read(activeClientProvider);
     if (active.storageKey == storageKey) {
-      if (confirmKeys != null && !await confirmKeys(active.client)) return true;
+      if (confirmKeys != null && !await confirmKeys(active.client)) {
+        return SignOutResult.done;
+      }
       return signOutActive(
         keepSettings: keepSettings,
         keysConfirmed: confirmKeys != null,
       );
     }
     final entry = ref.read(accountRegistryProvider).byKey(storageKey);
-    if (entry == null) return true;
+    if (entry == null) return SignOutResult.done;
     // Being logged out and deleted already (`browser_session.dart`).
-    if (kIsWeb && accountIsLeaving(storageKey)) return true;
+    if (kIsWeb && accountIsLeaving(storageKey)) return SignOutResult.done;
 
     state = AccountActionState(
       busy: true,
@@ -621,6 +642,7 @@ class AccountActions extends Notifier<AccountActionState> {
       );
       // Until the answer is in, nothing may be deleted.
       var stay = confirmKeys != null;
+      var kept = SignOutResult.done;
       var settled = false;
       var removed = false;
       try {
@@ -631,8 +653,9 @@ class AccountActions extends Notifier<AccountActionState> {
           debugPrint('Could not open ${entry.userId}: $error');
         }
         stay = confirmKeys != null && !await confirmKeys(client);
-        if (stay) return true;
-        settled = !keepSettings || await _sealSettings(client, entry.userId);
+        if (stay) return SignOutResult.done;
+        if (keepSettings) kept = await _sealSettings(client, entry.userId);
+        settled = kept == SignOutResult.done;
         if (settled) {
           await _removeSettings(entry.userId, keepSettings: keepSettings);
           removed = true;
@@ -646,11 +669,14 @@ class AccountActions extends Notifier<AccountActionState> {
         // Only now can the account be opened again.
         if (stay) state = const AccountActionState();
       }
-      if (stay) return true;
+      if (stay) return SignOutResult.done;
       // Nothing was encrypted, and nothing is lost yet.
       if (keepSettings && !settled) {
         state = const AccountActionState();
-        return false;
+        // It may not have come to trying.
+        return kept == SignOutResult.done
+            ? SignOutResult.settingsNotKept
+            : kept;
       }
       // Whatever happened above, nothing plain is left behind.
       if (!removed) {
@@ -664,7 +690,7 @@ class AccountActions extends Notifier<AccountActionState> {
     } catch (error) {
       state = AccountActionState(error: describeAuthError(error));
     }
-    return true;
+    return SignOutResult.done;
   }
 
   /// Signing out deletes the room keys here, so the backup needs them first.
@@ -673,16 +699,20 @@ class AccountActions extends Notifier<AccountActionState> {
     debugPrint('Signing ${client.userID} out with room keys not backed up');
   }
 
-  /// Encrypts the signing-out account's settings. False when that did not
-  /// work, because there is no session or the homeserver did not take the key.
-  Future<bool> _sealSettings(Client client, String? userId) async {
-    if (userId == null) return false;
+  /// Encrypts the signing-out account's settings, unless there is no session
+  /// any more or the homeserver does not take the key.
+  Future<SignOutResult> _sealSettings(Client client, String? userId) async {
+    if (userId == null) return SignOutResult.sessionOver;
     try {
       await sealAccountSettings(ref.read(prefsProvider), client, userId);
-      return true;
+      return SignOutResult.done;
     } catch (error) {
       debugPrint('Could not keep the settings of $userId: $error');
-      return false;
+      return client.accessToken == null ||
+              error is MatrixException &&
+                  error.error == MatrixError.M_UNKNOWN_TOKEN
+          ? SignOutResult.sessionOver
+          : SignOutResult.settingsNotKept;
     }
   }
 

@@ -16,6 +16,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/time_format.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
+import '../../accounts/account_actions.dart';
 import '../../accounts/active_client.dart';
 import '../../accounts/browser_session.dart';
 import '../encryption/encryption_setup_dialog.dart';
@@ -1001,23 +1002,30 @@ Future<void> signOutKeeping(
   BuildContext context, {
   required String account,
   required bool keep,
-  required Future<bool> Function({required bool keepSettings}) signOut,
+  required Future<SignOutResult> Function({required bool keepSettings}) signOut,
   bool inCall = false,
 }) async {
   var keepSettings = keep;
-  while (!await signOut(keepSettings: keepSettings)) {
-    if (!context.mounted) return;
+  while (true) {
+    final result = await signOut(keepSettings: keepSettings);
+    if (result == SignOutResult.done || !context.mounted) return;
+    final over = result == SignOutResult.sessionOver;
     final again = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         backgroundColor: context.colors.floatingSurface,
-        title: Text(l10n.stillSignedIn, style: context.text.title),
+        title: Text(
+          over ? l10n.logOut2 : l10n.stillSignedIn,
+          style: context.text.title,
+        ),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Text(
             [
-              l10n.couldNotKeepSettings(account),
+              over
+                  ? l10n.settingsCannotBeKept(account)
+                  : l10n.couldNotKeepSettings(account),
               if (inCall) l10n.callHasEnded,
             ].join(' '),
             style: context.text.subtitle,
@@ -1037,11 +1045,12 @@ Future<void> signOutKeeping(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.logOutWithoutSettings),
           ),
-          FilledButton(
-            key: const Key('sign_out_again'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.tryAgain),
-          ),
+          if (!over)
+            FilledButton(
+              key: const Key('sign_out_again'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.tryAgain),
+            ),
         ],
       ),
     );

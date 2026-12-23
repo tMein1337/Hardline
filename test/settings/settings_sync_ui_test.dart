@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/accounts/account_actions.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/encryption/encryption_status.dart';
 import 'package:hardline/features/settings/settings_screen.dart';
@@ -1337,7 +1338,9 @@ void main() {
         inCall: true,
         signOut: ({required keepSettings}) async {
           tries.add(keepSettings);
-          return !keepSettings;
+          return keepSettings
+              ? SignOutResult.settingsNotKept
+              : SignOutResult.done;
         },
       ),
     );
@@ -1348,6 +1351,23 @@ void main() {
     await tester.tap(find.byKey(const Key('sign_out_without')));
     await tester.pumpAndSettle();
     expect(tries, [true, true, false]);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    // Trying again is no use once the session is over.
+    unawaited(
+      signOutKeeping(
+        here,
+        account: 'Me',
+        keep: true,
+        signOut: ({required keepSettings}) async =>
+            keepSettings ? SignOutResult.sessionOver : SignOutResult.done,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('was ended elsewhere'), findsOneWidget);
+    expect(find.byKey(const Key('sign_out_again')), findsNothing);
+    await tester.tap(find.byKey(const Key('sign_out_without')));
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });
 

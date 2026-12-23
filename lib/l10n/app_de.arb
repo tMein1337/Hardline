@@ -2580,6 +2580,7 @@
   "useSyncedCombines": "Der Abgleich führt auf allen Computern zusammen, egal welche Einstellungen du verwendest: {what}.",
   "useSyncedCombinesOnly": "„Verwenden“ führt außerdem auf allen Computern zusammen: {what}.",
   "syncNotAsked": "Nichts wurde geändert: Es gab noch eine Frage, und die Einstellungen wurden geschlossen.",
+  "settingsCannotBeKept": "Die Sitzung von {account} wurde woanders beendet. Seine Einstellungen lassen sich hier deshalb nicht mehr behalten.",
   "stillSignedIn": "Noch angemeldet",
   "logOutWithoutSettings": "Löschen und abmelden",
   "switchOffAnyway": "Trotzdem ausschalten",

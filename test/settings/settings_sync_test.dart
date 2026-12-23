@@ -2327,6 +2327,29 @@ void main() {
     expect(b.state.ask, isTrue);
   });
 
+  test('an entry only a newer Hardline can read is left alone', () {
+    const id = 'security_prefs_v1/trustedSites/a.org';
+    const copy = {
+      id: SyncEntry({'since': 1}, 5),
+    };
+    var merge = mergeSettings(
+      group: SyncGroup.privacy,
+      local: const {id: 1},
+      known: const {},
+      copy: copy,
+      now: 9,
+    );
+    merge = mergeSettings(
+      group: SyncGroup.privacy,
+      local: const {id: 1},
+      known: noteChanges(local: const {id: 1}, known: merge.known, now: 10),
+      copy: copy,
+      now: 11,
+    );
+    expect(merge.upload, isFalse);
+    expect(merge.apply, isEmpty);
+  });
+
   test('joining again keeps what somebody made and deleted elsewhere', () {
     const id = 'theme_library_v1/entries/mine';
     final theme = {'id': 'mine', 'name': 'Mine'};

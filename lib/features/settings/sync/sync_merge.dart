@@ -121,11 +121,20 @@ SyncMerge mergeSettings({
     }
     var tieIsOurs = false;
     if (theirs != null && theirs.time >= time) {
-      if (!fitsItem(id, theirs.value)) continue;
+      // A newer Hardline stored it in a way this one cannot read. What is here
+      // is old then, and not to be taken for new at the next [noteChanges].
+      final unread = before ?? KnownItem(print, 0);
+      if (!fitsItem(id, theirs.value)) {
+        nextKnown[id] = unread;
+        continue;
+      }
       final value = fingerprint(theirs.value) == print
           ? theirs.value
           : asRead(id, theirs.value);
-      if (value == null && theirs.value != null) continue;
+      if (value == null && theirs.value != null) {
+        nextKnown[id] = unread;
+        continue;
+      }
       final their = fingerprint(value);
       final taken = before?.print == print ? before?.from : null;
       if (theirs.time == time && (their == print || taken == their)) continue;
