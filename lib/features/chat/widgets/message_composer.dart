@@ -272,7 +272,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
-      await _sendEdit(target, text);
+      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
       return;
     }
 
@@ -283,6 +283,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Nor send half a poll.
     if (poll != null && !poll.isComplete) return;
 
+    final finished = _shortcodes.finish(text);
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
@@ -312,13 +313,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
       if (attachments.isEmpty) {
         await controller.send(
-          text,
+          finished,
           candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
       } else {
-        await _sendAttachments(controller, attachments, text, inReplyTo);
+        await _sendAttachments(controller, attachments, finished, inReplyTo);
       }
     } finally {
       if (mounted) setState(() => _sending = false);

@@ -1030,7 +1030,11 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final sent = await replyFromHome(client, _entry, _reply.text);
+    final sent = await replyFromHome(
+      client,
+      _entry,
+      _shortcodes.finish(_reply.text),
+    );
     if (!mounted) return;
     if (sent) {
       // Answered: it has been dealt with, and leaves the list.

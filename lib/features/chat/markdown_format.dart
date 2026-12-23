@@ -9,11 +9,12 @@
 // GitHub's alert blocks — plus inline HTML and `||spoilers||`, which Element
 // and most other clients send too, and `$$LaTeX$$`.
 //
-// Not `:shortcode:` emoji: the composer turns those into emoji as they are
-// typed, and one still there is meant as text.
+// Not `:shortcode:` emoji: the composer turns those into emoji itself, and one
+// still there is meant as text.
 //
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
+import 'dart:ui' show TextRange;
 
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
@@ -81,7 +82,7 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  if (_codeIn('$before$_codeMark').contains(_codeMark)) return true;
+  if (_textIn('$before$_codeMark').code.contains(_codeMark)) return true;
 
   // Backticks pair up within a paragraph. One after a letter opens nothing
   // before another, or before a full stop: in "geht`s" it stands for an
@@ -114,14 +115,39 @@ final _closedFence = RegExp(
   multiLine: true,
 );
 
-const _codeMark = '\u{E010}';
+/// Which of [ranges] of [text], in order and apart, are read as text: not code,
+/// and not where a link leads, its title or an HTML tag.
+///
+/// Reads the text once however many there are.
+List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
+  if (ranges.isEmpty) return const [];
+  final marked = StringBuffer();
+  var cursor = 0;
+  for (final (index, range) in ranges.indexed) {
+    marked
+      ..write(text.substring(cursor, range.start))
+      ..write('$_codeMark$index$_codeMark');
+    cursor = range.end;
+  }
+  marked.write(text.substring(cursor));
+  final shown = _textIn('$marked').prose.replaceAll(_htmlTag, '');
+  return [
+    for (final (index, range) in ranges.indexed)
+      if (shown.contains('$_codeMark$index$_codeMark')) range,
+  ];
+}
 
-/// The text of all the code in [text].
-String _codeIn(String text) {
+const _codeMark = '\u{E010}';
+final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
+
+/// What [text] shows, code and the rest apart.
+({String code, String prose}) _textIn(String text) {
   final code = StringBuffer();
+  final prose = StringBuffer();
   void read(md.Node node) {
-    if (node is! md.Element) return;
-    if (node.tag == 'code') {
+    if (node is! md.Element) {
+      prose.write(node.textContent);
+    } else if (node.tag == 'code') {
       code.writeln(node.textContent);
     } else {
       node.children?.forEach(read);
@@ -132,7 +158,7 @@ String _codeIn(String text) {
     extensionSet: _extensions,
     inlineSyntaxes: [_MathsSyntax()],
   ).parse(text).forEach(read);
-  return code.toString();
+  return (code: '$code', prose: '$prose');
 }
 
 /// Private-use characters around a mention's index while Markdown runs, so a

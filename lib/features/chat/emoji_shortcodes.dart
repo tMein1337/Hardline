@@ -135,9 +135,9 @@ final _closed = RegExp(
 );
 
 /// Where a word can begin: at the start, after a space, an opening bracket, a
-/// Markdown mark or an emoji, and anywhere in a script without spaces.
+/// Markdown mark that does not close or an emoji, and anywhere in a script without spaces.
 const _wordStart =
-    r'(?<=^|[\s(\[{*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
+    r'(?<=^|[\s(\[{]|(?<![\p{L}\p{N}][*_~|]{0,3})[*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
     '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript)';
 
 /// What may not come before the first colon of a finished name: the end of a
@@ -229,11 +229,10 @@ final _wordAhead = RegExp(r'^[\p{L}\p{N}]', unicode: true);
 final _openMark = RegExp(r'[(\[{*_~|]$');
 final _nameRest = RegExp('([a-z0-9_+-]*):?', caseSensitive: false);
 
-/// Turns `:name:` into its emoji as the character that completes it is typed,
-/// mostly the second colon, and back again when the very next thing is a Backspace.
+/// Turns `:name:` into its emoji as the second colon is typed, and back again
+/// when the very next thing is a Backspace.
 ///
-/// Only typing does it. Text that is pasted, or put in by the app, stays as it
-/// is.
+/// What typing does not catch, such as pasted text, [finish] does on sending.
 class EmojiShortcodeFormatter extends TextInputFormatter {
   /// For the field of [controller].
   EmojiShortcodeFormatter({
@@ -243,6 +242,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     // Sending, an edit or a pick from a list set the text past [formatEditUpdate],
     // and moving the caret away ends it too.
     controller.addListener(() {
+      if (controller.text.isEmpty) _kept.clear();
       final last = _last;
       if (last != null &&
           (controller.text != last.text ||
@@ -256,8 +256,35 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   /// Puts the chosen skin tone on an emoji.
   final String Function(String emoji) decorate;
 
+  /// The names a Backspace brought back, which stay names.
+  final _kept = <String>{};
+
   /// The last replacement, for as long as nothing else has changed the text.
-  ({TextEditingValue typed, String text, int start, int end})? _last;
+  ({TextEditingValue typed, String name, String text, int start, int end})?
+  _last;
+
+  /// [text] with the names that are left turned into emoji, for sending. Names
+  /// that were in [before], the message being edited, stay.
+  String finish(String text, {String before = ''}) {
+    final names = [
+      for (final match in _closed.allMatches(text))
+        if (emojiNamed(match[1]!) != null &&
+            !_kept.contains(match[0]) &&
+            !before.contains(match[0]!) &&
+            !_address.hasMatch(text.substring(0, match.start)))
+          TextRange(start: match.start, end: match.end),
+    ];
+    var finished = text;
+    for (final range in shownInMarkdown(text, names).reversed) {
+      final name = text.substring(range.start + 1, range.end - 1);
+      finished = finished.replaceRange(
+        range.start,
+        range.end,
+        decorate(emojiNamed(name)!),
+      );
+    }
+    return finished;
+  }
 
   @override
   TextEditingValue formatEditUpdate(
@@ -273,6 +300,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     if (last != null &&
         !_modifierPressed &&
         newValue.text == last.text.replaceRange(last.start, last.end, '')) {
+      _kept.add(last.name);
       return last.typed;
     }
     // An undo that puts a colon back is not one typed.
@@ -296,15 +324,18 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   ) {
     final caret = newValue.selection.baseOffset;
     if (!newValue.selection.isCollapsed || caret < 1) return null;
-    // Exactly one character more than before, right before the caret.
+    // Exactly one colon more than before, right before the caret. A touch
+    // keyboard may put it in place of the space it had added after the name.
     final text = newValue.text;
-    if (oldValue.text != text.replaceRange(caret - 1, caret, '')) return null;
+    if (text.codeUnitAt(caret - 1) != 0x3A ||
+        !['', ' '].any(
+          (was) => oldValue.text == text.replaceRange(caret - 1, caret, was),
+        )) {
+      return null;
+    }
 
-    final match = _closed
-        .allMatches(text)
-        .where((match) => match.start < caret && match.end >= caret)
-        .firstOrNull;
-    if (match == null) return null;
+    final match = _closed.allMatches(text.substring(0, caret)).lastOrNull;
+    if (match == null || match.end != caret) return null;
     final start = match.start;
     final emoji = emojiNamed(match[1]!);
     if (emoji == null || _isText(text, start)) {
@@ -313,9 +344,10 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
 
     final shown = decorate(emoji);
     final end = start + shown.length;
-    final replaced = text.replaceRange(start, match.end, shown);
+    final replaced = text.replaceRange(start, caret, shown);
     _last = (
       typed: TextEditingValue(text: text, selection: newValue.selection),
+      name: match[0]!,
       text: replaced,
       start: start,
       end: end,

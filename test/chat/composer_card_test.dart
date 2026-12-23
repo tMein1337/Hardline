@@ -31,7 +31,9 @@ const _room = '!room:example.org';
 
 /// Takes messages without a timeline to put them in.
 class _Sink extends TimelineController {
-  _Sink(Client client) : super(client: client, roomId: _room);
+  _Sink(Client client, this.sent) : super(client: client, roomId: _room);
+
+  final List<String> sent;
 
   @override
   Future<void> send(
@@ -39,7 +41,7 @@ class _Sink extends TimelineController {
     List<MentionCandidate> candidates = const [],
     Event? inReplyTo,
     String? threadRootId,
-  }) async {}
+  }) async => sent.add(text);
 }
 
 void main() {
@@ -142,9 +144,11 @@ void main() {
   group('the composer card', () {
     late FakeMatrixClient client;
     late ProviderContainer container;
+    late List<String> sent;
 
     setUp(() {
       client = FakeMatrixClient();
+      sent = [];
       client.addRoom(_room, name: 'Lobby');
     });
 
@@ -158,7 +162,9 @@ void main() {
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           clientProvider.overrideWithValue(client),
-          timelineControllerProvider.overrideWith((ref, _) => _Sink(client)),
+          timelineControllerProvider.overrideWith(
+            (ref, _) => _Sink(client, sent),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -405,6 +411,15 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
         await tester.pump();
         expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
+      });
+
+      testWidgets('sends what is left of names as emoji', (tester) async {
+        await pump(tester);
+        await type(tester, 'use `foo :smile: `');
+        await type(tester, 'use `foo :smile:');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'use `foo 😄');
       });
 
       testWidgets('a key held after picking does nothing more', (tester) async {

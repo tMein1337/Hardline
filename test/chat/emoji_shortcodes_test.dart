@@ -199,6 +199,8 @@ void main() {
       expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
       expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
       expect(close('`Widget`s :smile').text, '`Widget`s 😄');
+      expect(emojiQuery('**Status**:ok', 13), isNull);
+      expect(emojiQuery('**:ok', 5), isNotNull);
       expect(close(r'\:smile').text, r'\:smile:');
       expect(
         close('```\necho `date\n```\n:smile').text,
@@ -219,13 +221,31 @@ void main() {
       expect(close('- a\n    - :smile').text, '- a\n    - 😄');
     });
 
-    test('replaces a name completed in the middle', () {
-      controller.value = _at('a :smle:', 5);
-      expect(edit(_at('a :smile:', 6)), _at('a 😄'));
-      expect(edit(_at('a ')), _at('a :smile:', 6));
+    test('waits for the closing colon', () {
+      controller.value = _at('::', 1);
+      expect(edit(_at(':o:', 2)), _at(':o:', 2));
+      // In place of the space a touch keyboard added.
+      controller.value = _at(':smile ');
+      expect(edit(_at(':smile:')), _at('😄'));
+    });
 
-      controller.value = _at('smile: b', 0);
-      expect(edit(_at(':smile: b', 1)), _at('😄 b', 2));
+    test('finish turns what is left, but not what is meant as a name', () {
+      expect(
+        formatter.finish(r'the `:tada:` \:tada: http://a/:tada:'),
+        r'the `:tada:` \:tada: http://a/:tada:',
+      );
+      expect(formatter.finish('use `foo :smile:'), 'use `foo 😄');
+      expect(
+        formatter.finish('[a](http://b "x :tada:") **:smile:** :nope:'),
+        '[a](http://b "x :tada:") **😄** :nope:',
+      );
+      expect(formatter.finish(':o: :x:', before: 'a :x:'), '⭕ :x:');
+
+      controller.value = _at(':smile');
+      controller.value = edit(_at(':smile:'));
+      controller.value = edit(_at(''));
+      expect(controller.text, ':smile:');
+      expect(formatter.finish(controller.text), ':smile:');
     });
 
     test('leaves pasted text alone', () {
