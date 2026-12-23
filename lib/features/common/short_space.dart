@@ -6,8 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// A list ([messages]) with a [composer] or a question below, which gets no
-/// more than the whole space: in a short card the messages go first.
+/// A list ([messages]) with a [composer] or a question below, which gets most
+/// of a short card.
 class MessagesAndComposer extends StatelessWidget {
   const MessagesAndComposer({
     super.key,
@@ -25,19 +25,29 @@ class MessagesAndComposer extends StatelessWidget {
   /// Only as tall as [messages] needs, instead of filling the space.
   final bool shrink;
 
+  /// Always left for [messages]. A list with no height at all would count its
+  /// newest message as read without showing it.
+  static const _forMessages = 40.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => Column(
-      mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(fit: shrink ? FlexFit.loose : FlexFit.tight, child: messages),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-          child: _ComposerRoom(height: constraints.maxHeight, child: composer),
-        ),
-      ],
-    ),
+    builder: (context, constraints) {
+      final room = math.max(0.0, constraints.maxHeight - _forMessages);
+      return Column(
+        mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            fit: shrink ? FlexFit.loose : FlexFit.tight,
+            child: messages,
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: room),
+            child: _ComposerRoom(height: room, child: composer),
+          ),
+        ],
+      );
+    },
   );
 }
 

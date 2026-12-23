@@ -31,6 +31,8 @@ void main() {
     await pump(tester, 200, chat(320));
     expect(tester.takeException(), isNull);
     expect(tester.getBottomLeft(find.byKey(composer)).dy, 200);
+    // Some of the messages stay, or they would be read unseen.
+    expect(tester.getSize(find.byKey(const Key('messages'))).height, 40);
   });
 
   group('suggestions', () {
@@ -74,7 +76,10 @@ void main() {
     Rect rows(WidgetTester tester) =>
         tester.getRect(find.byType(ComposerSuggestions));
     void expectShown(WidgetTester tester, int index) {
-      expect(row(tester, index).top, greaterThanOrEqualTo(-0.01));
+      expect(
+        row(tester, index).top,
+        greaterThanOrEqualTo(rows(tester).top - 0.01),
+      );
       expect(
         row(tester, index).bottom,
         lessThanOrEqualTo(rows(tester).bottom + 0.01),
@@ -91,50 +96,50 @@ void main() {
 
     testWidgets('keep the selected one and the field in view', (tester) async {
       for (final selected in [0, 1, 4, 7, 0]) {
-        await pump(tester, 116, chat(selected));
+        await pump(tester, 156, chat(selected));
         await tester.pumpAndSettle();
         expectShown(tester, selected);
-        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 116));
+        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 156));
       }
     });
 
     testWidgets('keep the selected one as the space shrinks', (tester) async {
       await pump(tester, 400, chat(7));
       await tester.pumpAndSettle();
-      await pump(tester, 116, chat(7));
+      await pump(tester, 156, chat(7));
       await tester.pumpAndSettle();
       expectShown(tester, 7);
     });
 
     testWidgets('stay as a tall draft is typed on', (tester) async {
       draft.text = 'line\n' * 6;
-      await pump(tester, 116, chat(0));
+      await pump(tester, 156, chat(0));
       await tester.pumpAndSettle();
       for (final text in ['@', '@a', '@an']) {
         await tester.enterText(find.byType(TextField), 'line\n' * 6 + text);
         await tester.pumpAndSettle();
         expectShown(tester, 0);
-        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 116));
+        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 156));
       }
-      await pump(tester, 116, chat(null));
+      await pump(tester, 156, chat(null));
       await tester.pumpAndSettle();
-      expect(cursor(tester), inInclusiveRange(0, 116));
+      expect(cursor(tester), inInclusiveRange(0, 156));
     });
 
     testWidgets('are all there where they fit', (tester) async {
-      await pump(tester, 460, chat(0));
+      await pump(tester, 500, chat(0));
       await tester.pumpAndSettle();
       expect(rows(tester).height, 8 * 36);
     });
 
     testWidgets('scroll back for new ones', (tester) async {
-      await pump(tester, 116, chat(0));
+      await pump(tester, 156, chat(0));
       await tester.pumpAndSettle();
       final top = row(tester, 0).top;
       await tester.drag(find.byType(ComposerSuggestions), const Offset(0, -90));
       await tester.pumpAndSettle();
       expect(row(tester, 0).top, lessThan(top));
-      await pump(tester, 116, chat(0, prefix: 'b'));
+      await pump(tester, 156, chat(0, prefix: 'b'));
       await tester.pumpAndSettle();
       expect(row(tester, 0).top, closeTo(top, 0.01));
     });
