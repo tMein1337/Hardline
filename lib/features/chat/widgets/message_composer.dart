@@ -36,6 +36,7 @@ import '../composer_target.dart';
 import '../emoji_data.dart';
 import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
+import '../markdown_format.dart';
 import '../mentions.dart';
 import '../message_drafts.dart';
 import '../timeline_controller.dart';
@@ -131,8 +132,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   bool _isRoomEmoticon(String text, String name, {required bool sending}) {
     if (_editing) return false;
     final command = text.startsWith('/') && !text.startsWith('//');
-    if (sending &&
-        !command &&
+    if (command) {
+      if (!markdownCommand.hasMatch(text)) return false;
+    } else if (sending &&
         ref.read(roomAttachmentsProvider(_scope)).length < 2) {
       return false;
     }

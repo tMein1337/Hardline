@@ -258,8 +258,9 @@ String _separateMarks(String text, String separator) {
 
 /// Marks, or what hides them: code, an address, a backslash or a blank line.
 final _marksOrCode = RegExp(
-  r'\\.|(?<ticks>`+)(?!`)[^]*?(?<!`)\k<ticks>(?!`)|\n[ \t]*\n'
-  r'|(?<=^|\n)~~~[^]*?(?:\n~~~|$)|://[^\s|]*|\]\([^\s)]*'
+  r'\\.|(?<=^|\n)(?<fence>```|~~~)[^]*?(?:\n\k<fence>|$)'
+  r'|(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\k<ticks>(?!`)'
+  r'|\n[ \t]*\n|://[^\s|]*|\]\([^\s)]*'
   r'|(?<marks>(?:[*_~]|\|\|)+)',
 );
 final _run = RegExp(r'\*+|_+|~+|\|\|');
@@ -345,11 +346,12 @@ final literalCommand = RegExp(
 /// `/send`: a space does there what [_punctuation] does here. Other commands
 /// take a name or the like, which stays as it is.
 String spaceMarksFromEmoji(String text) =>
-    text.startsWith('/') && !_markdownCommand.hasMatch(text)
+    text.startsWith('/') && !markdownCommand.hasMatch(text)
     ? text
     : _emojiAsWritten(_separateMarks(_hideKeycaps(text), ' '));
 
-final _markdownCommand = RegExp(r'^/(me|send)\s', caseSensitive: false);
+/// The commands whose text the SDK reads as Markdown.
+final markdownCommand = RegExp(r'^/(me|send)\s', caseSensitive: false);
 
 /// Undoes [_hideKeycaps] and takes [_punctuation] out, in addresses as well.
 String _emojiAsWritten(String html) => html

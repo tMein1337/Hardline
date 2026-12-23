@@ -307,7 +307,8 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   _last;
 
   /// [typed] with the names that are left turned into emoji, for sending. Names
-  /// that were in [before], the message being edited, stay.
+  /// in [before], the message being edited as it was shown, stay: what older
+  /// versions sent as emoji is one there, see `editableText`.
   String finish(String typed, {String before = ''}) {
     // As it is sent: four spaces in front would make it code.
     final text = typed.trim();
