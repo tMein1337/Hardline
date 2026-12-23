@@ -560,6 +560,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Whether switching sync on needs an answer first: there is a copy, and
   /// it is not what this computer has. [lead] as for [turnOn].
+  /// Or it lacks something made here, which joining hands to the others.
   /// Only the one [group] if given. A copy only a newer Hardline can read
   /// counts as different: it takes over once this one is updated.
   Future<bool> differs({bool lead = false, SyncGroup? group}) async {
@@ -573,7 +574,10 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         ? _allowed(_groups, lead: lead).difference(_joined)
         : {group};
     return groups.any(
-      (group) => _tooNew(group) || _joining(group, key).apply.isNotEmpty,
+      (group) =>
+          _tooNew(group) ||
+          _joining(group, key).apply.isNotEmpty ||
+          joins({group}).added.isNotEmpty,
     );
   }
 
@@ -797,6 +801,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
         if (undo.elsewhere) throw const SyncNeedsKey();
         return;
       }
+      // What is known of the copy may be old, and would replace what others
+      // changed since.
+      if (undo.elsewhere && !_isFresh) throw const SyncNotReady();
       for (final MapEntry(key: group, value: old) in copies.entries) {
         if (generation != _generation) throw const SyncInterrupted();
         final current = _readCopy(group, key)?.items;
@@ -926,7 +933,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       );
     }
     final call = ref.read(callControllerProvider);
-    if (call.isInCall) unawaited(call.applySelfMute(waited));
+    // Muted also while joining: the microphone is there already.
+    if (waited || call.isInCall) unawaited(call.applySelfMute(waited));
   }
 
   void _putBack(Map<String, Object?> settings) {

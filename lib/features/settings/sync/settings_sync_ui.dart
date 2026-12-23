@@ -118,7 +118,12 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
             }
           }
           final undo = await sync.turnOn(useCopy: true, lead: lead);
-          _offerUndo(messenger, sync, undo, l10n.followsThisAccount);
+          _offerUndo(
+            messenger,
+            sync,
+            undo,
+            lead ? l10n.followsThisAccount : _inUse(true),
+          );
           return;
         }
         if (!mounted) return _notAsked(messenger);
@@ -839,7 +844,9 @@ Future<void> _undo(
     _offer(
       messenger,
       sync,
-      l10n.couldNotUndoSync('$error'),
+      l10n.couldNotUndoSync(
+        error is SyncNotReady ? l10n.syncNotReady : '$error',
+      ),
       l10n.tryAgain,
       () => _undo(messenger, sync, undo),
     );

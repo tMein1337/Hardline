@@ -1698,6 +1698,22 @@ void main() {
     expect(server.data[SyncGroup.chat.type], isNotEmpty);
   });
 
+  test('undo reaches the others only once the copy is known', () async {
+    final a = await computer(settings: {'emoji_skin_tone_v1': 1});
+    await a.turnOn(useCopy: true);
+    final b = await computer(settings: {'emoji_skin_tone_v1': 2});
+    await b.turnOn(useCopy: false);
+    // It just woke up.
+    b.client.started = false;
+    await expectLater(b.undo(), throwsA(isA<SyncNotReady>()));
+    final writes = server.writes;
+    b.client.started = true;
+    expect(await b.undo(), isTrue);
+    expect(server.writes, greaterThan(writes));
+    await a.update();
+    expect(a.prefs.getInt('emoji_skin_tone_v1'), 1);
+  });
+
   test('sync is not said to be on when another account came first', () async {
     final a = await computer();
     // Still at it when the other account comes.
@@ -1846,7 +1862,8 @@ void main() {
     await b.update();
     expect(muted(), isTrue);
     expect(b.state.voiceChanges, told + 2);
-    expect(call.micMuted, isFalse);
+    // It may be on its way into one.
+    expect(call.micMuted, isTrue);
     // Nobody may have read it: said again in the next call, once.
     expect(b.sync.takeVoiceUnseen(), isTrue);
     expect(b.sync.takeVoiceUnseen(), isFalse);
@@ -2224,6 +2241,21 @@ void main() {
     expect(none.added, isEmpty);
     expect(none.there, {'pinned_dms_v1/entries'});
     expect(none.taken, {'theme_library_v1/entries'});
+    // The same but for a theme of its own: that goes to the others.
+    final c = await computer(settings: pinned('!a:o', 'a'));
+    expect(await c.run(c.sync.differs), isFalse);
+    await c.run(
+      () => c.prefs.setString(
+        'theme_library_v1',
+        jsonEncode({
+          'entries': [
+            {'id': 'a', 'name': 'a'},
+            {'id': 'c', 'name': 'c'},
+          ],
+        }),
+      ),
+    );
+    expect(await c.run(c.sync.differs), isTrue);
     final b = await computer(settings: pinned('!b:o', 'b'));
     await b.run(b.sync.differs);
     final some = b.sync.joins(all);
