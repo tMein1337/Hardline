@@ -20,9 +20,25 @@ typedef ConfirmKeys = Future<bool> Function(Client client);
 
 /// A [ConfirmKeys] that asks in the window of [context], also when what was
 /// open there is closed by then.
-ConfirmKeys confirmKeysFrom(BuildContext context) {
+///
+/// [gather] brings in keys kept elsewhere first: false when some could not be
+/// had, null when there are none.
+ConfirmKeys confirmKeysFrom(
+  BuildContext context, {
+  Future<bool>? Function(Client client)? gather,
+}) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return (client) async {
+    while (true) {
+      final gathering = gather?.call(client);
+      if (gathering == null) break;
+      final all = await _whileWaiting(navigator, gathering);
+      if (all == null || !navigator.mounted) return false;
+      if (all) break;
+      final without = await _goOnWithout(navigator.context);
+      if (without == null || !navigator.mounted) return false;
+      if (without) break;
+    }
     try {
       final waiting = await client.database.getInboundGroupSessionsToUpload();
       if (waiting.isEmpty) return true;
@@ -39,6 +55,94 @@ ConfirmKeys confirmKeysFrom(BuildContext context) {
         ) ??
         false;
   };
+}
+
+/// Shows that [work] is going on, so that nothing else is pressed meanwhile.
+/// Null: cancelled.
+Future<T?> _whileWaiting<T extends Object>(
+  NavigatorState navigator,
+  Future<T> work,
+) async {
+  if (!navigator.mounted) return null;
+  final route = DialogRoute<void>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (context) => _Waiting(
+      l10n.backingUpKeys,
+      onCancel: () => Navigator.of(context).pop(),
+    ),
+  );
+  final result = await Future.any<T?>([
+    navigator.push(route).then((_) => null),
+    work,
+  ]);
+  if (result != null && route.isActive) navigator.removeRoute(route);
+  return result;
+}
+
+/// Asks about keys that are only in the store of an earlier session, which
+/// does not give them up. False: try again. Null: cancelled.
+Future<bool?> _goOnWithout(BuildContext context) => showDialog<bool>(
+  context: context,
+  builder: (context) => AlertDialog(
+    scrollable: true,
+    title: Text(l10n.notAllKeysBackedUp),
+    content: Text(l10n.earlierKeysStuck),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(
+          l10n.cancel,
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+      TextButton(
+        key: const Key('sign_out_keys_without'),
+        onPressed: () => Navigator.of(context).pop(true),
+        child: Text(
+          l10n.logOutAnyway,
+          style: TextStyle(color: context.colors.danger),
+        ),
+      ),
+      FilledButton(
+        key: const Key('sign_out_keys_again'),
+        onPressed: () => Navigator.of(context).pop(false),
+        child: Text(l10n.tryAgain),
+      ),
+    ],
+  ),
+);
+
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.message, {required this.onCancel});
+
+  final String message;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    content: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(message)),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: onCancel,
+        child: Text(
+          l10n.cancel,
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+    ],
+  );
 }
 
 enum _Step { saving, failed, exported }
@@ -146,20 +250,9 @@ class _SignOutKeysDialogState extends ConsumerState<SignOutKeysDialog> {
     );
 
     if (running != null) {
-      return AlertDialog(
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Flexible(child: Text(running)),
-          ],
-        ),
-        actions: [cancel],
+      return _Waiting(
+        running,
+        onCancel: () => Navigator.of(context).pop(false),
       );
     }
 

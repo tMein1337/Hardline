@@ -97,6 +97,23 @@ void main() {
       recording.dispose();
     });
 
+    test('discarding while it is being finished sends nothing', () async {
+      final fake = FakeRecorderFactory(
+        bytes: oggOpusFixture(granule: 48000 * 2),
+      );
+      final recording = VoiceRecording(
+        createRecorder: fake.call,
+        directory: () async => temp,
+      );
+      await recording.start();
+      final stopping = recording.stop();
+      await recording.cancel();
+      expect(await stopping, isNull);
+      expect(recording.phase, VoiceRecordingPhase.idle);
+      expect(temp.listSync(), isEmpty);
+      recording.dispose();
+    });
+
     // Closing the composer while the directory is still being made must not
     // leave a recorder running that nothing will ever stop.
     test('disposed while starting opens no microphone', () async {

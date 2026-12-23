@@ -16,6 +16,8 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import '../activity/activity_prefs_controller.dart';
 import '../people/own_status.dart';
+import '../settings/sync/sync_items.dart';
+import '../settings/sync/sync_store.dart';
 import '../shell/floating/pinned_dms.dart';
 import '../voice/voice_prefs_controller.dart';
 import 'account_registry.dart';
@@ -50,6 +52,7 @@ Future<void> deleteAccountSettings(
   SharedPreferences prefs,
   String userId,
 ) async {
+  await forgetSync(prefs, userId);
   for (final key in [...accountSettingKeys(prefs, userId), _keptKey(userId)]) {
     await prefs.remove(key);
   }
@@ -88,13 +91,14 @@ List<Leftover> leftovers(SharedPreferences prefs, Set<String> signedIn) {
   ]..sort((a, b) => a.userId.compareTo(b.userId));
 }
 
-/// Encrypts [userId]'s settings in [prefs] under a new random key, hands the
-/// key to the homeserver as account data, and removes the plain values.
+/// Encrypts [userId]'s settings in [prefs] under a new random key, and hands
+/// the key to the homeserver as account data. The plain values stay until
+/// [clearAccountSettings].
 ///
 /// Whoever finds the preference file has only ciphertext; the key comes back
 /// only by signing in to that account. Throws if the homeserver did not take
-/// the key, and leaves the plain values alone then.
-Future<void> keepAccountSettings(
+/// the key, and leaves everything as it was then.
+Future<void> sealAccountSettings(
   SharedPreferences prefs,
   Client client,
   String userId,
@@ -105,15 +109,37 @@ Future<void> keepAccountSettings(
     for (final key in keys) key.substring(0, key.indexOf(':')): prefs.get(key),
   };
   final secret = _random(32);
-  final sealed = _seal(secret, utf8.encode(jsonEncode(plain)));
+  final sealed = sealBytes(secret, utf8.encode(jsonEncode(plain)));
   await client.setAccountData(userId, kKeptSettingsType, {
     'v': 1,
     'key': base64Encode(secret),
   });
-  await prefs.setString(_keptKey(userId), base64Encode(sealed));
-  for (final key in keys) {
+  if (!await prefs.setString(_keptKey(userId), base64Encode(sealed))) {
+    throw StateError('Could not store the encrypted settings.');
+  }
+}
+
+/// Removes the plain values that [sealAccountSettings] encrypted.
+Future<void> clearAccountSettings(
+  SharedPreferences prefs,
+  String userId,
+) async {
+  // Before they go: their absence would look like a change to sync.
+  await forgetSync(prefs, userId);
+  for (final key in accountSettingKeys(prefs, userId)) {
     await prefs.remove(key);
   }
+}
+
+/// [sealAccountSettings] and [clearAccountSettings] in one.
+@visibleForTesting
+Future<void> keepAccountSettings(
+  SharedPreferences prefs,
+  Client client,
+  String userId,
+) async {
+  await sealAccountSettings(prefs, client, userId);
+  await clearAccountSettings(prefs, userId);
 }
 
 /// Puts [userId]'s kept settings back, if there are any and the homeserver
@@ -139,23 +165,37 @@ Future<bool> restoreAccountSettings(
     return false;
   }
   final plain =
-      jsonDecode(utf8.decode(_open(base64Decode(key), base64Decode(stored))))
+      jsonDecode(
+            utf8.decode(openBytes(base64Decode(key), base64Decode(stored))),
+          )
           as Map<String, Object?>;
+  // What is synced by now is newer than what was kept, and the kept values
+  // would be taken for a change made just now. All of this in one go, so that
+  // no comparison sees half of it.
+  final sync = StoredSync.read(prefs, userId);
+  final synced = {
+    if (sync != null && sync.on)
+      for (final group in sync.known.keys)
+        group: readSyncItems(prefs, group, userId),
+  };
   for (final MapEntry(key: prefix, :value) in plain.entries) {
     if (!kPerAccountPrefixes.contains(prefix)) continue;
-    final name = '$prefix:$userId';
-    switch (value) {
-      case final String s:
-        await prefs.setString(name, s);
-      case final List<Object?> list:
-        await prefs.setStringList(name, list.cast<String>());
-      case final bool b:
-        await prefs.setBool(name, b);
-      case final int i:
-        await prefs.setInt(name, i);
-      case final double d:
-        await prefs.setDouble(name, d);
-    }
+    writePref(prefs, '$prefix:$userId', value);
+  }
+  for (final MapEntry(key: group, value: items) in synced.entries) {
+    final now = readSyncItems(prefs, group, userId, alsoEntries: items.keys);
+    writeSyncItems(prefs, {
+      for (final id in now.keys)
+        if (fingerprint(now[id]) != fingerprint(items[id])) id: items[id],
+    }, userId);
+  }
+  // Only once all of it is on the disk: there is no other copy.
+  final done = await Future.wait([
+    for (final key in accountSettingKeys(prefs, userId))
+      writePref(prefs, key, prefs.get(key)),
+  ]);
+  if (done.contains(false)) {
+    throw StateError('Could not store the settings kept for the account');
   }
   await prefs.remove(_keptKey(userId));
   // Used up: the next sign-out makes a new one if asked to.
@@ -171,7 +211,7 @@ Uint8List _random(int length) {
 const _nonceLength = 12;
 
 /// AES-256-GCM; the nonce goes in front.
-Uint8List _seal(Uint8List key, List<int> plain) {
+Uint8List sealBytes(Uint8List key, List<int> plain) {
   final nonce = _random(_nonceLength);
   final cipher = GCMBlockCipher(AESEngine())
     ..init(true, AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)));
@@ -181,7 +221,8 @@ Uint8List _seal(Uint8List key, List<int> plain) {
   ]);
 }
 
-Uint8List _open(Uint8List key, Uint8List sealed) {
+/// Opens what [sealBytes] made; throws if it was changed or [key] is another.
+Uint8List openBytes(Uint8List key, Uint8List sealed) {
   final cipher = GCMBlockCipher(AESEngine())
     ..init(
       false,
