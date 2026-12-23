@@ -183,10 +183,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // else is not typing, and the badge would otherwise stand until the
     // server's own timeout.
     _focus.addListener(() {
-      if (_focus.hasFocus) return;
+      if (_focus.hasFocus) {
+        if (_closedByBlur) _refreshSuggestions();
+        _closedByBlur = false;
+        return;
+      }
       unawaited(_typing?.stop());
-      // Its keys go elsewhere now, and a poll above needs the room.
-      if (mounted && (_mention != null || _emoji != null)) _closeSuggestions();
+      // Its keys go elsewhere now, and a poll above needs the room. Back from
+      // another window, the list opens again.
+      if (mounted && (_mention != null || _emoji != null)) {
+        _closeSuggestions();
+        _closedByBlur = true;
+      }
     });
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
@@ -505,6 +513,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final count = _suggestions.length;
     setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
   }
+
+  /// Whether the list was open when the text field lost the focus.
+  bool _closedByBlur = false;
 
   final _listKey = GlobalKey();
 

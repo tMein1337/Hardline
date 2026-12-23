@@ -457,6 +457,11 @@ void main() {
         tester.widget<TextField>(find.byKey(field)).focusNode!.unfocus();
         await tester.pump();
         expect(find.byKey(card), findsNothing);
+        // And opens again when it comes back, as from another window.
+        tester.widget<TextField>(find.byKey(field)).focusNode!.requestFocus();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(card), findsOneWidget);
       });
 
       testWidgets('a row that moves up while chosen stays in view', (
