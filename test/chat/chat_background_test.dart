@@ -148,12 +148,27 @@ void main() {
     // Exporting the settings reads the cache.
     expect(prefs.getString('chat_backgrounds_v1'), contains('/b.png'));
 
-    // A change made while it reads wins.
-    await elsewhere(['/c.png']);
+    // A change made while it reads goes on top of what it reads.
+    await elsewhere(['/c.png', '/b.png', '/a.png']);
     final reading = controller.refresh();
     controller.addImage('/d.png');
     await reading;
-    expect(now().images, ['/d.png', '/b.png', '/a.png']);
+    await pumpEventQueue();
+    const all = ['/d.png', '/c.png', '/b.png', '/a.png'];
+    expect(now().images, all);
+    await prefs.reload();
+    expect(
+      ChatBackgrounds.fromJson(
+        jsonDecode(prefs.getString('chat_backgrounds_v1')!),
+      ).images,
+      all,
+    );
+
+    // Something else has reloaded the settings: still noticed.
+    await elsewhere(['/e.png']);
+    await prefs.reload();
+    await controller.refresh();
+    expect(now().images, ['/e.png']);
   });
 
   test('Undo brings the picture back when only the dim moved', () async {
@@ -189,6 +204,33 @@ void main() {
       ..restoreImage(again);
     expect(global().kind, ChatBackdrop.aurora);
     expect(container.read(chatBackgroundsProvider).overrides, isEmpty);
+    expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
+  });
+
+  test('Undo leaves what another window chose', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    controller
+      ..addImage('/a.png')
+      ..setGlobal(
+        const ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png'),
+      );
+    final removed = controller.removeImage('/a.png')!;
+    await pumpEventQueue();
+    const dots = ChatBackground(kind: ChatBackdrop.dots);
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode(const ChatBackgrounds(global: dots)),
+    );
+    await controller.refresh();
+    controller.restoreImage(removed);
+    expect(container.read(chatBackgroundsProvider).global, dots);
     expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
   });
 
