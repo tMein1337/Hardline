@@ -95,6 +95,12 @@ individual rule below.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+- **Suggestions while typing are a `SuggestionCard`**, as for `@` and `:name:`.
+  A panel with a message composer at the bottom is laid out by `ComposerBelow`,
+  so that the text field stays in view when the panel is low.
+- **A field that sends messages turns `:name:` into emoji** with
+  `EmojiShortcodeFormatter`, and calls its `finish` before sending for names
+  that were pasted.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
