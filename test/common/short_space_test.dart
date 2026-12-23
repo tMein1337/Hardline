@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/common/short_space.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 
 void main() {
   Future<void> pump(WidgetTester tester, double height, Widget child) =>
@@ -101,6 +102,44 @@ void main() {
         expectShown(tester, selected);
         expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 156));
       }
+    });
+
+    testWidgets('leave a field its height in the shortest side card', (
+      tester,
+    ) async {
+      const field = Key('field');
+      // Less the card's tabs and the thread's header.
+      const space = kMinSideCardHeight - 46 - 38;
+      await pump(
+        tester,
+        space,
+        const MessagesAndComposer(
+          messages: SizedBox.expand(),
+          composer: Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ComposerSuggestions(
+                  ids: ['a'],
+                  selected: 0,
+                  child: SizedBox(height: 200),
+                ),
+                Flexible(
+                  child: ShortSpaceScroll(
+                    child: SizedBox(key: field, height: 54),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getRect(find.byKey(field)).top,
+        greaterThanOrEqualTo(rows(tester).bottom),
+      );
+      expect(rows(tester).height, greaterThanOrEqualTo(44));
     });
 
     testWidgets('keep the selected one as the space shrinks', (tester) async {
