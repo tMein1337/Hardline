@@ -357,6 +357,38 @@ void main() {
       expect(last.bottom, lessThanOrEqualTo(list.bottom));
     });
 
+    testWidgets('the search keeps the keyboard as the list gets short', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < 20; i++) '\$$i']);
+      final height = ValueNotifier(600.0);
+      addTearDown(height.dispose);
+      await pump(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: height,
+          builder: (context, value, child) =>
+              SizedBox(width: 340, height: value, child: child),
+          child: const PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_search')));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byKey(const Key('pinned_search')),
+        matching: find.byType(EditableText),
+      );
+      for (final value in [250.0, 600.0]) {
+        height.value = value;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+    });
+
     testWidgets('unpinning leaves a short list where it is', (tester) async {
       client.addRoom(_room, levels: {client.me: 50});
       pin([r'$1', r'$2', r'$3']);

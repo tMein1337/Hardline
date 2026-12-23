@@ -32,27 +32,28 @@ void main() {
   });
 
   group('suggestions', () {
-    Widget chat(int selected, {double field = 60, String prefix = 'a'}) =>
+    Widget chat(int? selected, {double field = 60, String prefix = 'a'}) =>
         MessagesAndComposer(
           messages: const SizedBox.expand(),
           composer: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ComposerSuggestions(
-                ids: [for (var i = 0; i < 8; i++) '$prefix$i'],
-                selected: selected,
-                child: Column(
-                  children: [
-                    for (var i = 0; i < 8; i++)
-                      SizedBox(
-                        key: ValueKey(i),
-                        height: 36,
-                        width: 200,
-                        child: const ColoredBox(color: Color(0xFF000000)),
-                      ),
-                  ],
+              if (selected != null)
+                ComposerSuggestions(
+                  ids: [for (var i = 0; i < 8; i++) '$prefix$i'],
+                  selected: selected,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < 8; i++)
+                        SizedBox(
+                          key: ValueKey(i),
+                          height: 36,
+                          width: 200,
+                          child: const ColoredBox(color: Color(0xFF000000)),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               SizedBox(key: const Key('field'), height: field),
             ],
           ),
@@ -78,6 +79,15 @@ void main() {
         expect(row.top, greaterThanOrEqualTo(-0.01), reason: '$selected');
         expect(row.bottom, lessThanOrEqualTo(44.01), reason: '$selected');
       }
+    });
+
+    testWidgets('leave the bottom of a tall field in view', (tester) async {
+      await pump(tester, 116, chat(0, field: 150));
+      await tester.pumpAndSettle();
+      expect(rect(tester, const Key('field')).bottom, greaterThan(116));
+      await pump(tester, 116, chat(null, field: 150));
+      await tester.pumpAndSettle();
+      expect(rect(tester, const Key('field')).bottom, closeTo(116, 0.01));
     });
 
     testWidgets('scroll back for new ones', (tester) async {

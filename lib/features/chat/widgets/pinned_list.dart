@@ -87,6 +87,10 @@ class _Undo {
 
 class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   final _search = TextEditingController();
+
+  /// Keeps the search field, and so the keyboard, as the head moves in and out
+  /// of the scrolling part: the keyboard itself can make the list short.
+  final _head = GlobalKey();
   final Set<String> _expanded = {};
   _Undo? _undo;
   Timer? _undoTimer;
@@ -522,49 +526,45 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
           ),
         ),
     ];
-    final column = Column(
-      key: const Key('pinned_list'),
-      // As small as the pins need at the pointer; the side card stretches it.
-      mainAxisSize: MainAxisSize.min,
+    final headColumn = Column(
+      key: _head,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...head,
-        Flexible(
-          child:
-              empty ??
-              ListView.separated(
-                shrinkWrap: true,
-                padding: padding,
-                itemCount: shown.length,
-                separatorBuilder: gap,
-                itemBuilder: entry,
-              ),
-        ),
-        ...footers,
-      ],
+      children: head,
     );
-    final shortBelow = widget.shortBelow;
-    if (shortBelow == null) return column;
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxHeight >= shortBelow) return column;
+        final short = constraints.maxHeight < (widget.shortBelow ?? 0);
         return MessagesAndComposer(
           key: const Key('pinned_list'),
-          messages: CustomScrollView(
-            primary: false,
-            slivers: [
-              SliverList.list(children: head),
-              if (empty != null)
-                SliverToBoxAdapter(child: empty)
-              else
-                SliverPadding(
-                  padding: padding,
-                  sliver: SliverList.separated(
-                    itemCount: shown.length,
-                    separatorBuilder: gap,
-                    itemBuilder: entry,
-                  ),
+          // As small as the pins need at the pointer; the side card
+          // stretches it.
+          shrink: true,
+          messages: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!short) headColumn,
+              Flexible(
+                key: const ValueKey('pins'),
+                child: CustomScrollView(
+                  primary: false,
+                  shrinkWrap: true,
+                  slivers: [
+                    if (short) SliverToBoxAdapter(child: headColumn),
+                    if (empty != null)
+                      SliverToBoxAdapter(child: empty)
+                    else
+                      SliverPadding(
+                        padding: padding,
+                        sliver: SliverList.separated(
+                          itemCount: shown.length,
+                          separatorBuilder: gap,
+                          itemBuilder: entry,
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
           composer: Column(
