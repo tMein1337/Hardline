@@ -192,7 +192,6 @@ class _BugReportDialogState extends State<_BugReportDialog> {
         horizontal: phone ? 16 : 40,
         vertical: 24,
       ),
-      shape: context.shapes.rounded(22, BorderSide(color: colors.divider)),
       clipBehavior: Clip.antiAlias,
       child: FloatingSettingsTheme(
         child: ConstrainedBox(
@@ -304,7 +303,7 @@ class _Field extends StatelessWidget {
     final text = context.text;
     OutlineInputBorder border(Color color, [double width = 1]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(context.shapes.rowRadius),
           borderSide: BorderSide(color: color, width: width),
         );
     return Column(
