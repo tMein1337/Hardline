@@ -230,20 +230,25 @@ class AudioLevelSampler {
     await stop();
     _room = room;
     // Unless the call was hung up meanwhile.
-    _quiet = quieted != _quieted;
+    _ending = quieted != _quieted;
+    _quiet = _ending;
     _timer = Timer.periodic(_micInterval, (_) => unawaited(_sample()));
   }
 
   bool _quiet = false;
+
+  /// Whether [quiet] was called for the current call.
+  bool _ending = false;
 
   /// How often [quiet] was called.
   int _quieted = 0;
 
   /// Ends the reporting at once, and until the next [start].
   ///
-  /// For a call that is ending: nobody is shown as speaking in it any more.
-  /// The gate goes on until [stop], because the microphone is still open.
+  /// For a call that is ending: nobody is shown as speaking in it any more. Nor
+  /// is a capture track switched on again that its caller switched off.
   void quiet() {
+    _ending = true;
     _quiet = true;
     _quieted++;
   }
@@ -660,7 +665,7 @@ class AudioLevelSampler {
       } else {
         // No sender yet — publishing has not finished. Nothing is being sent
         // anyway, so there is nothing to gate.
-        track.mediaStreamTrack.enabled = open;
+        track.mediaStreamTrack.enabled = open && !_ending;
       }
     } catch (error) {
       // Never stay shut on a failure: an unsent word is recoverable, a
@@ -698,6 +703,7 @@ class AudioLevelSampler {
   /// silence and tells nobody, so other people's lists do not flicker a muted
   /// microphone in time with somebody's key.
   void _applyTalk(lk.LocalAudioTrack track, GateSettings settings) {
+    if (_ending) return;
     final open = !settings.pushToTalk || settings.talking;
     if (open) {
       _openTalk();
@@ -720,6 +726,6 @@ class AudioLevelSampler {
   void _openTalk() {
     final shut = _talkShut;
     _talkShut = null;
-    if (shut != null && !shut.enabled) shut.enabled = true;
+    if (shut != null && !shut.enabled && !_ending) shut.enabled = true;
   }
 }

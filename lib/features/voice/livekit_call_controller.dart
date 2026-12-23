@@ -912,6 +912,7 @@ class LiveKitCallController extends ChangeNotifier {
     // The heartbeat stops first, so it cannot republish what is cleared here.
     // The withdrawal scheduled on the server is cancelled only once ours went
     // through: until then it is what removes us if this does not.
+    _silence();
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
     delayedLeave?.dispose();
@@ -978,6 +979,19 @@ class LiveKitCallController extends ChangeNotifier {
     // microphone is closed by now and one more slow request does no harm.
     await disarmed?.timeout(_disarmTimeout, onTimeout: () {});
     timer?.step('cancelling the delayed leave');
+  }
+
+  /// Stops everything we send at once. The disconnect that ends it for good
+  /// comes only after the withdrawal, which can take seconds.
+  void _silence() {
+    final sent = _room?.localParticipant?.trackPublications.values;
+    for (final publication in sent?.toList() ?? const []) {
+      try {
+        publication.track?.mediaStreamTrack.enabled = false;
+      } catch (error) {
+        debugPrint('[voice] silencing a track failed: $error');
+      }
+    }
   }
 
   /// The scheduled withdrawals of calls that are over, and until when each may

@@ -70,7 +70,9 @@ class DepartedMemberCheck {
           if (retryAt != null && DateTime.now().isBefore(retryAt)) continue;
           // One after another, so a busy room does not send a burst.
           try {
-            await _verify(room, userId).timeout(patience);
+            // Member events only reach the memory of a room that is loaded.
+            await room.postLoad();
+            await _ask(room, userId).timeout(patience);
             _asked[key] = known;
             _retryAt.remove(key);
           } catch (error) {
@@ -93,10 +95,9 @@ class DepartedMemberCheck {
 /// of a room that has not been loaded yet.
 ///
 /// A few at a time, and again after an error, so a server that limits requests
-/// gets through. For whoever it has not answered by [patience], the database
-/// decides. Throws if that cannot tell either, or if nobody else is known to be
-/// in the call: going ahead could share the key with somebody banned, or start
-/// a second call beside the one that is running.
+/// gets through. For whoever it has not answered by [patience], what is stored
+/// decides, and somebody not known at all counts as gone. Throws if that leaves
+/// nobody else in the call: going ahead could start a second one beside it.
 Future<void> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 10),
@@ -147,33 +148,34 @@ Future<void> refreshCallMembers(
 bool _isForbidden(Object error) =>
     error is MatrixException && error.error == MatrixError.M_FORBIDDEN;
 
-/// Goes by the database first, and by the server if that says gone as well.
-Future<void> _verify(Room room, String userId) async {
-  await _readStored(room, userId);
-  if (!isInRoom(room, userId)) await _ask(room, userId);
-}
-
-/// Takes what the database has on [userId] into the memory of [room].
+/// Goes by the database for [userId], whom the server did not answer for.
 ///
-/// Memory can be behind it, from the time before the room was loaded: an
-/// invitation stays there although it has been accepted since. In a
-/// transaction, because a sync updates memory first and the database after,
-/// and the one it is replacing must not come back.
+/// Memory can lack a departure that the database has; see [refreshCallMembers].
+/// Not the other way round: a departure in memory stands until the server says
+/// otherwise. So does not being known at all, which counts as one from here on:
+/// [DepartedMemberCheck] asks again, and puts it right.
 Future<void> _readStored(Room room, String userId) async {
-  await room.postLoad();
-  final database = room.client.database;
   final known = room.getState(EventTypes.RoomMember, userId);
+  if (!isInRoom(room, userId)) return;
+  final database = room.client.database;
+  // In a transaction, because a sync updates memory first and the database
+  // after, and the one it is replacing must not come back.
   await database.transaction(() async {
     final stored = await database.getUser(userId, room);
-    if (stored == null) return;
     // News that came while this waited its turn stand.
     if (!identical(room.getState(EventTypes.RoomMember, userId), known)) return;
-    if (known?.content['membership'] == stored.content['membership']) return;
-    room.setState(stored);
+    if (known != null &&
+        (stored == null || stored.membership == Membership.join))
+      return;
+    room.setState(stored ?? User(userId, room: room, membership: 'leave'));
   });
 }
 
 /// Asks the server whether [userId] is in [room], and takes over the answer.
+///
+/// Throws if something else changed what is known meanwhile. That may be a sync
+/// with newer news, but also the SDK reading its database or making up a
+/// member it could not get, so it has to be asked again.
 Future<void> _ask(Room room, String userId) async {
   final client = room.client;
   final known = room.getState(EventTypes.RoomMember, userId);
@@ -190,10 +192,10 @@ Future<void> _ask(Room room, String userId) async {
   }
   bool holds(StrippedStateEvent? state) =>
       identical(room.getState(EventTypes.RoomMember, userId), state);
-  // A sync that was faster is as recent as this answer or more so.
-  if (!holds(known)) return;
   final membership = content.tryGet<String>('membership') ?? 'leave';
-  if (known?.content['membership'] == membership) return;
+  final current = room.getState(EventTypes.RoomMember, userId);
+  if (current?.content['membership'] == membership) return;
+  if (!holds(known)) throw StateError('the member changed meanwhile');
   final user = User(
     userId,
     room: room,

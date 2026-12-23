@@ -190,14 +190,6 @@ void main() {
       expect(client.asked, 1);
     });
 
-    test('is in it by an accepted invite only the store knows', () async {
-      member('invite');
-      client.storeUser(User(_bob, room: room, membership: 'join'));
-      await DepartedMemberCheck(client).check();
-      expect(liveMembershipsOf(room), hasLength(1));
-      expect(client.asked, 0);
-    });
-
     test('is asked about once, whatever the number of devices', () async {
       client.state(
         _a,
@@ -225,27 +217,45 @@ void main() {
       });
     }
 
-    test('is up to the store for a join without an answer', () async {
-      client
-        ..answer = null
-        ..storeUser(User(_bob, room: room, membership: 'join'));
-      await refreshCallMembers(
+    group('without an answer from the server', () {
+      Future<void> refresh() => refreshCallMembers(
         room,
         patience: const Duration(milliseconds: 30),
         pause: const Duration(milliseconds: 5),
       );
-      expect(liveMembershipsOf(room), hasLength(1));
+      setUp(() => client.answer = null);
 
-      client.storeUser(User(_bob, room: room, membership: 'ban'));
-      await expectLater(
-        refreshCallMembers(
-          room,
-          patience: const Duration(milliseconds: 30),
-          pause: const Duration(milliseconds: 5),
-        ),
-        throwsA(isA<ClientException>()),
-      );
-      expect(liveMembershipsOf(room), isEmpty);
+      for (final (memory, stored, shown) in [
+        (null, 'join', true),
+        ('join', 'join', true),
+        ('join', null, true),
+        ('join', 'ban', false),
+        ('leave', 'join', false),
+        (null, null, false),
+      ]) {
+        test('memory: $memory, store: $stored', () async {
+          room.states[EventTypes.RoomMember]?.remove(_bob);
+          if (memory != null) member(memory);
+          if (stored != null) {
+            client.storeUser(User(_bob, room: room, membership: stored));
+          }
+          await expectLater(
+            refresh(),
+            shown ? completes : throwsA(isA<ClientException>()),
+          );
+          expect(liveMembershipsOf(room), hasLength(shown ? 1 : 0));
+        });
+      }
+    });
+
+    test('is asked about again if known differently meanwhile', () async {
+      member('leave');
+      client.answer = 'join';
+      final asking = refreshCallMembers(room, pause: Duration.zero);
+      member('leave');
+      await asking;
+      expect(liveMembershipsOf(room), hasLength(1));
+      expect(client.asked, 2);
     });
 
     test('is asked about again by a join after an error', () async {
