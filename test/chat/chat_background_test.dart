@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -176,6 +177,43 @@ void main() {
       ..restoreImage(removed);
     expect(global().imagePath, '/a.png');
     expect(global().dim, 0.5);
+
+    // The same background as after removing, but chosen by hand.
+    const a = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png');
+    controller.setFor('!r:x', a);
+    final again = controller.removeImage('/a.png')!;
+    controller
+      ..setGlobal(const ChatBackground(kind: ChatBackdrop.dots))
+      ..setGlobal(const ChatBackground(kind: ChatBackdrop.aurora))
+      ..setFor('!r:x', null)
+      ..restoreImage(again);
+    expect(global().kind, ChatBackdrop.aurora);
+    expect(container.read(chatBackgroundsProvider).overrides, isEmpty);
+    expect(container.read(chatBackgroundsProvider).images, ['/a.png']);
+  });
+
+  test('a change right after a refresh is in the cache too', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode({
+        'images': ['/b.png'],
+      }),
+    );
+    unawaited(controller.refresh());
+    // Joins the one that is running.
+    await controller.refresh();
+    controller.addImage('/new.png');
+    await pumpEventQueue();
+    expect(prefs.getString('chat_backgrounds_v1'), contains('/new.png'));
+    expect(prefs.getString('chat_backgrounds_v1'), contains('/b.png'));
   });
 
   testWidgets('a room gets its own background and can go back', (tester) async {
