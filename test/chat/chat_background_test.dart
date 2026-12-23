@@ -144,6 +144,8 @@ void main() {
     await elsewhere(['/b.png', '/a.png']);
     await controller.refresh();
     expect(now().images, ['/b.png', '/a.png']);
+    // Exporting the settings reads the cache.
+    expect(prefs.getString('chat_backgrounds_v1'), contains('/b.png'));
 
     // A change made while it reads wins.
     await elsewhere(['/c.png']);
@@ -311,6 +313,20 @@ void main() {
     expect(find.byKey(const Key('your_images_undo')), findsNothing);
     expect(tile(1), findsOneWidget);
     expect(own()!.imagePath, paths[1]);
+
+    // Back from another window, which has added one.
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode({
+        'images': ['/none/new.png', ...paths],
+      }),
+    );
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('your_image_/none/new.png')), findsOneWidget);
 
     // Opened again, a chosen picture further down is in view.
     container

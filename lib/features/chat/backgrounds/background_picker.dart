@@ -266,14 +266,22 @@ class _YourImagesState extends ConsumerState<_YourImages> {
   /// The ones removed since this opened, for Undo: the last one first back.
   final _removed = <RemovedImage>[];
 
+  /// Another window can only have changed the list while it was in front.
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
-    unawaited(ref.read(chatBackgroundsProvider.notifier).refresh());
+    _refresh();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
   }
+
+  void _refresh() =>
+      unawaited(ref.read(chatBackgroundsProvider.notifier).refresh());
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _scroll?.dispose();
     super.dispose();
   }

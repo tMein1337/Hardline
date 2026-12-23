@@ -218,8 +218,8 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   }
 
   /// Takes over what another Hardline window has saved since this one read the
-  /// setting. Every change writes the whole setting, so this runs whenever the
-  /// choices open; otherwise a picture added over there would be lost.
+  /// setting. Every change writes the whole setting, so this runs when the
+  /// choices open and when this window comes back to the front; otherwise a picture added over there would be lost.
   ///
   /// Reads this one key from the store itself: `SharedPreferences.reload()`
   /// would swap out every other setting's cached value as well.
@@ -240,9 +240,16 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     }
     // A change made here meanwhile is the newer one.
     if (raw is! String || !ref.mounted || !identical(state, before)) return;
+    final prefs = ref.read(prefsProvider);
+    if (raw == prefs.getString(_key)) return;
     try {
       state = ChatBackgrounds.fromJson(jsonDecode(raw));
-    } catch (_) {}
+    } catch (_) {
+      return;
+    }
+    // The same value again, for the cache that exporting and importing the
+    // settings read.
+    await prefs.setString(_key, raw);
   }
 
   void _save(ChatBackgrounds next) {
