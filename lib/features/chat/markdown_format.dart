@@ -246,8 +246,9 @@ String _separateMarks(String text, String separator) {
         underscore ||
         runs.first == '||' ||
         !(letter(left) || emoji(left));
-    if (opens && closed == 0 && emoji(true) && needed(false))
+    if (opens && closed == 0 && emoji(true) && needed(false)) {
       insertAt(match.start);
+    }
     if (closed == runs.length && emoji(false) && needed(true)) {
       insertAt(match.end);
     }
@@ -255,9 +256,10 @@ String _separateMarks(String text, String separator) {
   return '$separated${text.substring(copied)}';
 }
 
-/// Marks, or what hides them: code, a backslash or a blank line.
+/// Marks, or what hides them: code, an address, a backslash or a blank line.
 final _marksOrCode = RegExp(
   r'\\.|(?<ticks>`+)(?!`)[^]*?(?<!`)\k<ticks>(?!`)|\n[ \t]*\n'
+  r'|(?<=^|\n)~~~[^]*?(?:\n~~~|$)|://[^\s|]*|\]\([^\s)]*'
   r'|(?<marks>(?:[*_~]|\|\|)+)',
 );
 final _run = RegExp(r'\*+|_+|~+|\|\|');
@@ -339,11 +341,15 @@ final literalCommand = RegExp(
   caseSensitive: false,
 );
 
-/// [text] for the SDK, which runs Markdown itself in commands and captions: a
-/// space does there what [_punctuation] does here.
-String spaceMarksFromEmoji(String text) => literalCommand.hasMatch(text)
+/// [text] for the SDK, which runs Markdown itself in captions, `/me` and
+/// `/send`: a space does there what [_punctuation] does here. Other commands
+/// take a name or the like, which stays as it is.
+String spaceMarksFromEmoji(String text) =>
+    text.startsWith('/') && !_markdownCommand.hasMatch(text)
     ? text
     : _emojiAsWritten(_separateMarks(_hideKeycaps(text), ' '));
+
+final _markdownCommand = RegExp(r'^/(me|send)\s', caseSensitive: false);
 
 /// Undoes [_hideKeycaps] and takes [_punctuation] out, in addresses as well.
 String _emojiAsWritten(String html) => html

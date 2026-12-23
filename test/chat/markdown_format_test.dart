@@ -181,6 +181,10 @@ void main() {
       expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
       for (final (typed, sent) in [
         ('||a||😱', '||a|| 😱'),
+        ('/myroomnick _x_😎', '/myroomnick _x_😎'),
+        ('/me https://x.org/_a_😄', '/me https://x.org/_a_😄'),
+        ('[a](https://x.org/_a_😄) _b_😄', '[a](https://x.org/_a_😄) _b_ 😄'),
+        ('||https://x.org||😱', '||https://x.org|| 😱'),
         ('||b😱||**c**', '||b😱||**c**'),
         ('😱||a||', '😱 ||a||'),
         ('||**He dies**||😱', '||**He dies**|| 😱'),

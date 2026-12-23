@@ -238,16 +238,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       }
       _shortcodes.kept = {};
       _setText(next.text);
+      _refreshSuggestions();
     } else if (previous is EditTarget && next is! EditTarget) {
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
       _shortcodes.kept = _stashedNames;
       _setText(draft);
+      _refreshSuggestions();
       if (ref.read(chatPrefsProvider).keepDrafts) {
         ref.read(messageDraftsProvider.notifier).set(_scope, draft);
       }
     }
-    _refreshSuggestions();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
     if (next != null && next != previous) _focus.requestFocus();

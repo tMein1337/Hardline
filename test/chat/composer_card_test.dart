@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/mentions.dart';
 import 'package:hardline/features/chat/message_grouping.dart';
@@ -448,6 +449,31 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
         expect(sent.single, 'write :smile:');
+      });
+
+      testWidgets('a dismissed list stays closed as the reply ends', (
+        tester,
+      ) async {
+        await pump(tester);
+        container
+            .read(composerTargetsProvider.notifier)
+            .replyTo(
+              Event(
+                type: EventTypes.Message,
+                content: {'msgtype': 'm.text', 'body': 'hello'},
+                senderId: '@lena:example.org',
+                eventId: r'$1',
+                room: client.getRoomById(_room)!,
+                originServerTs: DateTime(2026),
+              ),
+            );
+        await tester.pump();
+        await type(tester, 'hi :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(container.read(composerTargetProvider(_room)), isNull);
+        expect(find.byKey(card), findsNothing);
       });
 
       testWidgets('the list closes when the focus leaves', (tester) async {
