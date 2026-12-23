@@ -168,6 +168,13 @@ the key backup on the homeserver.
   Matrix OpenID token for a LiveKit token at the homeserver's `lk-jwt-service`;
   `livekit_call_controller.dart` then runs the call. Membership is published as
   room state (`matrix_rtc_membership.dart`) and renewed before it expires.
+- **Leaving a call** clears that membership; only the client that wrote it does
+  so. For a client that dies in a call, the homeserver does it after about 20
+  seconds if it supports delayed events (MSC4140; in Synapse, set
+  `max_event_delay_duration`, which is off by default). Otherwise the person
+  stays listed until the app next starts or the membership expires, after up
+  to four hours. On Windows the runner asks Dart to hang up before the window
+  closes (`lib/core/platform/windows_exit.dart`).
 - **One-to-one calls** the classic way (`m.call.invite`, peer to peer) live in
   `voice/direct_calls/`.
 - **Microphone:** WebRTC echo cancellation, noise suppression and gain control,
