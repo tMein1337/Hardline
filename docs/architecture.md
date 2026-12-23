@@ -84,6 +84,20 @@ timeline beside it.
 - One controller serves every list of a room, so a call's chat and the room
   itself show the same window.
 
+## Answering after a jump
+
+Picking a message in search (Ctrl+K) also puts the caret in the composer, set
+to reply to that message. The phone layout only jumps.
+
+- **On arrival:** the request carries `answer: true` (`highlight_provider.dart`).
+  The message list acts on it once the message is shown, through the
+  `JumpAnswerLink` to its composer (`chat/jump_answer.dart`).
+- **Only a suggestion:** such a reply is `ReplyTarget.automatic`. It ends with
+  the next jump or on leaving the room. A reply the user chose is kept on
+  leaving, but a jump to another message replaces it.
+- **Unsent text wins:** while a composer of the room holds something unsent,
+  only the caret moves.
+
 ## Storage
 
 Everything an account keeps is in one SQLite file per account, under the app's

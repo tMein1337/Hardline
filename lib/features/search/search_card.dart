@@ -124,7 +124,8 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         ref.read(splitViewProvider.notifier).openBeside(roomId);
       }
     case JumpAction(:final roomId, :final eventId):
-      jumpToMessage(ref, roomId, eventId);
+      // Not on a phone, where the keyboard would cover the message.
+      jumpToMessage(ref, roomId, eventId, answer: !isPhoneLayout(context));
     case JoinCallAction(:final call):
       unawaited(
         joinFromActivity(

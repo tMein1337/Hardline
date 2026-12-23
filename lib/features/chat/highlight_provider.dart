@@ -26,17 +26,27 @@ enum JumpTarget {
 /// scrolled somewhere they did not expect and they click the row again.
 @immutable
 class HighlightRequest {
-  const HighlightRequest({
+  HighlightRequest({
     required this.roomId,
     required this.eventId,
     required this.seq,
     this.target = JumpTarget.message,
-  });
+    this.answer = false,
+  }) : _at = DateTime.now();
+
+  final DateTime _at;
+
+  /// Whether the list came long after the jump, for instance because a call
+  /// covered the chat. It still scrolls there, but nobody expects to answer.
+  bool get stale => DateTime.now().difference(_at) > const Duration(seconds: 5);
 
   final String roomId;
   final String eventId;
   final int seq;
   final JumpTarget target;
+
+  /// Whether the composer gets ready to answer the message on arrival.
+  final bool answer;
 
   @override
   bool operator ==(Object other) =>
@@ -45,10 +55,11 @@ class HighlightRequest {
           roomId == other.roomId &&
           eventId == other.eventId &&
           seq == other.seq &&
-          target == other.target;
+          target == other.target &&
+          answer == other.answer;
 
   @override
-  int get hashCode => Object.hash(roomId, eventId, seq, target);
+  int get hashCode => Object.hash(roomId, eventId, seq, target, answer);
 }
 
 /// The pending jump, if any.
@@ -60,6 +71,13 @@ class HighlightRequest {
 class HighlightedEvent extends Notifier<HighlightRequest?> {
   int _seq = 0;
 
+  /// How many jumps there have been, to tell whether one came in between.
+  int get count => _seq;
+
+  /// Where the last jump went, also after it has arrived.
+  String? get lastEventId => _lastEventId;
+  String? _lastEventId;
+
   @override
   HighlightRequest? build() => null;
 
@@ -67,12 +85,15 @@ class HighlightedEvent extends Notifier<HighlightRequest?> {
     required String roomId,
     required String eventId,
     JumpTarget target = JumpTarget.message,
+    bool answer = false,
   }) {
+    _lastEventId = eventId;
     state = HighlightRequest(
       roomId: roomId,
       eventId: eventId,
       seq: ++_seq,
       target: target,
+      answer: answer,
     );
   }
 
