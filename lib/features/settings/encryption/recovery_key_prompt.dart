@@ -100,7 +100,7 @@ class _RecoveryKeyPromptState extends State<_RecoveryKeyPrompt> {
                   fillColor: colors.inputBackground,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
-                      context.metrics.rowRadius,
+                      context.shapes.rowRadius,
                     ),
                     borderSide: BorderSide(color: colors.inputBorder),
                   ),

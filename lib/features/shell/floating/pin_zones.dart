@@ -14,6 +14,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import '../../spaces/space_summary.dart';
+import '../../voice/join_voice_action.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import 'dm_drag.dart';
@@ -581,6 +582,7 @@ class _PinnedTile extends ConsumerWidget {
       child: Hoverable(
         onTap: () =>
             pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),
+        onDoubleTap: joinOnDoubleClick(context, ref, room),
         onSecondaryTap: () => _openPersonMenu(context, room),
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 140),

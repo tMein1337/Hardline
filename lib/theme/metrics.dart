@@ -62,7 +62,8 @@ class AppMetrics extends ThemeExtension<AppMetrics> {
   /// Height of the chat and sidebar headers.
   final double headerHeight;
 
-  /// Corner radius for list rows and buttons. Nearly square: panel hardware has
+  /// Corner radius for a few dense rows; anything else takes its corners from
+  /// `context.shapes`. Nearly square: panel hardware has
   /// crisp edges, and this is what keeps rows reading as instrument rows rather
   /// than as cards.
   final double rowRadius;

@@ -4,15 +4,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../voice/call_controller_provider.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../../theme/theme_context.dart';
 import '../accounts/account_actions.dart';
 import '../accounts/account_entry.dart';
+import '../accounts/active_client.dart';
 import '../common/mx_avatar.dart';
 import '../settings/encryption/sign_out_keys_dialog.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_section.dart';
+import '../settings/sync/settings_sync_ui.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/user_card.dart';
 import '../../l10n/l10n.dart';
@@ -94,14 +97,28 @@ class PhoneYouTab extends ConsumerWidget {
             color: colors.danger,
             onTap: () async {
               // Before any wait: a wider window replaces this page.
+              final navigator = Navigator.of(context);
               final actions = ref.read(accountActionsProvider.notifier);
               final client = ref.read(clientProvider);
-              final confirmKeys = confirmKeysFrom(context);
-              final choice = await confirmSignOut(context);
+              final call = ref.read(callControllerProvider);
+              final storageKey = ref.read(activeClientProvider).storageKey;
+              final confirmKeys = confirmKeysFrom(
+                context,
+                gather: (client) => actions.gatherKeys(client, storageKey),
+              );
+              final choice = await askSignOut(context, ref, userId: userId);
               if (choice == null || !await confirmKeys(client)) return;
-              await actions.signOutActive(
-                keepSettings: choice.keepSettings,
-                keysConfirmed: true,
+              if (!navigator.mounted) return;
+              await signOutKeeping(
+                navigator.context,
+                inCall: call.isInCall,
+                account: userId,
+                keep: choice.keepSettings,
+                signOut: ({required keepSettings}) => actions.signOutActive(
+                  keepSettings: keepSettings,
+                  keysConfirmed: true,
+                  storageKey: storageKey,
+                ),
               );
             },
           ),
