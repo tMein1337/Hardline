@@ -1847,6 +1847,9 @@ void main() {
     expect(muted(), isTrue);
     expect(b.state.voiceChanges, told + 2);
     expect(call.micMuted, isFalse);
+    // Nobody may have read it: said again in the next call, once.
+    expect(b.sync.takeVoiceUnseen(), isTrue);
+    expect(b.sync.takeVoiceUnseen(), isFalse);
     // Unmuted and muted by hand since: that stays.
     final voice = b.container.read(voicePrefsProvider.notifier);
     await b.run(() => voice.setSelfMuted(false));
@@ -2202,13 +2205,31 @@ void main() {
     expect(b.state.changedAt, isNull);
   });
 
-  test('knows which groups can lose entries when joining', () {
-    expect(SyncGroup.values.where(hasEntries), {
-      SyncGroup.appearance,
-      SyncGroup.chat,
-      SyncGroup.privacy,
-      SyncGroup.people,
-    });
+  test('knows what joining removes and combines', () async {
+    Map<String, Object> pinned(String room, String theme) => {
+      'pinned_dms_v1:$_me': [room],
+      'theme_library_v1': jsonEncode({
+        'entries': [
+          {'id': theme, 'name': theme},
+        ],
+      }),
+    };
+    final a = await computer(settings: pinned('!a:o', 'a'));
+    await a.turnOn(useCopy: true);
+    final fresh = await computer();
+    await fresh.run(fresh.sync.differs);
+    final all = SyncGroup.values.toSet();
+    final none = fresh.sync.joins(all);
+    expect(none.here, isEmpty);
+    expect(none.added, isEmpty);
+    expect(none.there, {'pinned_dms_v1/entries'});
+    expect(none.taken, {'theme_library_v1/entries'});
+    final b = await computer(settings: pinned('!b:o', 'b'));
+    await b.run(b.sync.differs);
+    final some = b.sync.joins(all);
+    expect(some.here, {'pinned_dms_v1/entries'});
+    expect(some.added, {'theme_library_v1/entries'});
+    expect(b.sync.joins({SyncGroup.chat}).here, isEmpty);
   });
 
   test('nothing stored while the settings are read goes missing', () async {

@@ -18,6 +18,7 @@ import '../../updates/update_controller.dart';
 import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/push_to_talk_provider.dart';
+import '../../voice/livekit_call_controller.dart';
 import '../../voice/stale_ring_sweeper.dart';
 import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
@@ -47,10 +48,39 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
   /// and come back while the question is still open.
   int? _asked;
 
+  LiveKitCallController? _call;
+  bool _inCall = false;
+
+  void _follow(LiveKitCallController call) {
+    if (_call == call) return;
+    _call?.removeListener(_callChanged);
+    _call = call..addListener(_callChanged);
+    _inCall = call.isInCall;
+  }
+
+  void _callChanged() {
+    final inCall = _call?.isInCall ?? false;
+    if (!mounted || inCall == _inCall) return;
+    setState(() => _inCall = inCall);
+    // It may have been said while nobody was here.
+    if (inCall && ref.read(settingsSyncProvider.notifier).takeVoiceUnseen()) {
+      sayThatPushToTalkChanged(context, ref.read(voicePrefsProvider));
+    }
+  }
+
+  @override
+  void dispose() {
+    _call?.removeListener(_callChanged);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final ask = ref.watch(settingsSyncProvider.select((s) => s.ask));
+    _follow(ref.watch(callControllerProvider));
     final free =
+        // It would hide the way to mute.
+        !_inCall &&
         // On a phone the tour is not on screen, not even one that has begun.
         (ref.watch(tourProvider) == null || isPhoneLayout(context)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
@@ -58,11 +88,7 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     // It ends without anybody here having done something.
     ref.listen(settingsSyncProvider, (before, now) {
       if (now.voiceChanges > (before?.voiceChanges ?? now.voiceChanges)) {
-        sayThatPushToTalkChanged(
-          context,
-          on: ref.read(voicePrefsProvider).pushToTalkActive,
-          muted: ref.read(voicePrefsProvider).selfMuted,
-        );
+        sayThatPushToTalkChanged(context, ref.read(voicePrefsProvider));
       }
       if (!now.stopped || (before?.stopped ?? false)) return;
       // What was answered before does not count any more.

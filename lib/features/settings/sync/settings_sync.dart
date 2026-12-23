@@ -35,6 +35,7 @@ import '../../accounts/account_registry.dart';
 import '../../accounts/account_settings_store.dart' show openBytes, sealBytes;
 import '../../accounts/account_windows.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/voice_prefs_state.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../encryption/encryption_status.dart';
 import '../transfer/settings_transfer.dart';
@@ -278,6 +279,22 @@ class SyncNeedsKey implements Exception {
   const SyncNeedsKey();
 }
 
+/// What joining in comes to, by the kinds of entries, see [entryKind].
+typedef SyncJoin = ({
+  /// Removed here when the copy is used, since it lacks them.
+  Set<String> here,
+
+  /// Removed from the copy when it is replaced, since this computer lacks
+  /// them.
+  Set<String> there,
+
+  /// Made here, and added to the copy even when that one is used.
+  Set<String> added,
+
+  /// Made there, and added here even when the copy is replaced.
+  Set<String> taken,
+});
+
 /// What switching on throws while it is not known what the copy is now, for
 /// example right after the computer woke up: nobody could be asked about it.
 class SyncNotReady implements Exception {
@@ -433,6 +450,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _sending = _again = _undoing = _stopped = false;
     _voiceChanges = 0;
     _voiceChangedAt = null;
+    _voiceUnseen = false;
     _mutedForVoice = null;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
@@ -584,6 +602,35 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       copy: copy ?? const {},
       now: _now(),
     );
+  }
+
+  /// What starting to sync [groups] with their copies comes to, for the
+  /// question about it. After [differs].
+  SyncJoin joins(Set<SyncGroup> groups) {
+    final join = (
+      here: <String>{},
+      there: <String>{},
+      added: <String>{},
+      taken: <String>{},
+    );
+    for (final group in groups) {
+      final key = _key;
+      final copy = key == null || _tooNew(group)
+          ? null
+          : _readCopy(group, key)?.items;
+      if (copy == null) continue;
+      final local = _local(group, copy.keys);
+      for (final id in {...local.keys, ...copy.keys}) {
+        final mine = local[id] != null;
+        if (!isMapEntry(id) || mine == (copy[id]?.value != null)) continue;
+        final made = isCreation(id);
+        (mine
+                ? (made ? join.added : join.here)
+                : (made ? join.taken : join.there))
+            .add(entryKind(id));
+      }
+    }
+    return join;
   }
 
   /// Switches sync on here. With [useCopy] the synced settings replace this
@@ -835,7 +882,18 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Whether the microphone waits for the push-to-talk key.
   bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
 
-  bool get isMuted => ref.read(voicePrefsProvider).selfMuted;
+  /// Push-to-talk was switched while no call was on, and nobody may have been
+  /// there to read about it.
+  bool _voiceUnseen = false;
+
+  /// Whether to say so again in the call that has just begun. Once.
+  bool takeVoiceUnseen() {
+    final unseen = _voiceUnseen;
+    _voiceUnseen = false;
+    return unseen;
+  }
+
+  VoicePrefsState get voice => ref.read(voicePrefsProvider);
 
   /// Has the app read the [written] preferences. Push-to-talk that goes off
   /// with them must not open the microphone, neither in the middle of a call
@@ -848,6 +906,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     if (!voice || waited == waitsForKey) return;
     _voiceChanges++;
     _voiceChangedAt = DateTime.now();
+    _voiceUnseen = !ref.read(callControllerProvider).isInCall;
     // With push-to-talk back on, the key does it again.
     final mute = waited
         ? !ref.read(voicePrefsProvider).selfMuted

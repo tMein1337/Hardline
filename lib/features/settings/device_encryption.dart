@@ -173,6 +173,19 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
   }) async {
     if (state.busy) return false;
 
+    // Before the first wait, in which a second run could start.
+    state = DeviceEncryptionState(busy: true, message: l10n.verbStore(verb));
+    return ref
+        .read(accountActionsProvider.notifier)
+        .whileNoneEnds(() => _moveAll(from: from, to: to, verb: verb));
+  }
+
+  Future<bool> _moveAll({
+    required String? from,
+    required String? to,
+    required String verb,
+  }) async {
+    // Only now: another account may have been opened during the wait.
     final active = ref.read(activeClientProvider);
     final store = active.client.database;
     if (store is! HardlineStore) {
@@ -180,22 +193,6 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       return false;
     }
 
-    // Before the first wait, in which a second run could start.
-    state = DeviceEncryptionState(busy: true, message: l10n.verbStore(verb));
-    return ref
-        .read(accountActionsProvider.notifier)
-        .whileNoneEnds(
-          () => _moveAll(active, store, from: from, to: to, verb: verb),
-        );
-  }
-
-  Future<bool> _moveAll(
-    ActiveClient active,
-    HardlineStore store, {
-    required String? from,
-    required String? to,
-    required String verb,
-  }) async {
     // The registry is the list of accounts, but the live one is not always in
     // it: a first-ever launch runs on the default storage key before anything
     // has been registered.

@@ -10,6 +10,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../voice/push_to_talk.dart';
+import '../../voice/voice_prefs_state.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/time_format.dart';
 import '../../../l10n/l10n.dart';
@@ -120,11 +122,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
           return;
         }
         if (!mounted) return _notAsked(messenger);
-        final answer = await _ask(
-          context,
-          ref.read(settingsSyncProvider),
-          lead: lead,
-        );
+        final answer = await _ask(context, sync, lead: lead);
         if (answer == null) return;
         final use = answer == _Answer.synced;
         final undo = await sync.turnOn(useCopy: use, lead: lead, asked: true);
@@ -149,11 +147,7 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       return;
     }
     if (!mounted) return _notAsked(messenger);
-    final answer = await _ask(
-      context,
-      ref.read(settingsSyncProvider),
-      group: group,
-    );
+    final answer = await _ask(context, sync, group: group);
     if (answer == null) return;
     final use = answer == _Answer.synced;
     final undo = await sync.setGroup(group, on, useCopy: use);
@@ -431,20 +425,33 @@ String _labels(Set<SyncGroup> groups) => [
     if (groups.contains(group)) _label(group),
 ].join(', ');
 
-/// What joining [groups] can remove here, see [hasEntries].
-String _entries(Set<SyncGroup> groups) => [
-  if (groups.contains(SyncGroup.appearance)) l10n.syncEntriesBackgrounds,
-  if (groups.contains(SyncGroup.chat)) l10n.syncEntriesServers,
-  if (groups.contains(SyncGroup.privacy)) l10n.syncEntriesSites,
-  if (groups.contains(SyncGroup.people)) l10n.syncEntriesPins,
-].join(', ');
+/// The names of [kinds] of entries, see [SyncJoin]. Not of groups of sites
+/// that come with Hardline: a missing one is from another version, and stays.
+String _entries(Set<String> kinds) => {
+  for (final kind in kinds)
+    ?switch (kind) {
+      'chat_backgrounds_v1/overrides' => l10n.syncEntriesBackgrounds,
+      'room_directory_v1/servers' => l10n.syncEntriesServers,
+      'preview_templates_v1/disabled' => l10n.syncEntriesTemplates,
+      'security_prefs_v1/trustedSites' => l10n.syncEntriesSites,
+      'pinned_dms_v1/entries' ||
+      'pinned_dms_top_v1/entries' => l10n.syncEntriesPins,
+      'activity_prefs_v1/following' => l10n.syncEntriesFollowing,
+      'voice_prefs_v1/users' => l10n.syncEntriesVolumes,
+      _ => null,
+    },
+}.join(', ');
 
-/// What joining [groups] combines, see [hasCreations].
-String _creations(Set<SyncGroup> groups) => [
-  if (groups.contains(SyncGroup.appearance)) l10n.syncOwnThemes,
-  if (groups.contains(SyncGroup.chat)) l10n.syncOwnTemplates,
-  if (groups.contains(SyncGroup.privacy)) l10n.syncOwnSites,
-].join(', ');
+/// The names of [kinds] of things somebody made, see [SyncJoin].
+String _creations(Set<String> kinds) => {
+  for (final kind in kinds)
+    if (kind.startsWith('theme_library_v1/'))
+      l10n.syncOwnThemes
+    else if (kind.startsWith('preview_templates_v1/'))
+      l10n.syncOwnTemplates
+    else
+      l10n.syncOwnSites,
+}.join(', ');
 
 String _undoHint(SyncUndo undo) => [
   if (undo.group case final group?)
@@ -545,11 +552,12 @@ enum _Answer {
 /// before, both.
 Future<_Answer?> _ask(
   BuildContext context,
-  SettingsSyncState sync, {
+  SettingsSync service, {
   SyncGroup? group,
   bool lead = false,
   bool afterSignIn = false,
 }) {
+  final sync = service.now;
   // Sync was on here: any of the three may be what is wanted.
   final again = afterSignIn && sync.again;
   final asked = group == null
@@ -560,14 +568,17 @@ Future<_Answer?> _ask(
   final newer = asked.intersection(sync.newer);
   final copies = (group == null ? sync.copies : asked).difference(newer);
   final both = asked.intersection(copies);
-  final removes = both.any(hasEntries);
   // Nor is there anything it could replace when only a newer Hardline can.
   final useOwn =
       (!afterSignIn || again) &&
       (newer.isEmpty || asked.difference(newer).isNotEmpty);
+  // Only what it comes to here: a warning that is always there is not read.
+  final joins = service.joins(both);
+  final here = _entries(joins.here);
+  final there = _entries(joins.there);
+  final combined = _creations({...joins.added, if (useOwn) ...joins.taken});
   return showDialog<_Answer>(
     context: context,
-    barrierDismissible: !afterSignIn,
     builder: (context) => AlertDialog(
       scrollable: true,
       backgroundColor: context.colors.floatingSurface,
@@ -596,11 +607,11 @@ Future<_Answer?> _ask(
                 [
                   if (both.isNotEmpty)
                     l10n.useSyncedReplacesGroup(_labels(both)),
-                  if (removes) l10n.useSyncedRemoves(_entries(both)),
-                  if (both.any(hasCreations))
+                  if (here.isNotEmpty) l10n.useSyncedRemoves(here),
+                  if (combined.isNotEmpty)
                     useOwn
-                        ? l10n.useSyncedCombines(_creations(both))
-                        : l10n.useSyncedCombinesOnly(_creations(both)),
+                        ? l10n.useSyncedCombines(combined)
+                        : l10n.useSyncedCombinesOnly(combined),
                   if (sync.otherAccounts &&
                       both.any((group) => group != SyncGroup.people))
                     l10n.useSyncedAllAccounts,
@@ -620,7 +631,8 @@ Future<_Answer?> _ask(
                 ],
                 [
                   if (useOwn) l10n.useThisComputersHint,
-                  if (useOwn && removes) l10n.useThisComputersRemoves,
+                  if (useOwn && there.isNotEmpty)
+                    l10n.useThisComputersRemoves(there),
                 ],
               ]
               .where((part) => part.isNotEmpty)
@@ -630,16 +642,19 @@ Future<_Answer?> _ask(
         ),
       ),
       actions: [
-        if (!afterSignIn || again)
-          TextButton(
-            key: const Key('settings_sync_ask_cancel'),
-            onPressed: () =>
-                Navigator.of(context).pop(again ? _Answer.off : null),
-            child: Text(
-              again ? l10n.notOnThisComputer : l10n.cancel,
-              style: TextStyle(color: context.colors.textMuted),
-            ),
+        TextButton(
+          key: const Key('settings_sync_ask_cancel'),
+          onPressed: () =>
+              Navigator.of(context).pop(again ? _Answer.off : null),
+          child: Text(
+            again
+                ? l10n.notOnThisComputer
+                : afterSignIn
+                ? l10n.later
+                : l10n.cancel,
+            style: TextStyle(color: context.colors.textMuted),
           ),
+        ),
         if (useOwn || afterSignIn && !again)
           OutlinedButton(
             key: const Key('settings_sync_ask_no'),
@@ -668,7 +683,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final sync = ref.read(settingsSyncProvider.notifier);
-  final answer = await _ask(context, sync.now, afterSignIn: true);
+  final answer = await _ask(context, sync, afterSignIn: true);
   // Closed without an answer: asked again at the next start.
   if (answer == null) return;
   Future<void> turnOn(bool useCopy, {bool asked = true}) async {
@@ -692,7 +707,7 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
         if (!await sync.differs() || !navigator.mounted) {
           return turnOn(true, asked: false);
         }
-        final answer = await _ask(navigator.context, sync.now);
+        final answer = await _ask(navigator.context, sync);
         if (answer != null) await turnOn(answer == _Answer.synced);
       }),
     );
@@ -711,18 +726,15 @@ void sayThatSyncStopped(BuildContext context, SettingsSyncState sync) =>
       ),
     );
 
-/// Says that push-to-talk went [on] or off with the synced settings, in a
-/// call.
-void sayThatPushToTalkChanged(
-  BuildContext context, {
-  required bool on,
-  required bool muted,
-}) => ScaffoldMessenger.of(context).showSnackBar(
-  SnackBar(
-    duration: const Duration(seconds: 10),
-    content: Text(_pushToTalkText(on: on, muted: muted)),
-  ),
-);
+/// Says that push-to-talk went on or off with the synced settings, as it is in
+/// [voice] now.
+void sayThatPushToTalkChanged(BuildContext context, VoicePrefsState voice) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(_pushToTalkText(voice)),
+      ),
+    );
 
 /// Says why, when [work] came to nothing. [orAgain] says it where trying
 /// again can help.
@@ -789,15 +801,16 @@ void _offerUndo(
 
 /// [text], which takes the place of [sayThatPushToTalkChanged] if that was
 /// said just now.
-String _withVoice(SettingsSync sync, String text) => sync.voiceJustChanged
-    ? '$text ${_pushToTalkText(on: sync.waitsForKey, muted: sync.isMuted)}'
-    : text;
+String _withVoice(SettingsSync sync, String text) =>
+    sync.voiceJustChanged ? '$text ${_pushToTalkText(sync.voice)}' : text;
 
-String _pushToTalkText({required bool on, required bool muted}) => !on
-    ? l10n.syncPushToTalkOff
-    : muted
-    ? l10n.syncPushToTalkOnMuted
-    : l10n.syncPushToTalkOn;
+String _pushToTalkText(VoicePrefsState voice) {
+  if (!voice.pushToTalkActive) return l10n.syncPushToTalkOff;
+  final key = pushToTalkKeyLabel(voice.pushToTalkKey);
+  return voice.selfMuted
+      ? l10n.syncPushToTalkOnMuted(key)
+      : l10n.syncPushToTalkOn(key);
+}
 
 Future<void> _undo(
   ScaffoldMessengerState messenger,

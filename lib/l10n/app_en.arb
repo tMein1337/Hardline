@@ -4973,7 +4973,12 @@
     }
   },
   "syncNewKeys": "Off since your encryption keys were renewed and another computer synced first.",
-  "syncPushToTalkOn": "Settings sync switched push-to-talk on. Hold its key to be heard.",
+  "syncPushToTalkOn": "Settings sync switched push-to-talk on. Hold {what} to be heard.",
+  "@syncPushToTalkOn": {
+    "placeholders": {
+      "what": {}
+    }
+  },
   "syncPushToTalkOff": "Settings sync switched push-to-talk off. You are muted until you unmute.",
   "syncOnceLeading": "Counts once you press \"{button}\" above.",
   "@syncOnceLeading": {"placeholders": {"button": {}}},
@@ -4988,9 +4993,12 @@
     }
   },
   "syncEntriesBackgrounds": "chat backgrounds",
-  "syncEntriesServers": "room directory servers, preview templates you switched off",
-  "syncEntriesSites": "trusted sites, link preview groups you switched on or off",
-  "syncEntriesPins": "pinned chats, who you follow, volumes and mutes of people",
+  "syncEntriesServers": "room directory servers",
+  "syncEntriesSites": "trusted sites",
+  "syncEntriesPins": "pinned chats",
+  "syncEntriesTemplates": "preview templates you switched off",
+  "syncEntriesFollowing": "who you follow",
+  "syncEntriesVolumes": "volumes and mutes of people",
   "syncOwnThemes": "your own themes",
   "syncOwnTemplates": "your own preview templates",
   "syncOwnSites": "your own link preview sites",
@@ -5000,7 +5008,12 @@
       "group": {}
     }
   },
-  "syncPushToTalkOnMuted": "Settings sync switched push-to-talk on. You are muted: unmute, then hold its key to be heard.",
+  "syncPushToTalkOnMuted": "Settings sync switched push-to-talk on. You are muted: unmute, then hold {what} to be heard.",
+  "@syncPushToTalkOnMuted": {
+    "placeholders": {
+      "what": {}
+    }
+  },
   "earlierKeysStuck": "Some keys are only in an earlier session of this account on this computer, and could not be taken from there. Try again, or log out without them: messages they belong to can become unreadable.",
   "callHasEnded": "Your call has ended.",
   "syncNotReady": "Hardline is still waiting for your homeserver. Try again in a moment.",
@@ -5029,7 +5042,12 @@
   "useSyncedPushToTalk": "They also decide on push-to-talk: whether your microphone waits for a key or always sends.",
   "signOutUnsentLost": "Your last settings changes are not in the synced copy yet. Your other computers will not get them, and without the box below those of this account are deleted here too.",
   "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
-  "useThisComputersRemoves": "Entries this computer does not have are removed there.",
+  "useThisComputersRemoves": "Entries this computer does not have are removed there ({what}).",
+  "@useThisComputersRemoves": {
+    "placeholders": {
+      "what": {}
+    }
+  },
   "useSyncedCombines": "Combined on all computers, whichever you choose: {what}.",
   "@useSyncedCombines": {
     "placeholders": {

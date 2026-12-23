@@ -56,6 +56,11 @@ class _FakeSync extends SettingsSync {
     return different || lead ? 1 : null;
   }
 
+  SyncJoin joining = (here: {}, there: {}, added: {}, taken: {});
+
+  @override
+  SyncJoin joins(Set<SyncGroup> groups) => joining;
+
   bool arrives = true;
   Completer<bool>? flushes;
 
@@ -447,7 +452,9 @@ void main() {
     }
   });
 
-  testWidgets('the question names only what the group has', (tester) async {
+  testWidgets('the question names only what goes, or is combined', (
+    tester,
+  ) async {
     final sync = _FakeSync(
       const SettingsSyncState(
         verified: true,
@@ -457,13 +464,19 @@ void main() {
       ),
       different: true,
     );
+    sync.joining = (
+      here: {'preview_templates_v1/disabled'},
+      there: {},
+      added: {'theme_library_v1/entries'},
+      taken: {},
+    );
     await show(tester, sync);
     await tester.tap(find.byKey(const Key('settings_sync')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('room directory servers'), findsOneWidget);
     expect(find.textContaining('templates you switched off'), findsOneWidget);
     expect(find.textContaining('chat backgrounds'), findsNothing);
-    expect(find.textContaining('your own themes'), findsNothing);
+    expect(find.textContaining('your own themes'), findsOneWidget);
+    expect(find.textContaining('are removed there'), findsNothing);
   });
 
   testWidgets('an offer does nothing to another account', (tester) async {
@@ -1085,6 +1098,12 @@ void main() {
         otherAccounts: true,
       ),
       different: true,
+    );
+    sync.joining = (
+      here: {'voice_prefs_v1/users', 'security_prefs_v1/trustedSites'},
+      there: {'pinned_dms_v1/entries'},
+      added: {'theme_library_v1/entries'},
+      taken: {'link_previews_v1/groups'},
     );
     await show(tester, sync);
     await tester.ensureVisible(find.byKey(const Key('settings_sync')));

@@ -553,18 +553,9 @@ Object? _orStays(Object? value) {
 @visibleForTesting
 bool isMapField(String name) => _maps.contains(name);
 
-/// Whether joining [group] can remove something here: an entry the copy does
-/// not have.
-bool hasEntries(SyncGroup group) => {
-  for (final MapEntry(:key, :value)
-      in (_fields[group] ?? const <String, List<String>>{}).entries)
-    for (final field in value) '$key/$field',
-}.any((id) => _maps.contains(id) && !_creations.contains(id));
-
-/// Whether [group] has something somebody makes, which joining combines.
-bool hasCreations(SyncGroup group) => {
-  ...?_fields[group]?.keys,
-}.any((key) => _creations.any((id) => id.startsWith('$key/')));
+/// The kind of thing an entry [id] is, such as a trusted site:
+/// `security_prefs_v1/trustedSites`.
+String entryKind(String id) => id.split('/').take(2).join('/');
 
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
