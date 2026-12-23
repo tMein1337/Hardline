@@ -7,14 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_prefs_controller.dart';
 import '../../common/context_card.dart';
-import '../../common/mx_avatar.dart';
 import '../../people/person_cards.dart';
 import '../../phone/phone_layout.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../live_participant.dart';
 import '../voice_prefs_controller.dart';
-import '../voice_prefs_state.dart';
+import '../widgets/call_person_card.dart';
 import '../../../l10n/l10n.dart';
 
 /// The right-click card on a call tile, at the mouse: volume right there
@@ -69,44 +68,15 @@ class TileMenu extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                MxAvatar(
-                  name: person.displayName,
-                  seed: person.userId,
-                  mxcUri: person.avatarMxc,
-                  size: 30,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        person.displayName,
-                        style: text.username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        person.userId,
-                        style: text.timestamp,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          CallPersonHeader(
+            userId: person.userId,
+            displayName: person.displayName,
+            avatarMxc: person.avatarMxc,
           ),
           if (!person.isLocal) ...[
             const SizedBox(height: 8),
             for (final deviceId in devices) ...[
-              _Volume(
+              CallVolumeRow(
                 key: Key('tile_volume_$deviceId'),
                 label: devices.length > 1
                     ? l10n.voiceDeviceId(deviceId)
@@ -123,7 +93,7 @@ class TileMenu extends ConsumerWidget {
                     notifier.setUserMicVolume(person.userId, deviceId, v),
               ),
               if (screenAudio)
-                _Volume(
+                CallVolumeRow(
                   label: l10n.screenShareAudio,
                   value: audio.forDevice(deviceId).screenVolume,
                   enabled: !audio.locallyMuted,
@@ -262,68 +232,6 @@ class TileMenu extends ConsumerWidget {
                 style: text.timestamp.copyWith(color: colors.textFaint),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Volume extends StatelessWidget {
-  const _Volume({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-    required this.onChangeEnd,
-  });
-
-  final String label;
-  final double value;
-  final bool enabled;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 92,
-            child: Text(
-              label,
-              style: context.text.timestamp,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                overlayShape: SliderComponentShape.noOverlay,
-              ),
-              child: Slider(
-                value: value.clamp(0, kMaxVolume),
-                max: kMaxVolume,
-                activeColor: colors.volumeSliderActive,
-                inactiveColor: colors.volumeSliderTrack,
-                onChanged: enabled ? onChanged : null,
-                onChangeEnd: enabled ? onChangeEnd : null,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 40,
-            child: Text(
-              '${(value * 100).round()}%',
-              style: context.text.timestamp,
-              textAlign: TextAlign.right,
-            ),
-          ),
         ],
       ),
     );

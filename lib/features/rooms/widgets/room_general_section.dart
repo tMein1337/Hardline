@@ -14,6 +14,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../spaces/space_hierarchy_provider.dart';
@@ -177,27 +178,32 @@ class RoomGeneralSection extends ConsumerWidget {
         avatar,
         Expanded(
           child: info.canDescribe
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    SettingsField(
-                      fieldKey: const Key('room_manage_name'),
-                      label: l10n.name,
-                      controller: name,
-                      enabled: !busy,
-                      onChanged: (_) => onEdited(),
-                    ),
-                    SettingsField(
-                      fieldKey: const Key('room_manage_topic'),
-                      label: l10n.topic,
-                      hint: l10n.topicHint(kind),
-                      controller: topic,
-                      enabled: !busy,
-                      lines: 2,
-                      onChanged: (_) => onEdited(),
-                    ),
-                  ],
+              // They were filled in after the dialog opened. It says itself
+              // whether something in them is not saved yet.
+              ? UnsavedInput(
+                  unsaved: () => false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      SettingsField(
+                        fieldKey: const Key('room_manage_name'),
+                        label: l10n.name,
+                        controller: name,
+                        enabled: !busy,
+                        onChanged: (_) => onEdited(),
+                      ),
+                      SettingsField(
+                        fieldKey: const Key('room_manage_topic'),
+                        label: l10n.topic,
+                        hint: l10n.topicHint(kind),
+                        controller: topic,
+                        enabled: !busy,
+                        lines: 2,
+                        onChanged: (_) => onEdited(),
+                      ),
+                    ],
+                  ),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

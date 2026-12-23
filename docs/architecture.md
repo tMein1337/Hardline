@@ -74,6 +74,16 @@ restored, and afterwards either the login screen or the main shell.
   Opening a timeline runs it, but a space has none: watch
   `roomStateLoadProvider` before reading its join rule, topic or guest access.
 
+## Card heights
+
+The gaps between cards can be dragged, and `features/shell/floating/shell_prefs.dart`
+keeps where they are. The two side cards share their height by a stored
+proportion, and neither gets shorter than `kMinSideCardHeight`. Whatever goes in
+a side card therefore has to scroll when it is short.
+`features/common/short_space.dart` does that for a list with a message field
+below, and always leaves some messages in view: a list without any height would
+mark new ones as read unseen.
+
 ## Jumping far back
 
 A jump pages up to 200 events back. Beyond that,
@@ -186,6 +196,13 @@ the key backup on the homeserver.
   Matrix OpenID token for a LiveKit token at the homeserver's `lk-jwt-service`;
   `livekit_call_controller.dart` then runs the call. Membership is published as
   room state (`matrix_rtc_membership.dart`) and renewed before it expires.
+- **Leaving a call** clears that membership; only the client that wrote it does
+  so. For a client that dies in a call, the homeserver does it after about 20
+  seconds if it supports delayed events (MSC4140; in Synapse, set
+  `max_event_delay_duration`, which is off by default). Otherwise the person
+  stays listed until the app next starts or the membership expires, after up
+  to four hours. On Windows the runner asks Dart to hang up before the window
+  closes (`lib/core/platform/windows_exit.dart`).
 - **One-to-one calls** the classic way (`m.call.invite`, peer to peer) live in
   `voice/direct_calls/`.
 - **Microphone:** WebRTC echo cancellation, noise suppression and gain control,
@@ -254,7 +271,8 @@ Widgets never name a colour or size. They read roles through `context.colors`,
 `context.metrics` and `context.text` (`theme/theme_context.dart`). Palettes are
 in `theme/palettes.dart`, the only file with hex values. A theme is a file that
 can be edited, exported and imported (`theme/theme_file.dart`); changing it
-recolours the whole app on the next frame.
+recolours the whole app on the next frame. Theme names are unique: naming a
+theme refuses a taken name, importing and duplicating add a number.
 
 ## Updates
 

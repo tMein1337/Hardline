@@ -5,7 +5,8 @@
 # Runs before nginx's template step (20-envsubst-on-templates.sh) and checks
 # HARDLINE_CONNECT_SRC, which goes verbatim into the CSP's connect-src: only
 # sources separated by spaces, nothing that could end the header or add
-# another directive. A wrong value stops the container with a message.
+# another directive. Below it the other variables. A wrong value stops the
+# container with a message.
 
 set -eu
 
@@ -80,4 +81,30 @@ if [ -n "$hsts" ]; then
         *" max-age "*) ;;
         *) hsts_error ;;
     esac
+fi
+
+# The push gateway and its public key go verbatim into push.json: both or
+# none, an https:// address and an unpadded base64url P-256 point (87
+# characters, the first one always a B).
+gateway="${HARDLINE_PUSH_GATEWAY-}"
+key="${HARDLINE_PUSH_KEY-}"
+if [ -n "$gateway$key" ]; then
+    case "$gateway" in
+        *[!A-Za-z0-9.:/_-]*) gateway= ;;
+        https://?*) ;;
+        *) gateway= ;;
+    esac
+    if [ -z "$gateway" ]; then
+        echo "hardline: HARDLINE_PUSH_GATEWAY must be the https:// address of your push gateway, such as https://push.example.org; got: ${HARDLINE_PUSH_GATEWAY-}" >&2
+        exit 1
+    fi
+    case "$key" in
+        *[!A-Za-z0-9_-]*) key= ;;
+        B*) [ "${#key}" -eq 87 ] || key= ;;
+        *) key= ;;
+    esac
+    if [ -z "$key" ]; then
+        echo "hardline: HARDLINE_PUSH_KEY must be the gateway's public key, 87 characters starting with B (docs/push.md); got: ${HARDLINE_PUSH_KEY-}" >&2
+        exit 1
+    fi
 fi

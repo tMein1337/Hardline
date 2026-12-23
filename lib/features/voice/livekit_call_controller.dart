@@ -946,6 +946,16 @@ class LiveKitCallController extends ChangeNotifier {
     _room = null;
   }
 
+  /// Mutes or unmutes on the app's behalf. In a deafened call it is how the
+  /// microphone comes back when it is undeafened.
+  Future<void> applySelfMute(bool muted) async {
+    if (_deafened) {
+      _micMutedBeforeDeafen = muted;
+    } else if (muted != _micMuted) {
+      await setMicMuted(muted, persist: false);
+    }
+  }
+
   Future<void> setMicMuted(bool muted, {bool persist = true}) async {
     final participant = _room?.localParticipant;
     if (participant == null) return;

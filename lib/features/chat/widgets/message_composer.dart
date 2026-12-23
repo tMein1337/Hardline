@@ -8,12 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/short_space.dart';
 import '../attachments/attachment_draft_controller.dart';
 import '../attachments/attachment_picker_source.dart';
 import '../attachments/attachment_staging.dart';
@@ -34,6 +36,7 @@ import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
+import '../../notifications/push_routes.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -232,6 +235,19 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
 
+  /// Whether leaving the room would lose something: a draft is kept, unless
+  /// the settings say otherwise, but neither an edit nor a recording, nor
+  /// what is being got ready to send.
+  bool get _unsaved {
+    if (_recordingVoice || _sending) return true;
+    var draft = _controller.text;
+    if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
+      if (_controller.text != text) return true;
+      draft = _stashedDraft ?? '';
+    }
+    return draft.trim().isNotEmpty && !ref.read(chatPrefsProvider).keepDrafts;
+  }
+
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
     _controller.value = TextEditingValue(
@@ -249,9 +265,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
       _setText(draft);
-      if (ref.read(chatPrefsProvider).keepDrafts) {
-        ref.read(messageDraftsProvider.notifier).set(_scope, draft);
-      }
+      _keepDraft(draft);
     }
     _refreshMention();
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
@@ -304,8 +318,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _refreshMention();
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
-    if (!ref.read(chatPrefsProvider).keepDrafts) return;
-    ref.read(messageDraftsProvider.notifier).set(_scope, text);
+    _keepDraft(text);
+  }
+
+  void _keepDraft(String text) {
+    final drafts = ref.read(messageDraftsProvider.notifier);
+    // One from before the setting was switched off on another computer is
+    // still there. It must not come back once it was changed or deleted.
+    if (ref.read(chatPrefsProvider).keepDrafts || drafts.hasDraft(_scope)) {
+      drafts.set(_scope, text);
+    }
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -469,7 +491,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     List<PendingAttachment> attachments,
     String caption,
     Event? inReplyTo,
-  ) async {
+  ) => Transfers.instance.sending(() async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -502,7 +524,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         threadRootId: widget.threadRootId,
       ),
     );
-  }
+  });
 
   Future<void> _pickFiles({bool media = false}) async {
     final picked = await pickAttachments(media: media);
@@ -682,7 +704,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    return _floatingCard(context, target, suggestions, attachments, blocked);
+    return UnsavedInput(
+      unsaved: () => _unsaved,
+      child: _floatingCard(context, target, suggestions, attachments, blocked),
+    );
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {
@@ -794,122 +819,137 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (suggestions.isNotEmpty)
-          _MentionList(
-            suggestions: suggestions,
+          ComposerSuggestions(
+            ids: [for (final person in suggestions) person.userId],
             selected: _mentionIndex.clamp(0, suggestions.length - 1),
-            onPick: _accept,
+            child: _MentionList(
+              suggestions: suggestions,
+              selected: _mentionIndex.clamp(0, suggestions.length - 1),
+              onPick: _accept,
+            ),
           ),
-        FloatingCard(
-          key: const Key('composer_card'),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (target != null)
-                ComposerTargetBlock(
-                  target: target,
-                  onCancel: () =>
-                      ref.read(composerTargetsProvider.notifier).clear(_scope),
-                ),
-              if (poll != null && target is! EditTarget)
-                PollBlock(roomId: _scope),
-              if (attachments.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                  child: AttachmentTray(roomId: _scope, bare: true),
-                ),
-              if (note != null) ComposerSendNote(text: note),
-              if (showBar)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                  child: FormattingBar(onFormat: _format),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _recordingVoice
-                      ? VoiceRecorderBar(
-                          recording: _voice,
-                          onSend: () => unawaited(_stopAndSendVoice()),
-                          sendButton: (onPressed) => ComposerSendButton(
-                            tooltip: l10n.sendVoiceMessage,
-                            onPressed: onPressed,
-                          ),
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          spacing: 6,
-                          children: [
-                            Builder(
-                              builder: (buttonContext) {
-                                final add = ComposerIconButton(
-                                  key: const Key('composer_add'),
-                                  icon: Icons.add,
-                                  tooltip: l10n.add,
-                                  selected: _addMenuOpen,
-                                  turns: _addMenuOpen ? 0.125 : 0,
-                                  onPressed: _sending || target is EditTarget
-                                      ? null
-                                      : () => _openAddMenu(buttonContext),
-                                );
-                                return widget.tourTarget
-                                    ? TourTarget(
-                                        step: TourStep.attach,
-                                        child: add,
-                                      )
-                                    : add;
-                              },
-                            ),
-                            Expanded(child: _textField(context, colors, hint)),
-                            ComposerIconButton(
-                              key: const Key('composer_formatting'),
-                              icon: Icons.text_format,
-                              tooltip: showBar
-                                  ? l10n.hideFormatting
-                                  : l10n.showFormatting,
-                              selected: showBar,
-                              onPressed: _toggleFormattingBar,
-                            ),
-                            Builder(
-                              builder: (buttonContext) => ComposerIconButton(
-                                key: const Key('composer_emoji'),
-                                icon: Icons.sentiment_satisfied_alt_outlined,
-                                tooltip: l10n.emojiStickers,
-                                selected: _emojiOpen,
-                                onPressed: () => _openEmoji(buttonContext),
+        Flexible(
+          child: ShortSpaceScroll(
+            child: FloatingCard(
+              key: const Key('composer_card'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (target != null)
+                    ComposerTargetBlock(
+                      target: target,
+                      onCancel: () => ref
+                          .read(composerTargetsProvider.notifier)
+                          .clear(_scope),
+                    ),
+                  if (poll != null && target is! EditTarget)
+                    PollBlock(roomId: _scope),
+                  if (attachments.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                      child: AttachmentTray(roomId: _scope, bare: true),
+                    ),
+                  if (note != null) ComposerSendNote(text: note),
+                  if (showBar)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                      child: FormattingBar(onFormat: _format),
+                    ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 54),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: _recordingVoice
+                          ? VoiceRecorderBar(
+                              recording: _voice,
+                              onSend: () => unawaited(_stopAndSendVoice()),
+                              sendButton: (onPressed) => ComposerSendButton(
+                                tooltip: l10n.sendVoiceMessage,
+                                onPressed: onPressed,
                               ),
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              spacing: 6,
+                              children: [
+                                Builder(
+                                  builder: (buttonContext) {
+                                    final add = ComposerIconButton(
+                                      key: const Key('composer_add'),
+                                      icon: Icons.add,
+                                      tooltip: l10n.add,
+                                      selected: _addMenuOpen,
+                                      turns: _addMenuOpen ? 0.125 : 0,
+                                      onPressed:
+                                          _sending || target is EditTarget
+                                          ? null
+                                          : () => _openAddMenu(buttonContext),
+                                    );
+                                    return widget.tourTarget
+                                        ? TourTarget(
+                                            step: TourStep.attach,
+                                            child: add,
+                                          )
+                                        : add;
+                                  },
+                                ),
+                                Expanded(
+                                  child: _textField(context, colors, hint),
+                                ),
+                                ComposerIconButton(
+                                  key: const Key('composer_formatting'),
+                                  icon: Icons.text_format,
+                                  tooltip: showBar
+                                      ? l10n.hideFormatting
+                                      : l10n.showFormatting,
+                                  selected: showBar,
+                                  onPressed: _toggleFormattingBar,
+                                ),
+                                Builder(
+                                  builder: (buttonContext) =>
+                                      ComposerIconButton(
+                                        key: const Key('composer_emoji'),
+                                        icon: Icons
+                                            .sentiment_satisfied_alt_outlined,
+                                        tooltip: l10n.emojiStickers,
+                                        selected: _emojiOpen,
+                                        onPressed: () =>
+                                            _openEmoji(buttonContext),
+                                      ),
+                                ),
+                                // Instead of a send button with nothing to send, as in
+                                // most chat clients: the microphone is offered only
+                                // while the box is empty.
+                                if (canRecordVoiceMessages &&
+                                    !hasText &&
+                                    attachments.isEmpty &&
+                                    poll == null &&
+                                    target is! EditTarget)
+                                  ComposerIconButton(
+                                    key: const Key('composer_voice'),
+                                    icon: Icons.mic_none_rounded,
+                                    tooltip: l10n.recordVoiceMessage,
+                                    onPressed: _sending
+                                        ? null
+                                        : () => unawaited(_startVoice()),
+                                  ),
+                                ComposerSendButton(
+                                  sending: _sending,
+                                  tooltip: blocked
+                                      ? l10n.removeFilesServerWill
+                                      : pollUnfinished
+                                      ? l10n.pollNeedsQuestionTwo
+                                      : l10n.send,
+                                  onPressed: canSend ? _send : null,
+                                ),
+                              ],
                             ),
-                            // Instead of a send button with nothing to send, as in
-                            // most chat clients: the microphone is offered only
-                            // while the box is empty.
-                            if (canRecordVoiceMessages &&
-                                !hasText &&
-                                attachments.isEmpty &&
-                                poll == null &&
-                                target is! EditTarget)
-                              ComposerIconButton(
-                                key: const Key('composer_voice'),
-                                icon: Icons.mic_none_rounded,
-                                tooltip: l10n.recordVoiceMessage,
-                                onPressed: _sending
-                                    ? null
-                                    : () => unawaited(_startVoice()),
-                              ),
-                            ComposerSendButton(
-                              sending: _sending,
-                              tooltip: blocked
-                                  ? l10n.removeFilesServerWill
-                                  : pollUnfinished
-                                  ? l10n.pollNeedsQuestionTwo
-                                  : l10n.send,
-                              onPressed: canSend ? _send : null,
-                            ),
-                          ],
-                        ),
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],

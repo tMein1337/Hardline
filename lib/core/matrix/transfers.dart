@@ -80,6 +80,23 @@ class Transfers extends ChangeNotifier {
 
   bool get hasRunning => _all.any((t) => t.running);
 
+  var _sending = 0;
+
+  /// Runs [body], which sends files or a picture: they count as being uploaded from the
+  /// first one's preparation to the last one's end.
+  Future<void> sending(Future<void> Function() body) async {
+    _sending++;
+    try {
+      await body();
+    } finally {
+      _sending--;
+    }
+  }
+
+  bool get isUploading =>
+      _sending > 0 ||
+      _all.any((t) => t.running && t.kind == TransferKind.upload);
+
   void expectUpload({
     required String roomId,
     required String name,

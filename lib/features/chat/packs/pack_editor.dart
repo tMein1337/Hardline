@@ -12,6 +12,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
+import '../../notifications/push_routes.dart';
 import '../../phone/phone_layout.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
@@ -148,21 +149,25 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
       scrolls: false,
       title: name ?? widget.title,
       trailing: editable
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12,
-              children: [
-                if (_busy)
-                  const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+          // The images being uploaded go into the pack at the end.
+          ? UnsavedInput(
+              unsaved: () => _busy,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  if (_busy)
+                    const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  TextButton(
+                    key: const Key('pack_add'),
+                    onPressed: _busy ? null : _add,
+                    child: Text(l10n.addImages),
                   ),
-                TextButton(
-                  key: const Key('pack_add'),
-                  onPressed: _busy ? null : _add,
-                  child: Text(l10n.addImages),
-                ),
-              ],
+                ],
+              ),
             )
           : null,
       actions: [
@@ -320,16 +325,19 @@ class _ImageRowState extends State<_ImageRow> {
       ),
       child: MxcThumbnail(mxc: widget.url, size: 30),
     );
-    final name = TextField(
-      controller: _name,
-      enabled: widget.enabled,
-      style: context.text.timestamp.copyWith(
-        fontSize: context.text.sized(13),
-        color: colors.textHeader,
+    final name = UnsavedInput(
+      unsaved: () => _name.text != widget.shortcode,
+      child: TextField(
+        controller: _name,
+        enabled: widget.enabled,
+        style: context.text.timestamp.copyWith(
+          fontSize: context.text.sized(13),
+          color: colors.textHeader,
+        ),
+        decoration: settingsFieldDecoration(context),
+        onSubmitted: (_) => _commit(),
+        onTapOutside: (_) => _commit(),
       ),
-      decoration: settingsFieldDecoration(context),
-      onSubmitted: (_) => _commit(),
-      onTapOutside: (_) => _commit(),
     );
     final uses = Row(
       mainAxisSize: MainAxisSize.min,

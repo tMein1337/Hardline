@@ -211,12 +211,15 @@ void main() {
   });
 
   group('the overview', () {
-    Future<ProviderContainer> list(WidgetTester tester) => pump(
+    Future<ProviderContainer> list(
+      WidgetTester tester, {
+      double height = 700,
+    }) => pump(
       tester,
-      const SizedBox(
+      SizedBox(
         width: 340,
-        height: 700,
-        child: PinnedMessagesList(roomId: _room),
+        height: height,
+        child: const PinnedMessagesList(roomId: _room),
       ),
     );
 
@@ -295,6 +298,121 @@ void main() {
       await tester.tap(find.byKey(const Key('pinned_undo_button')));
       await tester.pump(const Duration(milliseconds: 600));
       expect(room.pinnedEventIds, [r'$1', r'$2']);
+    });
+
+    testWidgets('a short side card keeps its questions in view', (
+      tester,
+    ) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      pin([for (var i = 0; i < kPinnedSearchFrom; i++) '\$$i']);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_list_more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_unpin_all')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final confirm = find.byKey(const Key('pinned_confirm_unpin_all'));
+      expect(confirm.hitTestable(), findsOneWidget);
+
+      await tester.tap(confirm);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pump(kUnpinUndoTime);
+    });
+
+    testWidgets('a finger scrolls a short card to its last pin', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < 8; i++) '\$$i']);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(
+          find.byKey(const Key('pinned_list')),
+          const Offset(0, -80),
+        );
+        await tester.pumpAndSettle();
+      }
+      final last = tester.getRect(find.byKey(const Key(r'pinned_entry_$0')));
+      final list = tester.getRect(find.byKey(const Key('pinned_list')));
+      expect(last.bottom, lessThanOrEqualTo(list.bottom));
+    });
+
+    testWidgets('the search keeps the keyboard as the list gets short', (
+      tester,
+    ) async {
+      client.addRoom(_room);
+      pin([for (var i = 0; i < 20; i++) '\$$i']);
+      final height = ValueNotifier(600.0);
+      addTearDown(height.dispose);
+      await pump(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: height,
+          builder: (context, value, child) =>
+              SizedBox(width: 340, height: value, child: child),
+          child: const PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pinned_search')));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byKey(const Key('pinned_search')),
+        matching: find.byType(EditableText),
+      );
+      for (final value in [250.0, 600.0]) {
+        height.value = value;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+    });
+
+    testWidgets('unpinning leaves a short list where it is', (tester) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2', r'$3']);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: PinnedMessagesList(roomId: _room, shortBelow: 300),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final last = find.byKey(const Key(r'pinned_entry_$3'));
+      final before = tester.getTopLeft(last);
+      await hover(tester, last);
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$3')));
+      await tester.pump(const Duration(milliseconds: 600));
+      final next = find.byKey(const Key(r'pinned_entry_$2'));
+      expect(tester.getTopLeft(next), before);
+      expect(
+        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pump(kUnpinUndoTime);
     });
 
     testWidgets('without the right to pin, nothing can be unpinned', (

@@ -35,7 +35,12 @@ ENV HARDLINE_CONNECT_SRC="https: wss:"
 # sets its own.
 ENV HARDLINE_HSTS="max-age=31536000"
 
-# nginx's entrypoint runs the check of the variable, then fills it in and
+# The push gateway (Sygnal) and its public key, for notifications while the
+# app is closed. Empty: none, and the app does not offer them (docs/push.md).
+ENV HARDLINE_PUSH_GATEWAY="" \
+    HARDLINE_PUSH_KEY=""
+
+# nginx's entrypoint runs the check of the variables, then fills them in and
 # writes conf.d/default.conf.
 COPY --chmod=755 15-hardline-connect-src.sh 25-hardline-config-written.sh /docker-entrypoint.d/
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template

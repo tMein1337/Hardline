@@ -189,7 +189,7 @@ void main() {
     client.addRoom('!work:example.org', name: 'Work', space: true);
     client.child(_space, '!mc:example.org');
 
-    await pump(tester, const Row(children: [SpaceDock(fitContent: false)]));
+    await pump(tester, const Row(children: [SpaceDock()]));
 
     Finder tile(String id) => find.byKey(Key('dock_$id'));
     expect(tile(_space), findsOneWidget);

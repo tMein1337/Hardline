@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/matrix/transfers.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/own_profile_provider.dart';
 import '../accounts/account_sync.dart';
@@ -39,11 +40,13 @@ class ProfileController extends Notifier<AsyncValue<void>> {
   Future<void> setAvatarFromPath(String path) => _run((client) async {
     // XFile, not dart:io: in a browser the picked file is a `blob:` address.
     final bytes = await XFile(path).readAsBytes();
-    await client.setAvatar(
-      MatrixFile(
-        bytes: bytes,
-        name: p.basename(path),
-        mimeType: lookupMimeType(path, headerBytes: bytes),
+    await Transfers.instance.sending(
+      () => client.setAvatar(
+        MatrixFile(
+          bytes: bytes,
+          name: p.basename(path),
+          mimeType: lookupMimeType(path, headerBytes: bytes),
+        ),
       ),
     );
   });

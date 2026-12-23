@@ -11,6 +11,7 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../space_hierarchy_provider.dart';
 import '../../../l10n/l10n.dart';
@@ -135,11 +136,14 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
         ),
       ],
       children: [
-        TextField(
-          key: const Key('add_rooms_filter'),
-          style: context.text.inputText,
-          decoration: settingsFieldDecoration(context, hint: l10n.findRoom),
-          onChanged: (value) => setState(() => _filter = value),
+        UnsavedInput(
+          unsaved: () => _picked.isNotEmpty,
+          child: TextField(
+            key: const Key('add_rooms_filter'),
+            style: context.text.inputText,
+            decoration: settingsFieldDecoration(context, hint: l10n.findRoom),
+            onChanged: (value) => setState(() => _filter = value),
+          ),
         ),
         if (shown.isEmpty)
           SettingsDialogText(l10n.noOtherRoomsAdd)

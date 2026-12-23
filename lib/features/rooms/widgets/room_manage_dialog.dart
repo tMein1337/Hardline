@@ -18,6 +18,7 @@ import '../../settings/widgets/settings_dialog.dart';
 import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
+import '../../notifications/push_routes.dart';
 import '../room_admin.dart';
 import '../room_upgrade.dart';
 import 'room_access_section.dart';
@@ -461,7 +462,9 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     // A direct chat has two people in it and nothing to configure: no member
     // list worth the name, and permissions between two people who both hold
     // all of them.
-    if (info.isDirect) return _direct(context, info);
+    if (info.isDirect) {
+      return UnsavedInput(unsaved: () => _busy, child: _direct(context, info));
+    }
 
     final sections = [
       for (final section in RoomManageSection.values)
@@ -609,6 +612,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     RoomManageSection? section, {
     required double side,
   }) => [
+    // Not only around the fields, which go with their page.
+    UnsavedInput(
+      unsaved: () => _busy || _edited,
+      child: const SizedBox.shrink(),
+    ),
     if (_status(context) case final status?)
       Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 12), child: status),
     if (section == RoomManageSection.general &&

@@ -137,6 +137,7 @@ Future<void> main(List<String> args) async {
     final keys = {
       storageKey,
       ...readAccounts(prefs).entries.map((e) => e.storageKey),
+      ...await replacedStores(prefs, null),
     };
     final locked = await accountLocks.tryAcquireAll(
       keys.where((k) => k != storageKey),

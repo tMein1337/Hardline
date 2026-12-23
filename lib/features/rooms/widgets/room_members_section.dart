@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
@@ -157,15 +158,19 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
             spacing: 8,
             children: [
               Expanded(
-                child: TextField(
-                  key: const Key('room_members_search'),
-                  controller: _search,
-                  style: context.text.inputText,
-                  decoration: settingsFieldDecoration(
-                    context,
-                    hint: l10n.nameUserID,
+                // Only a filter, nothing that could be lost.
+                child: UnsavedInput(
+                  unsaved: () => false,
+                  child: TextField(
+                    key: const Key('room_members_search'),
+                    controller: _search,
+                    style: context.text.inputText,
+                    decoration: settingsFieldDecoration(
+                      context,
+                      hint: l10n.nameUserID,
+                    ),
+                    onChanged: (_) => setState(() {}),
                   ),
-                  onChanged: (_) => setState(() {}),
                 ),
               ),
               if (widget.onInvite != null)
