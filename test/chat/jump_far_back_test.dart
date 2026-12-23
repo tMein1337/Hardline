@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/jump_answer.dart';
@@ -17,6 +18,7 @@ import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/message_list.dart';
+import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -871,6 +873,29 @@ void main() {
       expect(focused(tester), isTrue);
     });
 
+    testWidgets('leaves a reply picked meanwhile alone', (tester) async {
+      final controller = await pumpChat(tester);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      container
+          .read(composerTargetsProvider.notifier)
+          .replyTo(controller.knownOriginal(r'$4999')!);
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), r'$4999');
+    });
+
+    testWidgets('gives its side of a split view the focus', (tester) async {
+      await pumpChat(tester);
+      openRoomIn(container, _roomId);
+      container.read(splitViewProvider.notifier).openBeside('!other:x');
+      await tester.pump();
+      ask(4990);
+      await settle(tester);
+      expect(container.read(activeRoomIdProvider), _roomId);
+    });
+
     testWidgets('leaves a dialog opened meanwhile alone', (tester) async {
       await pumpChat(tester);
       server.contextGate = Completer();
@@ -898,6 +923,9 @@ void main() {
         },
       };
       await pumpChat(tester);
+      openRoomIn(container, _roomId);
+      container.read(splitViewProvider.notifier).openBeside('!other:x');
+      await tester.pump();
       ask(4990);
       await settle(tester);
       expect(target(), isNull);
@@ -906,6 +934,7 @@ void main() {
         r'$4990',
       );
       expect(container.read(openThreadsProvider)[_roomId]!.focus, isTrue);
+      expect(container.read(activeRoomIdProvider), _roomId);
       expect(focused(tester), isFalse);
     });
   });

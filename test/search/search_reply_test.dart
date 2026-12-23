@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/search/search_card.dart';
 import 'package:hardline/features/search/search_index.dart';
 import 'package:hardline/features/search/search_indexer.dart';
@@ -30,9 +33,11 @@ const _lena = '@lena:example.org';
 /// Serves the messages the tests search for.
 class _Client extends FakeMatrixClient {
   final Map<String, MatrixEvent> served = {};
+  Completer<void>? gate;
 
   @override
   Future<MatrixEvent> getOneRoomEvent(String roomId, String eventId) async {
+    await gate?.future;
     return served[eventId] ?? (throw Exception('no such event'));
   }
 }
@@ -103,6 +108,11 @@ void main() {
               builder: (context, ref, _) {
                 return Column(
                   children: [
+                    const MessageComposer(
+                      key: Key('page_composer'),
+                      roomId: _builds,
+                      roomName: 'windows-builds',
+                    ),
                     TextButton(
                       onPressed: () => showSearchCard(context, ref),
                       child: const Text('open search'),
@@ -181,5 +191,56 @@ void main() {
     targets.replyTo(other);
     container.read(messageDraftsProvider.notifier).set(_builds, 'half');
     expect(await answered(), r'$other');
+  });
+
+  final preview = find.descendant(
+    of: find.byKey(const ValueKey('search_composer_$_builds')),
+    matching: find.byType(EditableText),
+  );
+
+  testWidgets('typing in the preview before the hit is fetched answers it', (
+    tester,
+  ) async {
+    client.gate = Completer();
+    await pump(tester);
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    await tester.enterText(preview, 'ok');
+    client.gate!.complete();
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]?.event.eventId,
+      r'$hit',
+    );
+  });
+
+  testWidgets('the preview sees unsent text also without drafts', (
+    tester,
+  ) async {
+    await pump(tester);
+    container
+        .read(composerTargetsProvider.notifier)
+        .replyTo(
+          Event.fromMatrixEvent(
+            message(r'$other'),
+            client.getRoomById(_builds)!,
+          ),
+        );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('page_composer')),
+        matching: find.byType(EditableText),
+      ),
+      'half',
+    );
+    container.read(messageDraftsProvider.notifier).clearAll();
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]?.event.eventId,
+      r'$other',
+    );
   });
 }

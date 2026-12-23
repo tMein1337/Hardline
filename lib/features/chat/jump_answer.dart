@@ -41,19 +41,37 @@ abstract interface class JumpAnswerHandler {
 
   bool get focused;
 
-  /// Takes the caret, and answers [event] if [mayAnswer] allows it.
+  /// Takes the caret, and answers [event] unless something unsent is in
+  /// there, see [unsentIn].
   void answer(Event? event);
 }
 
-/// Whether the composer [scope] may be pointed at [event] without being
-/// asked to: nothing unsent there must end up as an answer to it.
-bool mayAnswer(WidgetRef ref, String scope, Event event) =>
-    event.status.isSent &&
-    !event.redacted &&
-    ref.read(composerTargetsProvider)[scope] is! EditTarget &&
-    ref.read(roomDraftProvider(scope)).trim().isEmpty &&
-    ref.read(roomAttachmentsProvider(scope)).isEmpty &&
-    ref.read(roomPollDraftProvider(scope)) == null;
+/// A composer on screen, as far as others need to know what is in it.
+abstract interface class LiveComposer {
+  /// See `composerScopeKey`.
+  String get scope;
+
+  /// Whether text or a recording is in it. Drafts do not always say so: they
+  /// can be switched off.
+  bool get hasUnsent;
+}
+
+/// Every composer on screen.
+final liveComposersProvider = Provider<Set<LiveComposer>>((ref) => {});
+
+/// Whether something is waiting in the composer [scope] that must not end up
+/// as an answer to another message than it was written for.
+bool unsentIn(WidgetRef ref, String scope) =>
+    ref.read(composerTargetsProvider)[scope] is EditTarget ||
+    ref.read(roomDraftProvider(scope)).trim().isNotEmpty ||
+    ref.read(roomAttachmentsProvider(scope)).isNotEmpty ||
+    ref.read(roomPollDraftProvider(scope)) != null ||
+    ref
+        .read(liveComposersProvider)
+        .any((composer) => composer.scope == scope && composer.hasUnsent);
+
+/// Whether [event] can be answered at all.
+bool canAnswer(Event event) => event.status.isSent && !event.redacted;
 
 /// The text field that had the focus at some point, and what was in it.
 class TypingSnapshot {

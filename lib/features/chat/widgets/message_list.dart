@@ -477,10 +477,12 @@ class _MessageListState extends ConsumerState<MessageList> {
     final composer = widget.jumpAnswers;
     final typing = TypingSnapshot.now();
     final touches = composer?.touches;
+    final targets = ref.read(composerTargetsProvider);
     // Whoever has gone on to something else by the time the message is there
     // is left alone. A click into the composer below is no such thing.
-    bool answers() =>
+    bool answers(String scope) =>
         request.answer &&
+        ref.read(composerTargetsProvider)[scope] == targets[scope] &&
         touches == composer?.touches &&
         (!typing.movedOn || (composer?.focused ?? false)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
@@ -501,10 +503,15 @@ class _MessageListState extends ConsumerState<MessageList> {
       _revealing = false;
       _fadeHighlight();
       _markReadIfLooking();
-      final answer = answers();
       final event = controller.knownOriginal(eventId);
       final scope = composerScopeKey(widget.roomId, threadRootId: rootId);
-      if (answer && event != null && mayAnswer(ref, scope, event)) {
+      final answer = answers(scope);
+      // The side card shows the threads of the chat that has the focus.
+      if (answer) _focusPane();
+      if (answer &&
+          event != null &&
+          canAnswer(event) &&
+          !unsentIn(ref, scope)) {
         ref.read(composerTargetsProvider.notifier).replyTo(event, scope: scope);
       }
       await openThread(
@@ -602,15 +609,19 @@ class _MessageListState extends ConsumerState<MessageList> {
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
     if (index >= 0) await _scrollToHighlight(index, gone);
-    if (gone() || !answers()) return;
-    if (_windowViewId == null) {
-      // The caret goes to this chat, and so does the focus of a split view.
-      final split = ref.read(splitViewProvider);
-      ref
-          .read(splitViewProvider.notifier)
-          .focus(second: split.roomId == widget.roomId);
-    }
+    if (gone() || !answers(widget.roomId)) return;
+    _focusPane();
     widget.jumpAnswers?.answer(controller.knownOriginal(eventId));
+  }
+
+  /// Gives this chat the focus of a split view, as a click in it would.
+  void _focusPane() {
+    if (_windowViewId != null) return;
+    final split = ref.read(splitViewProvider);
+    if (!ref.read(visibleRoomIdsProvider).contains(widget.roomId)) return;
+    ref
+        .read(splitViewProvider.notifier)
+        .focus(second: split.roomId == widget.roomId);
   }
 
   /// Brings the highlighted row, at [index], to the middle.

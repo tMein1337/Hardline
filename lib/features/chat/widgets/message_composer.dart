@@ -87,7 +87,7 @@ class MessageComposer extends ConsumerStatefulWidget {
 }
 
 class _MessageComposerState extends ConsumerState<MessageComposer>
-    implements JumpAnswerHandler {
+    implements JumpAnswerHandler, LiveComposer {
   /// Where this composer's draft, target, files and poll are kept.
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
@@ -126,6 +126,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   void initState() {
     super.initState();
     widget.jumpAnswers?.attach(this);
+    _live.add(this);
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -175,6 +176,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
+  /// Kept for [dispose], which may not use `ref` any more.
+  late final _live = ref.read(liveComposersProvider);
+
+  @override
+  String get scope => _scope;
+
+  @override
+  bool get hasUnsent => _controller.text.trim().isNotEmpty || _recordingVoice;
+
   @override
   int touches = 0;
 
@@ -184,11 +194,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void answer(Event? event) {
     if (!_onTop) return;
-    if (event != null &&
-        // Drafts are not always kept outside this widget.
-        _controller.text.trim().isEmpty &&
-        !_recordingVoice &&
-        mayAnswer(ref, _scope, event)) {
+    if (event != null && canAnswer(event) && !unsentIn(ref, _scope)) {
       ref.read(composerTargetsProvider.notifier).replyTo(event, scope: _scope);
     }
     _focus.requestFocus();
@@ -237,6 +243,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void dispose() {
     widget.jumpAnswers?.detach(this);
+    _live.remove(this);
     _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();

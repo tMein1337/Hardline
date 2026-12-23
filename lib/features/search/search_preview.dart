@@ -113,11 +113,14 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     final roomId = _message.roomId;
     final before = ref.read(composerTargetsProvider)[roomId];
     if (before?.event.eventId == _message.eventId) return;
+    // Asked before the message is fetched: what is typed here meanwhile is
+    // meant for it.
+    if (unsentIn(ref, roomId)) return;
     final room = ref.read(clientProvider).getRoomById(roomId);
     final event = await room?.getEventById(_message.eventId);
     if (event == null || !mounted) return;
     if (ref.read(composerTargetsProvider)[roomId] != before) return;
-    if (!mayAnswer(ref, roomId, event)) return;
+    if (!canAnswer(event)) return;
     ref.read(composerTargetsProvider.notifier).replyTo(event);
   }
 
