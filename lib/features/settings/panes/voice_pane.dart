@@ -395,7 +395,6 @@ class VoicePane extends ConsumerWidget {
                 value: prefs.doubleClickToJoin,
                 title: l10n.doubleClickChannelJoin,
                 subtitle: l10n.onlyWhenCallRunning,
-                details: l10n.onlyWhenCallAlready,
                 onChanged: (value) => ref
                     .read(voicePrefsProvider.notifier)
                     .setDoubleClickToJoin(value),

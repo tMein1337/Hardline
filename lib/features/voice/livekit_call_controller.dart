@@ -116,6 +116,11 @@ String matrixDeviceIdOf(String identity) {
 /// a second chance before other clients drop us from their participant lists.
 const _membershipRefreshLead = Duration(minutes: 30);
 
+/// How long hanging up waits for the homeserver to take the withdrawal before
+/// it disconnects anyway. The scheduled withdrawal or the stale-membership
+/// sweep then does the rest.
+const _clearMembershipTimeout = Duration(seconds: 5);
+
 /// How long ICE is given to find a working path before the join is abandoned.
 ///
 /// livekit's own default is **10 seconds**, and that is too tight to survive an
@@ -402,7 +407,13 @@ class LiveKitCallController extends ChangeNotifier {
     // over from a failed join is torn down too. Overwriting `_room` without
     // disconnecting would leak the old connection and keep its membership
     // published.
-    if (_room != null) await leave();
+    if (_room != null) {
+      final leaving = leave();
+      final generation = _joinGeneration;
+      await leaving;
+      // Hung up while switching: that ends the switch too.
+      if (_disposed || generation != _joinGeneration) return;
+    }
 
     final room = client.getRoomById(matrixRoomId);
     if (room == null) return;
@@ -585,7 +596,12 @@ class LiveKitCallController extends ChangeNotifier {
         // before or after their SFU connection drops.
         _membershipSubscription = client.onRoomState.stream
             .where((update) => update.roomId == matrixRoomId)
-            .where((update) => update.state.type == kCallMemberEventType)
+            // Leaving the room ends a membership too; see [liveMembershipsOf].
+            .where(
+              (update) =>
+                  update.state.type == kCallMemberEventType ||
+                  update.state.type == EventTypes.RoomMember,
+            )
             .listen((_) {
               final current = client.getRoomById(matrixRoomId);
               if (current == null) return;
@@ -742,13 +758,25 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  Future<void> leave() async {
-    if (_room == null && _status == CallStatus.idle) return;
+  /// Leaves the call. A second call while the first is still tearing down
+  /// waits for that one: a teardown of its own would finish later, and reset
+  /// the room id and status of a call joined in between.
+  Future<void> leave() {
+    if (_leaving == null && _room == null && _status == CallStatus.idle) {
+      return Future.value();
+    }
 
     // Whatever join is in flight stops at its next await. See
     // [_joinGeneration].
     _joinGeneration++;
 
+    return _leaving ??= _leave().whenComplete(() => _leaving = null);
+  }
+
+  /// The [leave] under way, if any.
+  Future<void>? _leaving;
+
+  Future<void> _leave() async {
     final matrixRoomId = _roomId;
     // Only a call that was actually up gets a leave cue. A join that failed
     // half way tears down through here too, and a "you left" sound after a
@@ -851,20 +879,29 @@ class LiveKitCallController extends ChangeNotifier {
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
     // nobody is connected.
-    //
-    // Stopping the sampler also reopens the microphone, so a gate cannot
-    // outlive the call it belonged to and leave the next one muted.
     _audible = const {};
-    await _levels.stop();
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();
-    timer?.step('stopping the level sampler');
 
-    // Before the membership is cleared, not after. A withdrawal left scheduled
-    // fires against whatever the state looks like ~20 s from now, and if the
-    // user rejoins in the meantime that is a membership they want to keep.
+    // The state before everything that touches audio devices: a native call
+    // that fails or hangs must not keep us listed in a call we have left.
+    //
+    // The heartbeat stops first, so it cannot republish what is cleared here.
+    // The withdrawal scheduled on the server is cancelled only once ours went
+    // through: until then it is what removes us if this does not.
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
-    if (delayedLeave != null) {
+    delayedLeave?.dispose();
+    var cleared = true;
+    if (matrixRoomId != null) {
+      try {
+        await _clearMembership(matrixRoomId).timeout(_clearMembershipTimeout);
+      } catch (error, stack) {
+        cleared = false;
+        debugPrint('[voice] clearing membership failed: $error\n$stack');
+      }
+      timer?.step('clearing the membership');
+    }
+    if (delayedLeave != null && cleared) {
       try {
         await delayedLeave.disarm();
       } catch (error, stack) {
@@ -875,14 +912,15 @@ class LiveKitCallController extends ChangeNotifier {
       timer?.step('cancelling the delayed leave');
     }
 
-    if (matrixRoomId != null) {
-      try {
-        await _clearMembership(matrixRoomId);
-      } catch (error, stack) {
-        debugPrint('[voice] clearing membership failed: $error\n$stack');
-      }
-      timer?.step('clearing the membership');
+    // Stopping the sampler also reopens the microphone, so a gate cannot
+    // outlive the call it belonged to and leave the next one muted.
+    try {
+      await _levels.stop();
+    } catch (error, stack) {
+      debugPrint('[voice] stopping the level sampler failed: $error\n$stack');
     }
+    if (!_disposed) speaking.value = const SpeakingParticipants.silent();
+    timer?.step('stopping the level sampler');
 
     await _membershipSubscription?.cancel();
     _membershipSubscription = null;
@@ -906,6 +944,16 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
     _room = null;
+  }
+
+  /// Mutes or unmutes on the app's behalf. In a deafened call it is how the
+  /// microphone comes back when it is undeafened.
+  Future<void> applySelfMute(bool muted) async {
+    if (_deafened) {
+      _micMutedBeforeDeafen = muted;
+    } else if (muted != _micMuted) {
+      await setMicMuted(muted, persist: false);
+    }
   }
 
   Future<void> setMicMuted(bool muted, {bool persist = true}) async {
@@ -1131,8 +1179,10 @@ class LiveKitCallController extends ChangeNotifier {
 
   /// Rewrites our membership state event with the current flags.
   ///
-  /// A no-op outside a call, or before [join] settled on a focus.
+  /// A no-op outside a call: while leaving, it could land after the
+  /// withdrawal and list us again.
   Future<void> _republishMembership() async {
+    if (!isInCall) return;
     final roomId = _roomId;
     final focus = _activeFocus;
     if (roomId == null || focus == null) return;
@@ -2218,7 +2268,9 @@ class LiveKitCallController extends ChangeNotifier {
       ..on<lk.AudioPlaybackStatusChanged>((_) => _safeNotify())
       ..on<lk.RoomDisconnectedEvent>((event) {
         debugPrint('[voice] LiveKit disconnected: ${event.reason}');
-        if (_disposed) return;
+        // Already leaving: nothing to add, and calling [leave] would count as
+        // a hang-up during a switch.
+        if (_disposed || _status == CallStatus.leaving) return;
         // The SFU dropped us. Tear the Matrix half down too, or we would keep
         // advertising a membership for a call we are no longer in.
         unawaited(leave());

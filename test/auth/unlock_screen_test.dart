@@ -188,6 +188,8 @@ void main() {
             '{"entries":[{"storageKey":"default","userId":"@a:example.org",'
             '"homeserver":"https://example.org"}],'
             '"activeStorageKey":"default"}',
+        'flutter.settings_sync_v1:@a:example.org': '{"on":true}',
+        'flutter.settings_sync_owner_v1': '@a:example.org',
       },
     );
 
@@ -203,5 +205,7 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('accounts_v1'), isNull);
+    // Sync would send what another account changes here until this one is back.
+    expect(prefs.getKeys().where((k) => k.contains('sync')), isEmpty);
   });
 }

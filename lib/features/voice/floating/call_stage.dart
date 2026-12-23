@@ -44,6 +44,9 @@ final Map<String, DateTime> _callStarts = {};
 /// Both bars come when the pointer moves, anywhere on the stage. They go when
 /// it rests, and only when the tiles can use their room — top first, then
 /// bottom. Nothing is drawn over a tile: the tiles grow into the room instead.
+///
+/// The stage has no background of its own: around the tiles shows what the
+/// chat has behind it in the same place.
 class CallStage extends ConsumerStatefulWidget {
   const CallStage({super.key, required this.roomId});
 
@@ -134,11 +137,6 @@ class _CallStageState extends ConsumerState<CallStage> {
               onHover: (_) => _wake(),
               child: Stack(
                 children: [
-                  Positioned.fill(
-                    child: ColoredBox(
-                      color: context.colors.videoTileBackground,
-                    ),
-                  ),
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
