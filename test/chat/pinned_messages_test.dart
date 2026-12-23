@@ -13,7 +13,6 @@ import 'package:hardline/features/chat/pinned_messages.dart';
 import 'package:hardline/features/chat/widgets/message_actions.dart';
 import 'package:hardline/features/chat/widgets/pinned_banner.dart';
 import 'package:hardline/features/chat/widgets/pinned_list.dart';
-import 'package:hardline/features/common/short_space.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -301,7 +300,7 @@ void main() {
       expect(room.pinnedEventIds, [r'$1', r'$2']);
     });
 
-    testWidgets('a short side card brings its questions into view', (
+    testWidgets('a short side card keeps its questions in view', (
       tester,
     ) async {
       client.addRoom(_room, levels: {client.me: 50});
@@ -311,10 +310,7 @@ void main() {
         const SizedBox(
           width: 340,
           height: 150,
-          child: AtLeastHeight(
-            height: 320,
-            child: PinnedMessagesList(roomId: _room),
-          ),
+          child: PinnedMessagesList(roomId: _room, leastHeight: 220),
         ),
       );
       await tester.pumpAndSettle();
@@ -328,6 +324,32 @@ void main() {
 
       await tester.tap(confirm);
       await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.byKey(const Key('pinned_undo_button')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.pump(kUnpinUndoTime);
+    });
+
+    testWidgets('unpinning leaves a short list where it is', (tester) async {
+      client.addRoom(_room, levels: {client.me: 50});
+      pin([r'$1', r'$2', r'$3']);
+      await pump(
+        tester,
+        const SizedBox(
+          width: 340,
+          height: 150,
+          child: PinnedMessagesList(roomId: _room, leastHeight: 220),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final last = find.byKey(const Key(r'pinned_entry_$3'));
+      final before = tester.getTopLeft(last);
+      await hover(tester, last);
+      await tester.tap(find.byKey(const Key(r'pinned_unpin_$3')));
+      await tester.pump(const Duration(milliseconds: 600));
+      final next = find.byKey(const Key(r'pinned_entry_$2'));
+      expect(tester.getTopLeft(next), before);
       expect(
         find.byKey(const Key('pinned_undo_button')).hitTestable(),
         findsOneWidget,

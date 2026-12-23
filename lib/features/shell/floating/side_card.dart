@@ -18,7 +18,6 @@ import '../../chat/widgets/pinned_list.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
-import '../../common/short_space.dart';
 import '../../phone/phone_layout.dart';
 import '../../phone/phone_sheet.dart';
 import '../../rooms/room_members.dart';
@@ -116,16 +115,6 @@ class SideCard extends ConsumerWidget {
         ? '${t.label} · $pinCount'
         : t.label;
 
-    // The pins' search field and questions need more than the shortest card
-    // has.
-    final Widget pins = inSheet
-        ? const _PinnedTab()
-        : AtLeastHeight(
-            key: ValueKey(pinRoom),
-            height: 320 * math.max(1, context.text.scale),
-            child: const _PinnedTab(),
-          );
-
     final roomId = ref.watch(selectedRoomIdProvider);
     // Another chat opened from the sheet, from the activity or a member:
     // the sheet was about the one before, and covers the new one.
@@ -214,7 +203,7 @@ class SideCard extends ConsumerWidget {
                       SideTab.members => const RoomMembersList(),
                       SideTab.media => const MediaTab(),
                       SideTab.threads => const _ThreadsTab(),
-                      SideTab.pinned => pins,
+                      SideTab.pinned => const _PinnedTab(),
                       SideTab.activity => const _ActivityTab(),
                     },
             ),
@@ -513,6 +502,7 @@ class _PinnedTab extends ConsumerWidget {
     return PinnedMessagesList(
       key: ValueKey(roomId),
       roomId: roomId,
+      leastHeight: 220 * math.max(1, context.text.scale),
       // In the phone's sheet the chat is under it: the sheet goes, so the
       // message jumped to can be seen.
       onJump: PhoneSheetScope.inSheet(context)

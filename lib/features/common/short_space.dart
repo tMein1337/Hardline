@@ -26,9 +26,9 @@ class AtLeastHeight extends StatelessWidget {
   );
 }
 
-/// A chat's [messages] with its [composer] below. A composer taller than the
-/// space (a long draft, the people to mention) scrolls, with the field and its
-/// buttons in view, instead of being cut off.
+/// A list ([messages]) with a [composer] or a question below. One taller than
+/// the space (a long draft, the people to mention) scrolls, with the field and
+/// its buttons in view, instead of being cut off.
 class MessagesAndComposer extends StatelessWidget {
   const MessagesAndComposer({
     super.key,
