@@ -95,6 +95,10 @@ individual rule below.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+- **A settings preview that must stay in view is pinned by `SettingsPane`.**
+  `pinAsideFrom` keeps the second column still while the first one scrolls;
+  `pinnedCard` is its stand-in at the top where there is one column. Without
+  them the aside scrolls along. Appearance is the example.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
