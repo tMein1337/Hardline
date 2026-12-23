@@ -219,6 +219,26 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('back from a page another one led to finds that one as it was', (
+    tester,
+  ) async {
+    await pump(tester, SettingsSection.account);
+    final message = find.byKey(const Key('account_status_message'));
+    await tester.enterText(message, 'back soon');
+    unawaited(
+      SettingsScreen.open(
+        tester.element(message),
+        section: SettingsSection.sessions,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(message, findsNothing);
+    await tester.tap(find.byKey(const Key('settings_back')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<TextField>(message).controller!.text, 'back soon');
+    await close(tester);
+  });
+
   testWidgets('a site group moves by its menu', (tester) async {
     await pump(tester, SettingsSection.chat);
     await openFolds(tester);

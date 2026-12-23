@@ -2583,7 +2583,7 @@
   "stillSignedIn": "Noch angemeldet",
   "logOutWithoutSettings": "Löschen und abmelden",
   "switchOffAnyway": "Trotzdem ausschalten",
-  "leaveEnds": "Dieser Browser behält dieses Konto nicht, wenn du ein anderes öffnest.",
+  "leaveEnds": "Dieser Browser behält dieses Konto nicht: Öffnest du ein anderes, wirst du hier davon abgemeldet.",
   "leaveUnsent": "Deine letzten Änderungen an den Einstellungen sind noch nicht in der abgeglichenen Kopie und gingen verloren.",
   "leaderUnsent": "Seiner abgeglichenen Kopie fehlen die letzten Änderungen, und sie bekommt sie auch nicht mehr.",
   "syncNotChanged": "Ließ sich nicht ändern: {error}",

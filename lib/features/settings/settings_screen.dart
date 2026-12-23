@@ -37,11 +37,13 @@ class SettingsScreen extends ConsumerStatefulWidget {
   final SettingsSection? initialSection;
 
   /// From inside the settings this goes to the [section] there: a second
-  /// screen on top would outlive signing out, which closes one.
+  /// screen on top would outlive signing out, which closes one. The page it
+  /// was on stays as it is, unsaved text included, and on a phone the way back
+  /// leads there.
   static Future<void> open(BuildContext context, {SettingsSection? section}) {
     final here = context.findAncestorStateOfType<_SettingsScreenState>();
     if (here != null) {
-      if (section != null) here._show(section);
+      if (section != null) here._visit(section);
       return Future.value();
     }
     return Navigator.of(context).push(
@@ -73,7 +75,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late SettingsSection _section =
       widget.initialSection ?? SettingsSection.account;
 
-  void _show(SettingsSection section) => setState(() => _section = section);
+  /// The page [_visit] left.
+  SettingsSection? _from;
+
+  void _show(SettingsSection section) => setState(() {
+    _section = section;
+    _from = null;
+  });
+
+  void _visit(SettingsSection section) {
+    if (section == _section) return;
+    setState(() {
+      _from = _section;
+      _section = section;
+    });
+  }
+
+  Widget get _page => FloatingSettingsTheme(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final section in {?_from, _section})
+          Offstage(
+            key: ValueKey(section),
+            offstage: section != _section,
+            child: TickerMode(
+              enabled: section == _section,
+              child: ExcludeFocus(
+                excluding: section != _section,
+                child: _paneFor(section),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -96,42 +132,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// back.
   Widget _phone(BuildContext context) {
     final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.timelineBackground,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 48,
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const Key('settings_back'),
-                    tooltip: l10n.back,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    constraints: const BoxConstraints.tightFor(
-                      width: kPhoneTouchTarget,
-                      height: kPhoneTouchTarget,
+    final from = _from;
+    return PopScope(
+      canPop: from == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && from != null) _show(from);
+      },
+      child: Scaffold(
+        backgroundColor: colors.timelineBackground,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('settings_back'),
+                      tooltip: l10n.back,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      constraints: const BoxConstraints.tightFor(
+                        width: kPhoneTouchTarget,
+                        height: kPhoneTouchTarget,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 20,
+                      color: colors.textMuted,
+                      icon: const Icon(Icons.arrow_back_ios_new),
                     ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 20,
-                    color: colors.textMuted,
-                    icon: const Icon(Icons.arrow_back_ios_new),
-                  ),
-                  // The page names itself just below.
-                ],
+                    // The page names itself just below.
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: FloatingSettingsTheme(child: _paneFor(_section)),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: _page,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -157,7 +200,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             top: 0,
             right: 0,
             bottom: 0,
-            child: FloatingSettingsTheme(child: _paneFor(_section)),
+            child: _page,
           ),
           const Positioned(top: 16, right: 20, child: _EscPill()),
         ],

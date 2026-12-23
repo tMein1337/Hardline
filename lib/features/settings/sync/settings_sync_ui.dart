@@ -385,21 +385,18 @@ Set<SyncGroup> _mayFollow(SettingsSyncState sync, {required bool lead}) =>
 
 String _status(SettingsSyncState sync) {
   if (!sync.on) {
-    // Sync is off, and what is changed here travels all the same.
-    if (sync.leader case final leader?) {
-      return [
-        if (!sync.ready) l10n.syncWaiting,
-        _followsOther(sync, leader),
-      ].join(' ');
-    }
-    if (!sync.ready) return l10n.syncWaiting;
+    if (!sync.ready && sync.leader == null) return l10n.syncWaiting;
     return [
-      if (sync.deletedElsewhere)
+      if (!sync.ready)
+        l10n.syncWaiting
+      else if (sync.deletedElsewhere)
         l10n.syncDeletedElsewhere
       else if (sync.newKeys)
         l10n.syncNewKeys
-      else if (!sync.resets)
+      else if (!sync.resets && sync.leader == null)
         l10n.syncSettingsHint,
+      // Sync is off, and what is changed here travels all the same.
+      if (sync.leader case final leader?) _followsOther(sync, leader),
       if (sync.resets) l10n.deleteSyncedCopyBrowser,
     ].join(' ');
   }
@@ -1139,10 +1136,7 @@ class _LeavingDialogState extends State<_LeavingDialog> {
         if (!mounted) return;
         final route = ModalRoute.of(context);
         if (route == null || !route.isActive) return;
-        // Not when another dialog lies on top: that one would go.
-        if (sent && !widget.resets && route.isCurrent) {
-          return Navigator.of(context).pop(true);
-        }
+        // Never on by itself: somebody may still be reading.
         setState(() => _sent = sent);
       }),
     );
@@ -1152,7 +1146,7 @@ class _LeavingDialogState extends State<_LeavingDialog> {
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     backgroundColor: context.colors.floatingSurface,
-    title: Text(l10n.settingsSync, style: context.text.title),
+    title: Text(l10n.logOut2, style: context.text.title),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
       child: Text(

@@ -5074,7 +5074,7 @@
   "stillSignedIn": "Still signed in",
   "logOutWithoutSettings": "Delete and log out",
   "switchOffAnyway": "Turn off anyway",
-  "leaveEnds": "This browser does not keep this account when you open another.",
+  "leaveEnds": "This browser does not keep this account: opening another logs you out of it here.",
   "leaveUnsent": "Your last settings changes are not in the synced copy yet and would be lost.",
   "leaderUnsent": "Its synced copy does not have the last changes yet, and will not get them.",
   "syncNotChanged": "Could not change this: {error}",

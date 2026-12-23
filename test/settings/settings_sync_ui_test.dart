@@ -777,7 +777,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.textContaining('Saving to your homeserver'), findsOneWidget);
+    expect(find.textContaining('logs you out of it here'), findsOneWidget);
     sent.complete(true);
+    await tester.pumpAndSettle();
+    // Not by itself: somebody may still be reading.
+    expect(answers, isEmpty);
+    await tester.tap(find.byKey(const Key('leave_unsent')));
     await tester.pumpAndSettle();
     expect(answers, [true]);
     expect(find.byType(AlertDialog), findsNothing);
