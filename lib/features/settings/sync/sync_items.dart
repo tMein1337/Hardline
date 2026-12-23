@@ -348,6 +348,7 @@ const kNotSynced = <String, String>{
   'shell_prefs_v1/sideCardOpenWide': 'what is open right now',
   'shell_prefs_v1/sideTab': 'what is open right now',
   'shell_prefs_v1/secondTab': 'what is open right now',
+  'chat_backgrounds_v1/images': 'files on this computer',
   'system_prefs_v1/closeToTray': 'how the app sits on this computer',
   'system_prefs_v1/startMinimized': 'how the app sits on this computer',
   'system_prefs_v1/rememberWindow': 'how the app sits on this computer',

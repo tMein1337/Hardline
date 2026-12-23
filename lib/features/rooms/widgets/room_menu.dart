@@ -24,6 +24,7 @@ import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
+import '../room_cards_open.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -32,22 +33,36 @@ import '../../../l10n/l10n.dart';
 ///
 /// A card at the mouse with the everyday actions and a way into the full
 /// settings.
+///
+/// [context] is the room's own entry in a list. That can go while the menu is
+/// open, when the room moves out of view, so the actions run from the
+/// navigator instead.
 Future<void> openRoomMenu(BuildContext context, String roomId) {
-  return showContextCard(
+  final host = Navigator.of(context).context;
+  return whileRoomCardOpen(
     context,
-    width: 232,
-    builder: (_) => _RoomMenu(roomId: roomId, host: context),
+    () => showContextCard(
+      context,
+      width: 232,
+      builder: (_) => _RoomMenu(roomId: roomId, host: host, row: context),
+    ),
   );
 }
 
 class _RoomMenu extends ConsumerWidget {
-  const _RoomMenu({required this.roomId, required this.host});
+  const _RoomMenu({
+    required this.roomId,
+    required this.host,
+    required this.row,
+  });
 
   final String roomId;
 
-  /// Where the card was opened from; the card itself is closed by the time
-  /// an action runs.
+  /// Where an action runs from; the card itself is closed by then.
   final BuildContext host;
+
+  /// The room's entry, for what opens beside it. It may be gone by then.
+  final BuildContext row;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -109,6 +124,7 @@ class _RoomMenu extends ConsumerWidget {
             if (!host.mounted) return;
             showRoomBackgroundCard(
               host,
+              row: row,
               id: roomId,
               name: displaySafeName(room.getLocalizedDisplayname()),
             );

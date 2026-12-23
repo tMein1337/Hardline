@@ -126,6 +126,16 @@ class RoomCard extends ConsumerWidget {
                   key: const Key('room_card_list'),
                   padding: const EdgeInsets.only(bottom: 8),
                   itemCount: entries.length,
+                  // The rooms change places by latest activity; a menu open
+                  // on one of them has to stay with it.
+                  findChildIndexCallback: (key) {
+                    final index = entries.indexWhere(
+                      (entry) =>
+                          entry is RoomListItem &&
+                          key == Key('room_entry_${entry.id}'),
+                    );
+                    return index < 0 ? null : index;
+                  },
                   itemBuilder: (context, index) {
                     final entry = entries[index];
                     if (entry is String) {
@@ -147,6 +157,7 @@ class RoomCard extends ConsumerWidget {
                       onDoubleTap: joinOnDoubleClick(context, ref, room),
                     );
                     return Column(
+                      key: Key('room_entry_${room.id}'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // A direct chat can be dragged into a pin zone.

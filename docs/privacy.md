@@ -190,7 +190,7 @@ is a JSON file inside the same application data directory:
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
 | `quiet_hours_v1` | Whether quiet hours are on, their times and days |
-| `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
+| `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, and the **paths of the pictures on this computer** you added to `Your images`. Removing one there removes its path. The pictures themselves are not copied, uploaded or put in a theme file |
 | `emoji_skin_tone_v1` | The skin tone chosen in the emoji and reaction picker |
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
@@ -221,7 +221,7 @@ turned on — it has to be readable before the passphrase is asked for, to draw
 the account switcher and the lock screen. Anyone who can read your files can
 therefore see which accounts are signed in here, their display names and
 homeservers, which programs you have given an overlay layout, which sites you
-trust, a proxy password if you entered one, the path of a chat background picture, and — in `home_for_you_v1` — the
+trust, a proxy password if you entered one, the paths of the pictures you added as chat backgrounds, and — in `home_for_you_v1` — the
 text of recent messages that replied to, mentioned or reacted to you, including
 messages from encrypted rooms. It holds no keys or tokens.
 
@@ -256,8 +256,8 @@ text) and the window position. The keys marked `<user id>` (per-person volumes,
 followed people, pinned chats, your status) go in only if you turn on
 `Include this account's settings`, and `Import…` takes them only into the same
 account. Like the preference store, the file holds no keys or tokens, but it
-does hold the overlay's program names, the sites you trust and the paths of a
-chat background picture and of `Keep opened files`.
+does hold the overlay's program names, the sites you trust and the paths of
+your chat background pictures and of `Keep opened files`.
 
 ### What is *not* stored
 
