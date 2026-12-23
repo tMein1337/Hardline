@@ -435,6 +435,7 @@ class _AccountRow extends ConsumerWidget {
       onPressed: () async {
         // Before any wait: this row can be gone after it.
         final navigator = Navigator.of(context);
+        final settings = ModalRoute.of(context);
         final actions = ref.read(accountActionsProvider.notifier);
         final client = ref.read(clientProvider);
         final ask = confirmKeysFrom(
@@ -455,7 +456,12 @@ class _AccountRow extends ConsumerWidget {
         if (choice == null) return;
         if (current) {
           if (!await confirmKeys(client)) return;
-          if (context.mounted) Navigator.of(context).pop();
+          // Closed already, there is nothing left to close.
+          if (settings != null && settings.isActive) {
+            settings.isCurrent
+                ? navigator.pop()
+                : navigator.removeRoute(settings);
+          }
         }
         if (!navigator.mounted) return;
         await signOutKeeping(

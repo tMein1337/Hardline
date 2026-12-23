@@ -644,6 +644,42 @@ void main() {
     expect(choice, isNotNull);
   });
 
+  testWidgets('says why, even when what asked is gone', (tester) async {
+    final there = ValueNotifier(true);
+    addTearDown(there.dispose);
+    final sync = _FakeSync(
+      const SettingsSyncState(problem: SyncProblem.outdated),
+    )..flushes = Completer();
+    await show(
+      tester,
+      sync,
+      child: ValueListenableBuilder(
+        valueListenable: there,
+        builder: (context, here, _) => !here
+            ? const SizedBox()
+            : Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () =>
+                      askSignOut(context, ref, userId: '@a:example.org'),
+                  child: const Text('out'),
+                ),
+              ),
+      ),
+    );
+    await const StoredSync(
+      on: true,
+    ).save(await SharedPreferences.getInstance(), '@a:example.org');
+    await tester.tap(find.text('out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sign_out_confirm')));
+    there.value = false;
+    await tester.pump();
+    sync.flushes!.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Log out anyway'), findsOneWidget);
+    expect(find.textContaining('need a newer Hardline'), findsOneWidget);
+  });
+
   testWidgets('leaving an account the browser forgets waits, then asks', (
     tester,
   ) async {

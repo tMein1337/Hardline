@@ -858,6 +858,8 @@ Future<SignOutChoice?> askSignOut(
 }) {
   final stored = StoredSync.read(ref.read(prefsProvider), userId);
   final synced = stored?.on ?? false;
+  // Not [ref]: what it belongs to can be gone while the dialog is up.
+  final sync = ref.read(settingsSyncProvider.notifier);
   return confirmSignOut(
     context,
     account: account,
@@ -865,10 +867,8 @@ Future<SignOutChoice?> askSignOut(
     endsLead: leadsOthers(ref.read(prefsProvider), userId),
     // The last changes go first: afterwards they may be nowhere else. Those
     // of an account that is not open can only be sent by opening it.
-    send: synced && account == null
-        ? ref.read(settingsSyncProvider.notifier).flush
-        : null,
-    why: () => whyUnsent(ref.read(settingsSyncProvider)),
+    send: synced && account == null ? sync.flush : null,
+    why: () => whyUnsent(sync.now),
     unsent: synced && account != null && stored!.pending.isNotEmpty
         ? l10n.signOutUnsentOther
         : null,
