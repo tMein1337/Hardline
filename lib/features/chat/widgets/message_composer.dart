@@ -172,8 +172,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
-    // A reply only a jump suggested ends with leaving the room.
-    if (widget.jumpAnswers != null) {
+    // A reply only a jump suggested ends with leaving the room, or the thread
+    // unless it has just been opened to answer in.
+    if (widget.jumpAnswers != null ||
+        (widget.threadRootId != null && !widget.autofocus)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) answerIn(ref, _scope, null);
       });

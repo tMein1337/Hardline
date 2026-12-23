@@ -97,6 +97,24 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   Future<List<IndexedMessage>>? _context;
   int _seen = -1;
 
+  /// Kept for [dispose], which may not use `ref` any more.
+  late final LiveComposers _live;
+
+  /// [LiveComposers.touches] when this preview went away.
+  int? _touchesAtClose;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = ref.read(liveComposersProvider);
+  }
+
+  @override
+  void dispose() {
+    _touchesAtClose = _live.touches;
+    super.dispose();
+  }
+
   IndexedMessage get _message => widget.result.message;
 
   void _load() {
@@ -123,7 +141,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     if (before != null && unsentIn(ref, roomId, onTop: false)) return;
     // `ref` may be gone by the time the message is there.
     final providers = ProviderScope.containerOf(context, listen: false);
-    final live = providers.read(liveComposersProvider);
+    final live = _live;
     final touches = live.touches;
     final targets = ref.read(composerTargetsProvider.notifier)..clear(roomId);
     final jumps = ref.read(highlightedEventProvider.notifier);
@@ -140,9 +158,10 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
       // Closing with a jump leaves the answer to that, except for what was
       // typed here before: it moves to the chat as unsent text, which the
       // jump does not touch.
-      if (live.touches == touches || jumps.lastEventId != _message.eventId) {
-        return;
-      }
+      final typed = (_touchesAtClose ?? live.touches) != touches;
+      // Typed or sent in the chat since: that is past this answer.
+      final since = _touchesAtClose != null && _touchesAtClose != live.touches;
+      if (!typed || since || jumps.lastEventId != _message.eventId) return;
     } else if (!mounted) {
       return;
     }

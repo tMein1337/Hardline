@@ -412,6 +412,27 @@ void main() {
     );
   });
 
+  testWidgets('what is sent after a jump is not answered again', (
+    tester,
+  ) async {
+    client.gate = Completer();
+    await pump(tester);
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('search_preview_jump')));
+    await settle(tester);
+    final page = find.descendant(
+      of: find.byKey(const Key('page_composer')),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(page, 'sent');
+    await tester.enterText(page, '');
+    client.gate!.complete();
+    await settle(tester);
+    expect(container.read(composerTargetsProvider), isEmpty);
+  });
+
   testWidgets('a suggested reply ends with leaving the room', (tester) async {
     await pump(tester);
     final targets = container.read(composerTargetsProvider.notifier);
@@ -419,7 +440,7 @@ void main() {
       message(r'$other'),
       client.getRoomById(_builds)!,
     );
-    Future<void> reopen() async {
+    Future<void> reopen({String? thread}) async {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -430,7 +451,8 @@ void main() {
               body: MessageComposer(
                 roomId: _builds,
                 roomName: 'room',
-                jumpAnswers: JumpAnswerLink(),
+                threadRootId: thread,
+                jumpAnswers: thread == null ? JumpAnswerLink() : null,
               ),
             ),
           ),
@@ -441,6 +463,13 @@ void main() {
 
     targets.replyTo(event, automatic: true);
     await reopen();
+    expect(container.read(composerTargetsProvider), isEmpty);
+    targets.replyTo(
+      event,
+      scope: composerScopeKey(_builds, threadRootId: r'$root'),
+      automatic: true,
+    );
+    await reopen(thread: r'$root');
     expect(container.read(composerTargetsProvider), isEmpty);
     targets.replyTo(event);
     await reopen();

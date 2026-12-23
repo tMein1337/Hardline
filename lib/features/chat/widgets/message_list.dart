@@ -522,9 +522,9 @@ class _MessageListState extends ConsumerState<MessageList> {
       if (answer) {
         _focusPane();
         answerIn(ref, scope, event);
-        // Nor does the room go on answering the message jumped to before.
-        answerIn(ref, widget.roomId, null);
       }
+      // Nor does the room go on answering the message jumped to before.
+      if (answer || !wanted) answerIn(ref, widget.roomId, null);
       await openThread(
         context,
         ref,

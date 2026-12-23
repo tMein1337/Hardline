@@ -86,7 +86,8 @@ bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
 /// Has the composer [scope] answer [event], unless something unsent is in
 /// there. An [event] that is unknown or cannot be answered leaves it
 /// answering nothing, rather than the message jumped to before; a reply
-/// somebody chose stays then.
+/// somebody chose stays then. Otherwise the jump wins over it, since asking
+/// for this message came later.
 void answerIn(WidgetRef ref, String scope, Event? event) {
   if (unsentIn(ref, scope, onTop: true)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
