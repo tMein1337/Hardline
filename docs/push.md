@@ -107,7 +107,9 @@ Notifications**. `Content-Security-Policy` needs no change: only the
 homeserver talks to the gateway.
 
 To give push up again, leave both values empty (`{"gateway": "", "key": ""}`):
-Hardline then signs every account off the gateway when it is next opened.
+Hardline then signs every account off the gateway when it is next opened, and
+on again should there be a gateway later. Removing `push.json` is not enough:
+the homeserver goes on sending to the gateway it knows.
 
 ## What gets through
 
@@ -138,5 +140,8 @@ only decides what the device shows; the gateway gets the text all the same.
   a warning when a push service refuses one. No request: the homeserver does
   not reach the gateway; its own log says why.
 - Opening an account signs it up again, for example after iOS dropped the
-  subscription. With several accounts on a device, open each one once.
+  subscription. With several accounts on a device, open each one once, also
+  after signing out of one while its homeserver was unreachable.
+- A tap that only brings Hardline to the front: something typed there was not
+  saved yet. The chat opens once that is done, within two minutes.
 - "Stay logged in" must be on. Without it, closing Hardline logs you out.
