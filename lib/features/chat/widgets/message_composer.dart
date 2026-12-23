@@ -278,6 +278,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     super.dispose();
   }
 
+  /// Follows what another composer with the same draft, such as the search
+  /// preview's, has typed or sent. Its text would otherwise be there unseen.
+  void _onDraftChanged(String? previous, String next) {
+    if (!mounted || !ref.read(chatPrefsProvider).keepDrafts) return;
+    if (_editing) {
+      if (_stashedDraft == (previous ?? '')) _stashedDraft = next;
+    } else if (_controller.text == (previous ?? '') &&
+        _controller.text != next) {
+      _setText(next);
+    }
+  }
+
   /// Records the draft, so it survives this widget being taken down.
   ///
   /// Which happens far more often than it looks: joining a call swaps the
@@ -663,6 +675,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       composerTargetProvider(_scope),
       _onTargetChanged,
     );
+    ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });

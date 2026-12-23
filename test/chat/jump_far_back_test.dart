@@ -885,14 +885,21 @@ void main() {
       expect(focused(tester), isTrue);
     });
 
-    testWidgets('a draft the composer does not show does not count', (
+    testWidgets('text typed in another composer of the room shows and counts', (
       tester,
     ) async {
       await pumpChat(tester);
-      container.read(messageDraftsProvider.notifier).set(_roomId, 'half');
+      final drafts = container.read(messageDraftsProvider.notifier)
+        ..set(_roomId, 'half');
+      await tester.pump();
+      String text() => tester.widget<EditableText>(field).controller.text;
+      expect(text(), 'half');
       ask(4990);
       await settle(tester);
-      expect(target(), r'$4990');
+      expect(target(), isNull);
+      drafts.clear(_roomId);
+      await tester.pump();
+      expect(text(), isEmpty);
     });
 
     testWidgets('a suggested reply ends with the next ordinary jump', (

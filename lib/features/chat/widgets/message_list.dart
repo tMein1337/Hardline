@@ -477,10 +477,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     final window = ref
         .read(chatWindowsProvider.notifier)
         .entryFor(widget.roomId);
-    final wanted =
-        request.answer &&
-        !request.stale &&
-        (window == null || window.viewId == _windowViewId);
+    final elsewhere = window != null && window.viewId != _windowViewId;
+    final plain = !request.answer || request.stale;
+    final wanted = !plain && !elsewhere;
     if (wanted) await WidgetsBinding.instance.endOfFrame;
     if (gone()) return;
     final composer = widget.jumpAnswers;
@@ -489,12 +488,14 @@ class _MessageListState extends ConsumerState<MessageList> {
     final touches = live.touches;
     final targets = ref.read(composerTargetsProvider);
     final active = ref.read(activeRoomIdProvider);
+    final inFront = _windowInFront;
     // Whoever has gone on to something else by the time the message is there
     // is left alone. A click into the composer below is no such thing.
     bool answers(String scope) =>
         wanted &&
         ref.read(composerTargetsProvider)[scope] == targets[scope] &&
         touches == live.touches &&
+        (!inFront || _windowInFront) &&
         {active, widget.roomId}.contains(ref.read(activeRoomIdProvider)) &&
         (!typing.movedOn || (composer?.focused ?? false)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
@@ -524,7 +525,9 @@ class _MessageListState extends ConsumerState<MessageList> {
         answerIn(ref, scope, event);
       }
       // Nor does the room go on answering the message jumped to before.
-      if (answer || !wanted) answerIn(ref, widget.roomId, null);
+      if (answer || plain) answerIn(ref, widget.roomId, null);
+      // The window it is answered in opens the thread itself.
+      if (!plain && elsewhere) return true;
       await openThread(
         context,
         ref,
@@ -620,7 +623,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
     // A jump that is not to be answered ends the suggestion of the one before.
-    if (!wanted) answerIn(ref, widget.roomId, null);
+    if (plain) answerIn(ref, widget.roomId, null);
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone() || !answers(widget.roomId)) return;
     _focusPane();

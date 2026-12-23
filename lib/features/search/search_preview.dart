@@ -15,6 +15,7 @@ import '../activity/shared_rooms_provider.dart';
 import '../chat/composer_target.dart';
 import '../chat/highlight_provider.dart';
 import '../chat/jump_answer.dart';
+import '../chat/threads/thread_summary.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
@@ -162,6 +163,8 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
       // Typed or sent in the chat since: that is past this answer.
       final since = _touchesAtClose != null && _touchesAtClose != live.touches;
       if (!typed || since || jumps.lastEventId != _message.eventId) return;
+      // The jump has opened the thread, with the caret there.
+      if (event != null && isThreadReply(event)) return;
     } else if (!mounted) {
       return;
     }

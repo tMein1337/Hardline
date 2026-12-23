@@ -64,8 +64,7 @@ final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());
 /// as an answer to another message than it was written for.
 ///
 /// What the composers show decides; the stored draft only where there is
-/// none, since it can be switched off, or come from the search preview
-/// without showing in the chat. With [onTop] only those count that nothing
+/// none, since drafts can be switched off. With [onTop] only those count that nothing
 /// lies over, which leaves out a preview on its way out.
 bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
   if (ref.read(composerTargetsProvider)[scope] is EditTarget ||

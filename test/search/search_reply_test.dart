@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/jump_answer.dart';
@@ -222,6 +223,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
     container
         .read(composerTargetsProvider.notifier)
         .replyTo(
@@ -238,7 +240,6 @@ void main() {
       ),
       'half',
     );
-    container.read(messageDraftsProvider.notifier).clearAll();
     await search(tester);
     await tester.tap(preview);
     await settle(tester);
