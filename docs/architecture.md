@@ -70,6 +70,16 @@ restored, and afterwards either the login screen or the main shell.
 - **Preferences** are read once in `main()` and injected, so the first frame
   already has the right theme and account.
 
+## Card heights
+
+The gaps between cards can be dragged, and `features/shell/floating/shell_prefs.dart`
+keeps where they are. The two side cards share their height by a stored
+proportion, and neither gets shorter than `kMinSideCardHeight`. Whatever goes in
+a side card therefore has to scroll when it is short.
+`features/common/short_space.dart` does that for a list with a message field
+below, and always leaves some messages in view: a list without any height would
+mark new ones as read unseen.
+
 ## Jumping far back
 
 A jump pages up to 200 events back. Beyond that,
