@@ -221,8 +221,7 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// setting. Every change writes the whole setting, so this runs when the
   /// choices open and when this window comes back to the front; otherwise a picture added over there would be lost.
   ///
-  /// Reads this one key from the store itself: `SharedPreferences.reload()`
-  /// would swap out every other setting's cached value as well.
+  /// Never writes: the other window may be saving something newer.
   Future<void> refresh() async {
     final before = state;
     const key = 'flutter.$_key';
@@ -247,9 +246,9 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     } catch (_) {
       return;
     }
-    // The same value again, for the cache that exporting and importing the
-    // settings read.
-    await prefs.setString(_key, raw);
+    // For the cache that exporting and importing the settings read. Only
+    // now that there is something new: it swaps every cached setting.
+    await prefs.reload();
   }
 
   void _save(ChatBackgrounds next) {

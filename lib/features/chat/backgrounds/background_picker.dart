@@ -51,6 +51,8 @@ class ChatBackgroundPicker extends ConsumerWidget {
   Future<void> _addImage(ChatBackgroundsController controller) async {
     final path = await pickImagePath();
     if (path == null) return;
+    // The dialog may have been open while another window added some.
+    await controller.refresh();
     controller.addImage(path);
     _showImage(path);
   }
