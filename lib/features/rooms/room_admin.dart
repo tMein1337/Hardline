@@ -426,12 +426,18 @@ class RoomAdmin {
   }
 }
 
+/// How long leaving a room waits for its call to end.
+const _hangUpTimeout = Duration(seconds: 8);
+
 final roomAdminProvider = Provider<RoomAdmin>(
   (ref) => RoomAdmin(
     ref.watch(clientProvider),
     hangUp: (roomId) async {
       final call = ref.read(callControllerProvider);
-      if (call.roomId == roomId) await call.leave();
+      if (call.roomId != roomId) return;
+      // The withdrawal comes first in there and has a limit of its own; what
+      // follows is local, and must not keep anybody in the room.
+      await call.leave().timeout(_hangUpTimeout, onTimeout: () {});
     },
   ),
 );

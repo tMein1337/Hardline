@@ -115,6 +115,63 @@ void main() {
     }
   });
 
+  group('a departure this client knows of', () {
+    final start = DateTime.now().subtract(const Duration(minutes: 10));
+    late FakeMatrixClient client;
+    late Room room;
+
+    Event event(
+      String type,
+      Map<String, Object?> content,
+      String stateKey,
+      int minute,
+    ) => Event(
+      type: type,
+      content: content,
+      senderId: _bob,
+      stateKey: stateKey,
+      eventId: '\$$type$minute',
+      originServerTs: start.add(Duration(minutes: minute)),
+      room: room,
+    );
+    Event inCall(int minute) => event(
+      kCallMemberEventType,
+      {'application': kCallApplication, 'device_id': 'B'},
+      MatrixRtcMembership.stateKeyFor(userId: _bob, deviceId: 'B'),
+      minute,
+    );
+    Event member(String membership, int minute) =>
+        event(EventTypes.RoomMember, {'membership': membership}, _bob, minute);
+
+    setUp(() {
+      client = FakeMatrixClient();
+      room = client.addRoom(_a, members: [_bob]);
+    });
+
+    test('ends a call membership from before it', () {
+      room
+        ..setState(inCall(1))
+        ..setState(member('leave', 2));
+      expect(liveMembershipsOf(room), isEmpty);
+    });
+
+    // A gap in the sync can leave the rejoin out; see `liveMembershipsOf`.
+    test('does not end one from after it', () {
+      room
+        ..setState(member('leave', 1))
+        ..setState(inCall(2));
+      expect(liveMembershipsOf(room), hasLength(1));
+    });
+
+    test('is news to the call only from somebody in it', () {
+      expect(affectsCallMemberships(room, member('leave', 1)), isFalse);
+      room.setState(inCall(2));
+      expect(affectsCallMemberships(room, inCall(2)), isTrue);
+      expect(affectsCallMemberships(room, member('leave', 3)), isTrue);
+      expect(affectsCallMemberships(room, member('join', 3)), isFalse);
+    });
+  });
+
   test('leaving a room hangs up first', () async {
     final order = <String>[];
     final client = _LeaveClient(order)..addRoom(_a);

@@ -483,10 +483,10 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     // their membership, so it would stand until it expires. Only a known
     // departure counts: members are loaded lazily, and one this client has
     // not seen yet is no proof of anything.
-    final standing = room
-        .getState(EventTypes.RoomMember, sender)
-        ?.content['membership'];
-    if (standing == 'leave' || standing == 'ban') continue;
+    // Nor does one from before the call membership: only somebody in the room
+    // can send that, so they came back and this client missed it.
+    final member = room.getState(EventTypes.RoomMember, sender);
+    if (_isDeparture(member) && !_isNewer(entry.value, than: member!)) continue;
 
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
@@ -501,4 +501,27 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     result.add(membership);
   }
   return result;
+}
+
+bool _isDeparture(StrippedStateEvent? member) =>
+    const {'leave', 'ban'}.contains(member?.content['membership']);
+
+/// Whether both events carry a time and [event]'s is the later one.
+bool _isNewer(StrippedStateEvent event, {required StrippedStateEvent than}) =>
+    event is Event &&
+    than is Event &&
+    event.originServerTs.isAfter(than.originServerTs);
+
+/// Whether the arrival of [state] can change who is in [room]'s call.
+///
+/// A call membership can, and so can somebody in the call leaving the room.
+/// No other member event does: a busy room has plenty, and each one passed on
+/// would put off sending the media key to whoever just joined.
+bool affectsCallMemberships(Room room, StrippedStateEvent state) {
+  if (state.type == kCallMemberEventType) return true;
+  if (state.type != EventTypes.RoomMember || !_isDeparture(state)) return false;
+  return room.states[kCallMemberEventType]?.values.any(
+        (call) => call.senderId == state.stateKey && call.content.isNotEmpty,
+      ) ??
+      false;
 }

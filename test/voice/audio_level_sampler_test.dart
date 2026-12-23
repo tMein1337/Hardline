@@ -1,9 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/voice/audio_level_sampler.dart';
 import 'package:hardline/features/voice/noise_gate.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
+// Not exported, but part of what a track answers with.
+// ignore: implementation_imports
+import 'package:livekit_client/src/stats/stats.dart';
 
 /// The sampler needs a real `lk.Room` to measure anything, which needs an SFU.
 /// What can be tested without one is its lifecycle — and that is where the bug
@@ -59,4 +66,95 @@ void main() {
     expect(levels, isNotEmpty);
     expect(levels.last, const MicLevel.none());
   });
+
+  // Hanging up halts first and stops later, once the state is withdrawn. A
+  // reading still under way then must not light a ring again.
+  test('a reading that ends after the halt reports nobody', () async {
+    final track = _Track();
+    await sampler.start(_Room(track));
+    audible.clear();
+
+    // The first reading has nothing to compare with; the second one has.
+    await track.asked.moveNext();
+    track.answer(energy: 0, duration: 0);
+    await track.asked.moveNext();
+    audible.clear();
+    sampler.halt();
+    track.answer(energy: 1, duration: 1);
+    await pumpEventQueue();
+
+    expect(audible, isEmpty);
+  });
+
+  test('a reading that ends in the call reports who is heard', () async {
+    final track = _Track();
+    await sampler.start(_Room(track));
+
+    await track.asked.moveNext();
+    track.answer(energy: 0, duration: 0);
+    await track.asked.moveNext();
+    track.answer(energy: 1, duration: 1);
+    await pumpEventQueue();
+
+    expect(audible.last, {'@bob:example.org'});
+  });
+}
+
+/// A room with one other person in it, whose audio is [track].
+class _Room extends Fake implements lk.Room {
+  _Room(this.track);
+
+  final _Track track;
+
+  @override
+  lk.LocalParticipant? get localParticipant => null;
+
+  @override
+  late final remoteParticipants = UnmodifiableMapView({
+    '@bob:example.org': _Participant(track),
+  });
+}
+
+class _Participant extends Fake implements lk.RemoteParticipant {
+  _Participant(this.track);
+
+  final _Track track;
+
+  @override
+  String get identity => '@bob:example.org';
+
+  @override
+  late final audioTrackPublications = [_Publication(track)];
+}
+
+class _Publication extends Fake
+    implements lk.RemoteTrackPublication<lk.RemoteAudioTrack> {
+  _Publication(this.track);
+
+  @override
+  final _Track track;
+
+  @override
+  String get sid => 'audio';
+}
+
+/// Holds every question for statistics until [answer].
+class _Track extends Fake implements lk.RemoteAudioTrack {
+  final _questions = StreamController<void>();
+  late final asked = StreamIterator(_questions.stream);
+  late Completer<AudioReceiverStats?> _pending;
+
+  @override
+  Future<AudioReceiverStats?> getReceiverStats() {
+    _pending = Completer();
+    _questions.add(null);
+    return _pending.future;
+  }
+
+  void answer({required num energy, required num duration}) =>
+      _pending.complete(
+        AudioReceiverStats('id', 0)
+          ..totalAudioEnergy = energy
+          ..totalSamplesDuration = duration,
+      );
 }

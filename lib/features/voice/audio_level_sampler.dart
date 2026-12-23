@@ -231,10 +231,15 @@ class AudioLevelSampler {
     _timer = Timer.periodic(_micInterval, (_) => unawaited(_sample()));
   }
 
-  Future<void> stop() async {
+  /// Ends the measuring at once, leaving everything native to [stop].
+  void halt() {
     _run++;
     _timer?.cancel();
     _timer = null;
+  }
+
+  Future<void> stop() async {
+    halt();
     _lastRemoteAt = null;
     _lastStatsAt = null;
     _lastRemote.clear();
@@ -461,6 +466,7 @@ class AudioLevelSampler {
   Future<void> _sampleRemotes() async {
     final room = _room;
     if (room == null) return;
+    final run = _run;
 
     final audible = <String>{};
     final seen = <String>{};
@@ -493,10 +499,10 @@ class AudioLevelSampler {
       }
     }
 
-    // Runs beside the microphone tick rather than inside it, so a `stop` can
+    // Runs beside the microphone tick rather than inside it, so a `halt` can
     // land during the awaits above. Reporting after it would light rings in a
     // call that has already ended.
-    if (!identical(_room, room)) return;
+    if (run != _run) return;
 
     _lastRemote.removeWhere((key, _) => !seen.contains(key));
     onAudible(audible);
