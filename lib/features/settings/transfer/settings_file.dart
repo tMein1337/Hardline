@@ -329,15 +329,13 @@ String _localisedMedia(
 
 String _localisedBackgrounds(String value, Object? before) {
   final read = ChatBackgrounds.fromJson(_readMap(value));
-  final known = ChatBackgrounds.fromJson(_readMap(before)).images;
-  final refused = [
+  final known = ChatBackgrounds.fromJson(_readMap(before)).images.toSet();
+  final refused = {
     for (final path in read.images)
       if (!isLocalPath(path) && !known.contains(path)) path,
-  ];
+  };
   if (refused.isEmpty) return value;
-  return jsonEncode(
-    refused.fold(read, (all, path) => all.withoutImage(path)).toJson(),
-  );
+  return jsonEncode(read.withoutImages(refused).toJson());
 }
 
 /// The object [stored] holds as JSON, or null.
