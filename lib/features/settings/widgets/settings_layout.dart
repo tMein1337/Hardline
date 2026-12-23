@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import '../../common/app_tooltip.dart';
+import '../../common/measure_size.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../../phone/phone_layout.dart';
 
 import '../../../theme/theme_context.dart';
@@ -19,6 +23,8 @@ class SettingsPane extends StatelessWidget {
     this.description,
     this.floatingDescription = true,
     this.aside,
+    this.pinAsideFrom,
+    this.pinnedCard,
     required this.children,
   });
 
@@ -34,6 +40,17 @@ class SettingsPane extends StatelessWidget {
   /// changes, or what goes with it. Sits under the main column when the
   /// window is too narrow for both.
   final Widget? aside;
+
+  /// The least height [aside] can shrink to. Where the pane has that, and the
+  /// two sit side by side, [aside] stays in view while the main column scrolls
+  /// past it. For a preview of something set far down the page.
+  ///
+  /// Null: [aside] scrolls along.
+  final double? pinAsideFrom;
+
+  /// What stands in for [aside] where the two columns do not fit: a card
+  /// under the title that stays at the top while the page scrolls.
+  final Widget? pinnedCard;
 
   final List<Widget> children;
 
@@ -51,6 +68,18 @@ class SettingsPane extends StatelessWidget {
   static bool fitsAside(double width) =>
       width >= floatingMainWidth + floatingColumnGap + 360 + 24;
 
+  /// Below this height a pinned card would cover too much of the page, so it
+  /// scrolls along instead.
+  static const _minPinHeight = 420.0;
+
+  /// The room a pinned aside or card keeps to the edges of the pane.
+  static const _pinMargin = 12.0;
+
+  /// The room a pinned card leaves for the Esc pill in the corner.
+  static const _escWidth = 100.0;
+
+  static const _headingGap = 22.0;
+
   @override
   Widget build(BuildContext context) {
     return _floating(context);
@@ -67,36 +96,43 @@ class SettingsPane extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = aside != null && fitsAside(constraints.maxWidth);
+        final heading = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: floatingMainWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: text.title.copyWith(
+                  fontSize: text.sized(26),
+                  fontWeight: FontWeight.w700,
+                  color: colors.textHeader,
+                ),
+              ),
+              if (description case final line?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  line,
+                  style: text.messageBody.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ],
+          ),
+        );
+        if (side && pinAsideFrom != null) {
+          return _pinned(context, heading, main, constraints.maxHeight);
+        }
+        if (!side) {
+          if (pinnedCard case final card?) {
+            return _pinnedCard(context, heading, main, card, constraints);
+          }
+        }
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 24, 12, 48),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: floatingMainWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: text.title.copyWith(
-                        fontSize: text.sized(26),
-                        fontWeight: FontWeight.w700,
-                        color: colors.textHeader,
-                      ),
-                    ),
-                    if (description case final line?) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        line,
-                        style: text.messageBody.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              heading,
               const SizedBox(height: 22),
               if (side)
                 Row(
@@ -136,6 +172,259 @@ class SettingsPane extends StatelessWidget {
       },
     );
   }
+
+  /// Two columns: [aside] stays, [main] scrolls.
+  Widget _pinned(
+    BuildContext context,
+    Widget heading,
+    Widget main,
+    double height,
+  ) {
+    final least = pinAsideFrom!;
+    final room = height - _headingGap - _pinMargin;
+    final pins = room >= least;
+    // Where it can, it also fits under the title, before anything is scrolled.
+    final underTitle = room - 24 - 40 * settingsTextScale(context);
+    final aside = Padding(
+      padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
+      child: Align(
+        alignment: Alignment.topLeft,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: floatingAsideWidth,
+            maxHeight: pins ? math.max(least, underTitle) : double.infinity,
+          ),
+          child: this.aside,
+        ),
+      ),
+    );
+    return _page(ReadingOrderTraversalPolicy(), [
+      _headingSliver(heading),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        sliver: SliverCrossAxisGroup(
+          slivers: [
+            SliverConstrainedCrossAxis(
+              maxExtent: floatingMainWidth + floatingColumnGap,
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    _headingGap,
+                    floatingColumnGap,
+                    48,
+                  ),
+                  child: main,
+                ),
+              ),
+            ),
+            _pinnedSliver(
+              pins ? _AlwaysRevealed(child: aside) : aside,
+              pins: pins,
+            ),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  /// One column: [card] stays at the top, [main] scrolls under it.
+  Widget _pinnedCard(
+    BuildContext context,
+    Widget heading,
+    Widget main,
+    Widget card,
+    BoxConstraints constraints,
+  ) {
+    final room =
+        constraints.maxWidth - 24 - (isPhoneLayout(context) ? 0 : _escWidth);
+    Widget column(Widget child, double width) => Align(
+      alignment: Alignment.topLeft,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width),
+        child: child,
+      ),
+    );
+    // By position alone, Tab would skip the card once fields have scrolled off
+    // above it.
+    Widget inOrder(double order, Widget child) => FocusTraversalOrder(
+      order: NumericFocusOrder(order),
+      child: FocusTraversalGroup(child: child),
+    );
+    return _page(OrderedTraversalPolicy(), [
+      _headingSliver(heading, gap: _headingGap - _pinMargin),
+      _PinnedCardSliver(
+        paneHeight: constraints.maxHeight,
+        child: Padding(
+          padding: const EdgeInsets.all(_pinMargin),
+          child: inOrder(1, column(card, math.min(room, floatingMainWidth))),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          12,
+          _headingGap - _pinMargin,
+          12,
+          48,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: inOrder(2, column(main, floatingMainWidth)),
+        ),
+      ),
+    ]);
+  }
+
+  /// The same widgets for both forms, so the page keeps its place when the
+  /// window is resized from one to the other.
+  static Widget _page(FocusTraversalPolicy policy, List<Widget> slivers) =>
+      FocusTraversalGroup(
+        policy: policy,
+        child: _FocusInView(child: CustomScrollView(slivers: slivers)),
+      );
+
+  static Widget _headingSliver(Widget heading, {double gap = 0}) =>
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(12, 24, 12, gap),
+        sliver: SliverToBoxAdapter(
+          child: Align(alignment: Alignment.topLeft, child: heading),
+        ),
+      );
+
+  static Widget _pinnedSliver(Widget child, {required bool pins}) => pins
+      ? PinnedHeaderSliver(child: child)
+      : SliverToBoxAdapter(child: child);
+}
+
+/// Scrolls to whatever in [child] gets the focus.
+///
+/// Tab only ever scrolls in its own direction. From something pinned, or round
+/// the end of the page, the next field can be the other way.
+class _FocusInView extends StatefulWidget {
+  const _FocusInView({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusInView> createState() => _FocusInViewState();
+}
+
+class _FocusInViewState extends State<_FocusInView> {
+  /// The last one focused in here. It gets the focus back when a dialog closes
+  /// or the window is active again, and the page may have been scrolled since.
+  FocusNode? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final node = FocusManager.instance.primaryFocus;
+    final context = node?.context;
+    if (node is FocusScopeNode || context == null || !context.mounted) return;
+    if (context.findAncestorStateOfType<_FocusInViewState>() != this) return;
+    if (node == _last) return;
+    _last = node;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(context, alignmentPolicy: policy);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Pins [child] while it leaves at least half of the pane to the page.
+class _PinnedCardSliver extends StatefulWidget {
+  const _PinnedCardSliver({required this.paneHeight, required this.child});
+
+  final double paneHeight;
+  final Widget child;
+
+  @override
+  State<_PinnedCardSliver> createState() => _PinnedCardSliverState();
+}
+
+class _PinnedCardSliverState extends State<_PinnedCardSliver> {
+  /// Zero until laid out once. The same pinned or not, so measuring settles.
+  double _height = 0;
+
+  @override
+  Widget build(BuildContext context) => SettingsPane._pinnedSliver(
+    MeasureSize(
+      onChange: (size) {
+        if (mounted) setState(() => _height = size.height);
+      },
+      child: widget.child,
+    ),
+    pins:
+        widget.paneHeight >= SettingsPane._minPinHeight &&
+        _height <= widget.paneHeight / 2,
+  );
+}
+
+/// How much larger than designed text is drawn here.
+double settingsTextScale(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(context.text.sized(100)) / 100;
+
+/// Keeps the page still when focus moves into [child], which is pinned and so
+/// in view already.
+///
+/// Inside a [SliverCrossAxisGroup] the page's viewport cannot tell, and would
+/// scroll to where the child sits when nothing is pinned.
+class _AlwaysRevealed extends SingleChildRenderObjectWidget {
+  const _AlwaysRevealed({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAlwaysRevealed(Scrollable.of(context).position);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlwaysRevealed renderObject,
+  ) => renderObject.position = Scrollable.of(context).position;
+}
+
+class _RenderAlwaysRevealed extends RenderProxyBox
+    implements RenderAbstractViewport {
+  _RenderAlwaysRevealed(this.position);
+
+  ScrollPosition position;
+
+  @override
+  RevealedOffset getOffsetToReveal(
+    RenderObject target,
+    double alignment, {
+    Rect? rect,
+    Axis? axis,
+  }) => RevealedOffset(
+    offset: position.pixels,
+    rect: MatrixUtils.transformRect(
+      target.getTransformTo(this),
+      rect ?? target.paintBounds,
+    ),
+  );
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {}
 }
 
 /// Small caps label above a run of related settings.

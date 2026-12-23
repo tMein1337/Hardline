@@ -119,7 +119,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('This proxy'));
+    await tester.tap(find.text('Custom proxy'));
     await tester.pump();
     await tester.enterText(
       find.byKey(const Key('settings_proxy_field')),

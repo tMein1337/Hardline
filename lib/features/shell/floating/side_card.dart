@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -86,7 +88,7 @@ class SideCard extends ConsumerWidget {
       );
     }
     // The call on the stage: its chat can sit here.
-    final offersChat = !second && ref.watch(callOnStageProvider);
+    final offersChat = !second && ref.watch(sideChatOfferedProvider);
     final chat = offersChat && ref.watch(sideChatShownProvider);
 
     // Home's overview has no room for the tabs to be about: the people you
@@ -500,6 +502,7 @@ class _PinnedTab extends ConsumerWidget {
     return PinnedMessagesList(
       key: ValueKey(roomId),
       roomId: roomId,
+      shortBelow: 300 * math.max(1, context.text.scale),
       // In the phone's sheet the chat is under it: the sheet goes, so the
       // message jumped to can be seen.
       onJump: PhoneSheetScope.inSheet(context)
@@ -528,13 +531,18 @@ class _ActivityTab extends ConsumerWidget {
     final voice = ref.watch(followedVoiceActivityProvider).items;
     final messages = ref.watch(followedMessagesProvider).items;
     if (voice.isEmpty && messages.isEmpty) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _TabHint(l10n.followPeopleSeeHere),
-          SizedBox(height: 8),
-          AddPeopleButton(),
-        ],
+      // Scrolls where the card is dragged too short for it.
+      return Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _TabHint(l10n.followPeopleSeeHere),
+              SizedBox(height: 8),
+              AddPeopleButton(),
+            ],
+          ),
+        ),
       );
     }
     return ListView(
@@ -589,9 +597,10 @@ class _FollowingPanel extends ConsumerWidget {
         ),
         Expanded(
           child: people.isEmpty
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [_TabHint(l10n.followPeopleSeeHereWhere)],
+              ? Center(
+                  child: SingleChildScrollView(
+                    child: _TabHint(l10n.followPeopleSeeHereWhere),
+                  ),
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),

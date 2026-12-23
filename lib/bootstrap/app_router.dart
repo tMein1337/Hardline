@@ -33,7 +33,7 @@ class AppRouter extends ConsumerWidget {
     // An account switch replaces the client under everything below, so the
     // shell is taken down for the duration rather than left to rebuild against
     // a client that is being disposed.
-    if (accounts.busy) {
+    if (accounts.swapping) {
       return AppSplash(message: accounts.message ?? l10n.switchingAccount);
     }
 
@@ -45,7 +45,7 @@ class AppRouter extends ConsumerWidget {
       );
     }
 
-    return bootstrap.when(
+    final view = bootstrap.when(
       loading: () => AppSplash(message: l10n.restoringSession),
       error: (error, _) => AppErrorView(
         title: l10n.couldNotStart,
@@ -55,6 +55,14 @@ class AppRouter extends ConsumerWidget {
       data: (_) => ref.watch(isLoggedInProvider)
           ? const HomeShell()
           : const LoginScreen(),
+    );
+    // Whatever keeps the account keeps the shell, with what is being written.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(excluding: accounts.busy, child: view),
+        if (accounts.busy) AppSplash(message: accounts.message),
+      ],
     );
   }
 }

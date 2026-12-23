@@ -21,6 +21,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/short_space.dart';
 import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../attachments/attachment_kind.dart';
@@ -51,13 +52,22 @@ const kUnpinUndoTime = Duration(seconds: 5);
 /// to its message; whoever may change the pins can unpin one, with a moment to
 /// take it back, or all of them after a question.
 class PinnedMessagesList extends ConsumerStatefulWidget {
-  const PinnedMessagesList({super.key, required this.roomId, this.onJump});
+  const PinnedMessagesList({
+    super.key,
+    required this.roomId,
+    this.onJump,
+    this.shortBelow,
+  });
 
   final String roomId;
 
   /// Called after an entry has asked the chat to jump. The card at the
   /// pointer closes itself here; the side card stays.
   final VoidCallback? onJump;
+
+  /// In less height than this, as in a short side card, everything above the
+  /// footers scrolls with the pins. Null: never.
+  final double? shortBelow;
 
   @override
   ConsumerState<PinnedMessagesList> createState() => _PinnedMessagesListState();
@@ -77,6 +87,10 @@ class _Undo {
 
 class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
   final _search = TextEditingController();
+
+  /// Keeps the search field, and so the keyboard, as the head moves in and out
+  /// of the scrolling part: the keyboard itself can make the list short.
+  final _head = GlobalKey();
   final Set<String> _expanded = {};
   _Undo? _undo;
   Timer? _undoTimer;
@@ -335,190 +349,233 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
               if (_matches(controller.knownEvent(id), query)) id,
           ];
 
-    return Column(
-      key: const Key('pinned_list'),
-      // As small as the pins need at the pointer; the side card stretches it.
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 6, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  count == 0
-                      ? l10n.pinnedMessages
-                      : count == 1
-                      ? l10n.pinnedMessage2
-                      : l10n.idscountPinnedMessages(count),
-                  style: context.text.channelNameActive.copyWith(
-                    color: colors.textHeader,
-                    fontWeight: FontWeight.w600,
-                  ),
+    final head = [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                count == 0
+                    ? l10n.pinnedMessages
+                    : count == 1
+                    ? l10n.pinnedMessage2
+                    : l10n.idscountPinnedMessages(count),
+                style: context.text.channelNameActive.copyWith(
+                  color: colors.textHeader,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              if (pins.canEdit && count > 1)
-                Builder(
-                  builder: (anchor) => _SmallIconButton(
-                    key: const Key('pinned_list_more'),
-                    icon: Icons.more_horiz,
-                    tooltip: l10n.more,
-                    onTap: () => showContextCard<void>(
-                      anchor,
-                      width: 200,
-                      builder: (_) => ContextMenuCard(
-                        actions: [
-                          CardAction(
-                            key: const Key('pinned_unpin_all'),
-                            label: l10n.unpinAllEllipsis,
-                            icon: Icons.push_pin_outlined,
-                            danger: true,
-                            onTap: () => setState(() => _confirmAll = true),
-                          ),
-                        ],
-                      ),
+            ),
+            if (pins.canEdit && count > 1)
+              Builder(
+                builder: (anchor) => _SmallIconButton(
+                  key: const Key('pinned_list_more'),
+                  icon: Icons.more_horiz,
+                  tooltip: l10n.more,
+                  onTap: () => showContextCard<void>(
+                    anchor,
+                    width: 200,
+                    builder: (_) => ContextMenuCard(
+                      actions: [
+                        CardAction(
+                          key: const Key('pinned_unpin_all'),
+                          label: l10n.unpinAllEllipsis,
+                          icon: Icons.push_pin_outlined,
+                          danger: true,
+                          onTap: () => setState(() => _confirmAll = true),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+              ),
+          ],
+        ),
+      ),
+      if (count > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+          child: Text(l10n.pinnedListHint, style: context.text.timestamp),
+        ),
+      if (searching)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: TextField(
+            key: const Key('pinned_search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            style: context.text.subtitle,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: l10n.searchPinnedMessages,
+              prefixIcon: const Icon(Icons.search, size: 16),
+            ),
+          ),
+        ),
+    ];
+    final empty = count == 0
+        ? _Empty(canEdit: pins.canEdit)
+        : shown.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              l10n.noPinnedMessageContains(_search.text.trim()),
+              textAlign: TextAlign.center,
+              style: context.text.subtitle,
+            ),
+          )
+        : null;
+    const padding = EdgeInsets.fromLTRB(6, 0, 6, 8);
+    Widget gap(BuildContext context, int index) => const SizedBox(height: 6);
+    Widget entry(BuildContext context, int index) {
+      final id = shown[index];
+      return PinnedEntry(
+        key: ValueKey(id),
+        roomId: widget.roomId,
+        eventId: id,
+        expanded: _expanded.contains(id),
+        onToggleExpanded: () => setState(() {
+          if (!_expanded.remove(id)) _expanded.add(id);
+        }),
+        onJump: (event) => _jump(id, event),
+        onUnpin: pins.canEdit ? () => _unpin(id) : null,
+      );
+    }
+
+    final footers = [
+      if (!pins.canEdit && count > 0)
+        _Footer(
+          key: const Key('pinned_read_only'),
+          child: Row(
+            children: [
+              Icon(Icons.lock_outline, size: 14, color: colors.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.onlyModeratorsCanPin,
+                  style: context.text.timestamp,
+                ),
+              ),
             ],
           ),
         ),
-        if (count > 0)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-            child: Text(l10n.pinnedListHint, style: context.text.timestamp),
-          ),
-        if (searching)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: TextField(
-              key: const Key('pinned_search'),
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              style: context.text.subtitle,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.searchPinnedMessages,
-                prefixIcon: const Icon(Icons.search, size: 16),
+      if (_confirmAll && count > 0)
+        _Footer(
+          key: const Key('pinned_confirm_all'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.unpinAllCountMessages(count),
+                style: context.text.channelNameActive.copyWith(
+                  color: colors.textHeader,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ),
-        Flexible(
-          child: count == 0
-              ? _Empty(canEdit: pins.canEdit)
-              : shown.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    l10n.noPinnedMessageContains(_search.text.trim()),
-                    textAlign: TextAlign.center,
-                    style: context.text.subtitle,
-                  ),
-                )
-              : ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                  itemCount: shown.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (context, index) {
-                    final id = shown[index];
-                    return PinnedEntry(
-                      key: ValueKey(id),
-                      roomId: widget.roomId,
-                      eventId: id,
-                      expanded: _expanded.contains(id),
-                      onToggleExpanded: () => setState(() {
-                        if (!_expanded.remove(id)) _expanded.add(id);
-                      }),
-                      onJump: (event) => _jump(id, event),
-                      onUnpin: pins.canEdit ? () => _unpin(id) : null,
-                    );
-                  },
-                ),
-        ),
-        if (!pins.canEdit && count > 0)
-          _Footer(
-            key: const Key('pinned_read_only'),
-            child: Row(
-              children: [
-                Icon(Icons.lock_outline, size: 14, color: colors.textMuted),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.onlyModeratorsCanPin,
-                    style: context.text.timestamp,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (_confirmAll && count > 0)
-          _Footer(
-            key: const Key('pinned_confirm_all'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.unpinAllCountMessages(count),
-                  style: context.text.channelNameActive.copyWith(
-                    color: colors.textHeader,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(l10n.unpinAllExplain, style: context.text.timestamp),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      key: const Key('pinned_confirm_cancel'),
-                      onPressed: () => setState(() => _confirmAll = false),
-                      child: Text(l10n.cancel),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      key: const Key('pinned_confirm_unpin_all'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colors.danger,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: _unpinningAll ? null : _unpinAll,
-                      child: Text(l10n.unpinAll),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        if (_undo case final undo?)
-          _Footer(
-            key: const Key('pinned_undo'),
-            child: Semantics(
-              liveRegion: true,
-              child: Row(
+              const SizedBox(height: 4),
+              Text(l10n.unpinAllExplain, style: context.text.timestamp),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: Text(
-                      undo.all
-                          ? l10n.allPinsRemovedForEveryone
-                          : l10n.unpinnedForEveryone,
-                      style: context.text.subtitle.copyWith(
-                        color: colors.textHeader,
-                      ),
-                    ),
-                  ),
                   TextButton(
-                    key: const Key('pinned_undo_button'),
-                    onPressed: _takeBack,
-                    child: Text(l10n.undo),
+                    key: const Key('pinned_confirm_cancel'),
+                    onPressed: () => setState(() => _confirmAll = false),
+                    child: Text(l10n.cancel),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('pinned_confirm_unpin_all'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.danger,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _unpinningAll ? null : _unpinAll,
+                    child: Text(l10n.unpinAll),
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      if (_undo case final undo?)
+        _Footer(
+          key: const Key('pinned_undo'),
+          child: Semantics(
+            liveRegion: true,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    undo.all
+                        ? l10n.allPinsRemovedForEveryone
+                        : l10n.unpinnedForEveryone,
+                    style: context.text.subtitle.copyWith(
+                      color: colors.textHeader,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('pinned_undo_button'),
+                  onPressed: _takeBack,
+                  child: Text(l10n.undo),
+                ),
+              ],
             ),
           ),
-      ],
+        ),
+    ];
+    final headColumn = Column(
+      key: _head,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: head,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final short = constraints.maxHeight < (widget.shortBelow ?? 0);
+        return MessagesAndComposer(
+          key: const Key('pinned_list'),
+          // As small as the pins need at the pointer; the side card
+          // stretches it.
+          shrink: true,
+          messages: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!short) headColumn,
+              Flexible(
+                key: const ValueKey('pins'),
+                child: CustomScrollView(
+                  primary: false,
+                  shrinkWrap: true,
+                  slivers: [
+                    if (short) SliverToBoxAdapter(child: headColumn),
+                    if (empty != null)
+                      SliverToBoxAdapter(child: empty)
+                    else
+                      SliverPadding(
+                        padding: padding,
+                        sliver: SliverList.separated(
+                          itemCount: shown.length,
+                          separatorBuilder: gap,
+                          itemBuilder: entry,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          composer: ShortSpaceScroll(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: footers,
+            ),
+          ),
+        );
+      },
     );
   }
 }

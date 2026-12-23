@@ -479,6 +479,15 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     final keyUser = MatrixRtcMembership.userIdFromStateKey(entry.key);
     if (keyUser != null && keyUser != sender) continue;
 
+    // Somebody who left the room, or was removed, can no longer withdraw
+    // their membership, so it would stand until it expires. Only a known
+    // departure counts: members are loaded lazily, and one this client has
+    // not seen yet is no proof of anything.
+    final standing = room
+        .getState(EventTypes.RoomMember, sender)
+        ?.content['membership'];
+    if (standing == 'leave' || standing == 'ban') continue;
+
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
       userId: sender,

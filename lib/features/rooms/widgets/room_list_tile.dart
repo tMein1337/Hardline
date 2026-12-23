@@ -41,12 +41,8 @@ class RoomListTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Joins the call, when the setting for it is on.
-  ///
-  /// Null otherwise, and that is load-bearing rather than tidy: a
-  /// `GestureDetector` holding both gestures delays every single tap by the
-  /// double-tap timeout, so passing a handler unconditionally would make
-  /// switching rooms feel slow for everybody who never asked for this.
+  /// Joins the call, when the setting for it is on and one is running
+  /// (`joinOnDoubleClick`). The first click still opens the room at once.
   final VoidCallback? onDoubleTap;
 
   /// Whether this direct chat is pinned to the spaces dock: a small pin says
@@ -159,18 +155,7 @@ class RoomListTile extends StatelessWidget {
                 ] else if (room.markedUnread) ...[
                   // Marked unread by hand: nothing to count, so a dot.
                   const SizedBox(width: 6),
-                  AppTooltip(
-                    message: l10n.markedUnread,
-                    child: Container(
-                      key: Key('room_marked_unread_${room.id}'),
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: colors.unreadBadge,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
+                  MarkedUnreadDot(key: Key('room_marked_unread_${room.id}')),
                 ],
               ],
             ),

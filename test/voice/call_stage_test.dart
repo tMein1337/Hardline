@@ -9,6 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_insert.dart';
+import 'package:hardline/features/people/person_cards.dart';
+import 'package:hardline/features/shell/chat_windows.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/call_view_prefs.dart';
 import 'package:hardline/features/voice/call_view_provider.dart';
@@ -56,6 +63,23 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool deafened = false;
 
   bool left = false;
+
+  void leaves(String name) {
+    participants = [
+      for (final p in participants)
+        if (p.displayName != name) p,
+    ];
+    notifyListeners();
+  }
+
+  @override
+  CallStatus get status => CallStatus.connected;
+
+  @override
+  String? get errorDetail => null;
+
+  @override
+  List<LocalShare> get shares => const [];
 
   @override
   bool isInCallFor(String roomId) => roomId == _room;
@@ -125,6 +149,20 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Chat windows that are there from the start.
+class _Windows extends ChatWindows {
+  _Windows(this.entries);
+
+  final List<ChatWindowEntry> entries;
+  final shown = <int>[];
+
+  @override
+  List<ChatWindowEntry> build() => entries;
+
+  @override
+  void show(int viewId) => shown.add(viewId);
 }
 
 /// Never drawn: the tile menu only asks whether a feed is a screen.
@@ -352,6 +390,23 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
+    testWidgets('lets the background behind it show around the tiles', (
+      tester,
+    ) async {
+      await pump(tester);
+      final stage = tester.getRect(find.byType(CallStage));
+      final fills = find.descendant(
+        of: find.byType(CallStage),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color.a == 1,
+        ),
+      );
+      for (final fill in fills.evaluate()) {
+        expect(tester.getRect(find.byWidget(fill.widget)), isNot(stage));
+      }
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('the top bar shows the ping once there is one', (tester) async {
       await pump(
         tester,
@@ -404,7 +459,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('the bars go when the mouse rests, if the tiles gain', (
+    testWidgets('both bars come and go with the mouse, if tiles gain', (
       tester,
     ) async {
       // Wide and low: the tiles are bound by the height.
@@ -424,11 +479,16 @@ void main() {
           )
           .opacity;
       expect(opacity('call_top_bar'), 1);
-      // Away from the bottom, the control bar is not wanted.
+      expect(opacity('call_control_bar'), 1);
+
+      await tester.pump(kBarRest + const Duration(milliseconds: 100));
+      expect(opacity('call_top_bar'), 0);
       expect(opacity('call_control_bar'), 0);
 
-      await mouse.moveTo(const Offset(1500, 560));
+      // Any move brings both back, also far from the bottom.
+      await mouse.moveTo(const Offset(1500, 100));
       await tester.pump();
+      expect(opacity('call_top_bar'), 1);
       expect(opacity('call_control_bar'), 1);
 
       await tester.pump(kBarRest + const Duration(milliseconds: 100));
@@ -511,6 +571,171 @@ void main() {
       // The camera still has its layers.
       await show(tester, call, CallTile(person: lena));
       expect(find.byKey(const Key('tile_limit_p720')), findsOneWidget);
+    });
+  });
+
+  // The call covers the chat, so there used to be no composer to type into.
+  group('Mention on a profile card during a call', () {
+    const lena = PersonRef(userId: '@lena:example.org', displayName: 'lena');
+    late ProviderContainer container;
+    late _Call call;
+
+    Future<void> pump(
+      WidgetTester tester, {
+      List<ChatWindowEntry> windows = const [],
+    }) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final client = FakeMatrixClient()
+        ..addRoom(_room, name: 'Lounge', members: [lena.userId]);
+      call = _Call([person('lena'), person('me', local: true)]);
+      container = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+          callControllerProvider.overrideWithValue(call),
+          if (windows.isNotEmpty)
+            chatWindowsProvider.overrideWith(() => _Windows(windows)),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      container
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kOtherRoomsId, roomId: _room);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            // The test font is far wider than the real one.
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(0.6)),
+              child: child!,
+            ),
+            home: const Scaffold(body: FloatingShell(layout: AppLayout.simple)),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> mention(WidgetTester tester) async {
+      showProfileCard(tester.element(find.byType(CallStage)), lena);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const Key('profile_mention')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    /// Lets the timers of the call and of the typing notice run out.
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      await tester.pump(const Duration(minutes: 1));
+    }
+
+    TextField composer(WidgetTester tester) =>
+        tester.widget<TextField>(find.byKey(const Key('composer_field')));
+
+    for (final open in [false, true]) {
+      testWidgets(
+        'opens the chat beside the call, side card ${open ? 'open' : 'closed'}',
+        (tester) async {
+          await pump(tester);
+          await container
+              .read(shellPrefsProvider.notifier)
+              .setSideCard(open: open);
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byKey(const Key('side_chat')), findsNothing);
+
+          await mention(tester);
+          expect(find.byType(CallStage), findsOneWidget);
+          expect(container.read(sideCardShownProvider), isTrue);
+          expect(find.byKey(const Key('side_chat')), findsOneWidget);
+          expect(composer(tester).controller!.text, '@lena ');
+          expect(composer(tester).focusNode!.hasFocus, isTrue);
+
+          // The chat is there already: typed in once more, not twice.
+          await mention(tester);
+          expect(composer(tester).controller!.text, '@lena @lena ');
+
+          // Closed and opened again, the chat does not repeat the mention.
+          container.read(sideChatShownProvider.notifier).set(false);
+          await tester.pump(const Duration(seconds: 1));
+          container.read(sideChatShownProvider.notifier).set(true);
+          await tester.pump(const Duration(seconds: 1));
+          expect(composer(tester).controller!.text, '@lena @lena ');
+          await close(tester);
+        },
+      );
+    }
+
+    testWidgets('shows the chat in place of the call without a side card', (
+      tester,
+    ) async {
+      await pump(tester);
+      // The side card holds the call itself.
+      container.read(callInSideCardProvider.notifier).move();
+      container.read(timelinePreferredProvider.notifier).showCall();
+      await tester.pump(const Duration(seconds: 1));
+
+      await mention(tester);
+      expect(find.byType(CallStage), findsNothing);
+      expect(composer(tester).controller!.text, '@lena ');
+      await close(tester);
+    });
+
+    testWidgets('works though the tile it was opened from is gone', (
+      tester,
+    ) async {
+      await pump(tester);
+      final tile = find.descendant(
+        of: find.byType(CallStage),
+        matching: find.text('lena'),
+      );
+      showProfileCard(tester.element(tile), lena);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      call.leaves('lena');
+      await tester.pump();
+      expect(tile, findsNothing);
+
+      await tester.tap(find.byKey(const Key('profile_mention')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('side_chat')), findsOneWidget);
+      expect(composer(tester).controller!.text, '@lena ');
+      await close(tester);
+    });
+
+    testWidgets('brings the window forward that has the chat', (tester) async {
+      await pump(
+        tester,
+        // Minimised: the call is on no stage that can be seen.
+        windows: [
+          const ChatWindowEntry(viewId: 7, roomId: _room, visible: false),
+        ],
+      );
+      expect(find.byType(CallStage), findsNothing);
+      showProfileCard(tester.element(find.byType(FloatingShell)), lena);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const Key('profile_mention')));
+      await tester.pump();
+
+      final windows = container.read(chatWindowsProvider.notifier) as _Windows;
+      expect(windows.shown, [7]);
+      expect(container.read(timelinePreferredProvider), isTrue);
+      expect(container.read(composerInsertProvider)?.text, '@lena');
+      await tester.pump(const Duration(seconds: 1));
+      await close(tester);
     });
   });
 }

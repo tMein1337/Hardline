@@ -211,6 +211,60 @@ void main() {
     expect(client.getRoomById(_room)!.markedUnread, isFalse);
   });
 
+  testWidgets('marking unread comes first in the menu of a room', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    final first = tester.widget<ContextMenuRow>(
+      find.byType(ContextMenuRow).first,
+    );
+    expect(first.action.key, const Key('room_menu_unread'));
+    expect(
+      tester.getTopLeft(find.byKey(const Key('room_menu_unread'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('room_menu_notify'))).dy),
+    );
+  });
+
+  testWidgets('marking unread comes first in the menu of a direct chat', (
+    tester,
+  ) async {
+    Future<void> open() async {
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pumpAndSettle();
+    }
+
+    Key? first() => tester
+        .widget<ContextMenuRow>(find.byType(ContextMenuRow).first)
+        .action
+        .key;
+
+    await pump(
+      tester,
+      (_) => opener(
+        (context) => UserContextMenu.show(
+          context,
+          userId: _alice,
+          displayName: 'Alice',
+          roomId: _room,
+        ),
+      ),
+    );
+    await open();
+    expect(first(), const Key('room_menu_unread'));
+    await tester.tap(find.byKey(const Key('room_menu_unread')));
+    await tester.pumpAndSettle();
+    expect(client.getRoomById(_room)!.markedUnread, isTrue);
+
+    await open();
+    expect(first(), const Key('room_menu_read'));
+    expect(find.byKey(const Key('room_menu_unread')), findsNothing);
+  });
+
   testWidgets('a room menu sets the notification level in place', (
     tester,
   ) async {
