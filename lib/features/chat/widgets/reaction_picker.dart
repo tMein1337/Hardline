@@ -13,9 +13,13 @@ const _pickerWidth = 372.0;
 
 /// Opens the picker next to [anchor] (in global coordinates) and returns the
 /// chosen reaction, or null if it was dismissed.
+///
+/// [atCorner] puts the picker's own corner on [anchor], as a context card
+/// does at the mouse, instead of lining it up below.
 Future<String?> showReactionPicker(
   BuildContext context, {
   required Rect anchor,
+  bool atCorner = false,
 }) {
   // A phone has no anchor worth opening beside: the picker is a sheet.
   if (isPhoneLayout(context)) {
@@ -29,7 +33,7 @@ Future<String?> showReactionPicker(
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 90),
     pageBuilder: (dialogContext, _, _) => CustomSingleChildLayout(
-      delegate: _BesideAnchor(anchor.shift(-origin)),
+      delegate: _BesideAnchor(anchor.shift(-origin), atCorner: atCorner),
       child: _picker(dialogContext),
     ),
     transitionBuilder: (context, animation, _, child) =>
@@ -41,11 +45,13 @@ Widget _picker(BuildContext context) =>
     EmojiPicker.reaction(onReact: (key) => Navigator.of(context).pop(key));
 
 /// Places the picker below [anchor] when it fits and above it otherwise,
-/// right-aligned with it, and never off the window.
+/// right-aligned with it, and never off the window. With [atCorner] it starts
+/// on [anchor], or ends there where the window has no room.
 class _BesideAnchor extends SingleChildLayoutDelegate {
-  const _BesideAnchor(this.anchor);
+  const _BesideAnchor(this.anchor, {required this.atCorner});
 
   final Rect anchor;
+  final bool atCorner;
 
   static const _margin = 8.0;
 
@@ -61,11 +67,14 @@ class _BesideAnchor extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size child) {
-    final below = anchor.bottom + 4;
+    final gap = atCorner ? 0.0 : 4.0;
+    final below = anchor.bottom + gap;
     final top = below + child.height + _margin <= size.height
         ? below
-        : anchor.top - child.height - 4;
-    final left = anchor.right - child.width;
+        : anchor.top - child.height - gap;
+    final left = atCorner && anchor.left + child.width + _margin <= size.width
+        ? anchor.left
+        : anchor.right - child.width;
     return Offset(
       left.clamp(_margin, size.width - child.width - _margin),
       top.clamp(_margin, size.height - child.height - _margin),
@@ -74,5 +83,5 @@ class _BesideAnchor extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_BesideAnchor oldDelegate) =>
-      anchor != oldDelegate.anchor;
+      anchor != oldDelegate.anchor || atCorner != oldDelegate.atCorner;
 }
