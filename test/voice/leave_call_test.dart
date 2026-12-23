@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
+import 'package:hardline/features/voice/departed_member_check.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
@@ -35,6 +36,23 @@ class _SlowClient extends FakeMatrixClient {
     writes.add(gate);
     await gate.future;
     return super.setRoomStateWithKey(roomId, eventType, stateKey, body);
+  }
+}
+
+/// Answers every question about a member with [answer].
+class _Members extends FakeMatrixClient {
+  String answer = 'ban';
+  int asked = 0;
+
+  @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    Format? format,
+  }) async {
+    asked++;
+    return {'membership': answer};
   }
 }
 
@@ -115,60 +133,68 @@ void main() {
     }
   });
 
-  group('a departure this client knows of', () {
-    final start = DateTime.now().subtract(const Duration(minutes: 10));
-    late FakeMatrixClient client;
+  group('somebody who left with a call membership', () {
+    late _Members client;
     late Room room;
 
-    Event event(
-      String type,
-      Map<String, Object?> content,
-      String stateKey,
-      int minute,
-    ) => Event(
-      type: type,
-      content: content,
-      senderId: _bob,
-      stateKey: stateKey,
-      eventId: '\$$type$minute',
-      originServerTs: start.add(Duration(minutes: minute)),
-      room: room,
+    void member(String membership) => client.state(
+      _a,
+      EventTypes.RoomMember,
+      {'membership': membership},
+      stateKey: _bob,
+      sender: _bob,
     );
-    Event inCall(int minute) => event(
-      kCallMemberEventType,
-      {'application': kCallApplication, 'device_id': 'B'},
-      MatrixRtcMembership.stateKeyFor(userId: _bob, deviceId: 'B'),
-      minute,
-    );
-    Event member(String membership, int minute) =>
-        event(EventTypes.RoomMember, {'membership': membership}, _bob, minute);
 
     setUp(() {
-      client = FakeMatrixClient();
+      client = _Members();
       room = client.addRoom(_a, members: [_bob]);
+      client.state(
+        _a,
+        kCallMemberEventType,
+        {
+          'application': kCallApplication,
+          'device_id': 'B',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+        },
+        stateKey: MatrixRtcMembership.stateKeyFor(userId: _bob, deviceId: 'B'),
+        sender: _bob,
+      );
     });
 
-    test('ends a call membership from before it', () {
-      room
-        ..setState(inCall(1))
-        ..setState(member('leave', 2));
+    test('is not back in the call by being invited', () {
+      member('invite');
       expect(liveMembershipsOf(room), isEmpty);
     });
 
-    // A gap in the sync can leave the rejoin out; see `liveMembershipsOf`.
-    test('does not end one from after it', () {
-      room
-        ..setState(member('leave', 1))
-        ..setState(inCall(2));
+    test('is shown again once the server says they returned', () async {
+      member('leave');
+      expect(liveMembershipsOf(room), isEmpty);
+
+      client.answer = 'join';
+      DepartedMemberCheck(client).check();
+      await _settle();
       expect(liveMembershipsOf(room), hasLength(1));
     });
 
-    test('is news to the call only from somebody in it', () {
-      expect(affectsCallMemberships(room, member('leave', 1)), isFalse);
-      room.setState(inCall(2));
-      expect(affectsCallMemberships(room, inCall(2)), isTrue);
-      expect(affectsCallMemberships(room, member('leave', 3)), isTrue);
-      expect(affectsCallMemberships(room, member('join', 3)), isFalse);
+    test('stays out if the server says so, and is asked about once', () async {
+      member('ban');
+      final check = DepartedMemberCheck(client)..check();
+      await _settle();
+      check.check();
+      await _settle();
+      expect(liveMembershipsOf(room), isEmpty);
+      expect(client.asked, 1);
+    });
+
+    test('is news to the call, others are not', () {
+      StrippedStateEvent of(String userId) => StrippedStateEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'join'},
+        senderId: userId,
+        stateKey: userId,
+      );
+      expect(affectsCallMemberships(room, of(_bob)), isTrue);
+      expect(affectsCallMemberships(room, of('@eve:example.org')), isFalse);
     });
   });
 

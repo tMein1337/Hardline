@@ -480,13 +480,8 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     if (keyUser != null && keyUser != sender) continue;
 
     // Somebody who left the room, or was removed, can no longer withdraw
-    // their membership, so it would stand until it expires. Only a known
-    // departure counts: members are loaded lazily, and one this client has
-    // not seen yet is no proof of anything.
-    // Nor does one from before the call membership: only somebody in the room
-    // can send that, so they came back and this client missed it.
-    final member = room.getState(EventTypes.RoomMember, sender);
-    if (_isDeparture(member) && !_isNewer(entry.value, than: member!)) continue;
+    // their membership, so it would stand until it expires.
+    if (!isInRoom(room, sender)) continue;
 
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
@@ -503,23 +498,27 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
   return result;
 }
 
-bool _isDeparture(StrippedStateEvent? member) =>
-    const {'leave', 'ban'}.contains(member?.content['membership']);
-
-/// Whether both events carry a time and [event]'s is the later one.
-bool _isNewer(StrippedStateEvent event, {required StrippedStateEvent than}) =>
-    event is Event &&
-    than is Event &&
-    event.originServerTs.isAfter(than.originServerTs);
+/// Whether [userId] is in [room], as far as this client knows.
+///
+/// Members are loaded lazily, and one this client has not seen yet is no proof
+/// of anything, so they count as in it. A departure it wrongly still holds is
+/// put right by `DepartedMemberCheck`.
+bool isInRoom(Room room, String userId) {
+  final membership = room
+      .getState(EventTypes.RoomMember, userId)
+      ?.content['membership'];
+  return membership == null || membership == 'join';
+}
 
 /// Whether the arrival of [state] can change who is in [room]'s call.
 ///
-/// A call membership can, and so can somebody in the call leaving the room.
-/// No other member event does: a busy room has plenty, and each one passed on
-/// would put off sending the media key to whoever just joined.
+/// A call membership can, and so can somebody with one leaving the room or
+/// coming back. Nobody else's member event does: a busy room has plenty, and
+/// each one passed on would put off sending the media key to whoever just
+/// joined.
 bool affectsCallMemberships(Room room, StrippedStateEvent state) {
   if (state.type == kCallMemberEventType) return true;
-  if (state.type != EventTypes.RoomMember || !_isDeparture(state)) return false;
+  if (state.type != EventTypes.RoomMember) return false;
   return room.states[kCallMemberEventType]?.values.any(
         (call) => call.senderId == state.stateKey && call.content.isNotEmpty,
       ) ??

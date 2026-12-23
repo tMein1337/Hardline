@@ -881,8 +881,10 @@ class LiveKitCallController extends ChangeNotifier {
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
     // nobody is connected.
-    // Measuring ends here too, or its next tick would light them again.
+    // Measuring ends here too, or its next tick would light them again, and
+    // our own last level with it.
     _levels.halt();
+    if (!_disposed) micLevel.value = const MicLevel.none();
     _audible = const {};
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();
 
@@ -895,32 +897,15 @@ class LiveKitCallController extends ChangeNotifier {
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
     delayedLeave?.dispose();
-    var cleared = true;
     if (matrixRoomId != null) {
       final withdrawal = _clearMembership(matrixRoomId);
+      unawaited(_disarmAfter(withdrawal, delayedLeave));
       try {
         await withdrawal.timeout(_clearMembershipTimeout);
-      } on TimeoutException {
-        cleared = false;
-        debugPrint('[voice] clearing membership takes long; going on');
-        unawaited(
-          _finishLateWithdrawal(withdrawal, matrixRoomId, delayedLeave),
-        );
       } catch (error, stack) {
-        cleared = false;
         debugPrint('[voice] clearing membership failed: $error\n$stack');
       }
       timer?.step('clearing the membership');
-    }
-    if (delayedLeave != null && cleared) {
-      try {
-        await delayedLeave.disarm();
-      } catch (error, stack) {
-        debugPrint(
-          '[voice] disarming the delayed leave failed: $error\n$stack',
-        );
-      }
-      timer?.step('cancelling the delayed leave');
     }
 
     // Stopping the sampler also reopens the microphone, so a gate cannot
@@ -957,29 +942,19 @@ class LiveKitCallController extends ChangeNotifier {
     _room = null;
   }
 
-  /// Follows a withdrawal [_teardown] stopped waiting for.
+  /// Cancels the scheduled withdrawal once [withdrawal] has gone through.
   ///
-  /// The request is still on its way, and may reach the server after a rejoin
-  /// of the same room has published a membership under the same key. That one
-  /// is gone then, so it is published again.
-  Future<void> _finishLateWithdrawal(
+  /// Never awaited by [_teardown]: the microphone is still open there, and one
+  /// more slow request must not keep it so.
+  Future<void> _disarmAfter(
     Future<void> withdrawal,
-    String matrixRoomId,
     DelayedLeave? delayedLeave,
   ) async {
     try {
       await withdrawal;
-    } catch (error) {
-      debugPrint('[voice] the late withdrawal failed: $error');
-      return;
-    }
-    if (!_disposed && _roomId == matrixRoomId) {
-      unawaited(_republishMembership());
-    }
-    try {
       await delayedLeave?.disarm();
     } catch (error) {
-      debugPrint('[voice] disarming the delayed leave failed: $error');
+      debugPrint('[voice] the delayed leave stays armed: $error');
     }
   }
 
@@ -2151,7 +2126,32 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   /// Returns the membership's event id, which the ring references.
-  Future<String> _publishMembership(Room room, LiveKitFocus focus) async {
+  Future<String> _publishMembership(Room room, LiveKitFocus focus) =>
+      _inOrder(room.id, () => _sendMembership(room, focus));
+
+  /// The last write of our membership per room, for [_inOrder].
+  final _membershipWrites = <String, Future<void>>{};
+
+  /// Runs [write] once every earlier write of our membership in the room has
+  /// ended. They all go to one state key, where the last to arrive wins: a
+  /// slow publish must not list us again after the withdrawal, nor a slow
+  /// withdrawal remove us after a rejoin.
+  Future<T> _inOrder<T>(String matrixRoomId, Future<T> Function() write) async {
+    final previous = _membershipWrites[matrixRoomId];
+    final done = Completer<void>();
+    _membershipWrites[matrixRoomId] = done.future;
+    try {
+      await previous;
+      return await write();
+    } finally {
+      done.complete();
+      if (identical(_membershipWrites[matrixRoomId], done.future)) {
+        unawaited(_membershipWrites.remove(matrixRoomId));
+      }
+    }
+  }
+
+  Future<String> _sendMembership(Room room, LiveKitFocus focus) async {
     final userId = client.userID!;
     final deviceId = client.deviceID!;
 
@@ -2228,11 +2228,14 @@ class LiveKitCallController extends ChangeNotifier {
     final deviceId = client.deviceID;
     if (userId == null || deviceId == null) return;
 
-    await client.setRoomStateWithKey(
+    await _inOrder(
       matrixRoomId,
-      kCallMemberEventType,
-      MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
-      const {},
+      () => client.setRoomStateWithKey(
+        matrixRoomId,
+        kCallMemberEventType,
+        MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
+        const {},
+      ),
     );
   }
 

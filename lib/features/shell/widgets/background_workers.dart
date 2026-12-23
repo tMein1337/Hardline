@@ -15,6 +15,7 @@ import '../../notifications/timed_mute.dart';
 import '../../overlay/overlay_provider.dart';
 import '../../people/own_status.dart';
 import '../../updates/update_controller.dart';
+import '../../voice/departed_member_check.dart';
 import '../../voice/stale_membership_sweeper.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/push_to_talk_provider.dart';
@@ -150,6 +151,7 @@ class BackgroundWorkers extends ConsumerWidget {
     ref.listen(messageActivityLogProvider, (_, _) {});
     ref.watch(staleRingSweepProvider);
     ref.watch(staleMembershipSweepProvider);
+    ref.watch(departedMemberCheckProvider);
     ref.watch(messageNotificationsProvider);
     // The overlay, the global shortcuts and the updater exist once per
     // computer, so they run in the main window only — not in one opened with
