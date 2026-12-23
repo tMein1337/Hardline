@@ -142,12 +142,23 @@ Future<Set<String>> refreshCallMembers(
 }
 
 /// Who a join of [room]'s call has to reckon with, given the people whose
-/// being there is [unknown]. Leaving one of them out could start a second call
-/// on another server, and ring everybody for it.
-List<MatrixRtcMembership> callersFor(Room room, Set<String> unknown) => [
-  for (final call in unexpiredMembershipsOf(room))
-    if (isInRoom(room, call.userId) || unknown.contains(call.userId)) call,
-];
+/// being there is [unknown].
+///
+/// Those count only while nobody is known to be in the call: leaving them out
+/// then could start a second call on another server, and ring everybody for it.
+/// Never somebody last known as banned, whose choice of server is not to be
+/// trusted.
+List<MatrixRtcMembership> callersFor(Room room, Set<String> unknown) {
+  final known = liveMembershipsOf(room);
+  if (known.isNotEmpty) return known;
+  bool banned(String userId) =>
+      room.getState(EventTypes.RoomMember, userId)?.content['membership'] ==
+      'ban';
+  return [
+    for (final call in unexpiredMembershipsOf(room))
+      if (unknown.contains(call.userId) && !banned(call.userId)) call,
+  ];
+}
 
 /// Whether it is known now if [userId] is in [room].
 Future<bool> _refresh(Room room, String userId, Duration patience) async {

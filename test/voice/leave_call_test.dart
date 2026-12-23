@@ -215,6 +215,28 @@ void main() {
       });
     }
 
+    test('does not decide on the call server if banned', () {
+      member('ban');
+      expect(callersFor(room, {_bob}), isEmpty);
+    });
+
+    test('does not count beside somebody known to be there', () {
+      const eve = '@eve:example.org';
+      member('leave');
+      client.state(
+        _a,
+        kCallMemberEventType,
+        {
+          'application': kCallApplication,
+          'device_id': 'E',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+        },
+        stateKey: MatrixRtcMembership.stateKeyFor(userId: eve, deviceId: 'E'),
+        sender: eve,
+      );
+      expect(callersFor(room, {_bob}).map((call) => call.userId), [eve]);
+    });
+
     test('is asked about by a join, however they are known as gone', () async {
       member('invite');
       client.answer = 'join';

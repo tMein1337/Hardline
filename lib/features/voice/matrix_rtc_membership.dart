@@ -269,6 +269,10 @@ class LiveKitFocus {
   int get hashCode => Object.hash(serviceUrl, alias);
 }
 
+/// The furthest a [DateTime] reaches from 1970. Anything beyond it throws, and
+/// the numbers in a membership are up to whoever sent it.
+const _maxMilliseconds = 8640000000000000;
+
 /// One device's presence in a room's call.
 ///
 /// This is the MSC4143 shape: **one membership per state event**, keyed by
@@ -354,6 +358,7 @@ class MatrixRtcMembership {
     final application = content['application'];
 
     final createdRaw = content['created_ts'];
+    if (createdRaw is int && createdRaw.abs() > _maxMilliseconds) return null;
     final createdTs = createdRaw is int
         ? DateTime.fromMillisecondsSinceEpoch(createdRaw)
         // Some clients omit created_ts on the first publish and rely on the
@@ -367,6 +372,10 @@ class MatrixRtcMembership {
     final expires = expiresRaw is int && expiresRaw > 0
         ? Duration(milliseconds: expiresRaw)
         : kDefaultMembershipLifetime;
+    if (expires.inMilliseconds >
+        _maxMilliseconds - createdTs.millisecondsSinceEpoch) {
+      return null;
+    }
 
     final fociRaw = content['foci_preferred'];
     final foci = <LiveKitFocus>[];
