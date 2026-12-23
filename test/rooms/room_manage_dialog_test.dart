@@ -258,6 +258,21 @@ void main() {
       expect(controller().selection.extentOffset, 6);
     });
 
+    testWidgets('what could not be saved stays in the field', (tester) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      client.refuse['state'] = FakeMatrixClient.forbidden();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      client.state(_room, EventTypes.RoomName, {'name': 'Lounge'});
+      client.synced();
+      await settle(tester);
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Foyer');
+    });
+
     testWidgets('a room named with spaces only can be given a topic', (
       tester,
     ) async {

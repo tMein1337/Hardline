@@ -810,6 +810,10 @@ class _FollowedField {
   /// typed in since, whatever the room says next may take its place.
   String? _sent;
 
+  /// Until the answer is there, the field may hold the only copy of what is
+  /// being sent.
+  bool _sending = false;
+
   /// How often the room has said something since the dialog opened.
   int _heard = 0;
 
@@ -824,23 +828,30 @@ class _FollowedField {
   void follow(String value) {
     _heard++;
     // Not trimmed here: a space just typed is the start of the next word.
-    if (controller.text == _saved || controller.text == _sent) _show(value);
+    final untouched = controller.text == _saved || controller.text == _sent;
     _saved = value;
+    if (_sending) return;
+    if (untouched) _show(value);
     _sent = null;
   }
 
   Future<void> send(Future<void> Function() request) async {
     final value = text;
     final heard = _heard;
-    _sent = controller.text;
+    final sent = controller.text;
+    _sending = true;
     try {
       await request();
-    } catch (_) {
-      _sent = null;
-      rethrow;
+    } finally {
+      _sending = false;
     }
-    // Unless sync was faster, and may already know of a later one.
-    if (_heard == heard) _saved = value;
+    if (_heard == heard) {
+      _saved = value;
+      _sent = sent;
+    } else if (controller.text == sent) {
+      // Sync was faster, and may already know of a later one.
+      _show(_saved);
+    }
   }
 
   /// Leaves the caret where it is, as far as there is still text there.
