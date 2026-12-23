@@ -243,4 +243,84 @@ void main() {
       r'$other',
     );
   });
+
+  testWidgets('a hit that cannot be fetched leaves the earlier reply', (
+    tester,
+  ) async {
+    client.served.clear();
+    await pump(tester);
+    container
+        .read(composerTargetsProvider.notifier)
+        .replyTo(
+          Event.fromMatrixEvent(
+            message(r'$other'),
+            client.getRoomById(_builds)!,
+          ),
+        );
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]?.event.eventId,
+      r'$other',
+    );
+  });
+
+  testWidgets('a composer opened to type in takes the focus from another', (
+    tester,
+  ) async {
+    await pump(tester);
+    final page = find.descendant(
+      of: find.byKey(const Key('page_composer')),
+      matching: find.byType(EditableText),
+    );
+    await tester.tap(page);
+    await tester.pump();
+    final shown = ValueNotifier(false);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Column(
+              children: [
+                const MessageComposer(
+                  key: Key('page_composer'),
+                  roomId: _builds,
+                  roomName: 'room',
+                ),
+                ValueListenableBuilder(
+                  valueListenable: shown,
+                  builder: (_, on, _) => on
+                      ? const MessageComposer(
+                          key: Key('thread_composer'),
+                          roomId: _builds,
+                          roomName: 'room',
+                          threadRootId: r'$root',
+                          autofocus: true,
+                        )
+                      : const SizedBox(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(page);
+    await tester.pump();
+    shown.value = true;
+    await tester.pump();
+    await tester.pump();
+    final thread = find.descendant(
+      of: find.byKey(const Key('thread_composer')),
+      matching: find.byType(EditableText),
+    );
+    expect(
+      tester.widget<EditableText>(thread).focusNode.hasPrimaryFocus,
+      isTrue,
+    );
+  });
 }

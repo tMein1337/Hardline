@@ -144,6 +144,9 @@ class VoiceRecording extends ChangeNotifier {
         }
         return null;
       }
+      // Before it counts as idle: until the draft is handed over, the composer
+      // must not be pointed at another message.
+      await _cleanUp();
       _setPhase(VoiceRecordingPhase.idle);
       return VoiceDraft(
         bytes: bytes,

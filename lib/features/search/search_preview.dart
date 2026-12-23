@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Event;
 
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
@@ -116,13 +117,26 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     // Asked before the message is fetched: what is typed here meanwhile is
     // meant for it, and never for the one answered before.
     if (unsentIn(ref, roomId, onTop: false)) return;
-    ref.read(composerTargetsProvider.notifier).clear(roomId);
-    final room = ref.read(clientProvider).getRoomById(roomId);
-    final event = await room?.getEventById(_message.eventId);
-    if (event == null || !mounted) return;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
-    if (!canAnswer(event)) return;
-    ref.read(composerTargetsProvider.notifier).replyTo(event);
+    // `ref` may be gone by the time the message is there.
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final targets = providers.read(composerTargetsProvider.notifier);
+    final live = providers.read(liveComposersProvider);
+    final touches = live.touches;
+    targets.clear(roomId);
+    Event? event;
+    try {
+      final room = ref.read(clientProvider).getRoomById(roomId);
+      event = await room?.getEventById(_message.eventId);
+    } catch (error) {
+      debugPrint('search: could not fetch ${_message.eventId}: $error');
+    }
+    if (providers.read(composerTargetsProvider)[roomId] != null) return;
+    if (mounted && event != null && canAnswer(event)) {
+      targets.replyTo(event);
+    } else if (before is ReplyTarget && live.touches == touches) {
+      // Not answered after all: the reply set up before is still wanted.
+      targets.replyTo(before.event);
+    }
   }
 
   @override

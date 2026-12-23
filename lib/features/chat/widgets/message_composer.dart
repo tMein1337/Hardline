@@ -159,6 +159,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.addListener(() {
       if (!_focus.hasFocus) unawaited(_typing?.stop());
     });
+    // The field's own autofocus gives way to whatever has the focus already,
+    // such as the room's composer when a thread opens beside it.
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && onTop) _focus.requestFocus();
+      });
+    }
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
