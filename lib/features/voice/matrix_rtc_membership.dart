@@ -478,15 +478,7 @@ class MatrixRtcMembership {
 /// Most membership events in a synced room are empty tombstones from people who
 /// left, so this filters rather than maps: a room with twenty state events may
 /// well have nobody in the call.
-List<MatrixRtcMembership> liveMembershipsOf(Room room) => [
-  for (final membership in unexpiredMembershipsOf(room))
-    // Somebody who left the room, or was removed, can no longer withdraw
-    // their membership, so it would stand until it expires.
-    if (isInRoom(room, membership.userId)) membership,
-];
-
-/// [liveMembershipsOf], including people who are no longer in the room.
-List<MatrixRtcMembership> unexpiredMembershipsOf(Room room) {
+List<MatrixRtcMembership> liveMembershipsOf(Room room) {
   final states = room.states[kCallMemberEventType];
   if (states == null || states.isEmpty) return const [];
 
@@ -503,6 +495,15 @@ List<MatrixRtcMembership> unexpiredMembershipsOf(Room room) {
     final keyUser = MatrixRtcMembership.userIdFromStateKey(entry.key);
     if (keyUser != null && keyUser != sender) continue;
 
+    // Somebody who left the room, or was removed, can no longer withdraw
+    // their membership, so it would stand until it expires. Only a known
+    // departure counts: members are loaded lazily, and one this client has
+    // not seen yet is no proof of anything.
+    final standing = room
+        .getState(EventTypes.RoomMember, sender)
+        ?.content['membership'];
+    if (standing == 'leave' || standing == 'ban') continue;
+
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,
       userId: sender,
@@ -516,20 +517,6 @@ List<MatrixRtcMembership> unexpiredMembershipsOf(Room room) {
     result.add(membership);
   }
   return result;
-}
-
-/// Whether [userId] is in [room], as far as this client knows.
-///
-/// Members are loaded lazily, and one this client has not seen yet is no proof
-/// of anything, so they count as in it. A departure it wrongly still holds is
-/// put right by `DepartedMemberCheck`.
-bool isInRoom(Room room, String userId) {
-  // About ourselves the room itself knows best.
-  if (userId == room.client.userID) return room.membership == Membership.join;
-  final membership = room
-      .getState(EventTypes.RoomMember, userId)
-      ?.content['membership'];
-  return membership == null || membership == 'join';
 }
 
 /// Whether the arrival of [state] can change who is in [room]'s call.

@@ -18,7 +18,6 @@ import 'call_logging.dart';
 import 'live_participant.dart';
 import 'delayed_leave.dart';
 import 'livekit_token_service.dart';
-import 'departed_member_check.dart';
 import 'focus_policy.dart';
 import 'join_failure.dart';
 import 'audio_device_wake.dart';
@@ -462,10 +461,6 @@ class LiveKitCallController extends ChangeNotifier {
         throw _VoiceUserError(l10n.doNotHavePermissionJoin);
       }
 
-      await refreshCallMembers(room);
-      ensureCurrent();
-      timer.step('asking who is in the room');
-
       // Whether this join is the one that starts the call. Read here, before
       // our own membership is published, because afterwards it never is.
       final wasEmpty = liveMembershipsOf(room).isEmpty;
@@ -906,13 +901,14 @@ class LiveKitCallController extends ChangeNotifier {
     _audible = const {};
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();
 
+    _silence();
+
     // The state before everything that touches audio devices: a native call
     // that fails or hangs must not keep us listed in a call we have left.
     //
     // The heartbeat stops first, so it cannot republish what is cleared here.
     // The withdrawal scheduled on the server is cancelled only once ours went
     // through: until then it is what removes us if this does not.
-    _silence();
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
     delayedLeave?.dispose();

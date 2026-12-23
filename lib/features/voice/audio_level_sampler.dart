@@ -245,8 +245,8 @@ class AudioLevelSampler {
 
   /// Ends the reporting at once, and until the next [start].
   ///
-  /// For a call that is ending: nobody is shown as speaking in it any more. Nor
-  /// is a capture track switched on again that its caller switched off.
+  /// For a call that is ending: nobody is shown as speaking in it any more, and
+  /// the microphone stays switched off.
   void quiet() {
     _ending = true;
     _quiet = true;
@@ -703,7 +703,12 @@ class AudioLevelSampler {
   /// silence and tells nobody, so other people's lists do not flicker a muted
   /// microphone in time with somebody's key.
   void _applyTalk(lk.LocalAudioTrack track, GateSettings settings) {
-    if (_ending) return;
+    if (_ending) {
+      // Also one that a restart under way at the time has only now put in.
+      final media = track.mediaStreamTrack;
+      if (media.enabled) media.enabled = false;
+      return;
+    }
     final open = !settings.pushToTalk || settings.talking;
     if (open) {
       _openTalk();
