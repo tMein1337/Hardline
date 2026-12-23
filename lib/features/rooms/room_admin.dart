@@ -136,6 +136,25 @@ class RoomAdmin {
     });
   }
 
+  /// Null for a room without one, which is shown by its address or members.
+  Future<String?> nameOnServer(String roomId) async {
+    final content = await _client.getRoomStateWithKey(
+      roomId,
+      EventTypes.RoomName,
+      '',
+    );
+    final name = content.tryGet<String>('name');
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  Future<String> topicOnServer(String roomId) async =>
+      (await _client.getRoomStateWithKey(
+        roomId,
+        EventTypes.RoomTopic,
+        '',
+      )).tryGet<String>('topic') ??
+      '';
+
   /// Uploads [bytes] and makes them the room's picture.
   Future<void> setAvatar(
     String roomId, {
@@ -413,6 +432,21 @@ final roomAdminProvider = Provider<RoomAdmin>(
   ),
 );
 
+/// Loads the rest of a room's state from the store.
+///
+/// At startup the SDK holds only the state a room list needs, and until the
+/// rest is loaded it also ignores changes to it that sync brings. Opening a
+/// timeline loads it; a space has no timeline, so its join rule, topic and
+/// guest access would read as unset here, and changing them would show nothing.
+///
+/// Not tried again on a failure: what there is gets shown then, and waiting
+/// for further attempts would leave the dialog empty meanwhile.
+final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
+  (ref, roomId) async =>
+      ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
+  retry: (_, _) => null,
+);
+
 /// Whether a room is in the homeserver's public directory.
 ///
 /// A request, and so not part of [roomAdminInfoProvider], which is recomputed
@@ -474,6 +508,7 @@ class ClaimedParent {
 class RoomAdminInfo {
   const RoomAdminInfo({
     required this.name,
+    required this.fullName,
     required this.topic,
     required this.alias,
     required this.avatarMxc,
@@ -505,10 +540,23 @@ class RoomAdminInfo {
     this.canUpgrade = false,
     this.replacementRoomId,
     this.canAddRooms = false,
+    this.nameEvent,
+    this.topicEvent,
   });
 
+  /// Made safe to show: shortened, and without invisible characters.
   final String name;
+
+  /// As the room has it, which is what somebody renaming it edits. Saving
+  /// [name] instead would shorten it for everybody.
+  final String fullName;
+
   final String topic;
+
+  /// The state events [fullName] and [topic] came from. A new one means that
+  /// somebody set it again, even if it says the same as before.
+  final Object? nameEvent;
+  final Object? topicEvent;
 
   /// Empty when the space has no published address.
   final String alias;
@@ -642,6 +690,9 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
 
   return RoomAdminInfo(
     name: displaySafeName(room.getLocalizedDisplayname()),
+    fullName: room.getLocalizedDisplayname(),
+    nameEvent: room.getState(EventTypes.RoomName),
+    topicEvent: room.getState(EventTypes.RoomTopic),
     topic: room.topic,
     alias: room.canonicalAlias,
     avatarMxc: room.avatar?.toString(),
