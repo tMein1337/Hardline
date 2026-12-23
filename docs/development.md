@@ -104,6 +104,8 @@ individual rule below.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+  A card about somebody in a call starts with `CallPersonHeader` and uses
+  `CallVolumeRow` for volumes.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.

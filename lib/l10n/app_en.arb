@@ -1087,12 +1087,6 @@
   "developmentBuild": "Development build",
   "developmentBuildOpensRepository": "Development build: opens the repository",
   "device": "Device",
-  "deviceDeviceId": "Device {deviceId}",
-  "@deviceDeviceId": {
-    "placeholders": {
-      "deviceId": {}
-    }
-  },
   "devicesAfterPermission": "Your browser lists them once you allow the microphone in a call.",
   "deviceSMessagesKeys": "This device's data is encrypted. Enter the passphrase to open it.",
   "deviceWillSignedOut": "This device will be signed out and its message history removed from this computer.",
@@ -1367,7 +1361,6 @@
   "focus": "Focus",
   "focusedScreen": "Focused screen",
   "focusedWindow": "Focused window",
-  "follow": "Follow",
   "followActivity": "Follow in Activity",
   "followIdDirectly": "Follow this id directly",
   "followPeopleSeeHere": "Follow people to see here what they are up to.",
@@ -2223,7 +2216,6 @@
   },
   "muteEightHours": "8 h",
   "muteFor": "Mute for",
-  "muteLocally": "Mute locally",
   "muteMe": "Mute for me",
   "muteOneHour": "1 h",
   "muteUnmuteYourself": "Mute or unmute yourself",
@@ -2977,7 +2969,6 @@
   "onePinnedMessageTime": "On, one pinned message shows at a time; clicking it jumps there and moves on to the next.",
   "online": "Online",
   "onlyAcceptIfExpect": "Only accept if you expect it.",
-  "onlyAffectsWhatHear": "Only affects what you hear.",
   "onlyChangesWhatShown": "Only changes what is shown. Hardline always keeps the last 24 h.",
   "onlyFileHere": "Only file here",
   "onlyFirstMaxHierarchyRoomsListed": "Only the first {maxHierarchyRooms} are listed.",
@@ -3185,7 +3176,6 @@
   "performancePerOptionSeparate": "Performance per option · separate setting for calls",
   "permanentNobodyCanSign": "Permanent. Nobody can sign in to it again.",
   "permissions": "Permissions",
-  "personNotSharingAudio": "This person is not sharing audio right now.",
   "photos": "Photos",
   "photosVideos": "Photos and videos",
   "pickPassword": "Pick a password.",
@@ -3700,7 +3690,6 @@
   "scanCode": "Scan this code",
   "screenBadge": "SCREEN",
   "screenShareAudio": "Screen share audio",
-  "screenShareAudio2": "Screen Share Audio",
   "screenSharesCount": "Screen {sharesCount}",
   "@screenSharesCount": {
     "placeholders": {
@@ -3928,7 +3917,6 @@
       "roomName": {}
     }
   },
-  "showTheirCallsMessages": "Show their calls and messages on the Home screen.",
   "showWhereMessageDeleted": "Show where a message was deleted",
   "showWhoHasRead": "Show who has read what",
   "showingWhoHasBeen": "Showing who has been active — fetching the full list…",
