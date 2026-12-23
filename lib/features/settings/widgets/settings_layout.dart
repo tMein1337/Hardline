@@ -238,15 +238,19 @@ class SettingsPane extends StatelessWidget {
         child: child,
       ),
     );
-    // By position, Tab would skip the card once fields have scrolled off above
-    // it.
-    return _page(WidgetOrderTraversalPolicy(), [
+    // By position alone, Tab would skip the card once fields have scrolled off
+    // above it.
+    Widget inOrder(double order, Widget child) => FocusTraversalOrder(
+      order: NumericFocusOrder(order),
+      child: FocusTraversalGroup(child: child),
+    );
+    return _page(OrderedTraversalPolicy(), [
       _headingSliver(heading, gap: _headingGap - _pinMargin),
       _PinnedCardSliver(
         paneHeight: constraints.maxHeight,
         child: Padding(
           padding: const EdgeInsets.all(_pinMargin),
-          child: column(card, math.min(room, floatingMainWidth)),
+          child: inOrder(1, column(card, math.min(room, floatingMainWidth))),
         ),
       ),
       SliverPadding(
@@ -256,7 +260,9 @@ class SettingsPane extends StatelessWidget {
           12,
           48,
         ),
-        sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
+        sliver: SliverToBoxAdapter(
+          child: inOrder(2, column(main, floatingMainWidth)),
+        ),
       ),
     ]);
   }

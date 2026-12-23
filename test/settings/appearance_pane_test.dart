@@ -200,6 +200,44 @@ void main() {
     });
   }
 
+  testWidgets('Tab goes down the page in one column', (tester) async {
+    await pump(tester, size: const Size(692, 560));
+    await ownTheme(tester);
+    // Opened late, so its buttons join the focus tree after the sliders.
+    final fold = find.text(l10n.importExportEditThemes);
+    await tester.ensureVisible(fold);
+    await tester.pump();
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(0);
+    await tester.pump();
+
+    final stops = {
+      for (final key in ['slot_editor_custom', 'theme_duplicate', 'text_scale'])
+        key: <int>[],
+    };
+    for (var i = 0; i < 30; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      focused.visitAncestorElements((element) {
+        if (element.widget.key case ValueKey(
+          :final String value,
+        ) when stops.containsKey(value)) {
+          stops[value]!.add(i);
+          return false;
+        }
+        return true;
+      });
+    }
+    final [card, themes, slider] = [for (final at in stops.values) at.first];
+    expect(card, lessThan(themes));
+    expect(themes, lessThan(slider));
+  });
+
   testWidgets('large text leaves the preview pinned in two columns', (
     tester,
   ) async {
