@@ -67,9 +67,9 @@ void main() {
     expect(levels.last, const MicLevel.none());
   });
 
-  // Hanging up halts first and stops later, once the state is withdrawn. A
+  // Hanging up goes quiet first and stops later, once the state is withdrawn. A
   // reading still under way then must not light a ring again.
-  test('a reading that ends after the halt reports nobody', () async {
+  test('a reading that ends after going quiet reports nobody', () async {
     final track = _Track();
     await sampler.start(_Room(track));
     audible.clear();
@@ -79,7 +79,7 @@ void main() {
     track.answer(energy: 0, duration: 0);
     await track.asked.moveNext();
     audible.clear();
-    sampler.halt();
+    sampler.quiet();
     track.answer(energy: 1, duration: 1);
     await pumpEventQueue();
 

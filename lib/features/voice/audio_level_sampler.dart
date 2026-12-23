@@ -228,18 +228,31 @@ class AudioLevelSampler {
   Future<void> start(lk.Room room) async {
     await stop();
     _room = room;
+    _quiet = false;
     _timer = Timer.periodic(_micInterval, (_) => unawaited(_sample()));
   }
 
-  /// Ends the measuring at once, leaving everything native to [stop].
-  void halt() {
-    _run++;
-    _timer?.cancel();
-    _timer = null;
+  bool _quiet = false;
+
+  /// Ends the reporting at once, and until the next [start].
+  ///
+  /// For a call that is ending: nobody is shown as speaking in it any more.
+  /// The gate goes on until [stop], because the microphone is still open.
+  void quiet() => _quiet = true;
+
+  void _reportMic(MicLevel level) {
+    if (!_quiet) onMicLevel(level);
+  }
+
+  void _reportAudible(Set<String> audible) {
+    if (!_quiet) onAudible(audible);
   }
 
   Future<void> stop() async {
-    halt();
+    _quiet = true;
+    _run++;
+    _timer?.cancel();
+    _timer = null;
     _lastRemoteAt = null;
     _lastStatsAt = null;
     _lastRemote.clear();
@@ -296,7 +309,7 @@ class AudioLevelSampler {
       _muzzled = false;
       _muzzledSenderId = null;
       _gateEffective = true;
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -304,7 +317,7 @@ class AudioLevelSampler {
     // about, and reading a level off it would only produce a meter twitching
     // at zero.
     if (track.muted) {
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -333,7 +346,7 @@ class AudioLevelSampler {
     if (run != _run) return;
 
     if (raw == null) {
-      onMicLevel(const MicLevel.none());
+      _reportMic(const MicLevel.none());
       return;
     }
 
@@ -367,7 +380,7 @@ class AudioLevelSampler {
       _gateEffective = true;
       await _openMicrophone();
       await _keeper.release();
-      onMicLevel(
+      _reportMic(
         MicLevel(
           db: db,
           speaking: speaking && settings.talking,
@@ -385,7 +398,7 @@ class AudioLevelSampler {
       await _openMicrophone();
       // The sender is active again and keeps the device recording itself.
       await _keeper.release();
-      onMicLevel(
+      _reportMic(
         MicLevel(
           db: db,
           speaking: speaking,
@@ -408,7 +421,7 @@ class AudioLevelSampler {
     final open = gate.update(db, now);
     await _setMicrophoneOpen(open, run: run);
 
-    onMicLevel(
+    _reportMic(
       MicLevel(
         db: db,
         speaking: speaking,
@@ -499,13 +512,13 @@ class AudioLevelSampler {
       }
     }
 
-    // Runs beside the microphone tick rather than inside it, so a `halt` can
+    // Runs beside the microphone tick rather than inside it, so a `stop` can
     // land during the awaits above. Reporting after it would light rings in a
     // call that has already ended.
     if (run != _run) return;
 
     _lastRemote.removeWhere((key, _) => !seen.contains(key));
-    onAudible(audible);
+    _reportAudible(audible);
   }
 
   lk.LocalAudioTrack? _localTrack() {

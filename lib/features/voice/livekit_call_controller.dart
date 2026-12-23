@@ -887,9 +887,9 @@ class LiveKitCallController extends ChangeNotifier {
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
     // nobody is connected.
-    // Measuring ends here too, or its next tick would light them again, and
+    // Reporting ends here too, or the next tick would light them again, and
     // our own last level with it.
-    _levels.halt();
+    _levels.quiet();
     if (!_disposed) micLevel.value = const MicLevel.none();
     _audible = const {};
     if (!_disposed) speaking.value = const SpeakingParticipants.silent();

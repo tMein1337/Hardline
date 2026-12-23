@@ -185,6 +185,34 @@ void main() {
       expect(client.asked, 1);
     });
 
+    test('is asked about once per device', () async {
+      client.state(
+        _a,
+        kCallMemberEventType,
+        {
+          'application': kCallApplication,
+          'device_id': 'C',
+          'created_ts': DateTime.now().millisecondsSinceEpoch - 5,
+        },
+        stateKey: MatrixRtcMembership.stateKeyFor(userId: _bob, deviceId: 'C'),
+        sender: _bob,
+      );
+      member('ban');
+      final check = DepartedMemberCheck(client);
+      await check.check();
+      await check.check();
+      expect(client.asked, 2);
+    });
+
+    for (final (answer, shown) in [('ban', 0), ('join', 1), (null, 0)]) {
+      test('only the store knows, the server says $answer', () async {
+        client.storeUser(User(_bob, room: room, membership: 'leave'));
+        client.answer = answer;
+        await refreshCallMembers(room);
+        expect(liveMembershipsOf(room), hasLength(shown));
+      });
+    }
+
     test('is asked about again after a failure', () async {
       member('leave');
       final check = DepartedMemberCheck(client, retryAfter: Duration.zero);
