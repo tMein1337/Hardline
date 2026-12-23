@@ -95,6 +95,9 @@ individual rule below.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
+- **A right-click inside a message goes through `RightClickRegion`**
+  (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
+  the message's own menu. What the hover bar offers belongs in that menu too.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
