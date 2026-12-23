@@ -69,6 +69,10 @@ restored, and afterwards either the login screen or the main shell.
   disposes a `Client`, so no two clients ever open the same database.
 - **Preferences** are read once in `main()` and injected, so the first frame
   already has the right theme and account.
+- **Room state is only partly loaded at startup.** Until `Room.postLoad()` has
+  run, the SDK holds just what a room list needs and drops changes to the rest.
+  Opening a timeline runs it, but a space has none: watch
+  `roomStateLoadProvider` before reading its join rule, topic or guest access.
 
 ## Jumping far back
 
