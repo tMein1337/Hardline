@@ -41,12 +41,8 @@ class RoomListTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Joins the call, when the setting for it is on.
-  ///
-  /// Null otherwise, and that is load-bearing rather than tidy: a
-  /// `GestureDetector` holding both gestures delays every single tap by the
-  /// double-tap timeout, so passing a handler unconditionally would make
-  /// switching rooms feel slow for everybody who never asked for this.
+  /// Joins the call, when the setting for it is on and one is running
+  /// (`joinOnDoubleClick`). The first click still opens the room at once.
   final VoidCallback? onDoubleTap;
 
   /// Whether this direct chat is pinned to the spaces dock: a small pin says

@@ -101,9 +101,7 @@ class _TextPromptState extends State<_TextPrompt> {
                 filled: true,
                 fillColor: colors.inputBackground,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    context.metrics.rowRadius,
-                  ),
+                  borderRadius: BorderRadius.circular(context.shapes.rowRadius),
                   borderSide: BorderSide(color: colors.inputBorder),
                 ),
               ),

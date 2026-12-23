@@ -122,7 +122,9 @@ class _PersonMenu extends ConsumerWidget {
           CardAction(
             label: l10n.mention,
             icon: Icons.alternate_email,
-            onTap: () => mentionPerson(ref, openRoom!, person.displayName),
+            // This card's own context: whatever opened it may be gone by now.
+            onTap: () =>
+                mentionPerson(context, ref, openRoom!, person.displayName),
           ),
         if (!isSelf)
           CardAction(
@@ -271,7 +273,8 @@ class _ProfileCard extends ConsumerWidget {
         (
           Icons.alternate_email,
           l10n.mention,
-          () => mentionPerson(ref, openRoomId!, person.displayName),
+          // This card's own context: whatever opened it may be gone by now.
+          () => mentionPerson(context, ref, openRoomId!, person.displayName),
         ),
       if (isSelf)
         (
