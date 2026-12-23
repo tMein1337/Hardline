@@ -23,6 +23,7 @@ import 'package:hardline/features/voice/floating/call_stage.dart';
 import 'package:hardline/features/voice/floating/side_call.dart';
 import 'package:hardline/features/voice/floating/tile_menu.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/voice/floating/stage_layout.dart';
 import 'package:hardline/features/voice/live_participant.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
@@ -84,8 +85,15 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   @override
   bool isInCallFor(String roomId) => roomId == _room;
 
+  bool inCall = true;
+
   @override
-  bool get isInCall => true;
+  bool get isInCall => inCall;
+
+  void hangUp() {
+    inCall = false;
+    notifyListeners();
+  }
 
   @override
   String? get roomId => _room;
@@ -516,6 +524,25 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
   });
+  test('the side card is no longer the call once it has ended', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final call = _Call([]);
+    final container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        callControllerProvider.overrideWithValue(call),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(sideCardShowsCallProvider, (_, _) {});
+    container.read(callInSideCardProvider.notifier).move();
+    expect(container.read(sideCardShowsCallProvider), isTrue);
+
+    call.hangUp();
+    expect(container.read(sideCardShowsCallProvider), isFalse);
+  });
+
   group('tile menu', () {
     Future<void> show(WidgetTester tester, _Call call, CallTile tile) async {
       SharedPreferences.setMockInitialValues({});

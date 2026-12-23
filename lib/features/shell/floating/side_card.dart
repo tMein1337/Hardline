@@ -27,6 +27,7 @@ import '../../spaces/space_summary.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import 'first_start_tour.dart';
 import 'floating_card.dart';
@@ -37,6 +38,22 @@ import '../../../l10n/l10n.dart';
 /// Width of the side card.
 /// The side card's default width; it can be dragged wider or narrower.
 const kSideCardWidth = kDefaultSideCardWidth;
+
+/// Whether the call has moved from the stage into the side card.
+final sideCardShowsCallProvider = Provider<bool>((ref) {
+  // The controller is one object throughout: the tick says it changed.
+  ref.watch(callStatusTickProvider);
+  return ref.watch(callInSideCardProvider) &&
+      ref.watch(callControllerProvider).isInCall;
+});
+
+/// Home's overview has no room for the side card's tabs to be about: it shows
+/// the people you follow instead.
+final sideCardShowsFollowingProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
+      ref.watch(selectedRoomIdProvider) == null,
+);
 
 /// The card on the right: one tab at a time, chosen in its own tab row.
 ///
@@ -76,11 +93,7 @@ class SideCard extends ConsumerWidget {
         : FloatingCard(key: key, child: child);
 
     // The call moved here from the stage.
-    final callHere =
-        !second &&
-        ref.watch(callInSideCardProvider) &&
-        ref.watch(callControllerProvider).isInCall;
-    if (callHere) {
+    if (!second && ref.watch(sideCardShowsCallProvider)) {
       return FloatingCard(
         key: const Key('side_card'),
         inCall: true,
@@ -91,12 +104,7 @@ class SideCard extends ConsumerWidget {
     final offersChat = !second && ref.watch(sideChatOfferedProvider);
     final chat = offersChat && ref.watch(sideChatShownProvider);
 
-    // Home's overview has no room for the tabs to be about: the people you
-    // follow instead.
-    final onHome =
-        ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
-        ref.watch(selectedRoomIdProvider) == null;
-    if (onHome && !second) {
+    if (!second && ref.watch(sideCardShowsFollowingProvider)) {
       return FloatingCard(
         key: const Key('side_card'),
         child: SizedBox(

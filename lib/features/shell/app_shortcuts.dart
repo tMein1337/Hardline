@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../accounts/account_actions.dart';
+import '../phone/phone_layout.dart';
 import '../search/search_card.dart';
 import '../search/search_prefs.dart';
 import '../search/search_query.dart';
@@ -18,6 +19,7 @@ import 'recent_rooms.dart';
 import 'room_navigation.dart';
 import 'chat_windows.dart';
 import '../chat/jump_answer.dart';
+import 'floating/first_start_tour.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
 import 'shortcuts_overview.dart';
@@ -93,6 +95,12 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     // Signing out: what is under the splash is about to go.
     if (ref.read(accountActionsProvider).busy) return false;
+    // Under the first-start tour's mask nothing changes, by keyboard either.
+    // The phone layout never shows the tour, even with a step still set.
+    // Taken all the same: a browser would run its own Ctrl+K.
+    if (ref.read(tourProvider) != null && !isPhoneLayout(context)) {
+      return true;
+    }
     switch (action) {
       case AppHotkey.searchEverywhere:
       case AppHotkey.searchRoom:

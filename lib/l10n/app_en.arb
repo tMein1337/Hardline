@@ -4299,9 +4299,9 @@
   "tooltipsAppearImmediately": "Tooltips appear immediately.",
   "topic": "Topic",
   "topicOptional": "Topic (optional)",
-  "tourAttachBody": "Attach with +. Right-click a message to reply, react or forward it.",
+  "tourAttachBody": "They are behind the +. A right-click on a message lets you reply, react or forward it.",
   "tourAttachTitle": "Files, polls and more",
-  "tourJumpBody": "Press {search} and type a few letters. {previous} and {next} go to the room above or below.",
+  "tourJumpBody": "{search} and a few letters take you there. {previous} and {next} go to the room above or below.",
   "@tourJumpBody": {
     "placeholders": {
       "search": {},
@@ -4319,11 +4319,11 @@
     }
   },
   "tourSettingsTitle": "Make it yours",
-  "tourSideCardBody": "Members, shared media and activity. Drag the card’s inner edge to make it wider.",
+  "tourSideCardBody": "Members, shared media and activity. The card gets wider when you drag its inner edge.",
   "tourSideCardClosedBody": "Members, shared media and activity, in a card of their own. This button opens it.",
   "tourSideCardTitle": "More about this room",
   "tourSkip": "Skip",
-  "tourSpacesBody": "Click the space name, or move the mouse to the left edge.",
+  "tourSpacesBody": "A click on the space name brings them out, and so does the mouse at the left edge.",
   "tourSpacesTitle": "Your other spaces are here",
   "tourStepOf": "{step} of {count}",
   "@tourStepOf": {

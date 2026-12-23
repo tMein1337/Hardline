@@ -175,6 +175,16 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(shellPrefsProvider);
     final rich = widget.layout == AppLayout.informationRich;
+    // A dock on its way out, or out, on hover goes when the tour starts: the
+    // pointer may lie still and report nothing more.
+    ref.listen<TourStep?>(tourProvider, (previous, step) {
+      if (previous != null || step == null) return;
+      _openTimer?.cancel();
+      _openTimer = null;
+      _closeTimer?.cancel();
+      _closeTimer = null;
+      if (_peek) setState(() => _peek = false);
+    });
     // As if the pointer had just left; if it is still on the dock, the shell
     // hears of it again now that nothing covers it.
     ref.listen(roomCardsOpenProvider, (_, open) {
@@ -191,7 +201,6 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             !portrait && !(wide ? prefs.dockAutoHideWide : prefs.dockAutoHide);
         // A direct chat on its way to a pin zone brings the dock out too.
         final dragging = ref.watch(dmDragProvider.select((d) => d != null));
-        final dockOut = dockPinned || _peek || _clickOpen || dragging;
         // In portrait the room card comes and goes with the dock. The tour
         // brings it out while it points at something on it.
         final tourStep = ref.watch(tourProvider);
@@ -199,9 +208,21 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             tourStep != null &&
             tourStep != TourStep.sideCard &&
             tourStep != TourStep.attach;
-        final roomOut =
-            !portrait || _peek || _clickOpen || dragging || tourOnLeft;
-        final sideOpen = wide ? prefs.sideCardOpenWide : prefs.sideCardOpen;
+        // In portrait the cards lie over the chat, and under the tour's mask
+        // nobody can put them away: one the step is not about goes.
+        final tourElsewhere = portrait && tourStep != null && !tourOnLeft;
+        final leftOut = (_peek || _clickOpen) && !tourElsewhere;
+        final dockOut = dockPinned || leftOut || dragging;
+        final roomOut = !portrait || leftOut || dragging || tourOnLeft;
+        final sideOpen =
+            (wide ? prefs.sideCardOpenWide : prefs.sideCardOpen) &&
+            !(portrait &&
+                tourStep != null &&
+                (tourStep != TourStep.sideCard ||
+                    // Without its tabs the step points at the button the
+                    // card would lie on.
+                    ref.watch(sideCardShowsCallProvider) ||
+                    ref.watch(sideCardShowsFollowingProvider)));
         if (wide != ref.read(ultrawideWindowProvider)) {
           // Not during build: the button and the call read it.
           WidgetsBinding.instance.addPostFrameCallback(
@@ -249,7 +270,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             ? kCardMargin + groupWidth + kCardMargin
             : kDockOpenStripWidth;
         void track(double? x) {
-          if (!dockPinned) _pointerAt(x, openZone: openZone);
+          if (dockPinned) return;
+          // Under the tour's mask the edge does nothing, like the rest.
+          _pointerAt(tourStep == null ? x : null, openZone: openZone);
         }
 
         return MouseRegion(
@@ -257,163 +280,181 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
           onEnter: (event) => track(event.localPosition.dx),
           onHover: (event) => track(event.localPosition.dx),
           onExit: (_) => track(null),
-          child: Stack(
-            key: Key('floating_shell_${shape.name}'),
-            children: [
-              // The base plate's background reaches every edge; only what is
-              // on it keeps clear of the pinned cards.
-              const Positioned.fill(child: _BasePlateBackground()),
-              // A handle on the left edge while the dock is away, where the
-              // pointer brings it out.
-              Positioned(
-                left: 3,
-                top: 0,
-                bottom: 0,
-                width: 4,
-                child: IgnorePointer(
-                  child: Center(
-                    child: AnimatedOpacity(
-                      key: const Key('dock_edge_handle'),
-                      opacity: dockOut ? 0 : 1,
-                      duration: const Duration(milliseconds: 200),
-                      child: Container(
-                        width: 4,
-                        height: 120,
-                        decoration: ShapeDecoration(
-                          color: context.colors.textHeader.withValues(
-                            alpha: 0.4,
+          // The tour's mask hides what is under it from screen readers too:
+          // only in here, not the update banner above the shell.
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: Stack(
+              key: Key('floating_shell_${shape.name}'),
+              children: [
+                // The base plate's background reaches every edge; only what is
+                // on it keeps clear of the pinned cards.
+                const Positioned.fill(child: _BasePlateBackground()),
+                // A handle on the left edge while the dock is away, where the
+                // pointer brings it out.
+                Positioned(
+                  left: kDockHandleLeft,
+                  top: 0,
+                  bottom: 0,
+                  width: kDockHandleSize.width,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: AnimatedOpacity(
+                        key: const Key('dock_edge_handle'),
+                        opacity: dockOut ? 0 : 1,
+                        duration: const Duration(milliseconds: 200),
+                        child: Container(
+                          width: kDockHandleSize.width,
+                          height: kDockHandleSize.height,
+                          decoration: ShapeDecoration(
+                            color: context.colors.textHeader.withValues(
+                              alpha: tourStep == TourStep.spaces ? 0.85 : 0.4,
+                            ),
+                            shape: const StadiumBorder(),
                           ),
-                          shape: const StadiumBorder(),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                left: leftReserve,
-                right: rightReserve,
-                top: 0,
-                bottom: 0,
-                child: KeyedSubtree(
-                  key: const Key('floating_chat_area'),
-                  child: chat,
-                ),
-              ),
-              Positioned(
-                left: kCardMargin,
-                top: kCardMargin,
-                bottom: kCardMargin,
-                width: groupWidth,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: dockOut ? 1 : 0),
+                AnimatedPositioned(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
-                  builder: (context, t, _) => _LeftGroup(
-                    dockT: t,
-                    roomWidth: roomWidth,
-                    roomOut: roomOut,
-                    rich: rich,
-                    wideFill: rich && dockPinned,
-                    dockHidden: !dockOut,
-                    onSpaceName: () =>
-                        _onSpaceName(portrait: portrait, wide: wide),
+                  left: leftReserve,
+                  right: rightReserve,
+                  top: 0,
+                  bottom: 0,
+                  child: KeyedSubtree(
+                    key: const Key('floating_chat_area'),
+                    // The keyboard is the tour's while it runs.
+                    child: ExcludeFocus(
+                      excluding: tourStep != null,
+                      child: chat,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: kCardMargin,
-                top: kCardMargin,
-                bottom: kCardMargin,
-                width: sideWidth,
-                child: IgnorePointer(
-                  ignoring: !sideOpen,
-                  child: AnimatedSlide(
-                    offset: sideOpen ? Offset.zero : const Offset(0.08, 0),
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    child: AnimatedOpacity(
-                      opacity: sideOpen ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: _SideColumn(
-                        showSecond: rich && prefs.showSecondSideCard,
-                        onClose: () => ref
-                            .read(shellPrefsProvider.notifier)
-                            .update(
-                              (p) => wide
-                                  ? p.copyWith(sideCardOpenWide: false)
-                                  : p.copyWith(sideCardOpen: false),
-                            ),
+                Positioned(
+                  left: kCardMargin,
+                  top: kCardMargin,
+                  bottom: kCardMargin,
+                  width: groupWidth,
+                  child: ExcludeFocus(
+                    excluding: tourStep != null,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: dockOut ? 1 : 0),
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, _) => _LeftGroup(
+                        dockT: t,
+                        roomWidth: roomWidth,
+                        roomOut: roomOut,
+                        rich: rich,
+                        wideFill: rich && dockPinned,
+                        dockHidden: !dockOut,
+                        onSpaceName: () =>
+                            _onSpaceName(portrait: portrait, wide: wide),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // The cards' inner edges can be dragged. Nothing shows: the
-              // pointer turns into a resize cursor a few pixels either side.
-              if (roomOut)
-                _EdgeDrag(
-                  key: const Key('room_card_edge'),
-                  x:
-                      kCardMargin +
-                      (dockOut ? kDockWidth + kCardMargin : 0) +
-                      roomWidth,
-                  width: roomWidth,
-                  grows: 1,
-                  max: _maxWidth(
-                    kRoomCardRange,
-                    constraints.maxWidth -
-                        kCardMargin -
-                        dockReserve -
-                        (sideBeside ? sideWidth + kCardMargin : 0),
-                    portrait,
-                  ),
-                  min: kRoomCardRange.$1,
-                  onChanged: (w, {required commit}) => ref
-                      .read(shellPrefsProvider.notifier)
-                      .update(
-                        (p) => p.copyWith(roomCardWidth: w),
-                        commit: commit,
-                      ),
-                  onReset: () => ref
-                      .read(shellPrefsProvider.notifier)
-                      .update(
-                        (p) => p.copyWith(roomCardWidth: kDefaultRoomCardWidth),
-                      ),
-                ),
-              if (sideOpen)
-                _EdgeDrag(
-                  key: const Key('side_card_edge'),
-                  x: constraints.maxWidth - kCardMargin - sideWidth,
+                Positioned(
+                  right: kCardMargin,
+                  top: kCardMargin,
+                  bottom: kCardMargin,
                   width: sideWidth,
-                  grows: -1,
-                  max: _maxWidth(
-                    kSideCardRange,
-                    portrait
-                        ? constraints.maxWidth - 2 * kCardMargin
-                        : constraints.maxWidth - kCardMargin - leftReserve,
-                    portrait,
+                  child: IgnorePointer(
+                    ignoring: !sideOpen,
+                    child: AnimatedSlide(
+                      offset: sideOpen ? Offset.zero : const Offset(0.08, 0),
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: sideOpen ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: ExcludeFocus(
+                          excluding: tourStep != null,
+                          child: _SideColumn(
+                            showSecond: rich && prefs.showSecondSideCard,
+                            onClose: () => ref
+                                .read(shellPrefsProvider.notifier)
+                                .update(
+                                  (p) => wide
+                                      ? p.copyWith(sideCardOpenWide: false)
+                                      : p.copyWith(sideCardOpen: false),
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  min: kSideCardRange.$1,
-                  onChanged: (w, {required commit}) => ref
-                      .read(shellPrefsProvider.notifier)
-                      .update(
-                        (p) => p.copyWith(sideCardWidth: w),
-                        commit: commit,
-                      ),
-                  onReset: () => ref
-                      .read(shellPrefsProvider.notifier)
-                      .update(
-                        (p) => p.copyWith(sideCardWidth: kDefaultSideCardWidth),
-                      ),
                 ),
-              // The call, small, while it is not on screen.
-              const PipCard(),
-              // The first-start tour, over everything else.
-              const Positioned.fill(child: TourLayer()),
-            ],
+                // The cards' inner edges can be dragged. Nothing shows: the
+                // pointer turns into a resize cursor a few pixels either side.
+                if (roomOut)
+                  _EdgeDrag(
+                    key: const Key('room_card_edge'),
+                    x:
+                        kCardMargin +
+                        (dockOut ? kDockWidth + kCardMargin : 0) +
+                        roomWidth,
+                    width: roomWidth,
+                    grows: 1,
+                    max: _maxWidth(
+                      kRoomCardRange,
+                      constraints.maxWidth -
+                          kCardMargin -
+                          dockReserve -
+                          (sideBeside ? sideWidth + kCardMargin : 0),
+                      portrait,
+                    ),
+                    min: kRoomCardRange.$1,
+                    onChanged: (w, {required commit}) => ref
+                        .read(shellPrefsProvider.notifier)
+                        .update(
+                          (p) => p.copyWith(roomCardWidth: w),
+                          commit: commit,
+                        ),
+                    onReset: () => ref
+                        .read(shellPrefsProvider.notifier)
+                        .update(
+                          (p) =>
+                              p.copyWith(roomCardWidth: kDefaultRoomCardWidth),
+                        ),
+                  ),
+                if (sideOpen)
+                  _EdgeDrag(
+                    key: const Key('side_card_edge'),
+                    x: constraints.maxWidth - kCardMargin - sideWidth,
+                    width: sideWidth,
+                    grows: -1,
+                    max: _maxWidth(
+                      kSideCardRange,
+                      portrait
+                          ? constraints.maxWidth - 2 * kCardMargin
+                          : constraints.maxWidth - kCardMargin - leftReserve,
+                      portrait,
+                    ),
+                    min: kSideCardRange.$1,
+                    onChanged: (w, {required commit}) => ref
+                        .read(shellPrefsProvider.notifier)
+                        .update(
+                          (p) => p.copyWith(sideCardWidth: w),
+                          commit: commit,
+                        ),
+                    onReset: () => ref
+                        .read(shellPrefsProvider.notifier)
+                        .update(
+                          (p) =>
+                              p.copyWith(sideCardWidth: kDefaultSideCardWidth),
+                        ),
+                  ),
+                // The call, small, while it is not on screen.
+                const PipCard(),
+                // The first-start tour, over everything else.
+                Positioned.fill(child: TourLayer(dockHandle: !dockOut)),
+              ],
+            ),
           ),
         );
       },
