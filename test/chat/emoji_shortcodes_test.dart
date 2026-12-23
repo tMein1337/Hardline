@@ -219,6 +219,8 @@ void main() {
       ]) {
         expect(formatter.finish(labelled), labelled);
       }
+      expect(formatter.finish('a[:end:2] y[0][:id:]'), 'a[:end:2] y[0][:id:]');
+      expect(formatter.finish('see [:end:]'), 'see [🔚]');
       expect(formatter.finish(r'[C: :smile:\'), r'[C: 😄\');
       expect(close('❤️:smile').text, '❤️😄');
       expect(close('1️⃣:smile').text, '1️⃣😄');

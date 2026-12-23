@@ -171,8 +171,9 @@ const _wordStart =
 /// What may not come before the first colon of a finished name: the end of a
 /// word, unless it is of a script that puts no space after one, and the
 /// backslash that keeps Markdown from reading the colon. The marks that end an
-/// emoji are no part of a word.
+/// emoji are no part of a word. Nor may it be a slice in code: `list[:end:2]`.
 const _before =
+    r'(?<![\p{L}\p{N}_)\]]\[)'
     '(?<!(?!$unspacedScript(?!$_digits)|[\\u{FE0F}\\u{20E3}])'
     '[\\p{L}\\p{M}\\p{N}:/\\\\])';
 
